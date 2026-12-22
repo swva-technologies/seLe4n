@@ -49,7 +49,7 @@ private def emptyFrozenState : FrozenSystemState :=
 
 /-- Helper: construct a test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct a FrozenSystemState with given objects. -/
@@ -151,9 +151,9 @@ private def fo004c_replyToStackHeadPopsDonation : IO Unit := do
   -- The passive server holds the caller's context by donation, and the context
   -- heads the reply stack at `rid` — the live depth-1 `Call` shape.
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
-  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReply := some rid }
+  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReplyCode := rid.word }
   let replyObj : SeLe4n.Kernel.Reply :=
-    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prev := none, next := some (.head scId) }
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prevCode := 0, nextFrameCode := 0, headOfCode := scId.word }
   let fst := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb serverTcb), (⟨9⟩, .tcb (mkTcb 9)),
      (scId.toObjId, .schedContext sc), (rid.toObjId, .reply replyObj)]
@@ -201,9 +201,9 @@ private def fo004e_replyDeschedulesTheServer : IO Unit := do
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
-  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReply := some rid }
+  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReplyCode := rid.word }
   let replyObj : SeLe4n.Kernel.Reply :=
-    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prev := none, next := some (.head scId) }
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prevCode := 0, nextFrameCode := 0, headOfCode := scId.word }
   let st0 := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb serverTcb),
      (scId.toObjId, .schedContext sc), (rid.toObjId, .reply replyObj)]
@@ -489,7 +489,7 @@ private def fo009_vspaceLookup : IO Unit := do
   -- WS-SX SX53.2 part 8: ASID 1's binding lives in the pool object slot 0 names.
   let pool : AsidPool :=
     { slot := 0,
-      entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize) ⟨1⟩ (asidEntryWord ⟨20⟩) }
+      entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) ⟨1⟩ (asidEntryWord ⟨20⟩) }
   let fst := { mkFrozenState [(⟨20⟩, .vspaceRoot vsr), (⟨21⟩, .asidPool pool),
       (⟨22⟩, .pageTable leaf)] with
     asidPools := AsidPoolTable.withPools [(0, ⟨21⟩)] }
@@ -1054,7 +1054,7 @@ actually called; `fo033` pins exactly that. -/
 threads.  Small enough to read, and containing every kind the recorded
 divergences touched. -/
 private def diffTcb (n : Nat) : TCB :=
-  { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨64⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
+  { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨64⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 private def diffEpId    : SeLe4n.ObjId := ⟨60⟩
 private def diffNotifId : SeLe4n.ObjId := ⟨61⟩
@@ -1153,7 +1153,7 @@ private def diffScId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 66
 
 private def diffDonatedSc (head? : Option SeLe4n.ReplyId) : SeLe4n.Kernel.SchedContext :=
   { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReply := head?, isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReplyCode := SeLe4n.ReplyId.linkCode (head?), isActive := true }
 
 /-- **WS-HP HP4.7**: a reservation the *answered caller* holds in its own right.
 
@@ -1514,7 +1514,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨17⟩], badge := none }
   let rid : SeLe4n.ReplyId := ⟨507⟩
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffB, tail := some diffB })
-  let stashCode (stash : Bool) : Nat := if stash then SeLe4n.ReplyId.linkCode (some rid) else 0
+  let stashCode (stash : Bool) : UInt64 := if stash then SeLe4n.ReplyId.linkCode (some rid) else 0
   let istWith (stash : Bool) := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) (diffTcb 62))
@@ -1529,7 +1529,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
       | some t => p t
       | none => false
     | .error _ => false
-  let receiverStash (r : Except KernelError (Unit × FrozenSystemState)) : Nat :=
+  let receiverStash (r : Except KernelError (Unit × FrozenSystemState)) : UInt64 :=
     match r with
     | .ok (_, fs) => match frozenLookupTcb fs diffB with
       | some t => t.pendingReceiveReplyCode
@@ -1769,7 +1769,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
   -- ### Half one: the frame HEADS the context, so both sides pop.
   let heading := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := 0, headOfCode := diffScId.word })
     diffScId (diffDonatedSc (some rid))
   expect "FO-042 control: the answered frame heads the donated context"
     (SeLe4n.Kernel.replyFrameHeadHolder? heading.state rid == some (diffScId, diffB))
@@ -1838,7 +1838,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound diffOwnScId), scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
   let bound := diffAddSchedContext (diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) ownCaller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := 0, headOfCode := diffScId.word })
     diffScId (diffDonatedSc (some rid))) diffOwnScId diffCallerOwnSc
   expect "FO-042 control: the trigger still fires on this state"
     (SeLe4n.Kernel.replyFrameHeadHolder? bound.state rid == some (diffScId, diffB)
@@ -1871,7 +1871,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
     { diffDonatedSc (some rid) with boundThreadCode := 0 }
   let unheld := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := 0, headOfCode := diffScId.word })
     diffScId unheldSc
   expect "FO-042 control: a context bound to thread 0 is the unbound word"
     (SeLe4n.ThreadId.linkCode (some (⟨0⟩ : SeLe4n.ThreadId)) == 0)
@@ -1943,12 +1943,12 @@ private def differentialEndpointReplyMiddleFrameSevers : IO Unit := do
     (diffAddTcb (diffAddTcb (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {})
       caller) server)
     bottomRid { replyId := bottomRid, callerCode := SeLe4n.ThreadId.linkCode (some diffDelegate),
-                next := some (.frame midRid) })
-    midRid { replyId := midRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), prev := some bottomRid,
-             next := some (.frame topRid) })
-    topRid { replyId := topRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prev := some midRid,
-             next := some (.head diffScId) })
-    diffScId { diffDonatedSc (some topRid) with scReply := some topRid }
+                nextFrameCode := midRid.word, headOfCode := 0 })
+    midRid { replyId := midRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), prevCode := bottomRid.word,
+             nextFrameCode := topRid.word, headOfCode := 0 })
+    topRid { replyId := topRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prevCode := midRid.word,
+             nextFrameCode := 0, headOfCode := diffScId.word })
+    diffScId { diffDonatedSc (some topRid) with scReplyCode := topRid.word }
   -- The pre-state really is a three-frame stack, on both surfaces.
   expect "FO-043 control: the cut frame sits between two others (live)"
     (match chain.state.getReply? midRid with
@@ -2084,7 +2084,7 @@ private def differentialEndpointReplyGivesAnsweredCaller : IO Unit := do
   let bystander : TCB := { diffTcb 65 with scBindingScCode := 0, scBindingOwnerCode := 0 }
   let st := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server) bystander)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := 0, headOfCode := diffScId.word })
     diffScId (diffDonatedSc (some rid))
   expect "FO-044 control: the answered frame heads the donated context"
     (SeLe4n.Kernel.replyFrameHeadHolder? st.state rid == some (diffScId, diffB))
@@ -2305,7 +2305,7 @@ private def differentialRemovalGuardRefusalsAgree : IO Unit := do
   let tcbB : TCB :=
     (TCB.setIpcState { diffTcb 63 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
-        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val,
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.word,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let ep : Endpoint :=
     (Endpoint.ofQueues { head := some diffA, tail := some diffB } {})
@@ -2365,7 +2365,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   let tcbEmptyQ : TCB :=
     (TCB.setIpcState { diffTcb 62 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffB),
-        queuePPrevTag := .tcbNext, queuePPrevThread := diffB.val,
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffB.word,
         queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnSend diffEpId))
   let epEmpty : Endpoint := (Endpoint.ofQueues {} {})
   let istEmpty := diffAddEndpoint (diffAddTcb (mkEmptyIntermediateState ()) tcbEmptyQ) diffEpId epEmpty
@@ -2393,7 +2393,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   let tailNamingIt : TCB :=
     (TCB.setIpcState { diffTcb 63 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
-        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val,
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.word,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let epOneSided : Endpoint :=
     (Endpoint.ofQueues { head := some diffA, tail := some diffB } {})
@@ -2575,7 +2575,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
         queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnReceive diffEpId))
   let recvNext : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val, queueNextCode := 0 } (.blockedOnReceive diffEpId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevTag := .tcbNext, queuePPrevThread := diffA.word, queueNextCode := 0 } (.blockedOnReceive diffEpId))
   let twoDeep : Endpoint :=
     (Endpoint.ofQueues {} { head := some diffA, tail := some diffB })
   let ist := diffAddRunningTcb (diffAddTcb (diffAddTcb
@@ -2624,7 +2624,7 @@ private def differentialSchedContextBindAgrees : IO Unit := do
   -- The reservation: unbound, heading no stack.
   let scUnbound : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := 0, scReply := none, isActive := false }
+      boundThreadCode := 0, scReplyCode := 0, isActive := false }
   let ist := diffAddSchedContext
     (diffAddTcb (diffAddTcb (mkEmptyIntermediateState ()) (diffTcb 62)) (diffTcb 63))
     diffScId scUnbound
@@ -2682,7 +2682,7 @@ private def liveUnbindAll (st : SystemState) : Except KernelError (Unit × Syste
   | none => .error (.invalidArgument 0)
 
 /-- The notification-link codes of the frozen context and notification. -/
-private def frozenLinkCodes (fs : FrozenSystemState) : Option (Nat × Nat) :=
+private def frozenLinkCodes (fs : FrozenSystemState) : Option (UInt64 × UInt64) :=
   match fs.getObject? diffScId.toObjId, fs.getObject? diffNotifId with
   | some (.schedContext sc), some (.notification n) => some (sc.notificationCode, n.schedContextCode)
   | _, _ => none
@@ -2704,7 +2704,7 @@ private def differentialSchedContextNotificationLinkAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees fb lb)
   expect "FO-SX8.3: the frozen bind links both ends"
     (match fb with
-     | .ok (_, fs) => frozenLinkCodes fs == some (diffNotifId.toNat, diffScId.toObjId.toNat)
+     | .ok (_, fs) => frozenLinkCodes fs == some (diffNotifId.word, diffScId.toObjId.word)
      | .error _ => false)
   match fb, lb with
   | .ok (_, fs), .ok (_, ls) =>
@@ -2737,7 +2737,7 @@ private def differentialSchedContextNotificationLinkAgrees : IO Unit := do
 
 /-- The frozen holder binding, context head and head reply's upward link. -/
 private def frozenDonationShape (fs : FrozenSystemState) (rid : SeLe4n.ReplyId) :
-    Option (Nat × Nat × Option SeLe4n.ReplyId × Option SeLe4n.Kernel.ReplyStackLink) :=
+    Option (UInt64 × UInt64 × Option SeLe4n.ReplyId × Option SeLe4n.Kernel.ReplyStackLink) :=
   match fs.getObject? diffA.toObjId, fs.getObject? diffScId.toObjId, fs.getObject? rid.toObjId with
   | some (.tcb t), some (.schedContext sc), some (.reply r) =>
     some (t.scBindingScCode, sc.boundThreadCode, sc.scReply, r.next)
@@ -2761,17 +2761,17 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId (some diffA))
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffB),
-      next := some (SeLe4n.Kernel.ReplyStackLink.head diffScId) }
+      nextFrameCode := 0, headOfCode := diffScId.word }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReply := some rid,
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReplyCode := rid.word,
       isActive := true }
   let ist := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (mkEmptyIntermediateState ()) holder) lender) rid reply) diffScId sc
   let fu := frozenSchedContextUnbind diffScId.toObjId (freeze ist)
   expect "FO-SX8.3 (D22) control: the frozen holder starts donated, the context heading the stack"
     (frozenDonationShape (freeze ist) rid ==
-      some (diffScId.toObjId.toNat, diffA.toNat, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
+      some (diffScId.toObjId.word, diffA.word, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
   expect "FO-SX8.3 (D22) DIFFERENTIAL: the unbind of a donated holder agrees"
     (frozenRunAgrees unitResultAgrees fu (liveUnbindAll ist.state))
   expect "FO-SX8.3 (D22): ...succeeds, unbinds the holder and lets go of the stack"
@@ -2788,7 +2788,7 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
      | .error _ => false)
 
 /-- The live notification-link codes of the context and the notification. -/
-private def liveLinkCodes (st : SystemState) : Option (Nat × Nat) :=
+private def liveLinkCodes (st : SystemState) : Option (UInt64 × UInt64) :=
   match st.getSchedContext? diffScId, st.getNotification? diffNotifId with
   | some sc, some n => some (sc.notificationCode, n.schedContextCode)
   | _, _ => none
@@ -2817,10 +2817,10 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
   | .error _ => expect "FO-SX8.3b control: the notification bind succeeds" false
   | .ok (_, st) =>
     expect "FO-SX8.3b control: both ends linked"
-      (liveLinkCodes st == some (diffNotifId.toNat, diffScId.toObjId.toNat))
+      (liveLinkCodes st == some (diffNotifId.word, diffScId.toObjId.word))
     expect "FO-SX8.3b: another notification is refused illegalState"
       (match SeLe4n.Kernel.SchedContextOps.schedContextUnbindNotificationObject vSc
-          ⟨diffNotifId.val + 1⟩ st with
+          (.ofNat (diffNotifId.val + 1)) st with
        | .error .illegalState => true
        | _ => false)
     expect "FO-SX8.3b: the context's notification is unbound, both ends cleared"
@@ -2840,7 +2840,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
           bootCoreId st with
        | .ok (st', _) =>
            ((st'.getSchedContext? diffScId).map (·.boundThreadCode)) == some 0 &&
-             liveLinkCodes st' == some (diffNotifId.toNat, diffScId.toObjId.toNat)
+             liveLinkCodes st' == some (diffNotifId.word, diffScId.toObjId.word)
        | .error _ => false)
     let stCur := { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId (some diffA) }
     expect "FO-SX8.3b (D18): the executing core's current thread is refused illegalState"
@@ -2879,7 +2879,7 @@ private def differentialSchedContextBindPlacesParked : IO Unit := do
   let parkedTcb : TCB := (TCB.setIpcState { diffTcb 62 with threadState := .Ready } .ready)
   let scFree : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := 0, scReply := none, isActive := false }
+      boundThreadCode := 0, scReplyCode := 0, isActive := false }
   let istParked := diffAddSchedContext
     (Builder.createObject (diffAddTcb (mkEmptyIntermediateState ()) (diffTcb 63))
       parkedTcb.tid.toObjId (.tcb parkedTcb))
@@ -2999,10 +2999,10 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   -- (1) the reservation heads a reply stack.
   let headRid : SeLe4n.ReplyId := ⟨70⟩
   let headReply : SeLe4n.Kernel.Reply :=
-    { replyId := headRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), next := some (.head diffScId) }
+    { replyId := headRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), nextFrameCode := 0, headOfCode := diffScId.word }
   let scHeading : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := 0, scReply := some headRid, isActive := false }
+      boundThreadCode := 0, scReplyCode := headRid.word, isActive := false }
   let istHeading := diffAddSchedContext (diffAddReply
     (diffAddTcb (diffAddTcb (mkEmptyIntermediateState ()) (diffTcb 62)) (diffTcb 63))
     headRid headReply) diffScId scHeading
@@ -3028,7 +3028,7 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   let otherDomainTcb : TCB := { diffTcb 62 with domain := ⟨1⟩ }
   let scDomainZero : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := 0, scReply := none, isActive := false }
+      boundThreadCode := 0, scReplyCode := 0, isActive := false }
   let istDomain := diffAddSchedContext
     (diffAddTcb (diffAddTcb (mkEmptyIntermediateState ()) otherDomainTcb) (diffTcb 63))
     diffScId scDomainZero
@@ -3045,9 +3045,9 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   let ownRid : SeLe4n.ReplyId := ⟨71⟩
   let aboveRid : SeLe4n.ReplyId := ⟨72⟩
   let ownReply : SeLe4n.Kernel.Reply :=
-    { replyId := ownRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.frame aboveRid) }
+    { replyId := ownRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := aboveRid.word, headOfCode := 0 }
   let aboveReply : SeLe4n.Kernel.Reply :=
-    { replyId := aboveRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prev := some ownRid }
+    { replyId := aboveRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prevCode := ownRid.word }
   let owedTcb : TCB :=
     (TCB.setIpcState { diffTcb 62 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some ownRid)
@@ -3587,10 +3587,10 @@ private def cancelDonatingCaller : IntermediateState :=
     replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := cancelDonatedScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReply := some cancelReplyId }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReplyCode := cancelReplyId.word }
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.linkCode (some diffA),
-      next := some (.head cancelDonatedScId) }
+      nextFrameCode := 0, headOfCode := cancelDonatedScId.word }
   diffAddTcb (diffAddTcb
     (Builder.createObject
       (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply))
@@ -3737,12 +3737,12 @@ private def differentialEndpointReplyPopsUnheldHead : IO Unit := do
     let base := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
       (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) (mkCaller own?)) (diffTcb 65))
       rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA),
-            next := some (.head diffScId) })
+            nextFrameCode := 0, headOfCode := diffScId.word })
       diffScId unheldSc
     match own? with
     | some s => diffAddSchedContext base s
         { scId := s, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-          boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReply := none,
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReplyCode := 0,
           isActive := true }
     | none => base
   -- ### Half one: the caller holds nothing, so the context is donated back.
@@ -3890,7 +3890,7 @@ private def frozenAgreementComparesDerivationLinks : IO Unit := do
   expect "FO-051: NEGATIVE — a live state whose link words alone changed disagrees"
     (!(frozenStateAgrees (freeze ist)
         (ist.state.setSlotLinkWords diffCnId (SeLe4n.Slot.ofNat 1) .parent
-          (diffCnId.toNat + 1) 1)))
+          diffCnId.word 1)))
 
 
 end SeLe4n.Testing.FrozenOpsSuite

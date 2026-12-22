@@ -194,7 +194,7 @@ theorem qemuVirtExerciserBoundPlatformConfig_bootSafe :
   simp only [qemuVirtExerciserBoundPlatformConfig, qemuVirtExerciserInitialObjects, Exerciser.initialObjects, withBootAsidPools,
     Exerciser.configuredObjects, List.cons_append, List.all_cons,
     Exerciser.bootSafeObjectCheck_vspaceEntry]
-  decide
+  decide +kernel
 
 theorem qemuVirtExerciserBoundPlatformConfig_asidsDistinct :
     bootVSpaceAsidsDistinct qemuVirtExerciserBoundPlatformConfig = true := by

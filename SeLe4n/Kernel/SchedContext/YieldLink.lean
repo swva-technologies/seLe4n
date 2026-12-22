@@ -116,7 +116,7 @@ def yieldToContextOf? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n
   | some t =>
     match t.yieldToCode with
     | 0 => none
-    | k@(_ + 1) => some ⟨k⟩
+    | k => some ⟨k⟩
   | none => none
 
 /-- **seL4-MCS's `schedContext_cancelYieldTo`**: a thread linked to the context
@@ -128,7 +128,7 @@ def cancelYieldTo (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   | some t =>
     match t.yieldToCode with
     | 0 => st
-    | k@(_ + 1) => (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared
+    | k => (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared
   | none => st
 
 /-- **seL4-MCS's `setConsumed`**: the consumed time of context `s` — at most a
@@ -156,7 +156,7 @@ def completeYieldTo (st : SystemState) (yielder : SeLe4n.ThreadId) : SystemState
   | some t =>
     match t.yieldToCode with
     | 0 => st
-    | k@(_ + 1) => cancelYieldTo (setConsumed st ⟨k⟩ yielder) yielder
+    | k => cancelYieldTo (setConsumed st ⟨k⟩ yielder) yielder
   | none => st
 
 /-- **A context's end of the cancel**: a context naming a yielder has both
@@ -171,7 +171,7 @@ def cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId) : SystemState
   | some sc =>
     match sc.yieldFromCode with
     | 0 => st
-    | k@(_ + 1) => (st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨k⟩ TCB.yieldCleared
+    | k => (st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨k⟩ TCB.yieldCleared
   | none => st
 
 /-- **The completion of the yield a context records** (seL4-MCS's
@@ -187,7 +187,7 @@ def completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId) : SystemSta
   | some sc =>
     match sc.yieldFromCode with
     | 0 => st
-    | k@(_ + 1) => cancelYieldFrom (setConsumed st s ⟨k⟩) s
+    | k => cancelYieldFrom (setConsumed st s ⟨k⟩) s
   | none => st
 
 /-- **The link seL4-MCS's `invokeSchedContext_YieldTo` sets** on its linked
@@ -199,8 +199,8 @@ yield, and the context's earlier yield is completed first), so the link it sets
 is the only one either end holds. -/
 def setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId) :
     SystemState :=
-  (st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.val })).updateTcb
-    caller (fun t => { t with yieldToCode := s.val })
+  (st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.word })).updateTcb
+    caller (fun t => { t with yieldToCode := s.word })
 
 /-- **The completion half of seL4-MCS's `unbindFromSC`**: once a thread is
 unbound from the context it held, the yield that context records is completed
@@ -208,10 +208,10 @@ unbound from the context it held, the yield that context records is completed
 `completeYieldFrom`).  `held` is the code of the context the thread held
 (`TCB.scBindingScCode`: `0` for none, else the context's id), read by the
 caller before its first write.  The identity when the thread held none. -/
-def completeHeldYield (st : SystemState) (held : Nat) : SystemState :=
+def completeHeldYield (st : SystemState) (held : UInt64) : SystemState :=
   match held with
   | 0 => st
-  | k@(_ + 1) => completeYieldFrom st ⟨k⟩
+  | k => completeYieldFrom st ⟨k⟩
 
 /-- **seL4-MCS's `invokeSchedContext_Consumed`** (WS-ZA ZA6.9, the
 `seL4_SchedContext_Consumed` invocation on the executing core `c`): the invoked
@@ -336,7 +336,7 @@ theorem completeYieldFrom_eq_objects (st : SystemState) (s : SeLe4n.SchedContext
   · rfl
 
 /-- The completion of a held context's yield writes the object store alone. -/
-theorem completeHeldYield_eq_objects (st : SystemState) (held : Nat) :
+theorem completeHeldYield_eq_objects (st : SystemState) (held : UInt64) :
     completeHeldYield st held = { st with objects := (completeHeldYield st held).objects } := by
   unfold completeHeldYield
   split
@@ -351,11 +351,11 @@ theorem completeYieldFrom_tlbShootdown (st : SystemState) (s : SeLe4n.SchedConte
     (completeYieldFrom st s).tlbShootdown = st.tlbShootdown := by
   rw [completeYieldFrom_eq_objects]
 
-theorem completeHeldYield_scheduler (st : SystemState) (held : Nat) :
+theorem completeHeldYield_scheduler (st : SystemState) (held : UInt64) :
     (completeHeldYield st held).scheduler = st.scheduler := by
   rw [completeHeldYield_eq_objects]
 
-theorem completeHeldYield_tlbShootdown (st : SystemState) (held : Nat) :
+theorem completeHeldYield_tlbShootdown (st : SystemState) (held : UInt64) :
     (completeHeldYield st held).tlbShootdown = st.tlbShootdown := by
   rw [completeHeldYield_eq_objects]
 

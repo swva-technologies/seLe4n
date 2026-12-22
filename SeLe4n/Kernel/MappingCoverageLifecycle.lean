@@ -265,7 +265,7 @@ theorem not_finaliseWritableAny_pageTable (pt : PageTableObject) :
 writes no object, the release and the finalisation write no root, and the
 object retire keeps every root it does not erase. -/
 theorem retireFinalisedObject_preserves_mappingsCovered (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hC : mappingsCovered st) : mappingsCovered (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]
   · unfold mappingsCovered at hC ⊢
@@ -280,12 +280,12 @@ theorem retireFinalisedObject_preserves_mappingsCovered (ec : Concurrency.CoreId
 interrupt node's retire writes no object; the release and the finalisation
 write no root and no page table; the object retire keeps every root it does not
 erase, and erases a page table only at its target. -/
-theorem retireFinalisedObject_preserves_coverage (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalisedObject_preserves_coverage (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ (r : SeLe4n.ObjId) (R : VSpaceRoot) (s : PageTableSlot),
         st.objects[r]? = some (.vspaceRoot R) → s ∈ R.tables →
-        s.table ≠ SeLe4n.ObjId.ofNat (target - 1)) :
+        s.table ≠ (⟨target⟩ : SeLe4n.ObjId)) :
     (mappingsCovered st → mappingsCovered (retireFinalisedObject ec target recorder st)) ∧
       (tableRefsRecorded st → tableRefsRecorded (retireFinalisedObject ec target recorder st)) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
@@ -362,7 +362,7 @@ theorem finaliseDestroyedCapabilities_retireUnnamed (ec : Concurrency.CoreId) (a
       slotRetireTarget st addr.cnode addr.slot ≠ 0 →
       ∀ (r : SeLe4n.ObjId) (R : VSpaceRoot) (s : PageTableSlot),
         st2.objects[r]? = some (.vspaceRoot R) → s ∈ R.tables →
-        s.table ≠ SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1) := by
+        s.table ≠ (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) := by
   obtain ⟨-, k1T, k1P⟩ := cspaceDeleteSlot_coverage hW.1 hD
   have hW1 := cspaceDeleteSlot_preserves_teardownWellFormed hW hD
   obtain ⟨-, hOnly, -⟩ := finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2 hW1.1 hF
@@ -374,14 +374,13 @@ theorem finaliseDestroyedCapabilities_retireUnnamed (ec : Concurrency.CoreId) (a
   obtain ⟨pt1, hpt1, -⟩ := hOnly.pageTable_back hpt
   have hpt0 := k1P _ pt1 hpt1
   have hN : isIrqNodeObjId InterruptLineSet.capacity
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) = false := by
+      (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) = false := by
     unfold retireTargetsIrqNode at hIrq
     simpa [h0] using hIrq
   obtain ⟨c, hc, hFin, hTg⟩ := slotRetireTarget_pageTable h0 hpt0 hN
-  have hNamed : SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1) ∈
+  have hNamed : (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) ∈
       slotPageTables st addr := by
-    have hG : (st.getPageTable? (SeLe4n.ObjId.ofNat
-        (slotRetireTarget st addr.cnode addr.slot - 1))).isSome = true := by
+    have hG : (st.getPageTable? ⟨slotRetireTarget st addr.cnode addr.slot⟩).isSome = true := by
       rw [(SystemState.getPageTable?_eq_some_iff _ _ pt1).2 hpt0]; rfl
     unfold slotPageTables
     rw [show st.slotCapAt addr = some c from hc]
@@ -410,7 +409,7 @@ theorem cspaceDeleteSlotFinalising_preserves_coverage (ec : Concurrency.CoreId) 
 
 /-- The finalisation of one object alone keeps both facts: it writes no root
 and no page table. -/
-theorem finaliseFinalObject_preserves_coverage (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_coverage (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     (mappingsCovered st → mappingsCovered (finaliseFinalObject target st)) ∧
       (tableRefsRecorded st → tableRefsRecorded (finaliseFinalObject target st)) := by
@@ -430,7 +429,7 @@ private theorem coverageCarried_delete (ec : Concurrency.CoreId) (c : CSpaceAddr
   let k := cspaceDeleteSlotFinalising_preserves_coverage ec c hQ.1 hD
   ⟨cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec hQ.1 hD, k.1 hQ.2.1, k.2 hQ.2.2⟩
 
-private theorem coverageCarried_finalise (target : Nat) (s : SystemState)
+private theorem coverageCarried_finalise (target : UInt64) (s : SystemState)
     (hQ : coverageCarried s) : coverageCarried (finaliseFinalObject target s) :=
   let k := finaliseFinalObject_preserves_coverage target s hQ.1.1
   ⟨(finaliseFinalObject_preserves_teardownWellFormed target s hQ.1).1, k.1 hQ.2.1, k.2 hQ.2.2⟩
@@ -595,7 +594,7 @@ theorem finaliseDestroyedCapabilities_preserves_clearTablesInvalid (ec : Concurr
 /-- **The retire keeps every table installed nowhere cleared**: every table
 after it was a table before it. -/
 theorem retireFinalisedObject_preserves_clearTablesInvalid (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hC : clearTablesInvalid st) :
     clearTablesInvalid (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]

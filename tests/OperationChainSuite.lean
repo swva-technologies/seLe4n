@@ -439,27 +439,27 @@ private def chain9LifecycleCascadingRevokeAndAttenuation : IO Unit := do
 private def buildParameterizedTopology
     (threadCount : Nat) (basePriority : Nat) (radix : Nat) (asidCount : Nat) : SystemState :=
   let threads : List (SeLe4n.ObjId × KernelObject) :=
-    (List.range threadCount).map fun i =>
-      let oid : SeLe4n.ObjId := ⟨1000 + i⟩
+    (List.range threadCount).map fun (i : Nat) =>
+      let oid : SeLe4n.ObjId := (.ofNat (1000 + i))
       (oid, .tcb {
-        tid := ⟨1000 + i⟩
-        priority := ⟨basePriority + i⟩
+        tid := (.ofNat (1000 + i))
+        priority := (.ofNat (basePriority + i))
         domain := ⟨0⟩
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨2000⟩ ⟨3000⟩
         ipcBuffer := (SeLe4n.VAddr.ofNat (4096 + i * 4096))
       })
   let cnodeSlots : List (SeLe4n.Slot × Capability) :=
-    (List.range threadCount).map fun i =>
-      (SeLe4n.Slot.ofNat i, { target := .object ⟨1000 + i⟩, rights := AccessRightSet.ofList [.read, .write] })
+    (List.range threadCount).map fun (i : Nat) =>
+      (SeLe4n.Slot.ofNat i, { target := .object (.ofNat (1000 + i)), rights := AccessRightSet.ofList [.read, .write] })
   let cnodeObj : KernelObject :=
     .cnode (CNode.ofList radix cnodeSlots)
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
-    (List.range asidCount).map fun i =>
-      let oid : SeLe4n.ObjId := ⟨3000 + i⟩
+    (List.range asidCount).map fun (i : Nat) =>
+      let oid : SeLe4n.ObjId := .ofNat (3000 + i)
       (oid, .vspaceRoot { asid := SeLe4n.ASID.ofNat (i + 1) })
   let allObjects := threads ++ [(⟨2000⟩, cnodeObj)] ++ vspaceRoots
   let runnableThreads : List SeLe4n.ThreadId :=
-    (List.range threadCount).map fun i => ⟨1000 + i⟩
+    (List.range threadCount).map fun (i : Nat) => (.ofNat (1000 + i))
   let lifecycleTypes : List (SeLe4n.ObjId × KernelObjectType) :=
     (threads.map fun (oid, _) => (oid, .tcb)) ++ [(⟨2000⟩, .cnode)] ++ (vspaceRoots.map fun (oid, _) => (oid, .vspaceRoot))
   let builder := BootstrapBuilder.empty |>.withRunnable runnableThreads
@@ -505,19 +505,19 @@ private def schedulerStressChecks : IO Unit := do
   expect "scheduler same-priority selection deterministic" consistent
 
   let domainThreads : List (SeLe4n.ObjId × KernelObject) :=
-    (List.range 16).map fun i =>
-      let tid : SeLe4n.ThreadId := ⟨4200 + i⟩
-      let dom : SeLe4n.DomainId := ⟨i / 4⟩
-      let vroot : SeLe4n.ObjId := ⟨4100 + (i / 4)⟩
+    (List.range 16).map fun (i : Nat) =>
+      let tid : SeLe4n.ThreadId := (.ofNat (4200 + i))
+      let dom : SeLe4n.DomainId := (.ofNat (i / 4))
+      let vroot : SeLe4n.ObjId := (.ofNat (4100 + (i / 4)))
       (tid.toObjId, .tcb {
         tid := tid
-        priority := ⟨50 + i⟩
+        priority := (.ofNat (50 + i))
         domain := dom
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨4000⟩ vroot
         ipcBuffer := (SeLe4n.VAddr.ofNat (4096 + i * 4096))
       })
   let runnableDomainThreads : List SeLe4n.ThreadId :=
-    (List.range 16).map fun i => ⟨4200 + i⟩
+    (List.range 16).map fun (i : Nat) => (.ofNat (4200 + i))
   let domainStateBaseBuilder :=
     (BootstrapBuilder.empty
       |>.withObject ⟨4000⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 1 []))
@@ -736,7 +736,7 @@ private def chain12IpcCapTransfer : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   -- Step 1: Receiver blocks on endpoint
   let (_, st1) ← expectOkSt "chain12: receiver blocks on endpoint"
@@ -813,7 +813,7 @@ private def ipcCapTransferRevocable : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let (_, st1) ← expectOkSt "chain12b: receiver blocks on endpoint"
     (SeLe4n.Testing.receiveTaking epId receiver none st0)
@@ -1051,7 +1051,7 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let stBase := st0
   -- The message the sender's frame holds; the grant right is the payload's, and
@@ -1181,7 +1181,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) })
       |>.withRunnable [server, nextSender]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · server ⟨serverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · server (.ofNat (serverCNode.toNat + 1000)) 0)
 
   let stBase := st0
   let requestMsg : IpcMessage :=
@@ -1270,19 +1270,19 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
   let cn : SeLe4n.ObjId := ⟨3550⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := server.val, schedContextCode := scId.val }
+      boundTCBCode := server.word, schedContextCode := scId.word }
   -- `held` is the context the server holds; the notification's is always 3530.
   let mk (held : SeLe4n.SchedContextId) : SystemState :=
     let scCtx : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := if held = scId then server.val else 0,
-      notificationCode := ntfnId.val }
+      boundThreadCode := if held = scId then server.word else 0,
+      notificationCode := ntfnId.word }
     let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty otherSc with
-      boundThreadCode := if held = otherSc then server.val else 0 }
+      boundThreadCode := if held = otherSc then server.word else 0 }
     let srv : TCB :=
       { tid := server, priority := ⟨40⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
-        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.val,
-        scBindingScCode := held.val }
+        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.word,
+        scBindingScCode := held.word }
     let caller : TCB := TCB.setIpcState
       { tid := prevCaller, priority := ⟨39⟩,
         domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
@@ -1367,7 +1367,7 @@ private def receiveWithoutSenderInstallsNothing : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let stBase := st0
   let msg : IpcMessage :=
@@ -1394,7 +1394,7 @@ private def receiveWithoutSenderInstallsNothing : IO Unit := do
   -- dequeued — the receiver blocks — so nothing may install.
   let (st3, res3) :=
     SeLe4n.Testing.receiveOnCore epId receiver none
-      bootCoreId (SeLe4n.Testing.withReceiveSlot st2 receiver ⟨receiverCNode.toNat + 1000⟩ 1)
+      bootCoreId (SeLe4n.Testing.withReceiveSlot st2 receiver (.ofNat (receiverCNode.toNat + 1000)) 1)
   expect "chain12e: the send queue really is empty before the second receive"
     ((SeLe4n.Kernel.receiveRendezvousSender? st2 epId).isNone)
   expect "chain12e: a receive that dequeued nothing installs nothing"
@@ -1432,7 +1432,7 @@ private def receiveTakesParkedSenderRegisters : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let msg : IpcMessage :=
     { registers := #[⟨7⟩, ⟨9⟩], badge := some (SeLe4n.Badge.ofNatMasked 5) }
@@ -1524,7 +1524,7 @@ private def revokeWhileParkedTransfersNothing : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let parentAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := senderCNode, slot := parentSlot }
   let srcAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := senderCNode, slot := srcSlot }
@@ -1614,7 +1614,7 @@ private def revokeLeavesIndependentSibling : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let revokedAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := senderCNode, slot := revokedSlot }
   let siblingAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := senderCNode, slot := siblingSlot }
@@ -1717,7 +1717,7 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let stBase := st0
   let msg : IpcMessage :=
@@ -1804,7 +1804,7 @@ private def chain13IpcCapTransferNoGrant : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   let (_, st1) ← expectOkSt "chain13: receiver blocks"
     (SeLe4n.Testing.receiveTaking epId receiver none st0)
@@ -1864,7 +1864,7 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
       |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
-    |> (SeLe4n.Testing.withReceiveSlot · receiver ⟨receiverCNode.toNat + 1000⟩ 0)
+    |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
 
   -- Step 1: Receiver blocks on endpoint
   let (_, st1) ← expectOkSt "chain14: receiver blocks on endpoint"
@@ -1928,7 +1928,7 @@ private def chain15RevokeDeepChain : IO Unit := do
   let rootSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := rootCNode, slot := (SeLe4n.Slot.ofNat 0) }
 
   -- Build initial state with all 16 CNodes (root + 15 children)
-  let childIds : List SeLe4n.ObjId := (List.range 15).map fun i => ⟨7001 + i⟩
+  let childIds : List SeLe4n.ObjId := (List.range 15).map fun (i : Nat) => (.ofNat (7001 + i))
   let childSlots : List SeLe4n.Kernel.CSpaceAddr :=
     childIds.map fun cid => { cnode := cid, slot := (SeLe4n.Slot.ofNat 0) }
   let mut builder := BootstrapBuilder.empty
@@ -2883,7 +2883,7 @@ private def chain30SyscallServiceOps : IO Unit := do
   match syscallEntryOnBoot stQuery with
   | .ok (_, stQ) =>
     let x0 := (SeLe4n.Kernel.Architecture.readReturnFrame stQ ⟨500⟩).x0
-    unless x0 == reg.sid.val.toUInt64 do
+    unless x0 == reg.sid.word do
       throw <| IO.userError s!"chain30: serviceQuery staged x0 = {x0}, expected the ServiceId {reg.sid.val}"
     IO.println "operation-chain check passed [chain30: serviceQuery returned the ServiceId]"
   | .error e => throw <| IO.userError s!"chain30: serviceQuery failed ({toString e})"
@@ -2986,8 +2986,8 @@ private def chain33ServiceLifecycle : IO Unit := do
   let nonEpId : SeLe4n.ObjId := ⟨962⟩  -- notification, not endpoint
   let ifaceId1 : SeLe4n.InterfaceId := ⟨100⟩
   -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-  let svcId1 : ServiceId := ServiceId.ofNat epId1.toNat
-  let svcId2 : ServiceId := ServiceId.ofNat epId2.toNat
+  let svcId1 : ServiceId := (⟨epId1.word⟩ : ServiceId)
+  let svcId2 : ServiceId := (⟨epId2.word⟩ : ServiceId)
   let svcIdMissing : ServiceId := ⟨399⟩
   let iface1 : InterfaceSpec := {
     ifaceId := ifaceId1

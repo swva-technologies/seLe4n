@@ -251,15 +251,17 @@ theorem lookup_freeze_cnode_slots_none (cn : CNode) (slot : SeLe4n.Slot)
   | some c =>
     exfalso
     let s := SeLe4n.Slot.ofNat (extractBits slot.toNat 0 cn.radixWidth)
+    have hw : s.toNat = extractBits slot.toNat 0 cn.radixWidth :=
+      SeLe4n.Slot.toNat_ofNat (cn.lt_word_of_lt_cells hIdx)
     have hs : cn.slots.get? s = some c := by
       show cn.lookup s = some c
       rw [CNode.lookup_eq_lookupCells]
-      simp [s, CNode.lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat, hIdx, hc]
+      simp only [CNode.lookupCells, slotArrayGet, hw, dif_pos hIdx, hc]
     have hsb : s.toNat < 2 ^ cn.radixWidth := by
-      simp only [s, SeLe4n.Slot.toNat_ofNat]; exact extractBits_lt _ _ _
+      rw [hw]; exact extractBits_lt _ _ _
     have hsIdx : extractBits s.toNat 0 cn.radixWidth =
         extractBits slot.toNat 0 cn.radixWidth := by
-      rw [extractBits_identity _ _ hsb]; simp [s, SeLe4n.Slot.toNat_ofNat]
+      rw [extractBits_identity _ _ hsb, hw]
     by_cases hEq : s = slot
     · rw [hEq, hNone] at hs; cases hs
     · exact hNoCollision s (by rw [hs]; simp) hEq hsIdx

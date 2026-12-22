@@ -287,7 +287,7 @@ theorem storeReplyReHead_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemSta
   · exact replyStore_answerReadsKept c Z Z' rid _ h
 
 theorem storeDonationHeadPop_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemState)
-    (scId : SeLe4n.SchedContextId) (head? : Option (SeLe4n.ReplyId × Reply))
+    (scId : SeLe4n.SchedContextId) (head? : Option StackFrame)
     (h : storeDonationHeadPop scId head? Z = .ok Z') : answerReadsKept c Z Z' := by
   rcases head? with _ | ⟨rid, x⟩
   · cases h; exact .refl _
@@ -319,7 +319,7 @@ theorem keepDonatedSchedContext_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Sy
           dsimp only at h
           rw [storeObject_eq_of_leaves (storeLeaves_schedContext hS _)] at h
           have hF1 := insert_answerReadsKept c Z _ _
-            (.schedContext (donationSeverSchedContext sc (head?.bind fun p => p.snd.prev)))
+            (.schedContext (donationSeverSchedContext sc (head?.bind fun p => p.reply.prev)))
             (objects_of_getSchedContext? hS) (fun _ => rfl)
           dsimp only at h
           cases hP : storeDonationHeadPop scId head? _ with
@@ -366,7 +366,7 @@ theorem returnDonatedSchedContext_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : 
             dsimp only at h
             rw [storeObject_eq_of_leaves (storeLeaves_schedContext hS _)] at h
             have hF1 := insert_answerReadsKept c Z _ _
-              (.schedContext (donationReturnSchedContext sc owner (head?.bind fun p => p.snd.prev)))
+              (.schedContext (donationReturnSchedContext sc owner (head?.bind fun p => p.reply.prev)))
               (objects_of_getSchedContext? hS) (fun _ => rfl)
             dsimp only at h
             cases hP : storeDonationHeadPop scId head? _ with
@@ -446,14 +446,14 @@ theorem cleanupPreReceiveDonationMigrated_answerReadsKept (c : SeLe4n.ThreadId) 
   · exact migrateSchedContextReplenishment_answerReadsKept c _ _ _ _
   · exact .refl _
 
-theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : Nat)
+theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : UInt64)
     (t : SeLe4n.ThreadId) :
     answerReadsKept c Z (Z.recordReplyStasher code t) := by
   unfold SystemState.recordReplyStasher
-  rcases code with _ | k
-  · exact .refl _
-  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
-    cases hR : Z.getReply? ⟨k + 1⟩ with
+  by_cases hk : code = 0
+  · simp only [hk, ↓reduceIte]; exact .refl _
+  · simp only [hk, ↓reduceIte]
+    cases hR : Z.getReply? ⟨code⟩ with
     | none => exact .refl _
     | some x =>
       dsimp only
@@ -648,7 +648,7 @@ theorem mapValueAt (h : answerReadsKept c Z s) (k : SeLe4n.ObjId) (F : KernelObj
   · rfl
 
 theorem setSlotLinkWords (h : answerReadsKept c Z s) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField)
-    (x w : Nat) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
+    (x w : UInt64) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 
@@ -857,7 +857,7 @@ theorem storeDonationFramePush_answer (Z : SystemState) (scId : SeLe4n.SchedCont
         · rename_i oldR hO
           rw [storeObject_answer r ρ μ κ _ _ _ _ ((SystemState.getReply?_eq_some_iff _ _ _).mp hO)
               (storeLeaves_reply hO _) (.inr ⟨rfl, rfl⟩)]
-          cases storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) _ with
+          cases storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) _ with
           | error e => rfl
           | ok p => obtain ⟨⟨⟩, Zb⟩ := p; rfl
 
@@ -1148,7 +1148,7 @@ theorem storeDonationFramePush_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Sys
         split at h
         · cases h
         · rename_i oldR hO
-          cases hS : storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) _ with
+          cases hS : storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) _ with
           | error e => rw [hS] at h; cases h
           | ok p =>
             obtain ⟨⟨⟩, Zb⟩ := p

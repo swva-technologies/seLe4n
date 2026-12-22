@@ -555,7 +555,7 @@ theorem enqueueRunnableOnCore_objectsAgreeOffRunLinks_of_ready
     (hInv : st.objects.invExt) :
     (enqueueRunnableOnCore st c tid).objectsAgreeOffRunLinks st := by
   have hObjTcb := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
-  have hVal : (KernelObject.tcb (tcb.setIpcState .ready)) = .tcb tcb := by rw [← hReady, TCB.setIpcState_ipcState]
+  have hVal : (KernelObject.tcb (tcb.setIpcState .ready)) = .tcb tcb := by rw [TCB.setIpcState_ready_of_ready hReady]
   unfold enqueueRunnableOnCore
   simp only [SystemState.getTcbWitnessed?_eq_some hTcb]
   split

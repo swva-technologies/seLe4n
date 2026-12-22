@@ -58,7 +58,7 @@ theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed (st :
     (hChainNone : ∀ sc, st.getSchedContext? scId = some sc →
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid) :
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid) :
     donationChainWellFormed (returnDonatedSchedContextInPlace st holder owner scId) := by
   obtain ⟨newOwner?, _, h⟩ := returnDonatedSchedContextResolved_ok_decompose
     (returnDonatedSchedContextResolved_eq_inPlace st holder owner scId sc hr r ot ht hSc hB hHead
@@ -158,7 +158,7 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
 /-- **The pop commutes with a delivery** to a thread other than the holder. -/
 theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (holder owner : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (holder owner : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     returnDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder owner
         scId =
@@ -168,6 +168,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
     hasSufficientBudget_msg, hPop]
   cases st.getSchedContext? scId with
@@ -221,7 +222,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
 
 section SettleMoves
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 theorem releasePlace_mapTcbInPlace (st : SystemState) (g : TCB → TCB) (c : CoreId)
     (s : SeLe4n.SchedContextId) :
@@ -299,7 +300,7 @@ end SettleMoves
 the holder. -/
 theorem popDonationSettledInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (c holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (home : CoreId) :
     popDonationSettledInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home =
       (popDonationSettledInPlace st c holder scId home).mapTcbInPlace r
@@ -310,7 +311,7 @@ theorem popDonationSettledInPlace_msg (r : SeLe4n.ThreadId)
 
 theorem replyDonationPopInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (c holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (home : CoreId)
     (keep : Bool := false) (core : CoreId := bootCoreId) :
     replyDonationPopInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home
@@ -403,7 +404,7 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
     ∃ rp scId sc, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.scReply = some rid ∧
       (∀ b, rp.prev = some b → b ≠ rid) ∧
-      replyHeadContextCode st rid = scId.val ∧
+      replyHeadContextCode st rid = scId.word ∧
       c.isReserved = false ∧ c ≠ server ∧
       storeLeavesIndexAndTypes st c.toObjId .tcb = true ∧
       st.objects.findsKey c.toObjId = true ∧
@@ -463,7 +464,7 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
     | none => intro h; cases h
     | some h =>
       intro e
-      have : h = rid := by cases h; cases rid; simp only [beq_iff_eq] at e; subst e; rfl
+      have : h = rid := by cases h; cases rid; simp_all
       rw [this]
   have hB : sc.boundThread = some server := by
     exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
@@ -523,19 +524,18 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
   -- The frame below, and the caller it names, as the pre-state had them.
   have hOuterT : ∀ k, outerCallerAcceptableCode st server c k = true →
       outerCallerAcceptableCode T server c k = true := by
-    intro k hk
-    cases k with
-    | zero => rfl
-    | succ o =>
-      simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hk ⊢
+    intro o hk
+    by_cases ho : o = 0
+    · simp [outerCallerAcceptableCode, ho]
+    · simp only [outerCallerAcceptableCode, ho, ↓reduceIte, Bool.and_eq_true] at hk ⊢
       obtain ⟨⟨h1, h2⟩, h3⟩ := hk
       refine ⟨⟨h1, h2⟩, ?_⟩
-      have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+      have hoc : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
         have := SeLe4n.ThreadId.toObjId_injective _ _ e
         rw [← this] at h1; simp at h1
-      have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+      have hor : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
         unfold outerTestAt at h3
-        rw [(show st.getTcb? ⟨o + 1⟩ = none from by
+        rw [(show st.getTcb? ⟨o⟩ = none from by
           unfold SystemState.getTcb?; rw [e, hRp])] at h3
         cases h3
       rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3

@@ -939,7 +939,7 @@ states. The fallback is retained (rather than returning an error) because:
 - The invariant proofs guarantee this branch is dead code in practice
 
 Returns the updated state, or an error if the endpoint or thread is not found. -/
-def endpointQueueRemove
+noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -1014,6 +1014,134 @@ def endpointQueueRemove
       .ok { st with objects := objs }
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
+
+/-- `endpointQueueRemove` over link words: the removed thread's neighbours and the
+queue's ends read and written as the words they are stored as, so the removal
+builds no `some` cell and no queue view. -/
+def endpointQueueRemoveImpl
+    (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId)
+    (st : SystemState) : Except KernelError SystemState :=
+  match st.getObject? endpointId with
+  | some (.endpoint ep) =>
+    match lookupTcb st tid with
+    | none => .error .objectNotFound
+    | some tcb =>
+      let pc := tcb.queuePrevCode
+      let nc := tcb.queueNextCode
+      let st := if pc = 0 then st else st.updateTcb ⟨pc⟩ (queueUnlinkPredecessor tcb)
+      let st := if nc = 0 then st else st.updateTcb ⟨nc⟩ (queueUnlinkSuccessor tcb)
+      let hc := if isReceiveQ then ep.recvHeadCode else ep.sendHeadCode
+      let tc := if isReceiveQ then ep.recvTailCode else ep.sendTailCode
+      let hc' := if SeLe4n.ThreadId.linkIs hc tid then nc else hc
+      let tc' := if SeLe4n.ThreadId.linkIs tc tid then pc else tc
+      let ep' := if isReceiveQ then { ep with recvHeadCode := hc', recvTailCode := tc' }
+        else { ep with sendHeadCode := hc', sendTailCode := tc' }
+      let cleared : KernelObject := .tcb (tcbWithQueueLinks tcb none none none)
+      .ok (withObjectInserted (withObjectInserted st endpointId (.endpoint ep')) tid.toObjId cleared)
+  | some _ => .error (.invalidCapability 0)
+  | none => .error .objectNotFound
+
+/-- A neighbour patched through its link word is the raw patch of the table. -/
+private theorem patchLinkedTcb_eq (st : SystemState) (c : UInt64) (f : TCB → TCB) :
+    (if c = 0 then st else st.updateTcb ⟨c⟩ f) =
+      { st with objects := if c = 0 then st.objects else
+          match st.getObject? (⟨c⟩ : SeLe4n.ThreadId).toObjId with
+          | some (.tcb t) => st.objects.insert (⟨c⟩ : SeLe4n.ThreadId).toObjId (.tcb (f t))
+          | _ => st.objects } := by
+  by_cases h : c = 0
+  · simp only [h, ↓reduceIte]
+  · simp only [h, ↓reduceIte]
+    cases hg : st.getTcb? ⟨c⟩ with
+    | some t =>
+      rw [SystemState.updateTcb_eq_of_some hg]
+      unfold SystemState.getObject?
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hg]
+    | none =>
+      rw [SystemState.updateTcb_eq_self_of_none hg]
+      unfold SystemState.getTcb? at hg
+      unfold SystemState.getObject?
+      split
+      · rename_i t heq; simp [heq] at hg
+      · rfl
+
+/-- A queue end read back after a removal, as its word. -/
+private theorem linkCode_removedEnd (c n : UInt64) (tid : SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkCode (if SeLe4n.ThreadId.ofLinkCode c = some tid then
+        SeLe4n.ThreadId.ofLinkCode n else SeLe4n.ThreadId.ofLinkCode c) =
+      if SeLe4n.ThreadId.linkIs c tid then n else c := by
+  by_cases h : SeLe4n.ThreadId.linkIs c tid = true
+  · rw [if_pos ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr h), if_pos h,
+      SeLe4n.ThreadId.linkCode_ofLinkCode]
+  · rw [if_neg (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp e)), if_neg h,
+      SeLe4n.ThreadId.linkCode_ofLinkCode]
+
+@[csimp] theorem endpointQueueRemove_eq_impl :
+    @endpointQueueRemove = @endpointQueueRemoveImpl := by
+  funext endpointId isReceiveQ tid st
+  unfold endpointQueueRemove endpointQueueRemoveImpl
+  split
+  · rename_i ep _
+    split
+    · rfl
+    · rename_i tcb _
+      have hB : ∀ (e : Endpoint), (if isReceiveQ then e.withReceiveQ
+            (queueRemoveBoundary (if isReceiveQ then e.receiveQ else e.sendQ) tid tcb)
+          else e.withSendQ
+            (queueRemoveBoundary (if isReceiveQ then e.receiveQ else e.sendQ) tid tcb)) =
+          (if isReceiveQ then { e with
+              recvHeadCode := if SeLe4n.ThreadId.linkIs e.recvHeadCode tid then tcb.queueNextCode
+                else e.recvHeadCode
+              recvTailCode := if SeLe4n.ThreadId.linkIs e.recvTailCode tid then tcb.queuePrevCode
+                else e.recvTailCode }
+          else { e with
+              sendHeadCode := if SeLe4n.ThreadId.linkIs e.sendHeadCode tid then tcb.queueNextCode
+                else e.sendHeadCode
+              sendTailCode := if SeLe4n.ThreadId.linkIs e.sendTailCode tid then tcb.queuePrevCode
+                else e.sendTailCode }) := by
+        intro e
+        cases isReceiveQ <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withReceiveQ, Endpoint.withSendQ,
+            Endpoint.receiveQ, Endpoint.sendQ, queueRemoveBoundary, TCB.queuePrev, TCB.queueNext,
+            linkCode_removedEnd]
+      have hP : ∀ (o : ObjectStore),
+          (match tcb.queuePrev with
+            | none => o
+            | some prevTid =>
+              match o[prevTid.toObjId]? with
+              | some (.tcb prevTcb) => o.insert prevTid.toObjId (.tcb (queueUnlinkPredecessor tcb prevTcb))
+              | _ => o) =
+          (if tcb.queuePrevCode = 0 then o else
+            match o[(⟨tcb.queuePrevCode⟩ : SeLe4n.ThreadId).toObjId]? with
+            | some (.tcb prevTcb) =>
+              o.insert (⟨tcb.queuePrevCode⟩ : SeLe4n.ThreadId).toObjId
+                (.tcb (queueUnlinkPredecessor tcb prevTcb))
+            | _ => o) := by
+        intro o
+        by_cases h : tcb.queuePrevCode = 0 <;>
+          simp only [TCB.queuePrev, SeLe4n.ThreadId.ofLinkCode, h, ↓reduceIte]
+      have hN : ∀ (o : ObjectStore),
+          (match tcb.queueNext with
+            | none => o
+            | some nextTid =>
+              match o[nextTid.toObjId]? with
+              | some (.tcb nextTcb) => o.insert nextTid.toObjId (.tcb (queueUnlinkSuccessor tcb nextTcb))
+              | _ => o) =
+          (if tcb.queueNextCode = 0 then o else
+            match o[(⟨tcb.queueNextCode⟩ : SeLe4n.ThreadId).toObjId]? with
+            | some (.tcb nextTcb) =>
+              o.insert (⟨tcb.queueNextCode⟩ : SeLe4n.ThreadId).toObjId
+                (.tcb (queueUnlinkSuccessor tcb nextTcb))
+            | _ => o) := by
+        intro o
+        by_cases h : tcb.queueNextCode = 0 <;>
+          simp only [TCB.queueNext, SeLe4n.ThreadId.ofLinkCode, h, ↓reduceIte]
+      simp only [hP, hN, hB, patchLinkedTcb_eq, SystemState.getObject?,
+        withObjectInserted]
+      cases isReceiveQ <;> rfl
+  · rfl
+  · rfl
 
 /-- Z6-K: endpointQueueRemove does not modify the scheduler. -/
 theorem endpointQueueRemove_scheduler_eq
@@ -1177,7 +1305,7 @@ private theorem FieldRefines.insert_link_update {α : Type} (f : TCB → α)
     alone.  The four conditional inserts write queue links and the removed
     thread's own link clear, so `f` carries whenever it reads none of those. -/
 theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+    (hLinkFree : ∀ (t : TCB) (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn : UInt64),
       f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -1385,10 +1513,11 @@ private theorem FieldRefinesBack.insert_link_update {α : Type} {f : TCB → α}
     obtain ⟨x, hx, hfx⟩ := hB.2 k₀ w hTk
     exact ⟨x, hx, hfx.trans hf⟩)
 
+set_option maxHeartbeats 400000 in
 /-- WS-OD OD1.4: the splice's backward field frame — the donation invariants
     read post-state TCBs and need the pre-state one. -/
 theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+    (hLinkFree : ∀ (t : TCB) (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn : UInt64),
       f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)

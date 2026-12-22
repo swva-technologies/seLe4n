@@ -1448,7 +1448,7 @@ this core's per-core invariant unchanged.  The aggregate does not read
 for any target core. -/
 theorem schedulerInvariant_perCore_independent_of_setLastTimeoutErrorsOnCore
     {st : SystemState} {c c' : CoreId} (_hne : c ≠ c')
-    (v : List (SeLe4n.ThreadId × KernelError)) :
+    (v : List TimeoutError) :
     schedulerInvariant_perCore
       { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c' v } c ↔
     schedulerInvariant_perCore st c := by

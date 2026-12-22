@@ -192,8 +192,8 @@ theorem resolveAddressBits_of_cnodeSlotsKept {st st' : SystemState} (h : CNodeSl
             · next hE =>
               rw [dif_neg hE]
               revert hR
-              cases hS : cn.lookup (SeLe4n.Slot.ofNat (cptr.slotBits
-                  (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth)) with
+              cases hS : cn.lookup (cptr.slotAt
+                  (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth) with
               | some cap =>
                 intro hR
                 dsimp only at hR

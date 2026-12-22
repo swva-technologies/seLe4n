@@ -402,7 +402,7 @@ function of its own. -/
     (checked : Capability → RefusalCarrying Unit)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kRefused : KernelError → SystemState → β)
-    (kStep : Nat → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β) : β :=
   match operand with
@@ -439,7 +439,7 @@ theorem replyRecvOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
-    (kStep : Nat → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β)
     (hR : ∀ e s, kRefused e s = kErr e s)
@@ -485,7 +485,7 @@ theorem replyRecvLongOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
-    (kStep : Nat → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β)
     (hR : ∀ e s, kRefused e s = kErr e s)
@@ -588,7 +588,7 @@ exit rather than copied into each (`replyRecvRoutedRefusal_eq`). -/
     (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId) (capWord : UInt64)
     (rf : SeLe4n.RegisterFile) (root? : Option Capability) (long : Bool)
     (length extraCaps label : Nat)
-    (answered sourceCode : Nat) (awaited : Bool)
+    (answered sourceCode : UInt64) (awaited : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (noCap : Bool) (e : KernelError) (s : SystemState) : SystemState :=
@@ -621,7 +621,7 @@ theorem replyRecvRoutedRefusal_eq (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId) (capWord : UInt64)
     (rf : SeLe4n.RegisterFile) (root? : Option Capability) (long : Bool)
     (length extraCaps label : Nat)
-    (answered sourceCode : Nat) (awaited : Bool)
+    (answered sourceCode : UInt64) (awaited : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (noCap : Bool) (e : KernelError) (s : SystemState) :

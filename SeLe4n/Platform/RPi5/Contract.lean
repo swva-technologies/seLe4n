@@ -155,7 +155,7 @@ def rpi5LowerWitnessIndex : Nat := 2
 /-- PR #889 review round 5: the RPi5 witness is admissible — neither the
     reserved sentinel nor a per-core idle thread. -/
 theorem rpi5LowerWitnessIndex_admissible :
-    SeLe4n.Kernel.separationWitnessAdmissible ⟨rpi5LowerWitnessIndex⟩ = true := by
+    SeLe4n.Kernel.separationWitnessAdmissible (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex) = true := by
   decide
 
 /-- PR #889 review round 5: the RPi5 witness lies in the boot domain. -/
@@ -187,7 +187,7 @@ def rpi5RootServerFrameSlot : Nat := 7
     bound to `v`: four pages cut from the last extension the boot maps,
     directly below its region map (`rootServerReservationOf`). -/
 def rpi5RootServerAt (v : BCM2712Config) : Option SeLe4n.Platform.RootServerReservation :=
-  SeLe4n.Platform.rootServerReservationOf (rpi5BootRamExtensions v) ⟨rpi5LowerWitnessIndex⟩
+  SeLe4n.Platform.rootServerReservationOf (rpi5BootRamExtensions v) (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex)
     rpi5RootTaskIpcBufferVAddr rpi5RootServerFirstObjId (SeLe4n.Slot.ofNat rpi5RootServerFrameSlot)
 
 /-- The Raspberry Pi 5 platform binding instance.
@@ -280,7 +280,7 @@ theorem rpi5_deploymentLabeling :
     (`Platform.Boot.declaredWitnessesInstalled`). -/
 theorem rpi5_deploymentLabeling_separatedThreads :
     (SeLe4n.Platform.PlatformBinding.labeling (platform := RPi5Platform)).separatedThreads =
-      some (⟨rpi5LowerWitnessIndex⟩, ⟨rpi5UpperDomainBase⟩) := by
+      some (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex, SeLe4n.ThreadId.ofNat rpi5UpperDomainBase) := by
   decide
 
 /-- **WS-RR RR5.1**: every entity the boot image creates is in the boot
@@ -306,7 +306,8 @@ theorem rpi5_deploymentLabeling_idle_lowTrusted (c : SeLe4n.Kernel.Concurrency.C
   have hc := c.isLt
   simp only [SeLe4n.Kernel.separationBoundary, rpi5UpperDomainBase, SeLe4n.Kernel.idleThreadId,
     SeLe4n.Kernel.idleThreadIdBase, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.ofNat,
-    SeLe4n.Kernel.Concurrency.numCores] at hc ⊢
+    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.val_mk] at hc ⊢
+  rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
   omega
 
 /-- **WS-SM SM0.E / SM0.G**: structural pinning of the

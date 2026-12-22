@@ -126,7 +126,7 @@ constructors, since the test builder lives outside the archives the host test
 links. -/
 @[export sele4n_probe_save_state]
 def saveProbeState (tid : UInt64) : SeLe4n.Model.SystemState :=
-  let t : SeLe4n.ThreadId := ⟨tid.toNat⟩
+  let t : SeLe4n.ThreadId := ⟨tid⟩
   let objs : List (SeLe4n.ObjId × SeLe4n.Model.KernelObject) :=
     [(t.toObjId, .tcb
       { tid := t, priority := ⟨0⟩, domain := ⟨0⟩,
@@ -156,7 +156,7 @@ layout (`RegisterFile.word`), or every bit set when `tid` has no TCB.
 Owned, as above. -/
 @[export sele4n_probe_saved_context_word]
 def saveProbeContextWord (st : SeLe4n.Model.SystemState) (tid i : UInt64) : UInt64 :=
-  match st.getTcb? ⟨tid.toNat⟩ with
+  match st.getTcb? ⟨tid⟩ with
   | some tcb => tcb.registerContext.word i.toNat
   | none => 0xFFFF_FFFF_FFFF_FFFF
 

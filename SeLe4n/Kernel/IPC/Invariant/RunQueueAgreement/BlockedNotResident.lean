@@ -53,8 +53,7 @@ theorem of_defaultCodes {st : SystemState}
     (h : st.machine.residentCode = (default : SystemState).machine.residentCode) :
     st.blockedNotResident :=
   of_noResidents fun d => by
-    simp [MachineState.residentOnCore, h, CurrentNotResidentElsewhere.default_residentCode,
-      SeLe4n.PerCoreVector.get_eq_getElem]
+    simp [MachineState.residentOnCore, h, CurrentNotResidentElsewhere.default_residentCode]
 
 /-- **It carries across a step that records no new resident and keeps each
 resident's IPC state.** -/

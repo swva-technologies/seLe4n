@@ -603,6 +603,7 @@ theorem cdtLinksAgree_of_cnode_iff {st st' : SystemState} (h : cdtLinksAgree st)
       (st'.objects[oid]?).bind KernelObject.tcbSlots = (st.objects[oid]?).bind KernelObject.tcbSlots) :
     cdtLinksAgree st' :=
   cdtLinksAgree_of_eq h hCdt (SystemState.slotLinkAt_eq_of_slots hCn hTcb)
+    (SystemState.slotInObject_iff_of_slots hCn hTcb)
 
 /-- **A step that keeps the tree keeps the links when the slots the tree names
 keep theirs and every other slot reads no link**: the tree's other slots held
@@ -612,12 +613,15 @@ link, which is what a retype does. -/
 theorem cdtLinksAgree_of_named {st st' : SystemState} (h : cdtLinksAgree st)
     (hCdt : st'.cdt = st.cdt)
     (hNamed : ∀ r f, st.cdt.mentions r → st'.slotLinkAt r f = st.slotLinkAt r f)
-    (hOff : ∀ r f, ¬ st.cdt.mentions r → st'.slotLinkAt r f = none) :
+    (hOff : ∀ r f, ¬ st.cdt.mentions r → st'.slotLinkAt r f = none)
+    (hNull : st'.nullFree) :
     cdtLinksAgree st' := by
-  refine cdtLinksAgree_of_eq h hCdt (funext fun r => funext fun f => ?_)
-  by_cases hm : st.cdt.mentions r
-  · exact hNamed r f hm
-  · rw [hOff r f hm, h.none_of_not_mentions hm f]
+  refine ⟨?_, hNull⟩
+  have hL : st'.slotLinkAt = st.slotLinkAt := funext fun r => funext fun f => by
+    by_cases hm : st.cdt.mentions r
+    · exact hNamed r f hm
+    · rw [hOff r f hm, h.1.none_of_not_mentions hm f]
+  rw [hCdt, hL]; exact h.1
 
 /-- **What a frame keeps of the bundle less its shape**: a step that keeps the
 tree, every CNode, every thread's slots and every Reply keeps every conjunct but
@@ -657,12 +661,6 @@ theorem capabilityBundleOffLinks_of_frame {st st' : SystemState}
     obtain ⟨o, hO, hE⟩ := SystemState.slotCap_back_of_slots (hCn oid) (hTcb oid) hO'
       (by rw [hLook]; exact Option.some_ne_none _)
     exact capTargetKindBackedAt_mono hReply
-      (fun cn hC => by
-        cases e : st.getCNode? cn with
-        | none => exact absurd e hC
-        | some c =>
-          have := hCnodeFwd cn c ((SystemState.getCNode?_eq_some_iff st cn c).mp e)
-          rw [(SystemState.getCNode?_eq_some_iff st' cn c).mpr this]; simp)
       _ (hRCPV oid o slot cap hO (by rw [hE]; exact hLook))
 
 theorem capabilityInvariantBundle_of_frame {st st' : SystemState}
@@ -722,8 +720,6 @@ theorem capTargetKindBacked_of_agree {st st' : SystemState}
     capTargetKindBacked st' := fun oid o' slot cap hO hL => by
   obtain ⟨o, hc, hS, -⟩ := hA.obj_slots_back hO
   exact capTargetKindBackedAt_mono (fun rid h => by rw [hA.getReply? rid]; exact h)
-    (fun cn h => by
-      rw [← Option.isSome_iff_ne_none, hA.getCNode?_isSome]; exact Option.isSome_iff_ne_none.mpr h)
     _ (h oid o slot cap hc (by rw [← hS]; exact hL))
 
 /-- A step that keeps the tree and changes objects only in their CNodes' links

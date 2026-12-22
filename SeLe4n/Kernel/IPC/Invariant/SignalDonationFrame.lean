@@ -276,9 +276,10 @@ theorem scId?_of_scCode {t t' : TCB} (h : t'.scBindingScCode = t.scBindingScCode
     t'.schedContextBinding.scId? = t.schedContextBinding.scId? := by
   unfold TCB.schedContextBinding SchedContextBinding.ofCodes
   rw [h]
-  cases t.scBindingScCode with
-  | zero => rfl
-  | succ k => cases t'.scBindingOwnerCode <;> cases t.scBindingOwnerCode <;> rfl
+  by_cases h0 : t.scBindingScCode = 0
+  · simp [h0]
+  · simp only [h0, ↓reduceIte]
+    split <;> split <;> rfl
 
 /-- A step keeping every binding link keeps both projections. -/
 theorem of_bindingLinksAgree {st st' : SystemState} (h : bindingLinksAgree st st') :
@@ -363,7 +364,7 @@ theorem cutCancelledCallerHead_scIdLinksAgree (st : SystemState) (tcb : TCB)
   · have F1 := SchedLinkFrame.storeReplyOver hI ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) hS
     have hI1 := storeObject_preserves_objects_invExt s s1 _ _ hI hS
     have F2 := SchedLinkFrame.updateSchedContext s1 scId
-      (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+      (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
     exact ⟨hA.trans (scIdLinksAgree.of_schedLinkFrame (F1.trans F2)),
       SystemState.updateSchedContext_preserves_objects_invExt _ scId _ hI1⟩
   · refine ⟨hA.trans ((scIdLinksAgree.updateTcb s holder
@@ -436,6 +437,7 @@ theorem cancelRecvBusyReply_scIdLinksAgree (ctx : LabelingContext) (tid : SeLe4n
     (st : SystemState) (hInv : st.objects.invExt) :
     scIdLinksAgree st (cancelRecvBusyReply ctx tid gate decoded ec st) := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact .refl st
   · exact cancelReplyHolder_scIdLinksAgree st _ ec hInv
@@ -457,7 +459,7 @@ from the state the completion is handed names exactly the cores the donation
 writes. -/
 
 /-- **What the guard reads of an object**: a notification's context word. -/
-def ntfnContextOf : Option KernelObject → Option Nat
+def ntfnContextOf : Option KernelObject → Option UInt64
   | some (.notification n) => some n.schedContextCode
   | _ => none
 

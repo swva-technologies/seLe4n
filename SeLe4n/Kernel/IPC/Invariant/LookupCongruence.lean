@@ -444,7 +444,7 @@ theorem storeObject_offSchedulerAgrees_of_agree {s1 s2 r1 r2 : SystemState}
 /-- Recording a Reply's stasher keeps two states that agree off the scheduler in
 agreement: a Reply is the same object in both, so both record it or neither
 does. -/
-theorem recordReplyStasher_offSchedulerAgrees {s1 s2 : SystemState} (code : Nat)
+theorem recordReplyStasher_offSchedulerAgrees {s1 s2 : SystemState} (code : UInt64)
     (recv : SeLe4n.ThreadId) (hRel : OffSchedulerAgrees s1 s2)
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt) :
     OffSchedulerAgrees (s1.recordReplyStasher code recv) (s2.recordReplyStasher code recv) := by
@@ -481,7 +481,7 @@ is the TCB of the other store with its run-queue fields rewritten. -/
 theorem lookupTcb_back_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffSchedulerLinks s1) {tid : SeLe4n.ThreadId} {t' : TCB}
     (hL : lookupTcb s2 tid = some t') :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
       lookupTcb s1 tid = some t ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
                     runBucketPrevCode := rbpv, runBucketNextCode := rbnx,

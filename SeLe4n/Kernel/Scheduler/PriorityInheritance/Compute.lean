@@ -139,7 +139,7 @@ reads each TCB through `objectEntry?`, which allocates nothing. -/
 
 /-- The walk of at most `n` waiters from the one code `c` names, folding each
 waiter's effective priority into the maximum code `acc`. -/
-def maxWaiterCode (st : SystemState) : Nat → Nat → Nat → Nat
+def maxWaiterCode (st : SystemState) : Nat → UInt64 → Nat → Nat
   | 0, _, acc => acc
   | n + 1, c, acc =>
     if c = 0 then acc else
@@ -200,13 +200,13 @@ private theorem maxWaiterCode_eq_fold (st : SystemState) :
   | 0, _, _, _ => rfl
   | _ + 1, none, _, _ => rfl
   | n + 1, some w, a, hw => by
-    have hv : w.val ≠ 0 := fun e => hw (by cases w; simp_all)
+    have hv : w.word ≠ 0 := fun e => hw (by cases w; simp_all)
     simp only [SystemState.replyWaitersWalk, List.foldl_cons, maxWaiterCode, ThreadId.linkCode,
       hv, if_false]
     have hE := objectEntry?_tcb_match st w
       (fun t => maxWaiterCode st n t.replyWaiterNextCode (Nat.max a (t.boostedPriority.val + 1))) a
     simp only at hE
-    rw [show (⟨w.val⟩ : ThreadId) = w from rfl, hE]
+    rw [show (⟨w.word⟩ : ThreadId) = w from rfl, hE]
     cases hT : st.getTcb? w with
     | none =>
       simp only [Option.bind_none]

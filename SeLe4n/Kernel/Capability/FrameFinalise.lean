@@ -838,7 +838,7 @@ retired), all read before the delete by
 the delete writes: the state from before the delete is then dead when the
 delete runs, and its stores are made in place. -/
 @[noinline] noncomputable def cspaceDeleteThenFinalise (executingCore : Concurrency.CoreId)
-    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target recorder : Nat)
+    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target recorder : UInt64)
     (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlot addr st with
@@ -1423,10 +1423,6 @@ theorem cspaceDeleteTeardownAt_eq_frame_of (ec : Concurrency.CoreId) (cnode : Se
   | some cap =>
     dsimp only
     cases hT : cap.target with
-    | cnodeSlotWord _ =>
-      refine cspaceDeleteTeardownAt_of_nothing ec cnode slot st ?_ ?_
-      · simp [slotPageTables, hL, capabilityPageTable, hT]
-      · cases hM : cap.mapping <;> simp [slotMappedPages, hL, capabilityMappedPage, hT, hM]
     | replyCap _ =>
       refine cspaceDeleteTeardownAt_of_nothing ec cnode slot st ?_ ?_
       · simp [slotPageTables, hL, capabilityPageTable, hT]
@@ -2243,7 +2239,7 @@ inductive FinalisingDeleteChain (ec : Concurrency.CoreId) : SystemState → Syst
   | step {s1 s2 s3 : SystemState} (c : CSpaceAddr)
       (hD : cspaceDeleteSlotFinalising ec c s1 = .ok ((), s2))
       (hRest : FinalisingDeleteChain ec s2 s3) : FinalisingDeleteChain ec s1 s3
-  | finalise {s1 s3 : SystemState} (target : Nat)
+  | finalise {s1 s3 : SystemState} (target : UInt64)
       (hRest : FinalisingDeleteChain ec (finaliseFinalObject target s1) s3) :
       FinalisingDeleteChain ec s1 s3
 
@@ -2252,7 +2248,7 @@ keeps.** -/
 theorem FinalisingDeleteChain.closed {ec : Concurrency.CoreId} (Q : SystemState → Prop)
     (hStep : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : Nat) (s : SystemState), Q s → Q (finaliseFinalObject target s)) :
+    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s)) :
     ∀ {st st' : SystemState}, FinalisingDeleteChain ec st st' → Q st → Q st'
   | _, _, .refl _, h => h
   | _, _, .step c hD hRest, h =>
@@ -2312,8 +2308,9 @@ thread, card, 2026-10-25: "list order"). -/
 @[inline] def zombieNextSlot (o : KernelObject) (skip : Nat) : Nat :=
   match o with
   | .cnode cn =>
-    if skip != 0 && cn.occHead == skip then SlotOccupancy.nextWord cn.occ (cn.occHead - 1)
-    else cn.occHead
+    if skip != 0 && cn.occHead.toNat == skip then
+      (SlotOccupancy.nextAt cn.occ (cn.occHead - 1)).toNat
+    else cn.occHead.toNat
   | .tcb t =>
     if t.spaceCells[0].isSome && skip != 1 then 1
     else if t.spaceCells[1].isSome && skip != 2 then 2
@@ -2343,7 +2340,7 @@ The loop's own slot (`rootSlot` of `root`) is passed over. -/
   let d := slotRetireTarget st cnode slot
   if d = 0 then 0
   else
-    let x := SeLe4n.ObjId.ofNat (d - 1)
+    let x := (⟨d⟩ : SeLe4n.ObjId)
     match st.getObject? x with
     | some o =>
       let k := zombieNextSlot o (zombieSkip root rootSlot x)
@@ -2489,8 +2486,8 @@ child has left the tree. -/
       let fc := st.slotLinkNodeWord src srcSlot .firstChild
       if fc = 0 then done st
       else
-        let cc := SeLe4n.ObjId.ofNat (fc - 1)
-        let cs := SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1)
+        let cc := (⟨fc⟩ : SeLe4n.ObjId)
+        let cs := (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot)
         if cspaceDeleteAdmitted ⟨cc, cs⟩ st then
           let st1 := cspaceDeletePerformAt cc cs st
           if deletePreemptAfter (units + 1) st1 then deletePreemptionExit done stopped revoking src srcSlot zc zs st1
@@ -2502,7 +2499,7 @@ child has left the tree. -/
     if c = 0 then deleteLoopK done stopped illegal ec src srcSlot revoking zc zs units 0 0 0 zc zs 0 st
     else
       deleteLoopK done stopped illegal ec src srcSlot revoking zc zs units 1 (zombieDepth st)
-        (zombieObjectSlots st (SeLe4n.ObjId.ofNat (slotRetireTarget st zc zs - 1))) zc zs c st
+        (zombieObjectSlots st (⟨slotRetireTarget st zc zs⟩ : SeLe4n.ObjId)) zc zs c st
   | 1 =>
     match depth, budget with
     | 0, _ =>
@@ -2528,7 +2525,7 @@ child has left the tree. -/
             else deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 2 0 0 zc zs 0 st2
           else illegal st1
         else
-          let x := SeLe4n.ObjId.ofNat (slotRetireTarget st1 cnode slot - 1)
+          let x := (⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId)
           let s := SeLe4n.Slot.ofNat (c1 - 2)
           let j := zombieSlotClass st1 zc zs x s
           if j = 0 then
@@ -2543,10 +2540,10 @@ child has left the tree. -/
             if deletePreemptAfter (units + 1) st1 then deletePreemptionExit done stopped revoking src srcSlot zc zs st1
             else
               deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 1 d
-                (zombieObjectSlots st1 (SeLe4n.ObjId.ofNat (slotRetireTarget st1 x s - 1))) x s j st1
+                (zombieObjectSlots st1 (⟨slotRetireTarget st1 x s⟩ : SeLe4n.ObjId)) x s j st1
           else
             deleteLoopK done stopped illegal ec src srcSlot revoking zc zs units 1 d
-              (zombieObjectSlots st1 (SeLe4n.ObjId.ofNat (slotRetireTarget st1 x s - 1))) x s j st1
+              (zombieObjectSlots st1 (⟨slotRetireTarget st1 x s⟩ : SeLe4n.ObjId)) x s j st1
   | _ =>
     if (st.slotCapAt ⟨zc, zs⟩).isSome then
       let st1 := zombieDeleteSlot ec zc zs st
@@ -2554,8 +2551,8 @@ child has left the tree. -/
       else deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 3 0 0 cnode slot 0 st1
     else if revoking then
       let fc := st.slotLinkNodeWord src srcSlot .firstChild
-      if fc ≠ 0 ∧ SeLe4n.ObjId.ofNat (fc - 1) = zc ∧
-          SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1) = zs then illegal st
+      if fc ≠ 0 ∧ (⟨fc⟩ : SeLe4n.ObjId) = zc ∧
+          (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot) = zs then illegal st
       else if deletePreemptAfter (units + 1) st then deletePreemptionExit done stopped revoking src srcSlot zc zs st
       else deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 3 0 0 cnode slot 0 st
     else done st
@@ -3089,7 +3086,7 @@ theorem cspaceDeleteSlotZombie_closed {ec : Concurrency.CoreId} {addr : CSpaceAd
     {st st' : SystemState} (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : Nat) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hQ : Q st) (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : Q st' :=
   (cspaceDeleteSlotZombie_chain ec addr h).closed Q hDel hFin hQ
 
@@ -3148,7 +3145,7 @@ noncomputable def cspaceDeleteSlotFinalisingCores (st : SystemState) (addr : CSp
   let target := slotRetireTarget st addr.cnode addr.slot
   if target = 0 then []
   else if retireTargetsIrqNode target ||
-      finalObjectWritesCores (st.getObjectType? (SeLe4n.ObjId.ofNat (target - 1)))
+      finalObjectWritesCores (st.getObjectType? (⟨target⟩ : SeLe4n.ObjId))
     then Concurrency.allCores
   else []
 
@@ -3171,7 +3168,7 @@ theorem cspaceDeleteSlotFinalisingCores_quiet {st : SystemState} {addr : CSpaceA
     (hNil : cspaceDeleteSlotFinalisingCores st addr = []) :
     retireTargetsIrqNode (slotRetireTarget st addr.cnode addr.slot) = false ∧
       finalObjectWritesCores (st.getObjectType?
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1))) = false := by
+        (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId)) = false := by
   unfold cspaceDeleteSlotFinalisingCores at hNil
   dsimp only at hNil
   rw [if_neg h0] at hNil
@@ -3375,7 +3372,7 @@ theorem copyThreadSpacesZombie_closed {ec : Concurrency.CoreId} {st st' : System
     (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : Nat) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hSet : ∀ s s', Q s → copyThreadSpaces ec s vtid cnSrc vrSrc cnData fhSrc = .ok s' → Q s')
     (hQ : Q st) (h : copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     Q st' := by
@@ -3504,7 +3501,7 @@ theorem cspaceRevokeCdtFinalising_closed {ec : Concurrency.CoreId} {addr : CSpac
     {st st' : SystemState} (Q : SystemState → Prop)
     (hDel : ∀ (c : CSpaceAddr) (s s' : SystemState), Q s →
       cspaceDeleteSlotFinalising ec c s = .ok ((), s') → Q s')
-    (hFin : ∀ (target : Nat) (s : SystemState), Q s → Q (finaliseFinalObject target s))
+    (hFin : ∀ (target : UInt64) (s : SystemState), Q s → Q (finaliseFinalObject target s))
     (hQ : Q st) (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : Q st' :=
   (cspaceRevokeCdtFinalising_chain ec addr st st' h).closed Q hDel hFin hQ
 

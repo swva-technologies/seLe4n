@@ -137,20 +137,20 @@ each update is specialised in. -/
 match so no `some` cell is built for a receiver with a successor
 (`storeSendRendezvousCode_eq`). -/
 @[noinline] noncomputable def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : Nat) (msg : IpcMessage) : SystemState :=
+    (head : SeLe4n.ThreadId) (nextCode : UInt64) (msg : IpcMessage) : SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint true nextCode)
-  let s2 := match nextCode with
-    | 0 => s1
-    | c => s1.updateTcb ⟨c⟩ tcbAsQueueHead
+  let s2 := if nextCode = 0 then s1 else s1.updateTcb ⟨nextCode⟩ tcbAsQueueHead
   (s2.updateTcb head tcbOffQueue).updateTcb head
     (receiveCompleteTcb msg)
 
 theorem storeSendRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : Nat) (msg : IpcMessage) :
+    (head : SeLe4n.ThreadId) (nextCode : UInt64) (msg : IpcMessage) :
     storeSendRendezvousCode st endpointId head nextCode msg =
       storeSendRendezvous st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) msg := by
-  unfold storeSendRendezvousCode storeSendRendezvous
-  rcases nextCode with _ | c <;> rfl
+  unfold storeSendRendezvousCode storeSendRendezvous SeLe4n.ThreadId.ofLinkCode
+  by_cases h : nextCode = 0
+  · subst h; rfl
+  · simp only [h, ↓reduceIte]; rfl
 
 /-- WS-ZA ZA4.7: the guarded send rendezvous's writes are the specification's
 pop and receive completion. -/
@@ -377,7 +377,7 @@ appended to the send queue (`storeEndpointEnqueue`), then blocked holding no
 message -- its words stay in its registers.  Compiled as its own function so
 each update is specialised in. -/
 @[noinline] def storeSendBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (sender : SeLe4n.ThreadId) (tailCode : Nat) : SystemState :=
+    (sender : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
   (storeEndpointEnqueueCode st endpointId false sender tailCode).updateTcb sender
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnSend endpointId))
 
@@ -444,7 +444,7 @@ theorem wakeThread_bootCore_eq_ensureRunnable (st : SystemState) (tid : SeLe4n.T
   -- `hReady` makes the wake's object write a re-store of the value already
   -- present: structure eta collapses the update to the TCB itself.
   have hEta : ((tcb.setIpcState (.ready : ThreadIpcState)) : TCB) = tcb := by
-    rw [← hReady, TCB.setIpcState_ipcState]
+    rw [TCB.setIpcState_ready_of_ready hReady]
   have hObj : st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready))
       = st.objects := by
     refine ObjectStore.insert_eq_self_of_getElem? ?_

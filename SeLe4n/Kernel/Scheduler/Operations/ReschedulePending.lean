@@ -342,7 +342,7 @@ theorem markCandidacyGainFor_eq_with_scheduler (st : SystemState) (tid : SeLe4n.
 equality instance is called). -/
 @[inline] def currentSlotIs (o : Option SeLe4n.ThreadId) (tid : SeLe4n.ThreadId) : Bool :=
   match o with
-  | some t => t.val == tid.val
+  | some t => t.word == tid.word
   | none => false
 
 theorem currentSlotIs_eq (o : Option SeLe4n.ThreadId) (tid : SeLe4n.ThreadId) :
@@ -350,8 +350,8 @@ theorem currentSlotIs_eq (o : Option SeLe4n.ThreadId) (tid : SeLe4n.ThreadId) :
   cases o with
   | none => rfl
   | some t =>
-    by_cases h : t.val = tid.val
-    · have : t = tid := SeLe4n.ThreadId.ext h
+    by_cases h : t.word = tid.word
+    · have : t = tid := by cases t; cases tid; simp_all
       subst this; simp [currentSlotIs]
     · have : t ≠ tid := fun e => h (by rw [e])
       simp only [currentSlotIs, Option.some_beq_some]

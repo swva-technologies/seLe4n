@@ -25,6 +25,7 @@ theorem returnUnheldSchedContextInPlace_popFrame (st : SystemState)
     (owner : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
     popFrame (returnUnheldSchedContextInPlace st owner scId) st := by
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact popFrame.refl st
   · split
@@ -33,8 +34,7 @@ theorem returnUnheldSchedContextInPlace_popFrame (st : SystemState)
       · exact popFrame.refl st
       · split
         · exact popFrame.refl st
-        · dsimp only
-          refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
+        · refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
             ((markCandidacyGainFor_popFrame _ _ _).trans ?_)
           split
           · refine (popFrame_updateTcb _ _ _ ?_).trans
@@ -76,6 +76,7 @@ theorem returnUnheldSchedContextInPlace_tcbAt (st : SystemState)
     (hX : st.objects[x]? = some (.tcb t)) :
     (returnUnheldSchedContextInPlace st owner scId).objects[x]? = some (.tcb t) := by
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact hX
   · split
@@ -84,8 +85,7 @@ theorem returnUnheldSchedContextInPlace_tcbAt (st : SystemState)
       · exact hX
       · split
         · exact hX
-        · dsimp only
-          rw [markKeyChangeParts_objects, markCandidacyGainFor_objects]
+        · rw [markKeyChangeParts_objects, markCandidacyGainFor_objects]
           split
           · rw [objects_updateTcb_ne _ _ _ _ hx]
             exact modifyReply_tcbAt _ _ _
@@ -104,7 +104,7 @@ theorem returnUnheldSchedContextInPlace_reply (st : SystemState)
     (hR : st.getReply? hr = some r) (hO : st.getTcb? owner = some ot)
     (hb : ∀ b, r.prev = some b → b ≠ hr) :
     (returnUnheldSchedContextInPlace st owner scId).objects[hr.toObjId]? =
-      some (.reply { r with prev := none, next := none }) := by
+      some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   have hRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hOo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hO
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
@@ -117,6 +117,7 @@ theorem returnUnheldSchedContextInPlace_reply (st : SystemState)
     rw [hSc]
     rw [objects_modifyObject_ne _ _ _ _ hSR, hRo]
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [hSc, hH, hR, hO]
   rw [markKeyChangeParts_objects, markCandidacyGainFor_objects]
   cases hP : r.prev with

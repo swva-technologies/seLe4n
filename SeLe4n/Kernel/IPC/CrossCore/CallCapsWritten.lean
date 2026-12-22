@@ -147,7 +147,7 @@ server's registers for a message of at most four words. -/
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
   performCallCapsDelivered st endpointId caller r rt.queueNextCode rid layout rf len
     badgeWord badged core sv sb sroot count rv rb rroot
-    (rt.scBindingScCode == 0 && (callerScId st caller).val != 0) (callerScId st caller)
+    (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
 
 /-- The transfer's report and state, once its total form is read off. -/
@@ -191,7 +191,7 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   rw [receiveTransferCapsDone_of_ok hOk]
   unfold callLinkCapsDelivered callLinkCapsWritten
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
-  cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).val != 0)
+  cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).word != 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     have h := callRendezvousCaps_eq_delivered st endpointId caller r rt.queueNext rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)
@@ -215,7 +215,7 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
   performCallCapsDeliveredLong st endpointId caller r rt.queueNextCode rid layout rf len
     badgeWord badged core sv sb sroot count rv rb rroot
-    (rt.scBindingScCode == 0 && (callerScId st caller).val != 0) (callerScId st caller)
+    (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
 
 /-- `callLinkCapsDeliveredLong` is the long linking call's written state with
@@ -249,7 +249,7 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
   rw [receiveTransferCapsDone_of_ok hOk]
   unfold callLinkCapsDeliveredLong callLinkCapsWritten
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
-  cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).val != 0)
+  cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).word != 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     have h := callRendezvousCaps_eq_deliveredLong st endpointId caller r rt.queueNext rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)

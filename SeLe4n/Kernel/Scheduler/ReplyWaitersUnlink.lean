@@ -273,9 +273,7 @@ theorem queue_s (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) {l : List
             obtain ⟨hc', v', hv', hp', -⟩ := hQ.1
             rw [hh] at hc'; cases hc'
             rw [U.hW0] at hv'; cases hv'
-            cases e : vw0.prevCode with
-            | zero => rfl
-            | succ k => rw [e] at hp'; cases hp'
+            exact (ThreadId.ofLinkCode_eq_none_iff _).1 hp'
         rw [if_pos hPrevZero]
       · rw [if_neg hh]
         have hPrevZero : vw0.prevCode ≠ 0 := fun e => by

@@ -32,7 +32,6 @@ inductive SchedulerStep where
   | switchDomain
   | processReplenishmentsDue (currentTime : Nat)
   | ipcTimeoutTick (scId : SchedContextId)
-  deriving Repr
 
 -- ============================================================================
 -- D5-A2: SchedulerTrace type

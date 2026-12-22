@@ -325,9 +325,8 @@ theorem capabilityBadgesWellFormed_of_tcbSlotsStore {st st1 : SystemState}
 /-- An absent bound-notification code is the zero code. -/
 theorem TCB.boundNotificationCode_eq_zero {t : TCB} (h : t.boundNotification.isSome = false) :
     t.boundNotificationCode = 0 := by
-  cases hc : t.boundNotificationCode with
-  | zero => rfl
-  | succ k => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofLinkCode] at h
+  refine Classical.byContradiction fun hc => ?_
+  simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofLinkCode] at h
 
 /-- `.tcbBindNotification`: the bind writes the notification's bound-thread code
 and the thread's bound-notification code — fields only the reciprocity reads —
@@ -389,9 +388,9 @@ theorem bindNotification_preserves_ipcInvariantFull
                     SeLe4n.ThreadId.optCode_none])
                 (by
                   rw [hAt2]
-                  have hn : nid.val ≠ 0 := by simpa using hFree.1.1.1
+                  have hn : nid.word ≠ 0 := by simpa using hFree.1.1.1
                   simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ObjId.ofLinkCode,
-                    hn, SeLe4n.ObjId.optCode])
+                    hn, SeLe4n.ObjId.optCode, SeLe4n.ObjId.val])
                 (by
                   rw [hNe2 _ (Ne.symm hNeIds), hAt1]
                   show (0, SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode
@@ -425,7 +424,7 @@ theorem unbindNotification_preserves_ipcInvariantFull
       · rename_i st1 hStore1
         have hTraw := lookupTcb_some_objects st tcbId tcb hT
         obtain ⟨n0, hN0, hN0c⟩ :=
-          hInv.notificationBindingReciprocal.tcb hTraw (c := nid.val) hBound
+          hInv.notificationBindingReciprocal.tcb hTraw (c := nid) hBound
         have hNraw : st.objects[nid]? = some (.notification n0) := hN0
         have hNeIds : tcbId.toObjId ≠ nid := by
           intro hEq
@@ -1619,13 +1618,13 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
             (SchedContextId.ofObjId vScId.val) sc).mp hSc
           -- The purge writes the context's release links alone: the store it
           -- leaves holds the context off them, with the same bound thread.
-          have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩
-          have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.toNat⟩ hInv
+          have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
+          have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.word⟩ hInv
           have hObjInvCleaned :=
-            SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.toNat⟩ hObjInv
+            SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
           obtain ⟨scP, hScP, hEP⟩ := hA.symm.getSchedContext?_some' hSc
           have hInvStored := storeObject_schedContextContentUpdate_preserves_ipcInvariantFull
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.toNat⟩)
+            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
             stStored vScId.val scP _ hObjInvCleaned hInvCleaned
             ((SystemState.getSchedContext?_eq_some_iff _ _ scP).mp hScP) hStore
             (by
@@ -1633,7 +1632,7 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
                 (sc := scP) (fun x : SchedContext => x.boundThread) hEP
               exact (SchedContextOps.configuredSchedContext_boundThread _ _ _ _ _ _ _ _).trans h)
           have hObjInvStored0 := storeObject_preserves_objects_invExt
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.toNat⟩)
+            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
             stStored vScId.val _ hObjInvCleaned hStore
           split at hStep
           · cases hStep
@@ -1641,11 +1640,11 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
           · rename_i boundTid hBound
             -- The release placement writes release links alone (WS-ZA ZA6.4).
             have hObjInvStored := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ hObjInvStored0
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hObjInvStored0
             replace hInvStored := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
               (.of_releaseLinks (SystemState.releasePlace_agree stStored
-                (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩)) hInvStored
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ =
+                (determineTargetCore st boundTid) ⟨vScId.val.word⟩)) hInvStored
+            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
               stPlaced at hStep hObjInvStored hInvStored
             split at hStep
             · rename_i boundTcb hBT
@@ -1991,29 +1990,29 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     | none => rfl
     | some x => rw [hB] at hFreeGuard; simp at hFreeGuard
   have hPreT := (SystemState.getTcb?_eq_some_iff st vThreadId.val tcb).mp hT
-  have hPreS : st.objects[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]?
+  have hPreS : st.objects[(⟨vScId.val.word⟩ : SeLe4n.SchedContextId).toObjId]?
       = some (.schedContext sc) :=
     (SystemState.getSchedContext?_eq_some_iff st
       (SchedContextId.ofObjId vScId.val) sc).mp hSc
   have hNeIds : vThreadId.val.toObjId
-      ≠ (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId := by
+      ≠ (⟨vScId.val.word⟩ : SeLe4n.SchedContextId).toObjId := by
     intro h
     rw [h, hPreS] at hPreT
     exact absurd (Option.some.inj hPreT) (fun hx => KernelObject.noConfusion hx)
   have hObjInv1 := ObjectStore.invExt_insert st.objects
     vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) hObjInv
-  have hAtS2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]?
+  have hAtS2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[(⟨vScId.val.word⟩ : SeLe4n.SchedContextId).toObjId]?
       = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) := by
-    have h1 : (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }))[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]? = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) := by
+    have h1 : (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }))[(⟨vScId.val.word⟩ : SeLe4n.SchedContextId).toObjId]? = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) := by
       exact ObjectStore.getElem?_insert_self st.objects _ _ hObjInv
     rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hNeIds) hObjInv1]
     exact h1
-  have hAtT2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[vThreadId.val.toObjId]?
-      = some (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) := by
+  have hAtT2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[vThreadId.val.toObjId]?
+      = some (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }) := by
     exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
   have hFrame2 : ∀ oid : SeLe4n.ObjId, oid ≠ vThreadId.val.toObjId →
-      oid ≠ (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId →
-      (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[oid]?
+      oid ≠ (⟨vScId.val.word⟩ : SeLe4n.SchedContextId).toObjId →
+      (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[oid]?
         = st.objects[oid]? := by
     intro oid hNeT hNeS
     rw [ObjectStore.getElem?_insert_ne _ _ hNeT hObjInv1]
@@ -2021,17 +2020,17 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
       hObjInv]
   have hNoOther : ∀ (t' : SeLe4n.ThreadId) (tcb2 : TCB), t' ≠ vThreadId.val →
       st.objects[t'.toObjId]? = some (.tcb tcb2) →
-      tcb2.schedContextBinding.scId? ≠ some ⟨vScId.val.toNat⟩ := by
+      tcb2.schedContextBinding.scId? ≠ some ⟨vScId.val.word⟩ := by
     intro t' tcb2 _ hT2 hS2
-    obtain ⟨scX, hScX, hBX⟩ := hBidir t' tcb2 ⟨vScId.val.toNat⟩ hT2 hS2
+    obtain ⟨scX, hScX, hBX⟩ := hBidir t' tcb2 ⟨vScId.val.word⟩ hT2 hS2
     have : scX = sc := by
       have := hScX.symm.trans hPreS
       simpa only [Option.some.injEq, KernelObject.schedContext.injEq] using this
     rw [this, hFree] at hBX
     cases hBX
   have hInv2 := ipcInvariantFull_of_schedBindingRewrite st _ vThreadId.val
-    ⟨vScId.val.toNat⟩ tcb
-    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }
+    ⟨vScId.val.word⟩ tcb
+    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }
     sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     hInv hPreT hAtT2 hPreS hAtS2 hFrame2
     rfl rfl rfl rfl rfl rfl rfl rfl
@@ -2419,7 +2418,7 @@ theorem schedContextUnbindTail_preserves_ipcInvariantFull
   -- below are stated over.
   rw [SystemState.updateTcb_after_rewriteObject_schedContext stA scObj _ h tid tcb _ hObjInvA
     ((SystemState.getTcb?_eq_some_iff stA tid tcb).mpr hPreT)]
-  have hScObjEq : (⟨scObj.toNat⟩ : SeLe4n.SchedContextId).toObjId = scObj := rfl
+  have hScObjEq : (⟨scObj.word⟩ : SeLe4n.SchedContextId).toObjId = scObj := rfl
   have hObjInv2 := ObjectStore.invExt_insert stA.objects scObj
     (.schedContext sc') hObjInvA
   have hNeIds : tid.toObjId ≠ scObj := by
@@ -2436,9 +2435,9 @@ theorem schedContextUnbindTail_preserves_ipcInvariantFull
     intro oid hNeT hNeS
     rw [ObjectStore.getElem?_insert_ne _ _ hNeT hObjInv2]
     rw [ObjectStore.getElem?_insert_ne stA.objects _ hNeS hObjInvA]
-  have hPreS' : stA.objects[(⟨scObj.toNat⟩ : SeLe4n.SchedContextId).toObjId]?
+  have hPreS' : stA.objects[(⟨scObj.word⟩ : SeLe4n.SchedContextId).toObjId]?
       = some (.schedContext sc) := hPreS
-  have hInv3 := ipcInvariantFull_of_schedBindingRewrite stA _ tid ⟨scObj.toNat⟩ tcb
+  have hInv3 := ipcInvariantFull_of_schedBindingRewrite stA _ tid ⟨scObj.word⟩ tcb
     { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }
     sc sc'
     hInvA hPreT (hScObjEq ▸ hAtT3) hPreS' (hScObjEq ▸ hAtS3)
@@ -2526,7 +2525,7 @@ theorem schedContextUnbind_preserves_ipcInvariantFull
         have hInv1 := insertObjects_schedContextClear_preserves_ipcInvariantFull st
           vScId.val sc { sc with boundThreadCode := 0, isActive := false }
           hObjInv hInv hScRaw hNoRef
-        have hInv2 := purgeReplenishment_preserves_ipcInvariantFull _ ⟨vScId.val.toNat⟩ hInv1
+        have hInv2 := purgeReplenishment_preserves_ipcInvariantFull _ ⟨vScId.val.word⟩ hInv1
         refine ipcInvariantFull_of_objects_eq ?_ hInv2
         · rfl
   · contradiction
@@ -3866,7 +3865,7 @@ theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjI
     have hR' := hR; rw [hEq] at hR'
     obtain ⟨h1, h2, -⟩ := passiveObjectQuiescent_reply hQ hR'
     refine ⟨h1, ?_⟩
-    have : rid = ⟨x.val⟩ := by rw [← hEq]; rfl
+    have : rid = ⟨x.word⟩ := by rw [← hEq]; rfl
     rw [this]; exact h2
   refine ⟨fun tid tcb scId hT hTB => ?_, fun tid tcb scId owner hT hB => ?_,
     fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
@@ -3921,7 +3920,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     (h : threadRetirable st x = true) (hInv : ipcInvariantFull st) :
     erasedTargetDetached st x := by
   obtain ⟨t, hT, hTid, -, hQ, -⟩ := threadRetirable_parts h
-  obtain ⟨-, -, -, -, hQN, hQP, -⟩ := threadQuiescent_codes hQ
+  obtain ⟨-, -, -, hQN, hQP, -⟩ := threadQuiescent_codes hQ
   have hReady := threadQuiescent_ipcState hQ
   have hNoEp : ∀ ep : Endpoint, st.objects[x]? ≠ some (.endpoint ep) := fun ep h' => by
     rw [hT] at h'; cases h'
@@ -3979,17 +3978,14 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     exact hNoR r (hEq ▸ (SystemState.getReply?_eq_some_iff st rid r).mp hR)
   · rw [hT]
     simp [notificationBindingCodes, KernelObject.bindingCodes,
-      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
 
 /-- A binding read off its codes names the context its context word names. -/
 theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
-    (h : t.schedContextBinding.scId? = some s) : t.scBindingScCode = s.val := by
+    (h : t.schedContextBinding.scId? = some s) : t.scBindingScCode = s.word := by
   unfold TCB.schedContextBinding at h
-  generalize t.scBindingScCode = c at h ⊢
-  generalize t.scBindingOwnerCode = o at h
-  cases c with
-  | zero => cases h
-  | succ c => rw [SchedContextBinding.scId?_ofCodes_succ] at h; cases h; rfl
+  exact ((SeLe4n.SchedContextId.linkIs_iff _ _).mp
+    ((SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mp h)).1
 
 /-- ...and a context word names the context the binding read off it names. -/
 theorem TCB.schedContextBinding_scId?_of_code {t : TCB} {s : SeLe4n.SchedContextId}
@@ -4030,17 +4026,17 @@ theorem schedContextRetirable.tcbNamesNone {st : SystemState} {x : SeLe4n.ObjId}
     (h : schedContextRetirable st x = true) (hC : schedContextBindingConsistent st)
     (hD : donationOwnerValid st) (hB : allTimeoutBudgetsNone st)
     {k : SeLe4n.ObjId} {t : TCB} (hK : st.objects[k]? = some (.tcb t)) :
-    objectNamesSchedContext (.tcb t) ⟨x.val⟩ = false := by
+    objectNamesSchedContext (.tcb t) ⟨x.word⟩ = false := by
   obtain ⟨sc, hS, -⟩ := schedContextRetirable_parts h
   have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
   simp only [objectNamesSchedContext, hB _ _ hT, Bool.or_false]
-  cases hc : (SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩) with
+  cases hc : (SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.word⟩) with
   | false => rfl
   | true =>
     exfalso
     obtain ⟨sc', hS', hb⟩ := schedContextBindingBidirectional_of_consistent hC hD _ t _ hT
       (TCB.schedContextBinding_scId?_of_code hc)
-    have hx : (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
+    have hx : (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
     rw [hx, hS] at hS'; cases hS'
     rw [schedContextRetirable_boundThread h hS] at hb; cases hb
 
@@ -4049,7 +4045,7 @@ read backwards). -/
 theorem schedContextRetirable_false_of_tcbNamed {st : SystemState} {x k : SeLe4n.ObjId}
     {t : TCB} (hC : schedContextBindingConsistent st) (hD : donationOwnerValid st)
     (hB : allTimeoutBudgetsNone st) (hK : st.objects[k]? = some (.tcb t))
-    (hN : objectNamesSchedContext (.tcb t) ⟨x.val⟩ = true) :
+    (hN : objectNamesSchedContext (.tcb t) ⟨x.word⟩ = true) :
     schedContextRetirable st x = false := by
   cases hR : schedContextRetirable st x with
   | false => rfl
@@ -4148,14 +4144,14 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 `erasedTargetDetached_of_admitted`), and the recorded retire after it
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hObjInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
     ipcInvariantFull (retireFinalObject ec target recorder st) ∧
       (retireFinalObject ec target recorder st).objects.invExt := by
   rcases retireFinalObject_cases ec target recorder st with hE | ⟨-, hSz, hAdm, hE⟩
   · rw [hE]; exact ⟨hInv, hObjInv⟩
   rw [hE]
-  generalize SeLe4n.ObjId.ofNat (target - 1) = x at hAdm ⊢
+  generalize (⟨target⟩ : SeLe4n.ObjId) = x at hAdm ⊢
   obtain ⟨i0, room0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv hSz
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?
@@ -4440,11 +4436,10 @@ theorem lifecyclePreRetypeCleanup_detached_frame
       -- context (`hB`), so the unbind completes nothing, and has yielded to
       -- none (`tcbYieldUnlinked`), so the suspend's cancel clears nothing.
       have h0 : tcb.scBindingScCode = 0 := by
-        rcases hc : tcb.scBindingScCode with _ | n
-        · rfl
-        · exfalso
-          simp only [TCB.schedContextBinding, hc, SeLe4n.Kernel.SchedContextBinding.ofCodes] at hB
-          split at hB <;> cases hB
+        refine Classical.byContradiction fun hc => ?_
+        simp only [TCB.schedContextBinding, hc, SeLe4n.Kernel.SchedContextBinding.ofCodes,
+          ↓reduceIte] at hB
+        split at hB <;> cases hB
       have hC0 : completeHeldYield st tcb.scBindingScCode = st := by rw [h0]; rfl
       rw [hC0, cleanupTcbReferences_id_of_detached st target tcb hObjInv hObj hDet
         st rfl rfl] at hStep
@@ -4455,7 +4450,7 @@ theorem lifecyclePreRetypeCleanup_detached_frame
           have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
           rw [hDet.tcbSelfId tcb hObj, hObj] at hT'
           cases hT'
-          rw [hDet.tcbYieldUnlinked tcb hObj]
+          rw [hDet.tcbYieldUnlinked tcb hObj]; rfl
         · rfl
       rw [hY] at hStep
       split at hStep
@@ -4536,14 +4531,14 @@ private theorem restoreToReady_getElem_eq_of_quiescent
       -- than over a copy of its field list, so a field added to the restore
       -- reaches this proof instead of leaving it quietly weaker.
       have hSame : tcb.restoredToReady = tcb := by
-        have h1 := (TCB.ipcState_eq_iff_codes _ _).1 (hQ.ready tcb hLk)
+        have h1 := (TCB.ipcState_eq_ready_iff _).1 (hQ.ready tcb hLk)
         have h2 := hQ.noNext tcb hLk
         have h3 := hQ.noPrev tcb hLk
         have h4 := hQ.noPPrev tcb hLk
         have h5 := hQ.noStash tcb hLk
         have h6 := (TCB.pendingFault_eq_none_iff _).1 (hNoFault tcb hLk)
         cases tcb
-        simp_all [ThreadIpcState.objectCode, ThreadIpcState.stateCode]
+        simp_all [ThreadIpcState.objectCodeOr, ThreadIpcState.replierCodeOr, ThreadIpcState.stateCode]
       rw [hSame]
       have hPre : st.objects[tid.toObjId]? = some (.tcb tcb) :=
         (SystemState.getTcb?_eq_some_iff st tid tcb).mp hLk
@@ -5203,17 +5198,16 @@ theorem cancelYieldTo_preserves_ipcInvariantFull (st : SystemState) (tid : SeLe4
   · rename_i t hT
     split
     · exact hInv
-    · rename_i k _
-      have hInv1 : ipcInvariantFull (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared) := by
-        cases hS : st.getSchedContext? ⟨k + 1⟩ with
+    · have hInv1 : ipcInvariantFull (st.updateSchedContext ⟨t.yieldToCode⟩ SchedContext.yieldCleared) := by
+        cases hS : st.getSchedContext? ⟨t.yieldToCode⟩ with
         | none => rw [SystemState.updateSchedContext_eq_self_of_none hS]; exact hInv
         | some sc =>
           rw [SystemState.updateSchedContext_eq_of_some hS]
-          exact insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull st ⟨k + 1⟩ sc _
+          exact insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull st ⟨t.yieldToCode⟩ sc _
             hObjInv hInv ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) rfl
-      have hO1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k + 1⟩
+      have hO1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨t.yieldToCode⟩
         SchedContext.yieldCleared hObjInv
-      have hT1 : (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
+      have hT1 : (st.updateSchedContext ⟨t.yieldToCode⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
         rw [SystemState.updateSchedContext_getTcb? _ _ _ hObjInv]; exact hT
       rw [SystemState.updateTcb_eq_of_some hT1]
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hO1 hInv1
@@ -5562,7 +5556,7 @@ derivation edge recorded. -/
 theorem irqControlGet_ok {control dst : CSpaceAddr} {line : Nat} {st st' : SystemState}
     (h : irqControlGet control dst line st = .ok ((), st')) :
     irqControlLineRefusal st line = none ∧
-    ∃ stI, cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    ∃ stI, cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) = .ok ((), stI) ∧
       st' = stI.cdtAddChild control dst .mint := by
   rw [irqControlGet_eq_signalThenInsert] at h
@@ -5571,7 +5565,7 @@ theorem irqControlGet_ok {control dst : CSpaceAddr} {line : Nat} {st st' : Syste
   | none =>
     rw [hR] at h
     simp only at h
-    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at h; cases h
     | ok r =>

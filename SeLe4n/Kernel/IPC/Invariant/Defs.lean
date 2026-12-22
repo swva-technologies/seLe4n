@@ -1928,12 +1928,19 @@ theorem replyStashedAt_eq_replyIsStashed {st : SystemState}
         | .blockedOnReceive _ => t.pendingReceiveReply == some rid
         | _ => false) := by
     intro t
-    have hs : t.ipcStateCode = t.ipcState.stateCode := by
-      unfold TCB.ipcState; rw [ThreadIpcState.stateCode_ofCodes]
     have hp : (SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = (t.pendingReceiveReply == some rid) :=
       SeLe4n.ReplyId.linkIs_eq_beq _ _
-    rw [hs, hp]
-    cases t.ipcState <;> simp [ThreadIpcState.stateCode]
+    rw [hp]
+    by_cases h1 : t.ipcStateCode = 1
+    · obtain ⟨e, he⟩ := (TCB.ipcStateCode_eq_one_iff t).1 h1
+      rw [he]; simp [h1]
+    · have hn : ∀ e, t.ipcState ≠ .blockedOnReceive e :=
+        fun e he => h1 ((TCB.ipcStateCode_eq_one_iff t).2 ⟨e, he⟩)
+      have h1' : (t.ipcStateCode == 1) = false := by simpa using h1
+      rw [h1', Bool.false_and]
+      cases hs : t.ipcState with
+      | blockedOnReceive e => exact absurd hs (hn e)
+      | _ => rfl
   apply Bool.eq_iff_iff.mpr
   unfold SystemState.replyIsStashed
   change _ ↔ st.objects.fold false (fun acc k v => acc || (fun (_ : SeLe4n.ObjId) (obj : KernelObject) =>
@@ -1985,9 +1992,7 @@ theorem pendingReceiveReplyWellFormed.stashedAt {st : SystemState}
   obtain ⟨⟨ep, hB⟩, -⟩ := h.1 tid tcb rid hG hP
   obtain ⟨r, hR, hS⟩ := h.2.2 tid tcb rid hG hP
   refine ⟨r, (SystemState.getReply?_eq_some_iff st rid r).mp hR, ?_⟩
-  have hs : tcb.ipcStateCode = 1 := by
-    have := congrArg ThreadIpcState.stateCode hB
-    unfold TCB.ipcState at this; rw [ThreadIpcState.stateCode_ofCodes] at this; exact this
+  have hs : tcb.ipcStateCode = 1 := (TCB.ipcStateCode_eq_one_iff tcb).2 ⟨_, hB⟩
   have hp : SeLe4n.ReplyId.linkIs tcb.pendingReceiveReplyCode rid = true :=
     (SeLe4n.ReplyId.linkIs_iff _ _).mpr hP
   rw [SystemState.replyStashedAt_of_linkIs st rid r hS, hG]
@@ -2120,11 +2125,11 @@ theorem storeObject_preserves_ipcInvariant_of_ne_notification
 stasher** — the record is the identity or exactly that store
 (`SystemState.recordReplyStasher_eq_or`), so each bundle reads it through the
 Reply-store lemma it already has. -/
-theorem recordReplyStasher_of_store {P : SystemState → Prop} {st : SystemState} {code : Nat}
+theorem recordReplyStasher_of_store {P : SystemState → Prop} {st : SystemState} {code : UInt64}
     {recv : SeLe4n.ThreadId} (hP : P st)
     (hStore : ∀ (rid : SeLe4n.ReplyId) (r : Reply) (st' : SystemState),
       st.objects[rid.toObjId]? = some (.reply r) →
-      storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st = .ok ((), st') →
+      storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st = .ok ((), st') →
       P st') :
     P (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hR, hS⟩
@@ -2132,7 +2137,7 @@ theorem recordReplyStasher_of_store {P : SystemState → Prop} {st : SystemState
   · exact hStore rid r _ hR hS
 
 /-- A property read off thread objects alone survives the record. -/
-theorem recordReplyStasher_of_tcbs {P : SystemState → Prop} {st : SystemState} {code : Nat}
+theorem recordReplyStasher_of_tcbs {P : SystemState → Prop} {st : SystemState} {code : UInt64}
     {recv : SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
     (hTcbs : ∀ st' : SystemState, (∀ (x : SeLe4n.ObjId) (t : TCB),
         st'.objects[x]? = some (.tcb t) ↔ st.objects[x]? = some (.tcb t)) → P st') :
@@ -2140,7 +2145,7 @@ theorem recordReplyStasher_of_tcbs {P : SystemState → Prop} {st : SystemState}
   hTcbs _ (fun _ _ => SystemState.recordReplyStasher_getElem?_tcb_iff st code recv hObjInv)
 
 /-- The record of a reply's stasher writes no notification. -/
-theorem ipcInvariant_of_recordReplyStasher {st : SystemState} {code : Nat}
+theorem ipcInvariant_of_recordReplyStasher {st : SystemState} {code : UInt64}
     {recv : SeLe4n.ThreadId} (hObjInv : st.objects.invExt) (hInv : ipcInvariant st) :
     ipcInvariant (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩
@@ -2412,7 +2417,7 @@ theorem notificationSignal_result_wellFormed_wake
   cases o <;> simp
 
 theorem notificationSignal_result_wellFormed_merge
-    (mergedBadge : SeLe4n.Badge) (b : Nat) (n : Notification) :
+    (mergedBadge : SeLe4n.Badge) (b : UInt64) (n : Notification) :
     notificationQueueWellFormed
       { state := .active,
         hasPendingBadge := true, pendingWord := mergedBadge, boundTCBCode := b,         taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode } := by
@@ -2420,7 +2425,7 @@ theorem notificationSignal_result_wellFormed_merge
 
 /-- notificationWait result notification is well-formed (badge-consume path):
     idle state, empty queue, no badge. -/
-theorem notificationWait_result_wellFormed_badge (b : Nat) (n : Notification) :
+theorem notificationWait_result_wellFormed_badge (b : UInt64) (n : Notification) :
     notificationQueueWellFormed
       { state := NotificationState.idle,
         hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := b,
@@ -3396,7 +3401,7 @@ consumer rather than being a name nothing reads. -/
 theorem replyStackOuterCaller?_follows_policy (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hCut : r.prev = none) :
     cancelledMiddleCallerPolicy = CancelledMiddleCallerPolicy.severAtCut ∧
       replyStackOuterCaller? st scId = .ok none :=
@@ -3512,7 +3517,7 @@ def replyStackLinks? :
 
 /-- WS-OD OD2.4: the reply-stack data an object carries **as a SchedContext** —
 the head of its stack.  `none` for every other object and for an absent key. -/
-def schedContextStackHead? : Option KernelObject → Option (Option SeLe4n.ReplyId)
+noncomputable def schedContextStackHead? : Option KernelObject → Option (Option SeLe4n.ReplyId)
   | some (.schedContext sc) => some sc.scReply
   | _ => none
 
@@ -4312,7 +4317,7 @@ def donationHeadResolves (st : SystemState) (scId : SeLe4n.SchedContextId) : Pro
   ∀ sc : SchedContext, st.objects[scId.toObjId]? = some (.schedContext sc) →
     ∃ head?, donationHeadOf? st scId sc = .ok head? ∧
       ∀ (rid : SeLe4n.ReplyId) (r : Reply) (below : SeLe4n.ReplyId),
-        head? = some (rid, r) → r.prev = some below →
+        head? = some ⟨rid, r⟩ → r.prev = some below →
         ∃ b : Reply, st.objects[below.toObjId]? = some (.reply b)
 
 /-- The head validation, unfolded on a resolving head. -/
@@ -4321,7 +4326,7 @@ theorem donationHeadOf?_of_reciprocal (st : SystemState) (scId : SeLe4n.SchedCon
     (hHead : sc.scReply = some rid)
     (hR : st.objects[rid.toObjId]? = some (.reply r))
     (hNext : r.next = some (.head scId)) :
-    donationHeadOf? st scId sc = .ok (some (rid, r)) := by
+    donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) := by
   unfold donationHeadOf?
   rw [hHead]
   have hGet : st.getReply? rid = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hR
@@ -4337,9 +4342,9 @@ theorem donationHeadResolves_of_chainWellFormed (st : SystemState)
   | none => exact ⟨none, donationHeadOf?_of_no_stack st scId sc hR, fun _ _ _ h => by cases h⟩
   | some rid =>
     obtain ⟨r, hRObj, hNext⟩ := hChain.headLinkReciprocal scId sc hSc rid hR
-    refine ⟨some (rid, r), donationHeadOf?_of_reciprocal st scId sc rid r hR hRObj hNext, ?_⟩
+    refine ⟨some ⟨rid, r⟩, donationHeadOf?_of_reciprocal st scId sc rid r hR hRObj hNext, ?_⟩
     intro rid' r' below hEq hPrev
-    obtain ⟨hRid, hR'⟩ := Prod.mk.inj (Option.some.inj hEq)
+    obtain ⟨hRid, hR'⟩ := StackFrame.mk.inj (Option.some.inj hEq)
     subst hRid; subst hR'
     obtain ⟨b, hB, _⟩ := hChain.prevLinkReciprocal rid r below hRObj hPrev
     exact ⟨b, hB⟩
@@ -5651,14 +5656,14 @@ theorem notDonationOwner_of_notBlockedOnReply {st st' : SystemState} {x : SeLe4n
 
 /-- A bound-notification word's reciprocity code (`KernelObject.bindingCodes`)
 is `0` exactly for the word `0`. -/
-theorem boundNotificationBindingCode_eq_zero {n : Nat}
+theorem boundNotificationBindingCode_eq_zero {n : UInt64}
     (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode n) = 0) : n = 0 := by
   by_cases hn : n = 0
   · exact hn
   · simp [SeLe4n.ObjId.ofLinkCode, hn, SeLe4n.ObjId.optCode] at h
 
 /-- Two bound-notification words with one reciprocity code are one word. -/
-theorem boundNotificationBindingCode_inj {a b : Nat}
+theorem boundNotificationBindingCode_inj {a b : UInt64}
     (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode a) =
       SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode b)) : a = b := by
   by_cases ha : a = 0 <;> by_cases hb : b = 0 <;>
@@ -5684,10 +5689,10 @@ code names a slot whose opposite code is this slot's id plus one, so the named
 slot is the opposite kind. -/
 def notificationBindingReciprocal (st : SystemState) : Prop :=
   ∀ k : SeLe4n.ObjId,
-    (∀ c : Nat, (notificationBindingCodes st.objects[k]?).1 = c + 1 →
-      (notificationBindingCodes st.objects[(⟨c⟩ : SeLe4n.ObjId)]?).2 = k.val + 1) ∧
-    (∀ c : Nat, (notificationBindingCodes st.objects[k]?).2 = c + 1 →
-      (notificationBindingCodes st.objects[(⟨c⟩ : SeLe4n.ObjId)]?).1 = k.val + 1)
+    (∀ c : SeLe4n.ObjId, (notificationBindingCodes st.objects[k]?).1 = c.val + 1 →
+      (notificationBindingCodes st.objects[c]?).2 = k.val + 1) ∧
+    (∀ c : SeLe4n.ObjId, (notificationBindingCodes st.objects[k]?).2 = c.val + 1 →
+      (notificationBindingCodes st.objects[c]?).1 = k.val + 1)
 
 /-- **Two states hold the same notification-binding codes at every slot** — the
 frame `notificationBindingReciprocal` reads.  Every transition that writes neither
@@ -5808,8 +5813,8 @@ theorem of_codes {st st' : SystemState}
     (hR : notificationBindingReciprocal st) : notificationBindingReciprocal st' := by
   intro k
   refine ⟨fun c hc => ?_, fun c hc => ?_⟩
-  · rw [h ⟨c⟩]; exact (hR k).1 c (by rw [← h k]; exact hc)
-  · rw [h ⟨c⟩]; exact (hR k).2 c (by rw [← h k]; exact hc)
+  · rw [h c]; exact (hR k).1 c (by rw [← h k]; exact hc)
+  · rw [h c]; exact (hR k).2 c (by rw [← h k]; exact hc)
 
 /-- An empty store is reciprocal. -/
 theorem of_objects_none {st : SystemState} (h : ∀ k : SeLe4n.ObjId, st.objects[k]? = none) :
@@ -5825,14 +5830,14 @@ theorem of_kindPreservingWrite {st st' : SystemState} (h : kindPreservingWrite s
 
 /-- A thread's bound notification is a notification that names it back. -/
 theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
-    {k : SeLe4n.ObjId} {t : TCB} {c : Nat}
-    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotification = some ⟨c⟩) :
-    ∃ n : Notification, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.notification n) ∧
+    {k : SeLe4n.ObjId} {t : TCB} {c : SeLe4n.ObjId}
+    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotification = some c) :
+    ∃ n : Notification, st.objects[c]? = some (.notification n) ∧
       SeLe4n.ThreadId.optCode n.boundTCB = k.val + 1 := by
   have hB := (h k).1 c (by
-    rw [hT]; show SeLe4n.ObjId.optCode t.boundNotification = c + 1; rw [hc]; rfl)
+    rw [hT]; show SeLe4n.ObjId.optCode t.boundNotification = c.val + 1; rw [hc]; rfl)
   revert hB
-  cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
+  cases hO : st.objects[c]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
   | some o =>
     cases o <;> intro hB <;> simp [notificationBindingCodes, KernelObject.bindingCodes] at hB
@@ -5840,14 +5845,14 @@ theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
 
 /-- A notification's bound thread is a thread that names it back. -/
 theorem notification {st : SystemState} (h : notificationBindingReciprocal st)
-    {k : SeLe4n.ObjId} {n : Notification} {c : Nat}
+    {k : SeLe4n.ObjId} {n : Notification} {c : SeLe4n.ObjId}
     (hN : st.objects[k]? = some (.notification n))
-    (hc : SeLe4n.ThreadId.optCode n.boundTCB = c + 1) :
-    ∃ t : TCB, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.tcb t) ∧
-      t.boundNotificationCode = k.val := by
+    (hc : SeLe4n.ThreadId.optCode n.boundTCB = c.val + 1) :
+    ∃ t : TCB, st.objects[c]? = some (.tcb t) ∧
+      t.boundNotificationCode = k.word := by
   have hB := (h k).2 c (by rw [hN]; exact hc)
   revert hB
-  cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
+  cases hO : st.objects[c]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
   | some o =>
     cases o <;> intro hB <;> simp [notificationBindingCodes, KernelObject.bindingCodes] at hB
@@ -5855,6 +5860,7 @@ theorem notification {st : SystemState} (h : notificationBindingReciprocal st)
     revert hB
     unfold SeLe4n.ObjId.ofLinkCode
     split <;> simp_all [SeLe4n.ObjId.optCode]
+    exact fun e => UInt64.toNat_inj.mp e
 
 /-- **One write that keeps its slot's binding view** keeps every slot's. -/
 theorem codes_of_single_write {st st' : SystemState} {x : SeLe4n.ObjId}
@@ -5907,7 +5913,7 @@ theorem of_bindCodes {st st' : SystemState} {t n : SeLe4n.ObjId}
   · subst hkt
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · rw [hT'] at hc
-      have hcn : (⟨c⟩ : SeLe4n.ObjId) = n := SeLe4n.ObjId.ext (by simp at hc; simp; omega)
+      have hcn : c = n := SeLe4n.ObjId.ext (by simp at hc; omega)
       rw [hcn, hN']
     · rw [hT'] at hc; exact absurd hc (by simp)
   by_cases hkn : k = n
@@ -5915,20 +5921,20 @@ theorem of_bindCodes {st st' : SystemState} {t n : SeLe4n.ObjId}
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · rw [hN'] at hc; exact absurd hc (by simp)
     · rw [hN'] at hc
-      have hct : (⟨c⟩ : SeLe4n.ObjId) = t := SeLe4n.ObjId.ext (by simp at hc; simp; omega)
+      have hct : c = t := SeLe4n.ObjId.ext (by simp at hc; omega)
       rw [hct, hT']
   · rw [hO k hkt hkn]
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · have hB := (hR k).1 c hc
-      by_cases hct : (⟨c⟩ : SeLe4n.ObjId) = t
+      by_cases hct : c = t
       · rw [hct, hT] at hB; exact absurd hB (by simp)
-      by_cases hcn : (⟨c⟩ : SeLe4n.ObjId) = n
+      by_cases hcn : c = n
       · rw [hcn, hN] at hB; exact absurd hB (by simp)
       rw [hO _ hct hcn]; exact hB
     · have hB := (hR k).2 c hc
-      by_cases hct : (⟨c⟩ : SeLe4n.ObjId) = t
+      by_cases hct : c = t
       · rw [hct, hT] at hB; exact absurd hB (by simp)
-      by_cases hcn : (⟨c⟩ : SeLe4n.ObjId) = n
+      by_cases hcn : c = n
       · rw [hcn, hN] at hB; exact absurd hB (by simp)
       rw [hO _ hct hcn]; exact hB
 
@@ -5953,17 +5959,17 @@ theorem of_unbindCodes {st st' : SystemState} {t n : SeLe4n.ObjId}
   rw [hO k hkt hkn]
   refine ⟨fun c hc => ?_, fun c hc => ?_⟩
   · have hB := (hR k).1 c hc
-    by_cases hct : (⟨c⟩ : SeLe4n.ObjId) = t
+    by_cases hct : c = t
     · rw [hct, hT] at hB; exact absurd hB (by simp)
-    by_cases hcn : (⟨c⟩ : SeLe4n.ObjId) = n
+    by_cases hcn : c = n
     · rw [hcn, hN] at hB
       exact absurd (SeLe4n.ObjId.ext (by simp at hB; omega)) hkt
     rw [hO _ hct hcn]; exact hB
   · have hB := (hR k).2 c hc
-    by_cases hct : (⟨c⟩ : SeLe4n.ObjId) = t
+    by_cases hct : c = t
     · rw [hct, hT] at hB
       exact absurd (SeLe4n.ObjId.ext (by simp at hB; omega)) hkn
-    by_cases hcn : (⟨c⟩ : SeLe4n.ObjId) = n
+    by_cases hcn : c = n
     · rw [hcn, hN] at hB; exact absurd hB (by simp)
     rw [hO _ hct hcn]; exact hB
 
@@ -7286,7 +7292,7 @@ theorem returnDonatedSchedContext_tcb_schedContextBinding_backward
     (hTcb' : st'.objects[tid]? = some (.tcb tcb')) :
     (tid = serverTid.toObjId → tcb'.schedContextBinding = .unbound) ∧
     (tid ≠ serverTid.toObjId → tid = originalOwner.toObjId →
-      tcb'.schedContextBinding = if scId.val = 0 then .unbound
+      tcb'.schedContextBinding = if scId.word = 0 then .unbound
         else donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
     (tid ≠ serverTid.toObjId → tid ≠ originalOwner.toObjId →
       ∃ tcb, st.objects[tid]? = some (.tcb tcb) ∧
@@ -7344,7 +7350,7 @@ theorem returnDonatedSchedContext_preserves_donationBudgetTransfer
     intro tid tcb hObj hNeS hEqO hB
     rw [(returnDonatedSchedContext_tcb_schedContextBinding_backward st st' serverTid scId originalOwner
       hObjInv newOwner? h tid.toObjId tcb hObj).2.1 hNeS hEqO,
-      if_neg (SchedContextBinding.scId?_ofCodes_val_ne_zero hServerScId),
+      if_neg (SchedContextBinding.scId?_ofCodes_word_ne_zero hServerScId),
       donationReturnBinding_scId?] at hB
     exact (Option.some.inj hB).symm
   by_cases hO1 : tid1.toObjId = originalOwner.toObjId

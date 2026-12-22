@@ -156,14 +156,13 @@ theorem linkCallerReply_ledger (st : SystemState) (c : SeLe4n.ThreadId) (rid : S
     cases S1.getTcb? c with
     | none => rfl
     | some t => dsimp only; split <;> rfl
-theorem recordReplyStasher_ledger (st : SystemState) (code : Nat) (t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_ledger (st : SystemState) (code : UInt64) (t : SeLe4n.ThreadId) :
     (recordPhysicalWrites st ws).recordReplyStasher code t =
       recordPhysicalWrites (st.recordReplyStasher code t) ws := by
   unfold SystemState.recordReplyStasher
-  cases code with
-  | zero => rfl
-  | succ k =>
-    simp only [Nat.add_one_ne_zero, ↓reduceIte]; rw [getReply?_ledger]
+  by_cases hk : code = 0
+  · simp only [hk, ↓reduceIte]
+  · simp only [hk, ↓reduceIte]; rw [getReply?_ledger]
     cases st.getReply? _ with
     | none => rfl
     | some r => rfl
@@ -306,7 +305,7 @@ theorem releaseRemoveOn_ledger (st : SystemState) (c k) :
 theorem releaseInsertOn_ledger (st : SystemState) (c k t) :
     (recordPhysicalWrites st ws).releaseInsertOn c k t = recordPhysicalWrites (st.releaseInsertOn c k t) ws := by
   unfold SystemState.releaseInsertOn
-  show (if st.releaseQueuedAnywhere k || (st.getSchedContext? k).isNone || k.val == 0 then _ else _) = _
+  show (if st.releaseQueuedAnywhere k || (st.getSchedContext? k).isNone || k.word == 0 then _ else _) = _
   split
   · rfl
   · unfold SystemState.releaseInsertFresh; rw [releaseLinkIn_ledger]; rfl

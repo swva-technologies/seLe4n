@@ -314,7 +314,8 @@ example :
     (st := default)
   · rfl
   · exact default_runQueue_not_contains _
-  · decide
+  · show (default : SystemState).scheduler.currentOnCore bootCoreId ≠ _
+    rw [show (default : SystemState).scheduler = default from rfl, (default_state_perCoreInitialized bootCoreId).1]; simp
 
 -- AN5-E.3: Functional test — `rpi5_canonicalConfig_eventuallyExits` via
 -- the packaged `CanonicalDeploymentProgress` structure.
@@ -334,7 +335,9 @@ example :
     exitState := default
     exitStateAtIdx := by rfl
     notInRunQueue := default_runQueue_not_contains _
-    notCurrent := by decide
+    notCurrent := by
+      rw [show (default : SystemState).scheduler = default from rfl,
+        (default_state_perCoreInitialized bootCoreId).1]; simp
   }
 
 -- ============================================================================

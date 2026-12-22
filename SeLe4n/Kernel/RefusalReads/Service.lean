@@ -51,4 +51,31 @@ theorem revokeServiceChecked_of_refused {ctx : LabelingContext} {caller : SeLe4n
       simp only at h ⊢
       rw [h]
 
+/-- **The refusal a service query answers**, in `lookupServiceChecked`'s
+order. -/
+@[inline] def serviceQueryRefusal (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) : KernelError :=
+  if serviceEndpointReadAdmitted ctx caller epId then .objectNotFound else .flowDenied
+
+theorem serviceQueryStaged_of_refused {ctx : LabelingContext} {caller : SeLe4n.ThreadId}
+    {epId : SeLe4n.ObjId} {st : SystemState}
+    (h : (serviceEndpointReadAdmitted ctx caller epId && recordedRegistrationPresent st epId) =
+      false) :
+    serviceQueryStaged ctx caller epId st = .error (serviceQueryRefusal ctx caller epId) := by
+  unfold serviceQueryStaged lookupServiceChecked serviceQueryRefusal
+  cases hW : serviceEndpointReadAdmitted ctx caller epId with
+  | false => rfl
+  | true =>
+    simp only [hW, Bool.true_and, ↓reduceIte] at h ⊢
+    unfold recordedRegistrationPresent at h
+    unfold lookupServiceByRecordedRegistration
+    cases hO : st.getObject? epId with
+    | none => rfl
+    | some o =>
+      simp only [hO] at h ⊢
+      cases o <;> try rfl
+      rename_i ep
+      simp only at h ⊢
+      rw [h]
+
 end SeLe4n.Kernel

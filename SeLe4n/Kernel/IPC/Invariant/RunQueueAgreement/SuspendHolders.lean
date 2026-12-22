@@ -36,7 +36,11 @@ theorem schedContextBinding_scId?_of_codes {x y : TCB}
     (h : x.scBindingScCode = y.scBindingScCode) :
     x.schedContextBinding.scId? = y.schedContextBinding.scId? := by
   simp only [TCB.schedContextBinding, h]
-  cases y.scBindingScCode <;> cases x.scBindingOwnerCode <;> cases y.scBindingOwnerCode <;> rfl
+  generalize y.scBindingScCode = k
+  by_cases hk : k = 0
+  · simp [SchedContextBinding.ofCodes, hk]
+  · rw [SchedContextBinding.scId?_ofCodes_of_ne_zero _ hk,
+      SchedContextBinding.scId?_ofCodes_of_ne_zero _ hk]
 
 /-- **A step whose contexts are contexts before it, held by the same thread, and
 whose threads are threads before it, naming the same context, keeps every
@@ -132,7 +136,7 @@ theorem returnDonatedSchedContext_holdersNameTheirContexts {st st' : SystemState
       have := hSrv t0 (by rw [← e]; exact ht0)
       rw [hOwn t0 ht0] at this
       cases this
-    · rw [hC.2.1 hKS rfl, if_neg hScNz]
+    · rw [hC.2.1 hKS rfl, if_neg ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
       cases SeLe4n.ThreadId.linkNorm newOwner? <;> rfl
   · rw [returnDonatedSchedContext_getSchedContext?_ne st st' serverTid scId s originalOwner hSS
       hObjInv newOwner? h] at hs
@@ -277,7 +281,7 @@ theorem cutCancelledCallerHead_holdersNameTheirContexts (st : SystemState) (tcb 
         (by rw [hRo]; rfl)
       have hI1 := storeObject_preserves_objects_invExt s0 s1 _ _ h0.1 hS
       have F2 := SchedLinkFrame.updateSchedContext s1 scId
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
       exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
         holdersNameTheirContexts.of_binding (F1.trans F2).binding h0.2⟩)
     (fun s0 _ holder ht _ h0 _ hT _ => by

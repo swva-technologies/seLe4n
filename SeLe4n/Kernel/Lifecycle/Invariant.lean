@@ -499,7 +499,7 @@ theorem untypedStage_ok_childId_fresh
     ∀ ut, st.objects[untypedId]? = some (.untyped ut) →
       ∀ c ∈ ut.children, c.objId ≠ childId := by
   intro ut hObj c hMem hEq
-  obtain ⟨cap, ut₀, hLk, hUt, hA, ⟨_, _, hKids⟩, _⟩ := hStep
+  obtain ⟨cap, ut₀, hLk, hUt, hA, ⟨_, _, hKids, _⟩, _⟩ := hStep
   have hU : ut₀ = ut := by
     have h := hUt.symm.trans hObj
     cases h; rfl

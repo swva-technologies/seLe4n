@@ -85,7 +85,7 @@ IPC buffer. -/
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) (cap : Capability)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
-  if rt.scBindingScCode == 0 && (callerScId st caller).val != 0 then
+  if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
     performFaultCallDonatingDelivered st endpointId caller r rt.queueNextCode rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) cap
       k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 core

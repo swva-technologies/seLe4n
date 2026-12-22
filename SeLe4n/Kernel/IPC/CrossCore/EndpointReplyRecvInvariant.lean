@@ -2174,7 +2174,7 @@ theorem endpointReplyRecvOnCore_observer_atomic
 thread up as the state before them did. -/
 theorem lookupTcb_of_contextStore_headPop {st s1 s2 : SystemState}
     {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)} (hInv : st.objects.invExt)
+    {head? : Option StackFrame} (hInv : st.objects.invExt)
     (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (h1 : storeObject scId.toObjId (.schedContext sc') st = .ok ((), s1))
     (h2 : storeDonationHeadPop scId head? s1 = .ok s2) (t : SeLe4n.ThreadId) :
@@ -2248,7 +2248,7 @@ theorem unheldReturnCommits_of_ok {st st' : SystemState} {scId : SeLe4n.SchedCon
   have hScG : st.getSchedContext? scId = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
   have hEq := lookupTcb_of_contextStore_headPop hInv hSc h1 h2 owner
-  have hZ : (scId.val != 0) = true := bne_iff_ne.mpr (returnUnheldSchedContext_ok_scId_ne_zero hPop)
+  have hZ : (scId.word != 0) = true := bne_iff_ne.mpr (returnUnheldSchedContext_ok_scId_ne_zero hPop)
   unfold unheldReturnCommits
   rw [hRes]; simp only []; rw [hScG]
   simp only [hZ, hB, beq_self_eq_true, hOut, hRcp, ← hEq, hL2, Option.isSome_some, Bool.and_self]
@@ -2616,7 +2616,9 @@ theorem removeCallerReplyFrame_head_backward {st st' : SystemState} {caller : Se
       cases l with
       | frame _ => rw [hx] at hN1; cases hN1
       | head s' =>
-        rw [hx] at hN1; simp only [] at hN1; cases hN1
+        rw [hx] at hN1
+        have hN1' : x.next = _ := hN1
+        rw [hx] at hN1'; cases hN1'
         rcases hXn with e | e
         · rw [← e, hx]
         · rw [hx] at e; cases e

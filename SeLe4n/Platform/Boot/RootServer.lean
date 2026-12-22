@@ -377,7 +377,8 @@ theorem rootServerEntries_pairwise {ist : IntermediateState} {r : RootServerRese
       r.objId i ≠ k := fun i hi k o hk e => by
     rw [← e, (hS i hi).2.2] at hk; cases hk
   have hd : ∀ i j, i < rootServerPages → j < rootServerPages → i ≠ j → r.objId i ≠ r.objId j :=
-    fun i j _ _ hij e => hij (r.objId_injective e)
+    fun i j hi hj hij e => hij (r.objId_injective (by simp only [rootServerPages] at hi; omega)
+      (by simp only [rootServerPages] at hj; omega) e)
   have p : rootServerPages = 4 := rfl
   simp only [rootServerEntries, List.pairwise_cons, List.mem_cons, List.mem_nil_iff, or_false,
     forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true]
@@ -450,12 +451,14 @@ theorem rootServerObjects_table {r : RootServerReservation} {t : TCB} {cn : CNod
     (hl3 : l ≤ 3) :
     rootServerObjects r t cn vs old (r.objId l) =
       some (.pageTable (rootServerTable r t.vspaceRoot l)) := by
-  have hne : ∀ j, j ≠ l → r.objId l ≠ r.objId j := fun j hj e => hj (r.objId_injective e).symm
+  have hne : ∀ j, j ≤ 3 → j ≠ l → r.objId l ≠ r.objId j := fun j hj3 hj e =>
+    hj (r.objId_injective (by omega) (by omega) e).symm
   unfold rootServerObjects
   rcases (by omega : l = 1 ∨ l = 2 ∨ l = 3) with rfl | rfl | rfl
-  · rw [if_neg (hne 0 (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_neg (hne 2 (by decide)),
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_pos rfl]
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)),
+      if_neg (hne 2 (by decide) (by decide)),
       if_pos rfl]
 
 theorem rootServerObjects_frame {r : RootServerReservation} {t : TCB} {cn : CNode}
@@ -717,7 +720,7 @@ theorem installRootServer_threadStateConsistent {config : PlatformConfig}
     SeLe4n.Kernel.threadStateConsistent (installRootServer config ist).state := by
   intro oid tcb hO
   have hE : ∀ t : TCB, SeLe4n.Kernel.inferThreadState (installRootServer config ist).state
-      ⟨oid.toNat⟩ t = SeLe4n.Kernel.inferThreadState ist.state ⟨oid.toNat⟩ t := by
+      ⟨oid.word⟩ t = SeLe4n.Kernel.inferThreadState ist.state ⟨oid.word⟩ t := by
     intro t
     unfold SeLe4n.Kernel.inferThreadState SeLe4n.Kernel.threadQueuedOnSomeCore
       SeLe4n.Kernel.threadRunningOnSomeCore
@@ -1399,14 +1402,17 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       rw [hEp1] at hEp; subst hEp
       refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
         rootServerFrame r, ?_, rfl, ?_, rfl, ?_, rfl⟩
-      · have hne : ∀ i, i ≠ 0 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi e => hi (by
-          have := congrArg SeLe4n.Slot.toNat e
-          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat] at this
+      · have hne : ∀ i, i ≠ 0 → i < 2 ^ 64 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi hw e => hi (by
+          have := congrArg SeLe4n.Slot.word e
+          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.offset,
+            UInt64.add_right_inj] at this
+          have := congrArg UInt64.toNat this
+          simp only [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hw] at this
           omega)
         rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
         show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
-        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide)),
-          if_neg (hne 2 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
+        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide) (by decide)),
+          if_neg (hne 2 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
       · rw [hO]; exact rootServerObjects_frame _
       · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
@@ -1765,20 +1771,8 @@ theorem installRootServer_capTargetKindBacked (config : PlatformConfig) (ist : I
   have hS : (installRootServer config ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
   rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨-, o', ho, -⟩
-  · refine SeLe4n.Kernel.capTargetKindBackedAt_mono
-      (installRootServer_getReply?_ne_none config ist) (fun cn hC => ?_) _ (h.slotCapAt h')
-    obtain ⟨c0, hc0⟩ := Option.ne_none_iff_exists'.mp hC
-    rcases installRootServer_installed config ist with e | ⟨r, t, cn', vs, -, hT, hC', hV, hI, hO'⟩
-    · rw [e, hc0]; exact fun h => nomatch h
-    rw [SystemState.getCNode?_eq_some_iff] at hc0
-    have := installRootServer_objects_ne_none config ist cn (by rw [hc0]; exact fun h => nomatch h)
-    rcases installRootServer_keyCases hT hC' hV hI hO' cn with
-      e | ⟨e0, -⟩ | ⟨e0, -⟩ | ⟨e0, e⟩ | ⟨e0, -⟩
-    · unfold SystemState.getCNode?; rw [e, hc0]; exact fun h => nomatch h
-    · rw [e0] at hc0; cases hc0
-    · rw [e0] at hc0; cases hc0
-    · unfold SystemState.getCNode?; rw [e]; exact fun h => nomatch h
-    · rw [e0] at hc0; cases hc0
+  · exact SeLe4n.Kernel.capTargetKindBackedAt_mono
+      (installRootServer_getReply?_ne_none config ist) _ (h.slotCapAt h')
   · rw [ho]; trivial
 
 /-- The stage keeps every capability's CNode geometry: the ones it adds carry

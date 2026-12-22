@@ -142,7 +142,7 @@ theorem severUnheldSchedContext_linksShrink {st st' : SystemState}
         obtain ⟨⟨⟩, s1⟩ := p
         rw [hS1] at h; simp only [] at h
         exact (contextStackLinksShrink_storeHeadBelow hObjInv
-          ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hH rfl hS1
+          ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hH (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)) hS1
           (.ofSchedContext ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) (.inr rfl))).trans
           (storeDonationHeadPop_linksShrink
             (storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1) h)
@@ -170,7 +170,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
     (storeObject_objects_eq st st' _ _ hInv h)
     (fun s hs => by
       cases n? <;> simp only [donationReturnBinding, SchedContextBinding.scCode] at hs <;>
-        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs] <;> exact hT)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_word hs] <;> exact hT)
     (fun s o hs ho => by
       cases hN : n? with
       | none =>
@@ -178,7 +178,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
       | some o' =>
         simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
           SchedContextBinding.ownerCode] at hs ho
-        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_word hs, SeLe4n.ThreadId.eq_of_linkIs_word ho]; exact hNew o' hN)
 
 /-- **A context's thread word written to `t`** at its slot, every other slot's
 binding words unchanged: the grow, given `t`'s label. -/
@@ -193,7 +193,7 @@ theorem bindingViewsGrow_storeReturnContext {ctx : LabelingContext} {st st' : Sy
     (fun x hx => by rw [storeObject_objects_ne st st' _ x _ hx hInv h])
     (storeObject_objects_eq st st' _ _ hInv h) (fun t' ht => by
       simp only [donationReturnSchedContext, SeLe4n.ThreadId.linkCode] at ht
-      rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hT)
+      rw [SeLe4n.ThreadId.eq_of_linkIs_word ht]; exact hT)
 
 /-- **The unheld pop carries equal lending labels**, given the owner's and the
 next owner's labels. -/
@@ -242,7 +242,7 @@ theorem returnUnheldSchedContext_preserves_lendingLabelsEqual {ctx : LabelingCon
             · rename_i hS3; cases h
               exact lendingLabelsEqual_of_grow hInv
                 ((((contextStacksShrink_storeSchedContext hObjInv hS1
-                  (onContextStack_headBelow hScO hH rfl)).trans
+                  (onContextStack_headBelow hScO hH (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)))).trans
                   (contextStacksShrink_of_linksShrink hB)).trans
                   (contextStacksShrink_storeObject_other hI2 hS3 (fun _ e => by cases e)
                     (fun _ e => by cases e))).trans (contextStacksShrink_of_linksShrink
@@ -267,7 +267,7 @@ theorem keepDonatedSchedContext_preserves_lendingLabelsEqual {ctx : LabelingCont
     hInv.2.2.1 scId sc holder hSc ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound)
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hI2 := storeDonationHeadPop_preserves_objects_invExt hI1 hS2
-  have hA := (contextStackLinksShrink_storeHeadBelow hObjInv hSc hH rfl hS1).trans
+  have hA := (contextStackLinksShrink_storeHeadBelow hObjInv hSc hH (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)) hS1).trans
     (storeDonationHeadPop_linksShrink hI1 hS2)
   refine lendingLabelsEqual_of_grow hInv ((contextStacksShrink_of_linksShrink hA).trans
     (contextStacksShrink_storeObject_other hI2 hS3 (fun _ e => by cases e) (fun _ e => by cases e)))
@@ -456,7 +456,7 @@ theorem cutHeadFrameKeepingContext_linksShrink (st : SystemState) (rid : SeLe4n.
     | none => exact .refl _
     | some r =>
       simp only []
-      cases hS1 : storeObject rid.toObjId (.reply { r with next := none }) st with
+      cases hS1 : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
       | error e => exact .refl _
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
@@ -464,9 +464,9 @@ theorem cutHeadFrameKeepingContext_linksShrink (st : SystemState) (rid : SeLe4n.
         have hI1 := storeObject_preserves_objects_invExt st st1 _ _ hInv hS1
         have hAB := (contextStackLinksShrink_storeReply hInv hR hS1 (.inr rfl) (.inr rfl)).trans
           (contextStackLinksShrink_updateSchedContext st1 scId
-            (fun sc => { sc with scReply := none }) hI1 (fun _ => .inl rfl))
+            (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => .inl rfl))
         have hI2 := SystemState.updateSchedContext_preserves_objects_invExt st1 scId
-          (fun sc => { sc with scReply := none }) hI1
+          (fun sc => { sc with scReplyCode := 0 }) hI1
         split
         · exact hAB
         · split

@@ -401,6 +401,51 @@ cleanup refuses nothing. -/
               | none => if st.replyStashValid replyId then none else some .replyCapInvalid
   | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
 
+set_option compiler.extract_closed false in
+/-- `dualReceiveRefusal?` with the reply object as its code (`0` for none), so no
+`some` cell is built for it. -/
+@[inline] def dualReceiveRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
+    Option KernelError :=
+  match st.getEndpoint? endpointId with
+  | some ep =>
+      match ep.sendQ.head with
+      | some sender =>
+          match popHeadRefusal? endpointId false st with
+          | some e => some e
+          | none =>
+              match lookupTcb st sender with
+              | none => none
+              | some senderTcb =>
+                  let receiverR : Option KernelError :=
+                    if (lookupTcb st receiver).isSome then none else some .objectNotFound
+                  if ipcStateIsCall senderTcb.ipcState &&
+                      (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyCode != 0 then
+                    if sender == receiver then some .illegalState else
+                    if replyCode = 0 then receiverR else
+                    match linkCallerReplyRefusal? sender ⟨replyCode⟩ st with
+                    | some e => some e
+                    | none => receiverR
+                  else receiverR
+      | none =>
+          match cond unbound none (cleanupPreReceiveRefusal? st receiver) with
+          | some e => some e
+          | none =>
+              match enqueueRefusal? endpointId true receiver st with
+              | some e => some e
+              | none => if replyStashValidCode st replyCode then none else some .replyCapInvalid
+  | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
+
+theorem dualReceiveRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
+    dualReceiveRefusalW? endpointId receiver replyCode st unbound =
+      dualReceiveRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
+  unfold dualReceiveRefusalW? dualReceiveRefusal?
+  rw [replyStashValidCode_eq]
+  by_cases h : replyCode = 0
+  · simp [h]
+  · simp [h, SeLe4n.ReplyId.ofLinkCode]
+
 /-- **The per-core receive refuses exactly as `dualReceiveRefusal?` reads**, on
 any state. -/
 theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)

@@ -84,11 +84,6 @@ theorem cspaceInsertSlot_preserves_capTargetKindBacked
         by_cases hc : rid.toObjId = addr.cnode
         · rw [hc, hPre] at hR; exact absurd rfl hR
         · rw [hNe rid.toObjId hc]; exact hR)
-      (fun cn hC => by
-        simp only [SystemState.getCNode?] at hC ⊢
-        by_cases hc : cn = addr.cnode
-        · rw [hc, hSelf]; simp
-        · rw [hNe cn hc]; exact hC)
   intro oid cn slot cap' hObj hLook
   by_cases hc : oid = addr.cnode
   · subst hc
@@ -147,7 +142,8 @@ theorem cspaceInsertSlot_preserves_capabilityBundleOffCoverage
         st st' addr.cnode preCn addr.slot cap hDepthPre hObjInv hPre hStore hCapGeo,
       storeObject_preserves_objects_invExt st st' addr.cnode _ hObjInv hStore,
       cdtLinksAgree_of_eq hLinks (storeObject_cdt_eq st st' addr.cnode _ hStore)
-        (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)⟩
+        (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)
+        (SystemState.slotInObject_storeObject_cnode hObjInv hPre (CNode.insert_radixWidth ..) hStore)⟩
   exact ⟨⟨cspaceLookupSound_holds st',
     hComp', hAcyclic', hDepth', hObjInv',
     cspaceInsertSlot_preserves_capTargetKindBacked st st' addr cap hRCPV hObjInv hCapBacked hStep⟩,
@@ -178,14 +174,7 @@ theorem cspaceDeleteSlotCore_preserves_capTargetKindBacked
     · rw [hc, hMidSelf, hPre]
       cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.removeSlotCap]
     · rw [hMidNe rid.toObjId hc]
-  have hGetCNode : ∀ cn : SeLe4n.ObjId, st.getCNode? cn ≠ none → st'.getCNode? cn ≠ none := by
-    intro cn hC
-    simp only [SystemState.getCNode?] at hC ⊢
-    by_cases hc : cn = addr.cnode
-    · rw [hc, hMidSelf]; rw [hc, hPre] at hC
-      cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.removeSlotCap]
-    · rw [hMidNe cn hc]; exact hC
-  have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h) hGetCNode
+  have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h)
   intro oid o' slot cap' hObj hLook
   by_cases hc : oid = addr.cnode
   · subst hc
@@ -308,7 +297,6 @@ theorem mintReplyCap_preserves_capabilityBundleOffCoverage
               exact cspaceInsertSlot_preserves_capabilityBundleOffCoverage st st' dst _ hInv.offCoverage
                 (by show st.getReply? _ ≠ none; rw [hRep]; simp)
                 (cnodeCapGeometryAt_of_noGuard rfl rfl (fun _ _ h => by cases h)) hInsert
-      | cnodeSlotWord _ => simp [hSrc, hTgt] at hStep
       | replyCap rid => simp [hSrc, hTgt] at hStep
       | auditTrail _ => simp [hSrc, hTgt] at hStep
       | schedControl _ => simp [hSrc, hTgt] at hStep
@@ -394,7 +382,8 @@ theorem cdt_addEdge_after_insert (st st1 : SystemState) (src dst : SlotRef)
         fun h => hDstFresh (.inl ⟨e, hCdt ▸ he, Or.inr h⟩)⟩
   · -- The insert keeps every link; the new edge's child was outside the tree.
     have hL1 : cdtLinksAgree st1 := cdtLinksAgree_of_eq hLinks hCdt
-      (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)
+      (cspaceInsertSlot_links st st1 dst cap hObjInv hIns).1
+      (cspaceInsertSlot_links st st1 dst cap hObjInv hIns).2
     exact SystemState.cdtAddChild_agree
       (storeObject_preserves_objects_invExt st st1 dst.cnode _ hObjInv hStore) hL1
       (fun _ hM => hComp1.slotInObject hM) op (slotInObject_of_occupied hSrcPost)
@@ -564,7 +553,7 @@ theorem childrenOf_eq_nil_of_untypedDeriveRefused {st : SystemState} {src : Slot
   | none => exact absurd hU hut
   | some U =>
     simp only [hU] at hR
-    rw [hasCdtChildren_eq_tree hL] at hR
+    rw [hasCdtChildren_eq_tree hL.1] at hR
     simpa using hR
 
 /-- **Installing a copy of the source's capability and recording its derivation

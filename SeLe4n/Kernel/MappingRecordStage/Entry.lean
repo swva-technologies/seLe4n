@@ -152,13 +152,22 @@ theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
 resident elsewhere, and the machine's residency record. -/
 theorem settleResidencyOnCore_mappingStage (st : SystemState) (c : CoreId) :
     MappingStage st (PriorityInheritance.settleResidencyOnCore st c) := by
+  have key : ∀ (X : SystemState) (o n : UInt64),
+      MappingStage X (PriorityInheritance.pokeReleasedResident X c o n) := fun X o n =>
+    MappingStage.of_objects_eq (PriorityInheritance.pokeReleasedResident_objects _ _ _ _)
+      (by rcases PriorityInheritance.pokeReleasedResident_cases X c o n with h | ⟨_, -, h⟩ <;>
+            rw [h] <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+  have h1 : MappingStage st (PriorityInheritance.deferResidentElsewhere
+      (PriorityInheritance.dispatchVacatedCore st c) c) :=
+    (dispatchVacatedCore_mappingStage st c).trans (deferResidentElsewhere_mappingStage _ c)
+  revert h1
   unfold PriorityInheritance.settleResidencyOnCore
-  exact ((dispatchVacatedCore_mappingStage st c).trans
-    (deferResidentElsewhere_mappingStage _ c)).trans
-    ((MappingStage.of_objects_eq rfl).trans
-      (MappingStage.of_objects_eq (PriorityInheritance.pokeReleasedResident_objects _ _ _ _)
-        (by rcases PriorityInheritance.pokeReleasedResident_cases _ _ _ _ with h | ⟨_, -, h⟩ <;>
-              rw [h] <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)))
+  generalize PriorityInheritance.deferResidentElsewhere
+    (PriorityInheritance.dispatchVacatedCore st c) c = y
+  intro h1
+  dsimp only
+  refine h1.trans (MappingStage.trans ?_ (key _ _ _))
+  exact MappingStage.of_objects_eq rfl
 
 theorem settleResidencyAt_mappingStage (st : SystemState) (coreId : UInt64) :
     MappingStage st (PriorityInheritance.settleResidencyAt st coreId) := by

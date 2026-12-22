@@ -1776,7 +1776,7 @@ when both the word it writes and the word it replaces name a hidden context
 (D34: the projection shows a binding word exactly where its context is seen). -/
 theorem storeObject_tcbBindingWords_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {t : TCB} {c o : Nat}
+    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt64}
     (hPrev : st.objects[tid.toObjId]? = some (.tcb t))
     (hHidden : objectObservable ctx observer tid.toObjId = false ∨
       (scWordShown ctx observer c = false ∧ scWordShown ctx observer t.scBindingScCode = false))
@@ -1793,7 +1793,7 @@ theorem storeObject_tcbBindingWords_preserves_projection
 unless it is the recipient's, which the return itself rewrote. -/
 private theorem returnDonatedSchedContext_tcb_backward
     {st s1 s2 s3 : SystemState} {scId : SeLe4n.SchedContextId} {sc : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {k owner : SeLe4n.ObjId} {obj : KernelObject} {t : TCB}
+    {head? : Option StackFrame} {k owner : SeLe4n.ObjId} {obj : KernelObject} {t : TCB}
     (hObjInv : st.objects.invExt)
     (hS1 : storeObject scId.toObjId (.schedContext sc) st = .ok ((), s1))
     (hS2 : storeDonationHeadPop scId head? s1 = .ok s2)
@@ -1813,7 +1813,7 @@ private theorem returnDonatedSchedContext_tcb_backward
 /-- A lent binding's context word names its context. -/
 theorem TCB.scBindingScCode_of_donated {t : TCB} {s : SeLe4n.SchedContextId}
     {o : SeLe4n.ThreadId} (h : t.schedContextBinding = .donated s o) :
-    t.scBindingScCode = s.val := by
+    t.scBindingScCode = s.word := by
   have e := congrArg SeLe4n.Kernel.SchedContextBinding.scCode h
   unfold TCB.schedContextBinding at e
   rwa [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at e
@@ -1886,7 +1886,7 @@ theorem returnDonatedSchedContext_preserves_projection
         (SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?)) = false := by
     intro hH
     have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?) =
-        scId.val := by cases newOwner? <;> rfl
+        scId.word := by cases newOwner? <;> rfl
     rw [e]; exact scWordShown_val_of_hidden hH
   have hP1 : projectState ctx observer s1 = projectState ctx observer st := by
     rcases hReturned with hS | ⟨hOT, -, hST⟩
@@ -1897,12 +1897,12 @@ theorem returnDonatedSchedContext_preserves_projection
           (by
             have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
               originalOwner newOwner? hReturn
-            have hNz : originalOwner.val ≠ 0 := fun e => hR (by simp [SeLe4n.ThreadId.isReserved, e])
-            show threadWordShown ctx observer originalOwner.val = false
-            rw [threadWordShown_val _ _ _ hNz]; exact hOT) ?_) hObjInv hS1
+            have hNz : originalOwner.word ≠ 0 := fun e => hR (by simp [SeLe4n.ThreadId.isReserved, e])
+            show threadWordShown ctx observer originalOwner.word = false
+            rw [threadWordShown_word _ _ _ hNz]; exact hOT) ?_) hObjInv hS1
       have hL := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound
       simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hL
-      rw [hL.2, threadWordShown_val _ _ _ (hL.2 ▸ hL.1)]; simp [hST]
+      rw [hL.2, threadWordShown_word _ _ _ (hL.2 ▸ hL.1)]; simp [hST]
   have hP2 := storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hClear
   have hClientSt : st.objects[originalOwner.toObjId]? = some (.tcb clientTcb) := by
     have hk := storeDonationHeadPop_tcb_backward hInv1 hClear _ clientTcb
@@ -1986,9 +1986,9 @@ theorem keepDonatedSchedContext_preserves_projection
       · refine .inr ⟨?_, ?_⟩
         · generalize heldPopOwner? ht.schedContextBinding newOwner? = n
           have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId n) =
-              scId.val := by cases n <;> rfl
+              scId.word := by cases n <;> rfl
           rw [e]; exact scWordShown_val_of_hidden hS
-        · have hScC : ht.scBindingScCode = scId.val :=
+        · have hScC : ht.scBindingScCode = scId.word :=
             ((SeLe4n.SchedContextId.linkIs_iff _ _).mp
               ((SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mp hHeld)).1
           rw [hScC]; exact scWordShown_val_of_hidden hS) hInv2 hS3
@@ -5081,16 +5081,16 @@ theorem revokeService_preserves_projection
     (hStep : SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨ep, hEp, hC, rfl⟩ := SeLe4n.Kernel.revokeService_ok hStep
+  have hR : st.serviceRegistry[sid]? = _ := st.serviceRegistry_of_endpoint hEp hC
   exact objects_insert_preserves_projection_high ctx observer st _ _
-    (serviceObservable_false_endpoint rfl (hHigh _ (st.serviceRegistry_of_endpoint hEp hC)))
-    hObjInv
+    (serviceObservable_false_endpoint rfl (hHigh _ hR)) hObjInv
 
 /-- The registration an endpoint records names that endpoint. -/
 theorem recordedRegistration_names_endpoint {st : SystemState} {epId : SeLe4n.ObjId}
     {ep : Endpoint} {reg : ServiceRegistration}
     (hEp : st.objects[epId]? = some (.endpoint ep))
     (hCode : ep.serviceRegistered = true)
-    (hReg : st.serviceRegistry[ServiceId.ofNat epId.toNat]? = some reg) :
+    (hReg : st.serviceRegistry[(⟨epId.word⟩ : ServiceId)]? = some reg) :
     reg.endpointCap.target = .object epId := by
   rw [st.serviceRegistry_of_endpoint hEp hCode] at hReg
   cases hReg; rfl
@@ -5368,7 +5368,7 @@ theorem serviceQueryStaged_answer_lowEquivalent
       rw [h₁, h₂] at hA
       simp only [Except.map, Except.ok.injEq] at hA
       subst hA
-      exact .inr ⟨r₁.sid.val.toUInt64, rfl, rfl⟩
+      exact .inr ⟨r₁.sid.word, rfl, rfl⟩
 
 -- ============================================================================
 -- AK6-F.14, F.18, F.19: the bind, the suspend and the resume
@@ -5456,15 +5456,15 @@ object index, and otherwise writes the address-space and TLB tables the
 projection omits (`retireFinalObject_objects_of_excluded`,
 `retireFinalObject_tables`, `retireFinalObject_fields`). -/
 theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (ec : Concurrency.CoreId) (target recorder : Nat) {st : SystemState}
+    (ec : Concurrency.CoreId) (target recorder : UInt64) {st : SystemState}
     (hObjInv : st.objects.invExt)
-    (hx : target ≠ 0 → objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = true →
+    (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
+    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
       objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (SeLe4n.ObjId.ofNat (target - 1)) y = true →
+    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
       objectObservable ctx observer y = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hAsid : target ≠ 0 → retiredRootPoolHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1))) :
+    (hAsid : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
     projectState ctx observer (retireFinalObject ec target recorder st) =
       projectState ctx observer st := by
   obtain ⟨-, hS, hM⟩ := retireFinalObject_fields ec target recorder st
@@ -5502,7 +5502,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
 ids, which keeps every range (`returnObjId_extent`). -/
 theorem retireFinalObject_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (hL : idPoolsLabelled ctx st) :
+    (target recorder : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
     idPoolsLabelled ctx (retireFinalObject ec target recorder st) :=
   idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target recorder st).idPools })
     (retireFinalObject_idPools_of_return ec target recorder st
@@ -5574,12 +5574,12 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
     intro w o; unfold untypedRecordsChild; rw [hUt]
   have hNamed : threadSlotRetireTarget st tid.toObjId slot ≠ 0 →
       objectObservable ctx observer
-          (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = false ∧
+          (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = false ∧
         (∀ w, untypedRecordsChild st w
-            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = true →
+            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = true →
           objectObservable ctx observer w = false) ∧
         ∀ y, untypedRecordsChild st
-            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) y = true →
+            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) y = true →
           objectObservable ctx observer y = false := by
     intro h0
     obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0

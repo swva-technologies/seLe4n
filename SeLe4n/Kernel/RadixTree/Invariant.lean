@@ -395,49 +395,58 @@ theorem CNodeRadix.toList_complete (tree : CNodeRadix) (i : Nat) (hi : i < tree.
 -- Q4-C16: toList_complete
 -- ============================================================================
 
-/-- All keys in `collectEntries` have `toNat ≥ startIdx`. -/
-theorem collectEntries_keys_ge (slots : List (Option Capability)) (startIdx : Nat) :
+/-- All keys in `collectEntries` have `toNat ≥ startIdx`, while the entries'
+indices stay below the slot word's range. -/
+theorem collectEntries_keys_ge (slots : List (Option Capability)) (startIdx : Nat)
+    (hb : startIdx + slots.length ≤ 2 ^ 64) :
     ∀ pair ∈ collectEntries slots startIdx, pair.1.toNat ≥ startIdx := by
   induction slots generalizing startIdx with
   | nil => simp [collectEntries]
   | cons hd tl ih =>
     intro pair hMem
+    simp only [List.length_cons] at hb
     cases hd with
     | none =>
       simp only [collectEntries] at hMem
-      have := ih (startIdx + 1) pair hMem; omega
+      have := ih (startIdx + 1) (by omega) pair hMem; omega
     | some _ =>
       simp only [collectEntries, List.mem_cons] at hMem
       rcases hMem with heq | hTl
-      · rw [heq]; simp [SeLe4n.Slot.toNat_ofNat]
-      · have := ih (startIdx + 1) pair hTl; omega
+      · rw [heq]; simp [SeLe4n.Slot.toNat_ofNat (show startIdx < 2 ^ 64 by omega)]
+      · have := ih (startIdx + 1) (by omega) pair hTl; omega
 
-/-- Keys in `collectEntries` are duplicate-free. -/
-theorem collectEntries_noDup (slots : List (Option Capability)) (startIdx : Nat) :
+/-- Keys in `collectEntries` are duplicate-free, while the entries' indices
+stay below the slot word's range. -/
+theorem collectEntries_noDup (slots : List (Option Capability)) (startIdx : Nat)
+    (hb : startIdx + slots.length ≤ 2 ^ 64) :
     (collectEntries slots startIdx |>.map Prod.fst).Nodup := by
   induction slots generalizing startIdx with
   | nil => simp [collectEntries]
   | cons hd tl ih =>
+    simp only [List.length_cons] at hb
     cases hd with
     | none =>
-      simp only [collectEntries]; exact ih (startIdx + 1)
+      simp only [collectEntries]; exact ih (startIdx + 1) (by omega)
     | some _ =>
       simp only [collectEntries, List.map_cons]
       rw [List.nodup_cons]
-      refine ⟨?_, ih (startIdx + 1)⟩
+      refine ⟨?_, ih (startIdx + 1) (by omega)⟩
       intro hMem
       rw [List.mem_map] at hMem
       obtain ⟨pair, hPairMem, hPairEq⟩ := hMem
-      have hGe := collectEntries_keys_ge tl (startIdx + 1) pair hPairMem
+      have hGe := collectEntries_keys_ge tl (startIdx + 1) (by omega) pair hPairMem
       have : (SeLe4n.Slot.ofNat startIdx).toNat ≥ startIdx + 1 := by
         rw [← hPairEq]; exact hGe
-      simp only [SeLe4n.Slot.toNat_ofNat] at this; omega
+      simp only [SeLe4n.Slot.toNat_ofNat (show startIdx < 2 ^ 64 by omega)] at this; omega
 
-/-- `toList` produces no duplicate keys. -/
-theorem CNodeRadix.toList_noDup (tree : CNodeRadix) :
+/-- `toList` produces no duplicate keys, for a tree no wider than the slot
+word reaches (as every CNode is, `CNode.radixWidth_le`). -/
+theorem CNodeRadix.toList_noDup (tree : CNodeRadix) (h : tree.radixWidth ≤ 64) :
     (tree.toList.map Prod.fst).Nodup := by
   rw [toList_eq_collectEntries]
-  exact collectEntries_noDup tree.slots.toList 0
+  refine collectEntries_noDup tree.slots.toList 0 ?_
+  rw [Nat.zero_add, Array.length_toList, tree.hSlotSize]
+  exact Nat.pow_le_pow_right (by decide) h
 
 -- ============================================================================
 -- Q4-C18: fold_visits_all (via toList completeness)

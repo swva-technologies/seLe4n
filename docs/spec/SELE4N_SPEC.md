@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.173` (`lakefile.toml`) |
+| **Package version** | `0.37.174` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 768,009 across 801 Lean files |
-| **Test LoC** | 96,387 across 74 Lean test suites |
-| **Proved declarations** | 28,932 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 772,917 across 803 Lean files |
+| **Test LoC** | 96,349 across 74 Lean test suites |
+| **Proved declarations** | 29,219 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -5371,9 +5371,10 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   builds comes to hold another object.  A capability copy writes its target
   into the destination record's own target cell whatever either names
   (`CapTarget.copyOver`, through `CapTarget.over`; `copyOver_eq` keeps it equal
-  to `src`).  Every target constructor carries one word, a CNode slot its CNode
-  and slot paired into one (`CapTarget.cnodeSlotWord`, `SeLe4n.pairWords`,
-  `unpairWord_pairWords`), so every constructor has the same cell and no change
+  to `src`).  Every target constructor carries one 64-bit word (an id, a code,
+  a core or an interrupt line; the CNode-slot target kind was deleted in
+  `v0.37.174`, since no kernel path created one and seL4 has none), so every
+  constructor has the same cell and no change
   of constructor allocates; `CapTarget.over` matches the destination against
   its own constructor in every branch (an out-of-line constructor test,
   `CapTarget.tagOf`), because a match whose arms all build the same thing is
@@ -5681,8 +5682,7 @@ no hypothesis.  The `.untypedRetype` arm keeps the bundle
 another** (`v0.36.129`).  The bundle's tree shape (`TreeShapeOver`,
 `Model/SlotTreeShape.lean`) reads the object a capability names
 (`Capability.namedObject`, seL4's `sameObjectAs` by object id: an object
-capability names its object, a CNode-slot capability its CNode, a reply
-capability its reply, an audit capability nothing) through a presence reader.
+capability names its object, a reply capability its reply, an audit capability nothing) through a presence reader.
 Two conjuncts join the slot and tree facts: `live`, every capability names an
 object in the store (seL4's `valid_cap`); and `below`, a child naming another
 object than its occupied parent lies, with every slot naming that object,
@@ -5707,7 +5707,7 @@ capability `cap` held in any slot with `cap.target = .object x` has
 conjunct; `capabilityInvariantBundle.namedObjectPresent` is the general form
 over every target `Capability.namedObject` reads.  The bundle's sixth conjunct,
 `capTargetKindBacked`, says the target of a kind-typed capability is of that
-kind: a `.replyCap` names a Reply and a `.cnodeSlot` names a CNode.  It
+kind: a `.replyCap` names a Reply.  It
 generalises the reply-only `replyCapPointsToValidReply`, which is now its
 derived reply half (`capTargetKindBacked.reply`).  Every slot write, the IPC
 transfer (whose capability's target is read from its source slot, so the
@@ -8341,8 +8341,8 @@ Every kernel object has a decidable well-formedness predicate:
   finalising delete take it as a premise.
 - **A final delete retires only the kind its capability names** (`v0.37.118`).
   The retire target (`slotRetireTarget`) follows seL4's `finaliseCap`, which
-  dispatches on the capability's type: a reply capability retires a reply, a
-  CNode-slot capability a CNode, an ASID pool capability an ASID pool, and an
+  dispatches on the capability's type: a reply capability retires a reply, an
+  ASID pool capability an ASID pool, and an
   interrupt handler capability only its node in the reserved range, whose
   retire clears the handler and writes no object (`slotRetireTarget_kind`).  A
   page table is retired only through its own final capability
@@ -10126,7 +10126,26 @@ is its other fields (`CNode.ext_of_fields`).  Clearing a slot keeps its
 capability as the slot's record (`SpareCells.keep`), and so does a filter that
 drops slots (`CNode.filterSlots`, through `SpareCells.keepFiltered`); writing a slot takes the
 record out and writes the new capability's fields over it
-(`CNode.insertCellWith`, `Capability.overwrite`).  A reply capability's
+(`CNode.insertCellWith`, `Capability.overwrite`).
+
+**Ids, slots and links are machine words** (`v0.37.174`).  `ObjId`,
+`ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one `UInt64`
+(`word`); `val` and `toNat` are the proof view, and `ofNat` truncates.  A link
+is the word of what it names and 0 is no link, as in seL4: a CNode slot's four
+derivation links are eight little-endian words in one byte array
+(`Model/WordArray.lean`), its occupancy list is two words a slot
+(`SlotOccupancy`), and queue, reply-stack and scheduling-context links are
+words of their objects' records.  Id 0 therefore never names a stored object:
+`SystemState.nullFree` states it, `cdtLinksAgree` carries it, and every carve
+keeps it (`carveIdFresh`).  A capability's target payload is a word as well;
+the capability kind that named one CNode slot is gone, since no kernel path
+created one and seL4 has none.  The store, the CNode cells and the label tables
+are indexed by the word where it fits the machine index, with one out-of-line
+`Nat` path for an index that does not (`ObjectStore.slotIndex`,
+`slotCellIndex`).  The per-core current-thread and release-head codes, the
+free-id pools and the ASID tables are fixed word vectors (`WordVec`).
+
+A reply capability's
 target is the one its reply object holds (`Reply.capTarget`, equal to
 `.replyCap` of the object's id by `capTarget_eq`), so a reply-capability mint
 shares it (`replyCapTargetIn`) and builds nothing whatever record the slot

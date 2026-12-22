@@ -974,7 +974,6 @@ structure PageTableInstall where
   levelWord : UInt64
   /-- The slot's index, as a machine word (`PageTableInstall.index`). -/
   indexWord : UInt64
-  deriving Repr, DecidableEq
 
 namespace PageTableInstall
 
@@ -1050,7 +1049,7 @@ shifted by `asidLowBits`.  The array is built only through
 structure AsidPool where
   slot : Nat
   entries : AsidPoolEntries
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace PageTableObject
 
@@ -1149,7 +1148,8 @@ code reads the array. -/
 theorem lookup_ofNat_eq_cells (node : CNode) (i : Nat) (h : i < node.cells.size) :
     node.lookup (SeLe4n.Slot.ofNat i) = node.cells[i] := by
   rw [lookup_eq_lookupCells]
-  simp [lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat, h]
+  have hw : i < 2 ^ 64 := node.lt_word_of_lt_cells h
+  simp [lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat hw, h]
 
 /-- WS-ZA ZA5.3: a fold over the occupied entries of the slot array, in slot
 order.  It walks the array by index, so it builds nothing of its own.  The walk
@@ -1382,59 +1382,92 @@ theorem mem_occupiedSlots_of_lookup {node : CNode} {s : SeLe4n.Slot} {c : Capabi
 that was empty is linked in at the head (`SlotOccupancy.linkWords`); one that
 held a capability keeps its place.  Reads the slot array and the words only, so
 a write that rebuilds the CNode in place keeps its link array in place too. -/
-@[inline] def fillOcc (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    Array Nat :=
-  if SlotOccupancy.occupied cells i then occ else SlotOccupancy.linkWords occ head i
+@[inline] def fillOcc (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    WordArray :=
+  if SlotOccupancy.occupied cells s.toNat then occ else SlotOccupancy.linkWordsW occ head s.word
 
-/-- WS-ZA ZA5.4 part 26: the head word once slot `i` is filled. -/
-@[inline] def fillHead (cells : Array (Option Capability)) (head i : Nat) : Nat :=
-  if SlotOccupancy.occupied cells i then head else i + 1
+/-- WS-ZA ZA5.4 part 26: the head word once slot `s` is filled. -/
+@[inline] def fillHead (cells : Array (Option Capability)) (head : UInt64) (s : SeLe4n.Slot) : UInt64 :=
+  if SlotOccupancy.occupied cells s.toNat then head else s.word + 1
 
-/-- WS-ZA ZA5.4 part 26: **the occupancy links once slot `i` is emptied**: a slot
-that held a capability is unlinked (`SlotOccupancy.unlinkWords`); an empty one
+/-- WS-ZA ZA5.4 part 26: **the occupancy links once slot `s` is emptied**: a slot
+that held a capability is unlinked (`SlotOccupancy.unlinkWordsW`); an empty one
 changes nothing. -/
-@[inline] def emptyOcc (cells : Array (Option Capability)) (occ : Array Nat) (i : Nat) :
-    Array Nat :=
-  if SlotOccupancy.occupied cells i then SlotOccupancy.unlinkWords occ i else occ
+@[inline] def emptyOcc (cells : Array (Option Capability)) (occ : WordArray) (s : SeLe4n.Slot) :
+    WordArray :=
+  if SlotOccupancy.occupied cells s.toNat then SlotOccupancy.unlinkWordsW occ s.word else occ
 
-/-- WS-ZA ZA5.4 part 26: the head word once slot `i` is emptied. -/
-@[inline] def emptyHead (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    Nat :=
-  if SlotOccupancy.occupied cells i then SlotOccupancy.unlinkHead occ head i else head
+/-- WS-ZA ZA5.4 part 26: the head word once slot `s` is emptied. -/
+@[inline] def emptyHead (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    UInt64 :=
+  if SlotOccupancy.occupied cells s.toNat then SlotOccupancy.unlinkHeadW occ head s.word else head
 
-/-- Whether slot `i` holds a capability, out of line: the compiled writers read
+/-- Whether slot `s` holds a capability, out of line: the compiled writers read
 it before they write the slot array, so the write is in place, and the read
 adds no branch to the writer, so the writer still rebuilds its CNode in place. -/
-@[noinline] def occupiedAt (cells : Array (Option Capability)) (i : Nat) : Bool :=
-  SlotOccupancy.occupied cells i
+noncomputable def occupiedAt (cells : Array (Option Capability)) (s : SeLe4n.Slot) : Bool :=
+  SlotOccupancy.occupied cells s.toNat
+
+/-- `occupiedAt` as compiled: the cell is read at the slot's machine word
+(`slotArrayGet`). -/
+@[noinline] def occupiedAtImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot) : Bool :=
+  (slotArrayGet cells s).isSome
+
+@[csimp] theorem occupiedAt_eq_impl : @occupiedAt = @occupiedAtImpl := by
+  funext cells s
+  unfold occupiedAt occupiedAtImpl slotArrayGet SlotOccupancy.occupied
+  by_cases h : s.toNat < cells.size
+  · simp [Array.getD, h]
+  · simp [Array.getD, h]
 
 /-- `fillOcc` and `fillHead` on the slot's occupancy read beforehand (`w`), as
 the compiled writers take them, out of line for the same reason. -/
-@[noinline] def fillOccOf (w : Bool) (occ : Array Nat) (head i : Nat) : Array Nat :=
-  if w then occ else SlotOccupancy.linkWords occ head i
+@[noinline] def fillOccOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) : WordArray :=
+  if w then occ else SlotOccupancy.linkWordsW occ head s.word
 
-@[noinline] def fillHeadOf (w : Bool) (head i : Nat) : Nat := if w then head else i + 1
+@[noinline] def fillHeadOf (w : Bool) (head : UInt64) (s : SeLe4n.Slot) : UInt64 := if w then head else s.word + 1
 
 /-- `emptyOcc` and `emptyHead` on the slot's occupancy read beforehand (`w`):
 the head is read off the links before they are unlinked, so the unlink is in
 place. -/
-@[noinline] def emptyOccOf (w : Bool) (occ : Array Nat) (i : Nat) : Array Nat :=
-  if w then SlotOccupancy.unlinkWords occ i else occ
+@[noinline] def emptyOccOf (w : Bool) (occ : WordArray) (s : SeLe4n.Slot) : WordArray :=
+  if w then SlotOccupancy.unlinkWordsW occ s.word else occ
 
-@[noinline] def emptyHeadOf (w : Bool) (occ : Array Nat) (head i : Nat) : Nat :=
-  if w then SlotOccupancy.unlinkHead occ head i else head
+@[noinline] def emptyHeadOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) : UInt64 :=
+  if w then SlotOccupancy.unlinkHeadW occ head s.word else head
 
-theorem size_fillOcc (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    (fillOcc cells occ head i).size = occ.size := by
+theorem size_fillOcc (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    (fillOcc cells occ head s).bytes.size = occ.bytes.size := by
   unfold fillOcc; split
   · rfl
-  · exact SlotOccupancy.size_linkWords _ _ _
+  · exact SlotOccupancy.bytes_size_linkWordsW _ _ _
 
-theorem size_emptyOcc (cells : Array (Option Capability)) (occ : Array Nat) (i : Nat) :
-    (emptyOcc cells occ i).size = occ.size := by
+theorem size_emptyOcc (cells : Array (Option Capability)) (occ : WordArray) (s : SeLe4n.Slot) :
+    (emptyOcc cells occ s).bytes.size = occ.bytes.size := by
   unfold emptyOcc; split
-  · exact SlotOccupancy.size_unlinkWords _ _
+  · exact SlotOccupancy.bytes_size_unlinkWordsW _ _
   · rfl
+
+theorem size_fillOccOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    (fillOccOf w occ head s).bytes.size = occ.bytes.size := by
+  unfold fillOccOf; split
+  · rfl
+  · exact SlotOccupancy.bytes_size_linkWordsW _ _ _
+
+theorem size_emptyOccOf (w : Bool) (occ : WordArray) (s : SeLe4n.Slot) :
+    (emptyOccOf w occ s).bytes.size = occ.bytes.size := by
+  unfold emptyOccOf; split
+  · exact SlotOccupancy.bytes_size_unlinkWordsW _ _
+  · rfl
+
+/-- A CNode's link words are whole words. -/
+theorem occ_mod8 (node : CNode) : node.occ.bytes.size % 8 = 0 := by
+  rw [node.occ_size]; omega
+
+/-- Two link words per slot, read as numbers. -/
+theorem view_occ_size (node : CNode) :
+    (SlotOccupancy.view node.occ).size = 2 * node.cells.size := by
+  rw [SlotOccupancy.size_view, node.cells_size]; unfold WordArray.size; rw [node.occ_size]; omega
 
 theorem occupied_set (cells : Array (Option Capability)) (i : Nat) (v : Option Capability)
     (h : i < cells.size) (j : Nat) :
@@ -1459,12 +1492,17 @@ theorem occupied_setIfInBounds (cells : Array (Option Capability)) (i : Nat)
     · simp [h]
   · simp [e, Ne.symm e]
 
-/-- WS-ZA ZA5.4 part 26: **filling slot `i` keeps the occupancy links agreeing**. -/
-theorem occ_agree_fill (node : CNode) (i : Nat) (h : i < node.cells.size) (v : Option Capability)
-    (hv : v.isSome = true) :
-    ∃ L, SlotOccupancy.Encodes (node.cells.set i v h) (fillOcc node.cells node.occ node.occHead i)
-      (fillHead node.cells node.occHead i) L := by
+/-- WS-ZA ZA5.4 part 26: **filling slot `s` keeps the occupancy links agreeing**. -/
+theorem occ_agree_fill (node : CNode) (s : SeLe4n.Slot) (h : s.toNat < node.cells.size)
+    (v : Option Capability) (hv : v.isSome = true) :
+    ∃ L, SlotOccupancy.Encodes (node.cells.set s.toNat v h)
+      (SlotOccupancy.view (fillOcc node.cells node.occ node.occHead s))
+      (fillHead node.cells node.occHead s).toNat L := by
   obtain ⟨L, hL⟩ := node.occ_agree
+  have hb : s.toNat + 1 < 2 ^ 64 := by
+    have := node.cells_size; have := node.radixWidth_le
+    have : 2 ^ node.radixWidth ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) node.radixWidth_le
+    omega
   unfold fillOcc fillHead
   split
   · next ho =>
@@ -1473,21 +1511,28 @@ theorem occ_agree_fill (node : CNode) (i : Nat) (h : i < node.cells.size) (v : O
       · next e => subst e; rw [hv, ho]
       · rfl)⟩
   · next ho =>
-    refine ⟨i :: L, hL.link (by simpa using ho) ?_ (fun j => ?_)⟩
-    · rw [Array.size_set, node.occ_size, node.cells_size]
-    · rw [occupied_set]; by_cases e : j = i <;> simp [e, hv]
+    rw [SlotOccupancy.view_linkWordsW _ node.occ_mod8 _ _ hb,
+      show (s.word + 1).toNat = s.toNat + 1 by
+        rw [UInt64.toNat_add]; simp only [UInt64.toNat_one]; exact Nat.mod_eq_of_lt hb,
+      show s.word.toNat = s.toNat from rfl]
+    refine ⟨s.toNat :: L, hL.link (by simpa using ho) ?_ (fun j => ?_)⟩
+    · rw [Array.size_set, node.view_occ_size]
+    · rw [occupied_set]; by_cases e : j = s.toNat <;> simp [e, hv]
 
-/-- WS-ZA ZA5.4 part 26: **emptying slot `i` keeps the occupancy links agreeing**. -/
-theorem occ_agree_empty (node : CNode) (i : Nat) :
-    ∃ L, SlotOccupancy.Encodes (node.cells.setIfInBounds i none)
-      (emptyOcc node.cells node.occ i) (emptyHead node.cells node.occ node.occHead i) L := by
+/-- WS-ZA ZA5.4 part 26: **emptying slot `s` keeps the occupancy links agreeing**. -/
+theorem occ_agree_empty (node : CNode) (s : SeLe4n.Slot) :
+    ∃ L, SlotOccupancy.Encodes (node.cells.setIfInBounds s.toNat none)
+      (SlotOccupancy.view (emptyOcc node.cells node.occ s))
+      (emptyHead node.cells node.occ node.occHead s).toNat L := by
   obtain ⟨L, hL⟩ := node.occ_agree
   unfold emptyOcc emptyHead
   split
   · next ho =>
-    refine ⟨L.erase i, hL.unlink ho (by rw [node.occ_size, node.cells_size]) (fun j => ?_)⟩
+    rw [SlotOccupancy.view_unlinkWordsW _ node.occ_mod8,
+      SlotOccupancy.unlinkHeadW_toNat _ node.occ_mod8, show s.word.toNat = s.toNat from rfl]
+    refine ⟨L.erase s.toNat, hL.unlink ho node.view_occ_size (fun j => ?_)⟩
     rw [occupied_setIfInBounds]
-    by_cases e : j = i
+    by_cases e : j = s.toNat
     · subst e; simp [SlotOccupancy.occupied_lt ho]
     · simp [e]
   · next ho =>
@@ -1507,10 +1552,10 @@ noncomputable def insert (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) 
     { node with
       cells := node.cells.set slot.toNat (some cap) h
       cells_size := by rw [Array.size_set]; exact node.cells_size
-      occ := fillOcc node.cells node.occ node.occHead slot.toNat
+      occ := fillOcc node.cells node.occ node.occHead slot
       occ_size := by rw [size_fillOcc]; exact node.occ_size
-      occHead := fillHead node.cells node.occHead slot.toNat
-      occ_agree := occ_agree_fill node slot.toNat h (some cap) rfl }
+      occHead := fillHead node.cells node.occHead slot
+      occ_agree := occ_agree_fill node slot h (some cap) rfl }
   else node
 
 /-- WS-ZA ZA5.3 part 6: two CNodes that agree on every field but their spare
@@ -1532,39 +1577,38 @@ a caller passes it as a literal, so it is built only there. -/
     (fill : Capability → Capability) (_hfill : ∀ r, fill r = cap)
     (build : Unit → Capability) (_hbuild : build () = cap)
     (h : slot.toNat < node.cells.size) (a : Array (Option Capability)) : CNode :=
-  let i := slot.toNat
-  let w := occupiedAt node.cells i
-  if ha : i < a.size then
-    let o := a[i]
-    let a' := a.set i none ha
+  let w := occupiedAt node.cells slot
+  if ha : slotCellIndex slot < a.size then
+    let o := a[slotCellIndex slot]
+    let a' := a.set (slotCellIndex slot) none ha
     match o with
     | some r =>
       let cell := fill r
       { node with
-        cells := node.cells.set i (some cell) h
+        cells := node.cells.set (slotCellIndex slot) (some cell) h
         cells_size := by rw [Array.size_set]; exact node.cells_size
-        occ := fillOccOf w node.occ node.occHead i
-        occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-        occHead := fillHeadOf w node.occHead i
-        occ_agree := occ_agree_fill node i h _ rfl
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := occ_agree_fill node slot h _ rfl
         spare := Squash.mk a' }
     | none =>
       { node with
-        cells := node.cells.set i (some (build ())) h
+        cells := node.cells.set (slotCellIndex slot) (some (build ())) h
         cells_size := by rw [Array.size_set]; exact node.cells_size
-        occ := fillOccOf w node.occ node.occHead i
-        occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-        occHead := fillHeadOf w node.occHead i
-        occ_agree := occ_agree_fill node i h _ rfl
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := occ_agree_fill node slot h _ rfl
         spare := Squash.mk a' }
   else
     { node with
-      cells := node.cells.set i (some (build ())) h
+      cells := node.cells.set (slotCellIndex slot) (some (build ())) h
       cells_size := by rw [Array.size_set]; exact node.cells_size
-      occ := fillOccOf w node.occ node.occHead i
-      occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-      occHead := fillHeadOf w node.occHead i
-      occ_agree := occ_agree_fill node i h _ rfl
+      occ := fillOccOf w node.occ node.occHead slot
+      occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+      occHead := fillHeadOf w node.occHead slot
+      occ_agree := occ_agree_fill node slot h _ rfl
       spare := Squash.mk a }
 
 theorem insertCellWith_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
@@ -1576,9 +1620,9 @@ theorem insertCellWith_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
   simp only [h, dite_true]
   split
   · split
-    · next r _ => exact ext_of_fields rfl (by simp only [hfill r]) rfl rfl rfl
-    · exact ext_of_fields rfl (by simp only [hbuild]) rfl rfl rfl
-  · exact ext_of_fields rfl (by simp only [hbuild]) rfl rfl rfl
+    · next r _ => exact ext_of_fields rfl (by simp only [hfill r]; rfl) rfl rfl rfl
+    · exact ext_of_fields rfl (by simp only [hbuild]; rfl) rfl rfl rfl
+  · exact ext_of_fields rfl (by simp only [hbuild]; rfl) rfl rfl rfl
 
 /-- `insertCellWith` writing `cap`'s fields over the record
 (`Capability.overwrite`); the stored capability is `cap`'s fields, so a caller
@@ -1601,29 +1645,164 @@ theorem insertCellFrom_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
     node.insertCellFrom slot cap h a = node.insert slot cap := by
   unfold insertCellFrom; rw [insertCellWith_eq]
 
+/-- `insertCellWith` at the slot's index word `i`: the slot array and the
+spare records are read and written at `i` (`Array.uget`, `Array.uset`), so no
+word converts to a natural number, and the CNode is rebuilt in place. -/
+@[inline] def insertCellWithAt (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
+    (fill : Capability → Capability) (_hfill : ∀ r, fill r = cap)
+    (build : Unit → Capability) (_hbuild : build () = cap)
+    (hi : slot.word.toUSize.toUInt64 = slot.word)
+    (hl : slot.word.toUSize.toNat < node.cells.size)
+    (a : Array (Option Capability)) : CNode :=
+  have h : slot.toNat < node.cells.size := slot_usize_toNat hi ▸ hl
+  have hset : ∀ v, node.cells.uset slot.word.toUSize v hl = node.cells.set slot.toNat v h :=
+    fun v => array_set_idx_congr (slot_usize_toNat hi) v hl h
+  let w := occupiedAt node.cells slot
+  if ha : slot.word.toUSize < a.usize then
+    let o := a.uget slot.word.toUSize (usize_lt_array_size ha)
+    let a' := a.uset slot.word.toUSize none (usize_lt_array_size ha)
+    match o with
+    | some r =>
+      let cell := fill r
+      { node with
+        cells := node.cells.uset slot.word.toUSize (some cell) hl
+        cells_size := by rw [hset]; rw [Array.size_set]; exact node.cells_size
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := by rw [hset]; exact occ_agree_fill node slot h _ rfl
+        spare := Squash.mk a' }
+    | none =>
+      { node with
+        cells := node.cells.uset slot.word.toUSize (some (build ())) hl
+        cells_size := by rw [hset]; rw [Array.size_set]; exact node.cells_size
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := by rw [hset]; exact occ_agree_fill node slot h _ rfl
+        spare := Squash.mk a' }
+  else
+    { node with
+      cells := node.cells.uset slot.word.toUSize (some (build ())) hl
+      cells_size := by rw [hset]; rw [Array.size_set]; exact node.cells_size
+      occ := fillOccOf w node.occ node.occHead slot
+      occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+      occHead := fillHeadOf w node.occHead slot
+      occ_agree := by rw [hset]; exact occ_agree_fill node slot h _ rfl
+      spare := Squash.mk a }
+
+theorem insertCellWithAt_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
+    (fill : Capability → Capability) (hfill : ∀ r, fill r = cap)
+    (build : Unit → Capability) (hbuild : build () = cap)
+    (hi : slot.word.toUSize.toUInt64 = slot.word)
+    (hl : slot.word.toUSize.toNat < node.cells.size)
+    (a : Array (Option Capability)) :
+    node.insertCellWithAt slot cap fill hfill build hbuild hi hl a = node.insert slot cap := by
+  have h : slot.toNat < node.cells.size := slot_usize_toNat hi ▸ hl
+  unfold insertCellWithAt insert
+  simp only [h, dite_true]
+  split
+  · split
+    · next r _ =>
+      refine ext_of_fields rfl ?_ rfl rfl rfl
+      simp only [Array.uset, hfill r]
+      exact array_set_idx_congr (slot_usize_toNat hi) _ _ _
+    · refine ext_of_fields rfl ?_ rfl rfl rfl
+      simp only [Array.uset, hbuild]
+      exact array_set_idx_congr (slot_usize_toNat hi) _ _ _
+  · refine ext_of_fields rfl ?_ rfl rfl rfl
+    simp only [Array.uset, hbuild]
+    exact array_set_idx_congr (slot_usize_toNat hi) _ _ _
+
+/-- `insertCellFrom` at the slot's index word (`insertCellWithAt`). -/
+@[inline] def insertCellFromAt (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
+    (hi : slot.word.toUSize.toUInt64 = slot.word)
+    (hl : slot.word.toUSize.toNat < node.cells.size)
+    (a : Array (Option Capability)) : CNode :=
+  node.insertCellWithAt slot
+    ⟨cap.target, cap.rights, cap.badgeWord, cap.badged, cap.mapAsid, cap.mapVaddr, cap.mapEpoch,
+      cap.mapped, cap.freeIndexWord, cap.cnodeGuard, cap.cnodeGuardSize⟩
+    (fun r => Capability.overwrite r cap.target cap.rights cap.badgeWord cap.badged cap.mapAsid
+      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)
+    (fun _ => Capability.overwrite_eq _ _ _ _ _ _ _ _ _ _ _ _)
+    (fun _ => Capability.ofFields cap.target cap.rights cap.badgeWord cap.badged cap.mapAsid
+      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)
+      (Capability.ofFields_eq _ _ _ _ _ _ _ _ _ _ _)
+    hi hl a
+
+theorem insertCellFromAt_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
+    (hi : slot.word.toUSize.toUInt64 = slot.word)
+    (hl : slot.word.toUSize.toNat < node.cells.size)
+    (a : Array (Option Capability)) :
+    node.insertCellFromAt slot cap hi hl a = node.insert slot cap := by
+  unfold insertCellFromAt; rw [insertCellWithAt_eq]
+
+/-- `insertCell` for a slot its word does not place, out of line: the cell is
+named by its number (`slotCellIndex`). -/
+@[noinline] def insertCellCold (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
+  if h : slotCellIndex slot < node.cells.size then
+    Quot.lift (node.insertCellFrom slot cap h)
+      (fun a b _ => by rw [insertCellFrom_eq, insertCellFrom_eq]) node.spare
+  else node
+
+theorem insertCellCold_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) :
+    node.insertCellCold slot cap = node.insert slot cap := by
+  unfold insertCellCold
+  split
+  · next h =>
+    induction node.spare using Squash.ind with
+    | h a => exact insertCellFrom_eq node slot cap h a
+  · next h =>
+    unfold insert; simp only [show ¬ slot.toNat < node.cells.size from h, dite_false]
+
 /-- WS-ZA ZA5.3 part 6: **`insert` as compiled** — `cap` written over the
 slot's own record (its spare, `insertCellFrom`), so the write reuses the record
 and its cell rather than allocating them.  A caller that passes `cap` as a
 literal (mint) has its fields written straight into the record. -/
 @[inline] def insertCell (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
-  if h : slot.toNat < node.cells.size then
-    Quot.lift (node.insertCellFrom slot cap h)
-      (fun a b _ => by rw [insertCellFrom_eq, insertCellFrom_eq]) node.spare
-  else node
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (node.insertCellFromAt slot cap h.1 (usize_lt_array_size h.2))
+      (fun a b _ => by rw [insertCellFromAt_eq, insertCellFromAt_eq]) node.spare
+  else node.insertCellCold slot cap
 
 theorem insertCell_eq_insert (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) :
     node.insertCell slot cap = node.insert slot cap := by
   unfold insertCell
+  dsimp only
   split
   · next h =>
     induction node.spare using Squash.ind with
-    | h a => exact insertCellFrom_eq node slot cap h a
-  · next h => unfold insert; simp only [h, dite_false]
+    | h a => exact insertCellFromAt_eq node slot cap h.1 _ a
+  · exact insertCellCold_eq node slot cap
 
 /-- WS-ZA ZA5.4: the CNode as it is, out of line: a write's no-op branch that
 returns its CNode through this is not folded back into the stored object, which
 would keep that object alive across the write and copy the CNode. -/
-@[noinline] def unchanged (node : CNode) : CNode := node
+noncomputable def unchanged (node : CNode) : CNode := node
+
+@[noinline] def insertObjectCapCold (node : CNode) (slot : SeLe4n.Slot) (id : SeLe4n.ObjId)
+    (rights : AccessRightSet) : CNode :=
+  if h : slotCellIndex slot < node.cells.size then
+    Quot.lift (fun a => node.insertCellWith slot
+        ⟨.object id, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
+        (fun r => r.overwriteObject id rights SeLe4n.Badge.zero false 0 0)
+        (fun r => Capability.overwriteObject_eq r id rights SeLe4n.Badge.zero false 0 0)
+        (fun _ => Capability.ofObject id rights SeLe4n.Badge.zero false 0 0) rfl h a)
+      (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
+  else node
+
+theorem insertObjectCapCold_eq_insert (node : CNode) (slot : SeLe4n.Slot) (id : SeLe4n.ObjId)
+    (rights : AccessRightSet) :
+    node.insertObjectCapCold slot id rights =
+      node.insert slot ⟨.object id, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
+  unfold insertObjectCapCold
+  split
+  · next h =>
+    induction node.spare using Squash.ind with
+    | h a => exact insertCellWith_eq _ _ _ _ _ _ _ h a
+  · next h =>
+    unfold insert; simp only [show ¬ slot.toNat < node.cells.size from h, dite_false]
 
 /-- WS-ZA ZA5.4: `insert` of the capability naming object `id` with `rights`
 alone (the capability a carve hands back), written over the slot's own record
@@ -1631,52 +1810,104 @@ and its target (`Capability.overwriteObject`), so neither is allocated when the
 slot kept one. -/
 @[inline] def insertObjectCap (node : CNode) (slot : SeLe4n.Slot) (id : SeLe4n.ObjId)
     (rights : AccessRightSet) : CNode :=
-  if h : slot.toNat < node.cells.size then
-    Quot.lift (fun a => node.insertCellWith slot
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (fun a => node.insertCellWithAt slot
         ⟨.object id, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
         (fun r => r.overwriteObject id rights SeLe4n.Badge.zero false 0 0)
         (fun r => Capability.overwriteObject_eq r id rights SeLe4n.Badge.zero false 0 0)
-        (fun _ => Capability.ofObject id rights SeLe4n.Badge.zero false 0 0) rfl h a)
-      (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
-  else node.unchanged
+        (fun _ => Capability.ofObject id rights SeLe4n.Badge.zero false 0 0) rfl h.1 (usize_lt_array_size h.2) a)
+      (fun a b _ => by dsimp only; rw [insertCellWithAt_eq, insertCellWithAt_eq]) node.spare
+  else node.insertObjectCapCold slot id rights
 
 theorem insertObjectCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (id : SeLe4n.ObjId)
     (rights : AccessRightSet) :
     node.insertObjectCap slot id rights =
       node.insert slot ⟨.object id, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
   unfold insertObjectCap
+  dsimp only
   split
   · next h =>
     induction node.spare using Squash.ind with
-    | h a => exact insertCellWith_eq _ _ _ _ _ _ _ h a
-  · next h => unfold insert unchanged; simp only [h, dite_false]
+    | h a => exact insertCellWithAt_eq _ _ _ _ _ _ _ h.1 _ a
+  · exact insertObjectCapCold_eq_insert node slot id rights
 
-/-- WS-ZA ZA6.32: `insert` of line `line`'s handler capability with `rights` alone
-(the capability `seL4_IRQControl_Get` issues), written over the slot's own record
-and its target (`Capability.overwriteIrqHandler`), so neither is allocated when
-the slot kept one. -/
-@[inline] def insertIrqHandlerCap (node : CNode) (slot : SeLe4n.Slot) (line : Nat)
+@[noinline] def insertIrqHandlerCapCold (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
     (rights : AccessRightSet) : CNode :=
-  if h : slot.toNat < node.cells.size then
+  if h : slotCellIndex slot < node.cells.size then
     Quot.lift (fun a => node.insertCellWith slot
         ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
         (fun r => r.overwriteIrqHandler line rights)
         (fun r => Capability.overwriteIrqHandler_eq r line rights)
         (fun _ => Capability.ofIrqHandler line rights) rfl h a)
       (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
-  else node.unchanged
+  else node
 
-theorem insertIrqHandlerCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (line : Nat)
+theorem insertIrqHandlerCapCold_eq_insert (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
+    (rights : AccessRightSet) :
+    node.insertIrqHandlerCapCold slot line rights =
+      node.insert slot
+        ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
+  unfold insertIrqHandlerCapCold
+  split
+  · next h =>
+    induction node.spare using Squash.ind with
+    | h a => exact insertCellWith_eq _ _ _ _ _ _ _ h a
+  · next h =>
+    unfold insert; simp only [show ¬ slot.toNat < node.cells.size from h, dite_false]
+
+/-- WS-ZA ZA6.32: `insert` of line `line`'s handler capability with `rights` alone
+(the capability `seL4_IRQControl_Get` issues), written over the slot's own record
+and its target (`Capability.overwriteIrqHandler`), so neither is allocated when
+the slot kept one. -/
+@[inline] def insertIrqHandlerCap (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
+    (rights : AccessRightSet) : CNode :=
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (fun a => node.insertCellWithAt slot
+        ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
+        (fun r => r.overwriteIrqHandler line rights)
+        (fun r => Capability.overwriteIrqHandler_eq r line rights)
+        (fun _ => Capability.ofIrqHandler line rights) rfl h.1 (usize_lt_array_size h.2) a)
+      (fun a b _ => by dsimp only; rw [insertCellWithAt_eq, insertCellWithAt_eq]) node.spare
+  else node.insertIrqHandlerCapCold slot line rights
+
+theorem insertIrqHandlerCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
     (rights : AccessRightSet) :
     node.insertIrqHandlerCap slot line rights =
       node.insert slot
         ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
   unfold insertIrqHandlerCap
+  dsimp only
+  split
+  · next h =>
+    induction node.spare using Squash.ind with
+    | h a => exact insertCellWithAt_eq _ _ _ _ _ _ _ h.1 _ a
+  · exact insertIrqHandlerCapCold_eq_insert node slot line rights
+
+@[noinline] def insertAsidPoolCapCold (node : CNode) (slot : SeLe4n.Slot) (pool : SeLe4n.ObjId)
+    (rights : AccessRightSet) : CNode :=
+  if h : slotCellIndex slot < node.cells.size then
+    Quot.lift (fun a => node.insertCellWith slot
+        ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
+        (fun r => r.overwriteAsidPool pool rights)
+        (fun r => Capability.overwriteAsidPool_eq r pool rights)
+        (fun _ => Capability.ofAsidPoolCap pool rights) rfl h a)
+      (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
+  else node
+
+theorem insertAsidPoolCapCold_eq_insert (node : CNode) (slot : SeLe4n.Slot) (pool : SeLe4n.ObjId)
+    (rights : AccessRightSet) :
+    node.insertAsidPoolCapCold slot pool rights =
+      node.insert slot
+        ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
+  unfold insertAsidPoolCapCold
   split
   · next h =>
     induction node.spare using Squash.ind with
     | h a => exact insertCellWith_eq _ _ _ _ _ _ _ h a
-  · next h => unfold insert unchanged; simp only [h, dite_false]
+  · next h =>
+    unfold insert; simp only [show ¬ slot.toNat < node.cells.size from h, dite_false]
 
 /-- WS-SX SX53.2 part 8, part 9: `insert` of the capability to ASID pool object
 `pool` with `rights` alone (the capability a MakePool's carve hands back), written
@@ -1684,14 +1915,15 @@ over the slot's own record and its target (`Capability.overwriteAsidPool`), so
 neither is allocated when the slot kept one. -/
 @[inline] def insertAsidPoolCap (node : CNode) (slot : SeLe4n.Slot) (pool : SeLe4n.ObjId)
     (rights : AccessRightSet) : CNode :=
-  if h : slot.toNat < node.cells.size then
-    Quot.lift (fun a => node.insertCellWith slot
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (fun a => node.insertCellWithAt slot
         ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
         (fun r => r.overwriteAsidPool pool rights)
         (fun r => Capability.overwriteAsidPool_eq r pool rights)
-        (fun _ => Capability.ofAsidPoolCap pool rights) rfl h a)
-      (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
-  else node.unchanged
+        (fun _ => Capability.ofAsidPoolCap pool rights) rfl h.1 (usize_lt_array_size h.2) a)
+      (fun a b _ => by dsimp only; rw [insertCellWithAt_eq, insertCellWithAt_eq]) node.spare
+  else node.insertAsidPoolCapCold slot pool rights
 
 theorem insertAsidPoolCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (pool : SeLe4n.ObjId)
     (rights : AccessRightSet) :
@@ -1699,11 +1931,12 @@ theorem insertAsidPoolCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (pool : 
       node.insert slot
         ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
   unfold insertAsidPoolCap
+  dsimp only
   split
   · next h =>
     induction node.spare using Squash.ind with
-    | h a => exact insertCellWith_eq _ _ _ _ _ _ _ h a
-  · next h => unfold insert unchanged; simp only [h, dite_false]
+    | h a => exact insertCellWithAt_eq _ _ _ _ _ _ _ h.1 _ a
+  · exact insertAsidPoolCapCold_eq_insert node slot pool rights
 
 /-- `insert` as compiled (`insertCell`, out of line). -/
 def insertImpl (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
@@ -1712,15 +1945,28 @@ def insertImpl (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
 @[csimp] theorem insert_eq_impl : @insert = @insertImpl := by
   funext node slot cap; exact (insertCell_eq_insert node slot cap).symm
 
+/-- `insertFields` for a slot its word does not place, out of line: the fields are
+passed as they are, so the indexed write builds no capability for this one. -/
+@[noinline] def insertFieldsCold (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
+    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
+    (guard : UInt64) (guardSize : UInt8) : CNode :=
+  node.insertCellCold slot
+    ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+
 /-- WS-ZA ZA5.3 part 6: `insert` of the capability with these fields and no
 mapping record, out of line: the caller hands over its CNode, so the CNode is
 written in place, and the fields go straight into the slot's own record (mint,
 copy).  The fields are a literal here, not a match on a record argument, so the
-capability is never built. -/
+capability is never built where the slot's word places it. -/
 def insertFields (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64) (guard : UInt64) (guardSize : UInt8) : CNode :=
-  node.insertCell slot
-    ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (node.insertCellFromAt slot
+        ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+        h.1 (usize_lt_array_size h.2))
+      (fun a b _ => by rw [insertCellFromAt_eq, insertCellFromAt_eq]) node.spare
+  else node.insertFieldsCold slot target rights badgeWord badged freeIndex guard guardSize
 
 theorem insertFields_eq_insert (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
     (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
@@ -1758,14 +2004,63 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
 /-- WS-ZA ZA5.4: **`recordMapping` as compiled** — the slot's entry rewritten
 where it stands (`Array.modify`), so a capability the CNode alone holds takes
 the record's words in its own cell and nothing is built. -/
-def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
+noncomputable def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
   { node with
-    cells := node.cells.modify slot.toNat (cellWithMapping asid vaddr epoch)
+    cells := slotArrayModify node.cells slot (cellWithMapping asid vaddr epoch)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
     occ_agree := by
       obtain ⟨L, hL⟩ := node.occ_agree
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+/-- The cell rewrite of `recordMappingCells` at index word `i`: the cell is taken out,
+rewritten and written back, out of line so the CNode around it is rebuilt in
+place. -/
+@[noinline] def cellsWithMappingAt (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : UInt64) : Array (Option Capability) :=
+  let v := cells.uget i h
+  let c := cells.uset i none h
+  c.uset i ((cellWithMapping asid vaddr epoch) v) (by rw [Array.size_uset]; exact h)
+
+theorem cellsWithMappingAt_eq (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
+    cellsWithMappingAt cells i h asid vaddr epoch = cells.modify i.toNat (cellWithMapping asid vaddr epoch) :=
+  uset_uget_modify cells i h none _
+
+/-- `recordMappingCells` for a slot its word does not place, out of line: the cell is
+named by its number (`slotCellIndex`). -/
+@[noinline] def recordMappingCellsCold (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
+  { node with
+    cells := node.cells.modify (slotCellIndex slot) (cellWithMapping asid vaddr epoch)
+    cells_size := (node.recordMappingCells slot asid vaddr epoch).cells_size
+    occ_agree := (node.recordMappingCells slot asid vaddr epoch).occ_agree }
+
+/-- `recordMappingCells` as compiled: the slot's word names the cell
+(`cellsWithMappingAt`); a slot the word does not place goes out of line. -/
+def recordMappingCellsW (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    have hl := usize_lt_array_size h.2
+    have he : cellsWithMappingAt node.cells i hl asid vaddr epoch = (node.recordMappingCells slot asid vaddr epoch).cells := by
+      rw [cellsWithMappingAt_eq, slot_usize_toNat h.1]; rfl
+    { node with
+      cells := cellsWithMappingAt node.cells i hl asid vaddr epoch
+      cells_size := by rw [he]; exact (node.recordMappingCells slot asid vaddr epoch).cells_size
+      occ_agree := by rw [he]; exact (node.recordMappingCells slot asid vaddr epoch).occ_agree }
+  else node.recordMappingCellsCold slot asid vaddr epoch
+
+@[csimp] theorem recordMappingCells_eq_w : @recordMappingCells = @recordMappingCellsW := by
+  funext node slot asid vaddr epoch
+  unfold recordMappingCellsW
+  dsimp only
+  split
+  · next h =>
+    refine ext_of_fields rfl ?_ rfl rfl rfl
+    show _ = cellsWithMappingAt _ _ _ asid vaddr epoch
+    rw [cellsWithMappingAt_eq, slot_usize_toNat h.1]; rfl
+  · rfl
 
 theorem recordMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
@@ -1826,13 +2121,60 @@ def clearMapping (node : CNode) (slot : SeLe4n.Slot) : CNode :=
 /-- **`clearMapping` as compiled** — the slot's entry rewritten where it stands
 (`Array.modify`), so a capability the CNode alone holds drops its record in its
 own cell and nothing is built. -/
-def clearMappingCells (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+noncomputable def clearMappingCells (node : CNode) (slot : SeLe4n.Slot) : CNode :=
   { node with
-    cells := node.cells.modify slot.toNat cellWithoutMapping
+    cells := slotArrayModify node.cells slot cellWithoutMapping
     cells_size := by rw [Array.size_modify]; exact node.cells_size
     occ_agree := by
       obtain ⟨L, hL⟩ := node.occ_agree
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+/-- The cell rewrite of `clearMappingCells` at index word `i`: the cell is taken out,
+rewritten and written back, out of line so the CNode around it is rebuilt in
+place. -/
+@[noinline] def cellsWithoutMappingAt (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size)  : Array (Option Capability) :=
+  let v := cells.uget i h
+  let c := cells.uset i none h
+  c.uset i (cellWithoutMapping v) (by rw [Array.size_uset]; exact h)
+
+theorem cellsWithoutMappingAt_eq (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size)  :
+    cellsWithoutMappingAt cells i h = cells.modify i.toNat cellWithoutMapping :=
+  uset_uget_modify cells i h none _
+
+/-- `clearMappingCells` for a slot its word does not place, out of line: the cell is
+named by its number (`slotCellIndex`). -/
+@[noinline] def clearMappingCellsCold (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+  { node with
+    cells := node.cells.modify (slotCellIndex slot) cellWithoutMapping
+    cells_size := (node.clearMappingCells slot).cells_size
+    occ_agree := (node.clearMappingCells slot).occ_agree }
+
+/-- `clearMappingCells` as compiled: the slot's word names the cell
+(`cellsWithoutMappingAt`); a slot the word does not place goes out of line. -/
+def clearMappingCellsW (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    have hl := usize_lt_array_size h.2
+    have he : cellsWithoutMappingAt node.cells i hl = (node.clearMappingCells slot).cells := by
+      rw [cellsWithoutMappingAt_eq, slot_usize_toNat h.1]; rfl
+    { node with
+      cells := cellsWithoutMappingAt node.cells i hl
+      cells_size := by rw [he]; exact (node.clearMappingCells slot).cells_size
+      occ_agree := by rw [he]; exact (node.clearMappingCells slot).occ_agree }
+  else node.clearMappingCellsCold slot
+
+@[csimp] theorem clearMappingCells_eq_w : @clearMappingCells = @clearMappingCellsW := by
+  funext node slot
+  unfold clearMappingCellsW
+  dsimp only
+  split
+  · next h =>
+    refine ext_of_fields rfl ?_ rfl rfl rfl
+    show _ = cellsWithoutMappingAt _ _ _
+    rw [cellsWithoutMappingAt_eq, slot_usize_toNat h.1]; rfl
+  · rfl
 
 theorem clearMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) :
     node.clearMappingCells slot = node.clearMapping slot := by
@@ -1912,13 +2254,60 @@ theorem cellWithFreeIndexWord_eq (w : UInt64) :
 
 /-- `setFreeIndexCells` at a word: the word is written as it is, with no
 conversion through its view (`setFreeIndexCellsWord_eq`). -/
-def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
+noncomputable def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
   { node with
-    cells := node.cells.modify slot.toNat (cellWithFreeIndexWord w)
+    cells := slotArrayModify node.cells slot (cellWithFreeIndexWord w)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
     occ_agree := by
       obtain ⟨L, hL⟩ := node.occ_agree
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+/-- The cell rewrite of `setFreeIndexCellsWord` at index word `i`: the cell is taken out,
+rewritten and written back, out of line so the CNode around it is rebuilt in
+place. -/
+@[noinline] def cellsWithFreeIndexWordAt (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size) (w : UInt64) : Array (Option Capability) :=
+  let v := cells.uget i h
+  let c := cells.uset i none h
+  c.uset i ((cellWithFreeIndexWord w) v) (by rw [Array.size_uset]; exact h)
+
+theorem cellsWithFreeIndexWordAt_eq (cells : Array (Option Capability)) (i : USize)
+    (h : i.toNat < cells.size) (w : UInt64) :
+    cellsWithFreeIndexWordAt cells i h w = cells.modify i.toNat (cellWithFreeIndexWord w) :=
+  uset_uget_modify cells i h none _
+
+/-- `setFreeIndexCellsWord` for a slot its word does not place, out of line: the cell is
+named by its number (`slotCellIndex`). -/
+@[noinline] def setFreeIndexCellsWordCold (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
+  { node with
+    cells := node.cells.modify (slotCellIndex slot) (cellWithFreeIndexWord w)
+    cells_size := (node.setFreeIndexCellsWord slot w).cells_size
+    occ_agree := (node.setFreeIndexCellsWord slot w).occ_agree }
+
+/-- `setFreeIndexCellsWord` as compiled: the slot's word names the cell
+(`cellsWithFreeIndexWordAt`); a slot the word does not place goes out of line. -/
+def setFreeIndexCellsWordW (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    have hl := usize_lt_array_size h.2
+    have he : cellsWithFreeIndexWordAt node.cells i hl w = (node.setFreeIndexCellsWord slot w).cells := by
+      rw [cellsWithFreeIndexWordAt_eq, slot_usize_toNat h.1]; rfl
+    { node with
+      cells := cellsWithFreeIndexWordAt node.cells i hl w
+      cells_size := by rw [he]; exact (node.setFreeIndexCellsWord slot w).cells_size
+      occ_agree := by rw [he]; exact (node.setFreeIndexCellsWord slot w).occ_agree }
+  else node.setFreeIndexCellsWordCold slot w
+
+@[csimp] theorem setFreeIndexCellsWord_eq_w : @setFreeIndexCellsWord = @setFreeIndexCellsWordW := by
+  funext node slot w
+  unfold setFreeIndexCellsWordW
+  dsimp only
+  split
+  · next h =>
+    refine ext_of_fields rfl ?_ rfl rfl rfl
+    show _ = cellsWithFreeIndexWordAt _ _ _ w
+    rw [cellsWithFreeIndexWordAt_eq, slot_usize_toNat h.1]; rfl
+  · rfl
 
 /-- An index is written as its word. -/
 theorem setFreeIndexCells_eq_word (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) :
@@ -1987,10 +2376,10 @@ noncomputable def remove (node : CNode) (slot : SeLe4n.Slot) : CNode :=
   { node with
     cells := node.cells.setIfInBounds slot.toNat none
     cells_size := by rw [Array.size_setIfInBounds]; exact node.cells_size
-    occ := emptyOcc node.cells node.occ slot.toNat
+    occ := emptyOcc node.cells node.occ slot
     occ_size := by rw [size_emptyOcc]; exact node.occ_size
-    occHead := emptyHead node.cells node.occ node.occHead slot.toNat
-    occ_agree := occ_agree_empty node slot.toNat }
+    occHead := emptyHead node.cells node.occ node.occHead slot
+    occ_agree := occ_agree_empty node slot }
 
 /-- **A removal past the slot array changes nothing**: such a slot has no
 entry, so the array write and the occupancy unlink are each the identity. -/
@@ -2003,34 +2392,71 @@ theorem remove_of_not_lt (node : CNode) (slot : SeLe4n.Slot)
   · simp [remove, emptyOcc, hOcc]
   · simp [remove, emptyHead, hOcc]
 
-/-- WS-ZA ZA5.3 part 6: **`remove` as compiled** — the slot's cell is kept as
-its spare record (`SpareCells.keep`), so the next capability written there
-reuses it.  A slot past the array is the node itself (`remove_of_not_lt`), so a
-delete at a slot word no CNode addresses rebuilds nothing. -/
-def removeImpl (node : CNode) (slot : SeLe4n.Slot) : CNode :=
-  if h : slot.toNat < node.cells.size then
-    let o := node.cells[slot.toNat]
-    have hs : node.cells.set slot.toNat none h = node.cells.setIfInBounds slot.toNat none := by
-      simp [Array.setIfInBounds, h]
-    let w := occupiedAt node.cells slot.toNat
-    let head := emptyHeadOf w node.occ node.occHead slot.toNat
+/-- `remove` for a slot its word does not place, out of line: the cell is
+named by its number (`slotCellIndex`). -/
+@[noinline] def removeCold (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+  if h : slotCellIndex slot < node.cells.size then
+    let o := node.cells[slotCellIndex slot]
+    have hs : node.cells.set (slotCellIndex slot) none h =
+        node.cells.setIfInBounds slot.toNat none := by
+      simp [Array.setIfInBounds, slotCellIndex_eq, (slotCellIndex_eq slot) ▸ h]
+    let w := occupiedAt node.cells slot
+    let head := emptyHeadOf w node.occ node.occHead slot
     { node with
-      cells := node.cells.set slot.toNat none h
+      cells := node.cells.set (slotCellIndex slot) none h
       cells_size := by rw [hs]; exact (node.remove slot).cells_size
-      occ := emptyOccOf w node.occ slot.toNat
-      occ_size := (size_emptyOcc node.cells node.occ slot.toNat).trans node.occ_size
+      occ := emptyOccOf w node.occ slot
+      occ_size := (size_emptyOccOf w node.occ slot).trans node.occ_size
       occHead := head
-      occ_agree := by rw [hs]; exact occ_agree_empty node slot.toNat
-      spare := node.spare.keep slot.toNat o }
+      occ_agree := by rw [hs]; exact occ_agree_empty node slot
+      spare := node.spare.keep (slotCellIndex slot) o }
   else node
+
+theorem removeCold_eq (node : CNode) (slot : SeLe4n.Slot) :
+    node.removeCold slot = node.remove slot := by
+  unfold removeCold
+  split
+  · next h =>
+    have h' : slot.toNat < node.cells.size := (slotCellIndex_eq slot) ▸ h
+    exact ext_of_fields rfl (by simp [remove, Array.setIfInBounds, slotCellIndex_eq, h']) rfl rfl rfl
+  · next h => exact (remove_of_not_lt node slot ((slotCellIndex_eq slot) ▸ h)).symm
+
+/-- WS-ZA ZA5.3 part 6: **`remove` as compiled** — the slot's cell is kept as
+its spare record (`SpareCells.keepSlot`), so the next capability written there
+reuses it.  The slot's word names the cell (`Array.uget`, `Array.uset`), checked
+once; a slot the word does not place goes out of line (`removeCold`). -/
+def removeImpl (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    have hl := usize_lt_array_size h.2
+    let o := node.cells.uget i hl
+    have hs : node.cells.uset i none hl = node.cells.setIfInBounds slot.toNat none := by
+      have h' : slot.toNat < node.cells.size := slot_usize_toNat h.1 ▸ hl
+      simp only [Array.uset, Array.setIfInBounds, h', dite_true]
+      exact array_set_idx_congr (slot_usize_toNat h.1) _ _ _
+    let w := occupiedAt node.cells slot
+    let head := emptyHeadOf w node.occ node.occHead slot
+    { node with
+      cells := node.cells.uset i none hl
+      cells_size := by rw [hs]; exact (node.remove slot).cells_size
+      occ := emptyOccOf w node.occ slot
+      occ_size := (size_emptyOccOf w node.occ slot).trans node.occ_size
+      occHead := head
+      occ_agree := by rw [hs]; exact occ_agree_empty node slot
+      spare := node.spare.keepSlot slot o }
+  else node.removeCold slot
 
 @[csimp] theorem remove_eq_impl : @remove = @removeImpl := by
   funext node slot
   unfold removeImpl
+  dsimp only
   split
   · next h =>
-    exact ext_of_fields rfl (by simp [remove, Array.setIfInBounds, h]) rfl rfl rfl
-  · next h => exact remove_of_not_lt node slot h
+    have hl := usize_lt_array_size h.2
+    have h' : slot.toNat < node.cells.size := slot_usize_toNat h.1 ▸ hl
+    exact ext_of_fields rfl
+      (by simp [remove, Array.uset, Array.setIfInBounds, slot_usize_toNat h.1, h']) rfl rfl rfl
+  · exact (removeCold_eq node slot).symm
 
 /-- WS-ZA ZA5.3: a removal erases the slot from the slot map. -/
 @[simp] theorem slots_remove (node : CNode) (slot : SeLe4n.Slot) :
@@ -2065,12 +2491,22 @@ def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode
   { node with
     cells := node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))
     cells_size := by rw [Array.size_mapIdx]; exact node.cells_size
-    occ := SlotOccupancy.buildWords (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
-      node.cells.size (Array.replicate (2 * 2 ^ node.radixWidth) 0) 0
-    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-    occHead := SlotOccupancy.buildHead (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
-      node.cells.size 0
+    occ := SlotOccupancy.buildWordsW
+      (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
+      node.cells.size (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0
+    occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
+    occHead := SlotOccupancy.buildHeadW
+      (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))) node.cells.size 0
     occ_agree := by
+      have hlt : node.cells.size < 2 ^ 63 := by
+        rw [node.cells_size]
+        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) node.radixWidth_le)
+          (by decide)
+      have hb := SlotOccupancy.buildWordsW_view
+        (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
+        node.cells.size (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0 hlt
+        (by rw [WordArray.bytes_size_zeros]; omega)
+      rw [hb.1, hb.2, SlotOccupancy.view_zeros]
       have := SlotOccupancy.build_encodes
         (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
         (Array.replicate (2 * 2 ^ node.radixWidth) 0)
@@ -2083,8 +2519,8 @@ information-flow projection reads a CNode through this, so the links, like the
 derivation tree they encode, are never observable. -/
 def withoutLinks (node : CNode) : CNode :=
   { node with
-    links := Array.replicate (slotLinkWords * 2 ^ node.radixWidth) 0
-    links_size := Array.size_replicate }
+    links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
+    links_size := WordArray.bytes_size_zeros _ }
 
 @[simp] theorem slots_withoutLinks (node : CNode) : node.withoutLinks.slots = node.slots := rfl
 
@@ -2290,7 +2726,7 @@ consuming a slot-table entry in an object whose memory was accounted, at retype
 time, by `2 ^ radixWidth` slots — so an install that does not ask this question
 lets a CNode grow without bound.  Every capability install asks it, at
 `cspaceInsertSlot`, which is the one primitive all four of them pass through. -/
-def slotAddressable (node : CNode) (s : SeLe4n.Slot) : Bool :=
+noncomputable def slotAddressable (node : CNode) (s : SeLe4n.Slot) : Bool :=
   s.toNat < node.slotCount
 
 /-- WS-ZA ZA5.3: the slot array has an entry for exactly the addressable
@@ -2298,6 +2734,17 @@ slots. -/
 theorem slotAddressable_iff_lt_cells (cn : CNode) (slot : SeLe4n.Slot) :
     cn.slotAddressable slot ↔ slot.toNat < cn.cells.size := by
   unfold slotAddressable slotCount; rw [cn.cells_size]; simp
+
+/-- `slotAddressable` as compiled: the slot's word against the slot array's
+size word (`Slot.decLtSize`). -/
+@[inline] def slotAddressableImpl (node : CNode) (s : SeLe4n.Slot) : Bool :=
+  @decide (s.toNat < node.cells.size) (s.decLtSize node.cells)
+
+@[csimp] theorem slotAddressable_eq_impl : @slotAddressable = @slotAddressableImpl := by
+  funext node s
+  unfold slotAddressableImpl
+  apply Bool.eq_iff_iff.mpr
+  rw [slotAddressable_iff_lt_cells]; simp
 
 /-- WS-ZA ZA5.3: an occupied slot is addressable, since the slot array has no
 entry past `2 ^ radixWidth`. -/
@@ -3838,10 +4285,14 @@ inductive KernelObject where
   /-- **WS-SX SX53.2 part 8**: an ASID pool; see `AsidPool`. -/
   | asidPool (p : AsidPool)
 
+set_option compiler.extract_closed false in
 /-- WS-G5: Manual `BEq` for `KernelObject` dispatching to constituent `BEq`
-instances. CNode comparison uses the entry-wise `BEq CNode` instance above. -/
-instance : BEq KernelObject where
-  beq
+instances. CNode comparison uses the entry-wise `BEq CNode` instance above.
+
+Out of line: the instance's own body would be expanded, with every variant's
+field comparisons, at each `==` on objects (a test suite compares objects
+hundreds of times, and its functions outgrew the C size budget). -/
+@[noinline] protected def KernelObject.beq : KernelObject → KernelObject → Bool
     | .tcb a, .tcb b => a == b
     | .endpoint a, .endpoint b => a == b
     | .notification a, .notification b => a == b
@@ -3854,6 +4305,8 @@ instance : BEq KernelObject where
     | .pageTable a, .pageTable b => a == b
     | .asidPool a, .asidPool b => decide (a = b)
     | _, _ => false
+
+instance : BEq KernelObject := ⟨KernelObject.beq⟩
 
 inductive KernelObjectType where
   | tcb
@@ -4079,6 +4532,7 @@ def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
   | .pageTable _ => true
   | .asidPool _ => true
 
+set_option compiler.extract_closed false in
 /-- T5-C: `wellFormed` is decidable for all object kinds, enabling runtime validation. -/
 instance (obj : KernelObject)
     (objects : SeLe4n.ObjId → Option KernelObject) :

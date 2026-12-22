@@ -334,15 +334,16 @@ theorem callerContextReady_of_transferFrame {s' s : SystemState} (h : transferFr
     (hC : callerContextReady s caller t rid = true) :
     callerContextReady s' caller t' rid = true := by
   unfold callerContextReady at hC ⊢
+  dsimp only at hC ⊢
   rw [hB]
-  cases hk : t.scBindingScCode with
-  | zero => rw [hk] at hC; exact hC
-  | succ k =>
-    rw [hk] at hC
+  generalize t.scBindingScCode = k at hC ⊢
+  by_cases hk0 : k = 0
+  · rw [if_pos hk0] at hC; cases hC
+  · rw [if_neg hk0] at hC ⊢
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨h.leaves a1, (h.2.2.1 _).trans a2⟩, ?_⟩
-    cases hsc : s.getSchedContext? ⟨k + 1⟩ with
+    cases hsc : s.getSchedContext? ⟨k⟩ with
     | none => rw [hsc] at a3; cases a3
     | some sc =>
       rw [hsc] at a3
@@ -617,15 +618,16 @@ theorem callerContextReady_of_answerGuardFrame {c : SeLe4n.ThreadId} {s' s : Sys
       storeLeavesIndexAndTypes s' id ty = true :=
     fun hl => storeLeavesIndexAndTypes_of_frame h.getObjectType? hl
   unfold callerContextReady at hC ⊢
+  dsimp only at hC ⊢
   rw [hB]
-  cases hk : t.scBindingScCode with
-  | zero => rw [hk] at hC; exact hC
-  | succ k =>
-    rw [hk] at hC
+  generalize t.scBindingScCode = k at hC ⊢
+  by_cases hk0 : k = 0
+  · rw [if_pos hk0] at hC; cases hC
+  · rw [if_neg hk0] at hC ⊢
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨hL a1, (h.1 _).trans a2⟩, ?_⟩
-    cases hsc : s.getSchedContext? ⟨k + 1⟩ with
+    cases hsc : s.getSchedContext? ⟨k⟩ with
     | none => rw [hsc] at a3; cases a3
     | some sc =>
       rw [hsc] at a3
@@ -1171,7 +1173,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
       rw [hCode]
     rw [hSc] at hFr
-    have hCA' : receiveCallDonatesPastPop st epId tid s sTcb rid scId.val = true := by
+    have hCA' : receiveCallDonatesPastPop st epId tid s sTcb rid scId.word = true := by
       have h := hCA; simp only [CallAdmits, hCode] at h; exact h
     obtain ⟨hE1, rest⟩ := popDonationSettled_callDonationGuard st c tid rid msg ct rp scId sc
       (determineTargetCore st c) epId ep s sTcb _ rfl hT hFC hRp hU hN hScO hHead hBelow
@@ -1202,7 +1204,8 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     obtain ⟨rp', scId, sc, _, hRp', hN, hScO, hHead, hBelow, hCode, _, _, hNe, _, hHB, _, hFC,
       hLR, hFR, _, _⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
     have hScNz : scId.val ≠ 0 := by
-      have := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB; omega
+      have := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB
+      rw [Ne, SeLe4n.SchedContextId.val_eq_zero_iff, ← this.1]; exact this.2
     rw [hRp] at hRp'
     cases hRp'
     have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
@@ -1282,7 +1285,7 @@ theorem replyRecvAnsweringOnCore_arm_callTake (arm : ReplyRecvArm) (lends : Bool
 
 theorem ReplyRecvArm.callLend_msg (lends : Bool) (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (X : SystemState) (s tid : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId)
+    (π : UInt64 → UInt64) (X : SystemState) (s tid : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId)
     (dh rh : CoreId) (hS : r ≠ s) :
     ReplyRecvArm.callLend lends (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) s tid scS dh rh =
       (ReplyRecvArm.callLend lends X s tid scS dh rh).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
@@ -1580,7 +1583,7 @@ caller popped, blocked on the reply and linked, the server made ready, the
 arm's lend, the server's priority walk, then the answered caller's frame with
 the transfer's report (read from the server's saved registers `rf`). -/
 @[inline] def ReplyRecvArm.callTakeLegs (_arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat) (Y : SystemState)
-    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) : SystemState :=
@@ -1591,7 +1594,7 @@ the transfer's report (read from the server's saved registers `rf`). -/
 /-- `ReplyRecvArm.callTakeLegs` with the reply's four inline words in place of
 the replier's register file (`deliverReplyRecvCapsFrameW`). -/
 @[inline] def ReplyRecvArm.callTakeLegsW (_arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat) (Y : SystemState)
-    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (badge : Option SeLe4n.Badge)
     (m0 m1 m2 m3 : UInt64) : SystemState :=
@@ -1600,7 +1603,7 @@ the replier's register file (`deliverReplyRecvCapsFrameW`). -/
     c layout len badge m0 m1 m2 m3
 
 theorem ReplyRecvArm.callTakeLegsW_eq (arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat) (Y : SystemState)
-    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (h : Architecture.regMessageLength layout len ≤ 4) :
@@ -1697,11 +1700,11 @@ caller's frame (`ReplyRecvArm.callTakeLegs`). -/
 @[noinline] def performReplyRecvArmCallTakeLegs (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (badge : Option SeLe4n.Badge)
     (m0 m1 m2 m3 : UInt64) : SystemState :=
   arm.callTakeLegsW lends 0 (receiveReturnSchedContextFast true
-    (arm.pop (arm.legReady st c tid rid) c tid scId home) tid.val) c tid s rid epId nextCode scS
+    (arm.pop (arm.legReady st c tid rid) c tid scId home) tid.word) c tid s rid epId nextCode scS
     dh rh core layout len badge m0 m1 m2 m3
 
 /-- The inert Call take over the arm: the legs (`performReplyRecvArmCallTakeLegs`)
@@ -1712,7 +1715,7 @@ written. -/
 @[inline] def performReplyRecvArmCallTakeDelivered (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (badge : Option SeLe4n.Badge)
     (m0 m1 m2 m3 : UInt64) (sRf : SeLe4n.RegisterFile) (sLen : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
@@ -1798,7 +1801,7 @@ read before the reply's writes. -/
 @[noinline] def performReplyRecvArmCallTakeCapsLegs (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (badge : Option SeLe4n.Badge)
     (m0 m1 m2 m3 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -1808,7 +1811,7 @@ read before the reply's writes. -/
     fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     arm.callTakeLegsW lends (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (receiveReturnSchedContextFast true
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.val)
+        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s rid epId nextCode scS dh rh core layout len badge m0 m1 m2 m3
 
 /-- The installing Call take over the arm, its legs
@@ -1817,7 +1820,7 @@ read before the reply's writes. -/
 @[inline] def performReplyRecvArmCallTakeCapsDelivered (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (badge : Option SeLe4n.Badge)
     (m0 m1 m2 m3 : UInt64) (sRf : SeLe4n.RegisterFile) (sLen : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -1916,7 +1919,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
     capAddr mi hNe hSC hST hSz4 hR2 hF2,
     hK.queueNext, hK.regs, hK.badge, hK.badged, ← receiveReturnSchedContextFast_eq]
   have hKl := capTransferK_eq_at X c.toObjId false stcb count ct
-    (fun i Y => arm.callTakeLegs lends i (receiveReturnSchedContextFast true Y tid.val) c tid s rid epId
+    (fun i Y => arm.callTakeLegs lends i (receiveReturnSchedContextFast true Y tid.word) c tid s rid epId
       sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
       (determineTargetCore st tid) core layout rf len badge)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte] at hKl
@@ -1931,7 +1934,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
 arm**: as `ReplyRecvArm.callTakeLegs`, the caller's long frame with the
 replier's overflow words copied into its buffer (`deliverLongReplyRecvFrame`). -/
 @[inline] def ReplyRecvArm.callTakeLegsLong (_arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat) (Y : SystemState)
-    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) : SystemState :=
   deliverLongReplyRecvFrame (PriorityInheritance.propagatePipChainCrossCore
@@ -1942,14 +1945,14 @@ replier's overflow words copied into its buffer (`deliverLongReplyRecvFrame`). -
 of the replier's register file (`deliverLongReplyRecvFrameW`). -/
 @[inline] def ReplyRecvArm.callTakeLegsLongW (_arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat)
     (Y : SystemState) (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (len : Nat)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (len : Nat)
     (badge : Option SeLe4n.Badge) (m0 m1 m2 m3 : UInt64) : SystemState :=
   deliverLongReplyRecvFrameW (PriorityInheritance.propagatePipChainCrossCore
     (ReplyRecvArm.callLend lends (storeReceiveCallReady Y epId s nextCode tid rid) s tid scS dh rh) tid core).1
     c len tid badge capInfo m0 m1 m2 m3
 
 theorem ReplyRecvArm.callTakeLegsLongW_eq (arm : ReplyRecvArm) (lends : Bool) (capInfo : Nat) (Y : SystemState)
-    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (c tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) :
     arm.callTakeLegsLongW lends capInfo Y c tid s rid epId nextCode scS dh rh core len badge
@@ -2031,10 +2034,10 @@ priority walk and the caller's long frame (`ReplyRecvArm.callTakeLegsLong`). -/
 @[noinline] def performReplyRecvArmCallTakeLegsLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (len : Nat) (badge : Option SeLe4n.Badge) (m0 m1 m2 m3 : UInt64) : SystemState :=
   arm.callTakeLegsLongW lends 0 (receiveReturnSchedContextFast true
-    (arm.pop (arm.legReady st c tid rid) c tid scId home) tid.val) c tid s rid epId nextCode scS
+    (arm.pop (arm.legReady st c tid rid) c tid scId home) tid.word) c tid s rid epId nextCode scS
     dh rh core len badge m0 m1 m2 m3
 
 /-- The inert long Call take over the arm: the legs
@@ -2043,7 +2046,7 @@ priority walk and the caller's long frame (`ReplyRecvArm.callTakeLegsLong`). -/
 @[inline] def performReplyRecvArmCallTakeDeliveredLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (len : Nat) (badge : Option SeLe4n.Badge) (m0 m1 m2 m3 : UInt64)
     (sRf : SeLe4n.RegisterFile) (sLen : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     SystemState :=
@@ -2124,7 +2127,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
 @[noinline] def performReplyRecvArmCallTakeCapsLegsLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (len : Nat) (badge : Option SeLe4n.Badge) (m0 m1 m2 m3 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
@@ -2133,7 +2136,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
     fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     arm.callTakeLegsLongW lends (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (receiveReturnSchedContextFast true
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.val)
+        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s rid epId nextCode scS dh rh core len badge m0 m1 m2 m3
 
 /-- The installing Call take over the arm, its legs
@@ -2142,7 +2145,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
 @[inline] def performReplyRecvArmCallTakeCapsDeliveredLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId)
     (len : Nat) (badge : Option SeLe4n.Badge) (m0 m1 m2 m3 : UInt64)
     (sRf : SeLe4n.RegisterFile) (sLen : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -2245,7 +2248,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDeliveredLong (arm : ReplyRecvArm) (lend
     hR2 hF2,
     hK.queueNext, hK.regs, hK.badge, hK.badged, ← receiveReturnSchedContextFast_eq]
   have hKl := capTransferK_eq_at X c.toObjId false stcb count ct
-    (fun i Y => arm.callTakeLegsLong lends i (receiveReturnSchedContextFast true Y tid.val) c tid s rid epId
+    (fun i Y => arm.callTakeLegsLong lends i (receiveReturnSchedContextFast true Y tid.word) c tid s rid epId
       sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
       (determineTargetCore st tid) core rf len badge)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte] at hKl
@@ -2262,7 +2265,7 @@ ready, the arm's lend and the server's priority walk.  The faulted caller was
 answered before the receive (WS-SX SX32, seL4's `doReplyTransfer` before
 `handleRecv`), so nothing of the answer is left here. -/
 @[inline] def ReplyRecvArm.callFaultTakeLegs (_arm : ReplyRecvArm) (lends : Bool) (Y : SystemState)
-    (tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : Nat)
+    (tid s : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (nextCode : UInt64)
     (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore
     (ReplyRecvArm.callLend lends (storeReceiveCallReady Y epId s nextCode tid rid) s tid scS dh rh) tid core).1
@@ -2311,20 +2314,20 @@ return, the take, the arm's lend and the server's priority walk
 @[noinline] def performReplyRecvArmCallFaultTakeLegs (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
     (len : Nat) (m0 m1 m2 m3 : UInt64) : SystemState :=
   arm.callFaultTakeLegs lends (receiveReturnSchedContextFast true
     (performFaultAnswerW (arm.pop (arm.faultLeg st c tid rid) c tid scId home) c kind label
       ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 (Architecture.regMessageLength layout len) m0 m1 m2 m3)
-    tid.val) tid s rid epId nextCode scS dh rh core
+    tid.word) tid s rid epId nextCode scS dh rh core
 
 /-- The fault Call take over the arm, its legs and then the server's frame
 (`writeReceiverMessageFrame`), each out of line. -/
 @[inline] def performReplyRecvArmCallFaultTakeDelivered (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
     (len : Nat) (m0 m1 m2 m3 : UInt64) (sRf : SeLe4n.RegisterFile) (sLen : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
@@ -2429,12 +2432,12 @@ leg and the pop leave (`performFaultAnswerLongW`). -/
 @[noinline] def performReplyRecvArmCallFaultTakeLegsLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (len : Nat) (m0 m1 m2 m3 : UInt64) :
     SystemState :=
   arm.callFaultTakeLegs lends (receiveReturnSchedContextFast true
     (performFaultAnswerLongW (arm.pop (arm.faultLeg st c tid rid) c tid scId home) c kind label
-      ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 tid len m0 m1 m2 m3) tid.val) tid s rid epId nextCode scS
+      ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 tid len m0 m1 m2 m3) tid.word) tid s rid epId nextCode scS
     dh rh core
 
 /-- The long fault Call take over the arm, its legs and then the server's
@@ -2442,7 +2445,7 @@ frame. -/
 @[inline] def performReplyRecvArmCallFaultTakeDeliveredLong (arm : ReplyRecvArm) (lends : Bool)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
-    (nextCode : Nat) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
+    (nextCode : UInt64) (scS : SeLe4n.SchedContextId) (dh rh core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (len : Nat) (m0 m1 m2 m3 : UInt64)
     (sRf : SeLe4n.RegisterFile) (sLen : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     SystemState :=
@@ -2536,13 +2539,13 @@ theorem replyRecvTransferOnCore_arm_callFaultTakeLong (arm : ReplyRecvArm) (lend
 
 /-- Whether the server `tid` is a thread whose field `f` reads zero. -/
 @[inline] def replyRecvServerReadsZero (st : SystemState) (tid : SeLe4n.ThreadId)
-    (f : TCB → Nat) : Bool :=
+    (f : TCB → UInt64) : Bool :=
   match st.getTcb? tid with
   | some rt => f rt == 0
   | none => false
 
 theorem replyRecvServerReadsZero_spec {st : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → Nat} (h : replyRecvServerReadsZero st tid f = true) :
+    {f : TCB → UInt64} (h : replyRecvServerReadsZero st tid f = true) :
     ∃ rt, st.getTcb? tid = some rt ∧ f rt = 0 := by
   unfold replyRecvServerReadsZero at h
   cases hT : st.getTcb? tid with
@@ -2635,7 +2638,7 @@ pre-state. -/
   | some ep =>
       match ep.sendQ.head with
       | some s =>
-          s.val != c.val &&
+          s.word != c.word &&
           (match st.getTcb? s with
            | some sTcb =>
                !sTcb.ipcFaultSend &&

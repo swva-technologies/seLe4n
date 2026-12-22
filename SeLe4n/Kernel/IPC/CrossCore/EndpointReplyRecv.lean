@@ -265,11 +265,31 @@ def replyRecvPopCommits (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe
       | some scId => unheldPopCommits st scId target
 
 /-- Whether the held pop's outer caller is a thread other than `c`. -/
-def keptPopOuterIsNot (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keptPopOuterIsNot (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (c : SeLe4n.ThreadId) : Bool :=
   match replyStackOuterCaller? st scId with
   | .ok n => heldPopOuter? st holder n != some c
   | .error _ => true
+
+/-- `keptPopOuterIsNot` as compiled: the outer caller compared as its word. -/
+def keptPopOuterIsNotImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (c : SeLe4n.ThreadId) : Bool :=
+  match replyStackOuterRefusal? st scId with
+  | some _ => true
+  | none =>
+    !SeLe4n.ThreadId.linkIs (heldPopOuterCode st holder (replyStackOuterCode st scId)) c
+
+@[csimp] theorem keptPopOuterIsNot_eq_impl : @keptPopOuterIsNot = @keptPopOuterIsNotImpl := by
+  funext st holder scId c
+  unfold keptPopOuterIsNot keptPopOuterIsNotImpl
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none =>
+    simp only [← heldPopOuterCode_eq]
+    rw [Bool.eq_iff_iff, bne_iff_ne, ne_eq, SeLe4n.ThreadId.ofLinkCode_eq_some_iff,
+      Bool.not_eq_true']
+    exact iff_of_eq (Bool.not_eq_true _)
 
 /-- **The pop's commit test, read before the reply leg that precedes it.**
 The reply leg writes no context, no other frame and no binding, keeps a head
@@ -515,7 +535,7 @@ current on `serverCore` is descheduled at its placement, as before.  On a
 receive that dequeued no `Call` this differs from `replyRecvPostReceiveDonation`
 only there: a successful receive is not followed by a fault, so that arm keeps
 its deschedule at the step. -/
-def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     SystemState :=
   match returned? with
@@ -523,6 +543,16 @@ def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Co
   | some (_, holder) =>
       (PriorityInheritance.propagatePipChainCrossCore
         (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
+
+/-- `replyRecvNothingReceived` over the words it reads of the context handed
+back: whether one came back and the thread it came from.  The compiled leg
+calls this, so no `Option` of the pair is built to pass. -/
+def replyRecvNothingReceivedW (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (returned : Bool) (holder : SeLe4n.ThreadId) (st : SystemState) : SystemState :=
+  if returned then
+    (PriorityInheritance.propagatePipChainCrossCore
+      (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
+  else (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1
 
 /-- On a pop that handed nothing back, a post-receive donation the resolver
 declines (`callDonationSchedContext?` answering `none`: the receiver already holds

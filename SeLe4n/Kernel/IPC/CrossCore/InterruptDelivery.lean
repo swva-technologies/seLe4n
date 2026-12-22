@@ -76,8 +76,8 @@ handed to `k`; a refused signal leaves the state as it was. -/
       match ntfn.waitHead with
       | some waiter =>
           if signalWakesInPlace st notificationId waiter then
-            k (wakeThread (storeSignalWoken st notificationId waiter
-              (ntfnSuccessor? st waiter) badge) waiter executingCore).1
+            k (performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge
+                executingCore)
           else st
       | none => k (storeSignalPending st notificationId badge)
   | none => st
@@ -132,7 +132,8 @@ theorem signalBoundS_eq (k : SystemState → SystemState) (notificationId : SeLe
           dsimp only
           cases ntfn.waitHead with
           | none => rfl
-          | some w => dsimp only; split <;> rfl
+          | some w =>
+              dsimp only; simp only [performSignalWoken_successorCode]; split <;> rfl
 
 /-- `interruptSignal` written: the bound-aware signal (`signalBoundS`) with the
 woken thread's donation handed in as the success continuation, as the
@@ -141,7 +142,7 @@ def interruptSignalGeneral (ntfn : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) : SystemState :=
   match signalWokenThread? st ntfn with
   | none => signalBoundS id ntfn badge c st
-  | some t => signalBoundS (fun s => maybeDonateSchedContextFast s ntfn.val t.val) ntfn badge c st
+  | some t => signalBoundS (fun s => maybeDonateSchedContextFast s ntfn.word t.word) ntfn badge c st
 
 /-- The written interrupt signal is the specification's. -/
 theorem interruptSignalGeneral_eq (ntfn : SeLe4n.ObjId) (badge : SeLe4n.Badge) (c : CoreId)
@@ -175,20 +176,20 @@ specification. -/
   if (boundDeliveryTarget? st ntfn).isNone then
     match st.getNotification? ntfn with
     | some n =>
-        match n.waitHeadCode with
-        | k@(_ + 1) =>
-            if signalWakesInPlace st ntfn ⟨k⟩ then
-              maybeDonateSchedContextFast
-                (performSignalWoken st ntfn ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩) badge c) ntfn.val k
-            else interruptSignalGeneral ntfn badge c st
-        | 0 => interruptSignalGeneral ntfn badge c st
+        let k := n.waitHeadCode
+        if k = 0 then interruptSignalGeneral ntfn badge c st
+        else if signalWakesInPlace st ntfn ⟨k⟩ then
+          maybeDonateSchedContextFast
+            (performSignalWoken st ntfn ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩) badge c) ntfn.word k
+        else interruptSignalGeneral ntfn badge c st
     | none => interruptSignalGeneral ntfn badge c st
   else
     -- No waiter: a bound thread blocked receiving takes the badge.
     match st.getNotification? ntfn with
     | some n =>
-        match n.waitHeadCode, n.boundTCBCode with
-        | 0, k@(_ + 1) =>
+        let k := n.boundTCBCode
+        if n.waitHeadCode ≠ 0 ∨ k = 0 then interruptSignalGeneral ntfn badge c st
+        else
             match st.getTcb? ⟨k⟩ with
             | some tcb =>
                 if tcb.ipcStateCode = 1 then
@@ -197,12 +198,11 @@ specification. -/
                       if queueRemoveRefusal st true ⟨k⟩ ep tcb = 0 then
                         maybeDonateSchedContextFast
                           (performSignalBoundDelivered c ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb badge st)
-                          ntfn.val k
+                          ntfn.word k
                       else st
                   | _ => interruptSignalGeneral ntfn badge c st
                 else interruptSignalGeneral ntfn badge c st
             | _ => interruptSignalGeneral ntfn badge c st
-        | _, _ => interruptSignalGeneral ntfn badge c st
     | none => interruptSignalGeneral ntfn badge c st
 
 @[csimp] theorem interruptSignal_eq_impl : @interruptSignal = @interruptSignalImpl := by
@@ -215,13 +215,17 @@ specification. -/
     simp only [Option.isNone_iff_eq_none] at hBound
     split
     · next n hN =>
+      dsimp only
+      generalize hKw : n.waitHeadCode = k
       split
-      · next k hK =>
+      · exact hG
+      · next hK =>
         split
         · next hW =>
-          have hHead : n.waitHead = some ⟨k + 1⟩ := by
-            rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
-          have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
+          have hHead : n.waitHead = some ⟨k⟩ := by
+            rw [← Notification.ofLinkCode_waitHeadCode, hKw]
+            simp [SeLe4n.ThreadId.ofLinkCode, hK]
+          have hWk : signalWokenThread? st ntfn = some ⟨k⟩ := by
             simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
           simp only [interruptSignal, sendSignalOnCore, notificationSignalBoundOnCore, hBound,
             notificationSignalOnCore_eq_impl, notificationSignalOnCoreImpl, hN, hHead, hW,
@@ -229,12 +233,16 @@ specification. -/
           rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
             maybeDonateSchedContextFast_eq]
         · exact hG
-      · exact hG
     · exact hG
   · split
     · next n hN =>
+      dsimp only
+      generalize hB : n.boundTCBCode = k
       split
-      · next k hK0 hB =>
+      · exact hG
+      · next hKK =>
+        have hK0 : n.waitHeadCode = 0 := Classical.byContradiction fun h => hKK (Or.inl h)
+        have hk : k ≠ 0 := fun h => hKK (Or.inr h)
         split
         · next tcb hTT0 =>
           have hTT := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTT0
@@ -243,21 +251,19 @@ specification. -/
             split
             · next ep hE0 =>
               have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE0
-              have hBT := boundDeliveryTarget?_of_codes st ntfn n k tcb hN hK0 hB hTT hSt
-              have hS := notificationSignalBoundOnCore_bound_written ntfn badge c st ⟨k + 1⟩
+              have hBT := boundDeliveryTarget?_of_codes st ntfn n k tcb hN hK0 hB hk hTT hSt
+              have hS := notificationSignalBoundOnCore_bound_written ntfn badge c st ⟨k⟩
                 ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
-              have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
+              have hWk : signalWokenThread? st ntfn = some ⟨k⟩ := by
                 simp only [signalWokenThread?, hBT]
-              by_cases h0 : queueRemoveRefusal st true ⟨k + 1⟩ ep tcb = 0
+              by_cases h0 : queueRemoveRefusal st true ⟨k⟩ ep tcb = 0
               · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte, donateToSignalled,
-                  hWk, Nat.succ_eq_add_one]
+                  hWk]
                 rw [maybeDonateSchedContextFast_eq]; rfl
-              · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte,
-                  Nat.succ_eq_add_one]
+              · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte]
             all_goals exact hG
           · exact hG
         all_goals exact hG
-      all_goals exact hG
     · exact hG
 
 /-- **seL4's `handleInterrupt` on core `c`**: the bound handler's notification

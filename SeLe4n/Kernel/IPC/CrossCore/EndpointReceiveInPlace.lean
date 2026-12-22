@@ -196,7 +196,7 @@ theorem getTcb?_storePopHead_map {α : Type} (p : TCB → α) (st : SystemState)
         unfold popEndpoint at h
         revert h
         generalize ThreadId.linkCode next = c
-        cases isReceiveQ <;> rcases c with _ | c <;> simp
+        cases isReceiveQ <;> by_cases hc : c = 0 <;> simp [hc]
       | tcb t' => exact h
       | _ => cases h)
   cases next with
@@ -536,7 +536,7 @@ theorem receiveTake_dequeuedNoCall (st : SystemState) (endpointId : SeLe4n.ObjId
 delivered frame -- read from the sender's saved registers before any write --
 written into the receiver's saved registers.  No message is built. -/
 @[noinline] def performReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : CoreId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (core : CoreId)
     (w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady) s core).1

@@ -699,7 +699,7 @@ private def nextTid : SeLe4n.ThreadId := ⟨714⟩
 private def runnerTid : SeLe4n.ThreadId := ⟨715⟩
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The victim's TCB as stored in `st` (`default` when absent — assertions on
@@ -2011,7 +2011,7 @@ private def bindingDrivenCancelledCallerDonation? (st : SystemState)
 /-- A scheduling context bound to `bound`, heading the reply stack at `head?`. -/
 private def mkStackedSc (bound : Option SeLe4n.ThreadId)
     (head? : Option SeLe4n.ReplyId) : SchedContext :=
-  { mkSc bound true with scReply := head? }
+  { mkSc bound true with scReplyCode := SeLe4n.ReplyId.linkCode (head?) }
 
 /-- **The seL4-MCS shape both triggers agree on**: the victim Called a passive
 server, donating its reservation, so its own reply object heads the context and the
@@ -2023,7 +2023,7 @@ private def stFrameHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
@@ -2043,7 +2043,7 @@ private def stForeignHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some serverTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some serverTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
@@ -2085,7 +2085,7 @@ private def stOrphanHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
           scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
@@ -2250,7 +2250,7 @@ private def stRefusedReclaimRemoteHolder : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
@@ -2391,7 +2391,7 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject epId (.endpoint
           (Endpoint.ofQueues { head := some serverTid, tail := some serverTid } {}))
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
@@ -2419,7 +2419,7 @@ private def stReadyHolderReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
@@ -2622,10 +2622,7 @@ and computes the RETIRED queued-only reading beside the live one. -/
 holder's domain (`0`, `mkTcb`'s), and heading no reply stack. -/
 private def spareSc : SchedContext :=
   { mkSc none true with
-    scId := scIdOther
-    headLinkCell := some (.head scIdOther)
-    headLinkCell_eq := rfl
-    }
+    scId := scIdOther }
 
 /-- **The RETIRED bind, computed here and nowhere else**: the queued-only
 re-bucket — `if the thread is already on its home core's run queue then move it,
@@ -2730,7 +2727,7 @@ refill it is owed recorded in its own list: what the live tick's exhaustion arm
 leaves behind. -/
 private def exhaustedSc : SchedContext :=
   { mkSc (some auxTid) false with
-    scId := scIdOther, headLinkCell := some (.head scIdOther), headLinkCell_eq := rfl,
+    scId := scIdOther,
     budgetRemaining := ⟨0⟩,
     refillHeadPresent := true, refillHeadAmount := 1000, refillHeadEligibleAt := 5000 }
 

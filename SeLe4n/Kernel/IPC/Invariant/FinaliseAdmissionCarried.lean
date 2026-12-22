@@ -234,7 +234,7 @@ theorem queueRemoveInPlace_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId
 theorem endpointBlockedCancellable_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId)
     (ep : Endpoint) (t : TCB) :
     endpointBlockedCancellable s' e q x ep t = endpointBlockedCancellable s e q x ep t := by
-  unfold endpointBlockedCancellable
+  unfold endpointBlockedCancellable tailPredecessorBlocked
   rw [h.queueRemoveInPlace_eq]
   congr 1
   cases t.queueNext with
@@ -331,12 +331,11 @@ theorem replyHeadPopCommits_eq (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.Thread
       | none => rfl
       | some v =>
         dsimp only
-        cases v.boundThreadCode with
-        | zero => rfl
-        | succ k =>
-          dsimp only
+        by_cases hk0 : v.boundThreadCode = 0
+        · simp only [hk0, ↓reduceIte]
+        · simp only [hk0, ↓reduceIte]
           rw [h.heldPopCommits_eq]
-          rcases h.getTcb? ⟨k + 1⟩ with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
+          rcases h.getTcb? ⟨v.boundThreadCode⟩ with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
 
 theorem replyCallerFinalisable_eq (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) (t : TCB) :
     replyCallerFinalisable s' x r c t = replyCallerFinalisable s x r c t := by
@@ -379,11 +378,12 @@ theorem replyCallerCancelAdmitted_eq (c : SeLe4n.ThreadId) (t : TCB) :
 theorem threadIpcCancelAdmitted_eq (x : SeLe4n.ThreadId) (t : TCB) :
     threadIpcCancelAdmitted s' x t = threadIpcCancelAdmitted s x t := by
   unfold threadIpcCancelAdmitted
+  dsimp only
   split
-  · split
-    · rfl
-    · exact h.endpointCancelAdmitted_eq _ _ _ _
+  · rfl
+  split
   · exact h.endpointCancelAdmitted_eq _ _ _ _
+  split
   · congr 1
     have e := h.notification ⟨t.ipcObjectCode⟩
     cases e1 : s.getNotification? ⟨t.ipcObjectCode⟩ with
@@ -397,6 +397,9 @@ theorem threadIpcCancelAdmitted_eq (x : SeLe4n.ThreadId) (t : TCB) :
       cases e2 : s'.getNotification? ⟨t.ipcObjectCode⟩ with
       | none => rw [e2] at e; cases e
       | some _ => dsimp only; exact h.notificationWaiterCancellable_eq _ _ _
+  split
+  · exact h.endpointCancelAdmitted_eq _ _ _ _
+  split
   · exact h.endpointCancelAdmitted_eq _ _ _ _
   · exact h.replyCallerCancelAdmitted_eq _ _
 
@@ -439,16 +442,16 @@ cancel's admission, and its two bindings bound back (a thread naming no context
 naming no lender). -/
 theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
     (hA : threadFinaliseAdmitted st x = true) :
-    ∃ tx, st.getTcb? ⟨x.val⟩ = some tx ∧ tx.tid.val = x.val ∧
-      (⟨x.val⟩ : SeLe4n.ThreadId).isReserved = false ∧ isIdleThreadId ⟨x.val⟩ = false ∧
-      (4 ≤ tx.ipcStateCode ∨
+    ∃ tx, st.getTcb? ⟨x.word⟩ = some tx ∧ tx.tid.val = x.val ∧
+      (⟨x.word⟩ : SeLe4n.ThreadId).isReserved = false ∧ isIdleThreadId ⟨x.word⟩ = false ∧
+      (5 ≤ tx.ipcStateCode ∨
         tx.replyWaiterNextCode = 0 ∧ tx.replyWaiterPrevCode = 0 ∧ tx.replyObjectCode = 0) ∧
       tx.timeoutBudget = none ∧
-      threadIpcCancelAdmitted st ⟨x.val⟩ tx = true ∧
-      notificationUnbindAdmitted st ⟨x.val⟩ tx = true ∧
+      threadIpcCancelAdmitted st ⟨x.word⟩ tx = true ∧
+      notificationUnbindAdmitted st ⟨x.word⟩ tx = true ∧
       (tx.scBindingScCode = 0 ∧ tx.scBindingOwnerCode = 0 ∨
         tx.scBindingScCode ≠ 0 ∧ ∃ sc, st.getSchedContext? ⟨tx.scBindingScCode⟩ = some sc ∧
-          SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩ = true) := by
+          SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.word⟩ = true) := by
   unfold threadFinaliseAdmitted at hA
   rw [SystemState.getObject?_eq_getElem] at hA
   split at hA
@@ -458,7 +461,8 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
   dsimp only at hA
   simp only [Bool.and_eq_true] at hA
   obtain ⟨⟨⟨⟨⟨⟨⟨hTid, hRes⟩, hIdle⟩, hRw⟩, hTB⟩, hC⟩, hN⟩, hS⟩ := hA
-  refine ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, by simpa using hTid,
+  refine ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO,
+    congrArg UInt64.toNat (by simpa using hTid : tx.tid.word = x.word),
     by simpa using hRes, by simpa using hIdle, ?_, by simpa using hTB, hC, hN, ?_⟩
   · simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq] at hRw
     rcases hRw with h | ⟨⟨h1, h2⟩, h3⟩
@@ -481,8 +485,8 @@ and the thread it leaves differs from the pre-state's in its bound-notification
 code alone. -/
 theorem threadIpcCancelAdmitted_after_unbind {st : SystemState} {x : SeLe4n.ObjId}
     (hInv : st.objects.invExt) (hA : threadFinaliseAdmitted st x = true) :
-    ∀ t1, (finaliseThreadUnbindNotification st ⟨x.val⟩).getTcb? ⟨x.val⟩ = some t1 →
-      threadIpcCancelAdmitted (finaliseThreadUnbindNotification st ⟨x.val⟩) ⟨x.val⟩ t1 = true := by
+    ∀ t1, (finaliseThreadUnbindNotification st ⟨x.word⟩).getTcb? ⟨x.word⟩ = some t1 →
+      threadIpcCancelAdmitted (finaliseThreadUnbindNotification st ⟨x.word⟩) ⟨x.word⟩ t1 = true := by
   obtain ⟨tx, hX, -, -, -, -, -, hC, hBnc, -⟩ := threadFinaliseAdmitted_parts hA
   intro t1 h1
   rw [finaliseThreadUnbindNotification_self hInv hX] at h1
@@ -587,7 +591,7 @@ theorem cutCancelledCallerHead_bindingBack (s : SystemState) (t : TCB) (x : SeLe
         (by rw [hRo]; rfl)
       have hI1 := storeObject_preserves_objects_invExt s0 s1 _ _ h0.1 hS
       have F2 := SchedLinkFrame.updateSchedContext s1 scId
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
       exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
         bindingBack.transport (F1.trans F2).binding h0.2⟩)
     (fun s0 _ holder ht _ h0 _ hT _ => by
@@ -654,18 +658,17 @@ theorem finaliseThreadCancel_carries (s : SystemState) (x : SeLe4n.ThreadId) (t 
   unfold finaliseThreadCancel
   rw [hX]
   dsimp only
-  have hI : t.ipcState = ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode := rfl
-  rcases hc : t.ipcStateCode with _ | _ | _ | _ | k
-  · cases ho : t.ipcObjectCode with
-    | zero =>
-      have hR : t.ipcState = .ready := by rw [hI, hc, ho]; rfl
-      rw [hR]; exact id
-    | succ o =>
-      have hR : t.ipcState = .blockedOnSend ⟨o⟩ := by rw [hI, hc, ho]; rfl
-      rw [hR]; exact hEp _ _
-  · have hR : t.ipcState = .blockedOnReceive ⟨t.ipcObjectCode⟩ := by rw [hI, hc]; rfl
+  have hI : t.ipcState =
+      ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode := rfl
+  by_cases h0 : t.ipcStateCode = 0
+  · rw [(TCB.ipcState_eq_ready_iff _).mpr h0]; exact id
+  by_cases h1 : t.ipcStateCode = 1
+  · have hR : t.ipcState = .blockedOnReceive ⟨t.ipcObjectCode⟩ := by
+      rw [hI]; simp [ThreadIpcState.ofCodes, h1]
     rw [hR]; exact hEp _ _
-  · have hR : t.ipcState = .blockedOnNotification ⟨t.ipcObjectCode⟩ := by rw [hI, hc]; rfl
+  by_cases h2 : t.ipcStateCode = 2
+  · have hR : t.ipcState = .blockedOnNotification ⟨t.ipcObjectCode⟩ := by
+      rw [hI]; simp [ThreadIpcState.ofCodes, h2]
     rw [hR]
     dsimp only
     cases s.getNotification? ⟨t.ipcObjectCode⟩ with
@@ -675,12 +678,20 @@ theorem finaliseThreadCancel_carries (s : SystemState) (x : SeLe4n.ThreadId) (t 
       split
       · exact bindingBack.transport (SchedLinkFrame.notificationCancel s x t _ hInv hR).binding
       · exact id
-  · have hR : t.ipcState = .blockedOnCall ⟨t.ipcObjectCode⟩ := by rw [hI, hc]; rfl
+  by_cases h3 : t.ipcStateCode = 3
+  · have hR : t.ipcState = .blockedOnCall ⟨t.ipcObjectCode⟩ := by
+      rw [hI]; simp [ThreadIpcState.ofCodes, h3]
     rw [hR]; exact hEp _ _
-  · have hR : t.ipcState = .blockedOnReply ⟨t.ipcObjectCode⟩ (SeLe4n.ThreadId.ofOptCode k) := by
-      rw [hI, hc]; rfl
-    rw [hR]
-    rw [hc] at hA
-    exact finaliseReplyCallerCancel_carries s x t h hX hA
+  by_cases h4 : t.ipcStateCode = 4
+  · have hR : t.ipcState = .blockedOnSend ⟨t.ipcObjectCode⟩ := by
+      rw [hI]; simp [ThreadIpcState.ofCodes, h4]
+    rw [hR]; exact hEp _ _
+  obtain ⟨ep, rt, hR⟩ := ThreadIpcState.ofCodes_of_five_le
+    (obj := t.ipcObjectCode) (replier := t.ipcReplierCode)
+    (ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4)
+  rw [← hI] at hR
+  rw [hR]
+  simp only [h0, h1, h2, h3, h4, ↓reduceIte] at hA
+  exact finaliseReplyCallerCancel_carries s x t h hX hA
 
 end SeLe4n.Kernel

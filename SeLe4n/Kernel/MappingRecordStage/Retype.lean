@@ -264,7 +264,7 @@ theorem windowObjId_ne_of_free {st : SystemState} {U x : SeLe4n.ObjId} {count j 
     intro e
     have h0 := (hPl.clear j p hp).1
     rw [e] at hR
-    simp only [SeLe4n.ObjId.sentinel, SeLe4n.ObjId.toNat] at hR
+    simp only [SeLe4n.ObjId.sentinel, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, UInt64.toNat_zero] at hR
     omega
   unfold windowObjId drawnObjId?
   split
@@ -337,7 +337,7 @@ theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees {src dst : CSpaceA
     · exact .inl ((hB.index x).mpr hS)
   have hLen : (untypedRetypeWindowResult src dst req count st).objectIndex.length ≤
       st.objectIndex.length + count := by
-    have := SeLe4n.Kernel.RobinHood.List.length_le_of_nodup_subset hU.nodup hSub
+    have := SeLe4n.Model.length_le_of_nodup_mem hU.nodup hSub
     simpa using this
   have hFree := drawObjIds_freeCount hD
   have hCnt : (untypedRetypeWindowResult src dst req count st).idPoolsCounted := by
@@ -365,8 +365,10 @@ theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees {src dst : CSpaceA
   · exact hB.poolsPlaced.of_extent (drawObjIds_extent _ _ _)
   · rcases List.mem_append.mp (hSub x hx) with hx | hx
     · exact hB.indexBounded x hx
-    · obtain ⟨m, -, rfl⟩ := List.mem_map.mp hx
-      exact hB.poolsPlaced.windowObjId_lt _ m
+    · obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx
+      exact ⟨hB.poolsPlaced.windowObjId_pos
+        (Nat.lt_of_lt_of_le (List.mem_range.mp hm) hD),
+        hB.poolsPlaced.windowObjId_lt _ m⟩
 
 /-- The live `.untypedRetype` arm: the window's carves keep the mappings
 recorded, and the window keeps the bookkeeping

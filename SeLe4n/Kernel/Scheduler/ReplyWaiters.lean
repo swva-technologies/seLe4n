@@ -41,9 +41,9 @@ reply-blocked on, its two links (as codes), and its own queue's head (as a
 code) and length. -/
 structure ReplyView where
   server : Option ThreadId
-  prevCode : Nat
-  nextCode : Nat
-  headCode : Nat
+  prevCode : UInt64
+  nextCode : UInt64
+  headCode : UInt64
   count : Nat
   deriving DecidableEq, Repr
 

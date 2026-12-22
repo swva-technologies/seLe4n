@@ -35,7 +35,7 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 private def mkTcb (tid : Nat) (prio : Nat := 10) (mcp : Nat := 0xFF)
     (binding : SchedContextBinding := .unbound)
     (state : ThreadState := .Ready) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state, maxControlledPriority := ⟨mcp⟩,
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (binding), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (binding) }
@@ -1041,7 +1041,7 @@ private def authRootCap : Capability :=
     cnodeGuardSize := 61 }
 
 private def authTcb (tid : Nat) (mcp : Nat) (spaces : Bool := true) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := ⟨mcp⟩,
+  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := ⟨mcp⟩,
     spaceCells := if spaces then #v[some authRootCap, none, none, none] else #v[none, none, none, none],
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 

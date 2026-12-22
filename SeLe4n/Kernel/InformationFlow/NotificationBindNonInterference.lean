@@ -114,8 +114,8 @@ capability names is hidden: the arm resolves the caller's notification
 capability, reads, and runs the checked bind on that thread. -/
 theorem tcbBindNotificationArm_checked_preserves_projection {st st' : SystemState}
     {tid : SeLe4n.ThreadId} {xc : Nat} {tcbObjId : SeLe4n.ObjId}
-    (hThreadHigh : threadObservable ctx observer (SeLe4n.ThreadId.ofNat tcbObjId.toNat) = false)
-    (hTcbHigh : objectObservable ctx observer (SeLe4n.ThreadId.ofNat tcbObjId.toNat).toObjId = false)
+    (hThreadHigh : threadObservable ctx observer (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) = false)
+    (hTcbHigh : objectObservable ctx observer (⟨tcbObjId.word⟩ : SeLe4n.ThreadId).toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : tcbBindNotificationArm (bindNotificationChecked ctx) tid xc tcbObjId st =
       .ok ((), st')) :

@@ -38,7 +38,7 @@ Each domain is identified by a natural number. Domain 0 is conventionally the
 lowest (most public) domain. -/
 structure SecurityDomain where
   id : Nat
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable SecurityDomain where
@@ -246,7 +246,7 @@ structure DeclassificationActor where
   /-- That thread's security domain, resolved from the labeling at production
       time. -/
   domain : SecurityDomain
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq
 
 -- ============================================================================
 -- V6-H (M-IF-6): the declassification event and the audit log

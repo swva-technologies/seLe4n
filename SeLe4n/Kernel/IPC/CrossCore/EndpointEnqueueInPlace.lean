@@ -31,13 +31,14 @@ open SeLe4n.Model
 ends are codes in the endpoint, rewritten in its cell
 (`Endpoint.withReceiveQ_tail`, `Endpoint.withSendQ_tail`). -/
 @[inline] def enqueueEndpoint (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (tailCode : Nat) : KernelObject → KernelObject
+    (tailCode : UInt64) : KernelObject → KernelObject
   | .endpoint e =>
-      match isReceiveQ, tailCode with
-      | true, 0 => .endpoint { e with recvHeadCode := tid.val, recvTailCode := tid.val }
-      | true, _ => .endpoint { e with recvTailCode := tid.val }
-      | false, 0 => .endpoint { e with sendHeadCode := tid.val, sendTailCode := tid.val }
-      | false, _ => .endpoint { e with sendTailCode := tid.val }
+      if isReceiveQ then
+        if tailCode = 0 then .endpoint { e with recvHeadCode := tid.word, recvTailCode := tid.word }
+        else .endpoint { e with recvTailCode := tid.word }
+      else
+        if tailCode = 0 then .endpoint { e with sendHeadCode := tid.word, sendTailCode := tid.word }
+        else .endpoint { e with sendTailCode := tid.word }
   | o => o
 
 /-- An appended thread's queue links behind `tail?`.  Written as link codes,
@@ -46,13 +47,13 @@ by definition. -/
 @[inline] def enqueueLinks (tail? : Option SeLe4n.ThreadId) (t : TCB) : TCB :=
   match tail? with
   | none => { t with queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := 0 }
-  | some p => { t with queuePrevCode := p.val, queuePPrevTag := .tcbNext, queuePPrevThread := p.val,
+  | some p => { t with queuePrevCode := p.word, queuePPrevTag := .tcbNext, queuePPrevThread := p.word,
                        queueNextCode := 0 }
 
 /-- A queue tail's successor link pointed at `next`, as a code
 (`tcbWithQueueNext_eq`). -/
 @[inline] def tcbWithQueueNext (next : SeLe4n.ThreadId) (t : TCB) : TCB :=
-  { t with queueNextCode := next.val }
+  { t with queueNextCode := next.word }
 
 theorem tcbWithQueueNext_eq (next : SeLe4n.ThreadId) (t : TCB) :
     tcbWithQueueNext next t = tcbWithQueueLinks t t.queuePrev t.queuePPrev (some next) := by
@@ -73,33 +74,37 @@ tail's successor link, the appended thread's own links. -/
 
 /-- `enqueueLinks` behind the queue's tail **code**, decoded by a match so no
 `some` cell is built for it (`enqueueLinksCode_eq`). -/
-@[inline] def enqueueLinksCode (tailCode : Nat) (t : TCB) : TCB :=
-  match tailCode with
-  | 0 => { t with queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := 0 }
-  | c =>
-    { t with queuePrevCode := c, queuePPrevTag := .tcbNext, queuePPrevThread := c,
+@[inline] def enqueueLinksCode (tailCode : UInt64) (t : TCB) : TCB :=
+  if tailCode = 0 then
+    { t with queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := 0 }
+  else
+    { t with queuePrevCode := tailCode, queuePPrevTag := .tcbNext, queuePPrevThread := tailCode,
              queueNextCode := 0 }
 
-theorem enqueueLinksCode_eq (tailCode : Nat) :
+theorem enqueueLinksCode_eq (tailCode : UInt64) :
     enqueueLinksCode tailCode = enqueueLinks (SeLe4n.ThreadId.ofLinkCode tailCode) := by
-  rcases tailCode with _ | c <;> rfl
+  funext t
+  by_cases h : tailCode = 0
+  · subst h; rfl
+  · simp only [enqueueLinksCode, enqueueLinks, SeLe4n.ThreadId.ofLinkCode, h, ↓reduceIte]
 
 /-- `storeEndpointEnqueue` behind the queue's tail **code**, as a compiled
 block path holds it: the tail decoded by a match, so no `some` cell is built
 for a queue that already has a waiter (`storeEndpointEnqueueCode_eq`). -/
 @[inline] def storeEndpointEnqueueCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tailCode : Nat) : SystemState :=
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
   let s1 := st.modifyObject endpointId (enqueueEndpoint isReceiveQ tid tailCode)
-  let s2 := match tailCode with
-    | 0 => s1
-    | c => s1.updateTcb ⟨c⟩ (tcbWithQueueNext tid)
+  let s2 := if tailCode = 0 then s1 else s1.updateTcb ⟨tailCode⟩ (tcbWithQueueNext tid)
   s2.updateTcb tid (enqueueLinksCode tailCode)
 
 theorem storeEndpointEnqueueCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tailCode : Nat) :
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tailCode : UInt64) :
     storeEndpointEnqueueCode st endpointId isReceiveQ tid tailCode =
       storeEndpointEnqueue st endpointId isReceiveQ tid (SeLe4n.ThreadId.ofLinkCode tailCode) := by
-  rcases tailCode with _ | c <;> rfl
+  by_cases h : tailCode = 0
+  · subst h; rfl
+  · simp only [storeEndpointEnqueueCode, storeEndpointEnqueue, SeLe4n.ThreadId.ofLinkCode,
+      SeLe4n.ThreadId.linkCode, h, ↓reduceIte, enqueueLinksCode_eq]
 
 /-- **An enqueue writes only its slots**: the endpoint, the appended thread and
 the old tail each rewritten where it stands (`ObjectStore.findsKey`), each
@@ -122,7 +127,7 @@ tail distinct unreserved TCBs. -/
 /-- `enqueuesInPlace` asked of the queue's tail **code**, as a compiled guard
 reads it: decoded by a match, so no `some` cell is built for it. -/
 @[inline] def enqueuesInPlaceCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (tailCode : Nat) : Bool :=
+    (tid : SeLe4n.ThreadId) (tailCode : UInt64) : Bool :=
   !tid.isReserved &&
   storeLeavesIndexAndTypes st endpointId .endpoint &&
   st.objects.findsKey endpointId &&
@@ -138,7 +143,7 @@ reads it: decoded by a match, so no `some` cell is built for it. -/
        (st.getTcb? p).isSome)
 
 theorem enqueuesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (tailCode : Nat) :
+    (tid : SeLe4n.ThreadId) (tailCode : UInt64) :
     enqueuesInPlaceCode st endpointId tid tailCode =
       enqueuesInPlace st endpointId tid (SeLe4n.ThreadId.ofLinkCode tailCode) := by
   unfold enqueuesInPlaceCode
@@ -193,7 +198,7 @@ theorem endpointEnqueue_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId
     rw [ObjectStore.modify_of_getElem? hE]
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
       (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?) (.endpoint ep)).objectType := by
-    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> rfl
+    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> split <;> rfl
   have hF1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by
     rw [hS1]; exact ObjectStore.findsKey_insert_of_findsKey k _ hFE
   have hG1 : ∀ k, endpointId ≠ k → S1.objects[k]? = st.objects[k]? := fun k hk => by
@@ -294,7 +299,7 @@ theorem storeEndpointEnqueue_replySlotInPlace (st : SystemState) (endpointId : S
   have hNeE : endpointId ≠ rk := by intro he; rw [he, h3] at hE; cases hE
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
       (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?) (.endpoint ep)).objectType := by
-    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> rfl
+    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> split <;> rfl
   have hMo : st.modifyObject endpointId
       (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?)) = { st with objects :=
         (st.objects.insert endpointId

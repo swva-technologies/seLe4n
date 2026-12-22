@@ -126,7 +126,7 @@ theorem markReschedulePendingOnCoreIf_lowEquivalent (st : SystemState) (c : Core
 
 /-- The timeout diagnostic is no view's. -/
 theorem setLastTimeoutErrorsOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (v : List (SeLe4n.ThreadId × KernelError)) :
+    (v : List TimeoutError) :
     lowEquivalent_smp ctx observer
       { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c v } st := fun _ => rfl
 
@@ -503,25 +503,27 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
   have hCurSave : currentHiddenOn ctx observer (saveOutgoingContextOnCore st c) c :=
     currentHiddenOn_of_currentCode (by rw [saveOutgoingContextOnCore_scheduler]) h.current
   unfold scheduleEffectiveOnCoreState
-  split
-  · exact lowEquivalent_smp_trans (clearReschedulePendingOnCore_lowEquivalent _ c)
+  dsimp only
+  generalize hk : chooseThreadEffectiveOnCoreCode st c = k
+  by_cases hk0 : k = 0
+  · rw [if_pos hk0]
+    exact lowEquivalent_smp_trans (clearReschedulePendingOnCore_lowEquivalent _ c)
       (lowEquivalent_smp_trans (idleFallbackOnCore_lowEquivalent _ c hCurSave h.idle) hSave)
-  · rename_i k hk
-    have hMem : (⟨k + 1⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
+  · rw [if_neg hk0]
+    have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
-      rw [hk] at hc
-      dsimp only at hc
+      rw [hk, if_neg hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
         (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ h.refined hc)
     have hT := h.queue _ hMem
     have hDeq := runRemoveOnCore_lowEquivalent (ctx := ctx) (observer := observer)
       (saveOutgoingContextOnCore st c) c _ hT
     have hCurDeq : currentHiddenOn ctx observer
-        ((saveOutgoingContextOnCore st c).runRemoveOnCore c ⟨k + 1⟩) c :=
+        ((saveOutgoingContextOnCore st c).runRemoveOnCore c ⟨k⟩) c :=
       currentHiddenOn_of_currentCode (SystemState.runRemoveOnCore_current _ _ _) hCurSave
     have hRes := restoreIncomingContextOnCore_lowEquivalent (ctx := ctx) (observer := observer)
-      _ c ⟨k + 1⟩ hCurDeq
-    refine lowEquivalent_smp_trans (setCurrentOnCore_lowEquivalent _ c (some ⟨k + 1⟩) ?_ ?_)
+      _ c ⟨k⟩ hCurDeq
+    refine lowEquivalent_smp_trans (setCurrentOnCore_lowEquivalent _ c (some ⟨k⟩) ?_ ?_)
       (lowEquivalent_smp_trans hRes (lowEquivalent_smp_trans hDeq hSave))
     · intro t e
       rw [restoreIncomingContextOnCore_scheduler] at e
@@ -539,6 +541,10 @@ theorem rescheduleNoCandidateOnCore_lowEquivalent (st : SystemState) (c : CoreId
       (dropCurrentOnCore_lowEquivalent st c hInv hCur)
   · exact clearReschedulePendingOnCore_lowEquivalent st c
 
+-- Folded: with the candidate a link word, `whnf` of the dispatched state
+-- otherwise evaluates the run-queue removal and the restore over an opaque state.
+attribute [local irreducible] SeLe4n.Model.SystemState.runRemoveOnCore
+  restoreIncomingContextOnCoreUnlessCurrent in
 /-- **Core `c`'s reschedule decision (`handleRescheduleOnCoreState`) is
 invisible on every core** when what it reads is hidden: the candidate is queued
 on core `c`, the incumbent it preempts is core `c`'s current thread. -/
@@ -546,32 +552,33 @@ theorem handleRescheduleOnCoreState_lowEquivalent (st : SystemState) (c : CoreId
     (h : schedulingPointHidden ctx observer st c) :
     lowEquivalent_smp ctx observer (handleRescheduleOnCoreState st c) st := by
   unfold handleRescheduleOnCoreState
-  split
-  · exact rescheduleNoCandidateOnCore_lowEquivalent st c h.objects h.current
-  · rename_i k hk
-    have hMem : (⟨k + 1⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
+  dsimp only
+  generalize hk : chooseThreadEffectiveOnCoreCode st c = k
+  by_cases hk0 : k = 0
+  · rw [if_pos hk0]
+    exact rescheduleNoCandidateOnCore_lowEquivalent st c h.objects h.current
+  · rw [if_neg hk0]
+    have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
-      rw [hk] at hc
-      dsimp only at hc
+      rw [hk, if_neg hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
         (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ h.refined hc)
     have hT := h.queue _ hMem
-    dsimp only
     split
     · split
       · split
         · have hP := preemptCurrentOnCore_lowEquivalent (ctx := ctx) (observer := observer)
-            st c ⟨k + 1⟩ h.objects h.current
-          have hCurP : currentHiddenOn ctx observer (preemptCurrentOnCore st c ⟨k + 1⟩) c :=
+            st c ⟨k⟩ h.objects h.current
+          have hCurP : currentHiddenOn ctx observer (preemptCurrentOnCore st c ⟨k⟩) c :=
             fun t e => h.current t (by rw [preemptCurrentOnCore_currentOnCore] at e; exact e)
           have hDeq := runRemoveOnCore_lowEquivalent (ctx := ctx) (observer := observer)
-            (preemptCurrentOnCore st c ⟨k + 1⟩) c _ hT
+            (preemptCurrentOnCore st c ⟨k⟩) c _ hT
           have hCurDeq : currentHiddenOn ctx observer
-              ((preemptCurrentOnCore st c ⟨k + 1⟩).runRemoveOnCore c ⟨k + 1⟩) c :=
+              ((preemptCurrentOnCore st c ⟨k⟩).runRemoveOnCore c ⟨k⟩) c :=
             currentHiddenOn_of_currentCode (SystemState.runRemoveOnCore_current _ _ _) hCurP
           have hRes := restoreIncomingContextOnCoreUnlessCurrent_lowEquivalent
-            (ctx := ctx) (observer := observer) _ c ⟨k + 1⟩ hCurDeq
-          refine lowEquivalent_smp_trans (setCurrentOnCore_lowEquivalent _ c (some ⟨k + 1⟩) ?_ ?_)
+            (ctx := ctx) (observer := observer) _ c ⟨k⟩ hCurDeq
+          refine lowEquivalent_smp_trans (setCurrentOnCore_lowEquivalent _ c (some ⟨k⟩) ?_ ?_)
             (lowEquivalent_smp_trans hRes (lowEquivalent_smp_trans hDeq hP))
           · intro t e
             rw [restoreIncomingContextOnCoreUnlessCurrent_scheduler] at e
@@ -1249,9 +1256,9 @@ theorem lowEquivalent_smp_symm {a b : SystemState} (h : lowEquivalent_smp ctx ob
 /-- The context core `c`'s current thread yielded to is hidden. -/
 def activationContextHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (c : CoreId) : Prop :=
-  ∀ tid t k, st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some t →
-    t.yieldToCode = k + 1 →
-    objectObservable ctx observer (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId = false
+  ∀ tid t (k : UInt64), st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some t →
+    t.yieldToCode = k → k ≠ 0 →
+    objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false
 
 /-- **The completion's hidden write**: the yielder's link and saved registers
 (erased by the projection) and the hidden context it yielded to. -/
@@ -1260,7 +1267,7 @@ theorem completeYieldTo_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeL
     (hC : st.scheduler.currentOnCore c = some tid) :
     lowEquivalent_smp ctx observer (completeYieldTo st tid) st :=
   lowEquivalent_smp_of_projectedObjectsWrite
-    (projectedObjectsWrite.completeYieldTo st tid hInv (fun t k hT hY => hX tid t k hC hT hY))
+    (projectedObjectsWrite.completeYieldTo st tid hInv (fun t k hT hY hk => hX tid t k hC hT hY hk))
 
 /-- **The activation of a hidden yielder** is invisible on every core. -/
 theorem activateThreadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
@@ -1284,14 +1291,14 @@ theorem activateThreadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 /-- What core `c`'s activation reads: its current thread, the context that
 thread's link names, and that context's consumed time. -/
 def activationRead (st : SystemState) (c : CoreId) :
-    Option (SeLe4n.ThreadId × Nat × Option UInt64) :=
+    Option (SeLe4n.ThreadId × UInt64 × Option UInt64) :=
   match st.scheduler.currentOnCore c with
   | some tid =>
     match st.getTcb? tid with
     | some t =>
-      match t.yieldToCode with
-      | 0 => none
-      | k@(_ + 1) => some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumedReading.toUInt64))
+      let k := t.yieldToCode
+      if k = 0 then none
+      else some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumedReading.toUInt64))
     | none => none
   | none => none
 
@@ -1313,12 +1320,11 @@ theorem activateThreadOnCore_eq_read (st : SystemState) (c : CoreId) :
     | none => rfl
     | some t =>
       dsimp only
-      cases hY : t.yieldToCode with
-      | zero => rfl
-      | succ k =>
-        dsimp only
+      by_cases hk : t.yieldToCode = 0
+      · simp only [hk, ↓reduceIte]
+      · simp only [hk, ↓reduceIte]
         unfold completeCurrentYield
-        cases hS : st.getSchedContext? ⟨k + 1⟩ with
+        cases hS : st.getSchedContext? ⟨t.yieldToCode⟩ with
         | none => rfl
         | some sc => rfl
 
@@ -1382,13 +1388,14 @@ theorem lowEquivalent_smp_withMachine {s s' : SystemState}
   exact (congrArg (fun x : SystemState => { x with machine := M }) h.1).trans rfl
 
 theorem activationRead_currentOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
-    {k : Nat} {w : Option UInt64} (h : activationRead st c = some (tid, k, w)) :
+    {k : UInt64} {w : Option UInt64} (h : activationRead st c = some (tid, k, w)) :
     st.scheduler.currentOnCore c = some tid := by
   unfold activationRead at h
   split at h
   · rename_i tid' hC
     split at h
-    · split at h
+    · dsimp only at h
+      split at h
       · cases h
       · cases h; exact hC
     · cases h
@@ -1414,9 +1421,9 @@ theorem activateThreadOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : C
     have hC₁ := activationRead_currentOnCore h₁
     have hC₂ := activationRead_currentOnCore (hRead ▸ h₁)
     have hW₁ := projectedObjectsWrite.completeYieldTo s₁ tid hInv₁
-      (fun t k hT hY => hX₁ tid t k hC₁ hT hY)
+      (fun t k hT hY hk => hX₁ tid t k hC₁ hT hY hk)
     have hW₂ := projectedObjectsWrite.completeYieldTo s₂ tid hInv₂
-      (fun t k hT hY => hX₂ tid t k hC₂ hT hY)
+      (fun t k hT hY hk => hX₂ tid t k hC₂ hT hY hk)
     cases w with
     | none =>
       exact lowEquivalent_smp_trans (lowEquivalent_smp_of_projectedObjectsWrite hW₁)
@@ -1496,8 +1503,8 @@ theorem setYieldLink_lowEquivalent (st : SystemState) (s : SeLe4n.SchedContextId
   unfold setYieldLink
   exact lowEquivalent_smp_of_projectedObjectsWrite
     ((projectedObjectsWrite.updateSchedContext st s
-        (fun sc => { sc with yieldFromCode := caller.val }) hInv (fun _ => rfl)).trans
-      (projectedObjectsWrite.updateTcb _ caller (fun t => { t with yieldToCode := s.val })
+        (fun sc => { sc with yieldFromCode := caller.word }) hInv (fun _ => rfl)).trans
+      (projectedObjectsWrite.updateTcb _ caller (fun t => { t with yieldToCode := s.word })
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl)))
 
 /-- **The requeue of a hidden target** on its home core is invisible. -/
@@ -1923,7 +1930,7 @@ theorem schedContextBindPerform_lowEquivalent (st : SystemState) (vS : SeLe4n.Va
         (ctx := ctx) (observer := observer) (projectedObjectsWrite.of_hidden
           (hiddenObjectsWrite.updateTcb st1 vT.val (fun t => { t with
             scBindingScCode := SchedContextBinding.scCode
-              (SchedContextBinding.bound ⟨vS.val.toNat⟩), scBindingOwnerCode := 0 })
+              (SchedContextBinding.bound ⟨vS.val.word⟩), scBindingOwnerCode := 0 })
             hI1 hTo))) hL1
       generalize st1.updateTcb vT.val _ = st2 at hL2
       refine lowEquivalent_smp_trans (releasePlace_lowEquivalent _ _ _ hS) ?_

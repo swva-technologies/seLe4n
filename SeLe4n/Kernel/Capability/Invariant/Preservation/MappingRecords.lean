@@ -100,7 +100,7 @@ theorem FinaliseFrameAny.threadSlotsDrawnFrom {st st' : SystemState} (h : Finali
 
 /-- **The retire draws every thread slot from the pre-state**: every key holds
 what it held, or nothing, or an untyped. -/
-theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
     SystemState.threadSlotsDrawnFrom st (retireFinalObject ec target recorder st) :=
   fun tid t' s cap hT hC => by
@@ -152,7 +152,7 @@ theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : Finali
     (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => h.write.keeps' hp (fun hw => finaliseWritableAny.not_pageTable hw rfl))) hL
 
-theorem finaliseFinalObject_preserves_liveMappingsRecorded (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_liveMappingsRecorded (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (hL : st.liveMappingsRecorded) :
     (finaliseFinalObject target st).liveMappingsRecorded :=
   (finaliseFinalObject_frame target st hInv).liveMappingsRecorded hL
@@ -185,11 +185,11 @@ theorem vspaceObjectOnlyWrite.keeps_frame {st st' : SystemState} (h : vspaceObje
   · rw [hf] at hr; cases hr
 
 /-- **The retire keeps every frame but its target.** -/
-theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {fid : SeLe4n.ObjId} {f : FrameObject}
     (hf : st.objects[fid]? = some (.frame f)) :
     (retireFinalObject ec target recorder st).objects[fid]? = some (.frame f) ∨
-      (target ≠ 0 ∧ fid = SeLe4n.ObjId.ofNat (target - 1)) := by
+      (target ≠ 0 ∧ fid = (⟨target⟩ : SeLe4n.ObjId)) := by
   by_cases h0 : target = 0
   · subst h0; rw [retireFinalObject_zero]; exact .inl hf
   rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 fid with
@@ -275,7 +275,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
       · exfalso
         obtain ⟨c, hc0, hn, hFin⟩ := slotRetireTarget_spec hInv hT
         have hAddr : SystemState.namesAt st.slotCapAt ⟨addr.cnode, addr.slot⟩
-            (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) := ⟨c, hc0, hn⟩
+            (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) := ⟨c, hc0, hn⟩
         exact hFin _ hAddr s hs ⟨cap, hc, by rw [← hx]; simp [Capability.namedObject, ht]⟩
 
 -- ============================================================================
@@ -713,7 +713,7 @@ theorem cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried (ec : Concurr
     cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec h.2.1 hD,
     cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded ec addr st st' h.1 h.2.1 h.2.2 hK hD⟩
 
-theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : UInt64) (st : SystemState)
     (h : mappingRecordsCarried st) : mappingRecordsCarried (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_capabilityInvariantBundle target st h.1,
     (finaliseFinalObject_preserves_teardownWellFormed target st h.2.1).1,

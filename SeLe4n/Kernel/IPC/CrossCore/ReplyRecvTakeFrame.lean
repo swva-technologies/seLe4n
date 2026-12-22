@@ -101,7 +101,7 @@ theorem mapTcbInPlace_keepsSendCaps (st : SystemState) (t : SeLe4n.ThreadId) {g 
     (hg : TcbKeepsSendCaps g) : objectsKeepSendCaps (st.mapTcbInPlace t g) st :=
   mapValueAt_keepsSendCaps st t.toObjId (KeepsSendCaps.mapTcb hg)
 
-theorem updateTcbAtCode_keepsSendCaps (st : SystemState) (k : Nat) {g : TCB → TCB}
+theorem updateTcbAtCode_keepsSendCaps (st : SystemState) (k : UInt64) {g : TCB → TCB}
     (hg : TcbKeepsSendCaps g) : objectsKeepSendCaps (st.updateTcbAtCode k g) st := by
   unfold updateTcbAtCode; split
   · exact .refl _
@@ -344,7 +344,7 @@ theorem storeReplyRendezvous_takeGuard (st : SystemState) (c tid : SeLe4n.Thread
 /-- **A pop commutes with a message-slot write**: it rewrites the endpoint's
 queue ends and two threads' queue links, never a message slot. -/
 theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) (st : SystemState)
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (st : SystemState)
     (epId : SeLe4n.ObjId) (isReceiveQ : Bool) (head : SeLe4n.ThreadId)
     (next : Option SeLe4n.ThreadId) :
     storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId isReceiveQ head next =
@@ -355,7 +355,9 @@ theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeL
         (popEndpoint isReceiveQ (ThreadId.linkCode next) o) := fun o => by
     cases o <;> try rfl
     generalize ThreadId.linkCode next = k
-    cases isReceiveQ <;> cases k <;> rfl
+    by_cases hk : k = 0
+    · subst hk; cases isReceiveQ <;> rfl
+    · cases isReceiveQ <;> simp [popEndpoint, KernelObject.mapTcb]
   unfold storePopHead
   cases next with
   | none =>

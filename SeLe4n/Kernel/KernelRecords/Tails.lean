@@ -178,10 +178,10 @@ theorem activateThreadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.
     unfold _root_.SeLe4n.Kernel.activateThreadOnCore
     split
     · split
-      · split
+      · dsimp only
+        split
         · rfl
-        · rename_i tid _ t _ k _
-          unfold completeCurrentYield completeYieldTo cancelYieldTo setConsumed
+        · unfold completeCurrentYield completeYieldTo cancelYieldTo setConsumed
           repeat' split
           all_goals first
             | rfl

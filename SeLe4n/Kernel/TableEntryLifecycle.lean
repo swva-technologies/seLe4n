@@ -747,11 +747,11 @@ release and the finalisation write no root and no page table; the object retire
 leaves every root and table it does not erase as it was, and erases a page
 table only at its target; a root it erases takes its slots with it. -/
 theorem retireFinalisedObject_preserves_tableEntriesAgree (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ (r : SeLe4n.ObjId) (R : VSpaceRoot) (s : PageTableSlot),
         st.objects[r]? = some (.vspaceRoot R) → s ∈ R.tables →
-        s.table ≠ SeLe4n.ObjId.ofNat (target - 1))
+        s.table ≠ (⟨target⟩ : SeLe4n.ObjId))
     (hA : tableEntriesAgree st) : tableEntriesAgree (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
   · exact tableEntriesAgree_of_tableLinksKept (tableLinksKept_of_objects (retireIrqNode_objects _ _)) hA
@@ -811,7 +811,7 @@ private theorem tableEntriesCarried_delete (ec : Concurrency.CoreId) (c : CSpace
     (cspaceDeleteSlotFinalising_preserves_coverage ec c hQ.1 hD).2 hQ.2.1,
     cspaceDeleteSlotFinalising_preserves_tableEntriesAgree ec c hQ.1 hQ.2.1 hQ.2.2 hD⟩
 
-private theorem tableEntriesCarried_finalise (target : Nat) (s : SystemState)
+private theorem tableEntriesCarried_finalise (target : UInt64) (s : SystemState)
     (hQ : tableEntriesCarried s) : tableEntriesCarried (finaliseFinalObject target s) :=
   ⟨(finaliseFinalObject_preserves_teardownWellFormed target s hQ.1).1,
     (finaliseFinalObject_preserves_coverage target s hQ.1.1).2 hQ.2.1,

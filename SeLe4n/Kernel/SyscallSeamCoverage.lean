@@ -878,7 +878,7 @@ theorem receiveCompletion_receiverBoundNotification?_eq {ctx : LabelingContext}
   | some t =>
     rw [hT] at hSig
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hSig
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hSig.1.1
+    have hk := hSig.1.1
     simp only [Option.bind_some, TCB.boundNotification, hk, SeLe4n.ObjId.ofLinkCode]
     rfl
 
@@ -980,7 +980,7 @@ theorem replyRecvDonationContext_superset {ctx : LabelingContext}
   rw [hT]
   unfold receiverBoundNotification at hN
   rw [hT1] at hN
-  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hc
+  have hk := hc
   simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofLinkCode,
     ↓reduceIte] at hN ⊢
   exact hN
@@ -1118,7 +1118,7 @@ theorem replyRecvReturnContext_superset {st S : SystemState} {tid : SeLe4n.Threa
       exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, (boundNotificationBindingCode_inj hB.1).symm⟩
   unfold Concurrency.boundSignalDonationContext? Concurrency.receiverBoundNotification?
   rw [hT]
-  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hc
+  have hk := hc
   simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofLinkCode,
     ↓reduceIte] at hN ⊢
   exact hN
@@ -1236,17 +1236,14 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
   generalize hC : cancelRecvBusyReply ctx tid gate decoded e st = stC at hDisp
   have hCancel : footprintCoversWrites S st stC := by
       unfold cancelRecvBusyReply at hC
-      cases hCode : recvBusyReplyHolderCode ctx tid gate decoded st with
-      | zero =>
-        rw [hCode] at hC
-        simp only at hC
+      generalize hCode : recvBusyReplyHolderCode ctx tid gate decoded st = k at hC
+      by_cases hk : k = 0
+      · simp only [hk, ↓reduceIte] at hC
         subst hC
         exact footprintCoversWrites_refl S st
-      | succ k =>
-        rw [hCode] at hC
-        simp only at hC
+      · simp only [hk, ↓reduceIte] at hC
         subst hC
-        have hB := recvBusyReplyHolderCode_succ hCode
+        have hB := recvBusyReplyHolderCode_holder hCode hk
         split at hOps
         · obtain ⟨rid, hRid⟩ : ∃ rid, recvReplyLookup? gate decoded st = some rid := by
             cases hL : recvReplyLookup? gate decoded st with
@@ -1259,10 +1256,10 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
           exact footprintCoversWrites_of_cores S _ _ st _ (LockSet.ofList?_pairs hSched)
             (fun d hd => absurd (List.mem_append_left _ (Concurrency.mem_allCores d)) hd)
-            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k + 1⟩ e d)
+            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k⟩ e d)
         · rename_i hR0
           exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
-            (by rw [hCode]; simp)
+            (by rw [hCode]; exact hk)
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
     -- completes it: the wait's consumption, which moves no scheduler state,
@@ -1279,10 +1276,9 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
     -- footprint read off the completion's pre-state: the cancelled state when
     -- the reply names a holder, the entry's own otherwise.
     unfold cancelRecvBusyReply at hC
-    cases hCode : recvBusyReplyHolderCode ctx tid gate decoded st with
-    | zero =>
-      rw [hCode] at hC
-      simp only at hC
+    generalize hCode : recvBusyReplyHolderCode ctx tid gate decoded st = k at hC
+    by_cases h0 : k = 0
+    · simp only [h0, ↓reduceIte] at hC
       subst hC
       rw [hRes] at hOps
       injection hOps with hOps
@@ -1302,12 +1298,10 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       unfold schedLockSet_receiveCancellingHolderOnCore
       exact ⟨(mem_schedFootprintOfCores_runQueue_iff _ _ d).mpr (List.mem_append_right _ hD),
         (mem_schedFootprintOfCores_replenishQueue_iff _ _ d).mpr (List.mem_append_right _ hD)⟩
-    | succ k =>
-      rw [hCode] at hC
-      simp only at hC
+    · simp only [h0, ↓reduceIte] at hC
       subst hC
-      have hB := recvBusyReplyHolderCode_succ hCode
-      have hObjC := cancelReplyHolder_objects_invExt st ⟨k + 1⟩ e hObjInv
+      have hB := recvBusyReplyHolderCode_holder hCode h0
+      have hObjC := cancelReplyHolder_objects_invExt st ⟨k⟩ e hObjInv
       split at hOps
       · simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
@@ -1327,7 +1321,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
           (mem_schedFootprintOfCores_replenishQueue_iff _ _ d).mpr (List.mem_append_right _ hD)⟩
       · rename_i hR0
         exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
-          (by rw [hCode]; simp)
+          (by rw [hCode]; exact h0)
   simp only [Bool.not_eq_true] at hSig
   by_cases hNb : receiveFindsNothing (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC epId = true
   · -- WS-SX SX7.2: `NBRecv` with no sender waiting: the holder's cancel, then
@@ -1357,11 +1351,10 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       (footprintCoversWrites_of_scheduler_eq S hTable
         (by rw [Architecture.stageDeliveredMessage_scheduler_eq]))
     unfold cancelRecvBusyReply at hC
-    cases hCode : recvBusyReplyHolderCode ctx tid gate decoded st with
-    | zero =>
+    generalize hCode : recvBusyReplyHolderCode ctx tid gate decoded st = k at hC
+    by_cases h0 : k = 0
+    · simp only [h0, ↓reduceIte] at hC
       -- nothing to cancel: the receive's own footprint, read at `st`
-      rw [hCode] at hC
-      simp only at hC
       subst hC
       rw [hR] at hOps
       injection hOps with hOps
@@ -1379,12 +1372,10 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             stDon dequeued summary sgi S0 (receiveLegState_objects_invExt st tid hObjInv)
             (receiveReturnSchedContext_queueHeadBlockedConsistent _ st tid hObjInv hHeads)
             hS0 hLeg hHand)
-    | succ k =>
-      -- the holder `⟨k + 1⟩` is cancelled first; the operands name its reply
-      rw [hCode] at hC
-      simp only at hC
+    · simp only [h0, ↓reduceIte] at hC
+      -- the holder `⟨k⟩` is cancelled first; the operands name its reply
       subst hC
-      have hB := recvBusyReplyHolderCode_succ hCode
+      have hB := recvBusyReplyHolderCode_holder hCode h0
       split at hOps
       · obtain ⟨rid, hRid⟩ : ∃ rid, recvReplyLookup? gate decoded st = some rid := by
           cases hL : recvReplyLookup? gate decoded st with
@@ -1393,18 +1384,18 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
         simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
         have hReply := resolveRecvReplyId_eq_of_getCNode?
-          (cancelReplyHolder_getCNode? st ⟨k + 1⟩ e hObjInv) hRid hR
+          (cancelReplyHolder_getCNode? st ⟨k⟩ e hObjInv) hRid hR
         subst hReply
         rw [hRid] at hB
         simp only [schedLockSetForSyscall, Option.bind_some,
           schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
         exact footprintCoversWrites_of_cores_append S _ _ _ _ st stDon
           (LockSet.ofList?_pairs hSched) fun S0 hS0 =>
-            schedLockSet_receiveCancellingHolder_coversWrites epId tid (some rid) e ⟨k + 1⟩ st
+            schedLockSet_receiveCancellingHolder_coversWrites epId tid (some rid) e ⟨k⟩ st
               st₁ stDon dequeued summary sgi S0 hObjInv (LockSet.ofList?_pairs hS0) hLeg hHand
       · rename_i hR0
         exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
-          (by rw [hCode]; simp)
+          (by rw [hCode]; exact h0)
   · exact absurd hDisp (by simp)
 
 /-- **The sixteen declared arms are covered by the footprint the resolver
@@ -2334,19 +2325,19 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
   rw [hFillObj, hTcbRegs'] at hTcbF'
   simp only [Option.some.injEq, KernelObject.tcb.injEq] at hTcbF'
   subst hTcbF'
-  have hCodeF : recvBusyReplyHolderCode ctx tid gate decoded stSpilled = k + 1 := by
+  have hCodeF : recvBusyReplyHolderCode ctx tid gate decoded stSpilled = k ∧ k ≠ 0 := by
     rw [hCode]
     exact hCode' gate (by rw [hGateEq]; simp only [callerCspaceRoot, hTcbRegs])
-  have hB := recvBusyReplyHolderCode_succ hCodeF
+  have hB := recvBusyReplyHolderCode_holder hCodeF.1 hCodeF.2
   obtain ⟨epId, hOpsEq⟩ :=
-    abiEntryLockOperands_receive_busy decoded tid stSpilled ops _ gate ⟨k + 1⟩ hRecvF hGate hB hOps
+    abiEntryLockOperands_receive_busy decoded tid stSpilled ops _ gate ⟨k⟩ hRecvF hGate hB hOps
   refine unifiedLockSetForSyscall_coversWrites _ _ _ _ S U _ _ hSched hU ?_
   subst hOpsEq
   rw [(abiEntryFootprintId_eq_receive_iff decoded tid stSpilled).mpr hRecvF] at hSched
   simp only [schedLockSetForSyscall, Option.bind_some,
     schedLockSet_receiveCancellingHolderOnCore, hB] at hSched
   exact footprintCoversWrites_of_allCores S _ stRegs _ (LockSet.ofList?_pairs hSched)
-    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k + 1⟩ e d)
+    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k⟩ e d)
 
 /-- **The live ABI syscall step is covered by the unified footprint it declares.**
 

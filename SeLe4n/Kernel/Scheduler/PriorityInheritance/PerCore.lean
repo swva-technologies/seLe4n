@@ -1710,7 +1710,7 @@ it, as every cross-core wake does.  seL4 never reaches the deferral (its
 core can choose the thread); this is the poke that keeps the deferral from
 costing `q` its idle thread's whole time slice.  The identity otherwise.  Read
 off codes and the thread's own TCB, so it builds nothing. -/
-def pokeReleasedResident (st : SystemState) (c : CoreId) (oldCode newCode : Nat) : SystemState :=
+def pokeReleasedResident (st : SystemState) (c : CoreId) (oldCode newCode : UInt64) : SystemState :=
   if oldCode = 0 ∨ oldCode = newCode then st
   else
     match st.getTcb? ⟨oldCode⟩ with
@@ -1721,7 +1721,7 @@ def pokeReleasedResident (st : SystemState) (c : CoreId) (oldCode newCode : Nat)
     | none => st
 
 /-- The poke writes one reschedule flag, if any, and nothing else. -/
-theorem pokeReleasedResident_cases (st : SystemState) (c : CoreId) (oldCode newCode : Nat) :
+theorem pokeReleasedResident_cases (st : SystemState) (c : CoreId) (oldCode newCode : UInt64) :
     pokeReleasedResident st c oldCode newCode = st ∨
       ∃ q, q ≠ c ∧ pokeReleasedResident st c oldCode newCode = st.markReschedulePendingOnCore q := by
   unfold pokeReleasedResident
@@ -1734,27 +1734,27 @@ theorem pokeReleasedResident_cases (st : SystemState) (c : CoreId) (oldCode newC
       · exact Or.inl rfl
     · exact Or.inl rfl
 
-@[simp] theorem pokeReleasedResident_machine (st : SystemState) (c : CoreId) (o n : Nat) :
+@[simp] theorem pokeReleasedResident_machine (st : SystemState) (c : CoreId) (o n : UInt64) :
     (pokeReleasedResident st c o n).machine = st.machine := by
   rcases pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩ <;> rw [h]; rfl
 
-@[simp] theorem pokeReleasedResident_objects (st : SystemState) (c : CoreId) (o n : Nat) :
+@[simp] theorem pokeReleasedResident_objects (st : SystemState) (c : CoreId) (o n : UInt64) :
     (pokeReleasedResident st c o n).objects = st.objects := by
   rcases pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩ <;> rw [h]; rfl
 
 /-- The poke keeps the scheduler but for one raised flag. -/
-theorem pokeReleasedResident_scheduler (st : SystemState) (c : CoreId) (o n : Nat) :
+theorem pokeReleasedResident_scheduler (st : SystemState) (c : CoreId) (o n : UInt64) :
     (pokeReleasedResident st c o n).scheduler =
       { st.scheduler with
         reschedulePending := (pokeReleasedResident st c o n).scheduler.reschedulePending } := by
   rcases pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩ <;> rw [h]; rfl
 
-@[simp] theorem pokeReleasedResident_currentOnCore (st : SystemState) (c d : CoreId) (o n : Nat) :
+@[simp] theorem pokeReleasedResident_currentOnCore (st : SystemState) (c d : CoreId) (o n : UInt64) :
     (pokeReleasedResident st c o n).scheduler.currentOnCore d = st.scheduler.currentOnCore d := by
   rw [pokeReleasedResident_scheduler]; rfl
 
 /-- The poke lowers no flag. -/
-theorem pokeReleasedResident_flag_mono (st : SystemState) (c d : CoreId) (o n : Nat)
+theorem pokeReleasedResident_flag_mono (st : SystemState) (c d : CoreId) (o n : UInt64)
     (h : st.scheduler.reschedulePendingOnCore d = true) :
     (pokeReleasedResident st c o n).scheduler.reschedulePendingOnCore d = true := by
   rcases pokeReleasedResident_cases st c o n with e | ⟨q, -, e⟩ <;> rw [e]
@@ -1767,16 +1767,16 @@ theorem pokeReleasedResident_flag_mono (st : SystemState) (c d : CoreId) (o n : 
 (the old code names it, the new one does not) whose run-queue links name a core
 `q` other than `c` has `q`'s reschedule flag raised. -/
 theorem pokeReleasedResident_raises (st : SystemState) (c q : CoreId) (t : SeLe4n.ThreadId)
-    (n : Nat) (tcb : TCB) (hN : n ≠ t.val) (ht : t.val ≠ 0) (hT : st.getTcb? t = some tcb)
+    (n : UInt64) (tcb : TCB) (hN : n ≠ t.word) (ht : t.word ≠ 0) (hT : st.getTcb? t = some tcb)
     (hq : tcb.runCoreCode = q.val) (hqc : q ≠ c) :
-    (pokeReleasedResident st c t.val n).scheduler.reschedulePendingOnCore q = true := by
+    (pokeReleasedResident st c t.word n).scheduler.reschedulePendingOnCore q = true := by
   have hlt : tcb.runCoreCode < Concurrency.numCores := by rw [hq]; exact q.isLt
   have hne : tcb.runCoreCode ≠ c.val := by
     rw [hq]; exact fun h => hqc (Fin.ext h)
   have hQ : (⟨tcb.runCoreCode, hlt⟩ : CoreId) = q := Fin.ext hq
   unfold pokeReleasedResident
-  rw [if_neg (by omega)]
-  rw [show (⟨t.val⟩ : SeLe4n.ThreadId) = t from rfl, hT]
+  rw [if_neg (by rintro (h | h) <;> first | exact ht h | exact hN h.symm)]
+  rw [show (⟨t.word⟩ : SeLe4n.ThreadId) = t from rfl, hT]
   simp only
   rw [dif_pos ⟨hlt, hne⟩, hQ]
   simp [SystemState.markReschedulePendingOnCore]
@@ -1818,14 +1818,14 @@ noncomputable def settleResidencyOnCore (st : SystemState) (c : CoreId) : System
 /-- The code of the thread `settleResidencyOnCore` records as core `c`'s
 resident: read in a call of its own, so the settled state is not held while
 the record is written (WS-ZA ZA4.7). -/
-@[noinline] def settledResidentCode (st2 : SystemState) (c : CoreId) : Nat :=
+@[noinline] def settledResidentCode (st2 : SystemState) (c : CoreId) : UInt64 :=
   SeLe4n.ThreadId.linkCode (match Architecture.restoreTargetOnCore st2 c with
     | .user .. => st2.scheduler.currentOnCore c
     | _ => none)
 
 /-- Core `c`'s resident thread recorded as `code`, in its slot; a call of its
 own, so the code is computed before the state is taken apart. -/
-def writeResidentCode (st : SystemState) (c : CoreId) (code : Nat) : SystemState :=
+def writeResidentCode (st : SystemState) (c : CoreId) (code : UInt64) : SystemState :=
   { st with machine :=
       { st.machine with residentCode := st.machine.residentCode.set c.val code c.isLt } }
 
@@ -1910,9 +1910,17 @@ theorem settleResidencyOnCore_frame (st : SystemState) (c : CoreId) :
       m.scheduler.currentCode = y.scheduler.currentCode ∧
       m.scheduler.releaseSlots = y.scheduler.releaseSlots := by
   intro y m
-  simp only [m, settleResidencyOnCore, pokeReleasedResident]
-  repeat' split
-  all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have key : ∀ (X : SystemState) (o n : UInt64),
+      (pokeReleasedResident X c o n).objects = X.objects ∧
+      (pokeReleasedResident X c o n).scheduler.runQueue = X.scheduler.runQueue ∧
+      (pokeReleasedResident X c o n).scheduler.runQueueEnds = X.scheduler.runQueueEnds ∧
+      (pokeReleasedResident X c o n).scheduler.currentCode = X.scheduler.currentCode ∧
+      (pokeReleasedResident X c o n).scheduler.releaseSlots = X.scheduler.releaseSlots := by
+    intro X o n
+    rw [pokeReleasedResident_scheduler, pokeReleasedResident_objects]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  simp only [m, y, settleResidencyOnCore]
+  exact key _ _ _
 
 /-- **No thread runs on two cores**: a non-idle thread the core is left running
 after the deferral is resident on no other core. -/

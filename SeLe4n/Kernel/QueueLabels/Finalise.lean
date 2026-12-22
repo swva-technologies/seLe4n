@@ -219,7 +219,7 @@ theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
   · exact S2
 
 /-- **The finalisation moves no thread onto an endpoint.** -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (QueueLabelsFrame st)
     (fun e q s _ t tcb h hE hH hT hC => h.trans (storeEndpointWaiterCancelled _ h.invExt hE hH hT
@@ -236,13 +236,13 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
             (SystemState.updateTcb_preserves_objects_invExt _ _ _ h.invExt) fun _ o h => by
               cases o <;> first | exact h | exact trivial))
       (FinaliseFrame.storeUnbindNotification s t n h.invExt).bindingsSub))
-    (fun s t _ h _ _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
+    (fun s t _ h _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk =>
       h.trans (of_frame (RecordsFrame.cancelBoundDonationOnCore h.invExt hOk)))
     (fun s _ t tcb _ h _ _ _ _ => h.trans (cancelIpcBlocking s t tcb h.invExt))
     (fun s e q t ep tcb h hT hE hG => h.trans (storeEndpointBlockedCancelled s e q t ep tcb h.invExt
       hT hE hG))
-    (fun s t _ h _ _ _ _ _ => h.trans (finaliseSuspend s t h.invExt))
+    (fun s t _ h _ _ _ _ => h.trans (finaliseSuspend s t h.invExt))
     (fun s t h => h.trans (of_ipcKept (FinaliseFrame.releaseCores s t h.invExt).invExt
       (tcbProjKept.of_objects (finaliseThreadReleaseCores_objects s t))
       (NtfnLabelsKept.of_objects_eq (finaliseThreadReleaseCores_objects s t))

@@ -2665,7 +2665,12 @@ code may assume:
   output-address field).  Rights, addresses, epochs and table slots are
   machine words, and so are a capability's free index, the carve's fit and
   placement, and ASIDs (16-bit, checked below `2^16` before conversion;
-  `v0.37.173`).  A scheduling context names its
+  `v0.37.173`).  Object, thread, context and reply ids, slot numbers, every
+  link, a capability's target payload and the per-core tables are `UInt64`
+  words too (`v0.37.174`): `ofNat` truncates, `val`/`toNat` are proof views, 0
+  is the null link, and `SystemState.nullFree` (part of `cdtLinksAgree`) keeps
+  object id 0 empty.  Compiled code reads a link as its word and decodes it at
+  the use; an `Option` of an id held across a write is a heap allocation.  A scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,

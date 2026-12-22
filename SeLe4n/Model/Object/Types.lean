@@ -17,6 +17,7 @@ import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Model.GhostMap
 import SeLe4n.Model.Erased
 import SeLe4n.Model.Object.SlotOccupancy
+import SeLe4n.Model.WordArray
 import SeLe4n.Kernel.InformationFlow.Taint
 
 namespace SeLe4n.Model
@@ -352,11 +353,6 @@ the reader, `.write` for the drain — so a monitoring deployment can hand out a
 read-only audit capability that cannot drain. -/
 inductive CapTarget where
   | object (id : SeLe4n.ObjId)
-  /-- Slot `slot` of CNode `cnode`, held as the one word of the pair
-      (`SeLe4n.pairWords`, built by `CapTarget.cnodeSlot`) so that every
-      constructor is one word and a copy writes any target over any other in
-      place (WS-UC UC4, `CapTarget.copyOver`). -/
-  | cnodeSlotWord (word : Nat)
   | replyCap (replyId : SeLe4n.ReplyId)
   /-- WS-SM SM9.A.9: the declassification audit trail.  It names nothing — the
       trail is a singleton `SystemState` component, not an object in the store —
@@ -365,19 +361,19 @@ inductive CapTarget where
       it is there so the compiled kernel holds the target as a cell, which the
       slot's record owns and the next capability written there writes over
       (`CapTarget.copyOver`), as it holds every other target. -/
-  | auditTrail (code : Nat)
+  | auditTrail (code : UInt64)
   /-- WS-ZA ZA6.4: core `core`'s scheduling control, seL4-MCS's `SchedControl`
       capability: the one authority to configure a scheduling context's budget
       and period (`seL4_SchedControl_ConfigureFlags`).  One per core, created at
       boot and held by the root task; a scheduling-context capability binds,
       unbinds and names the context to configure, and configures nothing. -/
-  | schedControl (core : Nat)
+  | schedControl (core : UInt64)
   /-- WS-ZA ZA6.32: seL4's `IRQControl` capability: the one authority to issue
       an interrupt handler capability (`seL4_IRQControl_Get`).  It names nothing,
       as seL4's does: one is created at boot and held by the root task.  WS-ZA
       ZA6.35: its one word is the reserved code (`CapTarget.authorityCode`), as
       the audit trail's is. -/
-  | irqControl (code : Nat)
+  | irqControl (code : UInt64)
   /-- WS-ZA ZA6.32: the handler capability of interrupt line `irq`, seL4's
       `IRQHandler` capability: the authority to acknowledge the line
       (`seL4_IRQHandler_Ack`), which re-enables it at the interrupt controller
@@ -386,7 +382,7 @@ inductive CapTarget where
       `seL4_IRQHandler_Clear`).  Fieldless beyond the line, as seL4's is: it
       names no object.  The notification the line signals is the capability in
       the line's IRQ node slot (`SystemState.irqNodeAddr`), seL4's `irq_node`. -/
-  | irqHandler (irq : Nat)
+  | irqHandler (irq : UInt64)
   /-- WS-SX SX6.7: the service registry, the target of `serviceRegister`,
       `serviceRevoke` and `serviceQuery`.  The registry has no seL4
       counterpart; giving it a capability type of its own means no message
@@ -396,12 +392,12 @@ inductive CapTarget where
       names is its extra capability 0 — so its one word is the reserved code
       (`CapTarget.authorityCode`), as the audit trail's is.  Rights are the
       second gate: `.write` to register and revoke, `.read` to query. -/
-  | serviceRegistry (code : Nat)
+  | serviceRegistry (code : UInt64)
   /-- WS-SX SX53.2 (D84): seL4's `ASIDControl` capability: the one authority to
       make an ASID pool (`seL4_ARM_ASIDControl_MakePool`).  It names nothing, as
       seL4's does: one is created at boot and held by the root task, and its one
       word is the reserved code (`CapTarget.authorityCode`). -/
-  | asidControl (code : Nat)
+  | asidControl (code : UInt64)
   /-- WS-SX SX53.2 (D84): seL4's `ASIDPool` capability, naming the ASID pool
       object `pool` (seL4's `capASIDPool`): the authority to bind one of the
       pool's ASIDs to an address space (`seL4_ARM_ASIDPool_Assign`).  WS-SX
@@ -419,59 +415,56 @@ inductive CapTarget where
     the H-06/WS-E3 sentinel convention. -/
 instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
-/-- WS-UC UC4: **a target's constructor, as a number** (`0` object, `1` CNode
-slot, `2` reply, `3` audit trail, `4` scheduling control, `5` IRQ control, `6`
-IRQ handler, `7` service registry, `8` ASID control, `9` ASID pool). -/
+/-- WS-UC UC4: **a target's constructor, as a number** (`0` object, `1` reply,
+`2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
+service registry, `7` ASID control, `8` ASID pool). -/
 def CapTarget.tag : CapTarget → Nat
   | .object _ => 0
-  | .cnodeSlotWord _ => 1
-  | .replyCap _ => 2
-  | .auditTrail _ => 3
-  | .schedControl _ => 4
-  | .irqControl _ => 5
-  | .irqHandler _ => 6
-  | .serviceRegistry _ => 7
-  | .asidControl _ => 8
-  | .asidPool _ => 9
+  | .replyCap _ => 1
+  | .auditTrail _ => 2
+  | .schedControl _ => 3
+  | .irqControl _ => 4
+  | .irqHandler _ => 5
+  | .serviceRegistry _ => 6
+  | .asidControl _ => 7
+  | .asidPool _ => 8
 
 /-- WS-UC UC4: `CapTarget.tag`, out of line: `CapTarget.over` branches on it
 without the compiler seeing which constructor each branch holds. -/
 @[noinline] def CapTarget.tagOf (t : CapTarget) : Nat := t.tag
 
-/-- WS-UC UC4: **a target's one word**: every constructor carries one number
-(an object id, a reply id, a paired CNode slot, a code, a core or a line), so
-compiled this is the cell's one field. -/
-def CapTarget.word : CapTarget → Nat
-  | .object id => id.val
-  | .cnodeSlotWord w => w
-  | .replyCap rid => rid.val
+/-- WS-UC UC4: **a target's one word**: every constructor carries one machine
+word (an object id, a reply id, a code, a core or a line), so every target is
+the same cell and compiled this is the cell's one field. -/
+def CapTarget.word : CapTarget → UInt64
+  | .object id => id.word
+  | .replyCap rid => rid.word
   | .auditTrail code => code
   | .schedControl core => core
   | .irqControl code => code
   | .irqHandler line => line
   | .serviceRegistry code => code
   | .asidControl code => code
-  | .asidPool pool => pool.val
+  | .asidPool pool => pool.word
 
 /-- WS-UC UC4: **the target of constructor `k` carrying word `w`**, the inverse
 of `tag` and `word` (`ofTagWord_tag_word`); a `k` past the last constructor
 names an IRQ handler. -/
-@[inline] def CapTarget.ofTagWord (k w : Nat) : CapTarget :=
+@[inline] def CapTarget.ofTagWord (k : Nat) (w : UInt64) : CapTarget :=
   match k with
   | 0 => .object ⟨w⟩
-  | 1 => .cnodeSlotWord w
-  | 2 => .replyCap ⟨w⟩
-  | 3 => .auditTrail w
-  | 4 => .schedControl w
-  | 5 => .irqControl w
-  | 7 => .serviceRegistry w
-  | 8 => .asidControl w
-  | 9 => .asidPool ⟨w⟩
+  | 1 => .replyCap ⟨w⟩
+  | 2 => .auditTrail w
+  | 3 => .schedControl w
+  | 4 => .irqControl w
+  | 6 => .serviceRegistry w
+  | 7 => .asidControl w
+  | 8 => .asidPool ⟨w⟩
   | _ => .irqHandler w
 
 @[simp] theorem CapTarget.ofTagWord_tag_word (t : CapTarget) :
     CapTarget.ofTagWord t.tag t.word = t := by
-  cases t <;> rfl
+  cases t <;> simp [CapTarget.ofTagWord, CapTarget.tag, CapTarget.word]
 
 /-- WS-SX SX53.2: **two targets are equal exactly when their tag and word
 are** (`ofTagWord_tag_word`), so equality is decided on the two numbers.
@@ -484,44 +477,10 @@ instance : DecidableEq CapTarget := fun a b =>
   else
     isFalse fun e => h ⟨congrArg CapTarget.tag e, congrArg CapTarget.word e⟩
 
-/-- WS-UC UC4: **the target naming slot `slot` of CNode `cnode`**, the word of
-the pair.  Injective (`cnodeSlot_inj`), and every `.cnodeSlotWord` is one
-(`cnodeSlotWord_eq_cnodeSlot`). -/
-def CapTarget.cnodeSlot (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : CapTarget :=
-  .cnodeSlotWord (SeLe4n.pairWords cnode.val slot.val)
-
-/-- The CNode a slot target's word names. -/
-def CapTarget.wordCnode (word : Nat) : SeLe4n.ObjId := ⟨(SeLe4n.unpairWord word).1⟩
-
-/-- The slot a slot target's word names. -/
-def CapTarget.wordSlot (word : Nat) : SeLe4n.Slot := SeLe4n.Slot.ofNat (SeLe4n.unpairWord word).2
-
-@[simp] theorem CapTarget.wordCnode_pair (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    CapTarget.wordCnode (SeLe4n.pairWords cnode.val slot.val) = cnode := by
-  simp [CapTarget.wordCnode, SeLe4n.unpairWord_pairWords]
-
-@[simp] theorem CapTarget.wordSlot_pair (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    CapTarget.wordSlot (SeLe4n.pairWords cnode.val slot.val) = slot := by
-  simp [CapTarget.wordSlot, SeLe4n.unpairWord_pairWords, SeLe4n.Slot.ofNat]
-
-theorem CapTarget.cnodeSlotWord_eq_cnodeSlot (word : Nat) :
-    CapTarget.cnodeSlotWord word = .cnodeSlot (CapTarget.wordCnode word) (CapTarget.wordSlot word) := by
-  simp [CapTarget.cnodeSlot, CapTarget.wordCnode, CapTarget.wordSlot, SeLe4n.Slot.ofNat,
-    SeLe4n.pairWords_unpairWord]
-
-@[simp] theorem CapTarget.cnodeSlot_inj {c c' : SeLe4n.ObjId} {s s' : SeLe4n.Slot} :
-    CapTarget.cnodeSlot c s = .cnodeSlot c' s' ↔ c = c' ∧ s = s' := by
-  constructor
-  · intro h
-    have h' := congrArg (fun t => match t with
-      | .cnodeSlotWord w => (CapTarget.wordCnode w, CapTarget.wordSlot w) | _ => (c, s)) h
-    simpa [CapTarget.cnodeSlot] using h'
-  · rintro ⟨rfl, rfl⟩; rfl
-
 /-- WS-ZA ZA6.35: the word an audit-trail or interrupt-control target holds.  It
 carries no meaning (no check reads it); the boot writes it and a copy or mint
 carries it over. -/
-def CapTarget.authorityCode : Nat := 0
+def CapTarget.authorityCode : UInt64 := 0
 
 /-- Architecture-neutral address of a capability slot inside a CNode object.
 
@@ -1035,7 +994,7 @@ null object reference with the empty rights set.
 **Callers:** Sensitive entry points (`cspaceInvoke`, `cspaceMint`,
 `cspaceCopy`) should reject null capabilities at the ABI boundary by
 combining `isNull cap = false` with the usual access-right checks. A null
-capability carrying bits in the target's `cnodeSlot`/`replyCap` arms is
+capability carrying bits in the target's `replyCap` arm is
 treated as non-null so that structural capability pointers survive the
 check. -/
 @[inline] def isNull (cap : Capability) : Bool :=
@@ -1107,12 +1066,12 @@ theorem auditTrail_capabilities_not_null :
 /-- WS-ZA ZA6.4: **core `core`'s scheduling-control capability**, as the boot
 hands it to the root task: the `.write` right a configure requires
 (`syscallRequiredRight .schedContextConfigure`) and nothing else. -/
-def schedControlOf (core : Nat) : Capability :=
+def schedControlOf (core : UInt64) : Capability :=
   { target := .schedControl core, rights := AccessRightSet.ofList [.write] }
 
 /-- WS-ZA ZA6.4: a scheduling-control capability is non-null, so it survives the
 null-capability gate at every entry point that runs it. -/
-theorem schedControlOf_not_null (core : Nat) : (Capability.schedControlOf core).isNull = false := by
+theorem schedControlOf_not_null (core : UInt64) : (Capability.schedControlOf core).isNull = false := by
   rfl
 
 /-- WS-ZA ZA6.32: **the interrupt-control capability**, as the boot hands it to
@@ -1152,11 +1111,11 @@ def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
 require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/
-def irqHandlerOf (irq : Nat) : Capability :=
+def irqHandlerOf (irq : UInt64) : Capability :=
   { target := .irqHandler irq, rights := AccessRightSet.ofList [.write] }
 
 /-- WS-ZA ZA6.32: an interrupt-handler capability is non-null. -/
-theorem irqHandlerOf_not_null (irq : Nat) : (Capability.irqHandlerOf irq).isNull = false := by
+theorem irqHandlerOf_not_null (irq : UInt64) : (Capability.irqHandlerOf irq).isNull = false := by
   rfl
 
 /-- AK7-I (F-M07 / MEDIUM): Fail-closed gate helper for capability-using
@@ -1463,99 +1422,176 @@ inductive ThreadIpcState where
 
 namespace ThreadIpcState
 
-/-! WS-ZA ZA4.7: a thread's IPC state as two scalar codes, the form the TCB
-stores it in (`TCB.ipcObjectCode`, `TCB.ipcStateCode`): a constructor with a
-payload is a heap cell, so a store of `.blockedOnReceive ep` or
-`.blockedOnReply ep (some r)` allocated on every IPC that blocks.  The pair
-`(objectCode, stateCode)` is a bijection with `ThreadIpcState` (`ofCodes_codes`,
-`objectCode_ofCodes`, `stateCode_ofCodes`): state `0` is `ready` at object `0`
-and `blockedOnSend o` at object `o + 1`; states `1`–`3` are receive,
-notification and call on the object; state `c + 4` is `blockedOnReply` on the
-object with the reply target whose `ThreadId.optCode` is `c`. -/
+/-- Equality of two IPC states as a test of their tags and words, inline, so
+that a comparison with a constant state (`tcb.ipcState = .ready`) compiles to a
+test of the stored words and builds no state view (`decEqInline`). -/
+@[inline] def beqW : ThreadIpcState → ThreadIpcState → Bool
+  | .ready, .ready => true
+  | .blockedOnSend x, .blockedOnSend y => decide (x = y)
+  | .blockedOnReceive x, .blockedOnReceive y => decide (x = y)
+  | .blockedOnNotification x, .blockedOnNotification y => decide (x = y)
+  | .blockedOnReply x r, .blockedOnReply y s => decide (x = y) && decide (r = s)
+  | .blockedOnCall x, .blockedOnCall y => decide (x = y)
+  | _, _ => false
+
+theorem beqW_iff (a b : ThreadIpcState) : beqW a b = true ↔ a = b := by
+  cases a <;> cases b <;> simp [beqW]
+
+/-- The derived equality decided by `beqW`, inline (`instDecidableEq_eq_inline`). -/
+@[inline] def decEqInline (a b : ThreadIpcState) : Decidable (a = b) :=
+  if h : beqW a b = true then isTrue ((beqW_iff a b).mp h)
+  else isFalse (fun e => h ((beqW_iff a b).mpr e))
+
+@[csimp] theorem instDecidableEq_eq_inline :
+    @instDecidableEqThreadIpcState = @decEqInline := by
+  funext a b; exact Subsingleton.elim _ _
+
+/-! WS-ZA ZA4.7: a thread's IPC state as three scalar words, the form the TCB
+stores it in (`TCB.ipcObjectCode`, `TCB.ipcStateCode`, `TCB.ipcReplierCode`),
+as seL4's `thread_state` holds a state type, a blocking object and a reply
+target apart: a constructor with a payload is a heap cell, so a store of
+`.blockedOnReceive ep` or `.blockedOnReply ep (some r)` allocated on every IPC
+that blocks.  The state word is a tag (`0` ready, `1` receive, `2`
+notification, `3` call, `4` send, `5` reply with no target, `6` reply with a
+target, so a thread waits on a reply exactly when its tag is at least `5`); the
+object word is the object's id; the replier word is the reply target's id under
+tag `6`.  Marking a thread ready writes the tag alone, as seL4's
+`setThreadState` writes the state type alone.  Every state reads
+back from its words (`ofCodes_codesOr`), and a tag past `6` reads as a reply with
+a target, so every triple of words is some state.  Words a state does not read
+(the object word of `ready`, the replier word below tag `6`) are not
+compared: `codesAre` decides which state a triple stands for. -/
 
 /-- The object word of the state's code. -/
-@[inline] def objectCode : ThreadIpcState → Nat
+@[inline] def objectCode : ThreadIpcState → UInt64
   | .ready => 0
-  | .blockedOnSend e => e.val + 1
-  | .blockedOnReceive e => e.val
-  | .blockedOnNotification n => n.val
-  | .blockedOnReply e _ => e.val
-  | .blockedOnCall e => e.val
+  | .blockedOnSend e => e.word
+  | .blockedOnReceive e => e.word
+  | .blockedOnNotification n => n.word
+  | .blockedOnReply e _ => e.word
+  | .blockedOnCall e => e.word
 
-/-- The state word of the state's code. -/
-@[inline] def stateCode : ThreadIpcState → Nat
+/-- The state word (tag) of the state's code. -/
+@[inline] def stateCode : ThreadIpcState → UInt64
   | .ready => 0
-  | .blockedOnSend _ => 0
+  | .blockedOnSend _ => 4
   | .blockedOnReceive _ => 1
   | .blockedOnNotification _ => 2
-  | .blockedOnReply _ t => SeLe4n.ThreadId.optCode t + 4
+  | .blockedOnReply _ none => 5
+  | .blockedOnReply _ (some _) => 6
   | .blockedOnCall _ => 3
 
-/-- The state a pair of codes stands for. -/
-@[inline] def ofCodes (obj state : Nat) : ThreadIpcState :=
-  match state with
-  | 0 => match obj with
-    | 0 => .ready
-    | o + 1 => .blockedOnSend ⟨o⟩
-  | 1 => .blockedOnReceive ⟨obj⟩
-  | 2 => .blockedOnNotification ⟨obj⟩
-  | 3 => .blockedOnCall ⟨obj⟩
-  | c + 4 => .blockedOnReply ⟨obj⟩ (SeLe4n.ThreadId.ofOptCode c)
+/-- The replier word of the state's code: the reply target's id, and `0`
+for every other state. -/
+@[inline] def replierCode : ThreadIpcState → UInt64
+  | .blockedOnReply _ (some t) => t.word
+  | _ => 0
 
-/-- `ofCodes` as the kernel runs it: the state word is tested against each
-literal (`Nat.decEq`) and the reply target is read with one subtraction.  The
-specification's `c + 4` pattern compiles to four chained `Nat.sub`s, each a
-bignum-capable site. -/
-@[inline] def ofCodesImpl (obj state : Nat) : ThreadIpcState :=
-  match state with
-  | 0 => match obj with
-    | 0 => .ready
-    | o + 1 => .blockedOnSend ⟨o⟩
-  | 1 => .blockedOnReceive ⟨obj⟩
-  | 2 => .blockedOnNotification ⟨obj⟩
-  | 3 => .blockedOnCall ⟨obj⟩
-  | 4 => .blockedOnReply ⟨obj⟩ none
-  | _ => .blockedOnReply ⟨obj⟩ (some ⟨state - 5⟩)
+/-- The object word `TCB.setIpcState` writes: the state's, except that `.ready`,
+whose tag reads no object word, keeps the word `k` already held (seL4's
+`setThreadState` writes the state type alone). -/
+@[inline] def objectCodeOr : ThreadIpcState → UInt64 → UInt64
+  | .ready, k => k
+  | s, _ => s.objectCode
 
-@[csimp] theorem ofCodes_eq_impl : @ofCodes = @ofCodesImpl := by
-  funext obj state
-  rcases state with _ | _ | _ | _ | _ | k
-  all_goals rfl
+/-- The replier word `TCB.setIpcState` writes: the reply target's id for a
+reply with a target, and the word `k` already held otherwise (no other tag
+reads it). -/
+@[inline] def replierCodeOr : ThreadIpcState → UInt64 → UInt64
+  | .blockedOnReply _ (some t), _ => t.word
+  | _, k => k
 
-@[simp] theorem ofCodes_codes (s : ThreadIpcState) :
-    ofCodes s.objectCode s.stateCode = s := by
-  cases s <;> simp [ofCodes, objectCode, stateCode]
+/-- The state three codes stand for. -/
+@[inline] def ofCodes (obj state replier : UInt64) : ThreadIpcState :=
+  if state = 0 then .ready
+  else if state = 1 then .blockedOnReceive ⟨obj⟩
+  else if state = 2 then .blockedOnNotification ⟨obj⟩
+  else if state = 3 then .blockedOnCall ⟨obj⟩
+  else if state = 4 then .blockedOnSend ⟨obj⟩
+  else if state = 5 then .blockedOnReply ⟨obj⟩ none
+  else .blockedOnReply ⟨obj⟩ (some ⟨replier⟩)
 
-@[simp] theorem ofCodes_zero_zero : ofCodes 0 0 = .ready := rfl
+/-- The words `TCB.setIpcState` writes stand for the state it sets, whatever
+words the record held. -/
+@[simp] theorem ofCodes_codesOr (s : ThreadIpcState) (k r : UInt64) :
+    ofCodes (s.objectCodeOr k) s.stateCode (s.replierCodeOr r) = s := by
+  rcases s with _ | _ | _ | _ | _ | _ | _ <;> first | rfl | (rename_i r; cases r <;> rfl)
 
-@[simp] theorem objectCode_ofCodes (obj state : Nat) :
-    (ofCodes obj state).objectCode = obj := by
+/-- A tag that is none of `0` to `4` is a reply tag: at least `5`. -/
+theorem five_le_of_ne {c : UInt64} (h0 : ¬c = 0) (h1 : ¬c = 1) (h2 : ¬c = 2) (h3 : ¬c = 3)
+    (h4 : ¬c = 4) : 5 ≤ c := by
+  have n0 : c.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp (by simp [e]))
+  have n1 : c.toNat ≠ 1 := fun e => h1 (UInt64.toNat_inj.mp (by simp [e]))
+  have n2 : c.toNat ≠ 2 := fun e => h2 (UInt64.toNat_inj.mp (by simp [e]))
+  have n3 : c.toNat ≠ 3 := fun e => h3 (UInt64.toNat_inj.mp (by simp [e]))
+  have n4 : c.toNat ≠ 4 := fun e => h4 (UInt64.toNat_inj.mp (by simp [e]))
+  exact UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.reduceToNat]; omega)
+
+/-- A tag of at least `5` reads as reply-blocked: the tags below `5` are the
+other states. -/
+theorem ofCodes_of_five_le {obj c replier : UInt64} (h : 5 ≤ c) :
+    ∃ ep rt, ofCodes obj c replier = .blockedOnReply ep rt := by
+  have hn := UInt64.le_iff_toNat_le.mp h
+  simp only [UInt64.reduceToNat] at hn
+  have ne : ∀ k : UInt64, k.toNat < 5 → c ≠ k := fun k hk e => by subst e; omega
   unfold ofCodes
+  rw [if_neg (ne 0 (by decide)), if_neg (ne 1 (by decide)), if_neg (ne 2 (by decide)),
+    if_neg (ne 3 (by decide)), if_neg (ne 4 (by decide))]
   split
-  · split <;> rfl
-  all_goals rfl
+  · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
 
-@[simp] theorem stateCode_ofCodes (obj state : Nat) :
-    (ofCodes obj state).stateCode = state := by
+/-- A reply-blocked reading that names a replier has a tag of at least `6`,
+and the replier is the third word. -/
+theorem six_le_of_ofCodes_eq_some {obj c r : UInt64} {ep : SeLe4n.ObjId} {srv : SeLe4n.ThreadId}
+    (h : ofCodes obj c r = .blockedOnReply ep (some srv)) : 6 ≤ c ∧ r = srv.word := by
+  unfold ofCodes at h
+  by_cases h0 : c = 0; · simp [h0] at h
+  by_cases h1 : c = 1; · simp [h1] at h
+  by_cases h2 : c = 2; · simp [h2] at h
+  by_cases h3 : c = 3; · simp [h3] at h
+  by_cases h4 : c = 4; · simp [h4] at h
+  by_cases h5 : c = 5; · simp [h5] at h
+  rw [if_neg h0, if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5] at h
+  simp only [blockedOnReply.injEq, Option.some.injEq] at h
+  refine ⟨?_, by rw [← h.2]⟩
+  have n5 := UInt64.le_iff_toNat_le.mp (five_le_of_ne h0 h1 h2 h3 h4)
+  have e5 : c.toNat ≠ 5 := fun e => h5 (UInt64.toNat_inj.mp (by simp [e]))
+  simp only [UInt64.reduceToNat] at n5
+  exact UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.reduceToNat]; omega)
+
+@[simp] theorem ofCodes_zero (obj replier : UInt64) : ofCodes obj 0 replier = .ready := rfl
+
+/-- **Whether three codes stand for `s`**: the tag is `s`'s, and so is every
+word the tag reads. -/
+@[inline] def codesAre (obj state replier : UInt64) : ThreadIpcState → Bool
+  | .ready => state == 0
+  | .blockedOnReceive e => state == 1 && obj == e.word
+  | .blockedOnNotification e => state == 2 && obj == e.word
+  | .blockedOnCall e => state == 3 && obj == e.word
+  | .blockedOnReply e none => state == 5 && obj == e.word
+  | .blockedOnSend e => state == 4 && obj == e.word
+  | .blockedOnReply e (some t) =>
+      !(state == 0) && !(state == 1) && !(state == 2) && !(state == 3) && !(state == 4)
+        && !(state == 5) && obj == e.word && replier == t.word
+
+/-- Three codes stand for `s` exactly when `codesAre` says so. -/
+theorem ofCodes_eq_iff (obj state replier : UInt64) (s : ThreadIpcState) :
+    ofCodes obj state replier = s ↔ codesAre obj state replier s = true := by
   unfold ofCodes
-  split
-  · split <;> rfl
-  all_goals simp [stateCode]
+  rcases s with _ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩, _ | ⟨⟨t⟩⟩⟩ | ⟨⟨e⟩⟩
+  all_goals
+    by_cases h0 : state = 0 <;> by_cases h1 : state = 1 <;> by_cases h2 : state = 2 <;>
+      by_cases h3 : state = 3 <;> by_cases h4 : state = 4 <;> by_cases h5 : state = 5 <;>
+      simp_all [codesAre]
 
-/-- A pair of codes stands for `s` exactly when it is `s`'s pair. -/
-theorem ofCodes_eq_iff (obj state : Nat) (s : ThreadIpcState) :
-    ofCodes obj state = s ↔ obj = s.objectCode ∧ state = s.stateCode := by
-  constructor
-  · rintro rfl; exact ⟨(objectCode_ofCodes _ _).symm, (stateCode_ofCodes _ _).symm⟩
-  · rintro ⟨rfl, rfl⟩; exact ofCodes_codes s
-
-/-- Deciding which state a pair of codes stands for compares the two words, so
-a test of a thread's state (`decide (tcb.ipcState = .ready)`) builds no
-constructor cell.  Inlined, so the state it is compared with is never built
-either: its codes are read off the constructor where the test is written. -/
-@[inline] instance (priority := high) decEqOfCodes (obj state : Nat) (s : ThreadIpcState) :
-    Decidable (ofCodes obj state = s) :=
-  decidable_of_iff (obj = s.objectCode ∧ state = s.stateCode) (ofCodes_eq_iff obj state s).symm
+/-- Deciding which state three codes stand for compares the words its tag
+reads, so a test of a thread's state (`decide (tcb.ipcState = .ready)`) builds
+no constructor cell.  Inlined, so the state it is compared with is never built
+either: its words are read off the constructor where the test is written. -/
+@[inline] instance (priority := high) decEqOfCodes (obj state replier : UInt64)
+    (s : ThreadIpcState) : Decidable (ofCodes obj state replier = s) :=
+  decidable_of_iff (codesAre obj state replier s = true) (ofCodes_eq_iff obj state replier s).symm
 
 end ThreadIpcState
 
@@ -1622,34 +1658,34 @@ namespace QueuePPrev
 /-- The thread word an optional back-pointer is stored with: the thread a
 `tcbNext` names, and otherwise the word already there (`old`), which no read
 of a `detached` or `endpointHead` back-pointer looks at. -/
-@[inline] def threadOf (o : Option QueuePPrev) (old : Nat) : Nat :=
+@[inline] def threadOf (o : Option QueuePPrev) (old : UInt64) : UInt64 :=
   match o with
-  | some (.tcbNext t) => t.val
+  | some (.tcbNext t) => t.word
   | _ => old
 
 /-- The optional back-pointer a tag and a thread word stand for. -/
-@[inline] def ofTag : QueuePPrevTag → Nat → Option QueuePPrev
+@[inline] def ofTag : QueuePPrevTag → UInt64 → Option QueuePPrev
   | .detached, _ => none
   | .endpointHead, _ => some .endpointHead
   | .tcbNext, n => some (.tcbNext ⟨n⟩)
 
-@[simp] theorem ofTag_tagOf (o : Option QueuePPrev) (old : Nat) :
+@[simp] theorem ofTag_tagOf (o : Option QueuePPrev) (old : UInt64) :
     ofTag (tagOf o) (threadOf o old) = o := by
   rcases o with _ | _ | _ <;> rfl
 
-@[simp] theorem tagOf_ofTag (g : QueuePPrevTag) (n : Nat) : tagOf (ofTag g n) = g := by
+@[simp] theorem tagOf_ofTag (g : QueuePPrevTag) (n : UInt64) : tagOf (ofTag g n) = g := by
   cases g <;> rfl
 
-@[simp] theorem threadOf_ofTag (g : QueuePPrevTag) (n : Nat) : threadOf (ofTag g n) n = n := by
+@[simp] theorem threadOf_ofTag (g : QueuePPrevTag) (n : UInt64) : threadOf (ofTag g n) n = n := by
   cases g <;> rfl
 
-@[simp] theorem ofTag_detached (n : Nat) : ofTag .detached n = none := rfl
+@[simp] theorem ofTag_detached (n : UInt64) : ofTag .detached n = none := rfl
 
 @[simp] theorem tagOf_none : tagOf none = .detached := rfl
 
-@[simp] theorem threadOf_none (old : Nat) : threadOf none old = old := rfl
+@[simp] theorem threadOf_none (old : UInt64) : threadOf none old = old := rfl
 
-@[simp] theorem ofTag_eq_none_iff (g : QueuePPrevTag) (n : Nat) :
+@[simp] theorem ofTag_eq_none_iff (g : QueuePPrevTag) (n : UInt64) :
     ofTag g n = none ↔ g = .detached := by
   cases g <;> simp [ofTag]
 
@@ -1664,37 +1700,34 @@ def slotLinkWords : Nat := 8
 
 /-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, built fresh,
 out of line. -/
-@[noinline] def CapTarget.ofIrqHandler (line : Nat) : CapTarget := .irqHandler line
+@[noinline] def CapTarget.ofIrqHandler (line : UInt64) : CapTarget := .irqHandler line
 
 /-- WS-ZA ZA6.35: the target naming reply `rid`, built fresh, out of line. -/
 @[noinline] def CapTarget.ofReplyCap (rid : SeLe4n.ReplyId) : CapTarget := .replyCap rid
 
 /-- WS-ZA ZA6.35: core `core`'s scheduling-control target, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofSchedControl (core : Nat) : CapTarget := .schedControl core
+@[noinline] def CapTarget.ofSchedControl (core : UInt64) : CapTarget := .schedControl core
 
 /-- WS-ZA ZA6.35: the audit-trail target of word `code`, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofAuditTrail (code : Nat) : CapTarget := .auditTrail code
+@[noinline] def CapTarget.ofAuditTrail (code : UInt64) : CapTarget := .auditTrail code
 
 /-- WS-ZA ZA6.35: the interrupt-control target of word `code`, built fresh, out
 of line. -/
-@[noinline] def CapTarget.ofIrqControl (code : Nat) : CapTarget := .irqControl code
+@[noinline] def CapTarget.ofIrqControl (code : UInt64) : CapTarget := .irqControl code
 
 /-- WS-SX SX6.7: the service-registry target of word `code`, built fresh, out
 of line. -/
-@[noinline] def CapTarget.ofServiceRegistry (code : Nat) : CapTarget := .serviceRegistry code
+@[noinline] def CapTarget.ofServiceRegistry (code : UInt64) : CapTarget := .serviceRegistry code
 
 /-- WS-SX SX53.2: the ASID-control target of word `code`, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofAsidControl (code : Nat) : CapTarget := .asidControl code
+@[noinline] def CapTarget.ofAsidControl (code : UInt64) : CapTarget := .asidControl code
 
 /-- WS-SX SX53.2: the target naming ASID pool object `pool`, built fresh, out
 of line. -/
 @[noinline] def CapTarget.ofAsidPool (pool : SeLe4n.ObjId) : CapTarget := .asidPool pool
-
-/-- WS-UC UC4: the target naming slot `word`'s pair, built fresh, out of line. -/
-@[noinline] def CapTarget.ofCnodeSlotWord (word : Nat) : CapTarget := .cnodeSlotWord word
 
 @[simp] theorem CapTarget.tagOf_eq (t : CapTarget) : t.tagOf = t.tag := rfl
 
@@ -1708,75 +1741,60 @@ matched.  So each branch here first tests `t`'s constructor number out of line
 that one constructor, the rest refuted by the test: every branch matches `t`
 and builds the new target in its cell, allocating nothing.  Equal to
 `ofTagWord k w` (`over_eq`). -/
-@[noinline] def CapTarget.over (t : CapTarget) (k w : Nat) : CapTarget :=
+@[noinline] def CapTarget.over (t : CapTarget) (k : Nat) (w : UInt64) : CapTarget :=
   if h0 : t.tagOf = 0 then
     match t, h0 with
     | .object _, _ => CapTarget.ofTagWord k w
-    | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .replyCap _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h1 : t.tagOf = 1 then
     match t, h1 with
-    | .cnodeSlotWord _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .replyCap _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h2 : t.tagOf = 2 then
     match t, h2 with
-    | .replyCap _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .auditTrail _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h3 : t.tagOf = 3 then
     match t, h3 with
-    | .auditTrail _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .schedControl _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h4 : t.tagOf = 4 then
     match t, h4 with
-    | .schedControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .irqControl _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h5 : t.tagOf = 5 then
     match t, h5 with
-    | .irqControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .irqHandler _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h6 : t.tagOf = 6 then
     match t, h6 with
-    | .irqHandler _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .serviceRegistry _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .irqHandler _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h7 : t.tagOf = 7 then
     match t, h7 with
-    | .serviceRegistry _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .irqHandler _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h8 : t.tagOf = 8 then
-    match t, h8 with
     | .asidControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else
-    match t, h0, h1, h2, h3, h4, h5, h6, h7, h8 with
-    | .asidPool _, _, _, _, _, _, _, _, _, _ => CapTarget.ofTagWord k w
-    | .object _, h, _, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .cnodeSlotWord _, _, h, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .replyCap _, _, _, h, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .auditTrail _, _, _, _, h, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .schedControl _, _, _, _, _, h, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqControl _, _, _, _, _, _, h, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqHandler _, _, _, _, _, _, _, h, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .serviceRegistry _, _, _, _, _, _, _, _, h, _ => absurd (by simp [CapTarget.tag]) h
-    | .asidControl _, _, _, _, _, _, _, _, _, h => absurd (by simp [CapTarget.tag]) h
+    match t, h0, h1, h2, h3, h4, h5, h6, h7 with
+    | .asidPool _, _, _, _, _, _, _, _, _ => CapTarget.ofTagWord k w
+    | .object _, h, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .replyCap _, _, h, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .auditTrail _, _, _, h, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .schedControl _, _, _, _, h, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .irqControl _, _, _, _, _, h, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .irqHandler _, _, _, _, _, _, h, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .serviceRegistry _, _, _, _, _, _, _, h, _ => absurd (by simp [CapTarget.tag]) h
+    | .asidControl _, _, _, _, _, _, _, _, h => absurd (by simp [CapTarget.tag]) h
 
-theorem CapTarget.over_eq (t : CapTarget) (k w : Nat) :
+theorem CapTarget.over_eq (t : CapTarget) (k : Nat) (w : UInt64) :
     t.over k w = CapTarget.ofTagWord k w := by
   unfold CapTarget.over
   cases t <;> simp [CapTarget.tag]
@@ -1784,7 +1802,7 @@ theorem CapTarget.over_eq (t : CapTarget) (k w : Nat) :
 /-- WS-ZA ZA5.4: the target naming object `id`, written over `t` in `t`'s cell
 (`CapTarget.over`), whatever `t` names. -/
 @[inline] def CapTarget.objectOver (t : CapTarget) (id : SeLe4n.ObjId) : CapTarget :=
-  t.over 0 id.val
+  t.over 0 id.word
 
 theorem CapTarget.objectOver_eq (t : CapTarget) (id : SeLe4n.ObjId) :
     t.objectOver id = .object id := by
@@ -1792,17 +1810,17 @@ theorem CapTarget.objectOver_eq (t : CapTarget) (id : SeLe4n.ObjId) :
 
 /-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, written
 over `t` in `t`'s cell (`CapTarget.over`), whatever `t` names. -/
-@[inline] def CapTarget.irqHandlerOver (t : CapTarget) (line : Nat) : CapTarget :=
-  t.over 6 line
+@[inline] def CapTarget.irqHandlerOver (t : CapTarget) (line : UInt64) : CapTarget :=
+  t.over 5 line
 
-theorem CapTarget.irqHandlerOver_eq (t : CapTarget) (line : Nat) :
+theorem CapTarget.irqHandlerOver_eq (t : CapTarget) (line : UInt64) :
     t.irqHandlerOver line = .irqHandler line := by
   simp [CapTarget.irqHandlerOver, CapTarget.over_eq, CapTarget.ofTagWord]
 
 /-- WS-SX SX53.2 part 8, part 9: the target naming ASID pool object `pool`,
 written over `t` in `t`'s cell (`CapTarget.over`). -/
 @[inline] def CapTarget.asidPoolOver (t : CapTarget) (pool : SeLe4n.ObjId) : CapTarget :=
-  t.over 9 pool.val
+  t.over 8 pool.word
 
 theorem CapTarget.asidPoolOver_eq (t : CapTarget) (pool : SeLe4n.ObjId) :
     t.asidPoolOver pool = .asidPool pool := by
@@ -1879,7 +1897,7 @@ theorem Capability.overwriteObject_eq (r : Capability) (id : SeLe4n.ObjId)
 else, written over the record `r` (a slot's spare) and its target
 (`CapTarget.irqHandlerOver`), as `overwriteObject` writes an object's, so
 `seL4_IRQControl_Get` builds neither (`overwriteIrqHandler_eq`). -/
-@[noinline] def Capability.overwriteIrqHandler (r : Capability) (line : Nat)
+@[noinline] def Capability.overwriteIrqHandler (r : Capability) (line : UInt64)
     (rights : AccessRightSet) : Capability :=
   match r with
   | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
@@ -1888,10 +1906,10 @@ else, written over the record `r` (a slot's spare) and its target
 
 /-- WS-ZA ZA6.32: the handler capability of line `line` with `rights`, built fresh
 out of line. -/
-@[noinline] def Capability.ofIrqHandler (line : Nat) (rights : AccessRightSet) : Capability :=
+@[noinline] def Capability.ofIrqHandler (line : UInt64) (rights : AccessRightSet) : Capability :=
   ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
 
-theorem Capability.overwriteIrqHandler_eq (r : Capability) (line : Nat)
+theorem Capability.overwriteIrqHandler_eq (r : Capability) (line : UInt64)
     (rights : AccessRightSet) :
     r.overwriteIrqHandler line rights =
       ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
@@ -1928,8 +1946,8 @@ theorem Capability.overwriteAsidPool_eq (r : Capability) (pool : SeLe4n.ObjId)
 
 /-- WS-UC UC4: **the target `t`, in a cell of its own**: each constructor
 rebuilt out of line (`ofObject`, `ofReplyCap`, `ofSchedControl`, `ofIrqHandler`,
-`ofAuditTrail`, `ofIrqControl`, `ofServiceRegistry`, `ofAsidControl`, `ofAsidPool`,
-`ofCnodeSlotWord`), so the record that holds the
+`ofAuditTrail`, `ofIrqControl`, `ofServiceRegistry`, `ofAsidControl`, `ofAsidPool`),
+so the record that holds the
 result shares no cell with whatever holds `t` (a source slot's record, a reply
 object's own target).  Equal to `t` (`fresh_eq`). -/
 @[noinline] def CapTarget.fresh (t : CapTarget) : CapTarget :=
@@ -1943,7 +1961,6 @@ object's own target).  Equal to `t` (`fresh_eq`). -/
   | .serviceRegistry code => CapTarget.ofServiceRegistry code
   | .asidControl code => CapTarget.ofAsidControl code
   | .asidPool pool => CapTarget.ofAsidPool pool
-  | .cnodeSlotWord word => CapTarget.ofCnodeSlotWord word
 
 theorem CapTarget.fresh_eq (t : CapTarget) : t.fresh = t := by
   cases t <;> rfl
@@ -2026,7 +2043,7 @@ literal is built by pushes onto a shared array, which over-expands it, and the
 carve copies the array at its capacity. -/
 def carvedTcbSpareCells : Array (Option Capability) :=
   Array.ofFn (n := 4) fun i =>
-    some { target := .object ⟨i.val⟩, rights := AccessRightSet.empty }
+    some { target := .object (SeLe4n.ObjId.ofNat i.val), rights := AccessRightSet.empty }
 
 structure TCB where
   tid : SeLe4n.ThreadId
@@ -2050,15 +2067,17 @@ structure TCB where
   /-- The derivation links of the four slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
-      link). -/
-  spaceLinks : Vector Nat (slotLinkWords * 4) := Vector.replicate _ 0
+      link), unboxed (`WordArray`).  The default is made at its full size by
+      the carve's zero fill (`WordArray.zerosW`). -/
+  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)} :=
+    ⟨WordArray.zerosW 256 256, WordArray.zerosW_spaceLinks_size⟩
   ipcBuffer : SeLe4n.VAddr
   /-- WS-ZA ZA4.7: the object word of the thread's IPC state, read with
       `ipcStateCode` through `TCB.ipcState` and written with it through
       `TCB.setIpcState` (`ThreadIpcState.objectCode`).  Two words rather than
       a `ThreadIpcState` field, so a block or a rendezvous writes scalars
       instead of a fresh constructor cell. -/
-  ipcObjectCode : Nat := 0
+  ipcObjectCode : UInt64 := 0
   /-- V8-G1: Explicit lifecycle state. Default `.Inactive` for freshly created
       threads; set to `.Ready` when enqueued, `.Running` when dispatched. -/
   threadState : ThreadState := .Inactive
@@ -2075,7 +2094,7 @@ structure TCB where
       (the thread's id itself, `SeLe4n.ThreadId.linkCode`) and read through
       `TCB.queuePrev`.  A code of
       `0` (`none`) means detached from every intrusive wait queue. -/
-  queuePrevCode : Nat := 0
+  queuePrevCode : UInt64 := 0
   /-- Pointer-to-previous-link metadata (`v0.12.1`, O(1) arbitrary removal),
       stored as a tag (`QueuePPrevTag`) and, for `tcbNext`, the thread's id
       in `queuePPrevThread`; read through `TCB.queuePPrev`.  `endpointHead` means this node is referenced by its
@@ -2084,7 +2103,7 @@ structure TCB where
   queuePPrevTag : QueuePPrevTag := .detached
   /-- The successor link, stored as a scalar code and read through
       `TCB.queueNext`. -/
-  queueNextCode : Nat := 0
+  queueNextCode : UInt64 := 0
   /-- WS-F1: Pending IPC message for transfer during endpoint rendezvous.
       Stored in the sender's TCB while blocked; transferred to the receiver
       on handshake/dequeue. `none` = no pending message. -/
@@ -2102,16 +2121,16 @@ structure TCB where
       reserved id names no object; a bind refuses it), read through the view
       `TCB.boundNotification` (`SeLe4n.ObjId.ofLinkCode`), so a bind writes no
       `some` cell and a read makes no arithmetic. -/
-  boundNotificationCode : Nat := 0
+  boundNotificationCode : UInt64 := 0
   /-- WS-Z Z1-J: Scheduling context binding. Determines whether this thread
       uses legacy TCB scheduling fields or a first-class SchedContext object.
       Default `.unbound` preserves backward compatibility.  WS-ZA ZA5.2: stored
       as its two scalar codes (`SchedContextBinding.scCode`, `.ownerCode`) and
       read through the view `TCB.schedContextBinding`, so a bind or a donation
       writes no constructor cell. -/
-  scBindingScCode : Nat := 0
+  scBindingScCode : UInt64 := 0
   /-- The owner word of the binding's code (`SchedContextBinding.ownerCode`). -/
-  scBindingOwnerCode : Nat := 0
+  scBindingOwnerCode : UInt64 := 0
   /-- WS-Z Z6-A: Timeout budget reference for IPC blocking operations.
       When a thread blocks on IPC (send/receive/call/reply), this records which
       SchedContext's budget bounds the blocking duration. When the SchedContext's
@@ -2196,7 +2215,7 @@ structure TCB where
       WS-ZA ZA4.7: stored as a scalar code (`SeLe4n.ReplyId.linkCode`) and read
       through the derived view `TCB.replyObject`, so linking a reply builds no
       cell. -/
-  replyObjectCode : Nat := 0
+  replyObjectCode : UInt64 := 0
   /-- WS-SM SM6.D (faithful seL4-MCS, server-first receive): the Reply object a
       *server* supplied on its `Recv` while no caller was yet queued.  Stashed here
       when the server blocks on receive (`.blockedOnReceive`) so that a later `Call`
@@ -2210,7 +2229,7 @@ structure TCB where
 
       WS-ZA ZA4.7: stored as a scalar code and read through the derived view
       `TCB.pendingReceiveReply`. -/
-  pendingReceiveReplyCode : Nat := 0
+  pendingReceiveReplyCode : UInt64 := 0
   /-- WS-RR RR4: **the fault this thread is blocked on** — seL4's `tcbFault`.
 
       Set by the fault-delivery transition (`Kernel.faultDeliverOnCore`) at the
@@ -2273,10 +2292,10 @@ structure TCB where
       and keeping the pairs apart leaves every endpoint-queue invariant blind
       to notifications.  `0` when the thread waits on no notification or is
       its queue's head. -/
-  ntfnPrevCode : Nat := 0
+  ntfnPrevCode : UInt64 := 0
   /-- The successor in the notification wait queue, read through
       `TCB.ntfnNext`; `0` at the tail and off every notification queue. -/
-  ntfnNextCode : Nat := 0
+  ntfnNextCode : UInt64 := 0
   /-- WS-ZA ZA4.5: the run queue this thread is on, as a word: core `c`'s
       index `c.val` while it is on `c`'s queue, and `numCores` (one past the
       last core) on none.  Core 0 is a core, so the word for none lies past
@@ -2291,13 +2310,13 @@ structure TCB where
   runPrio : SeLe4n.Priority := ⟨0⟩
   /-- The predecessor in its core's queue of runnable threads, as a code
       (`LinkedQueue.code`: `0` at the head), as seL4's `tcbSchedPrev`. -/
-  runPrevCode : Nat := 0
+  runPrevCode : UInt64 := 0
   /-- The successor in its core's queue, `0` at the tail (`tcbSchedNext`). -/
-  runNextCode : Nat := 0
+  runNextCode : UInt64 := 0
   /-- The predecessor in its priority bucket, `0` at the bucket's head. -/
-  runBucketPrevCode : Nat := 0
+  runBucketPrevCode : UInt64 := 0
   /-- The successor in its priority bucket, `0` at the bucket's tail. -/
-  runBucketNextCode : Nat := 0
+  runBucketNextCode : UInt64 := 0
   /-- WS-ZA ZA4.6: the predecessor among the threads reply-blocked on the same
       server (`blockingServer?`), as a code, read through `TCB.replyWaiterPrev`.
       The server's waiters are a queue linked through this pair, so priority
@@ -2306,21 +2325,21 @@ structure TCB where
       are: a thread is reply-blocked or notification-blocked, never both, and
       the separate pair leaves each queue's invariants blind to the other.
       `0` at the head and off every reply-waiter queue. -/
-  replyWaiterPrevCode : Nat := 0
+  replyWaiterPrevCode : UInt64 := 0
   /-- The successor among the server's reply waiters, read through
       `TCB.replyWaiterNext`; `0` at the tail and off every queue. -/
-  replyWaiterNextCode : Nat := 0
+  replyWaiterNextCode : UInt64 := 0
   /-- The first of the threads reply-blocked on this thread, read through
       `TCB.replyWaitersHead`; `0` when none is.  A caller joins at the head:
       priority inheritance reads the waiters' maximum, which no order changes,
       so the queue keeps no tail. -/
-  replyWaitersHeadCode : Nat := 0
+  replyWaitersHeadCode : UInt64 := 0
   /-- How many threads are reply-blocked on this thread: the length of the
       queue from `replyWaitersHead`, and so the bound of every walk over it. -/
   replyWaitersCount : Nat := 0
   /-- WS-ZA ZA4.7: the state word of the thread's IPC state
       (`ThreadIpcState.stateCode`); see `ipcObjectCode`. -/
-  ipcStateCode : Nat := 0
+  ipcStateCode : UInt64 := 0
   /-- WS-ZA ZA4.7: the badge of the capability a blocked sender sent through,
       as a machine word (seL4's `blockingIPCBadge`); meaningful while
       `ipcBadged`.  A blocked sender keeps its message words in its saved
@@ -2374,7 +2393,7 @@ structure TCB where
       kernel-wide (`SystemState.yieldLinksAgree`).  A plain number in the
       thread's own record, as the binding codes are, so a write of the link
       allocates nothing.  A carved thread starts at `0`. -/
-  yieldToCode : Nat := 0
+  yieldToCode : UInt64 := 0
   /-- May a blocked caller be linked to the receiver's reply object: its
       endpoint capability had the `GrantReply` right (seL4's
       `blockingIPCCanGrantReply`).  A call links its reply only under `Grant`
@@ -2383,8 +2402,11 @@ structure TCB where
   ipcCanGrantReply : Bool := false
   /-- The thread a `tcbNext` back-pointer names (`queuePPrevTag`), as its id;
       read only when the tag is `tcbNext`. -/
-  queuePPrevThread : Nat := 0
-  deriving Repr
+  queuePPrevThread : UInt64 := 0
+  /-- The replier word of the thread's IPC state
+      (`ThreadIpcState.replierCode`): the reply target's id, read only under
+      state word `6` (seL4's `thread_state` reply object). -/
+  ipcReplierCode : UInt64 := 0
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
@@ -2567,7 +2589,7 @@ thread with no root), else the capability to `id` with those rights alone. -/
   by_cases h : id.isReserved
   · simp only [h, if_true]
     cases id with
-    | mk v => simp only [SeLe4n.ObjId.isReserved, decide_eq_true_eq] at h; subst h; rfl
+    | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
   · simp only [h, Bool.false_eq_true, if_false]
 
 /-- The CSpace root slot naming CNode `id` with seL4's root-capability guard
@@ -2586,7 +2608,7 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
   by_cases h : id.isReserved
   · simp only [h, if_true]
     cases id with
-    | mk v => simp only [SeLe4n.ObjId.isReserved, decide_eq_true_eq] at h; subst h; rfl
+    | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
   · simp only [h, Bool.false_eq_true, if_false]
 
 /-- The four slots of a thread whose CSpace root is CNode `c`, named with
@@ -2655,10 +2677,10 @@ structure TcbPlacement where
   cpuAffinity : Option SeLe4n.Kernel.Concurrency.CoreId
   runCoreCode : Nat
   runPrio : SeLe4n.Priority
-  runPrevCode : Nat
-  runNextCode : Nat
-  runBucketPrevCode : Nat
-  runBucketNextCode : Nat
+  runPrevCode : UInt64
+  runNextCode : UInt64
+  runBucketPrevCode : UInt64
+  runBucketNextCode : UInt64
 
 /-- A thread's placement fields (`TcbPlacement`). -/
 def TCB.placement (t : TCB) : TcbPlacement :=
@@ -2697,7 +2719,7 @@ slot is empty. -/
 
 /-- WS-ZA ZA5.2: the bound notification, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old value by `rfl`.  Written
-as `boundNotificationCode := n.val` (`0` for none). -/
+as `boundNotificationCode := n.word` (`0` for none). -/
 @[reducible, inline] def TCB.boundNotification (t : TCB) : Option SeLe4n.ObjId :=
   SeLe4n.ObjId.ofLinkCode t.boundNotificationCode
 
@@ -2718,27 +2740,41 @@ code.  Written as `pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode r`. -/
 so a record update that leaves both codes alone reads the old state by `rfl`
 at every transparency, as it did when the state was a field. -/
 @[reducible, inline] def TCB.ipcState (t : TCB) : ThreadIpcState :=
-  ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode
+  ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode
 
 /-- The record with its IPC state set to `s`: the one write of the two codes.
 Reducible, so `simp` and `rfl` read every other field of the result as the
 record's, as they did through a record update; `simp` leaves it folded, so a
 hypothesis naming a stored record stays in normal form as written. -/
 @[reducible, inline] def TCB.setIpcState (t : TCB) (s : ThreadIpcState) : TCB :=
-  { t with ipcObjectCode := s.objectCode, ipcStateCode := s.stateCode }
+  { t with ipcObjectCode := s.objectCodeOr t.ipcObjectCode, ipcStateCode := s.stateCode,
+           ipcReplierCode := s.replierCodeOr t.ipcReplierCode }
 
 /-! The fields of a record with its state set: the two codes are the state's,
 every other field is the record's. -/
 
 @[simp] theorem TCB.setIpcState_ipcObjectCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).ipcObjectCode = s.objectCode := rfl
+    (t.setIpcState s).ipcObjectCode = s.objectCodeOr t.ipcObjectCode := rfl
 
 @[simp] theorem TCB.setIpcState_ipcStateCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).ipcStateCode = s.stateCode := rfl
 
+@[simp] theorem TCB.setIpcState_ipcReplierCode (t : TCB) (s : ThreadIpcState) :
+    (t.setIpcState s).ipcReplierCode = s.replierCodeOr t.ipcReplierCode := rfl
+
 @[simp] theorem TCB.ipcState_setIpcState (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).ipcState = s :=
-  ThreadIpcState.ofCodes_codes s
+  ThreadIpcState.ofCodes_codesOr s _ _
+
+/-- Marking a `.ready` thread `.ready` writes nothing: the tag is already `0`,
+and `.ready` writes no other word. -/
+theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
+    t.setIpcState .ready = t := by
+  have h0 : t.ipcStateCode = 0 := by
+    simpa [ThreadIpcState.codesAre] using (ThreadIpcState.ofCodes_eq_iff _ _ _ .ready).mp h
+  cases t
+  simp_all [TCB.setIpcState, ThreadIpcState.objectCodeOr, ThreadIpcState.replierCodeOr,
+    ThreadIpcState.stateCode]
 
 @[simp] theorem TCB.setIpcState_tid (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).tid = t.tid := rfl
@@ -2867,53 +2903,48 @@ every other field is the record's. -/
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).cspaceRoot = TCB.spaceCellObject f4[0] := rfl
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).cspaceRoot = TCB.spaceCellObject f4[0] := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).vspaceRoot = TCB.spaceCellObject f4[1] := rfl
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).vspaceRoot = TCB.spaceCellObject f4[1] := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 f75 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
-    ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
+    ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode = t.ipcState := rfl
 
-@[simp] theorem TCB.objectCode_ipcState (t : TCB) :
-    t.ipcState.objectCode = t.ipcObjectCode :=
-  ThreadIpcState.objectCode_ofCodes _ _
-
-@[simp] theorem TCB.stateCode_ipcState (t : TCB) :
-    t.ipcState.stateCode = t.ipcStateCode :=
-  ThreadIpcState.stateCode_ofCodes _ _
-
-/-- Setting the state a record already holds leaves it unchanged. -/
-@[simp] theorem TCB.setIpcState_ipcState (t : TCB) : t.setIpcState t.ipcState = t := by
-  simp [TCB.setIpcState]
-
-/-- A record's state is `s` exactly when its two codes are `s`'s. -/
+/-- A record's state is `s` exactly when its codes stand for `s`
+(`ThreadIpcState.codesAre`). -/
 theorem TCB.ipcState_eq_iff_codes (t : TCB) (s : ThreadIpcState) :
-    t.ipcState = s ↔ t.ipcObjectCode = s.objectCode ∧ t.ipcStateCode = s.stateCode :=
-  ThreadIpcState.ofCodes_eq_iff _ _ s
+    t.ipcState = s ↔ ThreadIpcState.codesAre t.ipcObjectCode t.ipcStateCode t.ipcReplierCode s = true :=
+  ThreadIpcState.ofCodes_eq_iff _ _ _ s
 
-/-- Two records agree when their states and every other field do. -/
-theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
-    a.ipcObjectCode = b.ipcObjectCode ∧ a.ipcStateCode = b.ipcStateCode := by
-  rw [← TCB.objectCode_ipcState, ← TCB.stateCode_ipcState, h,
-    TCB.objectCode_ipcState, TCB.stateCode_ipcState]
-  exact ⟨rfl, rfl⟩
+/-- A record is ready exactly when its state word is `0`. -/
+theorem TCB.ipcState_eq_ready_iff (t : TCB) : t.ipcState = .ready ↔ t.ipcStateCode = 0 := by
+  rw [TCB.ipcState_eq_iff_codes]; simp [ThreadIpcState.codesAre]
+
+/-- A record waits to receive exactly when its state word is `1`. -/
+theorem TCB.ipcStateCode_eq_one_iff (t : TCB) :
+    t.ipcStateCode = 1 ↔ ∃ e, t.ipcState = .blockedOnReceive e :=
+  ⟨fun h => ⟨⟨t.ipcObjectCode⟩, by simp [TCB.ipcState, ThreadIpcState.ofCodes, h]⟩,
+   fun ⟨e, h⟩ => by
+     have := (TCB.ipcState_eq_iff_codes t _).mp h
+     simp only [ThreadIpcState.codesAre, Bool.and_eq_true, beq_iff_eq] at this
+     exact this.1⟩
 
 /-- The predecessor link, read from its scalar code (`TCB.queuePrevCode`). -/
 @[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -2932,14 +2963,14 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
 
-@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
+@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
 
-@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePPrev = QueuePPrev.ofTag f12 f74 := rfl
+@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePPrev = QueuePPrev.ofTag f12 f74 := rfl
 
-@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
+@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -2949,11 +2980,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.ntfnNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode
 
-@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 @[simp] theorem TCB.ofLinkCode_ntfnPrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode = t.ntfnPrev := rfl
@@ -3108,13 +3139,13 @@ noncomputable def queueUnlinkSuccessor (removed : TCB) : TCB → TCB :=
 
 /-- WS-UC UC4: the predecessor's `queueNext` code written in its own record, out
 of line, so the record written is the predecessor's and no other thread's. -/
-@[noinline] def TCB.withQueueNextCode (p : TCB) (code : Nat) : TCB :=
+@[noinline] def TCB.withQueueNextCode (p : TCB) (code : UInt64) : TCB :=
   { p with queueNextCode := code }
 
 /-- WS-UC UC4: the successor's `queuePrev` and `queuePPrev` codes written in its
 own record, out of line (as `withQueueNextCode`). -/
-@[noinline] def TCB.withQueuePrevCodes (n : TCB) (prev : Nat) (pprevTag : QueuePPrevTag)
-    (pprevThread : Nat) : TCB :=
+@[noinline] def TCB.withQueuePrevCodes (n : TCB) (prev : UInt64) (pprevTag : QueuePPrevTag)
+    (pprevThread : UInt64) : TCB :=
   { n with queuePrevCode := prev, queuePPrevTag := pprevTag,
            queuePPrevThread := match pprevTag with
              | .tcbNext => pprevThread
@@ -3479,7 +3510,7 @@ deleted server: its callers stay `BlockedOnReply` with no server recorded): the
 state word set to `4`, the code of `.blockedOnReply` on the same object with no
 reply target (`TCB.serverForgotten_ipcState`).  One field write, which keeps
 the thread's reply object and every other field. -/
-@[inline] def TCB.serverForgotten (t : TCB) : TCB := { t with ipcStateCode := 4 }
+@[inline] def TCB.serverForgotten (t : TCB) : TCB := { t with ipcStateCode := 5 }
 
 /-- A thread with its server forgotten waits on its reply block's object with no
 server. -/
@@ -3491,8 +3522,9 @@ no server. -/
 theorem TCB.serverForgotten_ipcState_of {t : TCB} {e : SeLe4n.ObjId}
     {r : Option SeLe4n.ThreadId} (h : t.ipcState = .blockedOnReply e r) :
     t.serverForgotten.ipcState = .blockedOnReply e none := by
-  have ho : t.ipcObjectCode = e.val := by
-    rw [← TCB.objectCode_ipcState, h]; rfl
+  have ho : t.ipcObjectCode = e.word := by
+    have := (TCB.ipcState_eq_iff_codes t _).mp h
+    cases r <;> simp_all [ThreadIpcState.codesAre]
   rw [TCB.serverForgotten_ipcState, ho]
 
 /-- ...so its state agrees with the thread's once their servers are forgotten. -/
@@ -3675,7 +3707,9 @@ equality of TCBs. `TCB.ext` requires each structural field to match,
 theorem TCB.ext {a b : TCB}
     (hTid : a.tid = b.tid) (hPrio : a.priority = b.priority) (hDom : a.domain = b.domain)
     (hCells : a.spaceCells = b.spaceCells) (hLinks : a.spaceLinks = b.spaceLinks)
-    (hBuf : a.ipcBuffer = b.ipcBuffer) (hIpc : a.ipcState = b.ipcState)
+    (hBuf : a.ipcBuffer = b.ipcBuffer)
+    (hIpcO : a.ipcObjectCode = b.ipcObjectCode) (hIpcS : a.ipcStateCode = b.ipcStateCode)
+    (hIpcR : a.ipcReplierCode = b.ipcReplierCode)
     (hTs : a.threadState = b.threadState)
     (hSlice : a.timeSlice = b.timeSlice) (hDeadline : a.deadline = b.deadline)
     (hQPrev : a.queuePrev = b.queuePrev) (hQPPrev : a.queuePPrev = b.queuePPrev)
@@ -3734,8 +3768,6 @@ theorem TCB.ext {a b : TCB}
   have hQNextC : a.queueNextCode = b.queueNextCode := by
     rw [TCB.queueNextCode_eq a, TCB.queueNextCode_eq b, hQNext]
   clear hQPrev hQPPrev hQNext
-  obtain ⟨hIpcO, hIpcS⟩ := TCB.ipcState_ext hIpc
-  clear hIpc
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,
       ← SeLe4n.ReplyId.linkCode_ofLinkCode b.replyObjectCode]
@@ -3764,7 +3796,7 @@ theorem TCB.ext {a b : TCB}
          hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio, hRPrev, hRNext, hRBPrev, hRBNext, hWPrev, hWNext, hWHead, hWCount,
          hIpcS, hIBadge, hIBadged, hIGrant, hIFault, Subsingleton.elim _ _,
-         hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread⟩
+         hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread, hIpcR⟩
 
 /-- A thread's spare space cells are logically one value (`SpareCells`). -/
 @[simp] theorem TCB.with_spaceSpare (t : TCB) (v : SpareCells) : { t with spaceSpare := v } = t := by
@@ -4271,14 +4303,14 @@ write mode and lookups in read mode. -/
 structure Endpoint where
   /-- WS-ZA ZA4.7: the send queue's head, as a scalar code
       (the thread's id, `SeLe4n.ThreadId.linkCode`); read through `Endpoint.sendQ`. -/
-  sendHeadCode : Nat := 0
+  sendHeadCode : UInt64 := 0
   /-- The send queue's tail, as a scalar code. -/
-  sendTailCode : Nat := 0
+  sendTailCode : UInt64 := 0
   /-- The receive queue's head, as a scalar code; read through
       `Endpoint.receiveQ`. -/
-  recvHeadCode : Nat := 0
+  recvHeadCode : UInt64 := 0
   /-- The receive queue's tail, as a scalar code. -/
-  recvTailCode : Nat := 0
+  recvTailCode : UInt64 := 0
   /-- **Whether a service registration holds a capability to this endpoint**:
       set by `registerService`, cleared by the revocation of that registration.
       A service's identity is its endpoint's (`ServiceRegistration.sid`), so the
@@ -4515,7 +4547,7 @@ theorem ext_queues {a b : Endpoint} (hs : a.sendQ = b.sendQ) (hr : a.receiveQ = 
     at hs hr hc
   obtain ⟨c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18⟩ := hc
   subst c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18
-  have inj : ∀ {x y : Nat}, SeLe4n.ThreadId.ofLinkCode x = SeLe4n.ThreadId.ofLinkCode y → x = y :=
+  have inj : ∀ {x y : UInt64}, SeLe4n.ThreadId.ofLinkCode x = SeLe4n.ThreadId.ofLinkCode y → x = y :=
     fun {x y} h => by
       rw [← SeLe4n.ThreadId.linkCode_ofLinkCode x, h, SeLe4n.ThreadId.linkCode_ofLinkCode]
   rw [inj hs.1, inj hs.2, inj hr.1, inj hr.2]
@@ -4567,10 +4599,10 @@ structure Notification where
   state : NotificationState
   /-- The wait queue's head, as a scalar code; read through
       `Notification.waitHead`.  `0` when no thread waits. -/
-  waitHeadCode : Nat := 0
+  waitHeadCode : UInt64 := 0
   /-- The wait queue's tail, as a scalar code; read through
       `Notification.waitTail`. -/
-  waitTailCode : Nat := 0
+  waitTailCode : UInt64 := 0
   /-- Whether a badge is pending.  The pending badge is stored as a flag plus a
       machine word (`pendingWord`) rather than an `Option SeLe4n.Badge`: an
       `Option` around a 64-bit scalar is a heap cell, so every signal that left
@@ -4603,7 +4635,7 @@ structure Notification where
       unbound, so every existing construction site is unaffected.  WS-ZA ZA5.2:
       stored as the thread's id (`SeLe4n.ThreadId.linkCode`, `0` for none) and read through
       the view `Notification.boundTCB`, so a bind writes no `some` cell. -/
-  boundTCBCode : Nat := 0
+  boundTCBCode : UInt64 := 0
   /-- WS-ZA ZA5.11: **the notification's declassification provenance**, as plain
       words: eight tag words, the count of those in use and the saturated bit,
       read through `TCB.taintWords` (`SeLe4n.Kernel.TaintWords`) and written in
@@ -4631,13 +4663,13 @@ structure Notification where
       blocks on it while running on that context hands it back
       (`maybeReturnSchedContext`), so a passive server bound to the
       notification runs on the context exactly while it handles a signal. -/
-  schedContextCode : Nat := 0
+  schedContextCode : UInt64 := 0
   deriving Repr, DecidableEq
 
 /-- The scheduling context bound to the notification, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
 `rfl`.  The code is the context's id, `0` for none (the reserved id is never
-linked), written `schedContextCode := s.val`. -/
+linked), written `schedContextCode := s.word`. -/
 @[reducible, inline] def Notification.schedContext (n : Notification) :
     Option SeLe4n.SchedContextId :=
   SeLe4n.SchedContextId.ofLinkCode n.schedContextCode
@@ -4745,7 +4777,7 @@ notification with waiters holds none — and the binding is carried. -/
 head's `ntfnNextCode`, and taking the code keeps the `some` cell an
 `Option ThreadId` argument would need from ever being built. -/
 @[inline] def Notification.withHeadPoppedCode (n : Notification)
-    (nextCode : Nat) : Notification :=
+    (nextCode : UInt64) : Notification :=
   { state := if nextCode != 0 then .waiting else .idle
     waitHeadCode := nextCode
     waitTailCode := if nextCode != 0 then n.waitTailCode else 0
@@ -4762,8 +4794,8 @@ waiter is the new tail, and the head too when the queue was empty. -/
 @[inline] def Notification.withWaiterAppended (n : Notification)
     (waiter : SeLe4n.ThreadId) : Notification :=
   { state := .waiting
-    waitHeadCode := if n.waitHeadCode = 0 then waiter.val else n.waitHeadCode
-    waitTailCode := waiter.val
+    waitHeadCode := if n.waitHeadCode = 0 then waiter.word else n.waitHeadCode
+    waitTailCode := waiter.word
     hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
     boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
 
@@ -4828,6 +4860,210 @@ its end. -/
 @[inline] def slotArrayGet (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
     Option Capability :=
   if h : s.toNat < cells.size then cells[s.toNat] else none
+
+/-- A slot's cell index as a natural number, out of line.  The compiled slot
+array reads and writes index the array by the slot's machine word
+(`slotArrayGet_eq_impl`, `slotArraySet_eq_impl`, `slotArrayModify_eq_impl`) and
+come here only for a slot that word does not place: one past the array's end,
+or one wider than the platform's index word.  The conversion of a 64-bit word to
+a natural number is written once, here. -/
+@[noinline] def slotCellIndex (s : SeLe4n.Slot) : Nat := s.toNat
+
+theorem slotCellIndex_eq (s : SeLe4n.Slot) : slotCellIndex s = s.toNat := rfl
+
+/-- A slot word that converts to the platform's index word and back unchanged
+names the same index. -/
+theorem slot_usize_toNat {s : SeLe4n.Slot} (h : s.word.toUSize.toUInt64 = s.word) :
+    s.word.toUSize.toNat = s.toNat := by
+  have := congrArg UInt64.toNat h
+  simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this
+
+/-- An array write names its index by value: two equal indices write the same
+array. -/
+theorem array_set_idx_congr {α : Type} {a : Array α} {i j : Nat} (e : i = j) (v : α)
+    (hi : i < a.size) (hj : j < a.size) : a.set i v hi = a.set j v hj := by
+  subst e; rfl
+
+/-- An index word below an array's size word is below its size. -/
+theorem usize_lt_array_size {α : Type} {a : Array α} {i : USize} (h : i < a.usize) :
+    i.toNat < a.size := by
+  have := USize.lt_iff_toNat_lt.mp h
+  simp only [Array.usize] at this
+  exact Nat.lt_of_lt_of_le this (Nat.mod_le _ _)
+
+/-- `slotArrayGet` for a slot the word cannot place, out of line. -/
+@[noinline] def slotArrayGetCold (cells : @& Array (Option Capability)) (s : SeLe4n.Slot) :
+    Option Capability :=
+  let n := slotCellIndex s
+  if h : n < cells.size then cells[n] else none
+
+/-- `slotArrayGet` as compiled: the cell is read at the slot's machine word
+(`Array.uget`), so a read converts no word to a natural number. -/
+@[inline] def slotArrayGetImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Option Capability :=
+  let i := s.word.toUSize
+  if h : i.toUInt64 = s.word ∧ i < cells.usize then cells.uget i (usize_lt_array_size h.2)
+  else slotArrayGetCold cells s
+
+@[csimp] theorem slotArrayGet_eq_impl : @slotArrayGet = @slotArrayGetImpl := by
+  funext cells s
+  unfold slotArrayGet slotArrayGetImpl
+  dsimp only
+  by_cases h : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h]
+    have hv := slot_usize_toNat h.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h.2
+    rw [dif_pos hl]
+    simp only [Array.uget, hv]
+  · rw [dif_neg h]; rfl
+
+/-- Cell `s` of a slot array written, the slot in range: the specification
+writes at the slot's number. -/
+abbrev slotArraySet (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) (h : s.toNat < cells.size) : Array (Option Capability) :=
+  cells.set s.toNat v h
+
+/-- `slotArraySet` as compiled: written at the slot's machine word
+(`Array.uset`). -/
+@[inline] def slotArraySetImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) (h : s.toNat < cells.size) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i v (usize_lt_array_size h'.2)
+  else cells.set (slotCellIndex s) v h
+
+@[csimp] theorem slotArraySet_eq_impl : @slotArraySet = @slotArraySetImpl := by
+  funext cells s v h
+  unfold slotArraySet slotArraySetImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    simp only [Array.uset, hv]
+  · rw [dif_neg h']; rfl
+
+/-- Cell `s` of a slot array rewritten by `f`; nothing past the end. -/
+abbrev slotArrayModify (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (f : Option Capability → Option Capability) : Array (Option Capability) :=
+  cells.modify s.toNat f
+
+/-- `slotArrayModify` as compiled: the cell is taken out at the slot's machine
+word, so `f` finds it unshared, then written back there. -/
+@[inline] def slotArrayModifyImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (f : Option Capability → Option Capability) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then
+    let v := cells.uget i (usize_lt_array_size h'.2)
+    let c := cells.uset i none (usize_lt_array_size h'.2)
+    c.uset i (f v) (by rw [Array.size_uset]; exact usize_lt_array_size h'.2)
+  else cells.modify (slotCellIndex s) f
+
+@[csimp] theorem slotArrayModify_eq_impl : @slotArrayModify = @slotArrayModifyImpl := by
+  funext cells s f
+  unfold slotArrayModify slotArrayModifyImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, Array.uget, hv, Array.set_set]
+    apply Array.ext
+    · simp
+    · intro j h1 h2
+      simp only [Array.getElem_modify, Array.getElem_set]
+      by_cases hj : s.toNat = j
+      · subst hj; simp
+      · simp [hj]
+  · rw [dif_neg h']; rfl
+
+/-- A cell taken out at index word `i`, rewritten by `f` and written back is
+`Array.modify` at `i`'s number. -/
+theorem uset_uget_modify {α : Type} [Inhabited α] (cells : Array α) (i : USize)
+    (h : i.toNat < cells.size) (none' : α) (f : α → α) :
+    (cells.uset i none' h).uset i (f (cells.uget i h)) (by rw [Array.size_uset]; exact h) =
+      cells.modify i.toNat f := by
+  simp only [Array.uset, Array.uget, Array.set_set]
+  apply Array.ext
+  · simp
+  · intro j h1 h2
+    simp only [Array.getElem_modify, Array.getElem_set]
+    by_cases hj : i.toNat = j
+    · subst hj; simp
+    · simp [hj]
+
+/-- Cell `s` of a slot array emptied; nothing past the end. -/
+abbrev slotArrayClear (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Array (Option Capability) :=
+  cells.setIfInBounds s.toNat none
+
+/-- `slotArrayClear` as compiled: emptied at the slot's machine word. -/
+@[inline] def slotArrayClearImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i none (usize_lt_array_size h'.2)
+  else cells.setIfInBounds (slotCellIndex s) none
+
+@[csimp] theorem slotArrayClear_eq_impl : @slotArrayClear = @slotArrayClearImpl := by
+  funext cells s
+  unfold slotArrayClear slotArrayClearImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, hv, Array.setIfInBounds, hl, dif_pos]
+  · rw [dif_neg h']; rfl
+
+/-- Cell `s` of a slot array set to `v`; nothing past the end. -/
+abbrev slotArrayPut (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) : Array (Option Capability) :=
+  cells.setIfInBounds s.toNat v
+
+/-- `slotArrayPut` as compiled: written at the slot's machine word. -/
+@[inline] def slotArrayPutImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i v (usize_lt_array_size h'.2)
+  else cells.setIfInBounds (slotCellIndex s) v
+
+@[csimp] theorem slotArrayPut_eq_impl : @slotArrayPut = @slotArrayPutImpl := by
+  funext cells s v
+  unfold slotArrayPut slotArrayPutImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, hv, Array.setIfInBounds, hl, dif_pos]
+  · rw [dif_neg h']; rfl
+
+/-- Whether slot `s` has a cell in `cells`, decided by the specification at the
+slot's number. -/
+abbrev _root_.SeLe4n.Slot.decLtSize {α : Type} (s : SeLe4n.Slot) (cells : Array α) :
+    Decidable (s.toNat < cells.size) :=
+  Nat.decLt s.toNat cells.size
+
+/-- `Slot.decLtSize` as compiled: the slot's machine word is compared with the
+array's size word, and only a slot that word cannot place converts to a natural
+number (`slotCellIndex`, out of line). -/
+@[inline] def _root_.SeLe4n.Slot.decLtSizeImpl {α : Type} (s : SeLe4n.Slot) (cells : Array α) :
+    Decidable (s.toNat < cells.size) :=
+  let i := s.word.toUSize
+  if h : i.toUInt64 = s.word ∧ i < cells.usize then
+    isTrue (slot_usize_toNat h.1 ▸ usize_lt_array_size h.2)
+  else (slotCellIndex_eq s) ▸ Nat.decLt (slotCellIndex s) cells.size
+
+@[csimp] theorem _root_.SeLe4n.Slot.decLtSize_eq_impl :
+    @SeLe4n.Slot.decLtSize = @SeLe4n.Slot.decLtSizeImpl := by
+  funext α s cells; exact Subsingleton.elim _ _
+
+/-- `SpareCells.keep` at slot `s`, the record written at the slot's machine
+word (`slotArrayPut`). -/
+@[noinline] def SpareCells.keepSlot (sp : SpareCells) (s : SeLe4n.Slot) (o : Option Capability) :
+    SpareCells :=
+  Quot.lift (fun a => Squash.mk (match o with
+      | some _ => slotArrayPut a s o
+      | none => a))
+    (fun _ _ _ => Quot.sound trivial) sp
 
 /-- The capability a list of `(slot, capability)` pairs gives `s`: the last
 pair at `s`, as inserting the pairs in order leaves it; `none` if no pair
@@ -4924,29 +5160,43 @@ structure CNode where
   radixWidth : Nat          -- width of slot index in bits (2^radixWidth slots)
   cells      : Array (Option Capability)
   cells_size : cells.size = 2 ^ radixWidth
+  /-- No CNode is wider than `2 ^ 57` slots (seL4 bounds the radix below the
+  word width too): every cell is some slot word's, and a CNode's link bytes
+  (64 per slot) are counted by a word. -/
+  radixWidth_le : radixWidth ≤ 57
   /-- WS-ZA ZA5.3 part 4: each slot's derivation links (seL4's mapping-database
   words in `cte_t`), `slotLinkWords` words per slot: parent, first child, next
   and previous sibling, each a CNode word and a slot word, a word of 0 meaning
-  no link and any other word `n` the object or slot `n - 1`.  Words, not
-  records, so a link is written in place and no entry is shared. -/
-  links      : Array Nat
-  links_size : links.size = slotLinkWords * 2 ^ radixWidth
+  no link and any other the object's id (seL4's null pointer; no object sits at
+  id 0), with the slot word beside it.  Unboxed words (`WordArray`), so a link
+  is written in place and nothing is allocated. -/
+  links      : WordArray
+  links_size : links.bytes.size = 8 * (slotLinkWords * 2 ^ radixWidth)
   /-- WS-ZA ZA5.4 part 26: **the occupied slots, linked through the slots**:
   two words per slot, its next and its previous occupied slot (`0` for none,
   `j + 1` for slot `j`), written in place when a slot is filled or emptied, so
   a walk of the occupied slots (the zombie loop of a final delete) visits no
   empty slot and nothing is allocated (`SlotOccupancy`). -/
-  occ        : Array Nat
-  occ_size   : occ.size = 2 * 2 ^ radixWidth
+  occ        : WordArray
+  occ_size   : occ.bytes.size = 8 * (2 * 2 ^ radixWidth)
   /-- WS-ZA ZA5.4 part 26: the first occupied slot's code (`0` for none). -/
-  occHead    : Nat
+  occHead    : UInt64
   /-- WS-ZA ZA5.4 part 26: **the links list exactly the occupied slots**, each
-  once, from the head (`SlotOccupancy.Encodes`); the list itself is a ghost
-  (`CNode.occupiedList`). -/
-  occ_agree  : ∃ L, SlotOccupancy.Encodes cells occ occHead L
+  once, from the head (`SlotOccupancy.Encodes`, over the words read as numbers);
+  the list itself is a ghost (`CNode.occupiedList`). -/
+  occ_agree  : ∃ L, SlotOccupancy.Encodes cells (SlotOccupancy.view occ) occHead.toNat L
   /-- WS-ZA ZA5.3 part 6: the records the slots keep while empty. -/
   spare      : SpareCells
-  deriving Repr
+
+/-- Every slot below a CNode's width is a slot word. -/
+theorem CNode.lt_word_of_lt_slots (cn : CNode) {i : Nat} (h : i < 2 ^ cn.radixWidth) :
+    i < 2 ^ 64 :=
+  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by have := cn.radixWidth_le; omega))
+
+/-- Every cell index of a CNode is a slot word. -/
+theorem CNode.lt_word_of_lt_cells (cn : CNode) {i : Nat} (h : i < cn.cells.size) :
+    i < 2 ^ 64 :=
+  cn.lt_word_of_lt_slots (cn.cells_size ▸ h)
 
 /-- WS-ZA ZA5.3: the slot map the theorems read: the slot array's capability at
 each slot (`slotArrayGet`), so nothing at or past `2 ^ radixWidth`. -/
@@ -4962,35 +5212,48 @@ slots, made with the CNode.  Each record targets an object named by its slot
 number, so the compiler cannot share one record among the slots. -/
 def spareCellsFor (rw : Nat) : Array (Option Capability) :=
   Array.ofFn (n := 2 ^ rw) fun i =>
-    some { target := .object ⟨i.val⟩, rights := AccessRightSet.empty }
+    some { target := .object (SeLe4n.ObjId.ofNat i.val), rights := AccessRightSet.empty }
 
 /-- WS-ZA ZA5.3: the CNode of the given geometry holding, at each slot below
 `2 ^ rw`, the capability `xs` gives it (the last pair at a repeated slot); a
 slot at or past it holds nothing. -/
-def CNode.ofSlots (radixWidth : Nat)
-    (xs : List (SeLe4n.Slot × Capability)) : CNode where
-  radixWidth := radixWidth
-  cells := slotArrayOf radixWidth xs
-  cells_size := slotArrayOf_size _ _
-  links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
-  links_size := Array.size_replicate
-  occ := SlotOccupancy.buildWords (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
-    (Array.replicate (2 * 2 ^ radixWidth) 0) 0
-  occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-  occHead := SlotOccupancy.buildHead (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size 0
-  occ_agree := SlotOccupancy.build_encodes _ _
-    (by rw [Array.size_replicate, slotArrayOf_size])
-  spare := Squash.mk (spareCellsFor radixWidth)
+def CNode.ofSlots (radix : Nat)
+    (xs : List (SeLe4n.Slot × Capability)) : CNode :=
+  let radixWidth := min radix 57
+  { radixWidth := radixWidth
+    cells := slotArrayOf radixWidth xs
+    cells_size := slotArrayOf_size _ _
+    radixWidth_le := Nat.min_le_right _ _
+    links := WordArray.zeros (slotLinkWords * 2 ^ radixWidth)
+    links_size := WordArray.bytes_size_zeros _
+    occ := SlotOccupancy.buildWordsW (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
+      (WordArray.zeros (2 * 2 ^ radixWidth)) 0
+    occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
+    occHead := SlotOccupancy.buildHeadW (slotArrayOf radixWidth xs)
+      (slotArrayOf radixWidth xs).size 0
+    occ_agree := by
+      have hlt : (slotArrayOf radixWidth xs).size < 2 ^ 63 := by
+        rw [slotArrayOf_size]
+        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _))
+          (by decide)
+      have hb := SlotOccupancy.buildWordsW_view (slotArrayOf radixWidth xs)
+        (slotArrayOf radixWidth xs).size (WordArray.zeros (2 * 2 ^ radixWidth)) 0 hlt
+        (by rw [WordArray.bytes_size_zeros]; omega)
+      rw [hb.1, hb.2, SlotOccupancy.view_zeros]
+      exact SlotOccupancy.build_encodes _ _ (by rw [Array.size_replicate, slotArrayOf_size])
+    spare := Squash.mk (spareCellsFor radixWidth) }
 
+/-- The built CNode's radix: the one asked for, no wider than a slot word
+reaches. -/
 @[simp] theorem CNode.ofSlots_radixWidth (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) :
-    (CNode.ofSlots rw xs).radixWidth = rw := rfl
+    (CNode.ofSlots rw xs).radixWidth = min rw 57 := rfl
 
 /-- The built CNode's slot map: what `xs` gives each slot below `2 ^ rw`, and
 nothing past. -/
 theorem CNode.slots_ofSlots (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) (s : SeLe4n.Slot) :
     (CNode.ofSlots rw xs).slots.get? s =
-      if s.toNat < 2 ^ rw then slotListGet xs s else none :=
-  slotArrayGet_slotArrayOf rw xs s
+      if s.toNat < 2 ^ min rw 57 then slotListGet xs s else none :=
+  slotArrayGet_slotArrayOf (min rw 57) xs s
 
 /-- Maximum CSpace address width (matching ARM64 word size). -/
 def maxCSpaceDepth : Nat := 64
@@ -5032,8 +5295,9 @@ structure UntypedObject where
   /-- Whether this untyped covers device memory (MMIO). Device untypeds
       cannot back TCBs, CNodes, or other kernel objects. -/
   isDevice : Bool := false
-  /-- AN6-C.1 (H-09): parent ObjId for transitive ancestor tracking.
-      `none` for top-level (boot-allocated) untypeds; `some parentId` for
+  /-- AN6-C.1 (H-09): the parent untyped's id word, for transitive ancestor
+      tracking, read through the `parent` view.  `0` (no parent: object id 0
+      names nothing) for top-level (boot-allocated) untypeds; the id for
       untypeds carved out by a carve (`untypedRetypeObject`) with `.untyped`
       target. Enables the transitive `untypedAncestorRegionsDisjoint`
       invariant (AN6-C.4 in `CrossSubsystem.lean`) to walk ancestor
@@ -5042,16 +5306,21 @@ structure UntypedObject where
       parent relationship is irrelevant and the field is unused since
       non-untyped objects do not carry an `UntypedObject` record.
 
-      **Default** is `none` to preserve backward compatibility with
+      **Default** is `0` to preserve backward compatibility with
       existing tests + fixtures that construct `UntypedObject` via named
-      field syntax. Existing code that does not set `parent` defaults to
+      field syntax. Existing code that does not set it defaults to
       "top-level" semantics, which is correct for boot-constructed
       untypeds and for any test that does not exercise multi-level
       retype chains. -/
-  parent : Option SeLe4n.ObjId := none
+  parentWord : UInt64 := 0
   deriving Repr, DecidableEq
 
 namespace UntypedObject
+
+/-- **The parent untyped**, the view of its id word: none for a top-level
+untyped. -/
+def parent (ut : UntypedObject) : Option SeLe4n.ObjId :=
+  if ut.parentWord = 0 then none else some ⟨ut.parentWord⟩
 
 /-- **The region's size in bytes**, the `Nat` view of its word. -/
 @[inline] def regionSize (ut : UntypedObject) : Nat := ut.regionSizeWord.toNat
@@ -5065,8 +5334,8 @@ the view of the record it updates. -/
     ut.regionSizeWord.toNat = ut.regionSize := rfl
 
 @[simp] theorem regionSize_mk (b : SeLe4n.PAddr) (w : UInt64) (c : List UntypedChild) (d : Bool)
-    (p : Option SeLe4n.ObjId) :
-    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parent := p } :
+    (p : UInt64) :
+    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parentWord := p } :
       UntypedObject).regionSize = w.toNat := rfl
 
 /-- Check whether an allocation of `size` bytes at free index `idx` fits within
@@ -5141,25 +5410,25 @@ def wellFormed (ut : UntypedObject) : Prop :=
 
 theorem empty_childrenBelow (base : SeLe4n.PAddr) (size : UInt64) (idx : Nat) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenBelow idx := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenBelow idx := by
   intro c hMem
   simp at hMem
 
 theorem empty_childrenNonOverlap (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenNonOverlap := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenNonOverlap := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
 theorem empty_childrenUniqueIds (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenUniqueIds := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenUniqueIds := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
 theorem empty_wellFormed (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).wellFormed :=
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).wellFormed :=
   ⟨empty_childrenBelow base size size.toNat,
    empty_childrenNonOverlap base size, empty_childrenUniqueIds base size⟩
 
@@ -5382,7 +5651,7 @@ namespace UntypedObjectValid
     with `size` capacity, zero children, is well-formed by `empty_wellFormed`. -/
 @[inline] def empty (base : SeLe4n.PAddr) (size : UInt64) : UntypedObjectValid :=
   ⟨({ regionBase := base, regionSizeWord := size,
-      children := [], isDevice := false, parent := none } : UntypedObject),
+      children := [], isDevice := false, parentWord := 0 } : UntypedObject),
    UntypedObject.empty_wellFormed base size⟩
 
 end UntypedObjectValid
@@ -6363,20 +6632,28 @@ def irqNodeIdBase : Nat := 0x7006
 /-- **Line `line`'s interrupt node**, seL4's `interrupt_irq_node line`. -/
 @[inline] def irqNodeId (line : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (irqNodeIdBase + line)
 
+/-- **Line word `line`'s interrupt node**, by word arithmetic, so a handler
+capability's line names its node without a `Nat`. -/
+@[inline] def irqNodeIdW (line : UInt64) : SeLe4n.ObjId := ⟨0x7006 + line⟩
+
 /-- **Whether `oid` is an interrupt node's id**, on a board of `count` lines:
 the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
 @[inline] def isIrqNodeObjId (count : Nat) (oid : SeLe4n.ObjId) : Bool :=
   decide (irqNodeIdBase ≤ oid.toNat) && decide (oid.toNat < irqNodeIdBase + count)
 
-/-- Distinct lines have distinct nodes. -/
-theorem irqNodeId_injective {a b : Nat} (h : irqNodeId a = irqNodeId b) : a = b := by
+/-- Distinct lines have distinct nodes (lines below `2^32`, as every board's
+are: `InterruptLineSet.capacity`). -/
+theorem irqNodeId_injective {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)
+    (h : irqNodeId a = irqNodeId b) : a = b := by
   have := congrArg SeLe4n.ObjId.toNat h
-  simp only [irqNodeId, SeLe4n.ObjId.toNat_ofNat] at this
+  simp only [irqNodeId, SeLe4n.ObjId.toNat] at this
+  rw [SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega),
+    SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)] at this
   omega
 
 /-- A line's node is in the reserved range of every board that has the line. -/
-theorem isIrqNodeObjId_irqNodeId {count line : Nat} (h : line < count) :
+theorem isIrqNodeObjId_irqNodeId {count line : Nat} (h : line < count) (hc : count ≤ 2 ^ 32) :
     isIrqNodeObjId count (irqNodeId line) = true := by
-  simp only [isIrqNodeObjId, irqNodeId, SeLe4n.ObjId.toNat_ofNat, Bool.and_eq_true,
-    decide_eq_true_eq]
+  simp only [isIrqNodeObjId, irqNodeId, SeLe4n.ObjId.toNat, Bool.and_eq_true, decide_eq_true_eq]
+  rw [SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)]
   omega

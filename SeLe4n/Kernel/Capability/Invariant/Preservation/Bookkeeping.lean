@@ -233,7 +233,7 @@ theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgrees.of_vspaceObjectOnlyWri
 
 /-- WS-SX SX53.2 part 8: **an ASID entry write moves no bookkeeping**: it
 rewrites at most one pool object, as a pool. -/
-theorem withAsidEntry_bookkeepingKept (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+theorem withAsidEntry_bookkeepingKept (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     SystemState.BookkeepingKept (st.withAsidEntry a w) st := by
   have hE := SystemState.withAsidEntry_eq_objects st a w
   refine ⟨by rw [hE], by rw [hE], by rw [hE], fun x => ?_,
@@ -371,7 +371,7 @@ theorem storeUntypedWith_preserves_bookkeepingAgrees (st : SystemState) (w : SeL
         (SystemState.storeObject_untyped_eq_storeUntypedWith hW f) hW
     | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW]; exact hB)
 
-theorem reparentChildren_preserves_bookkeepingAgrees (recorder : Nat) :
+theorem reparentChildren_preserves_bookkeepingAgrees (recorder : UInt64) :
     ∀ (kids : List UntypedChild) (st : SystemState), st.objects.invExt →
       st.objects.size < st.objects.capacity → st.bookkeepingAgrees →
       (reparentChildren recorder kids st).bookkeepingAgrees
@@ -379,11 +379,11 @@ theorem reparentChildren_preserves_bookkeepingAgrees (recorder : Nat) :
   | c :: rest, st, hInv, hSz, hB => by
     simp only [reparentChildren]
     obtain ⟨hI1, hS1, -⟩ := storeUntypedWith_frame st c.objId
-      (fun U => { U with parent := recorderParent recorder }) hInv hSz
+      (fun U => { U with parentWord := recorder }) hInv hSz
     exact reparentChildren_preserves_bookkeepingAgrees recorder rest _ hI1 hS1
       (storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hInv hB)
 
-theorem retireUnrecord_preserves_bookkeepingAgrees (recorder : Nat) (x : SeLe4n.ObjId)
+theorem retireUnrecord_preserves_bookkeepingAgrees (recorder : UInt64) (x : SeLe4n.ObjId)
     (st : SystemState) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
     (hB : st.bookkeepingAgrees) : (retireUnrecord recorder x st).bookkeepingAgrees := by
   have hR := reparentChildren_preserves_bookkeepingAgrees recorder (retiredChildren st x) st
@@ -391,9 +391,7 @@ theorem retireUnrecord_preserves_bookkeepingAgrees (recorder : Nat) (x : SeLe4n.
   obtain ⟨hI0, -⟩ := reparentChildren_frame recorder (retiredChildren st x) st hInv hSz
   unfold retireUnrecord adoptChildren
   dsimp only
-  split
-  · exact hR
-  · exact storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hI0 hR
+  exact storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hI0 hR
 
 theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
@@ -438,7 +436,7 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
     exact hB
 
 theorem retireRecordedObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (recorder : Nat) (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
+    (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
     (hSz : st.objects.size < st.objects.capacity) (hB : st.bookkeepingAgrees) :
     (retireRecordedObject ec recorder x st).bookkeepingAgrees := by
   obtain ⟨i1, room1, -⟩ := retireUnrecord_frame recorder x st hInv hSz
@@ -453,7 +451,7 @@ theorem retireRecordedObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreI
   · exact hB2
 
 theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hB : st.bookkeepingAgrees) : (retireFinalObject ec target recorder st).bookkeepingAgrees := by
   unfold retireFinalObject
   split
@@ -500,7 +498,7 @@ theorem cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees (ec : Concurrency
     exact ⟨(retireFinalObject_frame ec _ _ _ hFr.invExt).1,
       retireFinalObject_preserves_bookkeepingAgrees ec _ _ _ hFr.invExt (hFr.bookkeepingAgrees hB2)⟩
 
-theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
     (finaliseFinalObject target st).objects.invExt ∧
       (finaliseFinalObject target st).bookkeepingAgrees :=

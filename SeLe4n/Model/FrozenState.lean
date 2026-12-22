@@ -471,8 +471,7 @@ structure FrozenCNode where
   /-- WS-ZA ZA5.3 part 4 (PR #956 review): the slots' derivation links, the
       live CNode's `links` words forwarded verbatim by `freezeCNode`, so the
       frozen state keeps the tree's executable reading beside `cdt`. -/
-  links      : Array Nat := #[]
-  deriving Repr
+  links      : WordArray := default
 
 /-- Q5-B: Frozen VSpaceRoot — the runtime root's fields forwarded.  WS-SX
 words row: the translations live in the leaf tables, frozen verbatim as page
@@ -594,7 +593,7 @@ structure FrozenSchedulerState where
       contexts' own (`SchedContext.releaseNextCode`, `releaseCoreCode`,
       `releaseAt`), which the frozen store holds verbatim.  The frozen release
       edits (`SeLe4n/Kernel/FrozenOps/ReleaseQueue.lean`) write it. -/
-  releaseHeadCode     : Vector Nat numCores := Vector.replicate numCores 0
+  releaseHeadCode     : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (by decide)
   /-- WS-ZA ZA6.37: how many contexts each core's release queue holds: the bound
       of every walk along its links. -/
   releaseCount        : Vector Nat numCores := Vector.replicate numCores 0

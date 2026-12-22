@@ -217,7 +217,7 @@ theorem rpi5ExerciserMeasured_bootSafe :
   simp only [rpi5ExerciserBoundPlatformConfigAt, rpi5ExerciserInitialObjectsFor, Exerciser.initialObjects, withBootAsidPools,
     Exerciser.configuredObjects, List.cons_append, List.all_cons,
     Exerciser.bootSafeObjectCheck_vspaceEntry]
-  decide
+  decide +kernel
 
 theorem rpi5ExerciserMeasured_asidsDistinct :
     bootVSpaceAsidsDistinct (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant) =

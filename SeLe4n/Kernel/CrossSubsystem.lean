@@ -1592,7 +1592,7 @@ theorem storeObject_preservesFieldsOutside_ipc
 /-- Recording a Reply's stasher is nothing or one `storeObject` of that Reply,
 so it writes no field the endpoint write set omits. -/
 theorem recordReplyStasher_preservesFieldsOutside_ipc
-    (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId) :
+    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
     preservesFieldsOutside ipcEndpointOp_modifiedFields st
       (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩
@@ -1621,7 +1621,7 @@ theorem storeReplyReHead_preservesFieldsOutside_ipc
 /-- `v0.35.4`: the whole pop — the unlink and the re-head — is at most two
 `storeObject`s, so it writes no field the endpoint write set omits. -/
 theorem storeDonationHeadPop_preservesFieldsOutside_ipc
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hStep : storeDonationHeadPop scId head? st = .ok st') :
     preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
@@ -2670,7 +2670,7 @@ on the predicate without re-doing the design work.
 
 **Retype-to-untyped scope**: this paragraph predates the child-untyped
 carve (WS-BP BP7.1 slice 4), which stamps a child's parent; it said that
-every reachable `UntypedObject` had `parent := none`. Multi-level
+every reachable `UntypedObject` had no parent. Multi-level
 ancestor chains therefore never arise *under today's API* — the
 transitive predicate is semantically equivalent to
 `untypedRegionsDisjoint` on every production state. The predicate is
@@ -2764,7 +2764,7 @@ theorem default_untypedAncestorRegionsDisjoint :
   rw [SystemState.default_objects_getElem?] at h₁; cases h₁
 
 /-- AN6-C.4 (H-09) operational soundness: on a state where every
-    `UntypedObject` has `parent := none` (the condition structurally
+    `UntypedObject` has `parentWord := 0` (the condition structurally
     enforced before the child-untyped carve), the walker `untypedAncestorChain` collapses to the
     single-element list `[oid]` for every queried `oid` that resolves
     to an untyped. This is the substantive bridge that, combined with

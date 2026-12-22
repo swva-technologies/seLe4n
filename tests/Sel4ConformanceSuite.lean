@@ -172,7 +172,7 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency
 
 private def bTcb (tid : Nat) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨10⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := .Ready }
 
@@ -187,10 +187,10 @@ private def bNtfn : SeLe4n.ObjId := ⟨80⟩
 private def bNtfnObject : Bool → Notification
   | true =>
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNatMasked 7,
-      schedContextCode := bScId.val }
+      schedContextCode := bScId.word }
   | false =>
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := bScId.val }
+      schedContextCode := bScId.word }
 
 /-- A notification lending context 60, with or without a pending badge, and
 waiter 2 holding no context. -/
@@ -198,7 +198,7 @@ private def bNtfnState (pending : Bool) : SystemState :=
   bState [
     (bWaiter.toObjId, .tcb (bTcb 2)),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val }),
+      notificationCode := bNtfn.word }),
     (bNtfn, .notification (bNtfnObject pending))]
 
 private def bHolds (st : SystemState) : Bool :=
@@ -216,9 +216,9 @@ only at its own label (the two-way gate), so the lend is seL4's, unchecked
 (WS-SX SX22). -/
 private def bLendersAbove : LabelingContext :=
   { defaultLabelingContext with
-    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
       if o = bNtfn ∨ o = bScObj then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
       if t = bWaiter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
 /-- Waiter 2 blocks on the notification, then a signal wakes it. -/
@@ -273,7 +273,7 @@ private def bCheckCallLend : Bool :=
     (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     (server.toObjId, .tcb (bTcb 4)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := caller.val, isActive := true })]
+      boundThreadCode := caller.word, isActive := true })]
   match caller.toValid?, server.toValid? with
   | some cV, some sV =>
     match SeLe4n.Kernel.applyCallDonationOnCore st cV sV bootCoreId bootCoreId with
@@ -297,7 +297,7 @@ private def bCheckDestroyUnbinds : Bool :=
   let st := bState [
     (holder.toObjId, .tcb tcb), (lender.toObjId, .tcb (bTcb 6)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := holder.val, isActive := true })]
+      boundThreadCode := holder.word, isActive := true })]
   match SeLe4n.Kernel.cancelDonationArmOnCore st holder tcb with
   | .ok st' =>
     (st'.getSchedContext? scId).any (fun sc => sc.boundThread.isNone) &&
@@ -310,18 +310,18 @@ private def bEp : SeLe4n.ObjId := ⟨90⟩
 
 private def bScAt (obj : Nat) (bound : Option SeLe4n.ThreadId) (head : Option SeLe4n.ReplyId) :
     SeLe4n.ObjId × KernelObject :=
-  let scId := SeLe4n.SchedContextId.ofObjId ⟨obj⟩
-  (⟨obj⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-    boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReply := head, isActive := true })
+  let scId := SeLe4n.SchedContextId.ofObjId (.ofNat obj)
+  ((.ofNat obj), .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
+    boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReplyCode := SeLe4n.ReplyId.linkCode (head), isActive := true })
 
 private def bBinding (st : SystemState) (t : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   (st.getTcb? t).bind (fun x => x.schedContextBinding.scId?)
 
 private def bBoundTo (st : SystemState) (obj : Nat) : Option SeLe4n.ThreadId :=
-  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId ⟨obj⟩)).bind (·.boundThread)
+  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId (.ofNat obj))).bind (·.boundThread)
 
 private def bHeadOf (st : SystemState) (obj : Nat) : Option SeLe4n.ReplyId :=
-  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId ⟨obj⟩)).bind (·.scReply)
+  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId (.ofNat obj))).bind (·.scReply)
 
 /-- Caller 7, holding context 65 of its own, called server 8 and lent it
 context 64 through reply 93.  The reply pops the head; seL4's `reply_pop`
@@ -341,7 +341,7 @@ private def bCheckReplyPopHeld : Bool :=
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 8 with
       scBindingScCode := lentBinding.scCode, scBindingOwnerCode := lentBinding.ownerCode }),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     bScAt 64 (some server) (some rid), bScAt 65 (some caller) none]
   let msg : IpcMessage := { registers := #[SeLe4n.RegValue.ofNat 7], badge := none }
@@ -367,7 +367,7 @@ private def bCheckUnbindDonated : Bool :=
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 6 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some holder)))),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head scId),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := scId.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 62 (some holder) (some rid)]
   match scId.toObjId.toValid? with
@@ -406,16 +406,16 @@ private def bCheckReceiveReturns : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (bWaiter.toObjId, .tcb { bTcb 2 with
-      boundNotificationCode := bNtfn.val,
+      boundNotificationCode := bNtfn.word,
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound bScId) }),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
-    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
+      notificationCode := bNtfn.word, boundThreadCode := bWaiter.word }),
+    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.word })]
   match SeLe4n.Testing.receiveOnCore bEp bWaiter none bootCoreId st with
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&
-      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val)
+      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.word)
   | (_, .error _) => false
 
 /-- Lender 3 called server 4 and lent it context 61 through reply 63, so its
@@ -435,7 +435,7 @@ private def bCheckBindLender : Bool :=
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 4 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 61 (some server) (some rid),
     (⟨67⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty fresh with
@@ -453,9 +453,9 @@ private def bCheckBindLender : Bool :=
 cross-label fixture for the label-gate rows. -/
 private def bLabelObj : SeLe4n.ObjId := ⟨90⟩
 private def bCrossCtx : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
     threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
 /-- Every thread public, every object secret: a lower sender on a higher
 endpoint, which the lattice alone permits. -/
 private def bUpCtx : LabelingContext :=

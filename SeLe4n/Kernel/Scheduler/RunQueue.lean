@@ -25,17 +25,15 @@ rewrites its entry. -/
 structure RunQueueLink where
   prio : Priority := ⟨0⟩
   queued : Bool := false
-  prev : Nat := 0
-  next : Nat := 0
-  bucketPrev : Nat := 0
-  bucketNext : Nat := 0
-deriving Inhabited, DecidableEq
+  prev : UInt64 := 0
+  next : UInt64 := 0
+  bucketPrev : UInt64 := 0
+  bucketNext : UInt64 := 0
 
 /-- WS-ZA ZA4.5: the codes of a priority bucket's first and last threads. -/
 structure BucketEnds where
-  head : Nat := 0
-  tail : Nat := 0
-deriving Inhabited, DecidableEq
+  head : UInt64 := 0
+  tail : UInt64 := 0
 
 namespace RunQueue
 
@@ -116,7 +114,7 @@ theorem endsOf_setEnds (buckets : BucketTable)
         split <;> rfl
 
 /-- The forward links of a links table. -/
-@[inline] def nextOf (links : Links) (t : ThreadId) : Nat :=
+@[inline] def nextOf (links : Links) (t : ThreadId) : UInt64 :=
   (linkOf links t).next
 
 /-- The highest priority among `l`'s threads, and `0` for an empty list: the
@@ -130,13 +128,13 @@ at a time from code `c` for at most `n` steps, joined with `acc` — the scan
 `remove` runs when the last thread at the highest priority leaves, with no list
 built (`maxPrioWalkBy_eq`); `lk` is any read of the entries, the ghost
 queue's `links` or the threads' own links in their TCBs. -/
-def maxPrioWalkBy (lk : ThreadId → RunQueueLink) : Nat → Nat → Nat → Nat
+def maxPrioWalkBy (lk : ThreadId → RunQueueLink) : Nat → UInt64 → Nat → Nat
   | 0, _, acc => acc
   | n + 1, c, acc =>
       if c = 0 then acc
       else maxPrioWalkBy lk n (lk ⟨c⟩).next (max (lk ⟨c⟩).prio.val acc)
 
-theorem maxPrioWalkBy_eq (lk : ThreadId → RunQueueLink) (n c acc : Nat) :
+theorem maxPrioWalkBy_eq (lk : ThreadId → RunQueueLink) (n : Nat) (c : UInt64) (acc : Nat) :
     maxPrioWalkBy lk n c acc =
       max acc (maxPrioOf lk (LinkedQueue.walk (fun t => (lk t).next) n c)) := by
   induction n generalizing c acc with
@@ -154,7 +152,7 @@ bucket is the queue of `l`'s threads at that priority, in the same order; a
 thread is marked queued exactly when it is in `l`; `size` counts `l` and
 `maxPrio` is its highest priority. -/
 structure Layout (links : Links) (buckets : BucketTable)
-    (head tail size maxPrio : Nat) (l : List ThreadId) : Prop where
+    (head tail : UInt64) (size maxPrio : Nat) (l : List ThreadId) : Prop where
   queue : IsQueue (fun t => (linkOf links t).next) (fun t => (linkOf links t).prev) head tail l
   nodup : l.Nodup
   length : l.length = size
@@ -188,8 +186,8 @@ off the links, and `layout` is the proof that they describe one queue. -/
 structure RunQueue where
   links : RunQueue.Links
   buckets : RunQueue.BucketTable
-  head : Nat
-  tail : Nat
+  head : UInt64
+  tail : UInt64
   size : Nat
   maxPrio : Nat
   layout : RunQueue.Layout links buckets head tail size maxPrio
@@ -269,7 +267,7 @@ theorem atPriority_eq (rq : RunQueue) (prio : Priority) :
   (rq.layout.bucket prio).walk_eq
     (Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq rq.layout.length))
 
-theorem code_eq_iff (x : ThreadId) (c : Nat) : code x = c ↔ x = decode c := by
+theorem code_eq_iff (x : ThreadId) (c : UInt64) : code x = c ↔ x = decode c := by
   constructor
   · rintro rfl; rfl
   · rintro rfl; rfl
@@ -300,12 +298,12 @@ theorem maxPrioOf_append_single (lk : ThreadId → RunQueueLink) (l : List Threa
 which no queue holds (`IsQueue`), so its ghost entry is never read as a
 member's: the ghost write needs no guard, where the threads' own links
 (`SystemState.updateTcbAtCode`) write nothing for it. -/
-@[inline] def setLinkAt (links : Links) (c : Nat)
+@[inline] def setLinkAt (links : Links) (c : UInt64)
     (g : RunQueueLink → RunQueueLink) : Links :=
   setLink links (decode c) g
 
 theorem linkOf_setLinkAt {links : Links}
-    (c : Nat) (g : RunQueueLink → RunQueueLink) (x : ThreadId) :
+    (c : UInt64) (g : RunQueueLink → RunQueueLink) (x : ThreadId) :
     linkOf (setLinkAt links c g) x = if code x = c then g (linkOf links x) else linkOf links x := by
   unfold setLinkAt; rw [linkOf_setLink]
   by_cases hx : x = decode c
@@ -315,14 +313,14 @@ theorem linkOf_setLinkAt {links : Links}
 /-- The links after `t` joins at priority `p`, behind the queue's last thread
 (code `tail`) and behind its bucket's last (code `btail`). -/
 noncomputable def appendLinks (links : Links) (t : ThreadId) (p : Priority)
-    (tail btail : Nat) : Links :=
+    (tail btail : UInt64) : Links :=
   let l1 := setLink links t
     (fun x => { x with prio := p, queued := true, prev := tail, next := 0, bucketPrev := btail, bucketNext := 0 })
   let l2 := setLinkAt l1 tail (fun x => { x with next := code t })
   setLinkAt l2 btail (fun x => { x with bucketNext := code t })
 
 theorem linkOf_appendLinks {links : Links}
-    (t : ThreadId) (p : Priority) (tail btail : Nat)
+    (t : ThreadId) (p : Priority) (tail btail : UInt64)
     (ht : code t ≠ tail) (hb : code t ≠ btail) (x : ThreadId) :
     linkOf (appendLinks links t p tail btail) x =
       if x = t then
@@ -343,7 +341,7 @@ theorem linkOf_appendLinks {links : Links}
     · simp only [if_neg e1, if_neg e2]
 
 theorem prio_appendLinks {links : Links}
-    (t : ThreadId) (p : Priority) (tail btail : Nat) (x : ThreadId) :
+    (t : ThreadId) (p : Priority) (tail btail : UInt64) (x : ThreadId) :
     (linkOf (appendLinks links t p tail btail) x).prio =
       if x = t then p else (linkOf links x).prio := by
   unfold appendLinks
@@ -354,12 +352,12 @@ theorem prio_appendLinks {links : Links}
   · simp only [if_neg hx]; split <;> split <;> rfl
 
 /-- The bucket ends after `t` joins behind the bucket's last thread (code `btail`). -/
-@[inline] def appendEnds (t : ThreadId) (btail : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def appendEnds (t : ThreadId) (btail : UInt64) (e : BucketEnds) : BucketEnds :=
   { head := if btail = 0 then code t else e.head, tail := code t }
 
 /-- WS-ZA ZA4.5: the compiled `appendEnds`, branching on the old tail so the
 rewrite reuses the ends' cell. -/
-@[inline] def appendEndsImpl (t : ThreadId) (btail : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def appendEndsImpl (t : ThreadId) (btail : UInt64) (e : BucketEnds) : BucketEnds :=
   let h := if btail = 0 then code t else e.head
   if e.tail = code t then { e with head := h } else { e with head := h, tail := code t }
 
@@ -374,7 +372,7 @@ theorem nodup_filter {l : List ThreadId} (f : ThreadId → Bool) (h : l.Nodup) :
     (l.filter f).Nodup := List.Nodup.sublist List.filter_sublist h
 
 /-- A nonzero end code of a queue names one of its members. -/
-theorem code_ne_end {l : List ThreadId} {e : Nat} (he : e = lastCode 0 l) {t : ThreadId}
+theorem code_ne_end {l : List ThreadId} {e : UInt64} (he : e = lastCode 0 l) {t : ThreadId}
     (ht : t ∉ l) (ht0 : t.val ≠ 0) : code t ≠ e := by
   intro hc
   have hne : lastCode 0 l ≠ 0 := by rw [← he, ← hc]; exact code_ne_zero ht0
@@ -465,14 +463,14 @@ theorem maxPrioOf_cons (lk : ThreadId → RunQueueLink) (z : ThreadId) (r : List
 queue's first thread (code `head`) and its bucket's first (code `bhead`), seL4's
 `tcbSchedEnqueue` (the head of the band; `appendLinks` is `tcbSchedAppend`). -/
 def prependLinks (links : Links) (t : ThreadId) (p : Priority)
-    (head bhead : Nat) : Links :=
+    (head bhead : UInt64) : Links :=
   let l1 := setLink links t
     (fun x => { x with prio := p, queued := true, prev := 0, next := head, bucketPrev := 0, bucketNext := bhead })
   let l2 := setLinkAt l1 head (fun x => { x with prev := code t })
   setLinkAt l2 bhead (fun x => { x with bucketPrev := code t })
 
 theorem linkOf_prependLinks {links : Links}
-    (t : ThreadId) (p : Priority) (head bhead : Nat)
+    (t : ThreadId) (p : Priority) (head bhead : UInt64)
     (ht : code t ≠ head) (hb : code t ≠ bhead) (x : ThreadId) :
     linkOf (prependLinks links t p head bhead) x =
       if x = t then
@@ -494,14 +492,14 @@ theorem linkOf_prependLinks {links : Links}
 
 /-- The bucket ends after `t` joins ahead of the bucket's first thread (code
 `bhead`). -/
-@[inline] def prependEnds (t : ThreadId) (bhead : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def prependEnds (t : ThreadId) (bhead : UInt64) (e : BucketEnds) : BucketEnds :=
   { head := code t, tail := if bhead = 0 then code t else e.tail }
 
 /-- The compiled `prependEnds`, `appendEndsImpl`'s shape: branching on the old
 head reads the ends before they are rewritten, so the rewrite reuses their
 cell; built from fresh fields in an empty bucket, the ends were a new cell on
 every head enqueue into one. -/
-@[inline] def prependEndsImpl (t : ThreadId) (bhead : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def prependEndsImpl (t : ThreadId) (bhead : UInt64) (e : BucketEnds) : BucketEnds :=
   let tl := if bhead = 0 then code t else e.tail
   if e.head = code t then { e with tail := tl } else { e with head := code t, tail := tl }
 
@@ -513,7 +511,7 @@ every head enqueue into one. -/
     by_cases h : hd = code t <;> simp [h]
 
 /-- A nonzero head code of a queue names one of its members. -/
-theorem code_ne_head {l : List ThreadId} {e : Nat} (he : e = lastCode 0 l.reverse) {t : ThreadId}
+theorem code_ne_head {l : List ThreadId} {e : UInt64} (he : e = lastCode 0 l.reverse) {t : ThreadId}
     (ht : t ∉ l) (ht0 : t.val ≠ 0) : code t ≠ e :=
   code_ne_end he (fun h => ht (List.mem_reverse.mp h)) ht0
 
@@ -610,7 +608,7 @@ was the tail, so the queue's state would depend on the order of a removal and
 an append of another thread (WS-SX D56).  The links are passed as words, not as
 `t`'s entry, so no reference to the entry is held while it is rewritten. -/
 def unlinkLinks (links : Links) (t : ThreadId)
-    (pv nx bpv bnx : Nat) : Links :=
+    (pv nx bpv bnx : UInt64) : Links :=
   let l1 := setLinkAt links pv (fun y => { y with next := nx })
   let l2 := setLinkAt l1 nx (fun y => { y with prev := pv })
   let l3 := setLinkAt l2 bpv (fun y => { y with bucketNext := bnx })
@@ -619,7 +617,7 @@ def unlinkLinks (links : Links) (t : ThreadId)
     { y with queued := false, prev := 0, next := 0, bucketPrev := 0, bucketNext := 0 })
 
 theorem linkOf_unlinkLinks {links : Links}
-    (t : ThreadId) (pv nx bpv bnx : Nat)
+    (t : ThreadId) (pv nx bpv bnx : UInt64)
     (h1 : code t ≠ pv) (h2 : code t ≠ nx) (h3 : code t ≠ bpv) (h4 : code t ≠ bnx) (y : ThreadId) :
     linkOf (unlinkLinks links t pv nx bpv bnx) y =
       if y = t then
@@ -644,12 +642,12 @@ theorem linkOf_unlinkLinks {links : Links}
     all_goals (first | simp only [if_pos e4] | simp only [if_neg e4])
 
 /-- The bucket ends after the thread whose bucket links are `bpv`/`bnx` leaves. -/
-@[inline] def unlinkEnds (bpv bnx : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def unlinkEnds (bpv bnx : UInt64) (e : BucketEnds) : BucketEnds :=
   { head := if bpv = 0 then bnx else e.head, tail := if bnx = 0 then bpv else e.tail }
 
 /-- WS-ZA ZA4.5: the compiled `unlinkEnds`, branching on the old tail so the
 rewrite reuses the ends' cell. -/
-@[inline] def unlinkEndsImpl (bpv bnx : Nat) (e : BucketEnds) : BucketEnds :=
+@[inline] def unlinkEndsImpl (bpv bnx : UInt64) (e : BucketEnds) : BucketEnds :=
   let h := if bpv = 0 then bnx else e.head
   let tl := if bnx = 0 then bpv else e.tail
   if e.tail = tl then { e with head := h } else { e with head := h, tail := tl }
@@ -662,7 +660,7 @@ rewrite reuses the ends' cell. -/
     by_cases h2 : bnx = 0 <;> by_cases h3 : tl = bpv <;> simp [h2, h3]
 
 /-- The links a member holds are its neighbours' codes. -/
-theorem IsQueue.mid {nx pv : ThreadId → Nat} {head tail : Nat} {A B : List ThreadId}
+theorem IsQueue.mid {nx pv : ThreadId → UInt64} {head tail : UInt64} {A B : List ThreadId}
     {x : ThreadId} (hq : IsQueue nx pv head tail (A ++ x :: B)) :
     pv x = lastCode 0 A ∧ nx x = lastCode 0 B.reverse := by
   refine ⟨linked_mid hq.2.2.1, ?_⟩
@@ -1060,7 +1058,7 @@ noncomputable def rotateToBack (rq : RunQueue) (tid : ThreadId) : RunQueue :=
 
 /-- A queued thread is no reserved id, so it can be stored in a link word. -/
 theorem ne_reserved_of_mem {rq : RunQueue} {t : ThreadId} (h : t ∈ rq) : t ≠ ⟨0⟩ :=
-  fun e => rq.ne_zero_of_contains h (by rw [e])
+  fun e => rq.ne_zero_of_contains h (by rw [e]; rfl)
 
 theorem contains_false_of_not_mem {rq : RunQueue} {tid : ThreadId}
     (h : ¬(tid ∈ rq)) : rq.contains tid = false := by
@@ -1218,7 +1216,7 @@ theorem mem_rotateToBack (rq : RunQueue) (tid x : ThreadId) :
     x ∈ rq.rotateToBack tid ↔ x ∈ rq := by
   simp only [mem_iff_contains, contains_rotateToBack]
 
-theorem prio_setLinkAt {links : Links} (c : Nat)
+theorem prio_setLinkAt {links : Links} (c : UInt64)
     {g : RunQueueLink → RunQueueLink} (hg : ∀ y, (g y).prio = y.prio) (x : ThreadId) :
     (linkOf (setLinkAt links c g) x).prio = (linkOf links x).prio := by
   rw [linkOf_setLinkAt]; split
@@ -1226,7 +1224,7 @@ theorem prio_setLinkAt {links : Links} (c : Nat)
   · rfl
 
 theorem prio_unlinkLinks {links : Links}
-    (t : ThreadId) (pv nx bpv bnx : Nat) (x : ThreadId) :
+    (t : ThreadId) (pv nx bpv bnx : UInt64) (x : ThreadId) :
     (linkOf (unlinkLinks links t pv nx bpv bnx) x).prio = (linkOf links x).prio := by
   unfold unlinkLinks
   dsimp only
@@ -1245,10 +1243,10 @@ theorem prio_unlinkLinks {links : Links}
   · exact this _
 
 theorem queued_unlinkLinks {links : Links}
-    (t : ThreadId) (pv nx bpv bnx : Nat) (x : ThreadId) :
+    (t : ThreadId) (pv nx bpv bnx : UInt64) (x : ThreadId) :
     (linkOf (unlinkLinks links t pv nx bpv bnx) x).queued =
       (if x = t then false else (linkOf links x).queued) := by
-  have hq : ∀ {L : Links} (c : Nat)
+  have hq : ∀ {L : Links} (c : UInt64)
       {g : RunQueueLink → RunQueueLink} (hg : ∀ y, (g y).queued = y.queued) (y : ThreadId),
       (linkOf (setLinkAt L c g) y).queued = (linkOf L y).queued := by
     intro L c g hg y; rw [linkOf_setLinkAt]; split
@@ -1807,8 +1805,8 @@ the queue of runnable threads, the ends of each priority's bucket, the count
 and the highest queued priority.  `RunQueue.ends` reads them off a queue. -/
 structure RunQueueEnds where
   buckets : RunQueue.BucketTable
-  head : Nat
-  tail : Nat
+  head : UInt64
+  tail : UInt64
   size : Nat
   maxPrio : Nat
 

@@ -211,10 +211,9 @@ theorem objYieldCodes_fst_zero_of_getTcb? {st : SystemState} {tid : SeLe4n.Threa
   cases hT : st.getTcb? tid with
   | some t => rw [objYieldCodes_of_getTcb? hT]; exact h t hT
   | none =>
-    cases hF : (objYieldCodes st.objects[tid.toObjId]?).1 with
-    | zero => rfl
-    | succ n =>
-      obtain ⟨t, hT', -⟩ := getTcb?_of_objYieldCodes_fst hF (Nat.succ_ne_zero n)
+    by_cases hF : (objYieldCodes st.objects[tid.toObjId]?).1 = 0
+    · exact hF
+    · obtain ⟨t, hT', -⟩ := getTcb?_of_objYieldCodes_fst rfl hF
       rw [SeLe4n.ThreadId.toObjId_injective _ _ (SeLe4n.ThreadId.toObjId_ofObjId _), hT] at hT'
       cases hT'
 
@@ -243,7 +242,7 @@ theorem recordResidentThenActivate_runQueueEntryStage (st : SystemState) (c : Co
   by_cases hd : d = c
   · rw [hd] at hR
     exact Or.inr (objYieldCodes_fst_zero_of_getTcb? fun t hT =>
-      activateThreadOnCore_settle_unlinkedOnCore st c (hO ▸ h) tid t
+      activateThreadOnCore_settle_unlinkedOnCore st c (by rw [hO]; exact h) tid t
         (Or.inr (by rw [activateThreadOnCore_residentOnCore]; exact hR)) hT)
   · refine Or.inl ?_
     have e : (PriorityInheritance.settleResidencyOnCore st c).machine.residentOnCore d =

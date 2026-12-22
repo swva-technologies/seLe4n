@@ -45,9 +45,16 @@ structure Reply where
   (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none, seL4's
   `replyTCB`); read through the derived view `Reply.caller`, so linking a caller
   builds no cell. -/
-  callerCode : Nat                          := 0
-  prev      : Option SeLe4n.ReplyId        := none
-  next      : Option ReplyStackLink         := none
+  callerCode : UInt64                          := 0
+  /-- seL4's `replyPrev` as one word: the id of the frame below this one, `0`
+  for none; read through the view `Reply.prev`. -/
+  prevCode  : UInt64                          := 0
+  /-- seL4's `replyNext`, split by its `isHead` bit into two words: the id of
+  the frame above (`nextFrameCode`) or of the scheduling context this frame
+  heads (`headOfCode`), the other word `0`; both `0` for none.  Read through
+  the view `Reply.next` (`ReplyStackLink.ofCodes`). -/
+  nextFrameCode : UInt64                      := 0
+  headOfCode : UInt64                         := 0
   /-- **The receiver that stashed this reply last**, as a scalar code
   (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none) —
   seL4-MCS's `reply->replyTCB` while a receiver is `BlockedOnReceive` with this
@@ -57,22 +64,12 @@ structure Reply where
   (`SystemState.replyStashedAt`).  What makes that check exact is
   `pendingReceiveReplyWellFormed`'s third clause: every stash is recorded here.
   A carved Reply starts at `0`. -/
-  stasherCode : Nat                         := 0
+  stasherCode : UInt64                         := 0
   /-- WS-ZA ZA5.3 part 6: the target every reply capability to this object
   carries, built once with the object (`capTarget_eq`), so a reply-capability
   mint shares it instead of building one (`CapTarget.ofReplyObject`). -/
   capTarget : SeLe4n.Model.CapTarget       := .replyCap replyId
   capTarget_eq : capTarget = .replyCap replyId := by rfl
-  /-- WS-ZA ZA6.33: the two cells a donation push writes naming this frame,
-  built once with the object as `capTarget` is, so the push shares them
-  (`SeLe4n.reuseSome`) rather than building them on every donating call:
-  `some replyId`, the head the lending context records
-  (`SchedContext.scReply`), and `some (.frame replyId)`, the upward link of the
-  frame below.  Read by the compiled push alone; no specification reads them. -/
-  idCell : Option SeLe4n.ReplyId := some replyId
-  frameLinkCell : Option ReplyStackLink := some (.frame replyId)
-  idCell_eq : idCell = some replyId := by rfl
-  frameLinkCell_eq : frameLinkCell = some (.frame replyId) := by rfl
 deriving Repr
 
 namespace Reply
@@ -83,12 +80,31 @@ Written as `callerCode := SeLe4n.ThreadId.linkCode c`. -/
 @[reducible, inline] def caller (r : Reply) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode r.callerCode
 
-@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c : Nat) (p : Option SeLe4n.ReplyId)
-    (n : Option ReplyStackLink) (s : Nat) (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid)
-    (ic : Option SeLe4n.ReplyId) (fc : Option ReplyStackLink) (hic : ic = some rid)
-    (hfc : fc = some (.frame rid)) :
-    (Reply.mk rid c p n s t ht ic fc hic hfc).caller = SeLe4n.ThreadId.ofLinkCode c :=
+@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c p n h s : UInt64)
+    (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid) :
+    (Reply.mk rid c p n h s t ht).caller = SeLe4n.ThreadId.ofLinkCode c :=
   rfl
+
+/-- The frame below this one, read from its word.  Reducible, so a record
+update that leaves the word alone reads the old link by `rfl`.  Written as
+`prevCode := p.word` (`0` for none). -/
+@[reducible, inline] def prev (r : Reply) : Option SeLe4n.ReplyId :=
+  SeLe4n.ReplyId.ofLinkCode r.prevCode
+
+/-- The frame above this one, or the context this frame heads, read from its
+two words.  Reducible, as `prev`.  Written as `nextFrameCode` and `headOfCode`
+(`ReplyStackLink.frameCode`, `ReplyStackLink.headCode`). -/
+@[reducible, inline] def next (r : Reply) : Option ReplyStackLink :=
+  ReplyStackLink.ofCodes r.nextFrameCode r.headOfCode
+
+/-- The frame-below link decoded from the word, folded back to its view: a
+writer that reads the word before its writes decodes it where it is matched. -/
+theorem ofLinkCode_prevCode (r : Reply) : SeLe4n.ReplyId.ofLinkCode r.prevCode = r.prev := rfl
+
+/-- The stack link decoded from the two words, folded back to its view
+(`ofLinkCode_prevCode`'s twin). -/
+theorem ofCodes_nextCodes (r : Reply) :
+    ReplyStackLink.ofCodes r.nextFrameCode r.headOfCode = r.next := rfl
 
 /-- Default Reply: the given id, no caller, no stack links, lock unheld.  Used by
 the carve (`untypedRetypeObject`) when creating a new Reply object. -/
@@ -215,7 +231,7 @@ that names no chain result. -/
 noncomputable def consumed (r : Reply) : Reply :=
   match r.next with
   | some (.head _) => { r with callerCode := 0 }
-  | _ => { r with callerCode := 0, prev := none, next := none }
+  | _ => { r with callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
 
 @[simp] theorem consumed_caller (r : Reply) : r.consumed.caller = none := by
   unfold consumed; split <;> rfl
@@ -245,7 +261,7 @@ theorem consumed_of_head (r : Reply) (sc : SeLe4n.SchedContextId)
 
 /-- A frame that is not a head leaves the structure when it is consumed. -/
 theorem consumed_of_not_head (r : Reply) (h : ∀ sc, r.next ≠ some (.head sc)) :
-    r.consumed = { r with callerCode := 0, prev := none, next := none } := by
+    r.consumed = { r with callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0 } := by
   unfold consumed
   cases hn : r.next with
   | none => rfl
@@ -259,7 +275,10 @@ is every Reply the tree consumed before WS-OD, and every Reply the reply path
 consumes below the first cut-off part. -/
 theorem consumed_of_unlinked (r : Reply) (hPrev : r.prev = none) (hNext : r.next = none) :
     r.consumed = { r with callerCode := 0 } := by
-  unfold consumed; rw [hNext]; simp [hPrev]
+  have h1 := (SeLe4n.ReplyId.ofLinkCode_eq_none_iff _).mp hPrev
+  obtain ⟨h2, h3⟩ := (ReplyStackLink.ofCodes_eq_none_iff _ _).mp hNext
+  unfold consumed; rw [hNext]
+  cases r; simp_all
 
 /-- A head's consumption: its caller cleared, in the record's cell.  Out of
 line, so the compiler sees one record written and nothing matched on it. -/
@@ -268,7 +287,7 @@ line, so the compiler sees one record written and nothing matched on it. -/
 /-- Consumption off a head: the caller and the links cleared, in the record's
 cell. -/
 @[noinline] def clearedForConsume (r : Reply) : Reply :=
-  { r with callerCode := 0, prev := none, next := none }
+  { r with callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
 
 /-- WS-ZA ZA6.33: the compiled `consumed`: whether the links go is read before
 the record is written, then the caller cleared and, off a head, the links, in
@@ -304,6 +323,7 @@ theorem empty_wellFormed (rid : SeLe4n.ReplyId) : (empty rid).wellFormed :=
 /-- An inert Reply is free. -/
 @[simp] theorem empty_isFree (rid : SeLe4n.ReplyId) : (empty rid).isFree = true := rfl
 
+set_option compiler.extract_closed false in
 /-- WS-OD OD2.3: well-formedness is decidable, so a Boolean checker can mirror
 it without a second reading of the property. -/
 instance (r : Reply) : Decidable r.wellFormed := by
@@ -322,11 +342,11 @@ lets the removal leave no frame naming a frame that no longer names it back
 `{ a with prev := none }`, the sever's write (`unlinkedFrom_of_next_ne`). -/
 @[inline] def unlinkedFrom (a : Reply) (rid : SeLe4n.ReplyId) : Reply :=
   match a.next with
-  | some (.frame x) => if x == rid then { a with prev := none, next := none } else { a with prev := none }
-  | _ => { a with prev := none }
+  | some (.frame x) => if x == rid then { a with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } else { a with prevCode := 0 }
+  | _ => { a with prevCode := 0 }
 
 theorem unlinkedFrom_of_next_ne {a : Reply} {rid : SeLe4n.ReplyId}
-    (h : a.next ≠ some (.frame rid)) : a.unlinkedFrom rid = { a with prev := none } := by
+    (h : a.next ≠ some (.frame rid)) : a.unlinkedFrom rid = { a with prevCode := 0 } := by
   unfold unlinkedFrom
   split
   · next x hx =>
@@ -336,19 +356,21 @@ theorem unlinkedFrom_of_next_ne {a : Reply} {rid : SeLe4n.ReplyId}
 
 theorem unlinkedFrom_of_next_eq {a : Reply} {rid : SeLe4n.ReplyId}
     (h : a.next = some (.frame rid)) :
-    a.unlinkedFrom rid = { a with prev := none, next := none } := by
+    a.unlinkedFrom rid = { a with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } := by
   unfold unlinkedFrom
   rw [h]
   simp
 
 /-- The record as a stack-link rewrite: `prev` cleared, `next` kept or — where it
-named `rid` — cleared. -/
+named `rid` — cleared, word by word. -/
 theorem unlinkedFrom_eq (a : Reply) (rid : SeLe4n.ReplyId) :
     a.unlinkedFrom rid =
-      { a with prev := none, next := if a.next = some (.frame rid) then none else a.next } := by
+      { a with prevCode := 0
+               nextFrameCode := if a.next = some (.frame rid) then 0 else a.nextFrameCode
+               headOfCode := if a.next = some (.frame rid) then 0 else a.headOfCode } := by
   by_cases h : a.next = some (.frame rid)
-  · rw [unlinkedFrom_of_next_eq h, if_pos h]
-  · rw [unlinkedFrom_of_next_ne h, if_neg h]
+  · rw [unlinkedFrom_of_next_eq h, if_pos h, if_pos h]
+  · rw [unlinkedFrom_of_next_ne h, if_neg h, if_neg h]
 
 @[simp] theorem unlinkedFrom_caller (a : Reply) (rid : SeLe4n.ReplyId) :
     (a.unlinkedFrom rid).caller = a.caller := by
@@ -368,7 +390,7 @@ theorem unlinkedFrom_eq (a : Reply) (rid : SeLe4n.ReplyId) :
 
 @[simp] theorem unlinkedFrom_prev (a : Reply) (rid : SeLe4n.ReplyId) :
     (a.unlinkedFrom rid).prev = none := by
-  rw [unlinkedFrom_eq]
+  rw [unlinkedFrom_eq]; rfl
 
 /-- Its `next` is the old one, or cleared from a `.frame` link: never a new
 `.head`. -/
@@ -376,12 +398,12 @@ theorem unlinkedFrom_next (a : Reply) (rid : SeLe4n.ReplyId) :
     (a.unlinkedFrom rid).next = a.next ∨
       (a.next = some (.frame rid) ∧ (a.unlinkedFrom rid).next = none) := by
   by_cases h : a.next = some (.frame rid)
-  · exact Or.inr ⟨h, by rw [unlinkedFrom_of_next_eq h]⟩
+  · exact Or.inr ⟨h, by rw [unlinkedFrom_of_next_eq h]; rfl⟩
   · exact Or.inl (by rw [unlinkedFrom_of_next_ne h])
 
 /-- Clearing both links over it is clearing both links over the original. -/
 @[simp] theorem unlinkedFrom_clear (a : Reply) (rid : SeLe4n.ReplyId) :
-    { a.unlinkedFrom rid with prev := none, next := none } = { a with prev := none, next := none } := by
+    { a.unlinkedFrom rid with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } = { a with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } := by
   rw [unlinkedFrom_eq]
 
 end Reply

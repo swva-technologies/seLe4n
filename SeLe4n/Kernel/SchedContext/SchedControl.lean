@@ -217,7 +217,7 @@ is a chain of slot writes of threads' run links or contexts' release links. -/
 section AdmissionSlotView
 variable (st : SystemState)
 
-theorem admissionSlotView_updateTcbAtCode (k : Nat) (g : TCB → TCB) :
+theorem admissionSlotView_updateTcbAtCode (k : UInt64) (g : TCB → TCB) :
     admissionSlotView (st.updateTcbAtCode k g).objects = admissionSlotView st.objects := by
   unfold SystemState.updateTcbAtCode; split
   · rfl
@@ -231,7 +231,7 @@ theorem admissionSlotView_runAppendLinks (c : Concurrency.CoreId) (t : SeLe4n.Th
   rw [admissionSlotView_updateTcbAtCode, admissionSlotView_updateTcbAtCode,
     admissionSlotView_mapTcbInPlace]
 
-theorem admissionSlotView_runUnlinkLinks (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) :
+theorem admissionSlotView_runUnlinkLinks (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     admissionSlotView (st.runUnlinkLinks t pv nx bpv bnx).objects =
       admissionSlotView st.objects := by
   unfold SystemState.runUnlinkLinks
@@ -883,10 +883,10 @@ theorem mapSchedContextInPlace (st : SystemState) (s : SeLe4n.SchedContextId)
 theorem leaveRelease_core (sc : SchedContext) : sc.leaveRelease.releaseCore? = none := by
   simp [SchedContext.leaveRelease, SchedContext.releaseCore?]
 
-theorem withReleaseNext_core (sc : SchedContext) (n : Nat) :
+theorem withReleaseNext_core (sc : SchedContext) (n : UInt64) :
     (sc.withReleaseNext n).releaseCore? = sc.releaseCore? := rfl
 
-theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n t : Nat) :
+theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n : UInt64) (t : Nat) :
     (sc.joinRelease c n t).releaseCore? = some c :=
   (SchedContext.releaseCore?_eq_some_iff _ c).mpr rfl
 

@@ -57,7 +57,7 @@ def installIrqNodes (n : Nat) (ist : IntermediateState) : IntermediateState :=
 /-- **No object holds one of the first `n` lines' node ids**: what the install
 needs to only add (`installIrqNodes_objects_cases`). -/
 def irqNodesFresh (n : Nat) (st : SystemState) : Bool :=
-  (List.range n).all fun l => (st.getObject? (irqNodeId l)).isNone
+  decide (n ≤ InterruptLineSet.capacity) && (List.range n).all fun l => (st.getObject? (irqNodeId l)).isNone
 
 -- ============================================================================
 -- The install's objects
@@ -68,11 +68,15 @@ theorem mem_irqNodeEntries {n : Nat} {e : ObjectEntry} :
   unfold irqNodeEntries
   simp only [List.mem_map, List.mem_range]
 
-theorem irqNodeEntries_pairwise (n : Nat) :
+theorem irqNodeEntries_pairwise {n : Nat} (hn : n ≤ InterruptLineSet.capacity) :
     (irqNodeEntries n).Pairwise (fun a b => a.id ≠ b.id) := by
   unfold irqNodeEntries
   rw [List.pairwise_map]
-  exact List.nodup_range.imp fun hNe hEq => hNe (irqNodeId_injective hEq)
+  have hc : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  refine List.Pairwise.imp_of_mem ?_ List.nodup_range
+  intro a b ha hb hNe hEq
+  rw [List.mem_range] at ha hb
+  exact hNe (irqNodeId_injective (by omega) (by omega) hEq)
 
 /-- An id in the reserved range of the first `n` lines is a line's node. -/
 theorem irqNodeId_of_isIrqNodeObjId {n : Nat} {k : SeLe4n.ObjId}
@@ -80,13 +84,14 @@ theorem irqNodeId_of_isIrqNodeObjId {n : Nat} {k : SeLe4n.ObjId}
     k.toNat - irqNodeIdBase < n ∧ irqNodeId (k.toNat - irqNodeIdBase) = k := by
   simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at h
   refine ⟨by omega, ?_⟩
-  apply SeLe4n.ObjId.ext
-  simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toNat] at h ⊢
-  omega
+  have he : irqNodeIdBase + (k.val - irqNodeIdBase) = k.val := by
+    unfold SeLe4n.ObjId.toNat at h; omega
+  simp only [irqNodeId, SeLe4n.ObjId.toNat, he, SeLe4n.ObjId.ofNat_val]
 
 /-- **What the install stores**: every node of the first `n` lines, and the
 state's own object everywhere else. -/
-theorem installIrqNodes_objects (n : Nat) (ist : IntermediateState) (k : SeLe4n.ObjId) :
+theorem installIrqNodes_objects {n : Nat} (hn : n ≤ InterruptLineSet.capacity)
+    (ist : IntermediateState) (k : SeLe4n.ObjId) :
     (installIrqNodes n ist).state.objects[k]? =
       if isIrqNodeObjId n k then some (.cnode irqNodeCNode) else ist.state.objects[k]? := by
   unfold installIrqNodes
@@ -94,18 +99,23 @@ theorem installIrqNodes_objects (n : Nat) (ist : IntermediateState) (k : SeLe4n.
   · next h =>
     obtain ⟨hl, hk⟩ := irqNodeId_of_isIrqNodeObjId h
     rw [← hk]
-    exact foldObjects_objects_of_mem _ _ (irqNodeEntries_pairwise n) (irqNodeEntry _)
+    exact foldObjects_objects_of_mem _ _ (irqNodeEntries_pairwise hn) (irqNodeEntry _)
       (mem_irqNodeEntries.mpr ⟨_, hl, rfl⟩)
   · next h =>
     refine foldObjects_objects_ne _ _ _ fun e he hEq => ?_
     obtain ⟨l, hl, rfl⟩ := mem_irqNodeEntries.mp he
-    have := isIrqNodeObjId_irqNodeId (count := n) hl
+    have := isIrqNodeObjId_irqNodeId (count := n) hl (Nat.le_trans hn (by decide))
     exact h (hEq ▸ this)
+
+/-- The freshness check bounds the lines by the model's capacity. -/
+theorem irqNodesFresh_le {n : Nat} {st : SystemState} (h : irqNodesFresh n st = true) :
+    n ≤ InterruptLineSet.capacity :=
+  of_decide_eq_true (Bool.and_eq_true_iff.mp h).1
 
 /-- The freshness check, read per line. -/
 theorem irqNodesFresh_spec {n : Nat} {st : SystemState} (h : irqNodesFresh n st = true)
     {l : Nat} (hl : l < n) : st.objects[irqNodeId l]? = none := by
-  have := List.all_eq_true.mp h l (List.mem_range.mpr hl)
+  have := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 l (List.mem_range.mpr hl)
   exact Option.isNone_iff_eq_none.mp (by simpa [SystemState.getObject?] using this)
 
 /-- **Over a fresh state the install only adds**: each id holds the state's own
@@ -115,7 +125,7 @@ theorem installIrqNodes_objects_cases {n : Nat} {ist : IntermediateState}
     (installIrqNodes n ist).state.objects[k]? = ist.state.objects[k]? ∨
       (ist.state.objects[k]? = none ∧
         (installIrqNodes n ist).state.objects[k]? = some (.cnode irqNodeCNode)) := by
-  rw [installIrqNodes_objects]
+  rw [installIrqNodes_objects (irqNodesFresh_le hFresh)]
   split
   · next h =>
     obtain ⟨hl, hk⟩ := irqNodeId_of_isIrqNodeObjId h
@@ -240,8 +250,8 @@ theorem installIrqNodes_threadStateConsistent {n : Nat} {ist : IntermediateState
     rcases installIrqNodes_objects_cases hFresh oid with e | ⟨-, e⟩
     · rw [← e]; exact hO
     · rw [e] at hO; cases hO
-  have hE : SeLe4n.Kernel.inferThreadState (installIrqNodes n ist).state ⟨oid.toNat⟩ tcb =
-      SeLe4n.Kernel.inferThreadState ist.state ⟨oid.toNat⟩ tcb := by
+  have hE : SeLe4n.Kernel.inferThreadState (installIrqNodes n ist).state ⟨oid.word⟩ tcb =
+      SeLe4n.Kernel.inferThreadState ist.state ⟨oid.word⟩ tcb := by
     unfold SeLe4n.Kernel.inferThreadState SeLe4n.Kernel.threadQueuedOnSomeCore
       SeLe4n.Kernel.threadRunningOnSomeCore
     rw [installIrqNodes_runnableOnSomeCore hFresh]
@@ -294,15 +304,11 @@ theorem installIrqNodes_capTargetKindBacked {n : Nat} {ist : IntermediateState}
   have hS : (installIrqNodes n ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
   rw [installIrqNodes_slotCapAt hFresh] at hS
-  refine SeLe4n.Kernel.capTargetKindBackedAt_mono (fun rid hR => ?_) (fun cn hC => ?_) _ (h.slotCapAt hS)
-  · unfold SystemState.getReply? at hR ⊢
-    cases e : ist.state.objects[rid.toObjId]? with
-    | none => rw [e] at hR; exact absurd rfl hR
-    | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hR; exact hR
-  · unfold SystemState.getCNode? at hC ⊢
-    cases e : ist.state.objects[cn]? with
-    | none => rw [e] at hC; exact absurd rfl hC
-    | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hC; exact hC
+  refine SeLe4n.Kernel.capTargetKindBackedAt_mono (fun rid hR => ?_) _ (h.slotCapAt hS)
+  unfold SystemState.getReply? at hR ⊢
+  cases e : ist.state.objects[rid.toObjId]? with
+  | none => rw [e] at hR; exact absurd rfl hR
+  | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hR; exact hR
 
 /-- **The install keeps every capability's CNode geometry**: its capabilities
 are the ones the state held, and a node it adds sits where nothing was, so no
@@ -328,7 +334,7 @@ theorem installIrqNodes_cnodeCapGeometry {n : Nat} {ist : IntermediateState}
 
 /-- An empty node has the boot shape. -/
 theorem irqNodeCNode_bootObjectShape : bootObjectShape (.cnode irqNodeCNode) :=
-  bootSafeObject_bootObjectShape (bootSafeObjectCheck_sound _ (by decide))
+  bootSafeObject_bootObjectShape (bootSafeObjectCheck_sound _ (by decide +kernel))
     (fun _ h => nomatch h)
 
 /-- **The install keeps the boot shape**: it adds empty nodes where nothing was,
@@ -441,14 +447,16 @@ theorem installIrqNodes_linkInputs {n : Nat} {ist : IntermediateState}
 -- ============================================================================
 
 /-- An idle thread's slot is no interrupt node's. -/
-theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId) (l : Nat) :
+theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId) {l : Nat}
+    (hl : l < InterruptLineSet.capacity) :
     (SeLe4n.Kernel.idleThreadId c).toObjId ≠ irqNodeId l := by
   intro h
-  have h1 := congrArg SeLe4n.ObjId.toNat h
+  have hcap : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  have h1 : (SeLe4n.Kernel.idleThreadId c).val = (irqNodeId l).val := congrArg SeLe4n.ObjId.val h
   have hc : c.val < 4 := c.isLt
-  simp only [SeLe4n.Kernel.idleThreadId, SeLe4n.ThreadId.toObjId, SeLe4n.ThreadId.ofNat,
-    SeLe4n.ThreadId.toNat, irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toNat] at h1
-  simp only [SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase] at h1
+  rw [SeLe4n.Kernel.idleThreadId_val] at h1
+  simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat',
+    SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase, Nat.mod_eq_of_lt (by omega : 28678 + l < 2 ^ 64)] at h1
   omega
 
 /-- **The idle boot of a configuration that reserves the nodes' ids holds no
@@ -458,7 +466,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
     (base : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok base)
     {l : Nat} (hl : l < InterruptLineSet.capacity) :
     base.state.objects[irqNodeId l]? = none := by
-  have hN := isIrqNodeObjId_irqNodeId (count := InterruptLineSet.capacity) hl
+  have hN := isIrqNodeObjId_irqNodeId (count := InterruptLineSet.capacity) hl (by decide)
   cases hChecked : bootFromPlatformChecked config with
   | error e =>
     rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
@@ -476,7 +484,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
     injection h with h
     subst h
     rw [foldl_storeIdleThread_objects_frame_of_not_idle _ _ _
-      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c l)]
+      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c hl)]
     obtain ⟨_, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist0 hChecked
     cases hO : ist0.state.objects[irqNodeId l]? with
     | none => rfl

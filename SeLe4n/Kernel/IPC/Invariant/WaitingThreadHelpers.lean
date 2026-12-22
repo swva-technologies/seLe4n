@@ -130,7 +130,7 @@ theorem storeTcbIpcState_preserves_blockedThreadsPendingMessageConsistent
         | blockedOnNotification _ => exact h
         | blockedOnSend _ => exact h
         | blockedOnCall _ => exact h
-        | _ => trivial
+        | _ => simp only [TCB.ipcState_setIpcState]
       · -- Different thread: frame
         have hNe' : tid'.toObjId ≠ tid.toObjId := hEq
         have hFrame := storeObject_objects_ne st pair.2 tid.toObjId tid'.toObjId
@@ -175,7 +175,7 @@ theorem storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsist
         | blockedOnNotification _ => exact hTarget
         | blockedOnSend _ => exact hTarget
         | blockedOnCall _ => exact hTarget
-        | _ => trivial
+        | _ => simp only [TCB.ipcState_setIpcState]
       · have hNe' : tid'.toObjId ≠ tid.toObjId := hEq
         have hFrame := storeObject_objects_ne st pair.2 tid.toObjId tid'.toObjId
           (.tcb (TCB.setIpcState { tcb with pendingMessage := msg } ipcState))

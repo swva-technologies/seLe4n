@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.LockSet
+import SeLe4n.Testing.RecordDecisions
 
 /-!
 # WS-SM SM3.B — LockSet regression suite (plan §5.2.SM3.B.9)
@@ -1765,7 +1766,7 @@ private def runPipChainStartChecks : IO Unit := do
                  (some ⟨8⟩) none
      match st with
      | none => true
-     | some tid => decide (ls.containsKey (.object ⟨.tcb, ObjId.ofNat tid.toNat⟩) = true))
+     | some tid => decide (ls.containsKey (.object ⟨.tcb, (⟨tid.word⟩ : ObjId)⟩) = true))
   assertBool "pipChainStart_endpointReply: chain-start callerTid is in static lockSet"
     (let st := pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                  none none
@@ -1773,7 +1774,7 @@ private def runPipChainStartChecks : IO Unit := do
                  none none none none none none none none
      match st with
      | none => true
-     | some tid => decide (ls.containsKey (.object ⟨.tcb, ObjId.ofNat tid.toNat⟩) = true))
+     | some tid => decide (ls.containsKey (.object ⟨.tcb, (⟨tid.word⟩ : ObjId)⟩) = true))
 
 def runLockSetChecks : IO Unit := do
   IO.println "WS-SM SM3.B — LockSet regression suite"

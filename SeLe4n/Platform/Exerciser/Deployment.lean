@@ -120,7 +120,7 @@ def upperDomainBase : Nat := 0x7200
 def lowerWitnessIndex : Nat := 2
 
 theorem lowerWitnessIndex_admissible :
-    SeLe4n.Kernel.separationWitnessAdmissible ⟨lowerWitnessIndex⟩ = true := by
+    SeLe4n.Kernel.separationWitnessAdmissible (.ofNat lowerWitnessIndex) = true := by
   decide
 
 theorem lowerWitnessIndex_below_boundary :
@@ -183,7 +183,7 @@ theorem validatedAuditMonitorClearance_eq :
 -- ============================================================================
 
 /-- The root task's TCB — the lower separation witness. -/
-def rootTaskTcbId : SeLe4n.ObjId := ⟨lowerWitnessIndex⟩
+def rootTaskTcbId : SeLe4n.ObjId := (.ofNat lowerWitnessIndex)
 /-- The root task's CNode. -/
 def rootTaskCNodeId : SeLe4n.ObjId := ⟨3⟩
 /-- The root task's VSpace. -/
@@ -219,16 +219,16 @@ def extraUntypedIdBase : Nat := 0x7000
     from** (`poolUntyped`), at an id of the boot domain's range below its boot
     pools' and the further extensions' untypeds'.  Part 10 retires it. -/
 def poolUntypedId : SeLe4n.ObjId :=
-  ⟨lowerWitnessIndex + SeLe4n.Platform.confinedObjIdRangeSize - 5⟩
+  (.ofNat (lowerWitnessIndex + SeLe4n.Platform.confinedObjIdRangeSize - 5))
 /-- The untrusted domain's initial TCB — the upper separation witness. -/
-def untrustedTcbId : SeLe4n.ObjId := ⟨upperDomainBase⟩
+def untrustedTcbId : SeLe4n.ObjId := (.ofNat (upperDomainBase))
 /-- Its CNode. -/
-def untrustedCNodeId : SeLe4n.ObjId := ⟨upperDomainBase + 1⟩
+def untrustedCNodeId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 1))
 /-- Its VSpace. -/
-def untrustedVSpaceId : SeLe4n.ObjId := ⟨upperDomainBase + 2⟩
+def untrustedVSpaceId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's memory, at an id of that domain's range. -/
-def upperUntypedId : SeLe4n.ObjId := ⟨upperDomainBase + 3⟩
+def upperUntypedId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 3))
 
 /-- The core the untrusted thread is pinned to — core 1, so the two domains'
     threads start on two cores. -/
@@ -399,7 +399,7 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   [ (auditSlot, Capability.auditTrailManage) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
-      rpi5InitialCap ⟨extraUntypedIdBase + i⟩ [.read, .write, .retype])
+      rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
 
 /-- The root CNode: 64 slots, one level resolving a whole 64-bit CPtr through
     the 58-bit guard its capabilities carry. -/
@@ -459,7 +459,7 @@ def upperUntyped (extensions : List (Nat × Nat)) : UntypedObject :=
     (`untypedExtentsOf`), the `i`-th at id `extraUntypedIdBase + i`. -/
 def extraUntypeds (extensions : List (Nat × Nat)) : List (SeLe4n.ObjId × UntypedObject) :=
   (untypedExtentsOf extensions).tail.mapIdx fun i e =>
-    (⟨extraUntypedIdBase + i⟩, rpi5InitialUntyped e.1 e.2)
+    ((.ofNat (extraUntypedIdBase + i)), rpi5InitialUntyped e.1 e.2)
 
 /-- **WS-SX SX5.1 (D13, D14): where the boot builds the root task's IPC
     buffer** on a board whose boot maps `extensions`: four pages directly below
@@ -468,7 +468,7 @@ def extraUntypeds (extensions : List (Nat × Nat)) : List (SeLe4n.ObjId × Untyp
     and the buffer at `rootIpcBufferVAddr`.  What each board's exerciser
     binding returns as its `rootServerFor`. -/
 def rootServer (extensions : List (Nat × Nat)) : Option RootServerReservation :=
-  rootServerReservationOf extensions ⟨lowerWitnessIndex⟩ (SeLe4n.VAddr.ofNat rootIpcBufferVAddr)
+  rootServerReservationOf extensions (.ofNat lowerWitnessIndex) (SeLe4n.VAddr.ofNat rootIpcBufferVAddr)
     rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot)
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=

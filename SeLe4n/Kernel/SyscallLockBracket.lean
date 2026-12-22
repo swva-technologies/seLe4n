@@ -587,7 +587,7 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
       if receiveGateRefuses decoded.syscallId tid s cap then none else
       match decoded.syscallId, cap.target with
       | .tcbSuspend, .object objId =>
-          match (SeLe4n.ThreadId.ofNat objId.toNat).toValid? with
+          match (⟨objId.word⟩ : SeLe4n.ThreadId).toValid? with
           | none => none
           | some valid => some (.ofThreadTarget tid valid.val)
       | .send, .object epId =>
@@ -657,10 +657,10 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
       -- `lockSetForSyscall` answers `none` at every one of them whatever these
       -- fields hold, so the object domain is untouched.
       | .tcbResume, .object objId =>
-          some (.ofThreadTarget tid (SeLe4n.ThreadId.ofNat objId.toNat))
+          some (.ofThreadTarget tid (⟨objId.word⟩ : SeLe4n.ThreadId))
       | .tcbSetPriority, .object objId
       | .tcbSetMCPriority, .object objId =>
-          some (.ofThreadTarget tid (SeLe4n.ThreadId.ofNat objId.toNat))
+          some (.ofThreadTarget tid (⟨objId.word⟩ : SeLe4n.ThreadId))
       | .tcbSetAffinity, .object objId =>
           match Architecture.SyscallArgDecode.decodeSetAffinityArgs decoded with
           | .error _ => none
@@ -669,13 +669,14 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
               | .error _ => none
               | .ok affinity =>
                   some { caller := tid,
-                         targetThread := some (SeLe4n.ThreadId.ofNat objId.toNat),
+                         targetThread := some (⟨objId.word⟩ : SeLe4n.ThreadId),
                          affinity := some affinity }
       -- WS-ZA ZA6.4: a configure names its context through the SAME resolver
       -- the live arm configures through (`resolveSchedControlConfigureTarget`):
       -- the context capability is extra capability 0 (WS-SX SX6.4), the invoked
       -- capability a core's scheduling control.
-      | .schedContextConfigure, .schedControl core =>
+      | .schedContextConfigure, .schedControl coreW =>
+          let core := coreW.toNat
           match callerExtraCapAddr? s tid decoded.msgInfo.extraCaps 0 with
           | none => none
           | some scCPtr =>
@@ -796,7 +797,6 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
       -- Only the `.object` arm survives: a suspend names a TCB object, and the
       -- guard is `ThreadId.toValid?`, whose witness carries the refusal.
       cases hTgt : cap.target with
-      | cnodeSlotWord _ => rw [hTgt] at h; exact absurd h (by simp)
       | replyCap _ => rw [hTgt] at h; exact absurd h (by simp)
       | auditTrail _ => rw [hTgt] at h; exact absurd h (by simp)
       | schedControl _ => rw [hTgt] at h; exact absurd h (by simp)
@@ -808,7 +808,7 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
       | object objId =>
       rw [hTgt] at h
       simp only at h
-      cases hV : (SeLe4n.ThreadId.ofNat objId.toNat).toValid? with
+      cases hV : (⟨objId.word⟩ : SeLe4n.ThreadId).toValid? with
       | none => rw [hV] at h; exact absurd h (by simp)
       | some valid =>
         rw [hV] at h

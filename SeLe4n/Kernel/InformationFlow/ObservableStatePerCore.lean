@@ -947,7 +947,7 @@ theorem onCore_setReplenishQueueOnCore (ctx : LabelingContext) (L : SecurityLabe
 
 /-- SM8.A.4: the diagnostic timeout-error log is invisible on any core. -/
 theorem onCore_setLastTimeoutErrorsOnCore (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+    (s : SystemState) (c c' : CoreId) (v : List TimeoutError) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setLastTimeoutErrorsOnCore c' v }
       = ObservableState.onCore ctx c L s := by
@@ -1020,7 +1020,6 @@ theorem capTargetObservable_monotone (ctx : LabelingContext) {L₁ L₂ : Securi
     capTargetObservable ctx (IfObserver.ofLabel L₂) target = true := by
   cases target with
   | object oid => exact objectObservable_monotone ctx hFlow oid h
-  | cnodeSlotWord w => exact objectObservable_monotone ctx hFlow (SeLe4n.Model.CapTarget.wordCnode w) h
   | replyCap rid => exact objectObservable_monotone ctx hFlow rid.toObjId h
   -- WS-SM SM9.A.9: an audit-trail capability names no object, so its
   -- observability is constant `true` and monotonicity is immediate.  The arm is
@@ -1038,7 +1037,7 @@ theorem capTargetObservable_monotone (ctx : LabelingContext) {L₁ L₂ : Securi
   | asidControl _ => exact h
   | asidPool p => exact objectObservable_monotone ctx hFlow p h
   | serviceRegistry _ => exact h
-  | irqHandler l => exact objectObservable_monotone ctx hFlow (irqNodeId l) h
+  | irqHandler l => exact objectObservable_monotone ctx hFlow (irqNodeIdW l) h
 
 /-- SM8.A.4: the SM7.D per-core instruction-cache view is invisible to every
 per-core observer — the structural sibling of `perCoreTlb` above, and a timing
@@ -1278,8 +1277,8 @@ theorem eq_of_cnodeVisibilityLe_of_slots_eq {cn₁ cn₂ : CNode}
     · intro i hi₁ hi₂
       have e : cn₁.slots.get? (SeLe4n.Slot.ofNat i) = cn₂.slots.get? (SeLe4n.Slot.ofNat i) := by
         rw [hSlots]
-      simpa only [CNode.slots_agree, slotArrayGet, SeLe4n.Slot.toNat_ofNat, hi₁, hi₂,
-        dif_pos] using e
+      simpa only [CNode.slots_agree, slotArrayGet,
+        SeLe4n.Slot.toNat_ofNat (cn₁.lt_word_of_lt_cells hi₁), hi₁, hi₂, dif_pos] using e
   -- The spare records are no slot's capability (`SpareCells`: logically one value).
   exact CNode.ext_of_fields h.radixWidth hCells h.links
     hOcc hHead

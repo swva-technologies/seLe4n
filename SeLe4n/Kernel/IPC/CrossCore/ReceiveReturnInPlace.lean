@@ -262,7 +262,7 @@ end ReturnAgree
 
 section ReturnMessageSlots
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 /-- seL4's three writes commute with a message written into another thread. -/
 theorem schedContextReturnLinks_msg (st : SystemState) (vS : SeLe4n.ValidObjId)

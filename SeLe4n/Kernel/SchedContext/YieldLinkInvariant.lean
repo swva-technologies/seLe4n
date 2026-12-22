@@ -25,7 +25,7 @@ open SeLe4n.Model
 
 /-- WS-ZA ZA6.6: the yield codes a slot holds: a thread's yield-to code first,
 a context's yield-from code second, `0` for every other end. -/
-def objYieldCodes : Option KernelObject → Nat × Nat
+def objYieldCodes : Option KernelObject → UInt64 × UInt64
   | some (.tcb t) => (t.yieldToCode, 0)
   | some (.schedContext sc) => (0, sc.yieldFromCode)
   | _ => (0, 0)
@@ -41,7 +41,7 @@ theorem objYieldCodes_of_getSchedContext? {st : SystemState} {s : SeLe4n.SchedCo
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp h]; rfl
 
 /-- A slot whose yield-from code is set holds a context. -/
-theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : Nat}
+theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
     (h : (objYieldCodes st.objects[k]?).2 = n) (hn : n ≠ 0) :
     ∃ sc, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId k) = some sc ∧
       sc.yieldFromCode = n := by
@@ -54,7 +54,7 @@ theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.Obj
       | exact ⟨_, (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hO, h⟩
 
 /-- A slot whose yield-to code is set holds a thread. -/
-theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : Nat}
+theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
     (h : (objYieldCodes st.objects[k]?).1 = n) (hn : n ≠ 0) :
     ∃ t, st.getTcb? (SeLe4n.ThreadId.ofObjId k) = some t ∧ t.yieldToCode = n := by
   cases hO : st.objects[k]? with
@@ -444,23 +444,23 @@ context linked back to it.  Each end holds the other's id itself and `0` for
 none, so a link names no slot at the reserved id `0`. -/
 def yieldLinksAgree (st : SystemState) : Prop :=
   ∀ t s : SeLe4n.ObjId,
-    ((objYieldCodes st.objects[t]?).1 = s.val ∧ s.val ≠ 0) ↔
-      ((objYieldCodes st.objects[s]?).2 = t.val ∧ t.val ≠ 0)
+    ((objYieldCodes st.objects[t]?).1 = s.word ∧ s.word ≠ 0) ↔
+      ((objYieldCodes st.objects[s]?).2 = t.word ∧ t.word ≠ 0)
 
 /-- WS-ZA ZA6.29: **a link set between two clear ends keeps the agreement**:
 slot `a`'s yield-to code set to `b` and slot `b`'s yield-from code set to `a`,
 both clear before and neither the reserved id `0`, every other slot's codes
 kept. -/
 theorem yieldLinksAgree_of_link {st st' : SystemState} (h : st.yieldLinksAgree)
-    {a b : SeLe4n.ObjId} (ha : a.val ≠ 0) (hb : b.val ≠ 0)
+    {a b : SeLe4n.ObjId} (ha : a.word ≠ 0) (hb : b.word ≠ 0)
     (ha0 : (objYieldCodes st.objects[a]?).1 = 0)
     (hb0 : (objYieldCodes st.objects[b]?).2 = 0)
-    (hA : objYieldCodes st'.objects[a]? = (b.val, (objYieldCodes st.objects[a]?).2))
-    (hB : objYieldCodes st'.objects[b]? = ((objYieldCodes st.objects[b]?).1, a.val))
+    (hA : objYieldCodes st'.objects[a]? = (b.word, (objYieldCodes st.objects[a]?).2))
+    (hB : objYieldCodes st'.objects[b]? = ((objYieldCodes st.objects[b]?).1, a.word))
     (hO : ∀ k, k ≠ a → k ≠ b → objYieldCodes st'.objects[k]? = objYieldCodes st.objects[k]?) :
     st'.yieldLinksAgree := by
-  have hId : ∀ {x y : SeLe4n.ObjId}, x.val = y.val → x = y := fun {x y} e => by
-    cases x; cases y; cases e; rfl
+  have hId : ∀ {x y : SeLe4n.ObjId}, x.word = y.word → x = y := fun {x y} e => by
+    cases x; cases y; simp only at e; subst e; rfl
   have hfst : ∀ t, t ≠ a →
       (objYieldCodes st'.objects[t]?).1 = (objYieldCodes st.objects[t]?).1 := by
     intro t ht
@@ -482,13 +482,13 @@ theorem yieldLinksAgree_of_link {st st' : SystemState} (h : st.yieldLinksAgree)
       dsimp only
       constructor
       · intro e; exact absurd (hId e.1.symm) hs
-      · intro e; obtain ⟨h1, h2⟩ := (h a s).mpr ⟨e.1, ha⟩; omega
+      · intro e; obtain ⟨h1, h2⟩ := (h a s).mpr ⟨e.1, ha⟩; exact absurd (ha0.symm.trans h1).symm h2
   · rw [hfst t ht]
     by_cases hs : s = b
     · rw [hs, hB]
       dsimp only
       constructor
-      · intro e; have := (h t b).mp e; omega
+      · intro e; have := (h t b).mp e; exact absurd (hb0.symm.trans this.1).symm this.2
       · intro e; exact absurd (hId e.1.symm) ht
     · rw [hsnd s hs]; exact h t s
 
@@ -497,12 +497,12 @@ clear: the caller has yielded to no context and the context records no
 yielder, neither end at the reserved id `0`. -/
 theorem setYieldLink_preserves_yieldLinksAgree (st : SystemState) (s : SeLe4n.SchedContextId)
     (caller : SeLe4n.ThreadId) (hInv : st.objects.invExt) {sc : SchedContext} {t : TCB}
-    (hs : s.val ≠ 0) (hc : caller.val ≠ 0)
+    (hs : s.word ≠ 0) (hc : caller.word ≠ 0)
     (hS : st.getSchedContext? s = some sc) (hS0 : sc.yieldFromCode = 0)
     (hT : st.getTcb? caller = some t) (hT0 : t.yieldToCode = 0) (h : st.yieldLinksAgree) :
     (setYieldLink st s caller).yieldLinksAgree := by
   have hI1 := updateSchedContext_preserves_objects_invExt st s
-    (fun sc => { sc with yieldFromCode := caller.val }) hInv
+    (fun sc => { sc with yieldFromCode := caller.word }) hInv
   have hNe : caller.toObjId ≠ s.toObjId := by
     intro e
     have h1 := (getTcb?_eq_some_iff _ _ _).mp hT
@@ -513,15 +513,15 @@ theorem setYieldLink_preserves_yieldLinksAgree (st : SystemState) (s : SeLe4n.Sc
     (by rw [objYieldCodes_of_getTcb? hT]; exact hT0)
     (by rw [objYieldCodes_of_getSchedContext? hS]; exact hS0) ?_ ?_ ?_
   · rw [objYieldCodes_of_getTcb? hT]
-    have e : ((st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.val })).updateTcb
-        caller (fun t => { t with yieldToCode := s.val })).getTcb? caller =
-        some { t with yieldToCode := s.val } := by
+    have e : ((st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.word })).updateTcb
+        caller (fun t => { t with yieldToCode := s.word })).getTcb? caller =
+        some { t with yieldToCode := s.word } := by
       rw [updateTcb_getTcb?_self _ _ _ hI1, updateSchedContext_getTcb? _ _ _ hInv, hT]; rfl
     rw [objYieldCodes_of_getTcb? e]; rfl
   · rw [objYieldCodes_of_getSchedContext? hS]
-    have e : ((st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.val })).updateTcb
-        caller (fun t => { t with yieldToCode := s.val })).getSchedContext? s =
-        some { sc with yieldFromCode := caller.val } := by
+    have e : ((st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.word })).updateTcb
+        caller (fun t => { t with yieldToCode := s.word })).getSchedContext? s =
+        some { sc with yieldFromCode := caller.word } := by
       rw [updateTcb_getSchedContext? _ _ _ hI1, updateSchedContext_getSchedContext?_self _ _ _ hInv,
         hS]; rfl
     rw [objYieldCodes_of_getSchedContext? e]; rfl
@@ -535,7 +535,7 @@ theorem setYieldLink_yieldToCodesSetOnly {L : SeLe4n.ObjId → Prop} (st : Syste
     (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (hL : L caller.toObjId) : YieldToCodesSetOnly L (setYieldLink st s caller) st := by
   have hI1 := updateSchedContext_preserves_objects_invExt st s
-    (fun sc => { sc with yieldFromCode := caller.val }) hInv
+    (fun sc => { sc with yieldFromCode := caller.word }) hInv
   unfold setYieldLink
   intro k hk
   have hne : caller.toObjId ≠ k := fun e => hk (e ▸ hL)
@@ -552,7 +552,7 @@ theorem yieldLinksAgree_of_clear {st : SystemState}
     (h : ∀ k : SeLe4n.ObjId, objYieldCodes st.objects[k]? = (0, 0)) : st.yieldLinksAgree :=
   fun t s => by
     rw [h t, h s]
-    exact ⟨fun e => absurd e (by omega), fun e => absurd e (by omega)⟩
+    exact ⟨fun e => absurd e.1.symm e.2, fun e => absurd e.1.symm e.2⟩
 
 /-- The default state holds no object, so no link. -/
 theorem default_yieldLinksAgree : (default : SystemState).yieldLinksAgree :=
@@ -565,14 +565,14 @@ theorem default_yieldLinksAgree : (default : SystemState).yieldLinksAgree :=
 names `b` as its yield-to context, a step that clears `a`'s yield-to code and
 `b`'s yield-from code and keeps every other code agrees as the pre-state did. -/
 theorem yieldLinksAgree_of_unlink {st st' : SystemState} (h : st.yieldLinksAgree)
-    {a b : SeLe4n.ObjId} (hab : (objYieldCodes st.objects[a]?).1 = b.val ∧ b.val ≠ 0)
+    {a b : SeLe4n.ObjId} (hab : (objYieldCodes st.objects[a]?).1 = b.word ∧ b.word ≠ 0)
     (hA : objYieldCodes st'.objects[a]? = (0, (objYieldCodes st.objects[a]?).2))
     (hB : objYieldCodes st'.objects[b]? = ((objYieldCodes st.objects[b]?).1, 0))
     (hO : ∀ k, k ≠ a → k ≠ b → objYieldCodes st'.objects[k]? = objYieldCodes st.objects[k]?) :
     st'.yieldLinksAgree := by
   have hba := (h a b).mp hab
-  have hId : ∀ {x y : SeLe4n.ObjId}, x.val = y.val → x = y := fun {x y} e => by
-    cases x; cases y; cases e; rfl
+  have hId : ∀ {x y : SeLe4n.ObjId}, x.word = y.word → x = y := fun {x y} e => by
+    cases x; cases y; simp only at e; subst e; rfl
   have hfst : ∀ t, t ≠ a →
       (objYieldCodes st'.objects[t]?).1 = (objYieldCodes st.objects[t]?).1 := by
     intro t ht
@@ -589,7 +589,7 @@ theorem yieldLinksAgree_of_unlink {st st' : SystemState} (h : st.yieldLinksAgree
   by_cases ht : t = a
   · subst ht
     rw [hA]
-    refine ⟨fun e => by dsimp only at e; omega, fun e => ?_⟩
+    refine ⟨fun e => absurd e.1.symm e.2, fun e => ?_⟩
     by_cases hsb : s = b
     · subst hsb; rw [hB] at e; exact absurd e.1.symm e.2
     · rw [hsnd s hsb] at e
@@ -600,7 +600,7 @@ theorem yieldLinksAgree_of_unlink {st st' : SystemState} (h : st.yieldLinksAgree
     by_cases hsb : s = b
     · subst hsb
       rw [hB]
-      refine ⟨fun e => ?_, fun e => by dsimp only at e; omega⟩
+      refine ⟨fun e => ?_, fun e => absurd e.1.symm e.2⟩
       have e' := ((h t s).mp e).1
       rw [hba.1] at e'
       exact absurd (hId e').symm ht
@@ -714,7 +714,7 @@ theorem cancelYieldFrom_yieldToCode_zero (st : SystemState) (s : SeLe4n.SchedCon
   · split at ht
     · exact h0 _ ht
     · rename_i k _
-      refine updateTcb_yieldToCode_zero (st.updateSchedContext s SchedContext.yieldCleared) ⟨k + 1⟩
+      refine updateTcb_yieldToCode_zero (st.updateSchedContext s SchedContext.yieldCleared) _
         TCB.yieldCleared (fun _ _ => rfl)
         (updateSchedContext_preserves_objects_invExt _ _ _ hInv) tid ?_ ht
       intro t2 h2
@@ -733,12 +733,12 @@ theorem completeYieldFrom_yieldToCode_zero (st : SystemState) (s : SeLe4n.SchedC
   · split at h
     · exact h0 _ h
     · rename_i k _
-      exact cancelYieldFrom_yieldToCode_zero _ s (setConsumed_preserves_objects_invExt st s ⟨k + 1⟩ hInv)
-        tid (setConsumed_yieldToCode_zero st s ⟨k + 1⟩ hInv tid h0) _ h
+      exact cancelYieldFrom_yieldToCode_zero _ s (setConsumed_preserves_objects_invExt st s _ hInv)
+        tid (setConsumed_yieldToCode_zero st s _ hInv tid h0) _ h
   · exact h0 _ h
 
 /-- ...and so does a held context's completion. -/
-theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : Nat)
+theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : UInt64)
     (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId)
     (h0 : ∀ t, st.getTcb? tid = some t → t.yieldToCode = 0) {t' : TCB}
     (h : (completeHeldYield st held).getTcb? tid = some t') : t'.yieldToCode = 0 := by
@@ -774,7 +774,7 @@ theorem completeYieldFrom_yieldFromCode_self (st : SystemState) (s : SeLe4n.Sche
     · exact cancelYieldFrom_yieldFromCode_self _ s (setConsumed_preserves_objects_invExt _ _ _ hInv) h
   · rename_i hS; rw [hS] at h; cases h
 
-theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : Nat)
+theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : UInt64)
     (hInv : st.objects.invExt) : (completeHeldYield st held).objects.invExt := by
   unfold completeHeldYield
   split
@@ -805,22 +805,22 @@ theorem cancelYieldTo_preserves_yieldLinksAgree (st : SystemState) (tid : SeLe4n
     · exact h
     · rename_i k hc
       have hab : (objYieldCodes st.objects[tid.toObjId]?).1 =
-          (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId.val ∧
-          (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId.val ≠ 0 :=
-        ⟨by rw [objYieldCodes_of_getTcb? hT]; exact hc, Nat.succ_ne_zero _⟩
+          (⟨t.yieldToCode⟩ : SeLe4n.SchedContextId).toObjId.word ∧
+          (⟨t.yieldToCode⟩ : SeLe4n.SchedContextId).toObjId.word ≠ 0 :=
+        ⟨by rw [objYieldCodes_of_getTcb? hT]; rfl, hc⟩
       obtain ⟨sc, hS, -⟩ := getSchedContext?_of_objYieldCodes_snd ((h _ _).mp hab).1 ((h _ _).mp hab).2
-      have hS' : st.getSchedContext? ⟨k + 1⟩ = some sc := hS
-      have hInv1 := updateSchedContext_preserves_objects_invExt st ⟨k + 1⟩ SchedContext.yieldCleared hInv
-      have hT1 : (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
+      have hS' : st.getSchedContext? ⟨t.yieldToCode⟩ = some sc := hS
+      have hInv1 := updateSchedContext_preserves_objects_invExt st ⟨t.yieldToCode⟩ SchedContext.yieldCleared hInv
+      have hT1 : (st.updateSchedContext ⟨t.yieldToCode⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
         rw [updateSchedContext_getTcb? _ _ _ hInv]; exact hT
-      have hS1 : (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).getSchedContext? ⟨k + 1⟩ =
+      have hS1 : (st.updateSchedContext ⟨t.yieldToCode⟩ SchedContext.yieldCleared).getSchedContext? ⟨t.yieldToCode⟩ =
           some sc.yieldCleared := by
         rw [updateSchedContext_getSchedContext?_self _ _ _ hInv, hS']; rfl
-      have hne : tid.toObjId ≠ (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId := fun e => by
+      have hne : tid.toObjId ≠ (⟨t.yieldToCode⟩ : SeLe4n.SchedContextId).toObjId := fun e => by
         have e1 := (getTcb?_eq_some_iff _ _ _).mp hT
         have e2 := (getSchedContext?_eq_some_iff _ _ _).mp hS'
         rw [e] at e1; rw [e1] at e2; cases e2
-      have hT2 : ((st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).updateTcb tid
+      have hT2 : ((st.updateSchedContext ⟨t.yieldToCode⟩ SchedContext.yieldCleared).updateTcb tid
           TCB.yieldCleared).getTcb? tid = some t.yieldCleared := by
         rw [updateTcb_getTcb?_self _ _ _ hInv1, hT1]; rfl
       refine yieldLinksAgree_of_unlink h hab ?_ ?_ ?_
@@ -856,23 +856,24 @@ theorem cancelYieldFrom_preserves_yieldLinksAgree (st : SystemState) (s : SeLe4n
     · exact h
     · rename_i k hc
       have hba : (objYieldCodes st.objects[s.toObjId]?).2 =
-          (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId.val ∧ (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId.val ≠ 0 :=
-        ⟨by rw [objYieldCodes_of_getSchedContext? hS]; exact hc, Nat.succ_ne_zero _⟩
+          (⟨sc.yieldFromCode⟩ : SeLe4n.ThreadId).toObjId.word ∧
+          (⟨sc.yieldFromCode⟩ : SeLe4n.ThreadId).toObjId.word ≠ 0 :=
+        ⟨by rw [objYieldCodes_of_getSchedContext? hS]; rfl, hc⟩
       have hab := (h _ _).mpr hba
       obtain ⟨t, hT, -⟩ := getTcb?_of_objYieldCodes_fst hab.1 hab.2
-      have hT' : st.getTcb? ⟨k + 1⟩ = some t := hT
+      have hT' : st.getTcb? ⟨sc.yieldFromCode⟩ = some t := hT
       have hInv1 := updateSchedContext_preserves_objects_invExt st s SchedContext.yieldCleared hInv
-      have hne : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId ≠ s.toObjId := fun e => by
+      have hne : (⟨sc.yieldFromCode⟩ : SeLe4n.ThreadId).toObjId ≠ s.toObjId := fun e => by
         have e1 := (getTcb?_eq_some_iff _ _ _).mp hT'
         have e2 := (getSchedContext?_eq_some_iff _ _ _).mp hS
         rw [e] at e1; rw [e1] at e2; cases e2
-      have hT1 : (st.updateSchedContext s SchedContext.yieldCleared).getTcb? ⟨k + 1⟩ = some t := by
+      have hT1 : (st.updateSchedContext s SchedContext.yieldCleared).getTcb? ⟨sc.yieldFromCode⟩ = some t := by
         rw [updateSchedContext_getTcb? _ _ _ hInv]; exact hT'
       have hS1 : (st.updateSchedContext s SchedContext.yieldCleared).getSchedContext? s =
           some sc.yieldCleared := by
         rw [updateSchedContext_getSchedContext?_self _ _ _ hInv, hS]; rfl
-      have hT2 : ((st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨k + 1⟩
-          TCB.yieldCleared).getTcb? ⟨k + 1⟩ = some t.yieldCleared := by
+      have hT2 : ((st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨sc.yieldFromCode⟩
+          TCB.yieldCleared).getTcb? ⟨sc.yieldFromCode⟩ = some t.yieldCleared := by
         rw [updateTcb_getTcb?_self _ _ _ hInv1, hT1]; rfl
       refine yieldLinksAgree_of_unlink h hab ?_ ?_ ?_
       · rw [objYieldCodes_of_getTcb? hT2, objYieldCodes_of_getTcb? hT']; rfl
@@ -895,7 +896,7 @@ theorem completeYieldFrom_preserves_yieldLinksAgree (st : SystemState) (s : SeLe
         (yieldLinksAgree_of_kept (setConsumed_yieldLinksKept _ _ _ hInv) h)
   · exact h
 
-theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : Nat)
+theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : UInt64)
     (hInv : st.objects.invExt) (h : st.yieldLinksAgree) :
     (completeHeldYield st held).yieldLinksAgree := by
   unfold completeHeldYield
@@ -951,7 +952,7 @@ theorem completeYieldFrom_yieldToCodesUnset (st : SystemState) (s : SeLe4n.Sched
         (.of_kept (setConsumed_yieldLinksKept _ _ _ hInv))
   · exact .refl _ st
 
-theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : Nat)
+theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt64)
     (hInv : st.objects.invExt) : YieldToCodesUnset (completeHeldYield st held) st := by
   unfold completeHeldYield
   split
@@ -963,34 +964,39 @@ theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : Nat)
 back, so handing it the context's consumed time and cancelling its link from
 either end is one write sequence. -/
 theorem completeYieldFrom_eq_completeYieldTo (st : SystemState) (s : SeLe4n.SchedContextId)
-    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : Nat}
-    (hS : st.getSchedContext? s = some sc) (hk : sc.yieldFromCode = k + 1) :
-    completeYieldFrom st s = completeYieldTo st ⟨k + 1⟩ := by
-  obtain ⟨sv⟩ := s
-  have hba : (objYieldCodes st.objects[(⟨sv⟩ : SeLe4n.SchedContextId).toObjId]?).2 =
-      (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId.val ∧ (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId.val ≠ 0 :=
-    ⟨by rw [objYieldCodes_of_getSchedContext? hS]; exact hk, Nat.succ_ne_zero _⟩
+    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : UInt64}
+    (hS : st.getSchedContext? s = some sc) (hk : sc.yieldFromCode = k) (hk0 : k ≠ 0) :
+    completeYieldFrom st s = completeYieldTo st ⟨k⟩ := by
+  have hba : (objYieldCodes st.objects[s.toObjId]?).2 =
+      (⟨k⟩ : SeLe4n.ThreadId).toObjId.word ∧ (⟨k⟩ : SeLe4n.ThreadId).toObjId.word ≠ 0 :=
+    ⟨by rw [objYieldCodes_of_getSchedContext? hS]; exact hk, hk0⟩
   have hab := (h _ _).mpr hba
   obtain ⟨t, hT, ht⟩ := getTcb?_of_objYieldCodes_fst hab.1 hab.2
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := sv) hab.2
-  have hT' : st.getTcb? ⟨k + 1⟩ = some t := hT
-  have ht0 : t.yieldToCode = m + 1 := ht
-  have hK := setConsumed_yieldLinksKept (callOnly := false) st ⟨m + 1⟩ ⟨k + 1⟩ hInv
-  have hb' : (objYieldCodes (setConsumed st ⟨m + 1⟩ ⟨k + 1⟩).objects[
-      (⟨m + 1⟩ : SeLe4n.SchedContextId).toObjId]?).2 = k + 1 := by
+  have hT' : st.getTcb? ⟨k⟩ = some t := hT
+  have ht0 : t.yieldToCode = s.word := ht
+  have hs0 : s.word ≠ 0 := hab.2
+  have hK := setConsumed_yieldLinksKept (callOnly := false) st s ⟨k⟩ hInv
+  have hb' : (objYieldCodes (setConsumed st s ⟨k⟩).objects[s.toObjId]?).2 = k := by
     rw [hK, objYieldCodes_of_getSchedContext? hS]; exact hk
-  have ha' : (objYieldCodes (setConsumed st ⟨m + 1⟩ ⟨k + 1⟩).objects[
-      (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId]?).1 = m + 1 := by
+  have ha' : (objYieldCodes (setConsumed st s ⟨k⟩).objects[
+      (⟨k⟩ : SeLe4n.ThreadId).toObjId]?).1 = s.word := by
     rw [hK, objYieldCodes_of_getTcb? hT']; exact ht0
-  obtain ⟨sc', hS', hk'⟩ := getSchedContext?_of_objYieldCodes_snd hb' (Nat.succ_ne_zero _)
-  obtain ⟨t', hT'', ht'⟩ := getTcb?_of_objYieldCodes_fst ha' (Nat.succ_ne_zero _)
+  obtain ⟨sc', hS', hk'⟩ := getSchedContext?_of_objYieldCodes_snd hb' hk0
+  obtain ⟨t', hT'', ht'⟩ := getTcb?_of_objYieldCodes_fst ha' hs0
+  have e1 : (setConsumed st s ⟨k⟩).getSchedContext? s = some sc' := hS'
+  have e2 : (setConsumed st s ⟨k⟩).getTcb? ⟨k⟩ = some t' := hT''
   unfold completeYieldFrom completeYieldTo
   rw [hS, hT']
-  simp only [hk, ht0]
-  unfold cancelYieldFrom cancelYieldTo
-  have e1 : (setConsumed st ⟨m + 1⟩ ⟨k + 1⟩).getSchedContext? ⟨m + 1⟩ = some sc' := hS'
-  have e2 : (setConsumed st ⟨m + 1⟩ ⟨k + 1⟩).getTcb? ⟨k + 1⟩ = some t' := hT''
-  rw [e1, e2]
-  simp only [hk', ht']
+  dsimp only
+  rw [hk, ht0]
+  split
+  · exact absurd rfl hk0
+  · unfold cancelYieldFrom cancelYieldTo
+    rw [e1, e2]
+    dsimp only
+    rw [hk', ht']
+    split
+    · exact absurd rfl hk0
+    · rfl
 
 end SeLe4n.Model.SystemState

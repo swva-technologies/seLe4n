@@ -287,7 +287,7 @@ theorem irqControlGet_preserves_projection {st st' : SystemState}
   rw [irqControlGet_eq_signalThenInsert] at hStep
   split at hStep
   · cases hStep
-  · cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf line)
+  · cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at hStep; cases hStep
     | ok p =>
@@ -444,7 +444,7 @@ theorem asidPoolAssign_preserves_projection {st st' : SystemState} {pool : SeLe4
     Architecture.asidPoolFreeAsid?_spec (Architecture.asidPoolTaken_lt hTaken) hFree
   have hSlotHigh : asidPoolObservable ctx observer st a.poolSlot = false := by
     unfold asidPoolObservable
-    rw [hSlot, (Architecture.asidPoolNamedAt_iff _ _ _).1 hN]
+    rw [hSlot, (Architecture.asidPoolNamedAt_iff _ _ _ hTaken).1 hN]
     exact hPoolHigh
   refine (storeObject_preserves_projection ctx observer (Architecture.withAsidBound st a rootId) st'
     rootId _ hRootHigh (SystemState.withAsidEntry_objects_invExt _ _ hObjInv) hS).trans ?_

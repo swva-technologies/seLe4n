@@ -878,22 +878,22 @@ theorem receiveReturnSchedContext_objectIndexSetComplete (blocks : Bool) (st : S
 
 /-- The holder a receive's busy reply cancels is one the receiver flows to. -/
 theorem recvBusyReplyHolderCode_flows {tid : SeLe4n.ThreadId} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {st : SystemState} {k : Nat}
-    (h : recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) :
-    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k + 1⟩) = true := by
+    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
+    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k⟩) = true := by
   unfold recvBusyReplyHolderCode at h
   split at h
-  · cases h
+  · exact absurd h.symm hk
   · split at h
-    · cases h
+    · exact absurd h.symm hk
     · dsimp only at h
       split at h
-      · cases h
+      · exact absurd h.symm hk
       · split at h
         · rename_i hF
           rw [h] at hF
           exact hF
-        · cases h
+        · exact absurd h.symm hk
 
 /-- A thread a hidden thread flows to is hidden. -/
 theorem threadHigh_of_flowsTo {a b : SeLe4n.ThreadId}
@@ -957,20 +957,21 @@ theorem cancelRecvBusyReply_preserves_projection {tid : SeLe4n.ThreadId} {gate :
       PriorityInheritance.blockingServer s t = some server →
       threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
-    (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k + 1 →
-      st.getTcb? ⟨k + 1⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
+    (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
+      st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
     projectState ctx observer (cancelRecvBusyReply ctx tid gate decoded ec st) =
       projectState ctx observer st := by
   unfold cancelRecvBusyReply
-  cases hC : recvBusyReplyHolderCode ctx tid gate decoded st with
-  | zero => rfl
-  | succ k =>
+  generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
+  by_cases h0 : k = 0
+  · simp only [h0, ↓reduceIte]
+  · simp only [h0, ↓reduceIte]
     exact cancelReplyHolder_preserves_projection hValid hBlockingChainHigh
-      (threadHigh_of_flowsTo (recvBusyReplyHolderCode_flows hC) hReceiverHigh)
-      (hRh k · hC) hQ hN hIdx hInv
+      (threadHigh_of_flowsTo (recvBusyReplyHolderCode_flows hC h0) hReceiverHigh)
+      (hRh k · hC h0) hQ hN hIdx hInv
 
 /-- **The thread a call donation lends from is the caller's context**, so a
 hidden caller's donated context is hidden under equal binding labels. -/
@@ -1141,8 +1142,8 @@ theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : 
       threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
-    (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k + 1 →
-      st.getTcb? ⟨k + 1⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
+    (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
+      st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hObjInv : st.objects.invExt)
     (hIdx : objectIndexSetComplete st)

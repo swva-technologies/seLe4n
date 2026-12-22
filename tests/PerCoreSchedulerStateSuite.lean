@@ -141,7 +141,7 @@ example (c : CoreId) (n : Nat) :
 example (c : CoreId) (n : Nat) :
     ((default : SchedulerState).setDomainScheduleIndexOnCore c n).domainScheduleIndexOnCore c = n :=
   SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self _ c _
-example (c : CoreId) (es : List (SeLe4n.ThreadId × SeLe4n.Model.KernelError)) :
+example (c : CoreId) (es : List TimeoutError) :
     ((default : SchedulerState).setLastTimeoutErrorsOnCore c es).lastTimeoutErrorsOnCore c = es :=
   SchedulerState.setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self _ c _
 

@@ -72,7 +72,7 @@ theorem KeepsBindings.mapValueAt {B s : SystemState} (h : KeepsBindings B s) (k 
   · exact h tid tcb' hO
 
 theorem KeepsBindings.setSlotLinkWords {B s : SystemState} (h : KeepsBindings B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     KeepsBindings B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -177,7 +177,7 @@ theorem CarriesThreads.mapValueAt {B s : SystemState} (h : CarriesThreads B s) (
   · exact ⟨t1, hg, e1⟩
 
 theorem CarriesThreads.setSlotLinkWords {B s : SystemState} (h : CarriesThreads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     CarriesThreads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -281,7 +281,7 @@ transfer in place, the priority walk, then the frame with the transfer's
 report.  The caller and the receiver enter as the words the transfer reads of
 them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performCallCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -358,7 +358,7 @@ reads of them (`capTransferK`), read before the rendezvous, and the message as
 its four words (`deliverCapsFrameWords`): the caller's own register file is the
 one the rewind writes, so no reference to it may be held across that write. -/
 @[noinline] def performCallNoReplyCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -443,7 +443,7 @@ transfer's report, its words `w0`, `w2`..`w5` read from the sender's saved
 registers before the take.  The sender and the receiver enter as the words the
 transfer reads of them (`capTransferK`), read before the take. -/
 @[noinline] def performTakeCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : Concurrency.CoreId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (core : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (w0 w2 w3 w4 w5 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=

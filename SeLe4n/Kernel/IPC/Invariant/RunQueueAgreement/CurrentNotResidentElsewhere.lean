@@ -66,15 +66,14 @@ theorem of_noResidents {st : SystemState} (h : ∀ d, st.machine.residentOnCore 
    fun d _ hR => absurd (hR.symm.trans (h d)) (by simp)⟩
 
 theorem default_residentCode :
-    (default : SystemState).machine.residentCode = _root_.Vector.replicate _ 0 := rfl
+    (default : SystemState).machine.residentCode = SeLe4n.WordVec.zero _ (by decide) := rfl
 
 /-- A machine whose residency codes are the default's holds no resident. -/
 theorem of_defaultCodes {st : SystemState}
     (h : st.machine.residentCode = (default : SystemState).machine.residentCode) :
     st.currentNotResidentElsewhere :=
   of_noResidents fun d => by
-    simp [MachineState.residentOnCore, h, default_residentCode,
-      SeLe4n.PerCoreVector.get_eq_getElem]
+    simp [MachineState.residentOnCore, h, default_residentCode]
 
 /-- The property reads the current slots and the residency codes alone. -/
 theorem of_frame {X Y : SystemState} (h : X.currentNotResidentElsewhere)

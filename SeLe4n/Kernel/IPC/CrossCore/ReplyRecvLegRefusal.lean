@@ -102,7 +102,7 @@ theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
     (h : endpointReceiveDualOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
     endpointReceiveDualOnCore endpointId receiver none c st = (s, .ok v) := by
   obtain ⟨n⟩ := rid
-  obtain rfl : n = 0 := h0
+  obtain rfl : n = 0 := SeLe4n.word_toNat_eq_zero_iff.mp h0
   have hLink : ∀ (t : SeLe4n.ThreadId) (X : SystemState),
       ∃ e, SystemState.linkCallerReply t ⟨0⟩ X = .error e := by
     intro t X
@@ -110,9 +110,7 @@ theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
     cases X.getReply? ⟨0⟩ with
     | none => exact ⟨_, rfl⟩
     | some r =>
-      simp only [SeLe4n.ReplyId.isReserved, decide_true, Bool.not_true, Bool.and_false,
-        Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl⟩
+      simp [SeLe4n.ReplyId.isReserved]
   have hStash : st.replyStashValid (some ⟨0⟩) = false := by
     show (match st.getReply? ⟨0⟩ with
       | some r => r.isFree && !(SeLe4n.ReplyId.isReserved ⟨0⟩) && !st.replyStashedAt ⟨0⟩ r

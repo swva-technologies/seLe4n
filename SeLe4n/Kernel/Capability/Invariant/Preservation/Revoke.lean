@@ -194,19 +194,20 @@ the target, which no slot names, out of the store and out of the one untyped
 that recorded it (`retireFinalObject_frame`, `retireFinalObject_unrecorded`),
 and that keeps the tree's shape (`TreeShapeOver.retire`). -/
 theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (h : capabilityInvariantBundle st)
+    (target recorder : UInt64) (st : SystemState) (h : capabilityInvariantBundle st)
     (hNamed : target ≠ 0 →
-      ∀ r, ¬ SystemState.namesAt st.slotCapAt r (SeLe4n.ObjId.ofNat (target - 1)))
+      ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId))
     (hRec : target ≠ 0 →
-      (recorder ≠ 0 → untypedRecordsChild st (SeLe4n.ObjId.ofNat (recorder - 1))
-        (SeLe4n.ObjId.ofNat (target - 1)) = true) ∧
-      (recorder = 0 → ∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = false)) :
+      (recorder ≠ 0 → untypedRecordsChild st (⟨recorder⟩ : SeLe4n.ObjId)
+        (⟨target⟩ : SeLe4n.ObjId) = true) ∧
+      (recorder = 0 → ∀ w : SeLe4n.ObjId, w.word ≠ 0 →
+        untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = false)) :
     capabilityInvariantBundle (retireFinalObject ec target recorder st) := by
   by_cases hT : target = 0
   · subst hT; rw [retireFinalObject_zero]; exact h
   have hShape := h.2.2.2.2.2.2.2
-  have hUniq : ∀ u v, untypedRecordsChild st u (SeLe4n.ObjId.ofNat (target - 1)) = true →
-      untypedRecordsChild st v (SeLe4n.ObjId.ofNat (target - 1)) = true → u = v := by
+  have hUniq : ∀ u v, untypedRecordsChild st u (⟨target⟩ : SeLe4n.ObjId) = true →
+      untypedRecordsChild st v (⟨target⟩ : SeLe4n.ObjId) = true → u = v := by
     intro u v hu hv
     obtain ⟨U, hU, ch, hch, hc⟩ := (untypedRecordsChild_iff st u _).mp hu
     obtain ⟨V, hV, ch', hch', hc'⟩ := (untypedRecordsChild_iff st v _).mp hv
@@ -217,7 +218,7 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
   · rw [hE]; exact h
   rcases retireFinalObject_target_gone ec target recorder st h.2.2.2.2.1 with hE | hGone
   · rw [hE]; exact h
-  generalize hX : SeLe4n.ObjId.ofNat (target - 1) = x at hUn hNamed hAdm hGone
+  generalize hX : (⟨target⟩ : SeLe4n.ObjId) = x at hUn hNamed hAdm hGone
   have hx := hNamed hT
   obtain ⟨hI', -, -, hCdt, hW⟩ := retireFinalObject_frame ec target recorder st h.2.2.2.2.1
   rw [hX] at hW
@@ -300,26 +301,22 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
       · exact absurd ⟨cap, hS, by unfold Capability.namedObject; rw [hTg]; exact congrArg some hxo⟩ (hx ⟨oid, slot⟩)
       · rw [hU] at hK; exact absurd rfl hK
       · rw [hP] at hK; exact absurd rfl hK
-    | cnodeSlotWord w =>
-      rw [hTg] at hK
-      change st.getCNode? (CapTarget.wordCnode w) ≠ none at hK
-      show st'.getCNode? (CapTarget.wordCnode w) ≠ none
-      unfold SystemState.getCNode? at hK ⊢
-      rcases hW (CapTarget.wordCnode w) with e | ⟨hxo, -, -⟩ | ⟨U, -, -, hU, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
-      · rwa [e]
-      · exact absurd ⟨cap, hS, by unfold Capability.namedObject; rw [hTg]; exact congrArg some hxo⟩ (hx ⟨oid, slot⟩)
-      · rw [hU] at hK; exact absurd rfl hK
-      · rw [hP] at hK; exact absurd rfl hK
     | _ => trivial
   have hL : cdtLinksAgree st' := by
-    refine cdtLinksAgree_of_named h.2.2.2.2.2.2.1 hCdt (fun r f hm => ?_) (fun r f hm => ?_)
+    refine cdtLinksAgree_of_named h.2.2.2.2.2.2.1 hCdt (fun r f hm => ?_) (fun r f hm => ?_) ?_
     · rw [SystemState.slotLinkAt_def, SystemState.slotLinkAt_def, hNamedKey r hm]
-    · have hNone := LinksAgree.none_of_not_mentions h.2.2.2.2.2.2.1 hm f
+    · have hNone := LinksAgree.none_of_not_mentions h.2.2.2.2.2.2.1.1 hm f
       rcases hKey r.cnode with e | ⟨-, hn | ⟨U, hU⟩ | ⟨p, hP⟩⟩
       · rw [SystemState.slotLinkAt_def, e, ← SystemState.slotLinkAt_def]; exact hNone
       · rw [SystemState.slotLinkAt_def, hn]
       · rw [SystemState.slotLinkAt_def, hU]; rfl
       · rw [SystemState.slotLinkAt_def, hP]; rfl
+    · rintro r ⟨o, ho, hs⟩
+      rcases hKey r.cnode with e | ⟨-, hn | ⟨U, hU⟩ | ⟨p, hP⟩⟩
+      · exact h.2.2.2.2.2.2.1.2 r ⟨o, e ▸ ho, hs⟩
+      · rw [hn] at ho; cases ho
+      · rw [hU] at ho; cases ho; exact hs.elim
+      · rw [hP] at ho; cases ho; exact hs.elim
   refine ⟨cspaceLookupSound_holds st', hComp', ?_, fun oid o' slot cap hO' hL' => by
       have hS : st.slotCapAt ⟨oid, slot⟩ = some cap := by
         rw [← hCap, SystemState.slotCapAt_of_object (r := ⟨oid, slot⟩) hO']; exact hL'
@@ -359,9 +356,6 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
     | none => rfl
     | some X' => exact absurd ((SystemState.getUntyped?_eq_some_iff st' x X').mp hg) (hGone X')
 
-theorem objId_ofNat_succ_sub_one (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat (x.val + 1 - 1) = x := by
-  simp [SeLe4n.ObjId.ofNat]
-
 /-- WS-ZA ZA6.32: **clearing a line no capability's node is keeps the
 capability invariants**: of the state it changes the tree's issued lines
 alone, which no conjunct but the presence and tree-shape ones reads. -/
@@ -371,7 +365,7 @@ theorem capabilityInvariantBundle_withIrqLineCleared (st : SystemState) (l : Nat
     capabilityInvariantBundle { st with cdt := st.cdt.withIrqLineIssued l false } := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, fun r hm => h2 r hm, h3, fun c cn hc => h4 c cn hc, h5, ?_,
-      SystemState.CapTreeShape.linksAgree_withIrqLineIssued.mpr h7,
+      ⟨SystemState.CapTreeShape.linksAgree_withIrqLineIssued.mpr h7.1, h7.2⟩,
       SystemState.CapTreeShape.withIrqLineCleared h8 _ hN⟩
   · exact h1
   · exact h6
@@ -380,10 +374,10 @@ theorem capabilityInvariantBundle_withIrqLineCleared (st : SystemState) (l : Nat
 capability invariants** (`deletedIRQHandler` after the handler's last
 capability is deleted): it writes no object and, of the tree, the issued
 lines alone, and the line it deactivates is one no capability's node is. -/
-theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (target : Nat)
+theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (target : UInt64)
     (h : capabilityInvariantBundle st) (hNode : retireTargetsIrqNode target = true)
-    (hNamed : ∀ r, ¬ SystemState.namesAt st.slotCapAt r (SeLe4n.ObjId.ofNat (target - 1))) :
-    capabilityInvariantBundle (retireIrqNode st (SeLe4n.ObjId.ofNat (target - 1))) :=
+    (hNamed : ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId)) :
+    capabilityInvariantBundle (retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) :=
   capabilityInvariantBundle_of_objects_and_cdt_eq
     (capabilityInvariantBundle_withIrqLineCleared st _ h
       (fun r => (retireTargetsIrqNode_irqNodeId hNode).symm ▸ hNamed r))
@@ -391,13 +385,12 @@ theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (ta
 
 /-- **What a nonzero retire word names**: the slot's capability names the
 target (`Capability.namedObject`: by `.object`, as a reply capability's reply,
-as a CNode-slot capability's CNode or as an ASID pool capability's pool
-object), and the capability is final as the
+or as an ASID pool capability's pool object), and the capability is final as the
 store reads it (`SystemState.capIsFinal`). -/
 theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hT : slotRetireTarget st cnode slot ≠ 0) :
     ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
-      c.namedObject = some (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) ∧
+      c.namedObject = some (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
       st.capIsFinal cnode slot = true := by
   unfold slotRetireTarget at hT ⊢
   cases hL : st.slotCapAt ⟨cnode, slot⟩ with
@@ -413,7 +406,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       · next hc =>
         rw [if_pos hc]
         simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
     | replyCap r =>
       rw [hTg] at hT
@@ -422,16 +415,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       · next hc =>
         rw [if_pos hc]
         simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
-      · exact absurd rfl hT
-    | cnodeSlotWord _ =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
     | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
     | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
@@ -444,7 +428,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       · next hc =>
         rw [if_pos hc]
         simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
     | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
     | irqHandler l =>
@@ -454,7 +438,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       · next hc =>
         rw [if_pos hc]
         simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
 
 /-- **What a nonzero retire word names, under the capability bundle**: the
@@ -462,7 +446,7 @@ target's final capability (`slotRetireTarget_names`, `capIsFinal_iff_capFinalSpe
 theorem slotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (h : capabilityInvariantBundle st) (hT : slotRetireTarget st cnode slot ≠ 0) :
     ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
-      c.namedObject = some (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) ∧
+      c.namedObject = some (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
       st.capFinalSpec ⟨cnode, slot⟩ := by
   obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_names hT
   exact ⟨c, hc, hn, (capIsFinal_iff_capFinalSpec h ⟨cnode, slot⟩).mp hf⟩
@@ -472,7 +456,7 @@ it is the slot's retire word (`threadSlotRetireTarget_eq`). -/
 theorem threadSlotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
     ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
-      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      c.namedObject = some (⟨threadSlotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
       st.capIsFinal cnode slot = true := by
   rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
   · exact absurd h0 hT
@@ -483,7 +467,7 @@ theorem threadSlotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} (h : capabilityInvariantBundle st)
     (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
     ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
-      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      c.namedObject = some (⟨threadSlotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
       st.capFinalSpec ⟨cnode, slot⟩ := by
   rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
   · exact absurd h0 hT
@@ -509,7 +493,7 @@ theorem cspaceDeleteSlot_slots {addr : CSpaceAddr} {st st' : SystemState}
 /-- **The finalisation keeps the capability invariants**: it writes threads,
 endpoints, notifications, replies and scheduling contexts only, each keeping its
 kind and slots, and no edge (`finaliseFinalObject_frame`). -/
-theorem finaliseFinalObject_preserves_capabilityInvariantBundle (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_capabilityInvariantBundle (target : UInt64) (st : SystemState)
     (h : capabilityInvariantBundle st) : capabilityInvariantBundle (finaliseFinalObject target st) :=
   have hFr := finaliseFinalObject_frame target st h.2.2.2.2.1
   capabilityInvariantBundle_of_kindPreservingUpToBindings h hFr.cdt hFr.invExt hFr.kind
@@ -537,11 +521,11 @@ theorem cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle
   -- final capability the delete destroyed.
   have hGoneNamed : slotRetireTarget st addr.cnode addr.slot ≠ 0 → ∀ r,
       ¬ SystemState.namesAt st2.slotCapAt r
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) := by
+        (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) := by
     intro hT r hr
     obtain ⟨c, hc, ht, hFin⟩ := slotRetireTarget_spec hInv hT
     have hAddr : SystemState.namesAt st.slotCapAt ⟨addr.cnode, addr.slot⟩
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) := ⟨c, hc, ht⟩
+        (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) := ⟨c, hc, ht⟩
     rw [SystemState.namesAt_of_eq (hC2 r)] at hr
     by_cases hra : r = addr
     · subst hra
@@ -570,7 +554,7 @@ theorem cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle
     (fun hT r hr => ?_) (fun hT => ?_)
   · obtain ⟨c, hc, ht, hFin⟩ := slotRetireTarget_spec hInv hT
     have hAddr : SystemState.namesAt st.slotCapAt ⟨addr.cnode, addr.slot⟩
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) := ⟨c, hc, ht⟩
+        (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) := ⟨c, hc, ht⟩
     rw [SystemState.namesAt_of_eq (hFr.slotCapAt r), SystemState.namesAt_of_eq (hC2 r)] at hr
     by_cases hra : r = addr
     · subst hra
@@ -580,13 +564,13 @@ theorem cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle
       exact hFin _ hAddr r hra hr
   · have hU := hFr.getUntyped?.trans (hU2.trans hU1)
     obtain ⟨hS1, hS0⟩ := recorderWord_spec st
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1)) addr.cnode addr.slot
+      (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId) addr.cnode addr.slot
       hInv.2.2.2.2.1
     unfold slotRetireRecorder recorderFor
     rw [if_neg hT]
-    refine ⟨fun hne => ?_, fun h0 w => ?_⟩
+    refine ⟨fun hne => ?_, fun h0 w hz => ?_⟩
     · rw [untypedRecordsChild_congr hU]; exact hS1 hne
-    · rw [untypedRecordsChild_congr hU]; exact hS0 h0 w
+    · rw [untypedRecordsChild_congr hU]; exact hS0 h0 w hz
 
 /-- **The finalising revocation keeps the capability invariants**: it is a run
 of finalising deletes (`cspaceRevokeCdtFinalising_closed`). -/

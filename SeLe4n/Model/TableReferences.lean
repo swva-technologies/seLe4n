@@ -100,12 +100,12 @@ theorem SystemState.declassificationTaint_eq_of_backLinks {st st' : SystemState}
 id, read off its back-link.** -/
 theorem SystemState.serviceRegistry_getElem?_backLinks (st : SystemState) (sid : ServiceId) :
     st.serviceRegistry[sid]? =
-      if (objTableBackLinks st.objects[SeLe4n.ObjId.ofNat sid.toNat]?).1.registered then
-        some ((objTableBackLinks st.objects[SeLe4n.ObjId.ofNat sid.toNat]?).1.registrationAt
-          (SeLe4n.ObjId.ofNat sid.toNat))
+      if (objTableBackLinks st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]?).1.registered then
+        some ((objTableBackLinks st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]?).1.registrationAt
+          (⟨sid.word⟩ : SeLe4n.ObjId))
       else none := by
   rw [SystemState.serviceRegistry_getElem?]
-  cases st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
   | none => rfl
   | some o =>
     cases o with
@@ -125,7 +125,7 @@ theorem SystemState.serviceRegistry_eq_of_backLinks {st st' : SystemState}
 id** — by construction, the registry being read off the endpoints. -/
 theorem SystemState.serviceRegistry_names (st : SystemState) {sid : ServiceId}
     {reg : ServiceRegistration} (hs : st.serviceRegistry[sid]? = some reg) :
-    ∃ e, reg.endpointCap.target = .object e ∧ sid = ServiceId.ofNat e.toNat ∧
+    ∃ e, reg.endpointCap.target = .object e ∧ sid = (⟨e.word⟩ : ServiceId) ∧
       (objTableBackLinks st.objects[e]?).1.registered = true := by
   rw [SystemState.serviceRegistry_getElem?_backLinks] at hs
   split at hs
@@ -138,7 +138,7 @@ theorem SystemState.serviceRegistry_names (st : SystemState) {sid : ServiceId}
 holds**, under the endpoint's id. -/
 theorem SystemState.serviceRegistry_stored (st : SystemState) (e : SeLe4n.ObjId)
     (h : (objTableBackLinks st.objects[e]?).1.registered = true) :
-    st.serviceRegistry[ServiceId.ofNat e.toNat]? =
+    st.serviceRegistry[(⟨e.word⟩ : ServiceId)]? =
       some ((objTableBackLinks st.objects[e]?).1.registrationAt e) := by
   rw [SystemState.serviceRegistry_getElem?_backLinks]
   exact if_pos h
@@ -147,7 +147,7 @@ theorem SystemState.serviceRegistry_stored (st : SystemState) (e : SeLe4n.ObjId)
 own id. -/
 theorem SystemState.serviceRegistry_flag (st : SystemState) (e : SeLe4n.ObjId)
     (h : (objTableBackLinks st.objects[e]?).1.registered = true) :
-    ∃ reg, st.serviceRegistry[ServiceId.ofNat e.toNat]? = some reg ∧
+    ∃ reg, st.serviceRegistry[(⟨e.word⟩ : ServiceId)]? = some reg ∧
       reg.endpointCap.target = .object e :=
   ⟨_, st.serviceRegistry_stored e h, rfl⟩
 
@@ -156,7 +156,7 @@ holds.** -/
 theorem SystemState.serviceRegistry_of_endpoint (st : SystemState) {e : SeLe4n.ObjId}
     {ep : Endpoint} (hObj : st.objects[e]? = some (.endpoint ep))
     (h : ep.serviceRegistered = true) :
-    st.serviceRegistry[ServiceId.ofNat e.toNat]? = some (ep.service.registrationAt e) := by
+    st.serviceRegistry[(⟨e.word⟩ : ServiceId)]? = some (ep.service.registrationAt e) := by
   rw [SystemState.serviceRegistry_getElem?]
   show (match st.objects[e]? with
     | some (.endpoint ep) => if ep.serviceRegistered then some (ep.service.registrationAt e) else none

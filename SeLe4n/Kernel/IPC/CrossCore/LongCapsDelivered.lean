@@ -61,7 +61,7 @@ theorem KeepsWordReads.mapValueAt {B s : SystemState} (h : KeepsWordReads B s) (
   · rfl
 
 theorem KeepsWordReads.setSlotLinkWords {B s : SystemState} (h : KeepsWordReads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     KeepsWordReads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -272,7 +272,7 @@ place, then the frame with the transfer's report and the overflow words copied
 from the sender `s`'s buffer.  The sender and the receiver enter as the words
 the transfer reads of them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performSendCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : Nat)
+    (r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -337,7 +337,7 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
   rw [hT]
   simp only [mapStepState]
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : Nat => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,
@@ -379,7 +379,7 @@ words, delivered**: the receiver woken without the message and the caller
 blocked on the reply, the transfer in place, the priority walk, then the long
 frame with the transfer's report. -/
 @[noinline] def performCallCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -455,7 +455,7 @@ delivered**: the receiver woken without the message and the caller descheduled
 and `Inactive`, the transfer in place, then the long frame with the transfer's
 report and the caller's overflow words. -/
 @[noinline] def performCallNoReplyCapsDeliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (nextCode : Nat) (len : Nat)
+    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
@@ -569,7 +569,7 @@ the transfer in place, then the receiver's frame with the transfer's report and 
 receiver enter as the words the transfer reads of them (`capTransferK`), read
 before the take. -/
 @[noinline] def performTakeCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : Concurrency.CoreId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (core : Concurrency.CoreId)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (w0 w1 w2 w3 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
@@ -588,7 +588,7 @@ written, as seL4's `receiveIPC`), the receiver made ready, the transfer in
 place, then the receiver's frame with the transfer's report, its words read
 from the caller's saved registers before the take.  No thread is woken. -/
 @[noinline] def performCallNoLinkTakeCapsDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (layout : SeLe4n.SyscallRegisterLayout) (len : Nat)
     (w0 w2 w3 w4 w5 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -605,7 +605,7 @@ delivered**: as `performCallNoLinkTakeCapsDelivered`, the receiver's frame
 carrying the transfer's report and the caller's overflow words copied after
 it. -/
 @[noinline] def performCallNoLinkTakeCapsDeliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (w0 w1 w2 w3 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)

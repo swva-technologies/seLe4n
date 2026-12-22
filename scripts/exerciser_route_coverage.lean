@@ -98,7 +98,7 @@ def capTypes : List (Option CapType) :=
     (((List.range 64).filterMap KernelObjectType.ofNat?) ++ [KernelObjectType.asidPool]).map
       (CapType.object ∘ some) ++
     [CapType.replyCap, CapType.auditTrail, CapType.schedControl, CapType.irqControl,
-     CapType.irqHandler, CapType.serviceRegistry, CapType.cnodeSlot, CapType.asidControl,
+     CapType.irqHandler, CapType.serviceRegistry, CapType.asidControl,
      CapType.asidPool]).map some)
 
 /-- **The list is every capability type**: a capability type the selection

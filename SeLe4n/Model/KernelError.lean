@@ -346,6 +346,22 @@ inductive KernelError where
                            -- Discriminant 62.
   deriving Repr
 
+/-- `invalidArgument 0` as one value built out of line.  A compiled refusal that
+also tests a word against `0` can share that literal with the error's payload
+through a join point, and then builds the error where it returns it; returning
+this value instead allocates nothing (`invalidArgumentZero_eq`). -/
+@[noinline] def KernelError.invalidArgumentZero : KernelError := .invalidArgument 0
+
+@[simp] theorem KernelError.invalidArgumentZero_eq :
+    KernelError.invalidArgumentZero = .invalidArgument 0 := rfl
+
+/-- `invalidCapability 0` as one value built out of line, for the same reason
+(`invalidArgumentZero`). -/
+@[noinline] def KernelError.invalidCapabilityZero : KernelError := .invalidCapability 0
+
+@[simp] theorem KernelError.invalidCapabilityZero_eq :
+    KernelError.invalidCapabilityZero = .invalidCapability 0 := rfl
+
 /-- The error's code with its payload cleared: every field `0`, `false` or
 `invalidRoot`.  Two errors share a code exactly when their payload-cleared
 forms are equal; the error label carries the code alone

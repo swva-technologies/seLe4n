@@ -578,6 +578,19 @@ theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
   exact lendingLabelsEqual_of_linksShrinkOff hChain hFlow hR ((Reply.isFree_iff rep).mp hFree).2.2
     (hOff.trans_shrink hK7.linksShrink)
 
+/-- The lenders across the call rendezvous with the endpoint's next waiter
+passed as its link word (`storeCallRendezvousCode_eq`). -/
+theorem storeCallRendezvousCode_preserves_lendingLabelsEqual {ctx : LabelingContext}
+    {st : SystemState} {endpointId : SeLe4n.ObjId} {caller r : SeLe4n.ThreadId}
+    {nextCode : UInt64} {rid : SeLe4n.ReplyId} {msg : IpcMessage}
+    {core : Concurrency.CoreId} {rep : Reply} (hInv : st.objects.invExt)
+    (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st)
+    (hR : st.getReply? rid = some rep) (hFree : rep.isFree = true) :
+    lendingLabelsEqual ctx
+      (storeCallRendezvousCode st endpointId caller r nextCode rid msg core) := by
+  rw [storeCallRendezvousCode_eq]
+  exact storeCallRendezvous_preserves_lendingLabelsEqual hInv hChain hFlow hR hFree
+
 /-- **The in-place link between writers of neither kind**: the lenders across a
 step that writes no reply object and no context, links a caller in place on a
 reply object free at the pre-state, and again writes neither kind. -/
@@ -596,7 +609,7 @@ theorem lendingLabelsEqual_of_inPlaceLink {ctx : LabelingContext} {st s st' : Sy
 with the receiver holding no message. -/
 theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st : SystemState} {endpointId : SeLe4n.ObjId} {caller r : SeLe4n.ThreadId}
-    {nextCode : Nat} {rid : SeLe4n.ReplyId} {core : Concurrency.CoreId} {rep : Reply}
+    {nextCode : UInt64} {rid : SeLe4n.ReplyId} {core : Concurrency.CoreId} {rep : Reply}
     (hInv : st.objects.invExt) (hChain : donationChainWellFormed st)
     (hFlow : lendingLabelsEqual ctx st) (hR : st.getReply? rid = some rep)
     (hFree : rep.isFree = true) :
@@ -629,7 +642,7 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
 /-- **The lenders across the receive's in-place take of a queued caller**
 (`storeReceiveCallReady`). -/
 theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {st : SystemState} {endpointId : SeLe4n.ObjId} {s : SeLe4n.ThreadId} {nextCode : Nat}
+    {st : SystemState} {endpointId : SeLe4n.ObjId} {s : SeLe4n.ThreadId} {nextCode : UInt64}
     {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {rep : Reply}
     (hInv : st.objects.invExt) (hChain : donationChainWellFormed st)
     (hFlow : lendingLabelsEqual ctx st) (hR : st.getReply? rid = some rep)
@@ -897,7 +910,7 @@ theorem cleanupPreReceiveDonationMigrated_preserves_lendingLabelsEqual {ctx : La
   · exact hS
 
 /-- **The stasher record** writes one reply object's `stasherCode` alone. -/
-theorem recordReplyStasher_linksShrink (st : SystemState) (code : Nat)
+theorem recordReplyStasher_linksShrink (st : SystemState) (code : UInt64)
     (receiver : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     contextStackLinksShrink st (st.recordReplyStasher code receiver) := by
   unfold SystemState.recordReplyStasher

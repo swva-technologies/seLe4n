@@ -113,7 +113,7 @@ theorem holdMessage_receiverReady (msg : IpcMessage) :
 
 /-- `storeCallRendezvous` with the receiver woken holding no message. -/
 @[noinline] def storeCallRendezvousReady (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (core : Concurrency.CoreId) : SystemState :=
   let s2 := (storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode)).updateTcb r
     receiverReady
@@ -161,23 +161,24 @@ specification holds it.  Kept out of line so the message record is built only
 on this path, never shared with the frame's reads. -/
 @[noinline] def holdDeliveredBody (X : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badge : Option SeLe4n.Badge) : SystemState :=
+    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
   X.mapTcbInPlace r (holdMessage
-    { registers := Architecture.regMessageBody layout rf len, badge := badge })
+    { registers := Architecture.regMessageBody layout rf len,
+      badge := SeLe4n.Badge.opt badgeWord badged })
 
 /-- **The call rendezvous, delivered**: the receiver woken without the message,
 the priority walk, then the message's frame written into the receiver's saved
 registers.  The message is built only where the receiver is, unexpectedly, not
 ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
 @[noinline] def performCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
   let X := (PriorityInheritance.propagatePipChainCrossCore
     (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
 /-- **The staged call rendezvous is the delivered one** for a message of at most
 four words. -/
@@ -335,7 +336,7 @@ registers. -/
   let X := (PriorityInheritance.propagatePipChainCrossCore
     (storeReplyRendezvousReady st c server rid) server core).1
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- **The reply rendezvous is the delivered one** for a message of at most four
 words. -/
@@ -361,12 +362,12 @@ theorem performReplyRendezvous_eq_delivered (st : SystemState) (c server : SeLe4
 specification does.  Out of line, so the woken receiver it names is built only
 on this path and never hoisted ahead of the length test (WS-ZA ZA4.7). -/
 @[noinline] def callRendezvousStaged (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge)
     (core : Concurrency.CoreId) : SystemState :=
   Architecture.stageWokenDelivery
-    (performCallRendezvous st endpointId caller r (ThreadId.ofLinkCode nextCode) rid
+    (performCallRendezvousCode st endpointId caller r nextCode rid
       { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
     (some r) 0
 
@@ -375,7 +376,7 @@ delivered straight into the receiver's registers (`performCallDelivered`), a
 longer one is held and staged as the specification does
 (`callRendezvousStaged`). -/
 @[inline] def callRendezvousDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
@@ -457,7 +458,7 @@ theorem storeSendRendezvousWith_comp (st : SystemState) (endpointId : SeLe4n.Obj
 
 /-- A wake commutes with a message-slot write. -/
 theorem wakeThread_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
     (st : SystemState) (t : SeLe4n.ThreadId) (core : CoreId) :
     wakeThread (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t core =
       ((wakeThread st t core).1.mapTcbInPlace r (TCB.withMessageSlots ρ μ π),
@@ -494,19 +495,19 @@ theorem holdMessage_clearMessageSlots (msg : IpcMessage) :
 
 /-- `storeSendRendezvous` with the receiver woken holding no message. -/
 @[noinline] def storeSendRendezvousReady (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : Nat) : SystemState :=
+    (head : SeLe4n.ThreadId) (nextCode : UInt64) : SystemState :=
   storeSendRendezvousWith st endpointId head (ThreadId.ofLinkCode nextCode) receiveReadyTcb
 
 /-- **The send rendezvous, delivered**: the receiver woken without the message,
 then the message's frame written into its saved registers.  The message is
 built only where the receiver is, unexpectedly, not ready. -/
 @[noinline] def performSendDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : Nat)
+    (r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
   let X := (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
 /-! ### A signal waking a waiter
 
@@ -518,7 +519,7 @@ transfers no message (`TCB.signalWoken`), so the wake's in-place writes
 badge in its badge register (`storeSignalWoken`), and made runnable.  The
 successor arrives as its code, so no `Option` is built. -/
 @[noinline] def performSignalWoken (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : Nat) (badge : SeLe4n.Badge) (core : CoreId) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (core : CoreId) :
     SystemState :=
   (wakeThread (detachNtfnHeadCode
     ((st.modifyObject notificationId (signalPoppedObjectCode nextCode)).updateTcb waiter
@@ -532,5 +533,16 @@ theorem signalWoken_eq_perform (st : SystemState) (notificationId : SeLe4n.ObjId
       performSignalWoken st notificationId waiter (ThreadId.linkCode next) badge core := by
   unfold performSignalWoken
   rw [storeSignalWoken, detachNtfnHead_eq_code _ _ _ hNext, signalPoppedObject_eq_code]
+
+
+/-- The wake read off the waiter's own successor link, as its code: the
+specification's wake with `ntfnSuccessor?`. -/
+theorem performSignalWoken_successorCode (st : SystemState) (notificationId : SeLe4n.ObjId)
+    (waiter : SeLe4n.ThreadId) (badge : SeLe4n.Badge) (core : CoreId) :
+    performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge core =
+      (wakeThread (storeSignalWoken st notificationId waiter (ntfnSuccessor? st waiter) badge)
+        waiter core).1 := by
+  rw [← linkCode_ntfnSuccessor?,
+    signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _)]
 
 end SeLe4n.Kernel

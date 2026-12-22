@@ -1100,13 +1100,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- siblings equate it with what the entries commit.
   , `SeLe4n.Kernel.PriorityInheritance.settleResidencyAt
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucket
-  -- The preemption seam's state, which the `_of_admitted` proofs read
-  -- (`priorityRescheduleOnCore_eq_state`).  Its one compiled caller was the
-  -- per-core unbind's perform; seL4-MCS refuses the unbind of the invoking
-  -- core's current thread's context before the thread unbind, so that perform
-  -- is the single-core one (`schedContextUnbindAllPerform`) and no seam runs
-  -- this.
-  , `SeLe4n.Kernel.SchedContext.PriorityManagement.priorityRescheduleOnCoreState
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOp
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOp
   -- WS-ZA ZA6.31: the raw-id form of a per-core step, which no entry runs
@@ -1428,6 +1421,16 @@ def nonExecutedTransitionsPlain : List Name :=
   -- equal to the code form the block paths run (`storeEndpointEnqueueCode_eq`),
   -- which decodes the tail by a match and builds no cell for it.
   , `SeLe4n.Kernel.storeEndpointEnqueue
+  -- The cancelled waiter's store over `Option` neighbours, proven equal to the
+  -- word form every cancellation runs
+  -- (`storeNotificationBlockedCancelled_ofLinkCode`).
+  , `SeLe4n.Kernel.storeNotificationBlockedCancelled
+  -- The call rendezvous's statements over an `Option` successor, proven equal
+  -- to the code forms the call arms run (`storeCallRendezvousCode_eq`,
+  -- `performCallRendezvousCode_eq`, `performCallDonatingCode_eq`).
+  , `SeLe4n.Kernel.storeCallRendezvous
+  , `SeLe4n.Kernel.performCallRendezvous
+  , `SeLe4n.Kernel.performCallDonating
   -- WS-ZA ZA6.34: the send rendezvous's store statement over an `Option`
   -- successor, proven equal to the code form the general send runs
   -- (`storeSendRendezvousCode_eq`).

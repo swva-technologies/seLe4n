@@ -189,7 +189,7 @@ def objId (r : RootServerReservation) (i : Nat) : SeLe4n.ObjId :=
 
 /-- The root CNode slot of object `i`'s capability. -/
 def cnodeSlot (r : RootServerReservation) (i : Nat) : SeLe4n.Slot :=
-  SeLe4n.Slot.ofNat (r.frameSlot.toNat + i)
+  r.frameSlot.offset i
 
 /-- The reservation's four pages are distinct, while they lie below `2^64`
 (an address is a 64-bit word). -/
@@ -203,10 +203,10 @@ theorem pageAddr_injective (r : RootServerReservation) {i j : Nat} (hi : i ≤ 3
   omega
 
 /-- The reservation's four object ids are distinct. -/
-theorem objId_injective (r : RootServerReservation) {i j : Nat}
-    (h : r.objId i = r.objId j) : i = j := by
-  have := congrArg SeLe4n.ObjId.toNat h
-  simp only [objId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toNat] at this
+theorem objId_injective (r : RootServerReservation) {i j : Nat} (hi : i < 2 ^ 64)
+    (hj : j < 2 ^ 64) (h : r.objId i = r.objId j) : i = j := by
+  have := congrArg (fun o => o.word.toNat) h
+  simp only [objId, SeLe4n.ObjId.ofNat, UInt64.toNat_ofNat'] at this
   omega
 
 /-- **A reservation with its memory forgotten** — its pages and the extensions

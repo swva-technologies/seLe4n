@@ -77,12 +77,12 @@ names no object gives the sentinel; `registerService` refuses such a target, so
 no registry entry has it. -/
 @[inline] def sid (reg : ServiceRegistration) : ServiceId :=
   match reg.endpointCap.target with
-  | .object e => ServiceId.ofNat e.toNat
+  | .object e => (⟨e.word⟩ : ServiceId)
   | _ => ServiceId.sentinel
 
 /-- The identity of a registration whose capability names the object `e`. -/
 theorem sid_of_target {reg : ServiceRegistration} {e : SeLe4n.ObjId}
-    (h : reg.endpointCap.target = .object e) : reg.sid = ServiceId.ofNat e.toNat := by
+    (h : reg.endpointCap.target = .object e) : reg.sid = (⟨e.word⟩ : ServiceId) := by
   unfold sid; rw [h]
 
 instance : Inhabited ServiceRegistration where
@@ -128,7 +128,7 @@ the kept capability naming `e`. -/
 
 /-- The registration a record holds is under its endpoint's id. -/
 @[simp] theorem registrationAt_sid (sv : EndpointService) (e : SeLe4n.ObjId) :
-    (sv.registrationAt e).sid = ServiceId.ofNat e.toNat := rfl
+    (sv.registrationAt e).sid = (⟨e.word⟩ : ServiceId) := rfl
 
 /-- **A registration is the one its endpoint's record holds**: the record keeps
 every word but the target, which is the endpoint, and the CNode guard, which an

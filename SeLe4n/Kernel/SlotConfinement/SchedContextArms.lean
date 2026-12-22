@@ -156,7 +156,7 @@ theorem schedContextBindPerform_confinedToCores (vScId : SeLe4n.ValidObjId)
   let scObj : KernelObject := .schedContext sc1
   let st1 : SystemState := { st with objects := st.objects.insert vScId.val scObj }
   let tcb1 : TCB :=
-    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }
+    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }
   let tcbObj : KernelObject := .tcb tcb1
   let st2 : SystemState :=
     { st1 with objects := st1.objects.insert vThreadId.val.toObjId tcbObj }
@@ -656,10 +656,10 @@ theorem schedContextConfigure_confinedToCores (vScId : SeLe4n.ValidObjId)
             simpa using (SystemState.getSchedContext?_eq_some_iff st
               (SeLe4n.SchedContextId.ofObjId vScId.val) sc).mp hSc
           obtain ⟨scP, hScP, -⟩ := (SchedContextOps.purgeReplenishment_agree st
-            ⟨vScId.val.toNat⟩).getSchedContext?_some hSc
+            ⟨vScId.val.word⟩).getSchedContext?_some hSc
           have hScPRaw := (SystemState.getSchedContext?_eq_some_iff _
             (SeLe4n.SchedContextId.ofObjId vScId.val) scP).mp hScP
-          have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.toNat⟩ hObjInv
+          have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
           split at hStep
           · -- no bound thread: no scheduling effect at all
             next hNone =>
@@ -697,7 +697,7 @@ theorem schedContextConfigure_confinedToCores (vScId : SeLe4n.ValidObjId)
                 (by rw [SchedContextOps.purgeReplenishment_getTcb?]))
             have hGetSt0 : ∀ t, stStored.getTcb? t = st.getTcb? t := fun t =>
               (storeObject_schedContextAt_getTcb?_eq
-                (SchedContextOps.purgeReplenishment st ⟨vScId.val.toNat⟩)
+                (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
                 stStored (SeLe4n.SchedContextId.ofObjId vScId.val) scP _ (by exact hScP)
                 (by exact hInvP) (by exact hStore) t).trans
                 (SchedContextOps.purgeReplenishment_getTcb? st _ t)
@@ -710,22 +710,22 @@ theorem schedContextConfigure_confinedToCores (vScId : SeLe4n.ValidObjId)
             -- WS-ZA ZA6.4: the release placement on the home core writes the
             -- release queue alone: no object a reading below sees, no slot.
             have hAgP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
-              ⟨vScId.val.toNat⟩
+              ⟨vScId.val.word⟩
             have hInvStored := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ hInvStored0
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvStored0
             have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).getTcb? t = st.getTcb? t := fun t =>
+                ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t =>
               (hAgP.getTcb? t).trans (hGetSt0 t)
             have hHomeStored : ∀ x : SeLe4n.ThreadId,
                 determineTargetCore (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.toNat⟩) x = determineTargetCore st x := fun x =>
+                  ⟨vScId.val.word⟩) x = determineTargetCore st x := fun x =>
               (determineTargetCore_congr _ _ x (by rw [hAgP.getTcb? x])).trans (hHomeStored0 x)
             have hStoredConf : observableSlotsConfinedToCores st
-                (stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩) [] :=
+                (stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩) [] :=
               observableSlotsConfinedToCores.append hStoredConf0
                 (releasePlace_confinedToCores _ _ _)
             clear hGetSt0 hHomeStored0 hStoredConf0 hInvStored0 hAgP
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ =
+            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
               stPlaced at hStep hInvStored hGetSt hHomeStored hStoredConf
             split at hStep
             · next boundTcb hTcbStored =>

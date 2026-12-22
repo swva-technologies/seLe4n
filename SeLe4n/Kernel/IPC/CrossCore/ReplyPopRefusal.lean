@@ -30,7 +30,7 @@ noncomputable def returnUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCo
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then some .illegalState
-    else if scId.val == 0 then some .illegalState
+    else if scId.word == 0 then some .illegalState
     else if !outerCallerAcceptable st owner owner newOwner? then some (.invalidArgument 0)
     else if !donationRecipientAcceptable st owner then some (.invalidArgument 0)
     else
@@ -38,7 +38,7 @@ noncomputable def returnUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCo
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -60,7 +60,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
     by_cases h1 : (sc.boundThreadCode != 0) = true
     · rw [if_pos h1, if_pos h1]; rfl
     rw [if_neg h1, if_neg h1]
-    by_cases h0 : (scId.val == 0) = true
+    by_cases h0 : (scId.word == 0) = true
     · rw [if_pos h0, if_pos h0]; rfl
     rw [if_neg h0, if_neg h0]
     by_cases h2 : (!outerCallerAcceptable st owner owner newOwner?) = true
@@ -105,12 +105,12 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc owner
-            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         cases hP : r.prev with
         | none =>
           simp only [storeReplyReHead_none]
@@ -139,7 +139,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
             rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
             rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
-            have kX := (kindsAgree_storedState (o := .reply { rp with next := some (.head scId) }) (o0 := .reply rp)
+            have kX := (kindsAgree_storedState (o := .reply { rp with nextFrameCode := 0, headOfCode := scId.word }) (o0 := .reply rp)
               (getReply?_some_objects hPs) rfl).trans kA
             split
             · next hL =>
@@ -163,7 +163,7 @@ noncomputable def severUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCon
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -208,12 +208,12 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationSeverSchedContext sc
-            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         cases hP : r.prev with
         | none => simp only [storeReplyReHead_none]; rw [if_neg (by simp)]; rfl
         | some p =>
@@ -559,8 +559,8 @@ theorem donationHead_cases (h : ReplyPopReadsKept s' s c rid) (scId : SeLe4n.Sch
         SeLe4n.Kernel.donationHeadOf? s scId sc = .error e) ∨
     (SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok none ∧
         SeLe4n.Kernel.donationHeadOf? s scId sc = .ok none) ∨
-    (∃ k x y, SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok (some (k, y)) ∧
-        SeLe4n.Kernel.donationHeadOf? s scId sc = .ok (some (k, x)) ∧ y.prev = x.prev) := by
+    (∃ k x y, SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok (some ⟨k, y⟩) ∧
+        SeLe4n.Kernel.donationHeadOf? s scId sc = .ok (some ⟨k, x⟩) ∧ y.prev = x.prev) := by
   have hH := h.donationHeadOf? scId sc
   cases hA : SeLe4n.Kernel.donationHeadOf? s scId sc with
   | error e =>
@@ -608,7 +608,7 @@ noncomputable def returnDonatedRefusalPre? (st : SystemState) (c : SeLe4n.Thread
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -631,7 +631,7 @@ noncomputable def keepDonatedRefusalPre? (st : SystemState) (c : SeLe4n.ThreadId
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -648,7 +648,7 @@ noncomputable def returnUnheldRefusalPre? (st : SystemState) (c : SeLe4n.ThreadI
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then some .illegalState
-    else if scId.val == 0 then some .illegalState
+    else if scId.word == 0 then some .illegalState
     else if !outerCallerAcceptableAfterReply st c owner owner newOwner? then some (.invalidArgument 0)
     else if !donationRecipientAcceptable st owner then some (.invalidArgument 0)
     else
@@ -656,7 +656,7 @@ noncomputable def returnUnheldRefusalPre? (st : SystemState) (c : SeLe4n.ThreadI
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound

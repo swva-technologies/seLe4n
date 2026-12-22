@@ -376,19 +376,19 @@ object, the threads waiting on it, the thread a notification is bound to, what
 a thread's, a context's or a reply's finalisation writes, and the untypeds
 recording the object and the children it records. -/
 def retireHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (target : Nat) : Prop :=
+    (target : UInt64) : Prop :=
   target ≠ 0 →
-    objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false ∧
-    waitersHidden ctx observer (SeLe4n.ObjId.ofNat (target - 1)) st ∧
+    objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false ∧
+    waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st ∧
     (∀ (ntfn : Notification) (t : SeLe4n.ThreadId),
-      st.getNotification? (SeLe4n.ObjId.ofNat (target - 1)) = some ntfn →
+      st.getNotification? (⟨target⟩ : SeLe4n.ObjId) = some ntfn →
       ntfn.boundTCB = some t → objectObservable ctx observer t.toObjId = false) ∧
-    threadFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)) ∧
-    schedContextFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)) ∧
-    replyFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)) ∧
-    (∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = true →
+    threadFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
+    schedContextFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
+    replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
+    (∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
       objectObservable ctx observer w = false) ∧
-    (∀ y, untypedRecordsChild st (SeLe4n.ObjId.ofNat (target - 1)) y = true →
+    (∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
       objectObservable ctx observer y = false)
 
 namespace spaceRootWrite
@@ -454,7 +454,7 @@ theorem replyFinaliseHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
   have e : t.pendingReceiveReplyCode = t0.pendingReceiveReplyCode := by rw [hE]
   exact hR.2.1 tid t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (e ▸ hp)
 
-theorem retireHidden (h : spaceRootWrite st s) {target : Nat}
+theorem retireHidden (h : spaceRootWrite st s) {target : UInt64}
     (hH : SeLe4n.Kernel.retireHidden ctx observer st target) :
     SeLe4n.Kernel.retireHidden ctx observer s target := by
   intro h0

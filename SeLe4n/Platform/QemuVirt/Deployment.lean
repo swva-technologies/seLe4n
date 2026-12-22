@@ -54,7 +54,7 @@ open SeLe4n.Platform.FFI
 open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped)
 
 /-- The root task's TCB — the lower separation witness. -/
-def qemuVirtRootTaskTcbId : SeLe4n.ObjId := ⟨qemuVirtLowerWitnessIndex⟩
+def qemuVirtRootTaskTcbId : SeLe4n.ObjId := (.ofNat qemuVirtLowerWitnessIndex)
 /-- The root task's CNode. -/
 def qemuVirtRootTaskCNodeId : SeLe4n.ObjId := ⟨3⟩
 /-- The root task's VSpace. -/
@@ -82,15 +82,15 @@ def qemuVirtExerciserReplyId : SeLe4n.ObjId := ⟨9⟩
     only). -/
 def qemuVirtExerciserSchedContextId : SeLe4n.ObjId := ⟨10⟩
 /-- The untrusted domain's initial TCB — the upper separation witness. -/
-def qemuVirtUntrustedTcbId : SeLe4n.ObjId := ⟨qemuVirtUpperDomainBase⟩
+def qemuVirtUntrustedTcbId : SeLe4n.ObjId := (.ofNat qemuVirtUpperDomainBase)
 /-- Its CNode. -/
-def qemuVirtUntrustedCNodeId : SeLe4n.ObjId := ⟨qemuVirtUpperDomainBase + 1⟩
+def qemuVirtUntrustedCNodeId : SeLe4n.ObjId := (.ofNat (qemuVirtUpperDomainBase + 1))
 /-- Its VSpace. -/
-def qemuVirtUntrustedVSpaceId : SeLe4n.ObjId := ⟨qemuVirtUpperDomainBase + 2⟩
+def qemuVirtUntrustedVSpaceId : SeLe4n.ObjId := (.ofNat (qemuVirtUpperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's half of the RAM (`qemuVirtUpperUntyped`), at an id of that
     domain's range, so a retype from it draws that domain's ids. -/
-def qemuVirtUpperUntypedId : SeLe4n.ObjId := ⟨qemuVirtUpperDomainBase + 3⟩
+def qemuVirtUpperUntypedId : SeLe4n.ObjId := (.ofNat (qemuVirtUpperDomainBase + 3))
 
 /-- The core the untrusted thread is pinned to — core 1, as on the RPi5, so the
     two domains' threads start on two cores. -/
@@ -474,7 +474,7 @@ private theorem qemuVirtBoundPlatformConfig_idleBoot_allCores :
 
 private theorem qemuVirtDeployment_tcb_idle (id : SeLe4n.ObjId) (tcb : TCB)
     (hMem : tcbEntry id tcb ∈ qemuVirtInitialObjects) :
-    qemuVirtDeploymentIdleState.state.getTcb? ⟨id.val⟩ = some tcb := by
+    qemuVirtDeploymentIdleState.state.getTcb? ⟨id.word⟩ = some tcb := by
   have h := bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem _ _ _
     qemuVirtBoundPlatformConfig_idleBoot _ hMem
   exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h
@@ -482,11 +482,11 @@ private theorem qemuVirtDeployment_tcb_idle (id : SeLe4n.ObjId) (tcb : TCB)
 /-- The binding's initial threads are the root task and the untrusted thread. -/
 theorem qemuVirt_initialThreads :
     PlatformBinding.initialThreads (platform := QemuVirtPlatform) =
-      [⟨qemuVirtRootTaskTcbId.val⟩, ⟨qemuVirtUntrustedTcbId.val⟩] := rfl
+      [⟨qemuVirtRootTaskTcbId.word⟩, ⟨qemuVirtUntrustedTcbId.word⟩] := rfl
 
 private theorem qemuVirt_initialThreads_not_idle :
-    (∀ c, (⟨qemuVirtRootTaskTcbId.val⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) ∧
-    (∀ c, (⟨qemuVirtUntrustedTcbId.val⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
+    (∀ c, (⟨qemuVirtRootTaskTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) ∧
+    (∀ c, (⟨qemuVirtUntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
 private theorem qemuVirtDeployment_initialThreads_startable :
@@ -577,15 +577,16 @@ theorem qemuVirtDeploymentBootState_notificationLabelsCoherent (ctx : SeLe4n.Ker
   notificationLabelsCoherent_of_inertObjects
     qemuVirtDeploymentBootState.hAllTables.objects.1
     (bootPipeline_notificationInertObjects _ _ _ _ _ _
-      qemuVirtInitialObjects_notificationInert) ctx
+      qemuVirtInitialObjects_notificationInert
+      (by first | decide | (unfold irqNodeLineCount; omega))) ctx
 
 /-- On the installed state both initial threads are started. -/
 theorem qemuVirtDeploymentBootState_initialThreadsStarted :
-    Kernel.threadStarted qemuVirtDeploymentBootState.state ⟨qemuVirtRootTaskTcbId.val⟩ ∧
-    Kernel.threadStarted qemuVirtDeploymentBootState.state ⟨qemuVirtUntrustedTcbId.val⟩ := by
+    Kernel.threadStarted qemuVirtDeploymentBootState.state ⟨qemuVirtRootTaskTcbId.word⟩ ∧
+    Kernel.threadStarted qemuVirtDeploymentBootState.state ⟨qemuVirtUntrustedTcbId.word⟩ := by
   have h := bootFromPlatformCheckedStartedFor_started _ _ _ qemuVirtBoundPlatformConfig_boot
   have hT : qemuVirtBoundPlatformConfig.initialThreads =
-      [⟨qemuVirtRootTaskTcbId.val⟩, ⟨qemuVirtUntrustedTcbId.val⟩] := qemuVirt_initialThreads
+      [⟨qemuVirtRootTaskTcbId.word⟩, ⟨qemuVirtUntrustedTcbId.word⟩] := qemuVirt_initialThreads
   rw [hT] at h
   exact ⟨h _ (List.mem_cons_self ..), h _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))⟩
 

@@ -261,15 +261,15 @@ theorem linkCallerReply_answer (Z : SystemState) (c : SeLe4n.ThreadId) (rid : Se
           (.inl (fun e => h (SeLe4n.ThreadId.toObjId_injective _ _ e)))
       · rfl
 
-theorem recordReplyStasher_answer (Z : SystemState) (code : Nat) (t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_answer (Z : SystemState) (code : UInt64) (t : SeLe4n.ThreadId) :
     (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).recordReplyStasher code t =
       (Z.recordReplyStasher code t).mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ) := by
   unfold SystemState.recordReplyStasher
-  rcases code with _ | k
-  · rfl
-  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
+  by_cases hk : code = 0
+  · simp only [hk, ↓reduceIte]
+  · simp only [hk, ↓reduceIte]
     rw [getReply?_answer]
-    cases hR : Z.getReply? ⟨k + 1⟩ with
+    cases hR : Z.getReply? ⟨code⟩ with
     | none => rfl
     | some x =>
       dsimp only
@@ -394,24 +394,24 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
       (.inl (fun e => hx (SeLe4n.ThreadId.toObjId_injective _ _ e).symm))
 
 /-- The stasher record writes a Reply only: every thread reads as it was. -/
-theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : Nat) (recv t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : UInt64) (recv t : SeLe4n.ThreadId) :
     (Z.recordReplyStasher code recv).getTcb? t = Z.getTcb? t := by
   unfold SystemState.recordReplyStasher
-  rcases code with _ | k
-  · rfl
-  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
-    cases hR : Z.getReply? ⟨k + 1⟩ with
+  by_cases hk : code = 0
+  · simp only [hk, ↓reduceIte]
+  · simp only [hk, ↓reduceIte]
+    cases hR : Z.getReply? ⟨code⟩ with
     | none => rfl
     | some x =>
       dsimp only
-      have hk := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
-      have hg : Z.objects[(⟨k + 1⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply x) := by
-        exact hk
+      have hkx := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
+      have hg : Z.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply x) := by
+        exact hkx
       rw [storeObject_eq_of_leaves (storeLeaves_reply hR _)]
       dsimp only
       unfold SystemState.getTcb?
       rw [ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hg), ObjectStore.getElem?_mapValueAt]
-      by_cases hEq : (⟨k + 1⟩ : SeLe4n.ReplyId).toObjId = t.toObjId
+      by_cases hEq : (⟨code⟩ : SeLe4n.ReplyId).toObjId = t.toObjId
       · rw [if_pos (by simp [hEq]), ← hEq, hg]; rfl
       · rw [if_neg (by simp [hEq])]
 
@@ -636,7 +636,7 @@ theorem storeReplyReHead_answer (Z : SystemState) (scId : SeLe4n.SchedContextId)
   · exact replyStore_answer r ρ μ κ Z rid _
 
 theorem storeDonationHeadPop_answer (Z : SystemState) (scId : SeLe4n.SchedContextId)
-    (head? : Option (SeLe4n.ReplyId × Reply)) :
+    (head? : Option StackFrame) :
     storeDonationHeadPop scId head? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
       (storeDonationHeadPop scId head? Z).map (·.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) := by
   rcases head? with _ | ⟨rid, x⟩

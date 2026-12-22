@@ -105,14 +105,19 @@ theorem cdtCompleteness.slotInObject {st : SystemState} (h : cdtCompleteness st)
 
 /-- **WS-ZA ZA5.3: the slot links encode the derivation tree** (`LinksAgree`):
 each slot's parent, first-child, next and previous links are what the tree says
-they are, so the tree's executable reads can walk the links instead. -/
+they are, so the tree's executable reads can walk the links instead.  The links
+store the target's id word itself, 0 meaning no link, so no slot a link can
+name sits at id 0 (`SystemState.nullFree`, seL4's null pointer). -/
 def cdtLinksAgree (st : SystemState) : Prop :=
-  LinksAgree st.slotLinkAt st.cdt
+  LinksAgree st.slotLinkAt st.cdt ∧ st.nullFree
 
-/-- A step that keeps the tree and every slot's links keeps the agreement. -/
+/-- A step that keeps the tree, every slot's links and which slots exist keeps
+the agreement. -/
 theorem cdtLinksAgree_of_eq {st st' : SystemState} (h : cdtLinksAgree st)
-    (hCdt : st'.cdt = st.cdt) (hL : st'.slotLinkAt = st.slotLinkAt) : cdtLinksAgree st' := by
-  unfold cdtLinksAgree at h ⊢; rw [hCdt, hL]; exact h
+    (hCdt : st'.cdt = st.cdt) (hL : st'.slotLinkAt = st.slotLinkAt)
+    (hS : ∀ r, st'.slotInObject r ↔ st.slotInObject r) : cdtLinksAgree st' := by
+  refine ⟨?_, SystemState.nullFree_of_slotInObject_iff h.2 hS⟩
+  rw [hCdt, hL]; exact h.1
 
 /-- A slot the tree names lies in an object that exists. -/
 theorem cdtCompleteness.present {st : SystemState} (h : cdtCompleteness st)
@@ -217,8 +222,8 @@ theorem cnodeCapGeometryAt_of_fields {st : SystemState} {cap cap' : Capability}
   rw [hS]; exact h.2 id cn (hT ▸ hT') hC
 
 /-- **The kind a capability target claims of the object it names is the kind in
-the store**: a reply capability's reply is a Reply (`getReply?`), and a CNode-slot
-capability's CNode is a CNode (`getCNode?`).  Every other target claims no kind:
+the store**: a reply capability's reply is a Reply (`getReply?`).  Every other
+target claims no kind:
 an `.object` capability is typed by the object it names, whatever it is, and its
 presence is the tree shape's `live` (`capabilityInvariantBundle_objectCapsBacked`);
 the audit trail, scheduling control and interrupt control name no object; an
@@ -226,7 +231,6 @@ interrupt handler names its line's node, whose presence and issued line are
 `live`'s too. -/
 def capTargetKindBackedAt (st : SystemState) : CapTarget → Prop
   | .replyCap rid => st.getReply? rid ≠ none
-  | .cnodeSlotWord word => st.getCNode? (SeLe4n.Model.CapTarget.wordCnode word) ≠ none
   | _ => True
 
 /-- **Every capability slot's capability names an object of the kind its target
@@ -236,35 +240,28 @@ claims** — a CNode's slot and a thread's space slot, read through
 WS-SM SM6.D / PR #822 Phase H (#1) stated its reply half alone
 (`replyCapPointsToValidReply`, now derived: `capTargetKindBacked.reply`): the
 model admitted a `.replyCap rid` at an absent or non-Reply object, which the live
-`.reply` path then rejects.  The CNode-slot half rules out a `.cnodeSlot` capability
-whose CNode is gone or is another kind of object; the boot admits one only over a
-CNode it installs (`bootCapTargetKindCheck`). -/
+`.reply` path then rejects. -/
 def capTargetKindBacked (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (o : KernelObject) (slot : SeLe4n.Slot) (cap : Capability),
     st.objects[oid]? = some o →
     o.slotCap slot = some cap →
     capTargetKindBackedAt st cap.target
 
-/-- **A step that removes no Reply and no CNode keeps every target's kind
-backed.** -/
+/-- **A step that removes no Reply keeps every target's kind backed.** -/
 theorem capTargetKindBackedAt_mono {st st' : SystemState}
-    (hReply : ∀ rid : SeLe4n.ReplyId, st.getReply? rid ≠ none → st'.getReply? rid ≠ none)
-    (hCNode : ∀ cn : SeLe4n.ObjId, st.getCNode? cn ≠ none → st'.getCNode? cn ≠ none) :
+    (hReply : ∀ rid : SeLe4n.ReplyId, st.getReply? rid ≠ none → st'.getReply? rid ≠ none) :
     ∀ t, capTargetKindBackedAt st t → capTargetKindBackedAt st' t := by
   intro t h
   cases t with
   | replyCap rid => exact hReply rid h
-  | cnodeSlotWord w => exact hCNode (CapTarget.wordCnode w) h
   | _ => trivial
 
-/-- A step that leaves every Reply and CNode where it was keeps every target's
-kind backed. -/
+/-- A step that leaves every Reply where it was keeps every target's kind
+backed. -/
 theorem capTargetKindBackedAt_congr {st st' : SystemState}
-    (hReply : ∀ rid : SeLe4n.ReplyId, st'.getReply? rid = st.getReply? rid)
-    (hCNode : ∀ cn : SeLe4n.ObjId, st'.getCNode? cn = st.getCNode? cn) :
+    (hReply : ∀ rid : SeLe4n.ReplyId, st'.getReply? rid = st.getReply? rid) :
     ∀ t, capTargetKindBackedAt st t → capTargetKindBackedAt st' t :=
   capTargetKindBackedAt_mono (fun rid h => by rw [hReply]; exact h)
-    (fun cn h => by rw [hCNode]; exact h)
 
 /-- **A CNode stored over a CNode keeps every target's kind backed**: no Reply
 is touched and the key stays a CNode. -/
@@ -275,15 +272,11 @@ theorem capTargetKindBackedAt_storeObject_cnode {st st' : SystemState} {k : SeLe
   have hSelf := storeObject_objects_eq st st' k _ hObjInv hStore
   have hNe : ∀ oid, oid ≠ k → st'.objects[oid]? = st.objects[oid]? :=
     fun oid h => storeObject_objects_ne st st' k oid _ h hObjInv hStore
-  refine capTargetKindBackedAt_mono (fun rid hR => ?_) (fun c hC => ?_)
-  · simp only [SystemState.getReply?] at hR ⊢
-    by_cases hc : rid.toObjId = k
-    · rw [hc, hPre] at hR; exact absurd rfl hR
-    · rw [hNe rid.toObjId hc]; exact hR
-  · simp only [SystemState.getCNode?] at hC ⊢
-    by_cases hc : c = k
-    · rw [hc, hSelf]; simp
-    · rw [hNe c hc]; exact hC
+  refine capTargetKindBackedAt_mono (fun rid hR => ?_)
+  simp only [SystemState.getReply?] at hR ⊢
+  by_cases hc : rid.toObjId = k
+  · rw [hc, hPre] at hR; exact absurd rfl hR
+  · rw [hNe rid.toObjId hc]; exact hR
 
 /-- **No dangling reply caps**: every `.replyCap rid` held in a capability slot is
 backed by an existing Reply object.  Mirrors the runtime reply arm of
@@ -304,17 +297,6 @@ theorem capTargetKindBacked.reply {st : SystemState} (h : capTargetKindBacked st
   have hK := h oid o slot cap hO hL
   rw [hT] at hK
   exact hK
-
-/-- **A `.cnodeSlot` capability names a CNode**: the CNode-slot half. -/
-theorem capTargetKindBacked.cnodeSlot {st : SystemState} (h : capTargetKindBacked st)
-    {oid : SeLe4n.ObjId} {o : KernelObject} {slot : SeLe4n.Slot} {cap : Capability}
-    {cn : SeLe4n.ObjId} {s : SeLe4n.Slot} (hO : st.objects[oid]? = some o)
-    (hL : o.slotCap slot = some cap) (hT : cap.target = .cnodeSlot cn s) :
-    st.getCNode? cn ≠ none := by
-  have hK := h oid o slot cap hO hL
-  rw [hT] at hK
-  have hW : capTargetKindBackedAt st (.cnodeSlotWord (SeLe4n.pairWords cn.val s.val)) := hK
-  simpa only [capTargetKindBackedAt, CapTarget.wordCnode_pair] using hW
 
 /-- The slot-reader form: the capability a slot holds names an object of the
 kind its target claims. -/
@@ -358,9 +340,8 @@ theorem capTargetKindBacked_of_slotCap_back {st st' : SystemState}
 theorem capTargetKindBacked_of_objects_eq {st st' : SystemState}
     (hObjs : st'.objects = st.objects) (h : capTargetKindBacked st) :
     capTargetKindBacked st' :=
-  capTargetKindBacked_of_slotCap_back h (fun oid o' hO => ⟨o', hObjs ▸ hO, rfl⟩)
-    (capTargetKindBackedAt_congr (SystemState.getReply?_frame hObjs)
-      (fun cn => by unfold SystemState.getCNode?; rw [hObjs]))
+  capTargetKindBacked_of_slotCap_back h (fun _ o' hO => ⟨o', hObjs ▸ hO, rfl⟩)
+    (capTargetKindBackedAt_congr (SystemState.getReply?_frame hObjs))
 
 /-- **Geometry transported along the slot reading**: every post-state object reads
 the slots of a pre-state object at its key, and every capability's geometry
@@ -510,8 +491,7 @@ the CNode's slot map carried slot uniqueness structurally; since SX53.3 part
 bundle now has **7** conjuncts: the R4.A.6 close-out retired `cspaceSlotUnique`
 (7 → 6), PR #822 Phase H #1.a added `replyCapPointsToValidReply` (the 7th,
 6 → 7) so the step-preserved bundle rules out dangling `.replyCap` slots (since
-generalised to `capTargetKindBacked`, which also rules out a `.cnodeSlot` capability
-naming anything but a CNode), and
+generalised to `capTargetKindBacked`), and
 WS-ZA ZA5.3 part 4 added `cdtLinksAgree` (the 8th): the derivation links the
 slots hold agree with the tree, so the executable children and descendant reads
 that walk them read the tree.  WS-ZA ZA5.3 part 5 retired the slot-count
@@ -613,7 +593,7 @@ structure CapabilityInvariantBundle (st : SystemState) : Prop where
       stored objects). -/
   objectsInvExt : st.objects.invExt
   /-- Every capability names an object of the kind its target claims: a reply
-      capability a Reply, a CNode-slot capability a CNode. -/
+      capability a Reply. -/
   targetKindBacked : capTargetKindBacked st
   /-- WS-ZA ZA5.3: the slot links encode the derivation tree. -/
   linksAgree : cdtLinksAgree st
@@ -734,7 +714,7 @@ parent, first-child, `prev` and `next` links reach it
 (`SystemState.capIsFinal_iff_of_shape`). -/
 theorem capIsFinal_iff_capFinalSpec {st : SystemState} (h : capabilityInvariantBundle st)
     (r : SlotRef) : st.capIsFinal r.cnode r.slot = true ↔ st.capFinalSpec r :=
-  SystemState.capIsFinal_iff_of_shape h.linksAgree h.treeShape h.cdtCompleteness.slotCapAt
+  SystemState.capIsFinal_iff_of_shape h.linksAgree.1 h.treeShape h.cdtCompleteness.slotCapAt
     h.cdtAcyclicity r
 
 /-! ## AN4-F.4 (CAP-M04) — `RetypeTarget` precondition subtype

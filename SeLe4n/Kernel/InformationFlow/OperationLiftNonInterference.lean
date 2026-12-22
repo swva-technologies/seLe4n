@@ -68,10 +68,10 @@ theorem schedContextBindNotification_preserves_projection {st st' : SystemState}
           unfold bindNotificationSchedLink
           have h1 := hiddenObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
             (SeLe4n.SchedContextId.ofObjId vScId.val)
-            (fun sc => { sc with notificationCode := ntfnId.val }) hObjInv hScHigh
+            (fun sc => { sc with notificationCode := ntfnId.word }) hObjInv hScHigh
           have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt st
             (SeLe4n.SchedContextId.ofObjId vScId.val)
-            (fun sc => { sc with notificationCode := ntfnId.val }) hObjInv
+            (fun sc => { sc with notificationCode := ntfnId.word }) hObjInv
           exact (h1.trans (hiddenObjectsWrite.modifyObject _ ntfnId _ hInv1 hNtfnHigh)).projection
 
 /-- **The live `.schedContextBind` arm is invisible** when its context is
@@ -111,7 +111,7 @@ theorem schedContextBindLabelGate_preserves_projection {st st' : SystemState}
     · cases hK
     · next vScId hV =>
       have hVal := validateObjIdArg_ok_val scId vScId hV
-      have hNtfn : objectObservable ctx observer ⟨n⟩ = false := by
+      have hNtfn : objectObservable ctx observer (SeLe4n.ObjId.ofNat n) = false := by
         unfold objectObservable at hScHigh ⊢
         rw [← schedContextBindNotificationLabelAdmits_eq hAdm]; exact hScHigh
       exact schedContextBindNotification_preserves_projection (hVal ▸ hScHigh) hNtfn hObjInv hK
@@ -177,8 +177,8 @@ theorem schedContextConfigure_preserves_projection {st st' : SystemState}
       dsimp only at hStep
       split at hStep
       · have hPurge := purgeReplenishment_preserves_projection ctx observer st
-          ⟨vScId.val.toNat⟩ hScHigh
-        have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.toNat⟩ hObjInv
+          ⟨vScId.val.word⟩ hScHigh
+        have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
         split at hStep
         · cases hStep
         · next st0 hStore =>
@@ -189,7 +189,7 @@ theorem schedContextConfigure_preserves_projection {st st' : SystemState}
           · next t hB =>
             have hT := hBoundHigh sc t hSc hB
             have h1 := (releasePlace_preserves_projection ctx observer st0
-              (determineTargetCore st t) ⟨vScId.val.toNat⟩ hScHigh).trans h0
+              (determineTargetCore st t) ⟨vScId.val.word⟩ hScHigh).trans h0
             split at hStep
             · cases hStep
               exact ((configureResumeBound_lowEquivalent _ t _ hT bootCoreId).trans
@@ -284,7 +284,7 @@ theorem schedContextUnbind_preserves_projection {st st' : SystemState}
         refine (markKeyChangeFor_lowEquivalent (ctx := ctx) (observer := observer) _ tid _
           bootCoreId).trans ?_
         refine (markCandidacyGainFor_preserves_projection ctx observer _ tid _).trans ?_
-        refine (purgeReplenishment_preserves_projection ctx observer _ ⟨vScId.val.toNat⟩ hScHigh).trans ?_
+        refine (purgeReplenishment_preserves_projection ctx observer _ ⟨vScId.val.word⟩ hScHigh).trans ?_
         have hQ : ∀ (s0 : SystemState) home prio b,
             projectState ctx observer (SchedContextOps.schedContextUnbindQueueStage s0 home tid prio b)
               = projectState ctx observer s0 := by
@@ -318,7 +318,7 @@ theorem schedContextUnbind_preserves_projection {st st' : SystemState}
           (by exact hObjInv) hScHigh bootCoreId).trans ?_
         exact hSched
       · cases hStep
-        exact (purgeReplenishment_preserves_projection ctx observer _ ⟨vScId.val.toNat⟩ hScHigh).trans
+        exact (purgeReplenishment_preserves_projection ctx observer _ ⟨vScId.val.word⟩ hScHigh).trans
           (rewriteObject_lowEquivalent (ctx := ctx) (observer := observer) _ _ _ _ hObjInv
             hScHigh bootCoreId)
   · cases hStep

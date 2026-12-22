@@ -62,28 +62,37 @@ namespace LinkField
 end LinkField
 
 /-- The word a link holds for its target's CNode: 0 for no target, else the
-CNode's id plus one. -/
-@[inline] def linkNodeCode : Option SlotRef → Nat
+CNode's id itself (seL4's mapping-database pointer; no object sits at id 0). -/
+@[inline] def linkNodeCode : Option SlotRef → UInt64
   | none => 0
-  | some r => r.cnode.toNat + 1
+  | some r => r.cnode.word
 
-/-- The word a link holds for its target's slot: 0 for no target, else the slot
-index plus one. -/
-@[inline] def linkSlotCode : Option SlotRef → Nat
+/-- The word a link holds for its target's slot: the slot's own word (0 for no
+target). -/
+@[inline] def linkSlotCode : Option SlotRef → UInt64
   | none => 0
-  | some r => r.slot.toNat + 1
+  | some r => r.slot.word
 
-/-- The link two words hold: none when the CNode word is 0, else the slot whose
-CNode and slot are the words less one. -/
-def decodeLink (c w : Nat) : Option SlotRef :=
-  if c = 0 then none else some ⟨SeLe4n.ObjId.ofNat (c - 1), SeLe4n.Slot.ofNat (w - 1)⟩
+/-- The link two words hold: none when the CNode word is 0, else the slot those
+words name. -/
+def decodeLink (c w : UInt64) : Option SlotRef :=
+  if c = 0 then none else some ⟨⟨c⟩, ⟨w⟩⟩
 
-@[simp] theorem decodeLink_codes (v : Option SlotRef) :
+/-- A link's words read back as the link, for a target at a nonzero id. -/
+theorem decodeLink_codes (v : Option SlotRef) (hv : ∀ r, v = some r → r.cnode.word ≠ 0) :
     decodeLink (linkNodeCode v) (linkSlotCode v) = v := by
   cases v with
   | none => rfl
-  | some r => simp [decodeLink, linkNodeCode, linkSlotCode, SeLe4n.ObjId.ofNat_toNat,
-      SeLe4n.Slot.ofNat_toNat]
+  | some r =>
+    have h := hv r rfl
+    simp only [decodeLink, linkNodeCode, linkSlotCode, if_neg h]
+
+/-- A slot's words read back as the slot, at a nonzero id. -/
+theorem decodeLink_ref (r : SlotRef) (h : r.cnode.word ≠ 0) :
+    decodeLink r.cnode.word r.slot.word = some r :=
+  decodeLink_codes (some r) (fun _ e => by cases e; exact h)
+
+@[simp] theorem decodeLink_zero (w : UInt64) : decodeLink 0 w = none := rfl
 
 namespace CNode
 
@@ -91,46 +100,127 @@ namespace CNode
 @[inline] def linkBase (s : SeLe4n.Slot) (f : LinkField) : Nat :=
   slotLinkWords * s.toNat + f.offset
 
+/-- Word `k` of slot `s`'s eight link words, read in place (`linkWordAt_eq`). -/
+@[inline] def linkWordAt (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt64)
+    (hkw : kw.toNat = 8 * k) (hk : k < 8) : UInt64 :=
+  a.getRecW 3 6 kw k (by decide) (by decide) hkw hk s.word
+
+theorem linkWordAt_eq (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt64)
+    (hkw : kw.toNat = 8 * k) (hk : k < 8) :
+    linkWordAt a s k kw hkw hk = a.get (slotLinkWords * s.toNat + k) := by
+  unfold linkWordAt
+  rw [WordArray.getRecW_eq]
+  unfold WordArray.getRec slotLinkWords
+  congr 1
+  simp only [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  omega
+
+/-- Write word `k` of slot `s`'s link words in place (`setLinkWordAt_eq`). -/
+@[inline] def setLinkWordAt (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt64)
+    (hkw : kw.toNat = 8 * k) (hk : k < 8) (v : UInt64) : WordArray :=
+  a.setRecW 3 6 kw k (by decide) (by decide) hkw hk s.word v
+
+theorem setLinkWordAt_eq (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt64)
+    (hkw : kw.toNat = 8 * k) (hk : k < 8) (v : UInt64) :
+    setLinkWordAt a s k kw hkw hk v = a.set (slotLinkWords * s.toNat + k) v := by
+  unfold setLinkWordAt
+  rw [WordArray.setRecW_eq]
+  unfold WordArray.setRec slotLinkWords
+  congr 1
+  simp only [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  omega
+
+/-- The CNode word of link `f` of slot `s` in link words `a` (0 when it has no
+target). -/
+@[inline] def nodeWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
+  | .parent => linkWordAt a s 0 0 rfl (by decide)
+  | .firstChild => linkWordAt a s 2 16 rfl (by decide)
+  | .next => linkWordAt a s 4 32 rfl (by decide)
+  | .prev => linkWordAt a s 6 48 rfl (by decide)
+
+/-- The slot word of link `f` of slot `s` in link words `a`. -/
+@[inline] def slotWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
+  | .parent => linkWordAt a s 1 8 rfl (by decide)
+  | .firstChild => linkWordAt a s 3 24 rfl (by decide)
+  | .next => linkWordAt a s 5 40 rfl (by decide)
+  | .prev => linkWordAt a s 7 56 rfl (by decide)
+
+/-- Write link `f` of slot `s` in link words `a`, as its two words `c` and `w`. -/
+@[inline] def writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    WordArray :=
+  match f with
+  | .parent => setLinkWordAt (setLinkWordAt a s 0 0 rfl (by decide) c) s 1 8 rfl (by decide) w
+  | .firstChild => setLinkWordAt (setLinkWordAt a s 2 16 rfl (by decide) c) s 3 24 rfl (by decide) w
+  | .next => setLinkWordAt (setLinkWordAt a s 4 32 rfl (by decide) c) s 5 40 rfl (by decide) w
+  | .prev => setLinkWordAt (setLinkWordAt a s 6 48 rfl (by decide) c) s 7 56 rfl (by decide) w
+
+theorem nodeWordIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) :
+    nodeWordIn a s f = a.get (linkBase s f) := by
+  cases f <;> simp only [nodeWordIn, linkWordAt_eq, linkBase, LinkField.offset, Nat.add_zero]
+
+theorem slotWordIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) :
+    slotWordIn a s f = a.get (linkBase s f + 1) := by
+  cases f <;> simp only [slotWordIn, linkWordAt_eq, linkBase, LinkField.offset]
+
+theorem writeLinkIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    writeLinkIn a s f c w = (a.set (linkBase s f) c).set (linkBase s f + 1) w := by
+  cases f <;> simp only [writeLinkIn, setLinkWordAt_eq, linkBase, LinkField.offset, Nat.add_zero]
+
+@[simp] theorem bytes_size_writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField)
+    (c w : UInt64) : (writeLinkIn a s f c w).bytes.size = a.bytes.size := by
+  rw [writeLinkIn_eq]; simp
+
+/-- Reading back a write: the link written, for a slot whose words lie inside the
+array; every other link as before. -/
+theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w : UInt64)
+    (hb : 8 * (linkBase s f + 1) + 8 ≤ a.bytes.size) (i : Nat) :
+    (writeLinkIn a s f c w).get i =
+      if i = linkBase s f + 1 then w else if i = linkBase s f then c else a.get i := by
+  have h1 : linkBase s f + 1 < (a.set (linkBase s f) c).size := by
+    simp only [WordArray.size, WordArray.bytes_size_set]; omega
+  have h0 : linkBase s f < a.size := by simp only [WordArray.size]; omega
+  rw [writeLinkIn_eq]
+  by_cases e1 : i = linkBase s f + 1
+  · subst e1; rw [if_pos rfl, WordArray.get_set_self _ h1]
+  · rw [if_neg e1, WordArray.get_set_ne _ (Ne.symm e1)]
+    by_cases e0 : i = linkBase s f
+    · subst e0; rw [if_pos rfl, WordArray.get_set_self _ h0]
+    · rw [if_neg e0, WordArray.get_set_ne _ (Ne.symm e0)]
+
 /-- The CNode word of link `f` of slot `s` (0 when it has no target). -/
-@[inline] def linkNodeWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
-  node.links.getD (linkBase s f) 0
+@[inline] def linkNodeWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
+  nodeWordIn node.links s f
 
 /-- The slot word of link `f` of slot `s`. -/
-@[inline] def linkSlotWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
-  node.links.getD (linkBase s f + 1) 0
+@[inline] def linkSlotWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
+  slotWordIn node.links s f
 
 /-- Link `f` of slot `s`, decoded from its two words (`decodeLink`). -/
 def linkAt (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
   decodeLink (node.linkNodeWord s f) (node.linkSlotWord s f)
 
 /-- Write link `f` of slot `s` in place, as its two words `c` and `w`. -/
-@[inline] def setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) : CNode :=
+@[inline] def setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    CNode :=
   { node with
-    links := (node.links.setIfInBounds (linkBase s f) c).setIfInBounds (linkBase s f + 1) w
-    links_size := by simp [node.links_size] }
+    links := writeLinkIn node.links s f c w
+    links_size := by rw [bytes_size_writeLinkIn]; exact node.links_size }
 
-@[simp] theorem lookup_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat)
+@[simp] theorem lookup_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64)
     (s' : SeLe4n.Slot) : (node.setLinkWords s f c w).lookup s' = node.lookup s' := rfl
 
-@[simp] theorem radixWidth_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
-    (node.setLinkWords s f c w).radixWidth = node.radixWidth := rfl
+@[simp] theorem radixWidth_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField)
+    (c w : UInt64) : (node.setLinkWords s f c w).radixWidth = node.radixWidth := rfl
 
 /-- **Every link word is 0**: the CNode holds no derivation link.  The boot check
 reads it (a boot CNode derives nothing), and so does every fresh CNode. -/
-def linksClear (node : CNode) : Bool := node.links.toList.all (· == 0)
+def linksClear (node : CNode) : Bool := node.links.allZero
 
 theorem linkAt_of_linksClear {node : CNode} (h : node.linksClear = true)
     (s : SeLe4n.Slot) (f : LinkField) : node.linkAt s f = none := by
   have hz : node.linkNodeWord s f = 0 := by
-    unfold linkNodeWord
-    rw [Array.getD_eq_getD_getElem?]
-    cases hi : node.links[linkBase s f]? with
-    | none => rfl
-    | some v =>
-      have hm : v ∈ node.links := Array.mem_of_getElem? hi
-      have := (List.all_eq_true.mp h) v (Array.mem_def.mp hm)
-      simpa using this
-  unfold linkAt decodeLink; rw [hz]; rfl
+    unfold linkNodeWord; rw [nodeWordIn_eq]; exact WordArray.get_of_allZero h _
+  unfold linkAt; rw [hz]; rfl
 
 theorem linkBase_ne {s s' : SeLe4n.Slot} {f f' : LinkField} (h : ¬ (s' = s ∧ f' = f)) :
     linkBase s f ≠ linkBase s' f' ∧ linkBase s f + 1 ≠ linkBase s' f' ∧
@@ -144,26 +234,36 @@ theorem linkBase_ne {s s' : SeLe4n.Slot} {f f' : LinkField} (h : ¬ (s' = s ∧ 
     simp only [LinkField.offset, ne_eq, not_true_eq_false, or_false, reduceCtorEq,
       not_false_eq_true, or_true] at key ⊢ <;> omega
 
+/-- **Writing a link's words** in link words `a` sets that link, for a slot whose
+words lie inside the array, and leaves every other link. -/
+theorem decode_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w : UInt64)
+    (hb : 8 * (linkBase s f + 1) + 8 ≤ a.bytes.size) (s' : SeLe4n.Slot) (f' : LinkField) :
+    decodeLink (nodeWordIn (writeLinkIn a s f c w) s' f') (slotWordIn (writeLinkIn a s f c w) s' f') =
+      if s' = s ∧ f' = f then decodeLink c w
+      else decodeLink (nodeWordIn a s' f') (slotWordIn a s' f') := by
+  simp only [nodeWordIn_eq, slotWordIn_eq, get_writeLinkIn a c w hb]
+  by_cases he : s' = s ∧ f' = f
+  · obtain ⟨rfl, rfl⟩ := he
+    have hne : linkBase s' f' ≠ linkBase s' f' + 1 := Nat.ne_of_lt (Nat.lt_succ_self _)
+    simp only [hne, if_false, if_true, and_self]
+  · have ⟨n1, n2, n3, n4⟩ := linkBase_ne he
+    simp only [Ne.symm n1, Ne.symm n2, Ne.symm n3, Ne.symm n4, if_false, he]
+
+/-- The link words of a slot below `2 ^ rw` lie inside `8 * (slotLinkWords * 2 ^ rw)`
+bytes. -/
+theorem linkBytes_lt {s : SeLe4n.Slot} {rw : Nat} (hs : s.toNat < 2 ^ rw) (f : LinkField) :
+    8 * (linkBase s f + 1) + 8 ≤ 8 * (slotLinkWords * 2 ^ rw) := by
+  have h1 : slotLinkWords * (s.toNat + 1) ≤ slotLinkWords * 2 ^ rw := Nat.mul_le_mul_left _ hs
+  unfold linkBase slotLinkWords at *
+  cases f <;> simp only [LinkField.offset] <;> omega
+
 /-- **Writing a link's words** sets that link, for a slot inside the CNode, and
 leaves every other link. -/
 theorem linkAt_setLinkWords (node : CNode) {s : SeLe4n.Slot} (hs : s.toNat < 2 ^ node.radixWidth)
-    (f : LinkField) (c w : Nat) (s' : SeLe4n.Slot) (f' : LinkField) :
+    (f : LinkField) (c w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
     (node.setLinkWords s f c w).linkAt s' f' =
-      if s' = s ∧ f' = f then decodeLink c w else node.linkAt s' f' := by
-  have hb : linkBase s f + 1 < node.links.size := by
-    rw [node.links_size]
-    have h1 : slotLinkWords * (s.toNat + 1) ≤ slotLinkWords * 2 ^ node.radixWidth :=
-      Nat.mul_le_mul_left _ hs
-    unfold linkBase slotLinkWords at *
-    cases f <;> simp only [LinkField.offset] <;> omega
-  unfold linkAt linkNodeWord linkSlotWord setLinkWords
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, Array.size_setIfInBounds]
-  by_cases he : s' = s ∧ f' = f
-  · obtain ⟨rfl, rfl⟩ := he
-    have hne : linkBase s' f' + 1 ≠ linkBase s' f' := Nat.succ_ne_self _
-    simp only [hb, Nat.lt_of_succ_lt hb, if_true, hne, if_false, Option.getD_some, and_self]
-  · have ⟨n1, n2, n3, n4⟩ := linkBase_ne he
-    simp only [n1, n2, n3, n4, if_false, he]
+      if s' = s ∧ f' = f then decodeLink c w else node.linkAt s' f' :=
+  decode_writeLinkIn node.links c w (node.links_size ▸ linkBytes_lt hs f) s' f'
 
 end CNode
 /-! ### Neighbours in a list -/

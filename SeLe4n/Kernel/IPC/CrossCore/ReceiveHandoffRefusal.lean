@@ -78,7 +78,7 @@ theorem mapTcbInPlace_handoffReadsKept (st : SystemState) (t : SeLe4n.ThreadId) 
     | some o => cases o <;> simp only [Option.map_some, KernelObject.mapTcb, hg]
   · rfl
 
-theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : Nat) {g : TCB → TCB}
+theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : UInt64) {g : TCB → TCB}
     (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
     handoffReadsKept (st.updateTcbAtCode k g) st := by
   unfold SystemState.updateTcbAtCode
@@ -123,7 +123,7 @@ theorem mapValueAt (h : handoffReadsKept s Z) (k : SeLe4n.ObjId) (F : KernelObje
   · rfl
 
 theorem setSlotLinkWords (h : handoffReadsKept s Z) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot)
-    (f : LinkField) (x w : Nat) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
+    (f : LinkField) (x w : UInt64) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 
@@ -270,11 +270,11 @@ def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId
           | some scId =>
             match st.getSchedContext? scId with
             | some sc =>
-              if !sc.boundThread.isEqSome sender then some (.invalidArgument 0)
+              if !sc.boundThread.isEqSome sender then some .invalidArgumentZero
               else
                 match sc.scReply with
                 | some old =>
-                  if old == rid then some (.invalidArgument 0)
+                  if old == rid then some .invalidArgumentZero
                   else if (st.getReply? old).isNone then some .objectNotFound
                   else none
                 | none => none
@@ -339,7 +339,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
             | some sc =>
               dsimp only
               by_cases hb : (sc.boundThread != some sender) = true
-              · rw [if_pos hb, if_pos hb]
+              · rw [if_pos hb, if_pos hb]; rfl
               · rw [if_neg hb, if_neg hb, hS]
                 dsimp only
                 have hPF : donationPushFrame? sF tS = .ok (rid, r) := by
@@ -359,7 +359,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
                 | some old =>
                   dsimp only
                   by_cases ho : (old == rid) = true
-                  · rw [if_pos ho, if_pos ho]
+                  · rw [if_pos ho, if_pos ho]; rfl
                   · rw [if_neg ho, if_neg ho]
                     have hk := hRk old
                     have hne : (some old == some rid) = false := by simpa using ho
@@ -502,6 +502,34 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
           | none => none
       | none => none
   | none => none
+
+/-- `handoffRefusal?` with the reply object as its code (`0` for none). -/
+@[inline] def handoffRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
+    Option KernelError :=
+  match st.getEndpoint? endpointId with
+  | some ep =>
+      match ep.sendQ.head with
+      | some sender =>
+          match lookupTcb st sender with
+          | some senderTcb =>
+              if ipcStateIsCall senderTcb.ipcState &&
+                  (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyCode != 0 &&
+                  sender != receiver then
+                linkedDonationRefusal? st sender receiver ⟨replyCode⟩ unbound
+              else none
+          | none => none
+      | none => none
+  | none => none
+
+theorem handoffRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
+    handoffRefusalW? endpointId receiver replyCode st unbound =
+      handoffRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
+  unfold handoffRefusalW? handoffRefusal?
+  by_cases h : replyCode = 0
+  · simp [h]
+  · simp [h, SeLe4n.ReplyId.ofLinkCode]
 
 /-- A thread stored with an IPC state looks up with it. -/
 theorem lookupTcb_storedState_self {s : SystemState} {t : SeLe4n.ThreadId} {x y : TCB}

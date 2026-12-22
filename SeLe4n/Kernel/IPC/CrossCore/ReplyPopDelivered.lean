@@ -173,12 +173,13 @@ end ReplyPopLeg
 
 section PopWrittenMsg
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 theorem severUnheldSchedContextInPlace_msg (st : SystemState) (scId : SeLe4n.SchedContextId) :
     severUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) scId =
       (severUnheldSchedContextInPlace st scId).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   unfold severUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace]
   cases st.getSchedContext? scId with
   | none => rfl
@@ -234,18 +235,16 @@ theorem replyPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4
       | none => rfl
       | some h =>
         dsimp only
-        by_cases hT : (h.val == rid.val) = true
+        by_cases hT : (h.word == rid.word) = true
         · simp only [hT, ↓reduceIte]
-          cases sc.boundThreadCode with
-          | zero =>
-            dsimp only
+          by_cases hk0 : sc.boundThreadCode = 0
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               rw [returnUnheldSchedContextInPlace_msg, settleReturnedContext_msg]
             · simp only [hA, Bool.false_eq_true, ↓reduceIte]
               rw [severUnheldSchedContextInPlace_msg]
-          | succ k =>
-            dsimp only
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               exact replyDonationPopInPlace_msg r ρ μ π st c _ s home keep core
@@ -278,18 +277,16 @@ theorem replyRecvPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : S
       | none => rfl
       | some h =>
         dsimp only
-        by_cases hT : (h.val == rid.val) = true
+        by_cases hT : (h.word == rid.word) = true
         · simp only [hT, ↓reduceIte]
-          cases sc.boundThreadCode with
-          | zero =>
-            dsimp only
+          by_cases hk0 : sc.boundThreadCode = 0
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               rw [returnUnheldSchedContextInPlace_msg, settleReturnedContext_msg]
             · simp only [hA, Bool.false_eq_true, ↓reduceIte]
               rw [severUnheldSchedContextInPlace_msg]
-          | succ k =>
-            dsimp only
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               exact popDonationSettledInPlace_msg r ρ μ π st c _ s home
@@ -316,7 +313,7 @@ caller included. -/
       else (PriorityInheritance.propagatePipChainCrossCore
         (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- **A reply to a caller recording no server, delivered**: the reply leg, the
 written pop, then the frame.  No server's waiters to leave and no boost to
@@ -329,7 +326,7 @@ revert. -/
   let X := bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
     else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- The entry facts a written reply needs, from the caller's TCB and the pop's
 refusal code reading nothing. -/

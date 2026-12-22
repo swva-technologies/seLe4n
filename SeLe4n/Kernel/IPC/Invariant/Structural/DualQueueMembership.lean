@@ -86,7 +86,7 @@ local macro "transfer_off_run_links " hA:term:max h:term:max : tactic =>
 section RecordReplyStasherFrames
 open SeLe4n.Model.SystemState
 
-variable {st : SystemState} {code : Nat} {recv : SeLe4n.ThreadId}
+variable {st : SystemState} {code : UInt64} {recv : SeLe4n.ThreadId}
 
 theorem recordReplyStasher_preserves_endpointQueueNoDup (hObjInv : st.objects.invExt)
     (h : endpointQueueNoDup st) : endpointQueueNoDup (st.recordReplyStasher code recv) :=
@@ -5156,7 +5156,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
     (hBelow : cutFrameBelow? st rid r above = some (below, b))
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
     st'.getReply? above = some (a.unlinkedFrom rid) ∧
-      st'.getReply? below = some { b with next := none } := by
+      st'.getReply? below = some { b with nextFrameCode := 0, headOfCode := 0 } := by
   -- The splice ran: `rid` resolves, names a frame above, and that frame links back.
   have hStores : cutReplyFrameStores st rid above r a
       = .ok (cutReplyFrameOutOrSelf st rid) := by
@@ -5199,7 +5199,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
       rw [hFrame1 above.toObjId (fun hx => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hAboveVal
     have hBelow1 : st1.objects[below.toObjId]?
-        = some (.reply { b with next := none }) := by
+        = some (.reply { b with nextFrameCode := 0, headOfCode := 0 }) := by
       rw [hFrame1 below.toObjId (fun hx => hNeBR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hBelowVal
     cases hT : st1.getTcb? caller with
@@ -5258,7 +5258,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
     (hA : st.getReply? above = some a) (hP : a.prev = some rid)
     (hAN : a.next ≠ some (.frame rid))
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
-    st'.getReply? above = some { a with prev := none } := by
+    st'.getReply? above = some { a with prevCode := 0 } := by
   -- Nothing below a bottom frame.
   have hBelow : cutFrameBelow? st rid r above = none := by
     unfold cutFrameBelow?; rw [hBottom]
@@ -5306,7 +5306,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
       | some r0 =>
         rw [hGetR] at hCons
         exact storeObject_objects_ne _ st1 rid.toObjId x _ hx hInvSp hCons
-    have hAbove1 : st1.objects[above.toObjId]? = some (.reply { a with prev := none }) := by
+    have hAbove1 : st1.objects[above.toObjId]? = some (.reply { a with prevCode := 0 }) := by
       rw [hFrame1 above.toObjId (fun hx => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hAboveVal
     cases hT : st1.getTcb? caller with
@@ -7119,7 +7119,7 @@ open SeLe4n.Model.SystemState in
 /-- `v0.35.4`: the whole pop frames the reply linkage — its two Reply stores
 composed; the identity at `none`. -/
 theorem storeDonationHeadPop_replyLinkageFrame
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') :
@@ -14040,14 +14040,14 @@ theorem recordReplyStasher_preserves_pendingReceiveReplyWellFormed
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : pendingReceiveReplyWellFormed st)
     (hFresh : replyIdEstablishFresh st rid) :
-    pendingReceiveReplyWellFormed (st.recordReplyStasher rid.val recv) := by
+    pendingReceiveReplyWellFormed (st.recordReplyStasher rid.word recv) := by
   obtain ⟨⟨r, hR, -, hr0⟩, hUn⟩ := hFresh
   have hNo : ¬ ∃ (t : SeLe4n.ThreadId) (tcb : TCB),
       st.getTcb? t = some tcb ∧ tcb.pendingReceiveReply = some rid :=
     fun ⟨t, tcb, hT, hs⟩ => hUn t tcb hT hs
   exact storeObject_reply_preserves_pendingReceiveReplyWellFormed st _ rid r _ hObjInv hR hInv
     (fun e => absurd e hNo) (fun e => absurd e hNo)
-    (SystemState.recordReplyStasher_of_reply st rid recv (SeLe4n.ReplyId.val_ne_zero hr0)
+    (SystemState.recordReplyStasher_of_reply st rid recv (SeLe4n.ReplyId.word_ne_zero hr0)
       ((getReply?_eq_some_iff st rid r).mp hR))
 
 open SeLe4n.Model.SystemState in
@@ -14055,15 +14055,15 @@ open SeLe4n.Model.SystemState in
 theorem recordReplyStasher_establishFresh
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId) (hRecv : recv ≠ ⟨0⟩)
     (hObjInv : st.objects.invExt) (hFresh : replyIdEstablishFresh st rid) :
-    replyIdEstablishFresh (st.recordReplyStasher rid.val recv) rid ∧
-      ∃ r, (st.recordReplyStasher rid.val recv).getReply? rid = some r ∧
+    replyIdEstablishFresh (st.recordReplyStasher rid.word recv) rid ∧
+      ∃ r, (st.recordReplyStasher rid.word recv).getReply? rid = some r ∧
         SeLe4n.ThreadId.linkIs r.stasherCode recv = true := by
   obtain ⟨⟨r, hR, hC⟩, hUn⟩ := hFresh
   have hRec := SystemState.recordReplyStasher_recorded st rid recv hObjInv
-    (SeLe4n.ReplyId.val_ne_zero hC.2) ((getReply?_eq_some_iff st rid r).mp hR)
-  have hGet : (st.recordReplyStasher rid.val recv).getReply? rid =
-      some { r with stasherCode := recv.val } := (getReply?_eq_some_iff _ _ _).mpr hRec
-  have hv : recv.val ≠ 0 := fun e => hRecv (by cases recv; simp_all)
+    (SeLe4n.ReplyId.word_ne_zero hC.2) ((getReply?_eq_some_iff st rid r).mp hR)
+  have hGet : (st.recordReplyStasher rid.word recv).getReply? rid =
+      some { r with stasherCode := recv.word } := (getReply?_eq_some_iff _ _ _).mpr hRec
+  have hv : recv.word ≠ 0 := fun e => hRecv (by cases recv; simp_all)
   refine ⟨⟨⟨_, hGet, hC⟩, fun t tcb hT => ?_⟩, _, hGet, by simp [SeLe4n.ThreadId.linkIs, hv]⟩
   rw [SystemState.recordReplyStasher_getTcb? st _ recv hObjInv] at hT
   exact hUn t tcb hT
@@ -15500,8 +15500,8 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
       have hObjInv1 : s1.objects.invExt :=
         SeLe4n.Model.storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
       rcases cutReplyFrameStores_sever_cut_read hObjInv hR hA hS1 with hR1 | hR1
-      · exact hStore (x' := { r with prev := none, next := none }) hObjInv1 hP1 hR1 rfl rfl hS2
-      · exact hStore (x' := { r with prev := none, next := none }) hObjInv1 hP1 hR1
+      · exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hR1 rfl rfl hS2
+      · exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hR1
           (Reply.unlinkedFrom_caller r rid).symm (Reply.unlinkedFrom_stasherCode r rid).symm hS2
     · obtain ⟨_, hNe, hB, _⟩ := cutFrameBelow?_eq_some hBelow
       have hNeBR : below ≠ rid := cutFrameBelow?_ne_cut hR hN hBelow
@@ -15516,7 +15516,7 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
           (fun hEq => hNe (SeLe4n.ReplyId.toObjId_injective _ _ hEq)) hObjInv hS1]
         exact (getReply?_eq_some_iff _ _ _).mp hB
       have hP2 : P s2 :=
-        hStore (x' := { b with next := none }) hObjInv1 hP1 hB1 rfl rfl hS2
+        hStore (x' := { b with nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hB1 rfl rfl hS2
       have hObjInv2 : s2.objects.invExt :=
         SeLe4n.Model.storeObject_preserves_objects_invExt s1 s2 _ _ hObjInv1 hS2
       have hR2 : s2.getReply? rid = some r := by
@@ -15526,7 +15526,7 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
           storeObject_objects_ne st s1 above.toObjId rid.toObjId _
             (fun hEq => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hEq).symm) hObjInv hS1]
         exact (getReply?_eq_some_iff _ _ _).mp hR
-      exact hStore (x' := { r with prev := none, next := none }) hObjInv2 hP2 hR2 rfl rfl hS3
+      exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv2 hP2 hR2 rfl rfl hS3
 
 /-- WS-RR RR8.16: the fold inherits the transport. -/
 theorem cutReplyFrameOutOrSelf_transport {P : SystemState → Prop}
@@ -16043,7 +16043,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                         endpointQueueEnqueue_preserves_replyIdEstablishFresh endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 rid hObjInvClean hFreshClean hEnq
                       have hFresh2 : replyIdEstablishFresh st2 rid :=
                         storeTcbIpcStateAndMessage_preserves_replyIdEstablishFresh st1 st2 receiver _ none rid hObjInvEnq hFreshEnq hIpc
-                      have hCode : SeLe4n.ReplyId.linkCode replyId = rid.val := by
+                      have hCode : SeLe4n.ReplyId.linkCode replyId = rid.word := by
                         rw [hReplyId]; rfl
                       rw [hCode] at hStash hObjInv2r
                       obtain ⟨⟨hFreeR, hUnstashed⟩, hRecorded⟩ :=

@@ -399,6 +399,7 @@ theorem replyRecvOnCore_unlinked_transfer (st : SystemState) (epId : SeLe4n.ObjI
     unfold replyFrameHeadContext?
     rw [hR5]
     simp only [Reply.consumed, hNext]
+    rfl
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hRecS : recordedReplyServer? st c = none := by
     simp only [recordedReplyServer?, hTc, hIpc]

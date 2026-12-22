@@ -207,12 +207,11 @@ and, when it is current, the core's bank, each in its slot, so no frame
 record is passed.  A call, not inlined, so the state arrives exclusive: inlined
 into the entry, the branches that answer `post` unchanged kept it alive across
 the writes. -/
-@[noinline] def stageCallerReturnWords (callerCode : Nat) (post : SystemState)
+@[noinline] def stageCallerReturnWords (callerCode : UInt64) (post : SystemState)
     (c : CoreId) (tag w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   if tag = 0 then
-    match callerCode with
-    | k@(_ + 1) =>
-      let tid : SeLe4n.ThreadId := ⟨k⟩
+    if callerCode = 0 then post else
+      let tid : SeLe4n.ThreadId := ⟨callerCode⟩
       -- The current-thread test reads `post` before either write, so the
       -- writes find the state exclusive.
       if (post.scheduler.currentOnCore c).isEqSome tid then
@@ -221,25 +220,22 @@ the writes. -/
         { s1 with machine := m }
       else
         post.updateTcb tid (TCB.withReturnWords · w0 w1 w2 w3 w4 w5)
-    | 0 => post
   else if tag = 4 then
-    match callerCode with
-    | k@(_ + 1) =>
-      let tid : SeLe4n.ThreadId := ⟨k⟩
+    if callerCode = 0 then post else
+      let tid : SeLe4n.ThreadId := ⟨callerCode⟩
       if (post.scheduler.currentOnCore c).isEqSome tid then rewindCurrentCallerToSvc post c tid
       else rewindCallerToSvc post tid
-    | 0 => post
   else post
 
-theorem stageCallerReturnFor_eq_words (callerCode : Nat) (post : SystemState)
+theorem stageCallerReturnFor_eq_words (callerCode : UInt64) (post : SystemState)
     (c : CoreId) (o : SyscallOutcome) :
     stageCallerReturnFor (SeLe4n.ThreadId.ofLinkCode callerCode) post c o =
       stageCallerReturnWords callerCode post c o.words.1 o.words.2.1 o.words.2.2.1
         o.words.2.2.2.1 o.words.2.2.2.2.1 o.words.2.2.2.2.2.1 o.words.2.2.2.2.2.2 := by
   rw [stageCallerReturnFor_eq_impl]
-  cases o <;> cases callerCode <;>
+  by_cases hc : callerCode = 0 <;> cases o <;>
     simp only [stageCallerReturnForImpl, stageCallerReturnWords, SyscallOutcome.words,
-      SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero,
+      SeLe4n.ThreadId.ofLinkCode, hc,
       SyscallOutcome.tagWord, SyscallOutcome.mailboxFrame, ↓reduceIte, stageCurrentCallerReturn,
       writeReturnFrameToTcb, SeLe4n.Model.TCB.withReturnFrame, stageFrameRegs,
       SeLe4n.RegisterFile.stageReturnFrame, stageReturnWords,

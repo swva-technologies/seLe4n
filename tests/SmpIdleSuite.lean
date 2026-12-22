@@ -698,7 +698,7 @@ private def runBootValidationParityChecks : IO Unit := do
     .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000,
                children := (child.map (fun c => ({ objId := c, offset := 0, size := 0x100 } :
                  UntypedChild))).toList,
-               parent := parent }
+               parentWord := parent.elim 0 (·.word) }
   assertBool "NEGATIVE: a boot untyped recording an idle slot as a child references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (untypedWith (some idle0Obj) none) == true)
   assertBool "NEGATIVE: a boot untyped recording an idle slot as its parent references the slot"
@@ -724,7 +724,7 @@ private def runBootValidationParityChecks : IO Unit := do
     { tid := t, priority := ⟨10⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩,
       ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .Inactive }
   let entryAt (id : Nat) (tcb : TCB) : SeLe4n.Platform.Boot.ObjectEntry :=
-    { id := ⟨id⟩, obj := .tcb tcb,
+    { id := (.ofNat id), obj := .tcb tcb,
       hSlots := fun _ h => KernelObject.noConfusion h,
       hMappings := fun _ h => KernelObject.noConfusion h }
   let idle0Tid : SeLe4n.ThreadId := idleThreadId ⟨0, by decide⟩
@@ -793,7 +793,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- boot-safety check.  The reservation now reads the payload, and the
   -- boot-safety check requires all three links empty.
   let linkedTo (t : SeLe4n.ThreadId) : TCB :=
-    { tcbWithTid ⟨9⟩ with queuePPrevTag := .tcbNext, queuePPrevThread := t.val }
+    { tcbWithTid ⟨9⟩ with queuePPrevTag := .tcbNext, queuePPrevThread := t.word }
   assertBool "NEGATIVE: a boot TCB whose queuePPrev names an idle thread references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo idle0Tid)) == true)
   assertBool "a queuePPrev naming an ordinary thread does not reference the slot"
@@ -839,7 +839,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- read — a TCB's reply references, a Reply's own id and `prev` link, a
   -- SchedContext's own id.  (A TCB's `pendingMessage` names no object: a
   -- message holds no capabilities.)
-  let idleReplyId : SeLe4n.ReplyId := SeLe4n.ReplyId.ofNat idle0Obj.toNat
+  let idleReplyId : SeLe4n.ReplyId := (⟨idle0Obj.word⟩ : SeLe4n.ReplyId)
   assertBool "NEGATIVE: a boot TCB's reply references are read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.tcb { tcbWithTid ⟨9⟩ with replyObjectCode := SeLe4n.ReplyId.linkCode (some idleReplyId) }) == true &&
@@ -849,12 +849,12 @@ private def runBootValidationParityChecks : IO Unit := do
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.reply { replyId := idleReplyId }) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.reply { replyId := ⟨9⟩, prev := some idleReplyId }) == true &&
+       (.reply { replyId := ⟨9⟩, prevCode := idleReplyId.word }) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.reply { replyId := ⟨9⟩ }) == false)
   assertBool "NEGATIVE: a boot SchedContext's own id is read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.schedContext (SchedContext.empty (SeLe4n.SchedContextId.ofNat idle0Obj.toNat))) == true &&
+       (.schedContext (SchedContext.empty (⟨idle0Obj.word⟩ : SeLe4n.SchedContextId))) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.schedContext (SchedContext.empty ⟨9⟩)) == false)
   -- WS-OD OD2.1: `SchedContext.scReply` is a Reply **object id**, so the
@@ -866,18 +866,18 @@ private def runBootValidationParityChecks : IO Unit := do
   -- instruction runs.
   assertBool "NEGATIVE: a boot SchedContext's reply-stack head is read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.schedContext { SchedContext.empty ⟨9⟩ with scReply := some idleReplyId }) == true &&
+       (.schedContext { SchedContext.empty ⟨9⟩ with scReplyCode := idleReplyId.word }) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.schedContext { SchedContext.empty ⟨9⟩ with scReply := some ⟨9⟩ }) == false)
+       (.schedContext { SchedContext.empty ⟨9⟩ with scReplyCode := 9 }) == false)
   assertBool "NEGATIVE: ...and a boot SchedContext heading ANY reply stack fails boot safety"
     (SeLe4n.Platform.Boot.bootSafeObjectCheck
-       (.schedContext { SchedContext.empty ⟨9⟩ with scReply := some ⟨9⟩ }) == false &&
+       (.schedContext { SchedContext.empty ⟨9⟩ with scReplyCode := 9 }) == false &&
      SeLe4n.Platform.Boot.bootSafeObjectCheck
        (.schedContext (SchedContext.empty ⟨9⟩)) == true)
   let stackHeadCfg : SeLe4n.Platform.Boot.PlatformConfig :=
     { initialObjects :=
         [ { id := ⟨9⟩,
-            obj := .schedContext { SchedContext.empty ⟨9⟩ with scReply := some ⟨9⟩ },
+            obj := .schedContext { SchedContext.empty ⟨9⟩ with scReplyCode := 9 },
             hSlots := fun _ h => KernelObject.noConfusion h,
             hMappings := fun _ h => KernelObject.noConfusion h } ] }
   assertBool "NEGATIVE: ...so the checked boot refuses a config SchedContext that heads a stack"
@@ -907,8 +907,6 @@ private def runBootValidationParityChecks : IO Unit := do
   assertBool "capTargetsReservedKernelObject decides by the capability's target"
     (SeLe4n.Kernel.capTargetsReservedKernelObject
         { target := .object idle0Obj, rights := AccessRightSet.ofList [.write] } == true &&
-     SeLe4n.Kernel.capTargetsReservedKernelObject
-        { target := .cnodeSlot idle0Obj (SeLe4n.Slot.ofNat 0), rights := AccessRightSet.ofList [.write] } == true &&
      SeLe4n.Kernel.capTargetsReservedKernelObject
         { target := .object ⟨9⟩, rights := AccessRightSet.ofList [.write] } == false)
   -- The same object one slot below the idle range is accepted: the refusal is
@@ -958,7 +956,7 @@ control — two roots on two pool pages — is accepted, so the refusals are abo
 the pages and not about configuring a root at all. -/
 private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
-  { id := ⟨id⟩
+  { id := (.ofNat id)
     obj := .vspaceRoot { asid := SeLe4n.ASID.ofNat asid,
                          tableBaseWord := (base.map (·.word)).getD 0,
                          tableBased := base.isSome }
@@ -1041,8 +1039,8 @@ private def runBootUntypedCapabilityChecks : IO Unit := do
 installs.  The capability invariant holds each capability to a live object, so
 a configured capability naming an object the configuration does not install
 would dangle from boot; the boot refuses the configuration, naming its own
-conjunct.  The controls — a capability to a configured untyped, and one to a
-configured CNode's slot — are accepted, so the refusal is about the dangling
+conjunct.  The controls — capabilities to a configured untyped and a
+configured CNode — are accepted, so the refusal is about the dangling
 name and not about the kind of capability. -/
 private def runBootCapabilityLiveChecks : IO Unit := do
   IO.println "--- WS-ZA ZA5.4 part 18: boot capabilities name installed objects ---"
@@ -1066,22 +1064,23 @@ private def runBootCapabilityLiveChecks : IO Unit := do
   let withSlots (slots : List (SeLe4n.Slot × Capability)) : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [utEntry, cnEntry slots] }
   let live := withSlots [(SeLe4n.Slot.ofNat 0, { target := .object utId, rights }),
-    (SeLe4n.Slot.ofNat 1, { target := .cnodeSlot cnId (SeLe4n.Slot.ofNat 0), rights })]
+    (SeLe4n.Slot.ofNat 1, { target := .object cnId, rights })]
   let dangling := withSlots [(SeLe4n.Slot.ofNat 0, { target := .object ⟨120⟩, rights })]
   let danglingSlot := withSlots
-    [(SeLe4n.Slot.ofNat 0, { target := .cnodeSlot ⟨121⟩ (SeLe4n.Slot.ofNat 0), rights })]
+    [(SeLe4n.Slot.ofNat 0, { target := .replyCap ⟨121⟩, rights })]
   assertBool "CONTROL: capabilities to configured objects are well-formed"
     (live.wellFormed == true)
   assertBool "NEGATIVE: a capability naming an object the boot does not install is refused"
     (dangling.wellFormed == false &&
       SeLe4n.Platform.Boot.bootCapabilitiesNameInstalledObjects dangling == false)
-  assertBool "NEGATIVE: a slot capability into a CNode the boot does not install is refused"
+  assertBool "NEGATIVE: a reply capability naming an object the boot does not install is refused"
     (danglingSlot.wellFormed == false &&
       SeLe4n.Platform.Boot.bootCapabilitiesNameInstalledObjects danglingSlot == false)
-  -- A slot capability into an installed object that is not a CNode names an object
-  -- the boot installs, so the presence check passes it; the kind check refuses it.
-  -- The object is an endpoint: a slot capability naming the untyped would also be
-  -- a second capability to it, which the untyped-uniqueness conjunct refuses first.
+  -- A reply capability naming an installed object that is not a Reply names an
+  -- object the boot installs, so the presence check passes it; the kind check
+  -- refuses it.  The object is an endpoint: a reply capability naming the untyped
+  -- would also be a second capability to it, which the untyped-uniqueness conjunct
+  -- refuses first.
   let epId : SeLe4n.ObjId := ⟨112⟩
   let epEntry : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := epId, obj := .endpoint {},
@@ -1089,14 +1088,14 @@ private def runBootCapabilityLiveChecks : IO Unit := do
       hMappings := fun _ h => KernelObject.noConfusion h }
   let wrongKindSlot : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [utEntry, epEntry,
-        cnEntry [(SeLe4n.Slot.ofNat 0, { target := .cnodeSlot epId (SeLe4n.Slot.ofNat 0), rights })]] }
-  assertBool "NEGATIVE: a slot capability into an installed non-CNode is refused by its kind"
+        cnEntry [(SeLe4n.Slot.ofNat 0, { target := .replyCap ⟨epId.word⟩, rights })]] }
+  assertBool "NEGATIVE: a reply capability naming an installed non-Reply is refused by its kind"
     (wrongKindSlot.wellFormed == false &&
       SeLe4n.Platform.Boot.bootCapabilitiesNameInstalledObjects wrongKindSlot == true &&
       SeLe4n.Platform.Boot.bootCapabilitiesNameObjectsOfTheirKind wrongKindSlot == false &&
       SeLe4n.Platform.Boot.wellFormedDiagnostic wrongKindSlot ==
         SeLe4n.Platform.Boot.bootCapabilityKindBootError)
-  assertBool "CONTROL: the slot capability into the configured CNode passes the kind check"
+  assertBool "CONTROL: capabilities to configured objects pass the kind check"
     (SeLe4n.Platform.Boot.bootCapabilitiesNameObjectsOfTheirKind live == true)
   assertBool "...and the refusal names the dangling capability, not another conjunct"
     (SeLe4n.Platform.Boot.wellFormedDiagnostic dangling ==
@@ -1163,12 +1162,12 @@ private def runObjectBudgetChecks : IO Unit := do
   -- A config filled to the old ceiling: every other conjunct holds, and the
   -- boot root plus the idle threads would take it past the cap.
   let filler (n : Nat) : List SeLe4n.Platform.Boot.ObjectEntry :=
-    (List.range n).map fun i =>
+    (List.range n).map fun (i : Nat) =>
       -- from 2 up, stepping over the idle threads and the interrupt nodes, so
       -- every id stays an index of the store (`bootObjIdsIndexed`)
-      { id := ⟨if 2 + i < SeLe4n.Kernel.idleThreadIdBase then 2 + i
+      { id := .ofNat (if 2 + i < SeLe4n.Kernel.idleThreadIdBase then 2 + i
                else 2 + i + (SeLe4n.Model.irqNodeIdBase + SeLe4n.InterruptLineSet.capacity -
-                 SeLe4n.Kernel.idleThreadIdBase)⟩,
+                 SeLe4n.Kernel.idleThreadIdBase)),
         obj := .notification { state := .idle, 
                                hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero },
         hSlots := fun _ h => KernelObject.noConfusion h,

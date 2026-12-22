@@ -66,7 +66,7 @@ Fail-closed at the caller: a thread the boot cannot start refuses the boot
 rather than being skipped, and a thread named twice is refused at its second
 occurrence, by which point it is `.Ready` and queued. -/
 def initialThreadStartable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
-  tid.val != 0 && !isIdleThreadId tid &&
+  tid.word != 0 && !isIdleThreadId tid &&
   match st.getTcb? tid with
   | some tcb =>
       (tcb.threadState == .Inactive) && tcb.pipBoost.isNone &&
@@ -693,7 +693,7 @@ theorem startInitialThreadOnCore_preserves_threadStateConsistent {st : SystemSta
     obtain ⟨t₀, rfl, ht⟩ := KernelObject.withoutRunLinks_eq_tcb ho.symm
     rw [show t.threadState = t₀.threadState from (TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState ht).symm,
       h oid t₀ h₀]
-    have hNe : (⟨oid.toNat⟩ : SeLe4n.ThreadId) ≠ tid := by
+    have hNe : (⟨oid.word⟩ : SeLe4n.ThreadId) ≠ tid := by
       intro hc; apply hEq; rw [← hc]; rfl
     unfold inferThreadState threadRunningOnSomeCore threadQueuedOnSomeCore
     rw [startInitialThreadOnCore_runningOnSomeCore,

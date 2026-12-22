@@ -76,7 +76,7 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct an empty FrozenSystemState. -/
@@ -720,7 +720,7 @@ private def withRpi5Root (objs : List ObjectEntry) : PlatformConfig :=
     initialObjects := withBootAsidPools objs [(0, SeLe4n.ObjId.ofNat 50)],
     machineConfig := { SeLe4n.defaultMachineConfig with
       kernelReserved := [{ base := SeLe4n.PAddr.ofNat 0, size := 0x1000_0000, kind := .reserved }]
-      bootTablePool := (List.range 16).map fun i => SeLe4n.PAddr.ofNat (0x0FFF_0000 + i * 4096) }
+      bootTablePool := (List.range 16).map fun (i : Nat) => SeLe4n.PAddr.ofNat (0x0FFF_0000 + i * 4096) }
     bootVSpaceRoot := some SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry }
 
 /-- TPH-015n (WS-BP BP3.2): a configured thread's VSpace root is admitted

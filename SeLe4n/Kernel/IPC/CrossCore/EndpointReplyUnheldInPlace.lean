@@ -150,7 +150,7 @@ context naming it back), and the unheld pop's own gate passing there
        (match st.getSchedContext? s with
         | some sc =>
           match sc.scReply with
-          | some h => h.val == rid.val
+          | some h => h.word == rid.word
           | none => false
         | none => false) &&
        unheldPopsInPlace st s c
@@ -266,18 +266,17 @@ theorem unheldPopsInPlace_transport {st T : SystemState} {s : SeLe4n.SchedContex
   revert hOut
   generalize bR.callerCode = k
   intro hOut
-  cases k with
-  | zero => rfl
-  | succ o =>
-    simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hOut ⊢
+  by_cases ho : k = 0
+  · simp [outerCallerAcceptableCode, ho]
+  · simp only [outerCallerAcceptableCode, ho, ↓reduceIte, Bool.and_eq_true] at hOut ⊢
     obtain ⟨⟨h1, h2⟩, h3⟩ := hOut
     refine ⟨⟨h1, h2⟩, ?_⟩
-    have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+    have hoc : (⟨k⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
       have := SeLe4n.ThreadId.toObjId_injective _ _ e
       rw [← this] at h1; simp at h1
-    have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+    have hor : (⟨k⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
       unfold outerTestAt at h3
-      rw [(show st.getTcb? ⟨o + 1⟩ = none from by
+      rw [(show st.getTcb? ⟨k⟩ = none from by
         unfold SystemState.getTcb?; rw [e, hRo])] at h3
       cases h3
     rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3
@@ -291,7 +290,7 @@ any other thread: the pop reads the recipient's priority, deadline, domain and
 budget, none of which a delivery writes. -/
 theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (owner : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (owner : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     returnUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) owner scId =
       (returnUnheldSchedContextInPlace st owner scId).mapTcbInPlace r
@@ -300,6 +299,7 @@ theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
     hasSufficientBudget_msg, hPop]
   cases st.getSchedContext? scId with
@@ -355,7 +355,7 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hG : replyUnheldPopsInPlace st c rid = true) :
     ∃ rp scId, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
-      replyHeadContextCode st rid = scId.val ∧
+      replyHeadContextCode st rid = scId.word ∧
       c.isReserved = false ∧
       storeLeavesIndexAndTypes st c.toObjId .tcb = true ∧
       st.objects.findsKey c.toObjId = true ∧

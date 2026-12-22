@@ -330,7 +330,7 @@ theorem adapterContextSwitch_ok_preserves_proofLayerInvariantBundle
     proofLayerInvariantBundle st' := by
   by_cases hv : newTid.val = 0
   · simp [adapterContextSwitch, hv] at hStep
-  have h0 : newTid ≠ ⟨0⟩ := fun h => hv (by rw [h])
+  have h0 : newTid ≠ ⟨0⟩ := fun h => hv (by rw [h]; rfl)
   by_cases hStable : contract.registerContextStable st (contextSwitchState newTid newRegs st)
   · simp [adapterContextSwitch, hStable, hv] at hStep
     cases hStep

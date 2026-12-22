@@ -94,7 +94,7 @@ theorem restoreToReadyStaging_replyViews (st : SystemState) (tid : SeLe4n.Thread
       simp only [objReplyView_tcb, Option.map_some]
       cases restart <;>
       simp only [Bool.false_eq_true, ↓reduceIte, TCB.replyView, TCB.restoredToReady, TCB.restoredToRestart, TCB.blockingServer?,
-        TCB.ipcState_mk, ThreadIpcState.ofCodes_codes]
+        TCB.ipcState_mk, ThreadIpcState.ofCodes_codesOr]
     · rfl
   · rename_i hN
     have hV : st.replyViews tid.toObjId = none := by

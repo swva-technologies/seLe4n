@@ -70,11 +70,13 @@ theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (head : Se
     (fun o => by
       cases o <;> try rfl
       unfold popEndpoint
-      cases q <;> cases SeLe4n.ThreadId.linkCode next <;> rfl)
+      repeat' split
+      all_goals rfl)
     (fun o => by
       cases o <;> try rfl
       unfold popEndpoint
-      cases q <;> cases SeLe4n.ThreadId.linkCode next <;> rfl)
+      repeat' split
+      all_goals rfl)
   cases next with
   | none => exact F1.trans (updateTcb _ head (f := tcbOffQueue) F1.invExt (fun _ => rfl)
       fun _ => ⟨rfl, rfl⟩)
@@ -247,7 +249,7 @@ theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
 
 /-- **The finalisation keeps the address-space records and every fault record
 parked.** -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     RecordsStep st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (RecordsStep st)
     (fun e q s _ t tcb h _ _ _ _ => h.trans (storeEndpointWaiterCancelled s e q t _ _ h.invExt))
@@ -255,11 +257,11 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
     (fun n s _ t h _ _ _ _ => h.trans (of_finaliseFrame
       (FinaliseFrame.storeUnbindNotification s t n h.invExt)
       (tcbProjKept.storeUnbindNotification s t n h.invExt fun _ => rfl)))
-    (fun s t _ h _ _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
+    (fun s t _ h _ _ _ => h.trans (of_frame (RecordsFrame.descheduleAtPlacement s t h.invExt)))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (of_frame (RecordsFrame.cancelBoundDonationOnCore h.invExt hOk)))
     (fun s _ t tcb _ h _ _ _ _ => h.trans (cancelIpcBlocking s t tcb h.invExt))
     (fun s e q t ep tcb h _ _ _ => h.trans (storeEndpointBlockedCancelled s e q t ep tcb h.invExt))
-    (fun s t _ h _ _ _ _ _ => h.trans (finaliseSuspend s t h.invExt))
+    (fun s t _ h _ _ _ _ => h.trans (finaliseSuspend s t h.invExt))
     (fun s t h => h.trans (of_finaliseFrame (FinaliseFrame.releaseCores s t h.invExt)
       (tcbProjKept.of_objects (finaliseThreadReleaseCores_objects s t))))
     (fun s s1 x _ rid r h _ _ hR _ hS _ _ _ _ => by

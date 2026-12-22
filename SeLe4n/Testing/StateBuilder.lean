@@ -10,6 +10,7 @@
 import SeLe4n
 import SeLe4n.Model.FrozenState
 import SeLe4n.Testing.ObjectRepr
+import SeLe4n.Testing.RecordDecisions
 
 open SeLe4n.Model
 
@@ -144,7 +145,7 @@ def builderAsidPoolObjects (objects : List (SeLe4n.ObjId × KernelObject)) :
       { slot := k
         entries := roots.foldl (fun e (a, oid) =>
             if a.poolSlot = k then e.write a (asidEntryWord oid) else e)
-          (AsidPoolTable.freshPool asidPoolSize) })
+          (AsidPoolTable.freshPool asidPoolSize (by decide)) })
 
 /-- The pool table naming each pool object among the objects in its slot. -/
 def builderAsidPools (objects : List (SeLe4n.ObjId × KernelObject)) : AsidPoolTable :=
@@ -161,7 +162,7 @@ def withAsidPoolSlots (st : SystemState) (slots : List Nat) : SystemState :=
   slots.foldl (fun st k =>
     if (st.asidPools.poolAt? k).isSome || asidPoolCount ≤ k then st else
       let oid := builderAsidPoolId k
-      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize })
+      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) })
           st with
       | .ok ((), st') => { st' with asidPools := st'.asidPools.makePool k oid }
       | .error _ => st) st
@@ -240,7 +241,7 @@ private def linkReplyWaiters (objects : List (SeLe4n.ObjId × KernelObject))
     match obj with
     | .tcb t =>
       match t.blockingServer? with
-      | some server => st.linkReplyWaiter (SeLe4n.ThreadId.ofNat oid.toNat) server
+      | some server => st.linkReplyWaiter (⟨oid.word⟩ : SeLe4n.ThreadId) server
       | none => st
     | _ => st) st
 
@@ -1122,14 +1123,14 @@ def receivedCapInfo (st : SystemState) (tid : SeLe4n.ThreadId) : Nat :=
   ((SeLe4n.Kernel.Architecture.readReturnFrame st tid).x1.toNat >>> 7) % 32
 
 /-- **Seed the object-id ranges so the next carve draws `id`** (WS-SX SX53.1,
-D87): one range `[0, bound)`, which holds every fixture untyped's id, whose
+D87): one range `[0, bound)` (`bound` at most `2 ^ 31`), which holds every fixture untyped's id, whose
 only free id is `id`, when no object holds it.  A retype draws its ids from the
 range its untyped's id lies in, so a fixture that asserts on a child's id names
 it here.  An id an object holds is never free (the store's bookkeeping,
 `SystemState.idPoolsFresh`, which the window's admission takes in place of
 checking its ids), so seeding one leaves the range with no free id. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 bound fun x =>
+  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) fun x =>
       x.toNat != id || (st.getObject? x).isSome] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue

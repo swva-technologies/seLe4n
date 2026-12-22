@@ -127,11 +127,12 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `Bool.toUInt64
   | `UInt8.ofNat | `UInt8.ofNatLT | `UInt16.ofNat | `UInt32.ofNat | `UInt64.ofNat
   | `UInt64.ofNatLT | `USize.ofNat | `UInt8.toUInt64 | `UInt32.toUInt64
-  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `UInt8.toNat | `UInt32.toNat
+  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `USize.toUInt64 | `UInt8.toNat
+  | `UInt32.toNat
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
   | `Array.usize | `Array.isEmpty._redArg
-  | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
+  | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `ByteArray.usize | `String.getUTF8Byte | `String.utf8ByteSize
   | `List.isEmpty._redArg | `List.lengthTR._redArg
   | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
   | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take
@@ -146,12 +147,12 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `instBEqOfDecidableEq._redArg._lam_0._boxed => some [.indirect]
   | `Array.ofFn._redArg | `List.eraseDupsBy._redArg => some [.fresh, .indirect]
   -- growth in place, or a copy when full
-  | `Array.push | `ByteArray.push | `String.append
+  | `Array.push | `ByteArray.push | `ByteArray.copySlice | `String.append
   | `List.foldl._at_.Array.appendList.spec_0._redArg => some [.arrayGrowth]
   -- new objects
   | `Array.mk | `Array.mkEmpty | `Array.replicate
   | `Array.append._redArg | `Array.extract._redArg | `Array.toList
-  | `ByteArray.empty | `ByteArray.emptyWithCapacity | `List.range | `List.finRange
+  | `ByteArray.empty | `ByteArray.emptyWithCapacity | `ByteArray.mk | `List.range | `List.finRange
   | `List.reverse._redArg | `List.appendTR._redArg
   | `Nat.reprFast | `mkPanicMessageWithDecl => some [.fresh]
   -- a read that builds its answer: the `some` around a found element, and an

@@ -185,6 +185,22 @@ _TABLE_OPS = {
     "count": "other",
     "cap": "other",
     "hCap": "other",
+    # ...and the proof that no slot past the id words holds an object, with
+    # the predicate it states.  Proof-only, so they yield no object.
+    "hHigh": "other",
+    "HighNone": "other",
+    # The compiled forms that index the slots by the id's machine word, the
+    # out-of-line slot number they fall back to, and the slot-number forms
+    # their proofs go through.
+    "getImpl": "read",
+    "mapValueAtSlot": "write",
+    "insertNoResizeSlot": "write",
+    "insertNoResizeCold": "write",
+    "eraseSlot": "write",
+    "eraseCold": "write",
+    "fitsImpl": "other",
+    "belowCapacity": "other",
+    "slotIndex": "other",
 }
 
 
@@ -1669,8 +1685,6 @@ ACCESSOR_BODIES = {
     for d in ("getObject?", "getObjectType?", "getTcb?", "getEndpoint?",
               "getNotification?", "getCNode?", "getVSpaceRoot?", "getUntyped?",
               "getSchedContext?", "getReply?", "getFrame?", "getPageTable?",
-              "getTcbWitnessed?", "getSchedContextWitnessed?",
-              "getEndpointWitnessed?", "getNotificationWitnessed?",
               "lookupCNode",
               # The stored-entry lookup every accessor above is compiled
               # through (`@[csimp]`); kind-agnostic, as `getObject?` is.
@@ -2190,8 +2204,10 @@ INDIRECT_PRIMITIVES = {
     # each keying into the store it is handed.
     ("SeLe4n/Model/ObjectStore.lean", "entries"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "entryAt"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "erase"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "findsKey"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modifyInPlace"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,

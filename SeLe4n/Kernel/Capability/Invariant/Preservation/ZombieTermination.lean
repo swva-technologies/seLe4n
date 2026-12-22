@@ -74,7 +74,7 @@ end SlotsShrink
 -- ============================================================================
 
 /-- **The finalisation writes no slot and keeps the capability invariants.** -/
-theorem finaliseFinalObject_slots (target : Nat) {st : SystemState}
+theorem finaliseFinalObject_slots (target : UInt64) {st : SystemState}
     (hB : capabilityInvariantBundle st) :
     capabilityInvariantBundle (finaliseFinalObject target st) ∧
       ∀ r, (finaliseFinalObject target st).slotCapAt r = st.slotCapAt r :=
@@ -193,11 +193,11 @@ theorem FinalisingDeleteChain.slotsShrink {ec : Concurrency.CoreId} {st st' : Sy
 -- ============================================================================
 
 /-- A CNode's slot holds a capability exactly when its cell is occupied. -/
-theorem cnode_slotCap_ne_none_iff (cn : CNode) (i : Nat) :
+theorem cnode_slotCap_ne_none_iff (cn : CNode) {i : Nat} (hi : i < 2 ^ 64) :
     (KernelObject.cnode cn).slotCap (SeLe4n.Slot.ofNat i) ≠ none ↔
       SlotOccupancy.occupied cn.cells i = true := by
   simp only [KernelObject.slotCap, CNode.lookup, cn.slots_agree, slotArrayGet,
-    SlotOccupancy.occupied, SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat]
+    SlotOccupancy.occupied, SeLe4n.Slot.toNat, SeLe4n.Slot.val_ofNat hi]
   by_cases h : i < cn.cells.size
   · simp [h, Array.getD_eq_getD_getElem?, Option.isSome_iff_ne_none]
   · simp [h, Array.getD_eq_getD_getElem?]
@@ -225,9 +225,11 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : Nat) :
     simp only [List.head?_cons, SlotOccupancy.code_some] at hH
     obtain ⟨-, hN, -⟩ := hC
     by_cases hs : skip ≠ 0 ∧ a + 1 = skip
-    · have e : (skip != 0 && cn.occHead == skip) = true := by
+    · have e : (skip != 0 && cn.occHead.toNat == skip) = true := by
         simp [hH, hs.1, hs.2]
-      rw [if_pos e, hH, Nat.add_sub_cancel, hN]
+      rw [if_pos e, SlotOccupancy.nextAt_toNat _ cn.occ_mod8,
+        SlotOccupancy.toNat_sub_one (fun h0 => by rw [h0] at hH; simp at hH), hH,
+        Nat.add_sub_cancel, hN]
       cases rest with
       | nil =>
         left
@@ -243,7 +245,7 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : Nat) :
           simp only [List.nodup_cons, List.mem_cons, not_or] at this
           exact this.1.1
         omega
-    · have e : (skip != 0 && cn.occHead == skip) = false := by
+    · have e : (skip != 0 && cn.occHead.toNat == skip) = false := by
         simp only [hH]
         by_cases h0 : skip = 0
         · simp [h0]
@@ -257,17 +259,21 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : Nat) :
 capability is the passed-over one (`skip`, a code), or `k + 1` for a slot `k`
 holding one that is not. -/
 theorem zombieNextSlot_spec (o : KernelObject) (skip : Nat) :
-    (zombieNextSlot o skip = 0 ∧ ∀ i, o.slotCap (SeLe4n.Slot.ofNat i) ≠ none → i + 1 = skip) ∨
+    (zombieNextSlot o skip = 0 ∧
+        ∀ i, i < 2 ^ 64 → o.slotCap (SeLe4n.Slot.ofNat i) ≠ none → i + 1 = skip) ∨
       ∃ k, zombieNextSlot o skip = k + 1 ∧ o.slotCap (SeLe4n.Slot.ofNat k) ≠ none ∧
-        k + 1 ≠ skip := by
+        k + 1 ≠ skip ∧ k < 2 ^ 64 := by
   cases o with
   | cnode cn =>
     rcases zombieNextSlot_cnode cn skip with ⟨h0, hA⟩ | ⟨k, hk, hO, hne⟩
-    · exact .inl ⟨h0, fun i hi => hA i ((cnode_slotCap_ne_none_iff cn i).1 hi)⟩
-    · exact .inr ⟨k, hk, (cnode_slotCap_ne_none_iff cn k).2 hO, hne⟩
+    · exact .inl ⟨h0, fun i hw hi => hA i ((cnode_slotCap_ne_none_iff cn hw).1 hi)⟩
+    · have hw := cn.lt_word_of_lt_cells (SlotOccupancy.occupied_lt hO)
+      exact .inr ⟨k, hk, (cnode_slotCap_ne_none_iff cn hw).2 hO, hne, hw⟩
   | tcb t =>
-    have hS : ∀ i, (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat i) =
-        if h : i < 4 then t.spaceCells[i] else none := fun _ => rfl
+    have hS : ∀ i, i < 2 ^ 64 → (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat i) =
+        if h : i < 4 then t.spaceCells[i] else none := fun i hw => by
+      show (if h : (SeLe4n.Slot.ofNat i).val < 4 then _ else none) = _
+      simp only [SeLe4n.Slot.toNat, SeLe4n.Slot.val_ofNat hw]
     have hS0 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 0) = t.spaceCells[0] := rfl
     have hS1 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 1) = t.spaceCells[1] := rfl
     have hS2 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 2) = t.spaceCells[2] := rfl
@@ -276,30 +282,30 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : Nat) :
     by_cases hA : (t.spaceCells[0].isSome && skip != 1) = true
     · rw [if_pos hA]
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
-      refine .inr ⟨0, rfl, ?_, fun h => hA.2 (by omega)⟩
+      refine .inr ⟨0, rfl, ?_, fun h => hA.2 (by omega), by decide⟩
       rw [hS0]; exact Option.isSome_iff_ne_none.1 hA.1
     · rw [if_neg hA]
       by_cases hB : (t.spaceCells[1].isSome && skip != 2) = true
       · rw [if_pos hB]
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hB
-        refine .inr ⟨1, rfl, ?_, fun h => hB.2 (by omega)⟩
+        refine .inr ⟨1, rfl, ?_, fun h => hB.2 (by omega), by decide⟩
         rw [hS1]; exact Option.isSome_iff_ne_none.1 hB.1
       · rw [if_neg hB]
         by_cases hC : (t.spaceCells[2].isSome && skip != 3) = true
         · rw [if_pos hC]
           simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
-          refine .inr ⟨2, rfl, ?_, fun h => hC.2 (by omega)⟩
+          refine .inr ⟨2, rfl, ?_, fun h => hC.2 (by omega), by decide⟩
           rw [hS2]; exact Option.isSome_iff_ne_none.1 hC.1
         · rw [if_neg hC]
           by_cases hD : (t.spaceCells[3].isSome && skip != 4) = true
           · rw [if_pos hD]
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hD
-            refine .inr ⟨3, rfl, ?_, fun h => hD.2 (by omega)⟩
+            refine .inr ⟨3, rfl, ?_, fun h => hD.2 (by omega), by decide⟩
             rw [hS3]; exact Option.isSome_iff_ne_none.1 hD.1
           · rw [if_neg hD]
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hA hB hC hD
-            refine .inl ⟨rfl, fun i hi => ?_⟩
-            rw [hS] at hi
+            refine .inl ⟨rfl, fun i hw hi => ?_⟩
+            rw [hS i hw] at hi
             by_cases hi2 : i < 4
             · rw [dif_pos hi2] at hi
               have hs := Option.isSome_iff_ne_none.2 hi
@@ -310,7 +316,7 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : Nat) :
               · exact (hC hs).symm
               · exact (hD hs).symm
             · rw [dif_neg hi2] at hi; exact absurd rfl hi
-  | _ => exact .inl ⟨rfl, fun _ h => absurd rfl h⟩
+  | _ => exact .inl ⟨rfl, fun _ _ h => absurd rfl h⟩
 
 -- ============================================================================
 -- §4  What an object holds
@@ -363,16 +369,16 @@ theorem zombieHolds_iff (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot) (st : Sys
       rw [hO] at hs
       refine ⟨o, rfl, fun h0 => ?_⟩
       rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨-, hA⟩ | ⟨k, hk, -⟩
-      · exact hne ((zombieSkip_eq_iff root rootSlot x s).1 (hA s.toNat hs))
+      · exact hne ((zombieSkip_eq_iff root rootSlot x s).1
+          (hA s.toNat s.val_lt (by rw [SeLe4n.Slot.ofNat_toNat]; exact hs)))
       · rw [hk] at h0; cases h0
   · rintro ⟨o, hO, hN⟩
-    rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, -, hs, hne⟩
+    rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, -, hs, hne, hkw⟩
     · exact absurd h0 hN
-    · refine ⟨SeLe4n.Slot.ofNat k, fun e => hne ((zombieSkip_eq_iff root rootSlot x _).2 e), ?_⟩
+    · refine ⟨SeLe4n.Slot.ofNat k, fun e => hne (by
+        have := (zombieSkip_eq_iff root rootSlot x _).2 e
+        rwa [SeLe4n.Slot.toNat_ofNat hkw] at this), ?_⟩
       unfold SystemState.slotCapAt; rw [hO]; exact hs
-
-/-- `ObjId.ofNat` of an object's word is the object. -/
-@[simp] theorem objId_ofNat_val (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat x.val = x := rfl
 
 /-- **A nonzero class, read**: the slot's capability is final and names an
 object standing in the store with a nonzero next-slot code; from `2` up, the
@@ -380,7 +386,7 @@ class is that code plus one. -/
 theorem zombieSlotClass_ne_zero {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st) (h : zombieSlotClass st root rootSlot cnode slot ≠ 0) :
-    ∃ x o, slotRetireTarget st cnode slot = x.val + 1 ∧
+    ∃ x o, slotRetireTarget st cnode slot = x.word ∧
       SystemState.namesAt st.slotCapAt ⟨cnode, slot⟩ x ∧ st.capFinalSpec ⟨cnode, slot⟩ ∧
       st.getObject? x = some o ∧ zombieNextSlot o (zombieSkip root rootSlot x) ≠ 0 ∧
       (2 ≤ zombieSlotClass st root rootSlot cnode slot →
@@ -389,21 +395,18 @@ theorem zombieSlotClass_ne_zero {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   have hT : slotRetireTarget st cnode slot ≠ 0 := by
     intro h0; apply h; unfold zombieSlotClass; simp only [h0, ↓reduceIte]
   obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_spec hB hT
-  refine ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1), ?_⟩
-  have ht : slotRetireTarget st cnode slot =
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)).val + 1 := by
-    simp only [SeLe4n.ObjId.ofNat]; omega
+  refine ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId), ?_⟩
   unfold zombieSlotClass at h ⊢
   simp only [hT, ↓reduceIte] at h ⊢
-  cases hO : st.getObject? (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) with
+  cases hO : st.getObject? (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) with
   | none => rw [hO] at h; exact absurd rfl h
   | some o =>
     rw [hO] at h
     dsimp only at h ⊢
     by_cases hk : zombieNextSlot o (zombieSkip root rootSlot
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1))) = 0
+        (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId)) = 0
     · rw [if_pos hk] at h; exact absurd rfl h
-    · refine ⟨o, ht, ⟨c, hc, hn⟩, hf, rfl, hk, fun h2 => ?_⟩
+    · refine ⟨o, trivial, ⟨c, hc, hn⟩, hf, rfl, hk, fun h2 => ?_⟩
       rw [if_neg hk] at h2 ⊢
       cases o with
       | tcb t =>
@@ -431,7 +434,8 @@ theorem zombieObjectSlots_bound (st : SystemState) (x : SeLe4n.ObjId) :
     cases o with
     | cnode cn =>
       dsimp only
-      have := (cnode_slotCap_ne_none_iff cn i.toNat).1 hi
+      have := (cnode_slotCap_ne_none_iff cn i.val_lt).1
+        (by rw [show SeLe4n.Slot.ofNat i.val = i from SeLe4n.Slot.ofNat_val i]; exact hi)
       exact SlotOccupancy.occupied_lt this
     | tcb t =>
       dsimp only
@@ -598,14 +602,16 @@ theorem deleteLoopK_depth_free {α : Type} (done stopped illegal : SystemState �
   obtain ⟨x1, o1, hT1, hnx1, -, hO1, hN1, hcl1⟩ := zombieSlotClass_ne_zero hB1 hne1
   have e : x1 = x := namesAt_unique hnx1 hn1
   subst e
-  rw [hT1, Nat.add_sub_cancel, objId_ofNat_val]
-  rcases zombieNextSlot_spec o1 (zombieSkip zc zs x1) with ⟨h0, -⟩ | ⟨k, hk, -, hkne⟩
+  rw [show (⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId) = x1 by rw [hT1]]
+  rcases zombieNextSlot_spec o1 (zombieSkip zc zs x1) with ⟨h0, -⟩ | ⟨k, hk, -, hkne, hkw⟩
   · exact absurd h0 hN1
   have hk2 : zombieSlotClass st1 zc zs cnode slot - 2 = k := by
     rw [hcl1 (by omega), hk]; omega
   rw [hk2]
   have hneR : (⟨x1, SeLe4n.Slot.ofNat k⟩ : SlotRef) ≠ ⟨zc, zs⟩ :=
-    fun e => hkne ((zombieSkip_eq_iff zc zs x1 _).2 e)
+    fun e => hkne (by
+      have := (zombieSkip_eq_iff zc zs x1 _).2 e
+      rwa [SeLe4n.Slot.toNat_ofNat hkw] at this)
   have hK1 : ∀ y, zombieHolds zc zs st1 y → y ∈ K :=
     fun y h => hK y (h.of_shrink hSh1)
   by_cases hj : zombieSlotClass st1 zc zs x1 (SeLe4n.Slot.ofNat k) = 0
@@ -637,7 +643,7 @@ theorem deleteLoopK_depth_free {α : Type} (done stopped illegal : SystemState �
     rwa [show depth + 1 + m = depth + m + 1 by omega] at this
   · simp only [hj, if_false]
     obtain ⟨y, o2, hT2, hn2, hf2, hO2, hN2, -⟩ := zombieSlotClass_ne_zero hB1 hj
-    rw [hT2, Nat.add_sub_cancel, objId_ofNat_val]
+    rw [show (⟨slotRetireTarget st1 x1 (SeLe4n.Slot.ofNat k)⟩ : SeLe4n.ObjId) = y by rw [hT2]]
     have hH2 : zombieHolds zc zs st1 y := (zombieHolds_iff zc zs st1 y).2 ⟨o2, hO2, hN2⟩
     have hy := zombiePath_fresh hn2 hf2 hneR hx hW1
     have hP2 : ZombiePath zc zs K st1 x1 (SeLe4n.Slot.ofNat k)
@@ -725,11 +731,11 @@ object a slot of class at least `2` names, at that class's code. -/
 theorem slotCapAt_ne_none_of_next {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st) (h2 : ¬ zombieSlotClass st root rootSlot cnode slot < 2) :
-    st.slotCapAt ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1),
+    st.slotCapAt ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId),
       SeLe4n.Slot.ofNat (zombieSlotClass st root rootSlot cnode slot - 2)⟩ ≠ none := by
   have hne : zombieSlotClass st root rootSlot cnode slot ≠ 0 := by omega
   obtain ⟨x, o, hT, -, -, hO, hN, hcl⟩ := zombieSlotClass_ne_zero hB hne
-  rw [hT, Nat.add_sub_cancel, objId_ofNat_val]
+  rw [show (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) = x by rw [hT]]
   rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, hk, hs, -⟩
   · exact absurd h0 hN
   have hk2 : zombieSlotClass st root rootSlot cnode slot - 2 = k := by
@@ -745,10 +751,10 @@ theorem slotCapAt_ne_none_of_firstChild {st : SystemState}
     {src : SeLe4n.ObjId} {srcSlot : SeLe4n.Slot} {zc : SeLe4n.ObjId} {zs : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st)
     (h : st.slotLinkNodeWord src srcSlot .firstChild ≠ 0 ∧
-      SeLe4n.ObjId.ofNat (st.slotLinkNodeWord src srcSlot .firstChild - 1) = zc ∧
-      SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1) = zs) :
+      (⟨st.slotLinkNodeWord src srcSlot .firstChild⟩ : SeLe4n.ObjId) = zc ∧
+      (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot) = zs) :
     st.slotCapAt ⟨zc, zs⟩ ≠ none := by
-  have hHead := hB.linksAgree.firstChild ⟨src, srcSlot⟩
+  have hHead := hB.linksAgree.1.firstChild ⟨src, srcSlot⟩
   rw [slotLinkAt_eq_decodeLink] at hHead
   obtain ⟨h0, h1, h2⟩ := h
   simp only [decodeLink, h0, if_false, h1, h2] at hHead
@@ -887,12 +893,12 @@ theorem deleteLoopK_legal (ec : Concurrency.CoreId) (src : SeLe4n.ObjId) (srcSlo
             · next hA =>
               have hO := slotCapAt_ne_none_of_next (root := zc) (rootSlot := zs) hB1 hlt
               have hT := cspaceDeleteFinalisingAdmitted_of_occupied
-                (addr := ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st1 cnode slot - 1),
+                (addr := ⟨(⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId),
                   SeLe4n.Slot.ofNat (zombieSlotClass st1 zc zs cnode slot - 2)⟩) hO
               rw [hA] at hT
               cases hT
             · have hB2 := (zombieDeleteSlot_slots ec
-                (SeLe4n.ObjId.ofNat (slotRetireTarget st1 cnode slot - 1))
+                (⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId)
                 (SeLe4n.Slot.ofNat (zombieSlotClass st1 zc zs cnode slot - 2)) hB1).1
               split
               · exact deletePreemptionExit_of (hG _) trivial
@@ -1033,7 +1039,7 @@ theorem cspaceRevokeCdtFinalising_ok_childless (ec : Concurrency.CoreId) (addr :
       addr.cnode addr.slot 0 st hRun
       (deleteLoop_legal ec addr.cnode addr.slot true addr.cnode addr.slot 0 3 0 0 addr.cnode
         addr.slot 0 hInv (fun h => by cases h) (fun h => by cases h)).1 rfl
-    have hHead := hB.linksAgree.firstChild ⟨addr.cnode, addr.slot⟩
+    have hHead := hB.linksAgree.1.firstChild ⟨addr.cnode, addr.slot⟩
     rw [slotLinkAt_eq_decodeLink] at hHead
     unfold cspaceRevokePerformAt at hHead
     rw [h0] at hHead

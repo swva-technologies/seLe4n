@@ -53,7 +53,7 @@ end RecordsFrame
 /-- **The retire of a final object carries the records** once the reply-waiter
 queues are carried: it keeps the teardown's well-formedness, leaves no thread
 that was not one before, and writes no machine state. -/
-theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target recorder : UInt64)
     {s : SystemState} (h : s.kernelRecordsSound)
     (hRW : (retireFinalObject ec target recorder s).replyWaitersConsistent) :
     (retireFinalObject ec target recorder s).kernelRecordsSound :=

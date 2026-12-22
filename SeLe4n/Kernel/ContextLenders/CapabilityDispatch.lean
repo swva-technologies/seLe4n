@@ -48,7 +48,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = k + 1 →
-      ctx.objectLabelOf ⟨k⟩ = ctx.objectLabelOf vScId.val) :
+      ctx.objectLabelOf (SeLe4n.ObjId.ofNat k) = ctx.objectLabelOf vScId.val) :
     LendersStep ctx st st' := by
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
@@ -168,7 +168,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -294,7 +294,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
       rw [Architecture.irqHandlerAck_ok hStep]
-      have hO := Architecture.setInterruptLineMask_objects st line false
+      have hO := Architecture.setInterruptLineMask_objects st line.toNat false
       exact .of_frame ⟨(chainObjectsKept.of_objects_eq hO).linksShrink, hO ▸ hInv⟩
     all_goals try cases hStep
   case irqControlGet =>
@@ -304,7 +304,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line _ st st' hStep
+      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
       exact LendersStep.irqHandlerSetNotification hInv hS
     all_goals try cases hStep
   case irqHandlerClear =>
@@ -335,7 +335,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object tcbObjId =>
       try dsimp only [] at hStep
-      cases hUn : unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+      cases hUn : unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
       | error e => simp only [hUn] at hStep; cases hStep
       | ok pair =>
           obtain ⟨u, stU⟩ := pair; cases u
@@ -351,7 +351,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -372,7 +372,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vtid =>
           simp only [hVal] at hStep
@@ -397,7 +397,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -424,7 +424,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -446,7 +446,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -467,7 +467,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -492,7 +492,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -564,7 +564,7 @@ theorem dispatchCapabilityOnlyChecked_bindLabels {ctx : LabelingContext}
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = n + 1 →
-      ctx.objectLabelOf ⟨n⟩ = ctx.objectLabelOf vScId.val) := by
+      ctx.objectLabelOf (SeLe4n.ObjId.ofNat n) = ctx.objectLabelOf vScId.val) := by
   refine ⟨fun hSy scId vScId vTid hT hV hN hR => ?_, fun hSy scId vScId n hT hV hN => ?_⟩
   · unfold dispatchCapabilityOnlyChecked at h
     rw [hSy, hT] at h

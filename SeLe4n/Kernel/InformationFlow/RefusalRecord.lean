@@ -154,7 +154,6 @@ structure DeclassificationRefusal where
       hop's check (see the structure docstring).  Retiring the field, with
       audit-read selectors 25 and 26, is registered debt. -/
   refusedReceiver : Option SeLe4n.ThreadId
-  deriving Repr, DecidableEq
 
 /-- WS-SM SM9.B.1: **the subject's domain is not a function of the rest of the
 record**, so it has to be recorded rather than recomputed.

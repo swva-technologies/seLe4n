@@ -64,7 +64,7 @@ itself; the donation runs in its compiled form
   | none => notificationSignalBoundOnCore n badge executingCore st
   | some t =>
     match notificationSignalBoundOnCore n badge executingCore st with
-    | (st', .ok sgi) => (maybeDonateSchedContextFast st' n.val t.val, .ok sgi)
+    | (st', .ok sgi) => (maybeDonateSchedContextFast st' n.word t.word, .ok sgi)
     | (st', .error e) => (st', .error e)
 
 @[csimp] theorem sendSignalOnCore_eq_impl : @sendSignalOnCore = @sendSignalOnCoreImpl := by

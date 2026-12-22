@@ -1646,7 +1646,7 @@ private def witnessTcbBound : TCB :=
 
 /-- The witness thread's binding words read back as bound to the witness context. -/
 private theorem witnessScId_bound :
-    SeLe4n.Kernel.SchedContextBinding.ofCodes witnessScId.val 0 = .bound witnessScId := rfl
+    SeLe4n.Kernel.SchedContextBinding.ofCodes witnessScId.word 0 = .bound witnessScId := rfl
 
 private def witnessScFresh : SeLe4n.Kernel.SchedContext :=
   { scId := witnessScId, budget := ⟨1⟩, period := ⟨1⟩, budgetRemaining := ⟨1⟩ }
@@ -1959,7 +1959,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
     fun c => (default_state_perCoreInitialized c).2.2.1
   refine ⟨witnessReachable3.allTimeoutBudgetsNone, ⟨?_, ?_⟩, fun c s t hMem => ?_,
     fun c s t hMem => ?_, SystemState.releaseQueueRefined_of_empty
-      (fun c => by rw [hQ c]; rfl) (fun c => PerCoreVector.replicate_get _ _ c)
+      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ _ c)
       (fun c => PerCoreVector.replicate_get _ _ c) (fun c s => ?_)⟩
   · intro tid tcb hLk scId hB
     rw [witnessSt3_lookup] at hLk
@@ -2320,8 +2320,7 @@ private theorem witnessCapOnlyEndpointOf (decoded : SyscallDecodeResult) :
     cases hVal
     constructor
     all_goals intro tcb hLk
-    all_goals rw [witnessSt3_getTcb_seven] at hLk
-    all_goals cases hLk
+    all_goals exact absurd (hLk.symm.trans witnessSt3_getTcb_seven) (by simp)
 
 unseal SeLe4n.Model.ObjectStore.get? in
 /-- **The send stage is exercised**: the `.send` decode and the object target

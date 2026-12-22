@@ -121,7 +121,7 @@ popped and blocked on the reply, the reply object linked to it, the caller
 linked to the reply object, the receiver made ready holding no message, and
 the caller queued on the receiver's reply waiters. -/
 @[noinline] def storeReceiveCallReady (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     (callCallerTcb endpointId receiver)
@@ -160,7 +160,7 @@ caller's fault words (`deliverFaultFrame`), read before any write. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 lend flag. -/
 noncomputable def performFaultReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool)
     (w0 w1 : UInt64) (lk : UInt64) (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
@@ -326,7 +326,7 @@ delivered**: the sender popped, made ready and woken (`performReceiveDelivered`'
 take), the receiver made ready, then the fault delivered in place from the
 sender's fault words (`deliverFaultFrame`), read before any write. -/
 @[noinline] def performFaultReceiveSenderDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=

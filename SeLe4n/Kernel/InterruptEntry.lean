@@ -88,6 +88,7 @@ theorem footprintCoversWrites_of_table {S : LockSet} {st mid post : SystemState}
   · rw [hS]; exact h2 d hd
   · rw [hS]; exact h3 d hd
 
+set_option compiler.extract_closed false in
 /-- **The run queues the interrupt entry declares**: the executing core's,
 and at a line bound to a notification (`Architecture.irqBinding?`, the line's
 interrupt node slot) the cores the signal wakes onto and, where seL4's donation

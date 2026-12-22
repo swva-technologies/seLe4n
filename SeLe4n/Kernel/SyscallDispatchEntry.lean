@@ -551,7 +551,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
       List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × Nat) × SystemState :=
+      Architecture.RestoreTarget × UInt64) × SystemState :=
   let r := syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
   ((r.1.1.words.1, r.1.1.words.2.1, r.1.1.words.2.2.1, r.1.1.words.2.2.2.1,
     r.1.1.words.2.2.2.2.1, r.1.1.words.2.2.2.2.2.1, r.1.1.words.2.2.2.2.2.2,
@@ -565,7 +565,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
       List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × Nat) × SystemState :=
+      Architecture.RestoreTarget × UInt64) × SystemState :=
   syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st
@@ -601,7 +601,7 @@ state the step runs on; a capability that does not resolve or names no
 endpoint with a sender names none, and one the step then refuses only reads
 words the step never uses.  A code, so the entry builds no `Option`. -/
 @[inline] def rendezvousSenderCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (capWord : UInt64) : Nat :=
+    (opCode : UInt32) (capWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
@@ -618,7 +618,7 @@ words the step never uses.  A code, so the entry builds no `Option`. -/
               match st.getEndpoint? epId with
               | some ep =>
                 match ep.sendQ.head with
-                | some sender => sender.toNat + 1
+                | some sender => sender.word
                 | none => 0
               | none => 0
             | _ => 0
@@ -627,7 +627,7 @@ words the step never uses.  A code, so the entry builds no `Option`. -/
   else 0
 
 /-- **The thread whose receive path a capability transfer reads** (seL4's
-`getReceiveSlots` on the receiver's IPC buffer), as a code (`tid + 1`, 0 for
+`getReceiveSlots` on the receiver's IPC buffer), as a link word (the thread's id, 0 for
 none): the caller itself on a receive or a reply-receive, on a send or a call
 the head of the receive queue of the endpoint the invoked capability names
 (resolved as `rendezvousSenderCode` resolves it), and on a reply the caller the
@@ -635,9 +635,9 @@ invoked reply capability answers (`replyAnsweredCaller?`, the receiver of
 seL4's `doReplyTransfer` capability transfer).  A thread the step then takes no
 capability for only has three words read that the step never uses. -/
 @[inline] def transferReceiverCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (capWord : UInt64) : Nat :=
+    (opCode : UInt32) (capWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
-    tid.toNat + 1
+    tid.word
   else if opCode.toNat = SyscallId.send.toNat ∨ opCode.toNat = SyscallId.call.toNat then
     match st.getTcb? tid with
     | some tcb =>
@@ -651,7 +651,7 @@ capability for only has three words read that the step never uses. -/
               match st.getEndpoint? epId with
               | some ep =>
                 match ep.receiveQ.head with
-                | some r => r.toNat + 1
+                | some r => r.word
                 | none => 0
               | none => 0
             | _ => 0
@@ -668,7 +668,7 @@ capability for only has three words read that the step never uses. -/
             match cap.target with
             | .replyCap rid =>
               match replyAnsweredCaller? st rid with
-              | some c => c.toNat + 1
+              | some c => c.word
               | none => 0
             | _ => 0
           | none => 0)
@@ -679,12 +679,12 @@ capability for only has three words read that the step never uses. -/
 on a reply-receive, the caller the reply capability in the reply register
 (`x6`, seL4-MCS `replyRegister`; the decode's `replyCPtr`) answers (`replyAnsweredCaller?`, the
 receiver of the reply leg's `doReplyTransfer` capability transfer), as a code
-(`tid + 1`, 0 for none), resolved as `transferReceiverCode` resolves a reply's.
+(the thread's id, 0 for none), resolved as `transferReceiverCode` resolves a reply's.
 The reply-receive's other receive path, its receive leg's, is the caller's own
 (`transferReceiverCode`).  A thread the step then takes no capability for only
 has three words read that the step never uses. -/
 @[inline] def replyRecvAnsweredCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (replyWord : UInt64) : Nat :=
+    (opCode : UInt32) (replyWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
@@ -696,7 +696,7 @@ has three words read that the step never uses. -/
             match cap.target with
             | .replyCap rid =>
               match replyAnsweredCaller? st rid with
-              | some c => c.toNat + 1
+              | some c => c.word
               | none => 0
             | _ => 0
           | none => 0)
@@ -746,9 +746,8 @@ message info.  The entry's capture reads exactly these (its second
 `captureOverflowRuns`); this list states them for the host suites. -/
 def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : List SeLe4n.PAddr :=
-  match rendezvousSenderCode st tid opCode capWord with
-  | 0 => []
-  | k + 1 =>
+  let k := rendezvousSenderCode st tid opCode capWord
+  if k = 0 then [] else
     match st.getTcb? ⟨k⟩ with
     | some stcb =>
       Architecture.IpcBufferRead.callerOverflowAddrs st ⟨k⟩
@@ -824,27 +823,24 @@ word is built: the entry allocates nothing for its overflow words. -/
       let stop := Architecture.IpcBufferRead.overflowStop msgInfo
       let n0 ← captureOverflowRuns st tcb stop stop 0 0
       let n1 ← captureSenderCapAddrs st tcb msgInfo n0
-      let n ← match rendezvousSenderCode st tid opCode capWord with
-        | 0 => pure n1
-        | k + 1 =>
-          match st.getTcb? ⟨k⟩ with
+      let ks := rendezvousSenderCode st tid opCode capWord
+      let n ← if ks = 0 then pure n1 else
+          match st.getTcb? ⟨ks⟩ with
           | some stcb =>
             let sInfo := readRegWord stcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg
             let sstop := Architecture.IpcBufferRead.overflowStop sInfo
             let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1
             captureSenderCapAddrs st stcb sInfo n2
           | none => pure n1
-      let n3 ← match transferReceiverCode st tid opCode capWord with
-        | 0 => pure n
-        | k + 1 =>
-          match st.getTcb? ⟨k⟩ with
+      let kr := transferReceiverCode st tid opCode capWord
+      let n3 ← if kr = 0 then pure n else
+          match st.getTcb? ⟨kr⟩ with
           | some rtcb => captureReceivePath st rtcb n
           | none => pure n
       -- A reply-receive's reply leg transfers into the caller it answers: that
       -- caller's receive path, the entry's second.
-      match replyRecvAnsweredCallerCode st tid opCode replyWord with
-      | 0 => pure n3
-      | k + 1 =>
+      let k := replyRecvAnsweredCallerCode st tid opCode replyWord
+      if k = 0 then pure n3 else
         match st.getTcb? ⟨k⟩ with
         | some rtcb => captureReceivePath st rtcb n3
         | none => pure n3

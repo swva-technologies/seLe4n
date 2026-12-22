@@ -86,7 +86,7 @@ theorem lowEquivalent_smp.slot {s₁ s₂ : SystemState} (h : lowEquivalent_smp 
 
 /-- Two words shown or erased by the same test, each shown wherever it is set,
 are equal where their projections are. -/
-theorem shownWord_eq {P : Nat → Bool} {w₁ w₂ : Nat}
+theorem shownWord_eq {P : UInt64 → Bool} {w₁ w₂ : UInt64}
     (h : (if P w₁ = true then w₁ else 0) = (if P w₂ = true then w₂ else 0))
     (h₁ : w₁ ≠ 0 → P w₁ = true) (h₂ : w₂ ≠ 0 → P w₂ = true) : w₁ = w₂ := by
   by_cases a : w₁ = 0 <;> by_cases b : w₂ = 0 <;> simp_all
@@ -94,7 +94,7 @@ theorem shownWord_eq {P : Nat → Bool} {w₁ w₂ : Nat}
 /-- A context with the fields the projection erases or decides on its own
 (the thread word) zeroed: two contexts projecting the same agree here. -/
 def schedContextLinksErased (x : SchedContext) : SchedContext :=
-  { x with boundThreadCode := 0, scReply := none, releaseNextCode := 0,
+  { x with boundThreadCode := 0, scReplyCode := 0, releaseNextCode := 0,
            notificationCode := 0, yieldFromCode := 0 }
 
 /-- The release reads and writes the refill fields only. -/
@@ -134,13 +134,13 @@ theorem schedContextLinksErased_of_project {x y : SchedContext}
   exact this
 
 /-- The bind's context rewrite, as `schedContextBindPerform` writes it. -/
-def bindContextWrite (x : SchedContext) (τ k : Nat) : SchedContext :=
+def bindContextWrite (x : SchedContext) (τ : Nat) (k : UInt64) : SchedContext :=
   { x.releaseReadyHead τ with boundThreadCode := k }
 
 /-- The context rewrite keeps two contexts projecting the same: the release
 reads the timer, which both runs pass in, and the refill fields, which the
 projection keeps. -/
-theorem project_bindContextWrite_pair {x y : SchedContext} (τ k : Nat)
+theorem project_bindContextWrite_pair {x y : SchedContext} (τ : Nat) (k : UInt64)
     (h : projectKernelObject ctx observer (.schedContext x) =
       projectKernelObject ctx observer (.schedContext y)) :
     projectKernelObject ctx observer (.schedContext (bindContextWrite x τ k)) =
@@ -160,11 +160,11 @@ theorem bindContextWrite_budgetRemaining_pair {x y : SchedContext} (τ : Nat)
   rw [e, e, ← schedContextLinksErased_releaseReadyHead, ← schedContextLinksErased_releaseReadyHead, schedContextLinksErased_of_project h]
 
 /-- The bind's thread write, as `schedContextBindPerform` writes it. -/
-def bindThreadWrite (w : Nat) (a : TCB) : TCB :=
+def bindThreadWrite (w : UInt64) (a : TCB) : TCB :=
   { a with scBindingScCode := w, scBindingOwnerCode := 0 }
 
 /-- The bind's thread write, as an observer sees it written. -/
-def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : Nat) :
+def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : UInt64) :
     KernelObject → KernelObject
   | .tcb r => .tcb
       { r with
@@ -175,7 +175,7 @@ def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : Nat
 
 /-- The thread's binding write keeps two threads projecting the same: it sets
 the binding words to one value in both. -/
-theorem project_bindThreadWrite_pair (w : Nat) (a b : TCB)
+theorem project_bindThreadWrite_pair (w : UInt64) (a b : TCB)
     (h : projectKernelObject ctx observer (.tcb a) = projectKernelObject ctx observer (.tcb b)) :
     projectKernelObject ctx observer (.tcb (bindThreadWrite w a)) =
       projectKernelObject ctx observer (.tcb (bindThreadWrite w b)) := by
@@ -350,7 +350,7 @@ theorem runEnqueueAdmits_pair {s₁ s₂ : SystemState} (t : SeLe4n.ThreadId) (c
 /-- The bind's two object writes keep the run-queue agreement and the thread. -/
 theorem bindWrites_runQueueRefined_pair (st : SystemState) (id : SeLe4n.ObjId)
     (sc' : SchedContext) (pf : st.rewriteAdmissible id (.schedContext sc'))
-    (t : SeLe4n.ThreadId) (w : Nat) (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
+    (t : SeLe4n.ThreadId) (w : UInt64) (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
     ((st.rewriteObject id (.schedContext sc') pf).updateTcb t (bindThreadWrite w)).runQueueRefined := by
   have hInv1 := SystemState.rewriteObject_preserves_objects_invExt st id _ pf hInv
   have hR1 : (st.rewriteObject id (.schedContext sc') pf).runQueueRefined :=
@@ -366,12 +366,12 @@ def bindPerformBody (st : SystemState) (vS : SeLe4n.ValidObjId) (vT : SeLe4n.Val
       (.schedContext (bindContextWrite sc st.machine.timer (SeLe4n.ThreadId.linkCode (some vT.val))))) :
     SystemState :=
   let st2 := (st.rewriteObject vS.val _ pf).updateTcb vT.val
-    (bindThreadWrite (SchedContextBinding.scCode (.bound ⟨vS.val.toNat⟩)))
+    (bindThreadWrite (SchedContextBinding.scCode (.bound ⟨vS.val.word⟩)))
   let home := determineTargetCore st2 vT.val
   let st3 := if SchedContextOps.bindPlacesParkedThread st2 vT.val tcb (sc.releaseReadyHead st.machine.timer) then
     (st2.runEnqueueOnCore home vT.val (resolveInsertPriority st2 vT.val)).markReschedulePendingOnCore home
   else st2
-  st3.releasePlace home ⟨vS.val.toNat⟩
+  st3.releasePlace home ⟨vS.val.word⟩
 
 theorem schedContextBindPerform_eq_body {st : SystemState} {vS : SeLe4n.ValidObjId}
     {vT : SeLe4n.ValidThreadId} {sc : SchedContext} {tcb : TCB}
@@ -470,12 +470,12 @@ theorem schedContextBindPerform_lowEquivalent_pair {s₁ s₂ : SystemState}
   have hJ₁ := SystemState.rewriteObject_preserves_objects_invExt _ _ _ pf₁ hI₁
   have hJ₂ := SystemState.rewriteObject_preserves_objects_invExt _ _ _ pf₂ hI₂
   have L₂ := updateTcb_lowEquivalent_pair vT.val
-    (bindThreadWrite (SchedContextBinding.scCode (.bound ⟨vS.val.toNat⟩))) hJ₁ hJ₂
+    (bindThreadWrite (SchedContextBinding.scCode (.bound ⟨vS.val.word⟩))) hJ₁ hJ₂
     (project_bindThreadWrite_pair _) L₁
   have hQ₁ := bindWrites_runQueueRefined_pair s₁ vS.val _ pf₁ vT.val
-    (SchedContextBinding.scCode (.bound ⟨vS.val.toNat⟩)) hI₁ hR₁
+    (SchedContextBinding.scCode (.bound ⟨vS.val.word⟩)) hI₁ hR₁
   have hQ₂ := bindWrites_runQueueRefined_pair s₂ vS.val _ pf₂ vT.val
-    (SchedContextBinding.scCode (.bound ⟨vS.val.toNat⟩)) hI₂ hR₂
+    (SchedContextBinding.scCode (.bound ⟨vS.val.word⟩)) hI₂ hR₂
   refine bindTail_lowEquivalent_pair vT.val tcb₁ tcb₂ _ _ _ L₂ hQ₁ hQ₂ hT hTo ?_
   have hF := tcb_fields_of_project hPT
   unfold SchedContextOps.bindPlacesParkedThread
@@ -500,14 +500,16 @@ theorem schedContextDonateAdmitted_eq_words (st : SystemState) (vS : SeLe4n.Vali
     dsimp only
     rw [hS]
     have hb : sc.boundThread.isSome = !(sc.boundThreadCode == 0) := by
-      unfold SchedContext.boundThread; cases sc.boundThreadCode <;> rfl
+      unfold SchedContext.boundThread SeLe4n.ThreadId.ofLinkCode
+      by_cases h : sc.boundThreadCode = 0 <;> simp [h]
     rw [hb]
     cases hT : st.getTcb? vT.val with
-    | none => cases sc.boundThreadCode <;> rfl
+    | none => by_cases h : sc.boundThreadCode = 0 <;> simp [h]
     | some tcb =>
       simp only [Option.map_some]
       unfold TCB.schedContextBinding SeLe4n.Kernel.SchedContextBinding.ofCodes
-      cases sc.boundThreadCode <;> cases tcb.scBindingScCode <;> cases tcb.scBindingOwnerCode <;> rfl
+      by_cases h1 : sc.boundThreadCode = 0 <;> by_cases h2 : tcb.scBindingScCode = 0 <;>
+        by_cases h3 : tcb.scBindingOwnerCode = 0 <;> simp [h1, h2, h3]
 
 /-- Two stores that project the same at a key hold a context there in both or
 in neither, and the two contexts project the same. -/
@@ -529,7 +531,7 @@ theorem sc_of_projected_eq {o₂ : Option KernelObject} {k : SeLe4n.ObjId} {s₁
     exact ⟨_, rfl, hO⟩
 
 /-- A word each run shows wherever it is set agrees between the runs. -/
-theorem optWord_pair {α : Type} {o₁ o₂ : Option α} (w : α → Nat) (P : Nat → Bool)
+theorem optWord_pair {α : Type} {o₁ o₂ : Option α} (w : α → UInt64) (P : UInt64 → Bool)
     (hShape : o₁.isSome = o₂.isSome)
     (hProj : ∀ a₁ a₂, o₁ = some a₁ → o₂ = some a₂ →
       (if P (w a₁) then w a₁ else 0) = (if P (w a₂) then w a₂ else 0))
@@ -562,8 +564,8 @@ theorem schedContextDonateAdmitted_pair {s₁ s₂ : SystemState} (vS : SeLe4n.V
     intro st hB sc h hne
     have e := hB.2.1 _ sc ⟨sc.boundThreadCode⟩ ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h)
       (by simp [SeLe4n.ThreadId.linkIs, hne])
-    rw [show sc.boundThreadCode = (SeLe4n.ThreadId.mk sc.boundThreadCode).val from rfl,
-      threadWordShown_val _ _ _ hne]
+    rw [show sc.boundThreadCode = (SeLe4n.ThreadId.mk sc.boundThreadCode).word from rfl,
+      threadWordShown_word _ _ _ hne]
     unfold threadObservable; rw [e]; exact hS
   have hTc : ∀ (st : SystemState), bindingLabelsEqual ctx st → ∀ tcb,
       st.getTcb? vT.val = some tcb →
@@ -571,8 +573,8 @@ theorem schedContextDonateAdmitted_pair {s₁ s₂ : SystemState} (vS : SeLe4n.V
     intro st hB tcb h hne
     have e := hB.1 _ tcb ⟨tcb.scBindingScCode⟩ ((SystemState.getTcb?_eq_some_iff _ _ _).mp h)
       ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, hne⟩)
-    rw [show tcb.scBindingScCode = (SeLe4n.SchedContextId.mk tcb.scBindingScCode).val from rfl,
-      scWordShown_val _ _ _ hne]
+    rw [show tcb.scBindingScCode = (SeLe4n.SchedContextId.mk tcb.scBindingScCode).word from rfl,
+      scWordShown_word _ _ _ hne]
     unfold objectObservable; rw [← e]; exact hT
   have hkS := hL.slot hS
   have hkT := hL.slot hTo
@@ -661,7 +663,7 @@ theorem notificationContext?_pair {s₁ s₂ : SystemState} {n : SeLe4n.ObjId}
     rw [hN₁] at hC
     simp only [Option.bind_some] at hC
     have hc := (SeLe4n.SchedContextId.ofLinkCode_eq_some_iff _ _).mp hC
-    have hc0 : c.val ≠ 0 := by rw [← hc.2]; exact hc.1
+    have hc0 : c.word ≠ 0 := by rw [← hc.2]; exact hc.1
     have hW₁ : SeLe4n.SchedContextId.linkIs m₁.schedContextCode c = true :=
       (SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc.2, hc.1⟩
     have hO₁ := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN₁
@@ -681,14 +683,14 @@ theorem notificationContext?_pair {s₁ s₂ : SystemState} {n : SeLe4n.ObjId}
       cases y <;> simp [KernelObject.objectType] at hTy
       rename_i m₂
       have hw := ntfn_word_of_project hk
-      rw [hc.2, scWordShown_val _ _ _ hc0, hCo, if_pos rfl] at hw
-      have hW₂ : m₂.schedContextCode = c.val := by
+      rw [hc.2, scWordShown_word _ _ _ hc0, hCo, if_pos rfl] at hw
+      have hW₂ : m₂.schedContextCode = c.word := by
         by_cases hs : scWordShown ctx observer m₂.schedContextCode = true
         · rw [if_pos hs] at hw; exact hw.symm
         · rw [if_neg hs] at hw; exact absurd hw hc0
       rw [(SystemState.getNotification?_eq_some_iff _ _ _).mpr hO₂]
       simp only [Option.bind_some, Notification.schedContext, hW₂,
-        SeLe4n.SchedContextId.ofLinkCode_val c hc0]
+        SeLe4n.SchedContextId.ofLinkCode_word c hc0]
 
 /-! ### The lend, in two runs -/
 

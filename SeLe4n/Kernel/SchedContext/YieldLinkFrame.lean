@@ -202,7 +202,7 @@ theorem completeYieldFrom_objectsAgreeOffYield (st : SystemState) (s : SeLe4n.Sc
   · exact .refl st
 
 /-- **A held context's completion writes the yield writes alone.** -/
-theorem completeHeldYield_objectsAgreeOffYield (st : SystemState) (held : Nat)
+theorem completeHeldYield_objectsAgreeOffYield (st : SystemState) (held : UInt64)
     (hInv : st.objects.invExt) : objectsAgreeOffYield (completeHeldYield st held) st := by
   unfold completeHeldYield
   split
@@ -281,10 +281,10 @@ theorem setYieldLink_objectsAgreeOffYield (st : SystemState) (s : SeLe4n.SchedCo
     (caller : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     objectsAgreeOffYield (setYieldLink st s caller) st := by
   unfold setYieldLink
-  exact (updateTcb_objectsAgreeOffYield _ caller (fun t => { t with yieldToCode := s.val })
+  exact (updateTcb_objectsAgreeOffYield _ caller (fun t => { t with yieldToCode := s.word })
     (updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl)).trans
     (updateSchedContext_objectsAgreeOffYield _ s
-      (fun sc => { sc with yieldFromCode := caller.val }) hInv (fun _ => rfl))
+      (fun sc => { sc with yieldFromCode := caller.word }) hInv (fun _ => rfl))
 
 /-- WS-ZA ZA6.29: **the link's set is a kernel entry's worth of steps that
 links its caller alone**, when both its ends are clear and neither is the
@@ -301,7 +301,9 @@ theorem setYieldLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syst
       (fun h => updateTcb_preserves_objects_invExt _ _ _
         (updateSchedContext_preserves_objects_invExt _ _ _ h))
       (fun h y => let ⟨_, _, hS, hS0, hT, hT0⟩ := hClear h
-        setYieldLink_preserves_yieldLinksAgree st s caller h hs hc hS hS0 hT hT0 y)
+        setYieldLink_preserves_yieldLinksAgree st s caller h
+          (fun e => hs ((SeLe4n.SchedContextId.val_eq_zero_iff s).2 e))
+          (fun e => hc ((SeLe4n.ThreadId.val_eq_zero_iff caller).2 e)) hS hS0 hT hT0 y)
       (fun h => setYieldLink_yieldToCodesSetOnly st s caller h hL)
       (by rw [setYieldLink_eq_objects])
 

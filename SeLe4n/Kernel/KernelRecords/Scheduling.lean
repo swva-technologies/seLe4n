@@ -181,7 +181,7 @@ theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.object
     · exact refl hInv
   · exact refl hInv
 
-theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : Nat)
+theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64)
     (hInv : st.objects.invExt) :
     RecordsFrame st (PriorityInheritance.pokeReleasedResident st c o n) := by
   rcases PriorityInheritance.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩

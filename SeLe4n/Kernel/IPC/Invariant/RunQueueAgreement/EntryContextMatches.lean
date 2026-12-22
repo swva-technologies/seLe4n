@@ -81,10 +81,24 @@ theorem settleResidencyOnCore_preserves_contextMatchesCurrentOnCore (st : System
   have hY := deferResidentElsewhere_preserves_contextMatchesCurrentOnCore _ c
     (dispatchVacatedCore_preserves_objects_invExt c st hInv)
     (dispatchVacatedCore_preserves_contextMatchesCurrentOnCore st c hInv h)
-  obtain ⟨hO, -, -, hCC, -⟩ := settleResidencyOnCore_frame st c
-  refine (contextMatchesCurrentOnCore_frame ?_ ?_ hO).mpr hY
-  · simp only [SchedulerState.currentOnCore, hCC]
-  · simp only [settleResidencyOnCore, pokeReleasedResident_machine]; rfl
+  have key : ∀ (Y : SystemState) (o n : UInt64), contextMatchesCurrentOnCore Y c →
+      contextMatchesCurrentOnCore
+        (pokeReleasedResident (writeResidentCode Y c n) c o n) c := by
+    intro Y o n hY'
+    refine (contextMatchesCurrentOnCore_frame ?_ ?_ ?_).mpr hY'
+    · rw [pokeReleasedResident_scheduler]; rfl
+    · rw [pokeReleasedResident_machine]; rfl
+    · rw [pokeReleasedResident_objects]; rfl
+  rw [settleResidencyOnCore_eq_impl]
+  unfold settleResidencyOnCoreImpl
+  generalize deferResidentElsewhere (dispatchVacatedCore st c) c = Y at hY ⊢
+  exact key Y _ _ hY
+
+-- The link-word tests (`if k = 0` on `UInt64`) make `whnf` of a stated
+-- post-state evaluate the settle and the activation over an opaque state
+-- (`UInt64.decEq` through `BitVec`), so the entry theorems below keep both
+-- folded; their proofs go through the step lemmas above.
+attribute [local irreducible] settleResidencyOnCore activateThreadOnCore
 
 /-- A core with no current thread matches vacuously. -/
 theorem contextMatchesCurrentOnCore_of_none {st : SystemState} {c : CoreId}
@@ -143,10 +157,11 @@ theorem settleThenActivateOnCore_preserves_contextMatchesCurrentOnCore (M : Syst
     (c : CoreId) (hInv : M.objects.invExt) (h : contextMatchesCurrentOnCore M c) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadOnCore (settleResidencyOnCore M c) c))) c := by
-  have hA := activateThreadOnCore_preserves_contextMatchesCurrentOnCore _ c
-    (settleResidencyOnCore_preserves_objects_invExt c M hInv)
-    (settleResidencyOnCore_preserves_contextMatchesCurrentOnCore M c hInv h)
-  generalize activateThreadOnCore (settleResidencyOnCore M c) c = X at hA ⊢
+  have h1 := settleResidencyOnCore_preserves_objects_invExt c M hInv
+  have h2 := settleResidencyOnCore_preserves_contextMatchesCurrentOnCore M c hInv h
+  generalize settleResidencyOnCore M c = S at h1 h2 ⊢
+  have hA := activateThreadOnCore_preserves_contextMatchesCurrentOnCore S c h1 h2
+  generalize activateThreadOnCore S c = X at hA ⊢
   obtain ⟨hO, -, hS, hM, -⟩ := Architecture.clearIcacheMaintenance_frame
     (Architecture.clearPhysicalWrites X)
   exact (contextMatchesCurrentOnCore_frame (by rw [hS]; rfl) (by rw [hM]; rfl)

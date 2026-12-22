@@ -635,8 +635,8 @@ theorem trans {s1 s2 s3 : SystemState}
 form `run_links_back` substitutes. -/
 theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t' : TCB} (hx : s2.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : Vector Nat (slotLinkWords * 4)) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : Nat) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : Nat) (ws : Bool),
       s1.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
@@ -654,8 +654,8 @@ theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
 /-- The same, from `s1` to `s2` — the form `run_links_fwd` substitutes. -/
 theorem get_tcb_fwd {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t : TCB} (hx : s1.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : Vector Nat (slotLinkWords * 4)) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : Nat) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : Nat) (ws : Bool),
       s2.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,

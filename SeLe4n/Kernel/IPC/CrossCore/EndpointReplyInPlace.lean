@@ -567,7 +567,7 @@ theorem cutReplyFrameOutOrSelfInPlace_noHead {st : SystemState} {rid : SeLe4n.Re
     | (repeat' refine storeReplyWith_noHead ?_ ?_) <;>
         first
           | exact h
-          | (intro x sc hx; simp only [Reply.unlinkedFrom] at hx; (repeat' split at hx) <;> simp_all)
+          | (intro x sc hx; simp only [Reply.unlinkedFrom] at hx; (repeat' split at hx) <;> simp_all [Reply.next])
 
 /-- **The reply leg heads no validated context where the pre-state's frame
 headed none**: the leg's writes make no SchedContext, keep a heading frame's
@@ -823,7 +823,7 @@ with no `Option` built: the frame heads a SchedContext that names it back
       match st.getSchedContext? s with
       | some sc =>
         match sc.scReply with
-        | some h => h.val == rid.val
+        | some h => h.word == rid.word
         | none => false
       | none => false
     | _ => false

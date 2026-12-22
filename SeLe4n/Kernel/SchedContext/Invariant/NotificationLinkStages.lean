@@ -36,10 +36,10 @@ theorem bindNotificationSchedLink_runQueueStage {st : SystemState}
     {s : SeLe4n.SchedContextId} {n : SeLe4n.ObjId} {sc : SchedContext} {ntfn : Notification}
     (hS : st.getSchedContext? s = some sc) (hS0 : sc.notificationCode = 0)
     (hN : st.getNotification? n = some ntfn) (hN0 : ntfn.schedContextCode = 0)
-    (hn : n.val ≠ 0) (hs : s.val ≠ 0) :
+    (hn : n.word ≠ 0) (hs : s.word ≠ 0) :
     RunQueueStage st (bindNotificationSchedLink st s n) := by
   have hI1 : st.objects.invExt → (st.updateSchedContext s
-      (fun sc => { sc with notificationCode := n.val })).objects.invExt := fun hInv =>
+      (fun sc => { sc with notificationCode := n.word })).objects.invExt := fun hInv =>
     SystemState.updateSchedContext_preserves_objects_invExt st s _ hInv
   refine runQueueStage_of_objectsAgreeOffNotificationLinks (fun hInv => ?_) (fun hInv => ?_)
     (fun hInv => ?_) (fun hInv => ?_)
@@ -59,7 +59,7 @@ theorem schedContextBindNotification_runQueueStage {vScId : SeLe4n.ValidObjId}
   obtain ⟨_, _, hS, hS0, hN, hN0, hn⟩ := schedContextBindNotificationAdmitted_facts hA
   exact bindNotificationSchedLink_runQueueStage hS hS0 hN hN0 hn
     (fun e => vScId.property (by cases hv : vScId.val; simp_all [SeLe4n.SchedContextId.ofObjId,
-      SeLe4n.ObjId.toNat, SeLe4n.ObjId.sentinel]))
+      SeLe4n.ObjId.sentinel]))
 
 /-- **The bind writes a context's slot and a notification's slot alone**: every
 other slot is as it was, and neither written slot is or becomes a thread. -/
@@ -75,7 +75,7 @@ theorem schedContextBindNotification_slots {vScId : SeLe4n.ValidObjId}
   have hSraw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hS
   have hNraw := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
   have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st
-    (SeLe4n.SchedContextId.ofObjId vScId.val) (fun sc => { sc with notificationCode := n.val }) hInv
+    (SeLe4n.SchedContextId.ofObjId vScId.val) (fun sc => { sc with notificationCode := n.word }) hInv
   intro oid
   rw [hEq]
   by_cases hn : oid = n
@@ -194,11 +194,11 @@ theorem schedContextUnbindReply_slots (st : SystemState) (x : SeLe4n.ObjId)
       refine ⟨fun y e => (by rw [hRraw] at e; cases e), fun y e => ?_⟩
       rw [storeObject_objects_eq _ _ _ _ hInv hS] at e; cases e
     · left; exact storeObject_objects_ne _ _ _ _ _ ho hInv hS
-  cases hG : s1.getSchedContext? ⟨x.val⟩ with
+  cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact hStep1
   | some y =>
     have hGraw := (SystemState.getSchedContext?_eq_some_iff _ _ y).mp hG
-    by_cases hs : (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = oid
+    by_cases hs : (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = oid
     · subst hs; right
       refine ⟨fun z e => ?_, fun z e => ?_⟩
       · rcases hStep1 with e1 | ⟨e1, -⟩

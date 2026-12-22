@@ -558,20 +558,6 @@ theorem cnode_capacity_always_ge4 [BEq α] [Hashable α] [LawfulBEq α] :
     4 ≤ (RHTable.empty 16 (by omega) : RHTable α β).capacity := by
   simp [RHTable.empty]
 
-/-- **A duplicate-free list inside another is no longer than it**: each step
-removes its head's one occurrence from the outer list. -/
-theorem List.length_le_of_nodup_subset {γ : Type} [BEq γ] [LawfulBEq γ] :
-    ∀ {l m : List γ}, l.Nodup → (∀ a ∈ l, a ∈ m) → l.length ≤ m.length
-  | [], _, _, _ => Nat.zero_le _
-  | a :: l, m, hN, hS => by
-    have hA : a ∈ m := hS a (List.mem_cons_self ..)
-    have hNd := List.nodup_cons.mp hN
-    have ih := List.length_le_of_nodup_subset (m := m.erase a) hNd.2 (fun b hb =>
-      (List.mem_erase_of_ne (fun (e : b = a) => hNd.1 (e ▸ hb))).mpr (hS b (List.mem_cons_of_mem _ hb)))
-    rw [List.length_erase_of_mem hA] at ih
-    have := List.length_pos_of_mem hA
-    simp only [List.length_cons]; omega
-
 -- ============================================================================
 -- WS-UC UC3: a table never shrinks, and below its load it never resizes
 -- ============================================================================

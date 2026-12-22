@@ -70,11 +70,11 @@ registration. -/
 /-- **The flag is the registry's answer**: the endpoint with a service's id
 records a registration exactly when the registry holds one under that id. -/
 theorem recordedRegistrationPresent_eq_isSome (st : SystemState) (sid : ServiceId) :
-    recordedRegistrationPresent st (SeLe4n.ObjId.ofNat sid.toNat) =
+    recordedRegistrationPresent st (⟨sid.word⟩ : SeLe4n.ObjId) =
       (st.serviceRegistry[sid]?).isSome := by
   unfold recordedRegistrationPresent SystemState.getObject?
   rw [SystemState.serviceRegistry_getElem?]
-  cases st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
   | none => rfl
   | some o =>
     cases o with
@@ -98,7 +98,7 @@ The one write is the endpoint's: since WS-ZA ZA5.9 the registration lives on
 it (`Endpoint.withService`), and no table holds a copy. -/
 def registerService (reg : ServiceRegistration) : Kernel Unit :=
   fun st =>
-    if recordedRegistrationPresent st (SeLe4n.ObjId.ofNat reg.sid.toNat) then
+    if recordedRegistrationPresent st (⟨reg.sid.word⟩ : SeLe4n.ObjId) then
       .error .illegalState
     else if !st.interfaceRegistry.contains reg.iface.ifaceId then
       .error .objectNotFound
@@ -128,7 +128,7 @@ anything is written, in its order (seL4's decode half).  The interface is
 asked by the registry's search alone (`InterfaceRegistry.contains`, equal to
 the lookup's `isSome`, `contains_eq_isSome`), so no `Option` is built. -/
 @[inline] def registerServiceAdmitted (st : SystemState) (reg : ServiceRegistration) : Bool :=
-  !recordedRegistrationPresent st (SeLe4n.ObjId.ofNat reg.sid.toNat) &&
+  !recordedRegistrationPresent st (⟨reg.sid.word⟩ : SeLe4n.ObjId) &&
     st.interfaceRegistry.contains reg.iface.ifaceId &&
     match reg.endpointCap.target with
     | .object epId =>
@@ -260,7 +260,7 @@ This fold is the specification.  The kernel runs `lookupServiceByRecordedRegistr
 which reads the registration the endpoint records instead (WS-ZA ZA5.4 part 31, ZA5.8); the two
 agree wherever the object store is well formed
 (`lookupServiceByRecordedRegistration_eq_lookupServiceByCap`). -/
-def lookupServiceByCap (epId : SeLe4n.ObjId) : Kernel ServiceRegistration :=
+noncomputable def lookupServiceByCap (epId : SeLe4n.ObjId) : Kernel ServiceRegistration :=
   fun st =>
     match st.objects.fold (init := none) (lookupServiceStep epId) with
     | some reg => .ok (reg, st)
@@ -334,8 +334,8 @@ the revocation.  (Until WS-ZA ZA5.4 part 32 it also cleaned the kernel's
 service dependency graph, which the kernel no longer keeps.) -/
 def revokeService (sid : ServiceId) : Kernel Unit :=
   fun st =>
-    if recordedRegistrationPresent st (SeLe4n.ObjId.ofNat sid.toNat) then
-      .ok ((), clearServiceRecord st (SeLe4n.ObjId.ofNat sid.toNat))
+    if recordedRegistrationPresent st (⟨sid.word⟩ : SeLe4n.ObjId) then
+      .ok ((), clearServiceRecord st (⟨sid.word⟩ : SeLe4n.ObjId))
     else .error .objectNotFound
 
 /-- **The revoke the kernel runs: the registration recorded on the invoked
@@ -352,7 +352,7 @@ def revokeServiceByRecordedRegistration (epId : SeLe4n.ObjId) : Kernel Unit :=
     | some (.endpoint ep) =>
       match ep.serviceRegistered with
       | false => .error .objectNotFound
-      | true => revokeService (ServiceId.ofNat epId.toNat) st
+      | true => revokeService (⟨epId.word⟩ : ServiceId) st
     | _ => .error .objectNotFound
 
 /-- **WS-ZA ZA5.5**: `revokeServiceByRecordedRegistration`'s writes, total: the
@@ -375,6 +375,7 @@ theorem revokeServiceByRecordedRegistration_of_admitted (st : SystemState) (epId
     have hC : ep.serviceRegistered = true := h
     simp only [hC]
     unfold revokeService
+    simp only []
     exact if_pos h'
   · next hN =>
     split at h
@@ -386,7 +387,7 @@ registration the endpoint records. -/
 theorem revokeServiceByRecordedRegistration_ok {epId : SeLe4n.ObjId} {st : SystemState}
     {r : Unit × SystemState} (h : revokeServiceByRecordedRegistration epId st = .ok r) :
     ∃ ep, st.objects[epId]? = some (.endpoint ep) ∧ ep.serviceRegistered = true ∧
-      revokeService (ServiceId.ofNat epId.toNat) st = .ok r := by
+      revokeService (⟨epId.word⟩ : ServiceId) st = .ok r := by
   unfold revokeServiceByRecordedRegistration SystemState.getObject? at h
   split at h
   · rename_i ep hEp
@@ -456,7 +457,7 @@ theorem registerService_error_duplicate
     (st : SystemState) (reg : ServiceRegistration)
     (hDup : st.serviceRegistry[reg.sid]? ≠ none) :
     registerService reg st = .error .illegalState := by
-  have hP : recordedRegistrationPresent st (SeLe4n.ObjId.ofNat reg.sid.toNat) = true := by
+  have hP : recordedRegistrationPresent st (⟨reg.sid.word⟩ : SeLe4n.ObjId) = true := by
     rw [recordedRegistrationPresent_eq_isSome]
     cases h : st.serviceRegistry[reg.sid]? with
     | none => exact absurd h hDup
@@ -467,7 +468,7 @@ theorem registerService_error_duplicate
 /-- No registration under a service id: its endpoint records none. -/
 theorem recordedRegistrationPresent_of_none {st : SystemState} {sid : ServiceId}
     (h : st.serviceRegistry[sid]? = none) :
-    recordedRegistrationPresent st (SeLe4n.ObjId.ofNat sid.toNat) = false := by
+    recordedRegistrationPresent st (⟨sid.word⟩ : SeLe4n.ObjId) = false := by
   rw [recordedRegistrationPresent_eq_isSome, h]; rfl
 
 /-- Service registration with unknown interface returns `objectNotFound`. -/
@@ -586,10 +587,10 @@ recorded on the endpoint with the service's id and clears that record — since
 WS-ZA ZA5.9 the one place the registration lived. -/
 theorem revokeService_ok {sid : ServiceId} {st st' : SystemState}
     (hStep : revokeService sid st = .ok ((), st')) :
-    ∃ ep, st.objects[SeLe4n.ObjId.ofNat sid.toNat]? = some (.endpoint ep) ∧
+    ∃ ep, st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? = some (.endpoint ep) ∧
       ep.serviceRegistered = true ∧
       st' = { st with
-        objects := st.objects.insert (SeLe4n.ObjId.ofNat sid.toNat) (.endpoint (ep.withService {})) } := by
+        objects := st.objects.insert (⟨sid.word⟩ : SeLe4n.ObjId) (.endpoint (ep.withService {})) } := by
   unfold revokeService at hStep
   split at hStep
   · rename_i hP
@@ -656,7 +657,7 @@ theorem revokeService_objects_none_iff {sid : ServiceId} {st st' : SystemState}
     (hStep : revokeService sid st = .ok ((), st')) (hInv : st.objects.invExt)
     (k : SeLe4n.ObjId) : st'.objects[k]? = none ↔ st.objects[k]? = none := by
   obtain ⟨ep, hE, _, rfl⟩ := revokeService_ok hStep
-  by_cases hk : SeLe4n.ObjId.ofNat sid.toNat = k
+  by_cases hk : (⟨sid.word⟩ : SeLe4n.ObjId) = k
   · subst hk
     rw [ObjectStore.getElem?_insert_self _ _ _ hInv]
     rw [hE]; simp

@@ -44,7 +44,7 @@ spelling, since a second spelling is how the two drift.
 
 Reading it from the **pre**-state is sound: `endpointQueueRemove` writes queue
 links only, so the removed thread's `ipcState` is the same before and after. -/
-def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
+noncomputable def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
   match tcb.ipcState with
   | .blockedOnReply _ (some serverId) => some serverId
   | _ => none
@@ -53,11 +53,56 @@ def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
 absent, which is the conservative answer (no revert).  Named so `timeoutThread`'s
 body has **one** match rather than a nested pair, which is what keeps its
 preservation proofs a single `split`. -/
-def timeoutBlockingServerOf? (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def timeoutBlockingServerOf? (st : SystemState) (tid : SeLe4n.ThreadId) :
     Option SeLe4n.ThreadId :=
   match lookupTcb st tid with
   | some tcb => timeoutBlockingServer? tcb
   | none => none
+
+/-- Whether `tid` waits on a reply from a named server, read off its state tag
+(`timeoutBlockingServerOf?_eq_words`): a word, so the timeout reads it before
+its writes without holding an `Option` across them. -/
+@[inline] def timeoutServerNamed (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+  match lookupTcb st tid with
+  | some tcb => decide (5 < tcb.ipcStateCode)
+  | none => false
+
+/-- The server `tid` waits on a reply from, as its word, read where
+`timeoutServerNamed` holds (`timeoutBlockingServerOf?_eq_words`). -/
+@[inline] def timeoutServerWord (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+  match lookupTcb st tid with
+  | some tcb => tcb.ipcReplierCode
+  | none => 0
+
+/-- The blocking server read as its two words. -/
+theorem timeoutBlockingServerOf?_eq_words (st : SystemState) (tid : SeLe4n.ThreadId) :
+    timeoutBlockingServerOf? st tid =
+      if timeoutServerNamed st tid then some ⟨timeoutServerWord st tid⟩ else none := by
+  unfold timeoutBlockingServerOf? timeoutServerNamed timeoutServerWord
+  cases lookupTcb st tid with
+  | none => rfl
+  | some tcb =>
+    dsimp only
+    unfold timeoutBlockingServer? TCB.ipcState ThreadIpcState.ofCodes
+    generalize tcb.ipcStateCode = s
+    by_cases h0 : s = 0
+    · subst h0; rfl
+    by_cases h1 : s = 1
+    · subst h1; rfl
+    by_cases h2 : s = 2
+    · subst h2; rfl
+    by_cases h3 : s = 3
+    · subst h3; rfl
+    by_cases h4 : s = 4
+    · subst h4; rfl
+    by_cases h5 : s = 5
+    · subst h5; rfl
+    have h6 : 5 < s := by
+      have hle := UInt64.le_iff_toNat_le.mp (ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4)
+      have hn5 : s.toNat ≠ 5 := fun e => h5 (UInt64.toNat_inj.mp (by simp [e]))
+      exact UInt64.lt_iff_toNat_lt.mpr (by simp only [UInt64.reduceToNat] at hle ⊢; omega)
+    rw [if_neg h0, if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5,
+      decide_eq_true h6, if_pos rfl]
 
 /-- WS-OD OD1.2: the timeout's **object-only prefix** — take the thread out of
 its endpoint queue and rewrite its TCB to the timed-out shape, and stop there.
@@ -575,7 +620,7 @@ SGI the caller must emit after its state commit (`none` for a local or
 unbound wake), or an error if endpoint/thread lookup fails.  The
 `executingCore` parameter is the core running the timeout (the budget
 tick's core) — the SGI decision compares the wake target against it. -/
-def timeoutThread
+noncomputable def timeoutThread
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -614,6 +659,41 @@ def timeoutThread
         (woken.1.unlinkReplyWaiter tid serverId) serverId, woken.2)
     | none => .ok woken
 
+/-- The revert a timed-out reply waiter's server takes, chosen by the flag
+`timeoutServerNamed` read rather than by a match after the wake: out of line, so
+the wake's code is not copied into two branches. -/
+@[noinline] def timeoutRevertIf (named : Bool) (server : UInt64) (tid : SeLe4n.ThreadId)
+    (st : SystemState) : SystemState :=
+  if named then
+    PriorityInheritance.revertPriorityInheritance (st.unlinkReplyWaiter tid ⟨server⟩) ⟨server⟩
+  else st
+
+/-- `timeoutThread` as the compiler runs it: the blocking server read as its two
+words (`timeoutBlockingServerOf?_eq_words`) before the first write, so no
+`Option` of it is held across the writes, and the revert taken by a flag
+(`timeoutRevertIf`). -/
+def timeoutThreadImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    Except KernelError (SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)) :=
+  let named := timeoutServerNamed st tid
+  let server := timeoutServerWord st tid
+  match abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
+  | .error e => .error e
+  | .ok st2 =>
+    let woken := wakeThread st2 tid executingCore
+    .ok (timeoutRevertIf named server tid woken.1, woken.2)
+
+@[csimp] theorem timeoutThread_eq_impl : @timeoutThread = @timeoutThreadImpl := by
+  funext endpointId isReceiveQ tid executingCore st
+  unfold timeoutThread timeoutThreadImpl timeoutRevertIf
+  cases abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
+  | error e => rfl
+  | ok st2 =>
+    simp only [timeoutBlockingServerOf?_eq_words]
+    by_cases h : timeoutServerNamed st tid = true
+    · simp only [h, if_true]
+    · simp only [h, Bool.false_eq_true, if_false]
+
 /-- AK1-H (I-M06): Composition — `timeoutThread` succeeds whenever the
     caller has witnessed that (i) an endpoint exists at `endpointId`, and
     (ii) a TCB exists at `tid.toObjId` (non-reserved `tid`). These
@@ -625,7 +705,7 @@ def timeoutThread
     unreachability lemmas (`queueRemove_predecessor_exists` /
     `queueRemove_successor_exists`) and the operational call site in the
     timer-tick path. With this composition in hand, the
-    `| .error e => (st', errs ++ [(tid, e)])` branch at
+    `| .error e => (st', errs ++ [⟨tid, e⟩])` branch at
     `Scheduler/Operations/Core.lean:513` is formally dead under valid
     invariant state.
 

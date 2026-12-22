@@ -82,7 +82,8 @@ theorem resolveReplyRecvReplyR_caller_ne {st : SystemState} {tid : SeLe4n.Thread
         rw [hr] at hA
         intro e
         apply SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode
-        rw [show (⟨0⟩ : SeLe4n.ThreadId) = c by cases c; simp only at e; rw [e]]
+        rw [show (⟨0⟩ : SeLe4n.ThreadId) = c by
+          cases c; simp only [SeLe4n.ThreadId.val_eq_zero_iff] at e; rw [e]]
         exact hA
     · cases h
 
@@ -257,7 +258,7 @@ itself, as the slot holds it, so an arm that answers the caller through the
         match cap.target with
         | .replyCap rid =>
             -- `lookupReplyCap` refuses the reserved reply id `0`.
-            if rid.val = 0 then onErr (.failedLookup false (.missingCapability 0)) else
+            if rid.word = 0 then onErr (.failedLookup false (.missingCapability 0)) else
             match replyRecvAnsweredCaller? st rid answers with
             | some c => onOk cap rid c cap.badge (cap.rights.mem .grant)
             | none => onNone ()
@@ -287,11 +288,11 @@ capability of the reply fails and the reply answers it
 (`replyRecvReplyAnswers`), and `0` otherwise.  Out of line, with the state
 borrowed, so nothing is built and the state is not held. -/
 @[noinline] def replyRecvAnsweringCallerCode (ctx : @& LabelingContext) (tid : SeLe4n.ThreadId)
-    (replyWord : UInt64) (extraCaps : Nat) (st : @& SystemState) : Nat :=
+    (replyWord : UInt64) (extraCaps : Nat) (st : @& SystemState) : UInt64 :=
   callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
     resolveReplyRecvK st tid (SeLe4n.CPtr.ofWord replyWord)
       (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
-      (fun _ _ c _ _ => c.val)
+      (fun _ _ c _ _ => c.word)
 
 /-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on this server and
 then blocks, every write in its slot: the caller's reply leg may write in place
@@ -302,11 +303,11 @@ check reads the pre-state; `replyRecvBlocksFast_spec` carries
 them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
 @[inline] def replyRecvBlocksFast (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  tid.val != c.val &&
+  tid.word != c.word &&
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ (some server) => server.val == tid.val
+        | .blockedOnReply _ (some server) => server.word == tid.word
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyWakesInPlace st c ct rid
@@ -320,7 +321,7 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
    | none => false) &&
   (match st.getReply? rid with
    | some rp => rp.consumedIsFree && !st.replyStashedAt rid rp &&
-       replyRecordsInPlace st rid.val
+       replyRecordsInPlace st rid.word
    | none => false)
 
 /-- The checked reply-receive once its reply capability is resolved, through the
@@ -515,7 +516,7 @@ the reply object not stashed and in its slot for the stasher record.  Every
 read is a code. -/
 @[inline] def replyRecvUnheldBlocks (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  tid.val != c.val &&
+  tid.word != c.word &&
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
@@ -532,7 +533,7 @@ read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
 /-- WS-SX SX8.3: **a reply-receive answering a caller recording no server whose
@@ -545,7 +546,7 @@ block there in place and the reply object not stashed and in its slot for the
 stasher record.  Every read is a code. -/
 @[inline] def replyRecvUnlinkedBlocks (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  tid.val != c.val &&
+  tid.word != c.word &&
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
@@ -562,7 +563,7 @@ stasher record.  Every read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
 /-- **The reply arm whose blocking reply-receive writes in place**, as a code
@@ -1117,7 +1118,7 @@ names (`replyRecvReplyLegEdges`).  The slot is resolved in continuation form, so
 nothing is built. -/
 @[inline] def replyRecvTaintCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (extraCaps : Nat) :
-    Nat :=
+    UInt64 :=
   callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
     match callerCspaceRoot st tid with
     | none => 0
@@ -1139,7 +1140,7 @@ nothing is built. -/
 notification words `wN` and sender words `wS` join the server's, then the server's words `wT` — both captured
 before the arm, so the server's are its pre-state's — join the answered
 caller's (`replyRecvTaintStep_eq`). -/
-@[inline] def replyRecvTaintStep (signalCode sourceCode callerCode : Nat)
+@[inline] def replyRecvTaintStep (signalCode sourceCode callerCode : UInt64)
     (tid : SeLe4n.ThreadId) (wN wS wT : TaintWords) (post : SystemState) : SystemState :=
   sendTaintStep callerCode tid wT (receiveTaintStep signalCode sourceCode tid wN wS post)
 
@@ -1147,7 +1148,7 @@ caller's (`replyRecvTaintStep_eq`). -/
 (`replyRecvEntryRefusalTaint`): where the reply answers the caller the code
 `answered` names, the receive leg's refusal step, then the reply leg's; the
 state as it is where it answers none. -/
-@[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : Nat) (awaited : Bool)
+@[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : UInt64) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) : SystemState :=
   if answered = 0 then s
   else
@@ -1159,7 +1160,7 @@ state as it is where it answers none. -/
 scalars, so each refusal site of an arm calls it once, the step compiled once
 rather than at every site, and no record is built
 (`replyRecvEntryRefusalStepW_fields`). -/
-@[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : Nat) (awaited : Bool)
+@[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : UInt64) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool) (s : SystemState) : SystemState :=
   replyRecvEntryRefusalTaintStep answered sourceCode awaited tid
@@ -1167,7 +1168,7 @@ rather than at every site, and no record is built
 
 /-- The out-of-line refusal step on a record's fields is the step on the
 records.  Unconditional. -/
-theorem replyRecvEntryRefusalStepW_fields (answered sourceCode : Nat) (awaited : Bool)
+theorem replyRecvEntryRefusalStepW_fields (answered sourceCode : UInt64) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) :
     replyRecvEntryRefusalStepW answered sourceCode awaited tid
         wT.tag0 wT.tag1 wT.tag2 wT.tag3 wT.tag4 wT.tag5 wT.tag6 wT.tag7 wT.count wT.saturated

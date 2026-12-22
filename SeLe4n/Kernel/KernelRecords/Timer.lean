@@ -256,17 +256,17 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
     RecordsStage st (_root_.SeLe4n.Kernel.timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × Concurrency.SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
       RecordsStage st acc.1 →
       RecordsStage st (l.foldl (fun acc tid =>
         let (st', errs, sgis) := acc
         match st'.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [(tid, e)], sgis)
+            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
           | none => (st', errs, sgis)
         | none => (st', errs, sgis)) acc).1 from
     H _ _ (RecordsStage.refl st)

@@ -340,6 +340,8 @@ def chainNeutralConstructors : List (Name × String) :=
       "WS-ZA ZA4.7: the in-place call rendezvous; writes `Reply.caller` only (`replyWithCaller`), on a reply `callWakesInPlace` checks `isFree`, as `linkCallerReply`; no link field")
   , (`SeLe4n.Kernel.storeCallRendezvousReady,
       "WS-ZA ZA4.7: `storeCallRendezvous` with the receiver woken holding no message; the same `Reply.caller` write (`replyWithCaller`) on a reply `callWakesInPlace` checks `isFree`; no link field")
+  , (`SeLe4n.Kernel.storeCallRendezvousCode,
+      "`storeCallRendezvous` with the endpoint's next waiter passed as its link word (`storeCallRendezvousCode_eq`); the same `Reply.caller` write (`replyWithCaller`), no link field")
     -- WS-ZA ZA6.31: a handler's receive of a queued caller, in place
     -- (`receiveCallTake_inPlace`): the specification's state and its in-place
     -- store each write `Reply.caller` only (`replyWithCaller`), on a reply
@@ -1026,6 +1028,10 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.storeDonationHeadClear, .halfStep `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.storeReplyReHead, .halfStep `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.storeDonationHeadPop, .halfStep `SeLe4n.Kernel.returnDonatedSchedContext)
+    -- The compiled form of the pop (`storeDonationHeadPop_eq_impl`, `@[csimp]`):
+    -- the same two stores written out, the frame below read as its word.
+  , (`SeLe4n.Kernel.storeDonationHeadPopImpl,
+      .mirrors `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.returnDonatedSchedContext,
       .states [`SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed,
                `SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed_of_except]
@@ -1087,6 +1093,12 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnDonatedSchedContextR, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
   , (`SeLe4n.Kernel.returnUnheldSchedContextR, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.severUnheldSchedContextR, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
+  , (`SeLe4n.Kernel.keepDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
+    -- The context store of the donation returns' word forms, out of line: the
+    -- same rebinding and head write the specification's return makes.
+  , (`SeLe4n.Kernel.storeReturnedContextWords, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
+  , (`SeLe4n.Kernel.returnDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
+  , (`SeLe4n.Kernel.returnUnheldSchedContextWord, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextR, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
     -- ---------------------------------------------------------------------
     -- The tree's own depth-2 chain fixture (WS-OD OD2.4).  It stores a
@@ -1214,7 +1226,7 @@ second.
 **The requirement is derived from what each writer writes, not listed.**  A
 writer *links a lender field* when a `Reply` record it builds — in its own body
 or in a helper it reaches that is not itself a registered write site — assigns
-`callerCode` or `prev`, or a `SchedContext` record assigns `scReply`, anything
+`callerCode` or `prevCode`, or a `SchedContext` record assigns `scReplyCode`, anything
 other than the value it read (`r.callerCode`, the projection) or the empty value
 (`0`, `none`).  Anything the classifier cannot read as one of those two is a
 write, so it fails closed.  The walk follows a definition's **computational**
@@ -1225,8 +1237,8 @@ at a registered site, which carries its own lender results, and at a theorem. -/
 
 /-- The fields a lender view reads, by structure. -/
 def lenderFields : List (Name × Name) :=
-  [(`SeLe4n.Kernel.Reply, `callerCode), (`SeLe4n.Kernel.Reply, `prev),
-   (`SeLe4n.Kernel.SchedContext, `scReply)]
+  [(`SeLe4n.Kernel.Reply, `callerCode), (`SeLe4n.Kernel.Reply, `prevCode),
+   (`SeLe4n.Kernel.SchedContext, `scReplyCode)]
 
 /-- `true` when `a` is the field read back from a record of the same structure
 (`r.f`, as a projection function or a primitive projection). -/
@@ -1311,6 +1323,8 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
       .results [`SeLe4n.Kernel.linkServerStashedReplyCore_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvous,
       .results [`SeLe4n.Kernel.storeCallRendezvous_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Kernel.storeCallRendezvousCode,
+      .results [`SeLe4n.Kernel.storeCallRendezvousCode_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvousReady,
       .results [`SeLe4n.Kernel.storeCallRendezvousReady_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.receiveCallTakeState,
@@ -1383,7 +1397,7 @@ private def censusWitnessDirectLinkWrite (rid : SeLe4n.ReplyId) :
     SeLe4n.Model.Kernel Unit :=
   fun st =>
     match st.getReply? rid with
-    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) st
+    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st
     | none => .ok ((), st)
 
 /-- **The write that names no store helper either**: the same chain write as the
@@ -1402,14 +1416,14 @@ private def censusWitnessRawTableWrite (rid : SeLe4n.ReplyId) :
     SeLe4n.Model.SystemState → SeLe4n.Model.SystemState :=
   fun st =>
     match st.getReply? rid with
-    | some r => { st with objects := st.objects.insert rid.toObjId (.reply { r with prev := none }) }
+    | some r => { st with objects := st.objects.insert rid.toObjId (.reply { r with prevCode := 0 }) }
     | none => st
 
 /-- The SPLIT-CONJUNCTION shape: the helper half.  Builds a chain-bearing
 record and names no store, so a frontier that conjoins both halves over one body
 sees it as harmless — which it is.  The *writer* below is the site. -/
 private def censusWitnessSplitHelper (r : SeLe4n.Kernel.Reply) : SeLe4n.Kernel.Reply :=
-  { r with prev := none }
+  { r with prevCode := 0 }
 
 /-- ...and the writer half: it stores, and names no constructor.  Neither half
 was a candidate while the frontier asked both questions of one body, so the
@@ -1437,7 +1451,7 @@ private def censusWitnessDelegatedStoreWriter (rid : SeLe4n.ReplyId) :
   fun st =>
     match st.getReply? rid with
     | some r =>
-        censusWitnessDelegatedStoreHelper rid.toObjId (.reply { r with next := none }) st
+        censusWitnessDelegatedStoreHelper rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st
     | none => .ok ((), st)
 
 /-- A writer whose name *resembles* a compiler auxiliary.  `eq_` is the prefix
@@ -1448,7 +1462,7 @@ private def eq_censusWitnessUserNamed (rid : SeLe4n.ReplyId) :
     SeLe4n.Model.Kernel Unit :=
   fun st =>
     match st.getReply? rid with
-    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with prev := none }) st
+    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with prevCode := 0 }) st
     | none => .ok ((), st)
 
 /-- The same writer under the name a *generated* equation lemma actually takes.
@@ -1462,7 +1476,7 @@ permanent witness that no third name test creeps back in. -/
 private def eq_1 (rid : SeLe4n.ReplyId) : SeLe4n.Model.Kernel Unit :=
   fun st =>
     match st.getReply? rid with
-    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) st
+    | some r => SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st
     | none => .ok ((), st)
 
 /-- Writes no reply-stack data: reads a Reply and returns. -/

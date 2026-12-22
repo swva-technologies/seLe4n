@@ -40,7 +40,7 @@ key, the recipient's new binding at its key (on the thread it read there), and
 every other thread and context as it was. -/
 theorem returnUnheldSchedContext_objects (hObjInv : st.objects.invExt)
     (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (ot : TCB),
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (ot : TCB),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
       outerCallerAcceptable st owner owner newOwner? = true ∧
       donationRecipientAcceptable st owner = true ∧
@@ -134,7 +134,7 @@ theorem returnUnheldSchedContext_donationReadAgreement (hObjInv : st.objects.inv
 /-- The binding the pop gives its recipient, read back off the codes it stores,
 for a context other than the reserved id `0`. -/
 theorem donationReturnBinding_stored (ot : TCB) (scId : SeLe4n.SchedContextId)
-    (newOwner? : Option SeLe4n.ThreadId) (h0 : scId.val ≠ 0) :
+    (newOwner? : Option SeLe4n.ThreadId) (h0 : scId.word ≠ 0) :
     ({ ot with
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) }
@@ -267,7 +267,7 @@ theorem returnUnheldSchedContext_preserves_ipcInvariantFull (hObjInv : st.object
 record at its key, every thread as it was, and every other context as it was. -/
 theorem severUnheldSchedContext_objects (hObjInv : st.objects.invExt)
     (h : severUnheldSchedContext st scId newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
       donationHeadOf? st scId sc = .ok head? ∧
       st'.objects[scId.toObjId]? = some (.schedContext
@@ -378,7 +378,7 @@ theorem severUnheldSchedContext_preserves_donationChainWellFormed_of_except
     (hChainNone : ∀ sc, st.getSchedContext? scId = some sc →
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid)
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid)
     (h : severUnheldSchedContext st scId newOwner? = .ok st') : donationChainWellFormed st' := by
   obtain ⟨sc, head?, s1, hSc, -, hHead, hS1, hS2⟩ := severUnheldSchedContext_ok_storeChain h
   have hScGet : st.getSchedContext? scId = some sc :=
@@ -386,7 +386,7 @@ theorem severUnheldSchedContext_preserves_donationChainWellFormed_of_except
   exact donationHeadPop_preserves_donationChainWellFormed_of_except hObjInv
     (fun hNone => hChainNone sc hScGet (hNone ▸ hHead))
     (fun rid r hSome => hChainHead sc rid r hScGet (hSome ▸ hHead))
-    hScGet hHead rfl hS1 hS2
+    hScGet hHead (donationSeverSchedContext_scReply _ _ (by cases head? <;> simp)) hS1 hS2
 
 end UnheldPop
 
@@ -397,18 +397,18 @@ says of the donation return. -/
 theorem returnUnheldSchedContext_reply_cases {st st' : SystemState}
     {s : SeLe4n.SchedContextId} {c : SeLe4n.ThreadId} {n : Option SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hPop : returnUnheldSchedContext st s c n = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.objects[s.toObjId]? = some (.schedContext sc) ∧ donationHeadOf? st s sc = .ok head? ∧
       (∀ (k : SeLe4n.ObjId) (r : Reply), st.objects[k]? = some (.reply r) →
-        (∀ x rx, head? = some (x, rx) → k ≠ x.toObjId) →
-        (∀ x rx y, head? = some (x, rx) → rx.prev = some y → k ≠ y.toObjId) →
+        (∀ x rx, head? = some ⟨x, rx⟩ → k ≠ x.toObjId) →
+        (∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y → k ≠ y.toObjId) →
         st'.objects[k]? = some (.reply r)) ∧
-      (∀ x rx y b, head? = some (x, rx) → rx.prev = some y →
+      (∀ x rx y b, head? = some ⟨x, rx⟩ → rx.prev = some y →
         st.objects[y.toObjId]? = some (.reply b) → y.toObjId ≠ x.toObjId →
-        st'.objects[y.toObjId]? = some (.reply { b with next := some (.head s) })) ∧
-      (∀ x rx, head? = some (x, rx) → st.objects[x.toObjId]? = some (.reply rx) →
+        st'.objects[y.toObjId]? = some (.reply { b with nextFrameCode := 0, headOfCode := s.word })) ∧
+      (∀ x rx, head? = some ⟨x, rx⟩ → st.objects[x.toObjId]? = some (.reply rx) →
         (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
-        st'.objects[x.toObjId]? = some (.reply { rx with prev := none, next := none })) := by
+        st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
   obtain ⟨sc, head?, ot, s1, s2, s3, hSc, -, -, -, hHead, hS1, hClear, hL1, hS3, hEq⟩ :=
     returnUnheldSchedContext_ok_storeChain _ _ s c n hPop
   have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS1
@@ -457,7 +457,7 @@ theorem returnUnheldSchedContext_reply_cases {st st' : SystemState}
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr (first _ _ hx)] at hr0
       cases hr0
       have hI1' := storeObject_preserves_objects_invExt _ _ _ _ hI1 hS0
-      have hx1 : s1'.objects[x.toObjId]? = some (.reply { rx with prev := none, next := none }) :=
+      have hx1 : s1'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
         storeObject_objects_eq _ _ _ _ hI1 hS0
       revert hRe
       cases hP : rx.prev with
@@ -475,13 +475,13 @@ another reply), left heading nothing, given that the pop clears its head. -/
 theorem unheldHead_unlinked_of_cleared {st st' : SystemState}
     {s : SeLe4n.SchedContextId} {n : Option SeLe4n.ThreadId}
     (hRes : replyStackOuterCaller? st s = .ok n) {rid : SeLe4n.ReplyId} {sc : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     (hSc : st.getSchedContext? s = some sc) (hHd : sc.scReply = some rid)
     (hHead : donationHeadOf? st s sc = .ok head?)
-    (hCleared : ∀ x rx, head? = some (x, rx) → st.objects[x.toObjId]? = some (.reply rx) →
+    (hCleared : ∀ x rx, head? = some ⟨x, rx⟩ → st.objects[x.toObjId]? = some (.reply rx) →
       (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
-      st'.objects[x.toObjId]? = some (.reply { rx with prev := none, next := none })) :
-    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prev := none, next := none }) := by
+      st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) :
+    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   have hGetSc := hSc
   unfold donationHeadOf? at hHead
   rw [hHd] at hHead
@@ -524,7 +524,7 @@ theorem returnUnheldSchedContext_head_unlinked {st st' : SystemState}
     (hInv : st.objects.invExt) (hRes : replyStackOuterCaller? st s = .ok n)
     (hPop : returnUnheldSchedContext st s c n = .ok st') {rid : SeLe4n.ReplyId} {sc : SchedContext}
     (hSc : st.getSchedContext? s = some sc) (hHd : sc.scReply = some rid) :
-    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prev := none, next := none }) := by
+    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   obtain ⟨sc0, head?, hSc0, hHead, -, -, hCleared⟩ := returnUnheldSchedContext_reply_cases hInv hPop
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc] at hSc0
   cases hSc0
@@ -537,7 +537,7 @@ theorem severUnheldSchedContext_head_unlinked {st st' : SystemState}
     (hInv : st.objects.invExt) (hRes : replyStackOuterCaller? st s = .ok n)
     (hPop : severUnheldSchedContext st s n = .ok st') {rid : SeLe4n.ReplyId} {sc : SchedContext}
     (hSc : st.getSchedContext? s = some sc) (hHd : sc.scReply = some rid) :
-    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prev := none, next := none }) := by
+    ∃ rx : Reply, st'.objects[rid.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   obtain ⟨sc0, head?, s1, hSc0, -, hHead, hS1, hClear⟩ := severUnheldSchedContext_ok_storeChain hPop
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc] at hSc0
   cases hSc0
@@ -559,7 +559,7 @@ theorem severUnheldSchedContext_head_unlinked {st st' : SystemState}
     rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hx1] at hr0
     cases hr0
     have hI1' := storeObject_preserves_objects_invExt _ _ _ _ hI1 hS0
-    have hx2 : s1'.objects[x.toObjId]? = some (.reply { rx with prev := none, next := none }) :=
+    have hx2 : s1'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
       storeObject_objects_eq _ _ _ _ hI1 hS0
     revert hRe
     cases hP : rx.prev with
@@ -589,7 +589,7 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
     returnUnheldSchedContext_objects hInv hPop
   rw [hSc] at hSc0; cases hSc0
   have hGetSc : st.getSchedContext? s = some sc := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
-  have hHeadAt : ∀ x rx, head? = some (x, rx) →
+  have hHeadAt : ∀ x rx, head? = some ⟨x, rx⟩ →
       st.objects[x.toObjId]? = some (.reply rx) ∧ rx.next = some (.head s) := by
     intro x rx e
     subst e
@@ -608,7 +608,7 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
         · rename_i hN
           intro hc; cases hc
           exact ⟨(SystemState.getReply?_eq_some_iff _ _ _).mp hG, by simpa using hN⟩
-  have hBelowAt : ∀ x rx y, head? = some (x, rx) → rx.prev = some y →
+  have hBelowAt : ∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y →
       ∃ b outer, st.objects[y.toObjId]? = some (.reply b) ∧ b.next = some (.frame x) ∧
         b.caller = some outer ∧ n = some outer := by
     intro x rx y e hP
@@ -634,7 +634,7 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
           cases hRes
           exact ⟨b, outer, (SystemState.getReply?_eq_some_iff _ _ _).mp hGb,
             by simpa using hNx, hCl, rfl⟩
-  have hNoneOf : head? = none ∨ (∃ x rx, head? = some (x, rx) ∧ rx.prev = none) → n = none := by
+  have hNoneOf : head? = none ∨ (∃ x rx, head? = some ⟨x, rx⟩ ∧ rx.prev = none) → n = none := by
     intro hc
     unfold replyStackOuterCaller? at hRes
     rw [hGetSc] at hRes
@@ -645,7 +645,7 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
     · rw [e] at hRes; simp only [hP, Except.ok.injEq] at hRes; exact hRes.symm
   have keepHead : ∀ (rid : SeLe4n.ReplyId) (r : Reply) (sc' : SeLe4n.SchedContextId),
       st.objects[rid.toObjId]? = some (.reply r) → r.next = some (.head sc') →
-      (∀ x rx, head? = some (x, rx) → rid.toObjId ≠ x.toObjId) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → rid.toObjId ≠ x.toObjId) →
       st'.objects[rid.toObjId]? = some (.reply r) := by
     intro rid r sc' hR hN hNx
     refine hKeep _ r hR hNx (fun x rx y e hP hy => ?_)
@@ -694,10 +694,11 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
             have eb : rx = b := KernelObject.reply.inj (Option.some.inj hb)
             rw [← eb, (hHeadAt x rx hHd).2] at hbN
             cases hbN
-          refine ⟨y, { b with next := some (.head s) }, by rw [hRO, ← eT]; exact hROy,
+          refine ⟨y, { b with nextFrameCode := 0, headOfCode := s.word }, by rw [hRO, ← eT]; exact hROy,
             hBelow x rx y b hHd hP hb hyx, ?_⟩
-          show some (ReplyStackLink.head s) = some (.head sc')
-          rw [e1]
+          show ReplyStackLink.ofCodes 0 s.word = some (.head sc')
+          rw [ReplyStackLink.ofCodes_head _ _
+            (ReplyStackLink.word_ne_zero_of_ofCodes_head (hHeadAt x rx hHd).2), e1]
   · -- Any other loan: its holder and binding are the pre-state's.
     rw [hBeq] at hB'
     obtain ⟨rid, r, hROr, hR, hN⟩ := hW holder ht sc' o ot0 hHpre hB' hOpre
@@ -731,7 +732,7 @@ theorem severUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
   obtain ⟨-, -, -, -, -, -, tBwd, -, -, -⟩ := severUnheldSchedContext_objects hInv hPop
   have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS1
   have hGetSc : st.getSchedContext? s = some sc := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
-  have hHeadAt : ∀ x rx, head? = some (x, rx) →
+  have hHeadAt : ∀ x rx, head? = some ⟨x, rx⟩ →
       st.objects[x.toObjId]? = some (.reply rx) ∧ rx.next = some (.head s) := by
     intro x rx e
     subst e
@@ -750,7 +751,7 @@ theorem severUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
         · rename_i hN
           intro hc; cases hc
           exact ⟨(SystemState.getReply?_eq_some_iff _ _ _).mp hG, by simpa using hN⟩
-  have hBelowAt : ∀ x rx y, head? = some (x, rx) → rx.prev = some y →
+  have hBelowAt : ∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y →
       ∃ b, st.objects[y.toObjId]? = some (.reply b) ∧ b.next = some (.frame x) := by
     intro x rx y e hP
     unfold replyStackOuterCaller? at hRes
@@ -772,7 +773,7 @@ theorem severUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
   intro holder ht sc' o ot hH hB hO
   have hHpre := tBwd _ _ hH
   obtain ⟨rid, r, hROr, hR, hN⟩ := hW holder ht sc' o ot hHpre hB (tBwd _ _ hO)
-  have hNx : ∀ x rx, head? = some (x, rx) → rid.toObjId ≠ x.toObjId := by
+  have hNx : ∀ x rx, head? = some ⟨x, rx⟩ → rid.toObjId ≠ x.toObjId := by
     intro x rx e hx
     -- The popped head heads `s`, which is bound to no thread.
     obtain ⟨hxR, hxN⟩ := hHeadAt x rx e
@@ -786,7 +787,7 @@ theorem severUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
     rw [← es] at hBd
     unfold SchedContext.boundThread at hBd
     rw [hB0] at hBd; cases hBd
-  have hNy : ∀ x rx y, head? = some (x, rx) → rx.prev = some y → rid.toObjId ≠ y.toObjId := by
+  have hNy : ∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y → rid.toObjId ≠ y.toObjId := by
     intro x rx y e hP hy
     obtain ⟨b, hb, hbN⟩ := hBelowAt x rx y e hP
     rw [← hy, hR] at hb; cases hb
@@ -904,7 +905,8 @@ theorem severUnheldSchedContext_preserves_donationChainWellFormed {st st' : Syst
     (hPop : severUnheldSchedContext st s n = .ok st') : donationChainWellFormed st' := by
   obtain ⟨sc, head?, s1, hSc, -, hHead, hS1, hS2⟩ := severUnheldSchedContext_ok_storeChain hPop
   exact donationHeadPop_preserves_donationChainWellFormed hInv hChain
-    ((SystemState.getSchedContext?_eq_some_iff st s sc).mpr hSc) hHead rfl hS1 hS2
+    ((SystemState.getSchedContext?_eq_some_iff st s sc).mpr hSc) hHead
+      (donationSeverSchedContext_scReply _ _ (by cases head? <;> simp)) hS1 hS2
 
 /-- **The sever adds no endpoint**: it stores a context and replies alone. -/
 theorem severUnheldSchedContext_endpoint_backward {st st' : SystemState}
@@ -932,7 +934,7 @@ theorem returnUnheldSchedContext_preserves_donationChainWellFormed {st st' : Sys
   have hInv2 := storeDonationHeadPop_preserves_objects_invExt hInv1 hS2
   have hChain2 : donationChainWellFormed s2 :=
     donationHeadPop_preserves_donationChainWellFormed hInv hChain
-      ((SystemState.getSchedContext?_eq_some_iff st s sc).mpr hSc) hHead (by simp) hS1 hS2
+      ((SystemState.getSchedContext?_eq_some_iff st s sc).mpr hSc) hHead (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)) hS1 hS2
   exact donationChainWellFormed_of_frame
     ((donationChainFrame_of_tcb_rewrite hInv2 (lookupTcb_some_objects _ _ _ hL) hS3).trans
       (donationChainFrame.of_objects_eq (by rw [hEq, markKeyChangeFrom_objects]))) hChain2
@@ -948,7 +950,7 @@ theorem returnUnheldSchedContext_preserves_donationChainWellFormed_of_except
     (hChainNone : ∀ sc, st.getSchedContext? s = some sc →
       donationHeadOf? st s sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? s = some sc →
-      donationHeadOf? st s sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid)
+      donationHeadOf? st s sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid)
     (hPop : returnUnheldSchedContext st s c n = .ok st') : donationChainWellFormed st' := by
   obtain ⟨sc, head?, ot, s1, s2, s3, hSc, -, -, -, hHead, hS1, hS2, hL, hS3, hEq⟩ :=
     returnUnheldSchedContext_ok_storeChain _ _ s c n hPop
@@ -960,7 +962,7 @@ theorem returnUnheldSchedContext_preserves_donationChainWellFormed_of_except
     donationHeadPop_preserves_donationChainWellFormed_of_except hInv
       (fun hNone => hChainNone sc hScGet (hNone ▸ hHead))
       (fun rid r hSome => hChainHead sc rid r hScGet (hSome ▸ hHead))
-      hScGet hHead (by simp) hS1 hS2
+      hScGet hHead (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)) hS1 hS2
   exact donationChainWellFormed_of_frame
     ((donationChainFrame_of_tcb_rewrite hInv2 (lookupTcb_some_objects _ _ _ hL) hS3).trans
       (donationChainFrame.of_objects_eq (by rw [hEq, markKeyChangeFrom_objects]))) hChain2
@@ -976,7 +978,7 @@ theorem popUnheldReplyHead_preserves_donationChainWellFormed_of_except {st st' :
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ scId sc hid r, replyFrameHeadContext? st rid = some scId →
       st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (hid, r)) → donationChainWellFormedExcept st hid)
+      donationHeadOf? st scId sc = .ok (some ⟨hid, r⟩) → donationChainWellFormedExcept st hid)
     (hChainNoHead : replyFrameHeadContext? st rid = none → donationChainWellFormed st)
     (h : popUnheldReplyHead st rid target home = .ok st') : donationChainWellFormed st' := by
   rcases popUnheldReplyHead_objects_frame h with ⟨hN, rfl⟩ | ⟨scId, n, st1, hH, _, hP, rfl⟩ |

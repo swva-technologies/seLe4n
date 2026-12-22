@@ -238,7 +238,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   | .error err => IO.println s!"[SRG-001] register interface error: {reprStr err}"
   | .ok (_, stIface) =>
     -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-    let srgSid : ServiceId := ServiceId.ofNat demoEndpoint.toNat
+    let srgSid : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
     let srgCap : Capability := { target := .object demoEndpoint, rights := .singleton .write }
     let srgReg : ServiceRegistration := {
       iface := srgIface, endpointCap := srgCap
@@ -285,7 +285,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   | .ok _ => IO.println "[SRG-003] unexpected success with unknown interface"
 
   -- SRG-004: Register with invalid endpoint (non-object target)
-  let srgInvalidCap : Capability := { target := .cnodeSlot ⟨10⟩ (SeLe4n.Slot.ofNat 0), rights := .singleton .write }
+  let srgInvalidCap : Capability := { target := .irqHandler 10, rights := .singleton .write }
   match SeLe4n.Kernel.registerInterface srgIface st1 with
   | .error _ => IO.println "[SRG-004] skipped (interface already tested)"
   | .ok (_, stIface4) =>
@@ -318,7 +318,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
     | .error err => IO.println s!"[SRG-009] chain service error: {reprStr err}"
     | .ok (_, stChain) =>
       let chainIfaceId : SeLe4n.InterfaceId := ⟨600⟩
-      let chainSvcId : ServiceId := ServiceId.ofNat demoEndpoint.toNat
+      let chainSvcId : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
       IO.println s!"[SRG-009] chain success: iface={stChain.interfaceRegistry.contains chainIfaceId} svc={stChain.serviceRegistry[chainSvcId]? != none}"
 
   checkInvariants counter "post-SRG-tests" st1
@@ -2198,7 +2198,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
   let ep : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid2 } {})
   let stQ := st1.withObjectStored epId (.endpoint ep)
       |>.withObjectStored tid1.toObjId (.tcb tcb1)
@@ -2277,10 +2277,10 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- the bottom of the stack, so the pop's outer-caller resolution answers `none`
   -- and the reclaim rebinds the victim `.bound scH`.
   let victimReply : SeLe4n.Kernel.Reply := {
-    replyId := rH, callerCode := SeLe4n.ThreadId.linkCode (some vTid), next := some (.head scH) }
+    replyId := rH, callerCode := SeLe4n.ThreadId.linkCode (some vTid), nextFrameCode := 0, headOfCode := scH.word }
   let holderSc : SeLe4n.Kernel.SchedContext := {
     scId := scH, budget := ⟨1000⟩, period := ⟨1000⟩, budgetRemaining := ⟨1000⟩,
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some hTid), scReply := some rH }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some hTid), scReplyCode := rH.word }
   let epObj : Endpoint := (Endpoint.ofQueues { head := some hTid, tail := some hTid } {})
   let stR := st1.withObjectStored epH (.endpoint epObj)
       |>.withObjectStored scH.toObjId (.schedContext holderSc)
@@ -2501,11 +2501,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb2_3q : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := SeLe4n.ThreadId.linkCode (some tid3), queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := SeLe4n.ThreadId.linkCode (some tid3), queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
   let tcb3_3q : TCB := (TCB.setIpcState {
     tid := tid3, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid2), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid2.val } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid2), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid2.word } (.blockedOnSend epId))
   let ep3q : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid3 } {})
   let stQ3 := st1.withObjectStored epId (.endpoint ep3q)
       |>.withObjectStored tid1.toObjId (.tcb tcb1_3q)
@@ -2540,7 +2540,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb2Recv : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnReceive epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnReceive epId))
   let stRecvQ := st1.withObjectStored epId (.endpoint epRecv)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Recv)
       |>.withObjectStored tid2.toObjId (.tcb tcb2Recv)
@@ -2595,7 +2595,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0,
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
   let stMulti := st1.withObjectStored scIdMulti.toObjId (.schedContext scMulti)
         |>.withObjectStored scIdOther.toObjId (.schedContext scOther)
         |>.withObjectStored epId (.endpoint epMulti)
@@ -2741,9 +2741,9 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   -- correction to Z7D-001 for the same reason).
   let callerReplyHead : KernelObject := .reply
     { SeLe4n.Kernel.Reply.empty callerReplyId with
-      callerCode := SeLe4n.ThreadId.linkCode (some callerTid), next := some (.head scId) }
+      callerCode := SeLe4n.ThreadId.linkCode (some callerTid), nextFrameCode := 0, headOfCode := scId.word }
   let scDonatedHead : SeLe4n.Kernel.SchedContext :=
-    { scDonated with scReply := some callerReplyId }
+    { scDonated with scReplyCode := callerReplyId.word }
   let stReplyDon := st1.withObjectStored callerTid.toObjId callerDonated
       |>.withObjectStored serverTid.toObjId serverDonated
       |>.withObjectStored scId.toObjId (.schedContext scDonatedHead)
@@ -2812,7 +2812,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let outerReplyId : SeLe4n.ReplyId := ⟨7005⟩
   let outerReply : KernelObject := .reply
     { SeLe4n.Kernel.Reply.empty outerReplyId with
-        callerCode := SeLe4n.ThreadId.linkCode (some outerTid), next := some (.head scId) }
+        callerCode := SeLe4n.ThreadId.linkCode (some outerTid), nextFrameCode := 0, headOfCode := scId.word }
   let outerTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := outerTid, priority := ⟨120⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
@@ -2826,7 +2826,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let scDepth2 : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with
     budget := ⟨1000⟩, budgetRemaining := ⟨600⟩,
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some callerTid), scReply := some outerReplyId }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some callerTid), scReplyCode := outerReplyId.word }
   let stChain2 := st1.withObjectStored callerTid.toObjId midTcb
       |>.withObjectStored serverTid.toObjId serverTcb
       |>.withObjectStored scId.toObjId (.schedContext scDepth2)
@@ -2990,9 +2990,9 @@ private def buildParameterizedTopology
     SystemState :=
   let threads : List (SeLe4n.ObjId × KernelObject) :=
     (List.range threadCount).map fun i =>
-      let oid : SeLe4n.ObjId := ⟨1000 + i⟩
+      let oid : SeLe4n.ObjId := (.ofNat (1000 + i))
       (oid, .tcb {
-        tid := ⟨1000 + i⟩
+        tid := (.ofNat (1000 + i))
         priority := ⟨basePriority + i * 10⟩
         domain := ⟨0⟩
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨2000⟩ ⟨3000⟩
@@ -3000,11 +3000,11 @@ private def buildParameterizedTopology
       })
   let cnodeSlots : List (SeLe4n.Slot × Capability) :=
     (List.range threadCount).map fun i =>
-      (SeLe4n.Slot.ofNat i, { target := .object ⟨1000 + i⟩, rights := AccessRightSet.ofList [.read, .write] })
+      (SeLe4n.Slot.ofNat i, { target := .object (.ofNat (1000 + i)), rights := AccessRightSet.ofList [.read, .write] })
   let cnodeObj : KernelObject := .cnode (CNode.ofList radix cnodeSlots)
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
-      let oid : SeLe4n.ObjId := ⟨3000 + i⟩
+      let oid : SeLe4n.ObjId := (.ofNat (3000 + i))
       (oid, .vspaceRoot { asid := SeLe4n.ASID.ofNat (i + 1) })
   -- Add an idle endpoint and an idle notification for IPC invariant coverage.
   let ipcObjects : List (SeLe4n.ObjId × KernelObject) :=
@@ -3013,7 +3013,7 @@ private def buildParameterizedTopology
     ]
   let allObjects := threads ++ [(⟨2000⟩, cnodeObj)] ++ vspaceRoots ++ ipcObjects
   let runnableThreads : List SeLe4n.ThreadId :=
-    (List.range threadCount).map fun i => ⟨1000 + i⟩
+    (List.range threadCount).map fun i => (.ofNat (1000 + i))
   let lifecycleTypes : List (SeLe4n.ObjId × KernelObjectType) :=
     (threads.map fun (oid, _) => (oid, .tcb))
       ++ [(⟨2000⟩, .cnode)]

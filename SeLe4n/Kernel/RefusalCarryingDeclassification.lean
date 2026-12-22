@@ -254,7 +254,7 @@ extra capability 0's: the downgrade into the object that capability names
 resolution, then the arm on the capability it resolved to. -/
 theorem auditedArmSpec_declassify_trail (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (xc : Nat) (cap : Capability) (st : SystemState) (code : Nat)
+    (xc : Nat) (cap : Capability) (st : SystemState) (code : UInt64)
     (hT : cap.target = .auditTrail code) :
     auditedArmSpec ctx .declassify capAddr regs tid executingCore xc cap st =
       match resolveDeclassifyTarget tid xc st with
@@ -650,7 +650,7 @@ arguments (`truncationMinimum`), read off the message-info word
 /-- A call `auditTruncated` does not refuse, on the trail with its right, is
 long enough. -/
 theorem auditTruncated_false_le {sid : SyscallId} {regs : SeLe4n.RegisterFile} {cap : Capability}
-    {code : Nat} (hTr : auditTruncated sid regs cap = false) (hT : cap.target = .auditTrail code)
+    {code : UInt64} (hTr : auditTruncated sid regs cap = false) (hT : cap.target = .auditTrail code)
     (hRight : cap.admitsRight (syscallRequiredRight sid) = true) :
     Architecture.SyscallArgDecode.truncationMinimum sid ≤ routedLength regs := by
   unfold auditTruncated at hTr
@@ -799,7 +799,7 @@ clearance, its domination, the running subject, the flow, or a trail entry the
 subject does not see (`auditDrainVisiblePrefix`). -/
 theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) (code : Nat) (hT : cap.target = .auditTrail code)
+    (cap : Capability) (st : SystemState) (code : UInt64) (hT : cap.target = .auditTrail code)
     (hTr : auditTruncated .auditDrain regs cap = false)
     (hA : auditDrainAdmitted ctx st executingCore cap = false) :
     auditedArmSpec ctx .auditDrain capAddr regs tid executingCore 0 cap st =
@@ -1058,6 +1058,70 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   · simp [h1, h2, h3, h4]
   · simp [h1, h2, h3, h4]
 
+/-- An entry's exported fields that are numbers: every field but the two ids,
+which are words (`auditExportedWord`). -/
+@[noinline] def auditExportedNat (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    Nat :=
+  match f with
+  | .targetObject | .actorSubject => index
+  | .srcDomain => e.srcDomain.id
+  | .dstDomain => e.dstDomain.id
+  | .timestamp => e.timestamp
+  | .actorDomain => e.actor.domain.id
+
+/-- Whether an exported field fits a word: an id always does. -/
+@[inline] def auditExportedFits (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    Bool :=
+  match f with
+  | .targetObject | .actorSubject => true
+  | f => decide (auditExportedNat index e f < 18446744073709551616)
+
+/-- An exported field that fits a word, as the word. -/
+@[inline] def auditExportedWord (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    UInt64 :=
+  match f with
+  | .targetObject => e.targetObject.word
+  | .actorSubject => e.actor.subject.word
+  | f => (auditExportedNat index e f).toUInt64
+
+theorem auditExported_wide {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
+    (h : auditExportedFits index e f = false) :
+    auditExportedNat index e f = auditExportedFieldValue true index e f ∧
+      ¬ auditExportedFieldValue true index e f < 18446744073709551616 := by
+  cases f <;>
+    simp_all [auditExportedFits, auditExportedNat, auditExportedFieldValue]
+
+theorem auditExported_word {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
+    (h : auditExportedFits index e f = true) :
+    auditExportedFieldValue true index e f < 18446744073709551616 ∧
+      (auditExportedFieldValue true index e f).toUInt64 = auditExportedWord index e f := by
+  cases f
+  case targetObject =>
+    exact ⟨e.targetObject.word.toNat_lt, UInt64.ofNat_toNat⟩
+  case actorSubject =>
+    exact ⟨e.actor.subject.word.toNat_lt, UInt64.ofNat_toNat⟩
+  all_goals exact ⟨of_decide_eq_true h, rfl⟩
+
+/-- `auditChunkCountN` of a monitor's exported field, on the field's word, so
+an id field forms no number (`auditExportedChunkCount_eq`). -/
+@[inline] def auditExportedChunkCount (index : Nat) (e : DeclassificationEvent)
+    (f : AuditReadField) : Nat :=
+  if auditExportedFits index e f then
+    (if auditExportedWord index e f < 4294967296 then 1 else 2)
+  else auditChunkCountDiv (auditExportedNat index e f)
+
+theorem auditExportedChunkCount_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    auditExportedChunkCount index e f =
+      auditChunkCountN (auditExportedFieldValue true index e f) := by
+  unfold auditExportedChunkCount auditChunkCountN
+  cases h : auditExportedFits index e f with
+  | true =>
+    obtain ⟨h1, h2⟩ := auditExported_word h
+    simp only [h1, h2, ↓reduceIte]
+  | false =>
+    obtain ⟨h1, h2⟩ := auditExported_wide h
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+
 /-- A field's chunk count, read off the `index`th visible entry, as a code:
 `0` when the entry or the count is missing, `n + 1` for count `n`. -/
 @[inline] def auditFieldCountCode (ctx : LabelingContext) (reader : SecurityDomain)
@@ -1065,7 +1129,7 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let n := auditChunkCountN (auditExportedFieldValue true index (r.entry j) f)
+    let n := auditExportedChunkCount index (r.entry j) f
     if n = 0 then 0 else n + 1
 
 /-- Chunk `i` of `v` in base `K` by repeated division: the four chunks a field
@@ -1132,6 +1196,40 @@ theorem auditFieldChunkCode_eq (v i : Nat) : auditFieldChunkCode v i = auditFiel
     · rfl
   · rfl
 
+/-- `auditFieldChunkCode` of a monitor's exported field, on the field's word
+(`auditExportedChunk_eq`). -/
+@[inline] def auditExportedChunk (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
+    (i : Nat) : Nat :=
+  if auditExportedFits index e f then
+    if i = 0 then (auditExportedWord index e f &&& 0xffffffff).toNat
+    else if i = 1 then (auditExportedWord index e f >>> 32).toNat
+    else 0
+  else divChunk auditFieldChunkModulus (auditExportedNat index e f) i
+
+theorem auditExportedChunk_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
+    (i : Nat) :
+    auditExportedChunk index e f i =
+      auditFieldChunkCode (auditExportedFieldValue true index e f) i := by
+  unfold auditExportedChunk auditFieldChunkCode
+  cases h : auditExportedFits index e f with
+  | true =>
+    obtain ⟨h1, h2⟩ := auditExported_word h
+    simp only [h1, h2, ↓reduceIte]
+    split
+    · rfl
+    split
+    · rfl
+    split
+    · rfl
+    · next h4 =>
+      rw [divChunk_eq, Nat.div_eq_of_lt]
+      · rfl
+      · exact Nat.lt_of_lt_of_le h1 (Nat.le_trans (by decide : _ ≤ auditFieldChunkModulus ^ 2)
+          (Nat.pow_le_pow_right (by decide) (by omega)))
+  | false =>
+    obtain ⟨h1, h2⟩ := auditExported_wide h
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+
 /-- A field's chunk, read off the `index`th visible entry, as a code: `0` when
 the entry is missing or the chunk is out of range, `w + 1` for word `w`. -/
 @[inline] def auditFieldWordCode (ctx : LabelingContext) (reader : SecurityDomain)
@@ -1139,9 +1237,8 @@ the entry is missing or the chunk is out of range, `w + 1` for word `w`. -/
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let v := auditExportedFieldValue true index (r.entry j) f
-    let n := auditChunkCountN v
-    if n ≠ 0 ∧ chunk < n then auditFieldChunkCode v chunk + 1 else 0
+    let n := auditExportedChunkCount index (r.entry j) f
+    if n ≠ 0 ∧ chunk < n then auditExportedChunk index (r.entry j) f chunk + 1 else 0
 
 /-- `ByteArray.toList`'s loop is the array's list after the bytes it has
 consed. -/
@@ -1455,6 +1552,7 @@ theorem auditFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDom
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.fieldChunkCount index f) =
       .ok w := by
   unfold auditFieldCountCode at h
+  simp only [auditExportedChunkCount_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1473,6 +1571,7 @@ theorem auditFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDoma
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .ok w := by
   unfold auditFieldWordCode at h
+  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1815,20 +1914,17 @@ def auditReadFastRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st :
   match opcode with
   | 1 | 2 | 3 | 4 | 21 | 22 | 10 => auditEntryRefusal ctx reader r index fun _ => .auditFieldTooLarge
   | 5 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .srcDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .srcDomain)
   | 6 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .dstDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .dstDomain)
   | 7 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .targetObject))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .targetObject)
   | 8 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .timestamp))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .timestamp)
   | 23 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .actorSubject))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorSubject)
   | 24 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .actorDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorDomain)
   | 9 | 14 | 27 => .invalidArgument auditReadIndexWord
   | 11 => auditEntryRefusal ctx reader r index fun j =>
       if (r.entry j).authorizationBasis.render.utf8ByteSize ≤ maxAuditDesignationBytes then
@@ -1899,6 +1995,7 @@ theorem auditFieldCountCode_refused (ctx : LabelingContext) (m reader : Security
       .error (auditEntryRefusal ctx reader st.declassificationAudit index
         fun _ => .auditFieldTooLarge) := by
   unfold auditFieldCountCode at h
+  simp only [auditExportedChunkCount_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
     auditEntryRefusal]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
@@ -1919,11 +2016,12 @@ theorem auditFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityD
     (h : auditFieldWordCode ctx reader st.declassificationAudit index chunk f = 0) :
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index fun j =>
-        auditChunkRefusal (auditChunkCountN
-          (auditExportedFieldValue true index (st.declassificationAudit.entry j) f))) := by
+        auditChunkRefusal
+          (auditExportedChunkCount index (st.declassificationAudit.entry j) f)) := by
   unfold auditFieldWordCode at h
+  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
-    auditEntryRefusal, auditChunkRefusal]
+    auditEntryRefusal, auditChunkRefusal, auditExportedChunkCount_eq]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
     st.declassificationAudit.length index = v at h ⊢
   cases v with
@@ -2328,6 +2426,7 @@ theorem auditFieldWordCode_wideChunk (ctx : LabelingContext) (reader : SecurityD
   · rfl
   · next j _ =>
     have h4 := auditChunkCountN_le (auditExportedFieldValue true i (r.entry j) f)
+    rw [← auditExportedChunkCount_eq] at h4
     dsimp only
     rw [if_neg (fun h => absurd h.2 (by omega)), if_neg (fun h => absurd h.2 (by omega))]
 
@@ -2609,7 +2708,7 @@ arm (`auditReadTrailR_eq`). -/
 enough for its arguments. -/
 theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) {code : Nat} (hT : cap.target = .auditTrail code)
+    (cap : Capability) (st : SystemState) {code : UInt64} (hT : cap.target = .auditTrail code)
     (hTr : auditTruncated .auditRead regs cap = false) :
     auditReadTrailR ctx regs tid executingCore cap st =
       auditGeneralR ctx .auditRead regs capAddr tid executingCore cap st := by
@@ -2752,7 +2851,7 @@ deliveries staged (`auditedArmSpec_declassifySignal_trail`). -/
 notification's resolution, then the arm on the capability it resolved to. -/
 theorem auditedArmSpec_declassifySignal_trail (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (xc : Nat) (cap : Capability) (st : SystemState) (code : Nat)
+    (xc : Nat) (cap : Capability) (st : SystemState) (code : UInt64)
     (hT : cap.target = .auditTrail code) :
     auditedArmSpec ctx .declassifySignal capAddr regs tid executingCore xc cap st =
       match resolveDeclassifySignalTarget tid xc st with
@@ -2809,7 +2908,7 @@ alone, so no result record is built across the call. -/
 words at every id. -/
 theorem taintWordsAt_mapTcbInPlace_withMessageSlots (X : SystemState) (w : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (k : SeLe4n.ObjId) :
+    (π : UInt64 → UInt64) (k : SeLe4n.ObjId) :
     (X.mapTcbInPlace w (TCB.withMessageSlots ρ μ π)).taintWordsAt k = X.taintWordsAt k := by
   rw [SystemState.taintWordsAt_eq, SystemState.taintWordsAt_eq, SystemState.objects_mapTcbInPlace]
   by_cases hw : (w.toObjId == k) = true
@@ -2824,7 +2923,7 @@ the record reads the trail and the caller's words, which the write leaves. -/
 theorem declassifySignalRecord_mapTcbInPlace (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId) (hop : Bool)
     (X : SystemState) (w : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
     declassifySignalRecord c tid actorDomain notifDomain nid hop
         (X.mapTcbInPlace w (TCB.withMessageSlots ρ μ π)) =
       (declassifySignalRecord c tid actorDomain notifDomain nid hop X).mapTcbInPlace w
@@ -2845,16 +2944,16 @@ theorem declassifySignalRecord_objects (c : Concurrency.CoreId) (tid : SeLe4n.Th
   · rfl
 
 /-- **A declassified signal's wake**: the head waiter woken with the badge in
-its badge register (`storeSignalWoken`), then the record the caller's hop owes
-written over the trail (`declassifySignalWoken_eq_writes`). -/
+its badge register (`performSignalWoken`, the successor given as its code), then
+the record the caller's hop owes written over the trail
+(`declassifySignalWoken_eq_writes`). -/
 @[inline] def declassifySignalWokenWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : Nat) (badge : SeLe4n.Badge) (hop : Bool)
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
     (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (wakeThread (storeSignalWoken st nid waiter (SeLe4n.ThreadId.ofLinkCode nextCode) badge)
-        waiter c).1) nid.val waiter.val
+      (performSignalWoken st nid waiter nextCode badge c)) nid.word waiter.word
 
 /-- The specification's woken signal and its records is the written form. -/
 theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
@@ -2867,14 +2966,14 @@ theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.T
       declassifySignalWokenWrites c tid actorDomain notifDomain nid waiter
         (SeLe4n.ThreadId.linkCode next) badge hop st := by
   unfold declassifySignalWokenWrites
-  rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext, maybeDonateSchedContextFast_eq]
+  rw [signalWoken_eq_perform _ _ _ _ _ _ hNext, maybeDonateSchedContextFast_eq]
 
 /-- **A woken `.declassifySignal`'s writes**: the wake delivered with the
 actor's record (`declassifySignalWokenWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalWokenPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : Nat) (badge : SeLe4n.Badge) (hop : Bool)
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
     (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
     SystemState :=
@@ -2887,30 +2986,34 @@ the caller's and the notification's words captured before the signal. -/
 the receive queue of the endpoint `epId` it is blocked on, made ready with the
 badge in its badge register (`TCB.signalBoundWoken`), woken, then the record
 the caller's hop owes written over the trail.  The wake drops the thread's reply
-stash itself (`TCB.signalBoundWoken`). -/
+stash itself (`TCB.signalBoundWoken`).  The removal is given the words it reads
+(`storeQueueRemoveWords`), so no caller keeps the endpoint's or the thread's
+record across the writes. -/
 @[inline] def declassifySignalBoundWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-        (TCB.signalBoundWoken badge)) t c).1) nid.val t.val
+      (wakeThread ((storeQueueRemoveWords st epId true t headCode tailCode tag pprev next
+        prev).updateTcb t (TCB.signalBoundWoken badge)) t c).1) nid.word t.word
 
 /-- **A bound `.declassifySignal`'s writes**: the bound delivery with the
 actor's record (`declassifySignalBoundWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (epoch len : Nat)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep (.toBound t) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId ep tcb badge
-      hop st)
+    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId headCode
+      tailCode tag pprev next prev badge hop st)
 
 /-- A notification with a bound-delivery target has no waiter. -/
 theorem notificationSignalWaiter?_of_boundDeliveryTarget (st : SystemState) (nid : SeLe4n.ObjId)
@@ -3177,8 +3280,8 @@ specification (`declassifySignalTargetArmR_eq`). -/
       else
         match st.getNotification? nid with
         | some ntfn =>
-          match ntfn.waitHeadCode with
-          | k@(_ + 1) =>
+          let k := ntfn.waitHeadCode
+          if k ≠ 0 then
             if signalWakesInPlace st nid ⟨k⟩ then
               if declassifySignalAuditFull ctx st signaler nid then
                 .error (.auditLogCapacityExceeded, st)
@@ -3193,7 +3296,7 @@ specification (`declassifySignalTargetArmR_eq`). -/
                   st.declassificationAudit.epoch st.declassificationAudit.length
                   a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
             else .error (.objectNotFound, st)
-          | 0 =>
+          else
             match boundDeliveryTarget? st nid with
             | some (t, epId) =>
               match st.getObject? epId with
@@ -3209,8 +3312,11 @@ specification (`declassifySignalTargetArmR_eq`). -/
                       withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
                       .ok ((), declassifySignalBoundPerform executingCore tid signaler
                         (embedLegacyLabel (ctx.threadLabelOf signaler))
-                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId ep tcb
-                        cap.signalBadge
+                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId
+                        (removedEndCode (ep.headCodeOf true) t tcb.queueNextCode)
+                        (removedEndCode (ep.tailCodeOf true) t tcb.queuePrevCode)
+                        tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode
+                        tcb.queuePrevCode cap.signalBadge
                         (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                         st.declassificationAudit.epoch st.declassificationAudit.length
                         a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
@@ -3265,31 +3371,34 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
           have hR' : declassifySignalHopRefused ctx (ctx.threadLabelOf signaler)
               (ctx.objectLabelOf nid) = false := by
             simpa [declassifySignalPresentRefused, hN] using hR
+          dsimp only
+          generalize hKw : ntfn.waitHeadCode = k
           split
-          · next k hK =>
-            have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
-              rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
+          · next hK =>
+            have hHead : ntfn.waitHead = some ⟨k⟩ := by
+              rw [← Notification.ofLinkCode_waitHeadCode, hKw]
+              simp [SeLe4n.ThreadId.ofLinkCode, hK]
             have hBound : boundDeliveryTarget? st nid = none := by
-              simp only [boundDeliveryTarget?, hN, hK, Nat.add_one_ne_zero, ↓reduceIte]
-            have hWait : notificationSignalWaiter? st nid = some ⟨k + 1⟩ := by
+              simp only [boundDeliveryTarget?, hN, hKw, hK, ↓reduceIte]
+            have hWait : notificationSignalWaiter? st nid = some ⟨k⟩ := by
               simp only [notificationSignalWaiter?, hN, hHead]
             split
             · next hW =>
               have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
-                  ((wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-                        cap.signalBadge) ⟨k + 1⟩ executingCore).1,
-                    .ok (wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-                        cap.signalBadge) ⟨k + 1⟩ executingCore).2) := by
+                  ((wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessor? st ⟨k⟩)
+                        cap.signalBadge) ⟨k⟩ executingCore).1,
+                    .ok (wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessor? st ⟨k⟩)
+                        cap.signalBadge) ⟨k⟩ executingCore).2) := by
                 simp only [notificationSignalBoundOnCore, hBound, notificationSignalOnCore_eq_impl,
                   notificationSignalOnCoreImpl, hN, hHead, hW, ↓reduceIte]
               rw [declassifySignalGeneralR_of_signal ctx tid executingCore cap st nid signaler ntfn
                 hT hCur hN hR' _ _ hS]
               split
               · rfl
-              · have hCase : signalTaintCaseOf st (some cap) = .toWaiter ⟨k + 1⟩ := by
+              · have hCase : signalTaintCaseOf st (some cap) = .toWaiter ⟨k⟩ := by
                   simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBound,
                     hWait]
-                have hWk : signalWokenThread? st nid = some ⟨k + 1⟩ := by
+                have hWk : signalWokenThread? st nid = some ⟨k⟩ := by
                   simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
                 rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
                 simp only [donateToSignalled, hWk]
@@ -3304,8 +3413,9 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
               rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                 signaler ntfn hT hCur hN hR' _ _ hS]
           · next hK0 =>
+            have hK0 : k = 0 := Classical.byContradiction hK0
             have hHead : ntfn.waitHead = none := by
-              rw [← Notification.ofLinkCode_waitHeadCode, hK0]; rfl
+              rw [← Notification.ofLinkCode_waitHeadCode, hKw, hK0]; rfl
             split
             · next t epId hBT =>
               have hWait := notificationSignalWaiter?_of_boundDeliveryTarget st nid t epId hBT
@@ -3318,7 +3428,6 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                 · next tcb hTt =>
                   have hS := notificationSignalBoundOnCore_bound_written nid cap.signalBadge
                     executingCore st t epId ep tcb hBT hE hTt
-                  dsimp only
                   split
                   · next h0 =>
                     rw [if_pos h0] at hS
@@ -3330,7 +3439,8 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                         simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT]
                       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
                       simp only [donateToSignalled, hWk, declassifySignalBoundPerform,
-                        declassifySignalBoundWrites, maybeDonateSchedContextFast_eq,
+                        declassifySignalBoundWrites, storeQueueRemove_eq_words,
+                        maybeDonateSchedContextFast_eq,
                         TaintWords.mk_fields]
                   · next h0 =>
                     rw [if_neg h0] at hS

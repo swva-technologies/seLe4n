@@ -881,7 +881,7 @@ theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
     (hDon : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = some (scId, holder))
     (hGetV : st.getTcb? v = some tcbV)
     (hRes : replyStackOuterCaller? st scId = .ok (some outer))
-    (h0 : scId.val ≠ 0)
+    (h0 : scId.word ≠ 0)
     (hPop : returnDonatedSchedContext st holder scId v (some outer) = .ok st') :
     Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV = st' ∧
     ∃ vTcb, st'.getTcb? v = some vTcb ∧
@@ -996,7 +996,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
         (fun hx => h2 (SeLe4n.ReplyId.toObjId_injective _ _ hx))
     have hReplyCases : ∀ (q : SeLe4n.ReplyId) (rq : Reply),
         st'.objects[q.toObjId]? = some (.reply rq) →
-        (q = below ∧ rq = { b with next := none }) ∨ (q = rid ∧ rq = { r with prev := none }) ∨
+        (q = below ∧ rq = { b with nextFrameCode := 0, headOfCode := 0 }) ∨ (q = rid ∧ rq = { r with prevCode := 0 }) ∨
         (q ≠ below ∧ q ≠ rid ∧ st.objects[q.toObjId]? = some (.reply rq)) := by
       intro q rq hq
       by_cases h1 : q = below
@@ -1039,7 +1039,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
         · exact ⟨rq, by rw [hFrame' q hqB hqR]; exact hRq, hNextQ⟩
     · intro q rq c hRq hNextQ
       rcases hReplyCases q rq hRq with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, hPre⟩
-      · exact absurd hNextQ (by simp)
+      · exact absurd hNextQ (by simp [Reply.next])
       · exact absurd hNextQ (by rw [hN]; simp)
       · obtain ⟨sc, hSc, hHead⟩ := hChain.headLinkResolves q rq c hPre hNextQ
         exact ⟨sc, hScFwd c sc hSc, hHead⟩
@@ -1061,7 +1061,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
       rcases hReplyCases q rq hRq with ⟨hqB, rfl⟩ | ⟨_, rfl⟩ | ⟨_, hqR, hPre⟩
       · obtain ⟨bx, hBx, hBxNext⟩ := hChain.prevLinkReciprocal below b x hBObj hPrevQ
         subst hqB; exact hPost bx hBx hBxNext hNeBR
-      · exact absurd hPrevQ (by simp)
+      · exact absurd hPrevQ (by simp [Reply.prev])
       · obtain ⟨bx, hBx, hBxNext⟩ := hChain.prevLinkReciprocal q rq x hPre hPrevQ
         exact hPost bx hBx hBxNext hqR
     · intro c sc hc
@@ -1093,14 +1093,14 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
       -- it names keeps its `prev` (the frame below's own `prev` is not written).
       intro q rq x hRq hNextQ
       rcases hReplyCases q rq hRq with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨hqB, hqR, hPre⟩
-      · simp at hNextQ
+      · simp [Reply.next] at hNextQ
       · exact absurd hNextQ (by simp [hN])
       · obtain ⟨xa, hXa, hXaP⟩ := hChain.nextLinkReciprocal q rq x hPre hNextQ
         by_cases hxB : x = below
         · rw [hxB, hBObj] at hXa
           have hxb : xa = b := (KernelObject.reply.inj (Option.some.inj hXa)).symm
           rw [hxb] at hXaP
-          exact ⟨{ b with next := none }, by rw [hxB]; exact hBPost, hXaP⟩
+          exact ⟨{ b with nextFrameCode := 0, headOfCode := 0 }, by rw [hxB]; exact hBPost, hXaP⟩
         · by_cases hxR : x = rid
           · exfalso
             rw [hxR, hRObj] at hXa
@@ -1116,7 +1116,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
       have hAObj := (SystemState.getReply?_eq_some_iff _ _ _).mp hA
       have hRObj := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
       obtain ⟨hCutV, hAboveV, hFrameV⟩ := cutReplyFrameStores_sever_values hInv hBelow hS
-      have hCut : st'.objects[rid.toObjId]? = some (.reply { r with prev := none, next := none }) :=
+      have hCut : st'.objects[rid.toObjId]? = some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
         (SystemState.getReply?_eq_some_iff _ _ _).mp hCutV
       -- Under the chain invariant the cut frame's `prev` names nothing, or the frame
       -- above (a two-frame cycle): anything else reciprocates and would have been
@@ -1127,7 +1127,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
           st'.objects[k]? = st.objects[k]? := hFrameV
       have hReplyCases : ∀ (q : SeLe4n.ReplyId) (rq : Reply),
           st'.objects[q.toObjId]? = some (.reply rq) →
-          (q = rid ∧ rq = { r with prev := none, next := none }) ∨
+          (q = rid ∧ rq = { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) ∨
           (q = above ∧ q ≠ rid ∧ rq = a.unlinkedFrom rid) ∨
           (q ≠ above ∧ q ≠ rid ∧ st.objects[q.toObjId]? = some (.reply rq)) := by
         intro q rq hq
@@ -1195,7 +1195,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
           · exact ⟨rq, hReplyFwd q rq hqA hqR hRq, hNextQ⟩
       · intro q rq c hRq hNextQ
         rcases hReplyCases q rq hRq with ⟨_, rfl⟩ | ⟨hqA, _, rfl⟩ | ⟨_, _, hPre⟩
-        · simp at hNextQ
+        · simp [Reply.next] at hNextQ
         · have hAN : a.next = some (.head c) := by
             rcases Reply.unlinkedFrom_next a rid with e | ⟨_, e⟩
             · rw [← e]; exact hNextQ
@@ -1206,7 +1206,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
           exact ⟨sc, hScFwd c sc hSc, hHead⟩
       · intro q rq x hRq hPrevQ
         rcases hReplyCases q rq hRq with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨hqA, hqR, hPre⟩
-        · simp at hPrevQ
+        · simp [Reply.prev] at hPrevQ
         · simp at hPrevQ
         · obtain ⟨bx, hBx, hBxNext⟩ := hChain.prevLinkReciprocal q rq x hPre hPrevQ
           by_cases hxR : x = rid
@@ -1286,7 +1286,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
             (fun hx => hqR (SeLe4n.ReplyId.toObjId_injective _ _ hx)) hInv1 hS2])
       · intro q rq x hRq hNextQ
         rcases hReplyCases q rq hRq with ⟨_, rfl⟩ | ⟨hqA, hqR, rfl⟩ | ⟨hqA, hqR, hPre⟩
-        · simp at hNextQ
+        · simp [Reply.next] at hNextQ
         · have hAN : a.next = some (.frame x) := by
             rcases Reply.unlinkedFrom_next a rid with e | ⟨_, e⟩
             · rw [← e]; exact hNextQ
@@ -1294,7 +1294,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
           have hxR : x ≠ rid := by
             intro hx
             rw [hx] at hAN
-            simp [Reply.unlinkedFrom_of_next_eq hAN] at hNextQ
+            simp [Reply.unlinkedFrom_of_next_eq hAN, Reply.next] at hNextQ
           obtain ⟨xa, hXa, hXaP⟩ := hChain.nextLinkReciprocal above a x hAObj hAN
           have hxA : x ≠ above := by
             intro hx
@@ -1334,9 +1334,9 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
       have hAPost : st'.objects[above.toObjId]? = some (.reply (a.unlinkedFrom rid)) :=
         (SystemState.getReply?_eq_some_iff _ _ _).mp hAboveVal
       have hBPost :
-          st'.objects[below.toObjId]? = some (.reply { b with next := none }) :=
+          st'.objects[below.toObjId]? = some (.reply { b with nextFrameCode := 0, headOfCode := 0 }) :=
         (SystemState.getReply?_eq_some_iff _ _ _).mp hBelowVal
-      have hRPost : st'.objects[rid.toObjId]? = some (.reply { r with prev := none, next := none }) :=
+      have hRPost : st'.objects[rid.toObjId]? = some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
         (SystemState.getReply?_eq_some_iff _ _ _).mp hCutVal
       have hFrame' : ∀ q : SeLe4n.ReplyId, q ≠ above → q ≠ below → q ≠ rid →
           st'.objects[q.toObjId]? = st.objects[q.toObjId]? := by
@@ -1347,8 +1347,8 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
       have hReplyCases : ∀ (q : SeLe4n.ReplyId) (rq : Reply),
           st'.objects[q.toObjId]? = some (.reply rq) →
           (q = above ∧ rq = (a.unlinkedFrom rid)) ∨
-          (q = below ∧ rq = { b with next := none }) ∨
-          (q = rid ∧ rq = { r with prev := none, next := none }) ∨
+          (q = below ∧ rq = { b with nextFrameCode := 0, headOfCode := 0 }) ∨
+          (q = rid ∧ rq = { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) ∨
           (q ≠ above ∧ q ≠ below ∧ q ≠ rid ∧ st.objects[q.toObjId]? = some (.reply rq)) := by
         intro q rq hq
         by_cases h1 : q = above
@@ -1454,8 +1454,8 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
             · rw [e] at hNextQ; cases hNextQ
           obtain ⟨sc, hSc, hHead⟩ := hChain.headLinkResolves above a c hAObj hAN
           exact ⟨sc, hScFwd c sc hSc, by rw [hqA]; exact hHead⟩
-        · exact absurd hNextQ (by simp)
-        · exact absurd hNextQ (by simp)
+        · exact absurd hNextQ (by simp [Reply.next])
+        · exact absurd hNextQ (by simp [Reply.next])
         · obtain ⟨sc, hSc, hHead⟩ := hChain.headLinkResolves q rq c hPre hNextQ
           exact ⟨sc, hScFwd c sc hSc, hHead⟩
       · -- `prevLinkReciprocal`: the frame above and the cut frame link down to
@@ -1466,7 +1466,7 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
         · obtain ⟨bx, hBx, hBxNext⟩ := hChain.prevLinkReciprocal below b x hBObj hPrevQ
           rcases hPrevPost below x bx hBx hBxNext hNeBR hNeBA with ⟨bx', hBx', hBxNext'⟩
           exact ⟨bx', hBx', by rw [hqB]; exact hBxNext'⟩
-        · exact absurd hPrevQ (by simp)
+        · exact absurd hPrevQ (by simp [Reply.prev])
         · obtain ⟨bx, hBx, hBxNext⟩ := hChain.prevLinkReciprocal q rq x hPre hPrevQ
           exact hPrevPost q x bx hBx hBxNext hqR' hqA'
       · -- `headTerminates`, in two steps: the frame above's write cuts the walk
@@ -1589,8 +1589,8 @@ theorem cutReplyFrameOut_preserves_donationChainWellFormed {st st' : SystemState
             · rw [e] at hNextQ; cases hNextQ
           obtain ⟨xa, hXa, hXaP⟩ := hFwdNext above a hNeAR (Ne.symm hNeBA) hAObj hAN
           exact ⟨xa, hXa, by rw [hqA]; exact hXaP⟩
-        · exact absurd hNextQ (by simp)
-        · exact absurd hNextQ (by simp)
+        · exact absurd hNextQ (by simp [Reply.next])
+        · exact absurd hNextQ (by simp [Reply.next])
         · exact hFwdNext q rq hqR' hqB' hPre hNextQ
 
 /-- `v0.35.4`: the cancelled caller's frame cut preserves the chain — the
@@ -1660,7 +1660,7 @@ theorem cutReplyFrameOutOrSelf_unreferenced (st : SystemState)
       by_cases hqR : q = rid
       · rw [hqR, (SystemState.getReply?_eq_some_iff _ _ _).mp hCutV] at hQ
         rw [← KernelObject.reply.inj (Option.some.inj hQ)] at hPrevQ
-        exact absurd hPrevQ (by simp)
+        exact absurd hPrevQ (by simp [Reply.prev])
       · by_cases hqA : q = above
         · rw [hqA, (SystemState.getReply?_eq_some_iff _ _ _).mp
             (hAboveV (fun e => hqR (hqA.trans e)))] at hQ
@@ -1695,7 +1695,7 @@ theorem cutReplyFrameOutOrSelf_unreferenced (st : SystemState)
           · -- The cut frame's own `prev` is what the third store clears.
             rw [hqR, (SystemState.getReply?_eq_some_iff _ _ _).mp hCutVal] at hQ
             rw [← KernelObject.reply.inj (Option.some.inj hQ)] at hPrevQ
-            exact absurd hPrevQ (by simp)
+            exact absurd hPrevQ (by simp [Reply.prev])
           · refine hAwayFromAbove q rq hqA ?_ hPrevQ
             rw [← hFrame q.toObjId (fun hx => hqA (SeLe4n.ReplyId.toObjId_injective _ _ hx))
               (fun hx => hqB (SeLe4n.ReplyId.toObjId_injective _ _ hx))
@@ -1718,7 +1718,7 @@ theorem cutReplyFrameOutOrSelf_unreferenced (st : SystemState)
     · by_cases hqR : q = rid
       · rw [hqR, (SystemState.getReply?_eq_some_iff _ _ _).mp hRVal] at hQ
         rw [← KernelObject.reply.inj (Option.some.inj hQ)] at hPrevQ
-        exact absurd hPrevQ (by simp)
+        exact absurd hPrevQ (by simp [Reply.prev])
       · refine hNone q rq ?_ hPrevQ
         rw [← hFrame q.toObjId (fun hx => hqB (SeLe4n.ReplyId.toObjId_injective _ _ hx))
           (fun hx => hqR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
@@ -1834,8 +1834,8 @@ theorem consumedReplyStore_preserves_donationChainWellFormed (st s' : SystemStat
     donationChainWellFormed s' := by
   have hRObj := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hCons := Reply.consumed_of_not_head r hNotHead
-  have hConsPrev : r.consumed.prev = none := by rw [hCons]
-  have hConsNext : r.consumed.next = none := by rw [hCons]
+  have hConsPrev : r.consumed.prev = none := by rw [hCons]; rfl
+  have hConsNext : r.consumed.next = none := by rw [hCons]; rfl
   have hReplyCases : ∀ (q : SeLe4n.ReplyId) (rq : Reply),
       s'.objects[q.toObjId]? = some (.reply rq) →
       (q = rid ∧ rq = r.consumed) ∨ (q ≠ rid ∧ st.objects[q.toObjId]? = some (.reply rq)) := by

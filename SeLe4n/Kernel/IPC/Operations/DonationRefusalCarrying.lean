@@ -80,7 +80,7 @@ noncomputable def storeDonationHeadClearR : Option SeLe4n.ReplyId → RefusalCar
   | none, st => .ok st
   | some rid, st =>
     match st.getReply? rid with
-    | some r => .ok (st.withObjectStored rid.toObjId (.reply { r with prev := none, next := none }))
+    | some r => .ok (st.withObjectStored rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }))
     | none => .error (.objectNotFound, st)
 
 theorem storeDonationHeadClearR_eq (h? : Option SeLe4n.ReplyId) (st : SystemState) :
@@ -99,7 +99,7 @@ noncomputable def storeReplyReHeadR (scId : SeLe4n.SchedContextId) : Option SeLe
   | none, st => .ok st
   | some rid, st =>
     match st.getReply? rid with
-    | some r => .ok (st.withObjectStored rid.toObjId (.reply { r with next := some (.head scId) }))
+    | some r => .ok (st.withObjectStored rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }))
     | none => .error (.objectNotFound, st)
 
 theorem storeReplyReHeadR_eq (scId : SeLe4n.SchedContextId) (b? : Option SeLe4n.ReplyId)
@@ -115,15 +115,15 @@ theorem storeReplyReHeadR_eq (scId : SeLe4n.SchedContextId) (b? : Option SeLe4n.
 /-- `storeDonationHeadPop`: the head cleared, then the frame below re-headed;
 the re-head's refusal carries the cleared state. -/
 noncomputable def storeDonationHeadPopR (scId : SeLe4n.SchedContextId) :
-    Option (SeLe4n.ReplyId × Reply) → RefusalCarryingStep
+    Option StackFrame → RefusalCarryingStep
   | none, st => .ok st
-  | some (rid, r), st =>
+  | some ⟨rid, r⟩, st =>
     match storeDonationHeadClearR (some rid) st with
     | .error es => .error es
     | .ok st1 => storeReplyReHeadR scId r.prev st1
 
 theorem storeDonationHeadPopR_eq (scId : SeLe4n.SchedContextId)
-    (head? : Option (SeLe4n.ReplyId × Reply)) (st : SystemState) :
+    (head? : Option StackFrame) (st : SystemState) :
     (storeDonationHeadPopR scId head? st).mapError Prod.fst = storeDonationHeadPop scId head? st := by
   cases head? with
   | none => rfl
@@ -272,10 +272,12 @@ theorem keepDonatedSchedContextResolvedR_eq (holder : SeLe4n.ThreadId)
   unfold keepDonatedSchedContextResolvedR keepDonatedSchedContextResolvedImpl
   split
   · rfl
-  · unfold keepDonatedSchedContextResolved
+  · rw [← keepDonatedSchedContextResolved_eq_word]
+    unfold keepDonatedSchedContextResolved
     cases replyStackOuterCaller? st scId with
     | error e => rfl
-    | ok n => exact keepDonatedSchedContextR_eq holder scId n st
+    | ok newOwner? =>
+      exact keepDonatedSchedContextR_eq holder scId _ st
 
 /-- `returnUnheldSchedContext` (seL4-MCS's `reply_pop` at a head no thread
 holds, the context handed to `owner`): its checks refuse on the state handed
@@ -284,7 +286,7 @@ noncomputable def returnUnheldSchedContextR (scId : SeLe4n.SchedContextId) (owne
     (newOwner? : Option SeLe4n.ThreadId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
-    if scId.val == 0 || sc.boundThreadCode != 0 then .error (.illegalState, st)
+    if scId.word == 0 || sc.boundThreadCode != 0 then .error (.illegalState, st)
     else
     if !outerCallerAcceptable st owner owner newOwner? then .error (.invalidArgument 0, st)
     else
@@ -320,7 +322,7 @@ theorem returnUnheldSchedContextR_eq (scId : SeLe4n.SchedContextId) (owner : SeL
   | none => rfl
   | some sc =>
   simp only []
-  cases hb : (sc.boundThreadCode != 0) <;> cases hz : (scId.val == 0) <;>
+  cases hb : (sc.boundThreadCode != 0) <;> cases hz : (scId.word == 0) <;>
     simp only [Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
       refusalCarrying_mapError_error]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error,
@@ -406,13 +408,13 @@ noncomputable def storeDonationFramePushR (scId : SeLe4n.SchedContextId) (pushRi
     (pushReply : Reply) (oldHead? : Option SeLe4n.ReplyId) : RefusalCarryingStep := fun st =>
   if oldHead? == some pushRid then .error (.invalidArgument 0, st) else
   let st1 := st.withObjectStored pushRid.toObjId
-    (.reply { pushReply with prev := oldHead?, next := some (.head scId) })
+    (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word })
   match oldHead? with
   | none => .ok st1
   | some old =>
     match st1.getReply? old with
     | none => .error (.objectNotFound, st1)
-    | some oldR => .ok (st1.withObjectStored old.toObjId (.reply { oldR with next := some (.frame pushRid) }))
+    | some oldR => .ok (st1.withObjectStored old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }))
 
 theorem storeDonationFramePushR_eq (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
     (pushReply : Reply) (oldHead? : Option SeLe4n.ReplyId) (st : SystemState) :
@@ -448,7 +450,7 @@ noncomputable def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
         let serverKey := st.getTcb? serverTid
         let serverBudget := keyChangeBudget st serverKey
         let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                             scReply := some pushRid }
+                             scReplyCode := pushRid.word }
         match storeDonationFramePushR clientScId pushRid pushReply sc.scReply
             (st.withObjectStored clientScId.toObjId (.schedContext sc')) with
         | .error es => .error es
@@ -550,7 +552,8 @@ theorem storeDonationFramePushR_admitted {S : SystemState} {scId : SeLe4n.SchedC
   | some old =>
     dsimp only
     generalize hA : S.withObjectStored pushRid.toObjId
-      (.reply { pushReply with prev := some old, next := some (.head scId) }) = A
+      (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (some old), nextFrameCode := 0, headOfCode := scId.word })
+      = A
     have hInvA : A.objects.invExt := hA ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
     have hKA : ∀ k : SeLe4n.ObjId, (∀ r, S.objects[k]? ≠ some (KernelObject.reply r)) → A.objects[k]? = S.objects[k]? :=
       fun k hk => hA ▸ hKeepA _ k hk
@@ -596,7 +599,7 @@ theorem storeDonationFramePushR_noTcb {S S2 : SystemState} {scId : SeLe4n.SchedC
   split at hP
   · cases hP
   have hA := withObjectStored_noTcb (id := pushRid.toObjId)
-    (obj := .reply { pushReply with prev := oldHead?, next := some (.head scId) }) hInv
+    (obj := .reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word }) hInv
     (fun _ h' => by cases h') h
   cases oldHead? with
   | none => cases hP; exact hA
@@ -625,7 +628,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
     (k : TCB → SystemState → Except KernelError SystemState) :
     (match storeObject clientScId.toObjId (.schedContext
         { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                  scReply := some pushRid }) st with
+                  scReplyCode := pushRid.word }) st with
      | .error e => .error e
      | .ok ((), st1) =>
        match storeDonationFramePush clientScId pushRid pr sc.scReply st1 with
@@ -649,7 +652,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
   have hDNR := lookupTcb_some_not_reserved st clientTid donor hD
   generalize hS1 : st.withObjectStored clientScId.toObjId (.schedContext
     { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-              scReply := some pushRid }) = S1
+              scReplyCode := pushRid.word }) = S1
   have hInv1 : S1.objects.invExt := hS1 ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
   have hK1 : ∀ k, k ≠ clientScId.toObjId → S1.objects[k]? = st.objects[k]? := fun k hk => by
     rw [← hS1, withObjectStored_get_eq hInv, if_neg hk]
@@ -742,7 +745,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
         · rw [← hS1, withObjectStored_get_eq hInv, if_pos hk]
         · rw [hK1 _ hk]; exact hR
       have hRA : (S1.withObjectStored pushRid.toObjId
-          (.reply { pr with prev := some old, next := some (.head clientScId) })).getReply? old = none := by
+          (.reply { pr with prevCode := old.word, nextFrameCode := 0, headOfCode := clientScId.word })).getReply? old = none := by
         unfold SystemState.getReply? at hR1 ⊢
         rw [withObjectStored_get_eq hInv1, if_neg hne]; exact hR1
       have hB' : (some old == some pushRid) = false := by simpa using hE
@@ -751,7 +754,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
           unfold storeDonationFramePushR
           rw [hB']
           simp only [Bool.false_eq_true, ↓reduceIte]
-          rw [hRA]]
+          erw [hRA]]
       rfl
     | some oR =>
       simp only [hR, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hAd

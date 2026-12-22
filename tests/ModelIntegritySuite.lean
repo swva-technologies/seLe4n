@@ -277,14 +277,10 @@ def capability_requireNotNull_roundtrip : IO Unit := do
     { target := .object ⟨42⟩, rights := AccessRightSet.empty }
   expect "non-null accepted" (cap.requireNotNull.isSome)
 
-/-- `isNull` returns `false` for `cnodeSlot` and `replyCap`
-variants — only `.object` with reserved ObjId + empty rights counts as
-the canonical null cap. -/
-def capability_cnodeSlot_not_null : IO Unit := do
-  let cap : Capability :=
-    { target := .cnodeSlot ⟨0⟩ (SeLe4n.Slot.ofNat 0)
-      rights := AccessRightSet.empty }
-  expect "cnodeSlot not null" (cap.isNull = false)
+/-- `isNull` returns `false` for a `replyCap` naming the reserved id — only
+`.object` with reserved ObjId + empty rights counts as the canonical null
+cap. -/
+def capability_replyCap_not_null : IO Unit := do
   let reply : Capability :=
     { target := .replyCap SeLe4n.ReplyId.sentinel
       rights := AccessRightSet.empty }
@@ -714,8 +710,8 @@ def reply_stashed_survives_final_retire : IO Unit := do
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stasher)
       |>.withObject rid.toObjId reply |>.build)
   let core := SeLe4n.Kernel.Concurrency.bootCoreId
-  -- The final delete's retire of the reply (target word = id + 1, no recorder).
-  let kept := SeLe4n.Kernel.retireFinalObject core (rid.toObjId.val + 1) 0 stStashed
+  -- The final delete's retire of the reply (target word = the id, no recorder).
+  let kept := SeLe4n.Kernel.retireFinalObject core rid.toObjId.word 0 stStashed
   expect "a stashed reply whose stasher is live survives its final delete's retire"
     (kept.objects[rid.toObjId]?.isSome)
   expect "the reply's own record answers that it is stashed"
@@ -728,7 +724,7 @@ def reply_stashed_survives_final_retire : IO Unit := do
   let stCleared : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb left)
       |>.withObject rid.toObjId reply |>.build)
-  let retired := SeLe4n.Kernel.retireFinalObject core (rid.toObjId.val + 1) 0 stCleared
+  let retired := SeLe4n.Kernel.retireFinalObject core rid.toObjId.word 0 stCleared
   expect "the same reply is retired once the stash clears"
     (retired.objects[rid.toObjId]?.isNone)
 
@@ -746,16 +742,16 @@ def schedContext_retired_on_own_links : IO Unit := do
   let holder : TCB :=
     { tid := ⟨521⟩, priority := ⟨0⟩, domain := ⟨0⟩,
       spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      scBindingScCode := scId.val }
+      scBindingScCode := scId.word }
   let stOf (t : TCB) (sc : SeLe4n.Kernel.SchedContext) : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨521⟩ (.tcb t)
       |>.withObject scId.toObjId (.schedContext sc) |>.build)
   let retire (st : SystemState) :=
-    SeLe4n.Kernel.retireFinalObject core (scId.toObjId.val + 1) 0 st
+    SeLe4n.Kernel.retireFinalObject core scId.toObjId.word 0 st
   let bound := { fresh with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨521⟩) }
   expect "a context naming its bound thread survives its final delete's retire"
     ((retire (stOf holder bound)).objects[scId.toObjId]?.isSome)
-  let heading := { fresh with scReply := some ⟨522⟩ }
+  let heading := { fresh with scReplyCode := 522 }
   expect "a context heading a reply stack survives its final delete's retire"
     ((retire (stOf { holder with scBindingScCode := 0 } heading)).objects[scId.toObjId]?.isSome)
   expect "a context with no link of its own, named by no thread, is retired"
@@ -885,7 +881,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -926,7 +922,7 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -967,7 +963,7 @@ def call_without_reply_object_links_nothing_no_unanswerable_block : IO Unit := d
   let caller : SeLe4n.ThreadId := ⟨2⟩
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -2036,7 +2032,7 @@ def an6c1_untypedObject_parent_field_default : IO Unit := do
   let utChild : UntypedObject :=
     { regionBase := SeLe4n.PAddr.ofNat 0x11000,
       regionSizeWord := 4096,
-      parent := some (SeLe4n.ObjId.ofNat 42) }
+      parentWord := 42 }
   match utChild.parent with
   | none => expect "parent should be set" false
   | some pid => expect "parent roundtrips" (pid.val == 42)
@@ -2073,12 +2069,12 @@ def an6c3_untypedAncestorChain_walks_synthetic_chain : IO Unit := do
   let parentUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000,
     regionSizeWord := 0x2000,
-    parent := none
+    parentWord := 0
   }
   let childUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1100,
     regionSizeWord := 0x100,
-    parent := some parentId
+    parentWord := parentId.word
   }
   let builder0 := SeLe4n.Testing.BootstrapBuilder.empty
   let builder1 := SeLe4n.Testing.BootstrapBuilder.withObject
@@ -2197,35 +2193,21 @@ private unsafe def targetAddrUnsafe (t : @& CapTarget) : BaseIO USize := pure (p
 private opaque targetAddr (t : @& CapTarget) : BaseIO USize
 
 /-- WS-UC UC4: **a copy writes its target into the slot's own cell, whatever
-either target names** — every pair of the seven constructors, the object to CNode
-slot and CNode slot to object shape changes among them.  The spare is built at
+either target names** — every pair of the nine constructors, each a tag and
+one word.  The spare is built at
 run time (a fresh, unshared cell), and the copy's result sits at the spare's
 address and equals the source. -/
 def capTarget_copyOver_writes_in_place_across_shapes : IO Unit := do
   let seed ← IO.monoNanosNow
-  for k in List.range 7 do
-    for j in List.range 7 do
-      let t := CapTarget.ofTagWord k (seed % 1000 + 3 + k)
-      let src := CapTarget.ofTagWord j (seed % 1000 + 101 + j)
+  for k in List.range 9 do
+    for j in List.range 9 do
+      let t := CapTarget.ofTagWord k (.ofNat (seed % 1000 + 3 + k))
+      let src := CapTarget.ofTagWord j (.ofNat (seed % 1000 + 101 + j))
       let a ← targetAddr t
       let r := t.copyOver src
       let b ← targetAddr r
       expect s!"copyOver {k}→{j} keeps the spare's cell" (a == b)
       expect s!"copyOver {k}→{j} answers the source" (r == src)
-  let pairOf (c s : Nat) : CapTarget := .cnodeSlot ⟨c⟩ (SeLe4n.Slot.ofNat s)
-  let t ← (fun n => CapTarget.ofTagWord 0 (n % 1000 + 9)) <$> IO.monoNanosNow
-  let src := pairOf (seed % 1000 + 40) 17
-  let a ← targetAddr t
-  let r := t.copyOver src
-  expect "object → CNode slot copy keeps the spare's cell" (a == (← targetAddr r))
-  expect "object → CNode slot copy names the source's CNode and slot"
-    (CapTarget.wordCnode r.word == ⟨seed % 1000 + 40⟩ && CapTarget.wordSlot r.word == SeLe4n.Slot.ofNat 17)
-  let t2 := pairOf (seed % 1000 + 50) 3
-  let src2 := CapTarget.ofTagWord 0 (seed % 1000 + 60)
-  let a2 ← targetAddr t2
-  let r2 := t2.copyOver src2
-  expect "CNode slot → object copy keeps the spare's cell" (a2 == (← targetAddr r2))
-  expect "CNode slot → object copy names the source's object" (r2 == .object ⟨seed % 1000 + 60⟩)
 
 end SeLe4n.Testing.ModelIntegritySuite
 
@@ -2266,7 +2248,7 @@ def main : IO Unit := do
   capability_canonical_null
   capability_nonnull_cap
   capability_requireNotNull_roundtrip
-  capability_cnodeSlot_not_null
+  capability_replyCap_not_null
   capability_object_with_rights_not_null
   -- NonNullCap type-level discipline + end-to-end cspace null-cap rejection
   capability_toNonNull_rejects_null

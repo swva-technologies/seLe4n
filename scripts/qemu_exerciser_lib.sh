@@ -326,11 +326,16 @@ for driver in drivers:
         # bytes smaller with no cell gained or lost: the endpoint's carve is
         # 200 bytes (was 208), the thread's 2248 (was 2280), the CNode's 1008
         # (was 1040) and the address space's 12424 (was 12432).
+        # WS-SX SX53.3 (link words): a link is a word in the record's scalar
+        # area, so the cells that held one are gone.  A reply builds 6 cells,
+        # 168 bytes (was 9, 224), a scheduling context 5, 360 bytes (was 7,
+        # 400) and an untyped 5, 136 bytes (was 6, 152).  A thread's record
+        # gains the replier word of its IPC state: 2256 bytes (was 2248).
         carve_cells = {
-            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (9, 224),
-            "tcb/0": (23, 2248), "sched-context/7": (7, 400), "cnode/2": (21, 1008),
+            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (6, 168),
+            "tcb/0": (23, 2256), "sched-context/7": (5, 360), "cnode/2": (21, 1008),
             "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (6, 12424),
-            "untyped/12": (6, 152), "untyped/13": (6, 152),
+            "untyped/12": (5, 136), "untyped/13": (5, 136),
             "asid-pool/0": (6, 8304),
         }
         # The scenario set is pinned: a round trip renamed or dropped from

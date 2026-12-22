@@ -58,7 +58,7 @@ def cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId)
   match lookupTcb st holder with
   | none => st
   | some tcb =>
-    if tcb.ipcStateCode == 0 && tcb.ipcObjectCode == 0 then st
+    if tcb.ipcStateCode == 0 then st
     else
       (Lifecycle.Suspend.suspendCancelRevert st holder tcb executingCore).updateTcb holder
         fun t => { t with threadState := .Inactive }
@@ -79,8 +79,7 @@ theorem cancelReplyHolder_cases (st : SystemState) (holder : SeLe4n.ThreadId)
     · exact Or.inl rfl
     · rename_i hB
       refine Or.inr ⟨tcb, hT, fun hR => hB ?_, rfl⟩
-      obtain ⟨h1, h2⟩ := (TCB.ipcState_eq_iff_codes tcb .ready).mp hR
-      simp [h1, h2, ThreadIpcState.objectCode, ThreadIpcState.stateCode]
+      simp [(TCB.ipcState_eq_ready_iff tcb).mp hR]
 
 /-- The holder's cancel writes no core's current slot. -/
 theorem cancelReplyHolder_currentOnCore (st : SystemState) (holder : SeLe4n.ThreadId)

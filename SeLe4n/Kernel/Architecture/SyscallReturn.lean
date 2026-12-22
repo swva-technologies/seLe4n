@@ -1805,19 +1805,20 @@ def ipcStateBlocksReturn : ThreadIpcState → Bool
 @[simp] theorem ipcStateBlocksReturn_ready :
     ipcStateBlocksReturn .ready = false := rfl
 
-/-- `ipcStateBlocksReturn` read straight off a TCB's two IPC-state codes:
-only `.ready` has both codes zero, so the caller blocked exactly when either
-code is nonzero.  The compiled return paths ask this, so the state itself is
-never built to be matched on (WS-ZA ZA4.7). -/
+/-- `ipcStateBlocksReturn` read straight off a TCB's IPC-state words: only
+`.ready` has the state word zero, so the caller blocked exactly when that word
+is nonzero.  The compiled return paths ask this, so the state itself is never
+built to be matched on (WS-ZA ZA4.7). -/
 @[inline] def tcbBlocksReturn (tcb : TCB) : Bool :=
-  tcb.ipcObjectCode != 0 || tcb.ipcStateCode != 0
+  tcb.ipcStateCode != 0
 
 theorem tcbBlocksReturn_eq (tcb : TCB) :
     tcbBlocksReturn tcb = ipcStateBlocksReturn tcb.ipcState := by
-  unfold tcbBlocksReturn TCB.ipcState
-  generalize tcb.ipcObjectCode = o
+  unfold tcbBlocksReturn TCB.ipcState ThreadIpcState.ofCodes
   generalize tcb.ipcStateCode = c
-  rcases c with _ | _ | _ | _ | c <;> rcases o with _ | o <;> rfl
+  by_cases h0 : c = 0 <;> by_cases h1 : c = 1 <;> by_cases h2 : c = 2 <;>
+    by_cases h3 : c = 3 <;> by_cases h4 : c = 4 <;> by_cases h5 : c = 5 <;>
+    simp_all [ipcStateBlocksReturn]
 
 /-- **Does the syscall leave its caller with no reply?**  seL4's
 `handleInvocation` writes the reply (`replyFromKernel_success_empty`, or the

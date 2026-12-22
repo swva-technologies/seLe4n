@@ -954,7 +954,7 @@ theorem storeEndpointWaiterCancelled_readyEntry {S : SeLe4n.ThreadId → Prop}
 /-- **A finalisation blocks no thread**: every cancel makes its thread ready or
 keeps it, and every other step is a stage or the suspend's deschedule and
 off-queue `.Inactive` mark, which keeps the IPC state. -/
-theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : Nat)
+theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : UInt64)
     {st s : SystemState} (h : SystemState.RunQueueEntryStage st s ∧ readyKeptStage S st s) :
     SystemState.RunQueueEntryStage st (finaliseFinalObject target s) ∧
       readyKeptStage S st (finaliseFinalObject target s) :=
@@ -967,14 +967,14 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       have hSpec := unbindNotification_of_inPlace s t hIn
       rw [hCode] at hSpec
       exact readyEntry_stage h (unbindNotification_runQueueStage hSpec))
-    (fun s t _ h _ _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
+    (fun s t _ h _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => readyEntry_stage h (cancelBoundDonationOnCore_runQueueStage hOk))
     (fun s _ t tcb _ h _ hB _ _ => readyEntry_stage h (cancelIpcBlocking_runQueueStage s t tcb
       (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])))
     (fun s e q t ep tcb h hT hE hC =>
       readyEntry_stage h (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC))
-    (fun s t tcb h hT hS hO _ hId =>
-      ⟨h.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hO hId),
+    (fun s t tcb h hT hS _ hId =>
+      ⟨h.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId),
         h.2.trans h.1.1 (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark
           fun _ h => h)⟩)
     (fun s t h => readyEntry_stage h (SystemState.RunQueueStage.of_frameLive
@@ -992,7 +992,7 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       (by rw [finaliseThreadReleaseCores_scheduler])))
     (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
       readyEntry_stage h ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.val⟩ _)))
+        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
     (fun s _ _ c t h _ _ _ _ => readyEntry_stage h ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
       (finaliseReplyRevert_runQueueStage _ _)))
     (fun s _ _ tid _ h _ _ e => e ▸ readyEntry_stage h
@@ -1236,7 +1236,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -1389,7 +1389,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object tcbObjId =>
       try dsimp only [] at hStep
-      cases hUn : unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+      cases hUn : unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
       | error e => simp only [hUn] at hStep; cases hStep
       | ok pair =>
           obtain ⟨u, stU⟩ := pair; cases u
@@ -1406,7 +1406,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1427,7 +1427,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vtid =>
           simp only [hVal] at hStep
@@ -1463,7 +1463,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -1490,7 +1490,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -1512,7 +1512,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1534,7 +1534,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1559,7 +1559,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep

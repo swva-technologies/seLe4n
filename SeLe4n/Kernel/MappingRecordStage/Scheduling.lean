@@ -657,7 +657,7 @@ theorem schedContextConfigure_mappingStage {vScId : SeLe4n.ValidObjId}
         · exact absurd h (by simp)
         · rename_i stStored hStore
           obtain ⟨scP, hScP, -⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩)).get_sc
+            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
             (show st.objects[vScId.val]? = _ from hScRaw)
           have hS1 : MappingStage st stStored :=
             (purgeReplenishment_mappingStage st _).trans
@@ -924,17 +924,17 @@ theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.Sch
     (ec : CoreId) : MappingStage st (timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × Concurrency.SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
       MappingStage st acc.1 →
       MappingStage st (l.foldl (fun acc tid =>
         let (st', errs, sgis) := acc
         match st'.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [(tid, e)], sgis)
+            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
           | none => (st', errs, sgis)
         | none => (st', errs, sgis)) acc).1 from
     H _ _ (MappingStage.refl st)

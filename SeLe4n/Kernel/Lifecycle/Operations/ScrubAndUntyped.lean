@@ -413,8 +413,43 @@ address space: `(childId + 1) × maxObjectAllocSize ≤ 2 ^ width`,
 compared as `childId < 2 ^ width / maxObjectAllocSize` so a refused identifier
 is never multiplied out.  An object is memory, so its extent is a physical
 range; an extent past the address width names no memory. -/
-def objectIdInAddressSpace (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
+noncomputable def objectIdInAddressSpace (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
   childId.toNat < 2 ^ ms.physicalAddressWidth / maxObjectAllocSize
+
+/-- `objectIdInAddressSpace` as compiled: the id's word shifted right by the
+address width less the page's twelve bits, so no number is formed. -/
+def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
+  let w := ms.physicalAddressWidth
+  if w < 12 then false
+  else if w < 76 then childId.word >>> (w.toUInt64 - 12) == 0
+  else true
+
+@[csimp] theorem objectIdInAddressSpace_eq_impl :
+    @objectIdInAddressSpace = @objectIdInAddressSpaceImpl := by
+  funext ms childId
+  unfold objectIdInAddressSpace objectIdInAddressSpaceImpl
+  dsimp only
+  generalize ms.physicalAddressWidth = w
+  rw [show maxObjectAllocSize = 2 ^ 12 from rfl]
+  by_cases h1 : w < 12
+  · rw [if_pos h1, Nat.div_eq_of_lt (Nat.pow_lt_pow_right (by omega) h1)]
+    simp
+  rw [if_neg h1, Nat.pow_div (by omega) (by omega)]
+  by_cases h2 : w < 76
+  · have hw : w.toUInt64.toNat = w := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hs : (w.toUInt64 - 12).toNat = w - 12 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hw]; simp; omega)), hw]
+      rfl
+    have hp := Nat.pow_pos (n := w - 12) (show 0 < 2 by omega)
+    rw [if_pos h2, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← UInt64.toNat_inj,
+      UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
+      UInt64.toNat_zero, Nat.div_eq_zero_iff]
+    show childId.word.toNat < 2 ^ (w - 12) ↔ _
+    omega
+  · rw [if_neg h2, decide_eq_true_eq]
+    exact Nat.lt_of_lt_of_le childId.word.toNat_lt
+      (Nat.pow_le_pow_right (by omega) (by omega))
 
 theorem objectIdInAddressSpace_extent (ms : MachineState) (childId : SeLe4n.ObjId)
     (h : objectIdInAddressSpace ms childId = true) (ty : KernelObjectType) :
@@ -565,9 +600,10 @@ proofs of a carve read it here, not off the carve's own checks. -/
 def carveIdFresh (st : SystemState) (authority : CSpaceAddr) (childId : SeLe4n.ObjId) : Prop :=
   st.objects[childId]? = none ∧
     isIrqNodeObjId InterruptLineSet.capacity childId = false ∧
-    ∀ (cap : Capability) (untypedId : SeLe4n.ObjId) (ut : UntypedObject),
+    (∀ (cap : Capability) (untypedId : SeLe4n.ObjId) (ut : UntypedObject),
       SystemState.lookupSlotCap st authority = some cap → cap.target = .object untypedId →
-      st.getUntyped? untypedId = some ut → childrenNameNone childId ut.children = true
+      st.getUntyped? untypedId = some ut → childrenNameNone childId ut.children = true) ∧
+    childId.word ≠ 0
 
 /-- WS-SX SX53.1: **the untyped stage of a carve** — what a carve does to the
 untyped and the invoked capability before it scrubs and installs: the authority
@@ -628,6 +664,19 @@ theorem untypedStage_childId_fresh
     st.objects[childId]?.isSome = false := by
   obtain ⟨_, _, _, _, _, ⟨hF, _⟩, _⟩ := hOk
   rw [hF]; rfl
+
+/-- **The stage's child is at no null id**: seL4 places no object at the null
+pointer, and a carve's id is drawn from a pool placed above 0. -/
+theorem untypedStage_childId_ne_zero
+    (authority : CSpaceAddr)
+    (untypedId childId : SeLe4n.ObjId)
+    (newObj : KernelObject)
+    (allocSize : Nat)
+    (st st' : SystemState)
+    (hOk : UntypedStage authority untypedId childId newObj allocSize st st') :
+    childId.word ≠ 0 := by
+  obtain ⟨_, _, _, _, _, ⟨_, _, _, h0⟩, _⟩ := hOk
+  exact h0
 
 /-- WS-ZA ZA6.32: **the stage's child is no interrupt node**: a fresh child id
 is none of the nodes' reserved ids. -/
@@ -878,7 +927,7 @@ bytes would be.**
 
 The region at free index `idx` — `[regionBase + idx,
 regionBase + idx + 2 ^ sizeBits)` — of the parent's memory kind, with its
-**parent stamped** (`parent := some parentId`) and nothing carved from it yet.
+**parent stamped** (`parentWord := parentId.word`) and nothing carved from it yet.
 The stamp is what the carve's AN6-C.2 contract asks every caller
 carving an `.untyped` child to perform, and what the transitive
 `untypedAncestorRegionsDisjoint` walk reads.  The carve is the only way a
@@ -890,7 +939,7 @@ def untypedNextChild (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
   { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice
-    parent := some parentId }
+    parentWord := parentId.word }
 
 /-- **The child's size is `2 ^ sizeBits`**, below the word's width. -/
 theorem untypedNextChild_regionSize (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
@@ -973,28 +1022,62 @@ noncomputable def carvedCNode (radixBits : Nat) : CNode :=
 theorem slotArrayOf_nil (rw : Nat) : slotArrayOf rw [] = Array.replicate (2 ^ rw) none := by
   apply Array.ext <;> simp [slotArrayOf]
 
+/-- The byte count of a carved CNode's link words, as the word shift the carve
+computes it: 64 bytes (eight words) per slot. -/
+theorem carveLinkBytes_toNat (rw : Nat) (h : rw ≤ 57) :
+    ((64 : UInt64) <<< rw.toUInt64).toNat = 8 * (slotLinkWords * 2 ^ rw) := by
+  have hr : rw.toUInt64.toNat = rw := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (by omega : rw < 64), Nat.shiftLeft_eq]
+  have : 2 ^ rw ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) h
+  show 64 * 2 ^ rw % 2 ^ 64 = 8 * (8 * 2 ^ rw)
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- The byte count of a carved CNode's occupancy words: 16 bytes (two words)
+per slot. -/
+theorem carveOccBytes_toNat (rw : Nat) (h : rw ≤ 57) :
+    ((16 : UInt64) <<< rw.toUInt64).toNat = 8 * (2 * 2 ^ rw) := by
+  have hr : rw.toUInt64.toNat = rw := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (by omega : rw < 64), Nat.shiftLeft_eq]
+  have : 2 ^ rw ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) h
+  show 16 * 2 ^ rw % 2 ^ 64 = 8 * (2 * 2 ^ rw)
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- The compiled carve: the empty slots written as one replicated array, so no
 per-slot function is built or called (`carvedCNode_eq_impl`). -/
-def carvedCNodeImpl (radixBits : Nat) : CNode where
-  radixWidth := radixBits
-  cells := Array.replicate (2 ^ radixBits) none
-  cells_size := Array.size_replicate
-  links := Array.replicate (slotLinkWords * 2 ^ radixBits) 0
-  links_size := Array.size_replicate
-  occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixBits) none)
-    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size
-    (Array.replicate (2 * 2 ^ radixBits) 0) 0
-  occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-  occHead := SlotOccupancy.buildHead (Array.replicate (2 ^ radixBits) none)
-    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size 0
-  occ_agree := SlotOccupancy.build_encodes _ _
-    (by rw [Array.size_replicate, Array.size_replicate])
-  spare := Squash.mk (spareCellsFor radixBits)
+def carvedCNodeImpl (radixBits : Nat) : CNode :=
+  let radixWidth := min radixBits 57
+  { radixWidth := radixWidth
+    cells := Array.replicate (2 ^ radixWidth) none
+    cells_size := Array.size_replicate
+    radixWidth_le := Nat.min_le_right _ _
+    links := WordArray.zerosW (64 * 2 ^ radixWidth)
+      ((64 : UInt64) <<< radixWidth.toUInt64)
+    links_size := by
+      rw [WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))]
+      exact WordArray.bytes_size_zeros _
+    occ := WordArray.zerosW (16 * 2 ^ radixWidth) ((16 : UInt64) <<< radixWidth.toUInt64)
+    occ_size := by
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      exact WordArray.bytes_size_zeros _
+    occHead := 0
+    occ_agree := by
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      exact ⟨[], SlotOccupancy.encodes_empty _
+        (fun i => by
+          simp only [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?,
+            Array.getElem?_replicate]
+          split <;> simp) _⟩
+    spare := Squash.mk (spareCellsFor radixWidth) }
 
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
-  simp only [slotArrayOf_nil]
+  simp only [slotArrayOf_nil,
+    WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
+    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)),
+    SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**
@@ -1111,7 +1194,7 @@ noncomputable def CarveRequest.object (untypedId childId : SeLe4n.ObjId) (ut : U
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1142,7 +1225,7 @@ def CarveRequest.objectImpl (untypedId childId : SeLe4n.ObjId) (ut : UntypedObje
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
 
 @[csimp] theorem CarveRequest.object_eq_impl :
     @CarveRequest.object = @CarveRequest.objectImpl := by
@@ -2130,7 +2213,7 @@ theorem untypedNextChild_of_retype_ok
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % 2 ^ b = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % SeLe4n.pageBytes = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).isDevice = ut.isDevice ∧
-    (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).parent = some untypedId ∧
+    (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).parentWord = untypedId.word ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).children = [] := by
   obtain ⟨ut₀, ut', cap₀, _, _, offset, _, hObj₀, _, hSz, hLk₀, _, hAlloc, _, _, _⟩ :=
     untypedStage_ok_decompose st st' authority untypedId childId _ _ hStep
@@ -2309,7 +2392,7 @@ theorem untypedRetypeObject_ok_untyped
       (untypedNextChild ut idx untypedId b).regionBase.toNat % 2 ^ b = 0 ∧
       (untypedNextChild ut idx untypedId b).regionBase.toNat % SeLe4n.pageBytes = 0 ∧
       (untypedNextChild ut idx untypedId b).isDevice = ut.isDevice ∧
-      (untypedNextChild ut idx untypedId b).parent = some untypedId ∧
+      (untypedNextChild ut idx untypedId b).parentWord = untypedId.word ∧
       ∃ cn cn' : CNode, st'.objects[dst.cnode]? = some (.cnode cn') ∧
         cn'.withoutLinks = (cn.insert dst.slot (untypedCapability childId)).withoutLinks := by
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=

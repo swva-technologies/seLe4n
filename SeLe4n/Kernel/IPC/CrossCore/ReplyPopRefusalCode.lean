@@ -37,7 +37,7 @@ reply `rid` (record `rp`) heads, read off the frame below. -/
     | none => 1
     | some bR =>
       if !(match bR.next with
-           | some (.frame f) => f.val == rid.val
+           | some (.frame f) => f.word == rid.word
            | _ => false) then 2
       else if bR.callerCode == 0 then 3
       else 0
@@ -66,7 +66,7 @@ theorem replyStackOuterCaller?_at_head {st : SystemState} {rid : SeLe4n.ReplyId}
       dsimp only
       have hF : (bR.next != some (.frame rid)) =
           !(match bR.next with
-            | some (.frame f) => f.val == rid.val
+            | some (.frame f) => f.word == rid.word
             | _ => false) := by
         rcases bR.next with _ | (_ | f) <;> simp
         rename_i a
@@ -81,7 +81,7 @@ theorem replyStackOuterCaller?_at_head {st : SystemState} {rid : SeLe4n.ReplyId}
           rw [h1, h2]; rfl
       rw [hF]
       by_cases hc : (match bR.next with
-            | some (.frame f) => f.val == rid.val
+            | some (.frame f) => f.word == rid.word
             | _ => false) = true
       · simp only [hc, Bool.not_true, Bool.false_eq_true, if_false]
         by_cases h0 : bR.callerCode = 0
@@ -129,13 +129,13 @@ theorem tcbAbsentCode_eq (st : SystemState) (t : SeLe4n.ThreadId) :
 
 /-- `outerCallerAcceptableAfterReply`, the outer caller given as its code. -/
 @[inline] def afterReplyAcceptableCode (st : SystemState) (c server owner : SeLe4n.ThreadId)
-    (o : Nat) : Bool :=
+    (o : UInt64) : Bool :=
   if o == 0 then true
-  else if o == c.val then false
+  else if o == c.word then false
   else outerCallerAcceptableCode st server owner o
 
 theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.ThreadId)
-    (o : Nat) :
+    (o : UInt64) :
     afterReplyAcceptableCode st c server owner o =
       outerCallerAcceptableAfterReply st c server owner (SeLe4n.ThreadId.ofLinkCode o) := by
   unfold afterReplyAcceptableCode
@@ -145,39 +145,21 @@ theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.
       unfold SeLe4n.ThreadId.ofLinkCode; simp [h0]
     rw [hS]
     simp only [outerCallerAcceptableAfterReply, beq_iff_eq, h0, if_false]
-    by_cases hc : o = c.val
+    by_cases hc : o = c.word
     · have : (⟨o⟩ : SeLe4n.ThreadId) = c := by cases c; simp_all
       simp [hc]
     · have hne : (⟨o⟩ : SeLe4n.ThreadId) ≠ c := by cases c; simp_all
       simp only [hc, if_false, hne]
       rw [outerCallerAcceptableCode_eq, hS]
 
-/-- `heldPopOuter?`, the outer caller given and answered as its code. -/
-@[inline] def heldPopOuterCode (st : SystemState) (holder : SeLe4n.ThreadId) (o : Nat) : Nat :=
-  match st.getTcb? holder with
-  | some ht => if ht.scBindingScCode == 0 || ht.scBindingOwnerCode == 0 then 0 else o
-  | none => o
-
-theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : Nat) :
-    SeLe4n.ThreadId.ofLinkCode (heldPopOuterCode st holder o) =
-      heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode o) := by
-  unfold heldPopOuterCode heldPopOuter? heldPopOwner?
-  cases st.getTcb? holder with
-  | none => rfl
-  | some ht =>
-    dsimp only
-    have := TCB.schedContextBinding_not_isDonated ht
-    cases hd : ht.schedContextBinding.isDonated <;> rw [hd] at this <;>
-      simp only [Bool.not_false, Bool.not_true] at this <;> rw [← this] <;> rfl
-
 /-- **The pop's checks after its outer caller**, read off codes: the context
 `s` the answered reply heads, its holder's code `h` (`0`: no holder) and the
 outer caller's code `o`, answered as `popRefusalOfCode`'s word. -/
 @[inline] def replyPopCheckCode (st : SystemState) (c : SeLe4n.ThreadId)
-    (s : SeLe4n.SchedContextId) (h o : Nat) : Nat :=
+    (s : SeLe4n.SchedContextId) (h o : UInt64) : Nat :=
   if h == 0 then
     if recipientAcceptableCode st c then
-      if s.val == 0 then 3
+      if s.word == 0 then 3
       else if !afterReplyAcceptableCode st c c c o then 2
       else if tcbAbsentCode st c then 1
       else 0
@@ -202,7 +184,7 @@ variable {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply} {s : SeLe4n.Sche
 
 theorem donationHeadOf?_at_head (hRp : st.getReply? rid = some rp)
     (hN : rp.next = some (.head s)) (hSR : sc.scReply = some rid) :
-    donationHeadOf? st s sc = .ok (some (rid, rp)) := by
+    donationHeadOf? st s sc = .ok (some ⟨rid, rp⟩) := by
   unfold donationHeadOf?
   rw [hSR]
   simp only [hRp, hN, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -226,7 +208,7 @@ end HeadFacts
 section HeadBranches
 
 variable {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply} {s : SeLe4n.SchedContextId}
-  {sc : SchedContext} {c : SeLe4n.ThreadId} {o : Nat}
+  {sc : SchedContext} {c : SeLe4n.ThreadId} {o : UInt64}
 
 /-- The unheld pop's refusal, read off codes. -/
 theorem replyPopCheckCode_unheld (hRp : st.getReply? rid = some rp)
@@ -266,19 +248,13 @@ theorem replyPopCheckCode_unheld (hRp : st.getReply? rid = some rp)
 
 theorem scId?_isEqSome_eq_linkIs (t : TCB) (s : SeLe4n.SchedContextId) :
     t.schedContextBinding.scId?.isEqSome s = SeLe4n.SchedContextId.linkIs t.scBindingScCode s := by
-  unfold TCB.schedContextBinding SchedContextBinding.ofCodes SeLe4n.SchedContextId.linkIs
-  obtain ⟨sv⟩ := s
-  cases t.scBindingScCode with
-  | zero => rfl
-  | succ k =>
-    dsimp only
-    split <;>
-    · simp only [SchedContextBinding.scId?, Option.isEqSome]
-      apply Bool.eq_iff_iff.mpr
-      simp
+  apply Bool.eq_iff_iff.mpr
+  rw [← SchedContextBinding.scId?_ofCodes_eq_some_iff _ t.scBindingOwnerCode]
+  show t.schedContextBinding.scId?.isEqSome s = true ↔ t.schedContextBinding.scId? = some s
+  cases t.schedContextBinding.scId? <;> simp [Option.isEqSome]
 
 /-- The held pop's refusal (returned or kept), read off codes. -/
-theorem replyPopCheckCode_held {h : Nat} (hRp : st.getReply? rid = some rp)
+theorem replyPopCheckCode_held {h : UInt64} (hRp : st.getReply? rid = some rp)
     (hN : rp.next = some (.head s)) (hSc : st.getSchedContext? s = some sc)
     (hSR : sc.scReply = some rid) (hK : popOuterRefusalCode st rid rp = 0)
     (hB : sc.boundThreadCode = h) (h0 : h ≠ 0) :
@@ -344,7 +320,7 @@ so the test builds nothing. -/
       | none => 0
       | some sc =>
         if (match sc.scReply with
-            | some h => h.val == rid.val
+            | some h => h.word == rid.word
             | none => false) then
           if popOuterRefusalCode st rid rp == 0 then
             replyPopCheckCode st c s sc.boundThreadCode (popOuterCode st rp)
@@ -361,7 +337,7 @@ theorem popRefusalOfCode_ne_zero {k : Nat} (hk : k ≠ 0) :
 
 theorem scReply_test_eq (sc : SchedContext) (rid : SeLe4n.ReplyId) :
     (match sc.scReply with
-     | some h => h.val == rid.val
+     | some h => h.word == rid.word
      | none => false) = (sc.scReply == some rid) := by
   cases sc.scReply with
   | none => rfl

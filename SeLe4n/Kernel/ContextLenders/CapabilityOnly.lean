@@ -497,7 +497,7 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
   obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   rw [hEq]
   have F := LendersFrame.updateSchedContext st (SeLe4n.SchedContextId.ofObjId vScId.val)
-    (fun sc => { sc with notificationCode := n.val }) (fun _ => rfl) hInv
+    (fun sc => { sc with notificationCode := n.word }) (fun _ => rfl) hInv
   refine (LendersStep.of_frame F).andThen fun h' => ?_
   refine LendersStep.of_insert h' rfl (by rw [h1]; rfl) (by rw [h1]; rfl) (by rw [h1]; rfl)
     (bindingViewsGrow_of_notificationSlot (fun x hx => ?_) (by
@@ -506,7 +506,7 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
     (ObjectStore.invExt_insert _ _ _ h')
   · rw [ObjectStore.getElem?_insert_ne _ _ hx h']
   · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val :=
-      SeLe4n.SchedContextId.eq_of_linkIs_val hs
+      SeLe4n.SchedContextId.eq_of_linkIs_word hs
     subst e; exact hL
 
 namespace LendersFrame
@@ -591,8 +591,8 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
         · exact absurd h (by simp)
         · rename_i stStored hStore
           have V := contextStackViewsAgree_of_objectsAgreeOffReleaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩)
-          have Fp := purgeReplenishment st ⟨vScId.val.toNat⟩ hInv
+            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)
+          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
           have F1 : LendersFrame st stStored := Fp.andThen fun hI =>
             storeSchedContext_keepHead (s := SeLe4n.SchedContextId.ofObjId vScId.val) hI hStore (by
               rw [configuredSchedContext_scReply]
@@ -894,7 +894,7 @@ theorem irqControlGet {control dst : CSpaceAddr} {line : Nat} {st st' : SystemSt
   | none =>
     rw [hR] at h
     simp only at h
-    cases hI : _root_.SeLe4n.Kernel.cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    cases hI : _root_.SeLe4n.Kernel.cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at h; cases h
     | ok pr =>
@@ -944,8 +944,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   split
   · split
     · exact refl hInv
-    · rename_i k _
-      exact (updateSchedContext st ⟨k + 1⟩ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
+    · exact (updateSchedContext st _ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
         fun h => updateTcb _ t _ h
   · exact refl hInv
 
@@ -1111,9 +1110,9 @@ theorem untypedRetypeObject_linksShrink {src dst : CSpaceAddr} {childId : SeLe4n
   have L2 : contextStackLinksShrink stUt stCh := by
     refine contextStackLinksShrink_storeObject hI1 hStCh (fun _ r _ hr => ?_) (fun x hx => ?_)
       (fun l hl => ?_) (.of_free (by cases req <;> rfl))
-    · cases req <;> simp [CarveRequest.object, objStackHead,
+    · cases req <;> simp [CarveRequest.object, objStackHead, SchedContext.scReply,
         SeLe4n.Kernel.SchedContext.empty] at hr
-    · cases req <;> simp [CarveRequest.object, objStackPrev, SeLe4n.Kernel.Reply.empty] at hx
+    · cases req <;> simp [CarveRequest.object, objStackPrev, Reply.prev, SeLe4n.Kernel.Reply.empty] at hx
     · cases req <;> simp [CarveRequest.object, objStackCaller, SeLe4n.Kernel.Reply.empty] at hl
   have L3 := (chainObjectsKept.storeObject_other hI2 hStIdx (fun _ e => by cases e)
     (fun _ e => by cases e)).linksShrink
@@ -1252,7 +1251,7 @@ theorem finaliseReplyUnheldPop (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
       | some rid =>
         rw [hR] at hHd
         have hx : rid.toObjId = x := by
-          have := beq_iff_eq.mp hHd; cases rid; cases x; simp_all [SeLe4n.ReplyId.toObjId]; rfl
+          have := beq_iff_eq.mp hHd; cases rid; cases x; simp_all [SeLe4n.ReplyId.toObjId]
         have hRp : st.getReply? rid = some r := by
           rw [SystemState.getReply?_eq_some_iff, hx]
           rw [SystemState.getObject?_eq_getElem] at hX; exact hX
@@ -1273,7 +1272,7 @@ contexts keeping their heads, its binding words shrinking by the step lemmas of
 `FinaliseBindingShrink`, or is one of the removals (the cut, the unstack), or
 one of the two pops (the cancel of a reply's caller, the unheld pop), each
 discharging its owner obligation at its own pre-state. -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (LendersStep ctx st)
     (fun e q s next t faulted h _ _ _ _ => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
@@ -1287,9 +1286,9 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
     (fun a s b t h c d e f => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.storeUnbindNotification s t _ hI)
       (FinaliseBindingShrink.unbindStep _ a s b t (.refl hI) c d e f)))
-    (fun s t tcb h a b c d => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
+    (fun s t tcb h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.descheduleAt s t _ hI)
-      (FinaliseBindingShrink.scDescheduleStep _ s t tcb (.refl hI) a b c d)))
+      (FinaliseBindingShrink.scDescheduleStep _ s t tcb (.refl hI) a b c)))
     (fun s s' t tcb sc x h hT hS hSc hB hOk => h.andThen fun hI => of_frame
       (LendersFrame.of_finaliseFrame
         (FinaliseFrame.releaseStep s s s' t tcb sc x (.refl hI) hT hS hSc hB hOk)
@@ -1300,9 +1299,9 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
     (fun s e q t ep tcb h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb hI)
       (FinaliseBindingShrink.endpointCancelStep _ s e q t ep tcb (.refl hI) a b c)))
-    (fun s t tcb h a b c d e => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
+    (fun s t tcb h a b c d => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.suspend s t hI)
-      (FinaliseBindingShrink.suspendStep _ s t tcb (.refl hI) a b c d e)))
+      (FinaliseBindingShrink.suspendStep _ s t tcb (.refl hI) a b c d)))
     (fun s t h => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.releaseCores s t hI) (FinaliseBindingShrink.releaseStep _ s t (.refl hI))))
     (fun s s1 _ _ _ r h _ _ hR _ hS _ _ _ _ => h.andThen fun hI => of_frame
@@ -1353,7 +1352,7 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
   exact ((cspaceDeleteSlotCore hInv hC).trans (withCdt stC (stC.cdt.spliceNode addr))).trans
     (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
 
-theorem retireFinalObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) := by
   refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => ?_⟩ <;>
@@ -1386,7 +1385,7 @@ variable {ctx : LabelingContext}
 /-- **The retire of what a final delete destroyed**, a labelled step: a node's
 line, or the registration's release, the finalisation (whose two reply pops are
 its labelled steps) and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]

@@ -1,3 +1,74 @@
+## v0.37.174 — Ids, slots, links and capability targets as machine words (WS-SX SX53.3)
+
+Object, thread, scheduling-context and reply ids, slot numbers, every link the
+kernel follows, CNode occupancy and a capability's target payload are `UInt64`
+words in the compiled kernel, with 0 as the null link, as in seL4. The
+no-allocation census falls: bignum 4155 to 2904, fresh 477 to 402,
+boxedWord 61 to 50, arrayGrowth 24 to 22 (indirect 1 unchanged). The
+state-hold pin falls from 325 holds in 240 entries to 286 in 222, and the reach
+gate's unreached pin from 2552 to 2533 (class-two list 1304 to 1290). The linked
+image keeps 2028 functions no kernel entry runs, from 2053.
+
+- **Ids and slots.** `ObjId`, `ThreadId`, `SchedContextId`, `ReplyId`,
+  `ServiceId` and `Slot` hold `word : UInt64`; `val` and `toNat` are the proof
+  view and `ofNat` truncates. A CNode's radix is bounded so that every slot
+  number is a word.
+- **Null means no object.** A link stores the id itself. `SystemState.nullFree`
+  states that no object is stored at id 0; `cdtLinksAgree` carries it and the
+  carve's fresh-id check keeps it. A delete whose target word is 0 retires
+  nothing.
+- **Links as words.** A CNode slot's derivation links and its occupancy links
+  are little-endian words in byte arrays (`Model/WordArray.lean`), as are a
+  thread's space-slot links. A thread's IPC state is three words (tag, object,
+  replier) in the style of seL4's `thread_state`. A reply's place in its stack
+  is `prevCode`, `nextFrameCode` and `headOfCode`; a context's head is
+  `scReplyCode`.
+- **Capability targets.** Each target carries one word. The kind that named a
+  single CNode slot is deleted: no kernel path created one and seL4 has none.
+- **Word vectors.** Per-core current-thread and release-head codes, FP owners,
+  the free-id pools and the ASID tables are `WordVec`, so a write boxes
+  nothing. A free-id pool never grows an array.
+- **Zero fill by blocks.** A new CNode's links, a thread's space links, a page
+  table's entries and an ASID pool's words are zeroed by copying a constant
+  4 KiB block of zeros (`WordArray.pushZeros`), not byte by byte. The fill is
+  proved equal to appending that many zeros (`pushZeros_eq`), and an array with
+  room for every byte is filled in place.
+- **No record held across its own rewrite.** A step that reads only words of a
+  record is compiled to borrow it, so its caller kept a thread or scheduling
+  context alive across the write that replaces it, and the write copied it. The
+  cancels, the bound signal's wake, the queue removal and the donation steps now
+  take the words they read (`waitWords`, the `*Words` forms), each joined to its
+  specification by a `@[csimp]` proof.
+- **Object sizes.** A retyped reply takes 168 bytes in 6 cells (from 224 in 9),
+  a scheduling context 360 (from 400), an untyped 136 (from 152) and a thread
+  2256 (from 2248).
+- **Reads by machine index.** The object store, CNode cells and label tables
+  index by the id's word where it fits `USize`. An index that does not fit
+  takes one out-of-line `Nat` path (`ObjectStore.slotIndex`, `slotCellIndex`,
+  `LabelMap.applyCold` and the `*Cold` writers). No 64-bit board takes that
+  path; Lean cannot prove an array's size is below `USize.size`, so it exists.
+- **Compiled forms.** The reply-stack pops, donation returns, timeouts, waits,
+  suspend and priority reschedules, audit reads and address-space lookups read
+  link words and build their answer once, each joined to its specification by
+  an equality; the specifications no compiled path runs are `noncomputable`.
+  The donation returns write the context and both threads through
+  `storeReturnedContextWords` and `storeTcbBindingWords`.
+- **Restated rows.** `TimeoutError` is a record. The SyscallDispatch row for a
+  retired trap number expects `invalidSyscallNumber`. The donation push's chain
+  theorems take `scId.word ≠ 0`.
+- **New census rows** are the cold paths, the word arrays' own primitives, the
+  carve (`CarveRequest.objectW`) and renamed compiled forms.
+  `holdDeliveredBody` now holds the one boxed badge seven delivery functions
+  each built.
+- **Test-only instances.** Equality and printing instances only suites use live
+  in `SeLe4n/Testing/RecordDecisions.lean` and `ObjectRepr.lean` (now also a
+  thread's, a CNode's and an ASID pool's printing), outside the kernel. Lemmas nothing
+  uses, and copies of lemmas stated elsewhere, are deleted.
+- Tier 3 anchors, and the negative ones that name a link write, follow the word
+  fields.
+- The per-core routing check counts a `WordVec numCores` scheduler field as a
+  per-core slot, so the current-thread and release-head words stay covered.
+
 ## v0.37.173 — Free index, carve and ASIDs as machine words (WS-SX SX53.3)
 
 An untyped capability's free index, an untyped's size, the carve's fit check

@@ -71,7 +71,7 @@ theorem revokeService_keyFrame {sid : ServiceId} {st st' : SystemState}
 
 /-- WS-ZA ZA5.5: the release of a final endpoint's registration feeds no key: it
 is a revocation or nothing. -/
-theorem releaseFinalRegistration_keyFrame (target : Nat) (st : SystemState)
+theorem releaseFinalRegistration_keyFrame (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) : capabilityKeyFrame st (releaseFinalRegistration target st) := by
   rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
   · rw [hE]; exact capabilityKeyFrame_refl hInv
@@ -248,7 +248,7 @@ theorem mintReplyCapWithCdt_machine_eq {st st' : SystemState} {src dst : CSpaceA
         · contradiction
       · contradiction
 
-theorem releaseFinalRegistration_machine (target : Nat) (st : SystemState) :
+theorem releaseFinalRegistration_machine (target : UInt64) (st : SystemState) :
     (releaseFinalRegistration target st).machine = st.machine := by
   unfold releaseFinalRegistration
   repeat' split
@@ -506,7 +506,7 @@ theorem stepCoversInv_trans {e : CoreId} {a b d : SystemState} (h₁ : stepCover
 
 /-- A binding that names a scheduling context carries its code. -/
 theorem SchedContextBinding.scCode_of_scId? {b : SchedContextBinding} {sc : SeLe4n.SchedContextId}
-    (h : b.scId? = some sc) : b.scCode = sc.val := by
+    (h : b.scId? = some sc) : b.scCode = sc.word := by
   cases b with
   | unbound => cases h
   | bound s => cases h; rfl
@@ -517,7 +517,7 @@ fields are untouched, and the scheduling context its binding names is named by
 it, so — the binding pair, the loan record and the budgets holding — the retire
 guard refuses that context (`schedContextRetirable_false_of_tcbNamed`) and it
 stays. -/
-theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -531,7 +531,7 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder 
   | some o =>
     cases o with
     | schedContext s =>
-      have hN : objectNamesSchedContext (.tcb x) ⟨sc.toObjId.val⟩ = true := by
+      have hN : objectNamesSchedContext (.tcb x) ⟨sc.toObjId.word⟩ = true := by
         have hc := SchedContextBinding.scCode_of_scId? hsc
         rw [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at hc
         simp only [objectNamesSchedContext, Bool.or_eq_true]
@@ -565,7 +565,7 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder 
 /-- **The retire keeps the key of every thread it keeps**: the thread's own
 fields are untouched and the context its binding names stays
 (`retireFinalObject_getSchedContext?_named`). -/
-theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt)
     {t : SeLe4n.ThreadId} {x : TCB}
     (hx : (retireFinalObject ec target recorder st).getTcb? t = some x) :
@@ -581,7 +581,7 @@ theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : Nat) (st
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
-theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -599,7 +599,7 @@ theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : Na
 
 /-- **The retire keeps every resident's TCB**: a thread it erases is held on
 no core (`threadRetirable`), so no core's resident is a thread it erases. -/
-theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     residentTcbKeptOffCore e st (retireFinalObject ec target recorder st) := by
   intro c _ r hR hT
@@ -610,7 +610,7 @@ theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : Nat
     hE | ⟨-, hId, -, -, hH⟩
   · rw [(SystemState.getTcb?_eq_some_iff _ r x).mpr (hE.trans hk)]; rfl
   · have hEq : x.tid = r :=
-      SeLe4n.ThreadId.toObjId_injective _ _ (congrArg SeLe4n.ObjId.ofNat hId)
+      SeLe4n.ThreadId.toObjId_injective _ _ (congrArg SeLe4n.ObjId.mk (UInt64.toNat_inj.mp hId))
     have hNo : st.machine.residentOnSomeCore x.tid = false := by
       unfold threadHeldOnSomeCore at hH
       simp only [Bool.or_eq_false_iff] at hH
@@ -623,7 +623,7 @@ thread's run-queue links, so no core's queue gains a thread and no current slot
 moves, and every thread it keeps keeps its key
 (`retireFinalObject_schedKeyView`); the thread it erases is queued nowhere and
 claims nothing afterwards. -/
-theorem retireFinalObject_stepCovers (e ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject_stepCovers (e ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st) :
     stepCovers e st (retireFinalObject ec target recorder st) ∧
       (retireFinalObject ec target recorder st).objects.invExt := by
@@ -1112,7 +1112,7 @@ holder descheduled (`cancelIpcBlockingReclaimed_stepCovers`) — with its boost
 reverted (`propagatePipChainCrossCore_stepCovers`), a stashed reply's unlink, a stash
 that is no key input (`updateTcb_keyFrame`), and a reply's pop off an unheld
 context with its settle (`finaliseReplyUnheldPop_stepCovers`). -/
-theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     stepCovers e st (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt :=
   finaliseFinalObject_closed (fun s => stepCovers e st s ∧ s.objects.invExt)
@@ -1131,7 +1131,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
       have hSpec := unbindNotification_of_inPlace s t hIn
       rw [hCode] at hSpec
       exact stepCoversInv_trans h.1 (unbindNotification_keyFrame _ _ _ h.2 hSpec).stepCoversInv)
-    (fun s t _ h _ _ _ _ =>
+    (fun s t _ h _ _ _ =>
       have d := descheduleAtPlacement_stepCovers e s t h.2
       ⟨stepCovers_trans h.1 d.1, d.2⟩)
     (fun _ _ _ _ _ _ h _ _ _ _ hOk =>
@@ -1141,7 +1141,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
         Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s t tcb h.2⟩)
     (fun s en q t ep tcb h hT hE hC =>
       stepCoversInv_trans h.1 (storeEndpointBlockedCancelled_stepCovers e s en q t ep tcb h.2 hT hE hC))
-    (fun s t _ h _ _ _ _ _ =>
+    (fun s t _ h _ _ _ _ =>
       have d := descheduleAtPlacement_stepCovers e s t h.2
       stepCoversInv_trans (stepCovers_trans h.1 d.1) (updateTcb_keyFrame _ t
         (f := finalisedSuspendMark) (fun _ => rfl) d.2).stepCoversInv)
@@ -1162,9 +1162,9 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
       have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2 hS
       have hK1 : keyInputsEq s s1 := keyInputsEq_storeObject h.2 hS (by
         rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hR]; rfl)
-      have hK2 : keyInputsEq s1 (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) :=
+      have hK2 : keyInputsEq s1 (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) :=
         keyInputsEq_updateSchedContext hI1
-      have hSch : (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }).scheduler =
+      have hSch : (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }).scheduler =
           s.scheduler := by
         rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq s s1 _ _ hS]
       exact ⟨stepCovers_trans h.1 (stepCovers_of_keys_sched (keyInputsEq_trans hK1 hK2) hSch),
@@ -1279,7 +1279,7 @@ theorem coversWithDeleteBundle.delete {e ec : CoreId} {st s s' : SystemState} {c
     cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ.2 hD⟩
 
 /-- A finalisation inside a loop extends the coverage and keeps the bundle. -/
-theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : Nat)
+theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : UInt64)
     (hQ : coversWithDeleteBundle e st s) : coversWithDeleteBundle e st (finaliseFinalObject d s) :=
   ⟨stepCovers_trans hQ.1 (finaliseFinalObject_stepCovers e d s hQ.2.1.2.1).1,
     finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ.2⟩
@@ -2007,6 +2007,7 @@ theorem cancelRecvBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
     stepCovers e st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
       (cancelRecvBusyReply ctx tid gate decoded ec st).objects.invExt := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact ⟨stepCovers_refl e st, hInv⟩
   · exact cancelReplyHolder_stepCovers e st _ ec hInv

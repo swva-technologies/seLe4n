@@ -181,7 +181,7 @@ private def badge1 : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 3
 private def badge2 : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 5
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The 4-core notification workload: an idle notification + an endpoint (for the
@@ -631,6 +631,15 @@ private def allPublicCtx : LabelingContext :=
   { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel, threadLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel,
     endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
 
+/-- `notificationSignalBoundCrossCoreDispatchChecked`, compiled once: the entry
+is `@[inline]`, so each call would expand the whole signal path in place. -/
+@[noinline] private def signalBoundCheckedOutOfLine (ctx : LabelingContext)
+    (notificationId : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
+    (executingCore : CoreId) (st : SystemState) :
+    SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
+  notificationSignalBoundCrossCoreDispatchChecked ctx notificationId signaler badge
+    executingCore st
+
 private def runCheckedDispatchChecks : IO Unit := do
   IO.println "--- §3.10 checked cross-core dispatch (wait dispatch + bound-signal flow gates, review #3) ---"
   -- (a) The unchecked wait dispatch descheds the caller on its OWN (current) core.
@@ -658,16 +667,16 @@ private def runCheckedDispatchChecks : IO Unit := do
         (decide (boundDeliveryTarget? stBound nId = some (boundT, epId)))
       -- ALLOWED (all public): the bound delivery goes through, badge delivered.
       let (stAllow, resAllow) :=
-        notificationSignalBoundCrossCoreDispatchChecked allPublicCtx nId signallerT badge1 bootCoreId stBound
+        signalBoundCheckedOutOfLine allPublicCtx nId signallerT badge1 bootCoreId stBound
       assertBool "an all-public bound signal delivers the badge to the bound TCB"
         (match resAllow with | .ok _ => deliveredBadgeIs stAllow boundT badge1 | .error _ => false)
       -- DENIED signaler→notification (high signaller → low notification): fail-closed.
       let sigDeniedCtx : LabelingContext :=
         { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == signallerT then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == signallerT then highLabel else lowLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD1, resD1) :=
-        notificationSignalBoundCrossCoreDispatchChecked sigDeniedCtx nId signallerT badge1 bootCoreId stBound
+        signalBoundCheckedOutOfLine sigDeniedCtx nId signallerT badge1 bootCoreId stBound
       assertBool "a high signaller → low notification signal is denied (.flowDenied)"
         (match resD1 with | .error .flowDenied => true | _ => false)
       assertBool "the denied signaler→notification signal leaves the notification unchanged"
@@ -675,11 +684,11 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED notification→receiver (review #3): signaler→notification permitted, but
       -- the badge must NOT reach a LOW bound receiver.  Notification HIGH, receiver LOW.
       let recvDeniedCtx : LabelingContext :=
-        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o == nId then highLabel else lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == boundT then lowLabel else highLabel
+        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o == nId then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == boundT then lowLabel else highLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD2, resD2) :=
-        notificationSignalBoundCrossCoreDispatchChecked recvDeniedCtx nId signallerT badge1 bootCoreId stBound
+        signalBoundCheckedOutOfLine recvDeniedCtx nId signallerT badge1 bootCoreId stBound
       assertBool "review #3: a bound delivery to a LOW receiver is denied (.flowDenied)"
         (match resD2 with | .error .flowDenied => true | _ => false)
       assertBool "review #3: the denied bound delivery does NOT leak the badge to the low receiver"

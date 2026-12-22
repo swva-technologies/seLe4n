@@ -56,7 +56,7 @@ def registryInvariant (st : SystemState) : Prop :=
 theorem default_serviceRegistry_none (sid : ServiceId) :
     (default : SystemState).serviceRegistry[sid]? = none := by
   rw [SystemState.serviceRegistry_getElem?]
-  have : (default : SystemState).objects[SeLe4n.ObjId.ofNat sid.toNat]? = none :=
+  have : (default : SystemState).objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? = none :=
     SystemState.default_objects_getElem? _
   rw [this]
 
@@ -120,8 +120,8 @@ theorem registerService_preserves_registryInterfaceValid
     cases hStep
   obtain ⟨epId, ep, hTarget, hObj, _, _, rfl⟩ := registerService_ok hStep
   intro sid reg hReg
-  by_cases hk : epId = SeLe4n.ObjId.ofNat sid.toNat
-  · have hs : sid = ServiceId.ofNat epId.toNat := by rw [hk]; rfl
+  by_cases hk : epId = (⟨sid.word⟩ : SeLe4n.ObjId)
+  · have hs : sid = (⟨epId.word⟩ : ServiceId) := by rw [hk]
     subst hs
     rw [SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv rfl] at hReg
     simp only [Endpoint.serviceRegistered_withService, EndpointService.ofRegistration_registered,
@@ -142,18 +142,20 @@ theorem revokeService_preserves_registryInterfaceValid
     (hInv : registryInterfaceValid st)
     (hObjInv : st.objects.invExt) :
     registryInterfaceValid st' := by
-  obtain ⟨ep, _, _, rfl⟩ := revokeService_ok hStep
+  obtain ⟨ep, _, _, hst'⟩ := revokeService_ok hStep
+  have hO : st'.objects = st.objects.insert (⟨sid.word⟩ : SeLe4n.ObjId)
+      (.endpoint (ep.withService {})) := by rw [hst']
   intro sid' reg hReg
-  by_cases hk : SeLe4n.ObjId.ofNat sid.toNat = SeLe4n.ObjId.ofNat sid'.toNat
-  · have hs : sid = sid' := by
-      have := congrArg SeLe4n.ObjId.toNat hk
-      exact congrArg ServiceId.ofNat this
+  by_cases hk : (⟨sid.word⟩ : SeLe4n.ObjId) = (⟨sid'.word⟩ : SeLe4n.ObjId)
+  · have hs : sid = sid' :=
+      congrArg (fun o : SeLe4n.ObjId => (⟨o.word⟩ : ServiceId)) hk
     subst hs
-    rw [show sid = ServiceId.ofNat (SeLe4n.ObjId.ofNat sid.toNat).toNat from rfl] at hReg
-    rw [SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv rfl] at hReg
+    have hE : st'.serviceRegistry[sid]? = _ :=
+      SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv hO
+    rw [hE] at hReg
     simp at hReg
-  · rw [SystemState.serviceRegistry_getElem?_insert_ne hObjInv rfl hk] at hReg
-    exact hInv sid' reg hReg
+  · rw [SystemState.serviceRegistry_getElem?_insert_ne hObjInv hO hk] at hReg
+    subst hst'; exact hInv sid' reg hReg
 
 -- ============================================================================
 -- Composed preservation

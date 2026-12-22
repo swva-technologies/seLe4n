@@ -195,6 +195,7 @@ capability that is no CNode's. -/
   | none => .error (.failedLookup false .invalidRoot)
   | some rootCap => lookupSlotForCNodeOp false rootCap index depth st
 
+set_option compiler.extract_closed false in
 /-- **seL4's checks of a MakePool, in its order** (`decodeARMMMUInvocation`'s
 `ARMASIDControlMakePool` case), answering the destination slot and the
 pool-table slot: the table has a free slot (`targetSlotOccupied`, seL4's
@@ -206,7 +207,7 @@ slot (`asidControlDstSlot`, its refusals), and the slot is empty
 free slot (`asidControlPoolSlot`).  WS-SX SX53.2 part 8: then the window's
 checks of the pool's carve (`untypedRetypeWindowRefusal`).  It reads the state
 and writes nothing. -/
-def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
+@[inline] def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
     Except KernelError (CSpaceAddr × Nat) :=
   if !asidTableHasFreeSlot st then .error .targetSlotOccupied else
@@ -404,7 +405,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
       st.objects[asidControlPoolObjId st parent]? = none ∧
       (untypedRetypeWindowResult parent dst (.asidPool k) 1 st).asidPoolAt?
         (asidControlPoolObjId st parent) =
-        some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize } ∧
+        some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) } ∧
       ∀ o, o ≠ asidControlPoolObjId st parent →
         (untypedRetypeWindowResult parent dst (.asidPool k) 1 st).asidPoolAt? o = st.asidPoolAt? o := by
   obtain ⟨U, ut0, cap0, a0, hU, C, F⟩ :=

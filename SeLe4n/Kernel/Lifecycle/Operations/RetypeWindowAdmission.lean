@@ -108,11 +108,18 @@ theorem windowObjId_admissible {st : SystemState} {U : SeLe4n.ObjId} {ut : Untyp
     (hU : st.getUntyped? U = some ut) (h : m < drawableObjIds st.idPools U) :
     st.objects[windowObjId st.idPools U m]? = none ∧
       isIrqNodeObjId InterruptLineSet.capacity (windowObjId st.idPools U m) = false ∧
-      childrenNameNone (windowObjId st.idPools U m) ut.children = true := by
+      childrenNameNone (windowObjId st.idPools U m) ut.children = true ∧
+      (windowObjId st.idPools U m).word ≠ 0 := by
   obtain ⟨k, p, hp, hx⟩ := windowObjId_mem_free h
   have hR := p.inRange _ hx
   have hFr := hB.poolsFresh k p hp _ hx
-  refine ⟨hFr, (hB.poolsPlaced.clear k p hp).2 _ hR.1 hR.2, ?_⟩
+  have hBase := (hB.poolsPlaced.clear k p hp).1
+  refine ⟨hFr, (hB.poolsPlaced.clear k p hp).2 _ hR.1 hR.2, ?_, ?_⟩
+  rotate_left
+  · intro e
+    have : (windowObjId st.idPools U m).toNat = 0 := by
+      simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, e]
+    omega
   rw [childrenNameNone_eq, Bool.not_eq_true']
   rw [Bool.eq_false_iff]
   intro hAny
@@ -182,7 +189,7 @@ theorem storeCNodeWith_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (i
 
 /-- A link write. -/
 theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (o : SeLe4n.ObjId)
-    (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     RetypeTablesGrow s (s.setSlotLinkWords o sl f c w) 0 := by
   cases hob : s.objects[o]? with
   | none =>
@@ -199,7 +206,7 @@ theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) 
 
 /-- A link write after writes that kept the tables. -/
 theorem RetypeTablesGrow.link {s0 s : SystemState} {n : Nat} (h : RetypeTablesGrow s0 s n)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     RetypeTablesGrow s0 (s.setSlotLinkWords o sl f c w) n :=
   (h.trans (setSlotLinkWords_tablesGrow h.objInv o sl f c w)).mono (by omega)
 
@@ -309,7 +316,7 @@ theorem agreeAt_cnode {s s' : SystemState} {x : SeLe4n.ObjId} {cn : CNode}
 
 /-- **A derivation edge leaves its parent with a child.** -/
 theorem hasCdtChildren_cdtAddChild {s : SystemState} (hInv : s.objects.invExt) {p : SlotRef}
-    (hp : s.slotInObject p) (c : SlotRef) (op : DerivationOp) :
+    (hp : s.slotInObject p) (c : SlotRef) (hc0 : c.cnode.word ≠ 0) (op : DerivationOp) :
     hasCdtChildren (s.cdtAddChild p c op) p = true := by
   unfold hasCdtChildren SystemState.linkHasChild SystemState.cdtAddChild SystemState.linkAddChild
   dsimp only
@@ -317,23 +324,23 @@ theorem hasCdtChildren_cdtAddChild {s : SystemState} (hInv : s.objects.invExt) {
   have hParentIn : (s.modifyCdt (·.addEdge p c op)).slotInObject p := hp
   generalize s.modifyCdt (·.addEdge p c op) = s0 at h0 hParentIn
   have key : ∀ (t : SystemState), t.objects.invExt → t.slotInObject p →
-      ((t.setSlotLinkWords p.cnode p.slot .firstChild (c.cnode.toNat + 1) (c.slot.toNat + 1)
+      ((t.setSlotLinkWords p.cnode p.slot .firstChild c.cnode.word c.slot.word
         ).slotLinkNodeWord p.cnode p.slot .firstChild != 0) = true := by
     intro t ht hpt
     have hL := SystemState.slotLinkAt_setSlotLinkWords_ref ht hpt .firstChild
-      (c.cnode.toNat + 1) (c.slot.toNat + 1)
+      c.cnode.word c.slot.word
     have hA := congrFun (congrFun hL p) .firstChild
     rw [SystemState.slotLinkAt_eq_decode] at hA
-    simp only [LinkView.set_same] at hA
-    cases hz : (t.setSlotLinkWords p.cnode p.slot .firstChild (c.cnode.toNat + 1)
-      (c.slot.toNat + 1)).slotLinkNodeWord p.cnode p.slot .firstChild with
-    | zero => rw [hz] at hA; simp [decodeLink] at hA
-    | succ _ => rfl
+    simp only [LinkView.set_same, decodeLink_ref c hc0] at hA
+    by_cases hz : (t.setSlotLinkWords p.cnode p.slot .firstChild c.cnode.word
+      c.slot.word).slotLinkNodeWord p.cnode p.slot .firstChild = 0
+    · rw [hz] at hA; simp [decodeLink] at hA
+    · simp [hz]
   have step : ∀ (t : SystemState) o sl f a b, t.objects.invExt → t.slotInObject p →
       (t.setSlotLinkWords o sl f a b).objects.invExt ∧ (t.setSlotLinkWords o sl f a b).slotInObject p :=
     fun t o sl f a b ht hpt => ⟨SystemState.setSlotLinkWords_invExt ht o sl f a b,
       (SystemState.slotInObject_setSlotLinkWords ht o sl f a b p).mpr hpt⟩
-  have q1 := step _ c.cnode c.slot .parent (p.cnode.toNat + 1) (p.slot.toNat + 1) h0 hParentIn
+  have q1 := step _ c.cnode c.slot .parent p.cnode.word p.slot.word h0 hParentIn
   have q2 := step _ c.cnode c.slot .next (s0.slotLinkNodeWord p.cnode p.slot .firstChild)
     (s0.slotLinkSlotWord p.cnode p.slot .firstChild) q1.1 q1.2
   have q3 := step _ c.cnode c.slot .prev 0 0 q2.1 q2.2
@@ -375,7 +382,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
     (hInv : s.objects.invExt)
     (hL : SystemState.lookupSlotCap s src = some cap) (hT : cap.target = .object U)
     (hU : s.getUntyped? U = some ut) (hD : cspaceDstAdmitted dst s = true)
-    (hFresh : s.objects[childId]? = none) :
+    (hD0 : dst.cnode.word ≠ 0) (hFresh : s.objects[childId]? = none) :
     RetypeTablesGrow s (untypedRetypePerformAt src dst childId req s) 1 ∧
     SystemState.lookupSlotCap (untypedRetypePerformAt src dst childId req s) src =
       some (cap.withFreeIndex (req.carveIndex ut (retypeFreeIndex s src cap) + req.size)) ∧
@@ -465,7 +472,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
   refine ⟨((((gA.trans gB).trans gC).trans gD).trans gE).trans gF |>.mono (by omega), ?_, ?_, ?_,
     ?_, ?_, ?_⟩
   · rw [lookupSlotCap_of_agreeAt (hAg src.cnode)]; exact hES
-  · apply hasCdtChildren_cdtAddChild gE.objInv
+  · apply hasCdtChildren_cdtAddChild gE.objInv (hc0 := hD0)
     obtain ⟨cn, h, hLk⟩ := SystemState.lookupSlotCap_cnode hES
     refine ⟨_, h, ?_⟩
     have := CNode.slotAddressable_of_lookup _ _ _ hLk
@@ -581,6 +588,7 @@ theorem storeInsertGrowHeapBytes_le_window
   | false =>
     have h := SeLe4n.Model.ObjectStore.capacity_le_of_fits_eq_false hF
     unfold SeLe4n.Model.ObjectStore.grownCapacity
+    rw [SeLe4n.Model.ObjectStore.slotIndex_eq]
     simp only [SeLe4n.Model.ObjectStore.capacity, SeLe4n.Model.ObjectStore.size] at h hS hC
     unfold SeLe4n.ObjId.toNat at hB
     simp only [Bool.false_eq_true, if_false]
@@ -622,6 +630,16 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   aligned : (ut0.regionBase.toNat + a0) % carveAlignment req.objectType req.size = 0
   heap : req.windowHeapBytes st count (windowIdBound st.idPools U) ≤ st.machine.kernelHeapFreeBytes
   idBound : ∀ m, m < count → (childIds m).toNat < windowIdBound st.idPools U
+  nonNull : ∀ m, m < count → (childIds m).word ≠ 0
+
+/-- Two offsets below the word's range from one slot are one slot only when
+they are one offset. -/
+private theorem slot_offset_inj {s : SeLe4n.Slot} {m j : Nat} (hm : m < 2 ^ 64) (hj : j < 2 ^ 64)
+    (h : s.offset m = s.offset j) : m = j := by
+  have hw := congrArg SeLe4n.Slot.word h
+  simp only [SeLe4n.Slot.offset] at hw
+  have := congrArg UInt64.toNat ((UInt64.add_right_inj _).mp hw)
+  simpa [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt hj] using this
 
 /-- **What carve `j` of a window reads, at the state `s` the `j` carves before
 it left**: the invoked capability `cap` (the untyped's target and retype
@@ -642,6 +660,9 @@ structure RetypeWindowFrame (st : SystemState) (src dst : CSpaceAddr) (ids : Nat
   kids : ∀ m, j ≤ m → m < count → childrenNameNone (ids m) ut.children = true
   slots : ∀ m, j ≤ m → m < count → cspaceDstAdmitted (retypeChildSlot dst m) s = true
   fresh : ∀ m, j ≤ m → m < count → s.objects[ids m]? = none
+  /-- The destination CNode sits at a nonzero id, so the derivation link a carve
+  writes to it reads back as a link. -/
+  dstNz : 0 < count → dst.cnode.word ≠ 0
   grow : RetypeTablesGrow st s j
 
 /-- **Carve `j` of an admitted window is admitted, and leaves what carve
@@ -691,7 +712,7 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
   · -- What the carve leaves.
     obtain ⟨g, hL', hC', hU', hSlots', hFresh', -⟩ :=
       untypedRetypePerformAt_frame (req := req) F.grow.objInv F.lookup F.target
-        F.untyped (F.slots j (Nat.le_refl j) hj) (F.fresh j (Nat.le_refl j) hj)
+        F.untyped (F.slots j (Nat.le_refl j) hj) (F.dstNz (by omega)) (F.fresh j (Nat.le_refl j) hj)
     rw [hIdx] at hL' hU'
     have hChildNe : ∀ m, j < m → m < count → ids m ≠ ids j := by
       intro m hm hmc h
@@ -700,7 +721,7 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
       { lookup := hL', target := F.target,
         untyped := hU', base := F.base, regionSize := F.regionSize, isDevice := F.isDevice,
         reset := ?_, index := ?_, kids := ?_, slots := ?_, fresh := ?_,
-        grow := F.grow.trans g }
+        dstNz := F.dstNz, grow := F.grow.trans g }
     · unfold retypeResetAdmitted; rw [hC']; rfl
     · rw [retypeFreeIndex_eq_ite, hC']
       simp only [ite_true, Capability.withFreeIndex_freeIndex]
@@ -727,7 +748,11 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
     · intro m hm hmc
       apply hSlots' (retypeChildSlot dst m) rfl _ (F.slots m (by omega) hmc)
       intro h
-      have := SeLe4n.Slot.ofNat_injective h; omega
+      have hc : count < 2 ^ 64 := by
+        have := C.fits; have := C.sizePos; have := ut0.regionSize_lt
+        have : count ≤ count * req.size := Nat.le_mul_of_pos_right _ C.sizePos
+        omega
+      have := slot_offset_inj (show m < 2 ^ 64 by omega) (show j < 2 ^ 64 by omega) h; omega
     · intro m hm hmc
       exact hFresh' _ (hChildNe m (by omega) hmc) (F.fresh m (by omega) hmc)
 
@@ -756,7 +781,7 @@ theorem RetypeWindowFrame.carveIdFresh {st s : SystemState} {src dst : CSpaceAdd
     (C : RetypeWindowChecks st ids U req count ut0 a0)
     (F : RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap ut) (hj : j < count) :
     SeLe4n.Kernel.carveIdFresh s src (ids j) := by
-  refine ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, ?_⟩
+  refine ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, ?_, C.nonNull j hj⟩
   intro cap' U' ut' hL hT hU
   rw [F.lookup] at hL
   cases hL
@@ -901,7 +926,8 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
             · refine ⟨fun m hm => ?_,
                 fun m n hm hn hE => windowObjId_injective (by omega) (by omega) hE, hDev', hAl, hSize, hFits,
                 alignedCarveIndex_aligned _ hSize _ _, ?_,
-                fun m _ => windowObjId_lt_windowIdBound _ _ _⟩
+                fun m _ => windowObjId_lt_windowIdBound _ _ _,
+                fun m hm => (windowObjId_admissible (m := m) hB hShape hU (by omega)).2.2.2⟩
               · obtain ⟨-, h3, -⟩ := windowObjId_admissible (m := m) hB hShape hU (by omega)
                 have h5 := retypeWindowAddressRefusal_none hId m hm
                 rw [Nat.zero_add] at h5
@@ -911,12 +937,18 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
                 { lookup := hL, target := hT, untyped := hU,
                   base := rfl, regionSize := rfl, isDevice := rfl, reset := hR',
                   index := by simp, kids := fun m _ hm => ?_, slots := fun m _ hm => ?_,
-                  fresh := fun m _ hm => ?_,
+                  fresh := fun m _ hm => ?_, dstNz := fun hc => ?_,
                   grow := RetypeTablesGrow.of_objects_eq hInv rfl rfl 0 }
-              · exact (windowObjId_admissible (m := m) hB hShape hU (by omega)).2.2
+              · exact (windowObjId_admissible (m := m) hB hShape hU (by omega)).2.2.1
               · have := retypeWindowSlotsRefusal_none hSl m hm
                 rwa [Nat.zero_add] at this
               · exact (windowObjId_admissible (m := m) hB hShape hU (by omega)).1
+              · have hA := retypeWindowSlotsRefusal_none hSl 0 hc
+                rw [Nat.zero_add, retypeChildSlot_zero] at hA
+                unfold cspaceDstAdmitted at hA
+                cases hC : st.getCNode? dst.cnode with
+                | none => rw [hC] at hA; cases hA
+                | some cn => exact hB.word_ne_zero ((SystemState.getCNode?_eq_some_iff _ _ _).1 hC)
     | _ => rw [hT] at h; simp at h
 
 /-- **WS-SX SX6.3 (D9): an admitted window admits every carve.**  On a store

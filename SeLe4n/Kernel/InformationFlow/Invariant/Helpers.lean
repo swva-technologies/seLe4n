@@ -242,7 +242,7 @@ theorem mapSelf (st : SystemState) (s : SeLe4n.SchedContextId) (g : SchedContext
   rw [SystemState.objects_mapSchedContextInPlace, if_neg (by simpa using fun e => hx e.symm)]
 
 /-- Any context's release successor rewritten in its slot. -/
-theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : Nat) :
+theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
     releaseWriteAt s (st.mapSchedContextInPlace y (SchedContext.withReleaseNext n)) st := by
   intro x _
   rw [SystemState.objects_mapSchedContextInPlace]
@@ -391,7 +391,7 @@ theorem projectState_of_objects_only (ctx : LabelingContext) (observer : IfObser
 rewrites the pool object the table names for the ASID's slot, which the
 observer cannot see (`asidPoolObservable`), and nothing else. -/
 theorem projectState_withAsidEntry_hidden (ctx : LabelingContext) (observer : IfObserver)
-    {st : SystemState} {a : SeLe4n.ASID} {w : Nat}
+    {st : SystemState} {a : SeLe4n.ASID} {w : UInt64}
     (hHid : asidPoolObservable ctx observer st a.poolSlot = false) :
     projectState ctx observer (st.withAsidEntry a w) = projectState ctx observer st := by
   rcases SystemState.withAsidEntry_cases st a w with h | ⟨oid, p, -, hT, -, -, h⟩
@@ -904,7 +904,7 @@ theorem storeDonationHeadClear_preserves_projection
   · rfl
   · exact storeObject_projectionStable_preserves_projection ctx observer st st' rid.toObjId
       _ (.reply r) hRead
-      (projectKernelObject_reply_stackLinks_invariant ctx observer r none none)
+      (projectKernelObject_reply_stackLinks_invariant ctx observer r _ _ _)
       hObjInv hS
 
 /-- **Recording a Reply's stasher is invisible to every observer.**  It is
@@ -913,7 +913,7 @@ nothing or one store of the Reply with its `stasherCode` set, which
 Reply is low-visible. -/
 theorem recordReplyStasher_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (st.recordReplyStasher code recv) = projectState ctx observer st := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hRead, hS⟩
@@ -936,7 +936,7 @@ theorem storeReplyReHead_preserves_projection
   · rfl
   · exact storeObject_projectionStable_preserves_projection ctx observer st st' rid.toObjId
       _ (.reply r) hRead
-      (projectKernelObject_reply_next_invariant ctx observer r (some (.head scId)))
+      (projectKernelObject_reply_next_invariant ctx observer r _ _)
       hObjInv hS
 
 /-- `v0.35.4`: the whole pop — the unlink and the re-head — preserves the
@@ -944,7 +944,7 @@ projection, composed from its two stores.  The re-head reads the index
 completeness at the intermediate state, which the unlink store carries forward. -/
 theorem storeDonationHeadPop_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none → st.objectIndexSet.contains oid = true)
     (hObjInv : st.objects.invExt)
@@ -976,8 +976,7 @@ theorem storeDonationFramePush_preserves_projection
   have hP1 : projectState ctx observer s1 = projectState ctx observer st :=
     storeObject_projectionStable_preserves_projection ctx observer st s1 pushRid.toObjId
       _ (.reply pushReply) hPreObj
-      (projectKernelObject_reply_stackLinks_invariant ctx observer pushReply oldHead?
-        (some (.head scId)))
+      (projectKernelObject_reply_stackLinks_invariant ctx observer pushReply _ _ _)
       hObjInv hS1
   rcases hRest with ⟨_, rfl⟩ | ⟨old, oldR, _, hOldR, hS2⟩
   · exact hP1
@@ -985,7 +984,7 @@ theorem storeDonationFramePush_preserves_projection
     have hOldObj := (SystemState.getReply?_eq_some_iff _ _ _).mp hOldR
     rw [storeObject_projectionStable_preserves_projection ctx observer s1 st' old.toObjId
       _ (.reply oldR) hOldObj
-      (projectKernelObject_reply_next_invariant ctx observer oldR (some (.frame pushRid)))
+      (projectKernelObject_reply_next_invariant ctx observer oldR _ _)
       hInv1 hS2, hP1]
 
 /-- `v0.35.4`: the `O(1)` removal preserves the projection — **WS-HP HP6.5**: its
@@ -1013,7 +1012,7 @@ theorem cutReplyFrameOut_preserves_projection
     have hP1 : projectState ctx observer s1 = projectState ctx observer st :=
       storeObject_projectionStable_preserves_projection ctx observer st s1 below.toObjId
         _ (.reply b) hBObj
-        (projectKernelObject_reply_next_invariant ctx observer b none)
+        (projectKernelObject_reply_next_invariant ctx observer b _ _)
         hObjInv hS1
     have hInv1 := SeLe4n.Model.storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
     have hRObj1 : s1.objects[rid.toObjId]? = some (.reply r) := by
@@ -1022,7 +1021,7 @@ theorem cutReplyFrameOut_preserves_projection
       exact (SystemState.getReply?_eq_some_iff _ _ _).mp hR
     rw [storeObject_projectionStable_preserves_projection ctx observer s1 st' rid.toObjId
       _ (.reply r) hRObj1
-      (projectKernelObject_reply_prev_invariant ctx observer r none)
+      (projectKernelObject_reply_prev_invariant ctx observer r _)
       hInv1 hS2, hP1]
   · have hAObj := (SystemState.getReply?_eq_some_iff _ _ _).mp hA
     rcases cutReplyFrameStores_cases hS with ⟨s1, _, hS1, hS2⟩ |
@@ -1031,21 +1030,21 @@ theorem cutReplyFrameOut_preserves_projection
         storeObject_projectionStable_preserves_projection ctx observer st s1 above.toObjId
           _ (.reply a) hAObj
           (by rw [Reply.unlinkedFrom_eq]
-              exact projectKernelObject_reply_stackLinks_invariant ctx observer a _ _)
+              exact projectKernelObject_reply_stackLinks_invariant ctx observer a _ _ _)
           hObjInv hS1
       have hInv1 := SeLe4n.Model.storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
       rcases cutReplyFrameStores_sever_cut_read hObjInv hR hA hS1 with hR1 | hR1
       · have hRObj1 := (SystemState.getReply?_eq_some_iff _ _ _).mp hR1
         rw [storeObject_projectionStable_preserves_projection ctx observer s1 st' rid.toObjId
           _ (.reply r) hRObj1
-          (projectKernelObject_reply_stackLinks_invariant ctx observer r none none)
+          (projectKernelObject_reply_stackLinks_invariant ctx observer r _ _ _)
           hInv1 hS2, hP1]
       · have hRObj1 := (SystemState.getReply?_eq_some_iff _ _ _).mp hR1
         rw [storeObject_projectionStable_preserves_projection ctx observer s1 st' rid.toObjId
           _ (.reply (r.unlinkedFrom rid)) hRObj1
-          ((projectKernelObject_reply_stackLinks_invariant ctx observer r none none).trans
+          ((projectKernelObject_reply_stackLinks_invariant ctx observer r _ _ _).trans
             (by rw [Reply.unlinkedFrom_eq]
-                exact (projectKernelObject_reply_stackLinks_invariant ctx observer r _ _).symm))
+                exact (projectKernelObject_reply_stackLinks_invariant ctx observer r _ _ _).symm))
           hInv1 hS2, hP1]
     · obtain ⟨_, hNe, hB, _⟩ := cutFrameBelow?_eq_some hBelow
       have hNeBR : below ≠ rid := cutFrameBelow?_ne_cut hR hN hBelow
@@ -1055,7 +1054,7 @@ theorem cutReplyFrameOut_preserves_projection
         storeObject_projectionStable_preserves_projection ctx observer st s1 above.toObjId
           _ (.reply a) hAObj
           (by rw [Reply.unlinkedFrom_eq]
-              exact projectKernelObject_reply_stackLinks_invariant ctx observer a _ _)
+              exact projectKernelObject_reply_stackLinks_invariant ctx observer a _ _ _)
           hObjInv hS1
       have hInv1 := SeLe4n.Model.storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
       have hBObj1 : s1.objects[below.toObjId]? = some (.reply b) := by
@@ -1065,7 +1064,7 @@ theorem cutReplyFrameOut_preserves_projection
       have hP2 : projectState ctx observer s2 = projectState ctx observer s1 :=
         storeObject_projectionStable_preserves_projection ctx observer s1 s2 below.toObjId
           _ (.reply b) hBObj1
-          (projectKernelObject_reply_next_invariant ctx observer b none)
+          (projectKernelObject_reply_next_invariant ctx observer b _ _)
           hInv1 hS2
       have hInv2 := SeLe4n.Model.storeObject_preserves_objects_invExt s1 s2 _ _ hInv1 hS2
       have hRObj2 : s2.objects[rid.toObjId]? = some (.reply r) := by
@@ -1076,7 +1075,7 @@ theorem cutReplyFrameOut_preserves_projection
         exact hRObj
       rw [storeObject_projectionStable_preserves_projection ctx observer s2 st' rid.toObjId
         _ (.reply r) hRObj2
-        (projectKernelObject_reply_stackLinks_invariant ctx observer r none none)
+        (projectKernelObject_reply_stackLinks_invariant ctx observer r _ _ _)
         hInv2 hS3, hP2, hP1]
 
 /-- WS-SM SM6.D (#7.1 fold): writing only a Reply object's `caller` back-link (the

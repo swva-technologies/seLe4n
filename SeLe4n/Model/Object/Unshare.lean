@@ -41,16 +41,15 @@ target cell it rewrites (WS-ZA ZA5.4 part 26; every one-field target since
 ZA6.35).  Every other target is passed through. -/
 @[inline] def unshareTarget (t : CapTarget) : CapTarget :=
   match t with
-  | .object id => .object (opaqueId id)
-  | .replyCap rid => .replyCap (opaqueId rid)
-  | .schedControl core => .schedControl (opaqueId core)
-  | .irqHandler line => .irqHandler (opaqueId line)
-  | .auditTrail code => .auditTrail (opaqueId code)
-  | .irqControl code => .irqControl (opaqueId code)
-  | .asidControl code => .asidControl (opaqueId code)
-  | .asidPool pool => .asidPool (opaqueId pool)
-  | .serviceRegistry code => .serviceRegistry (opaqueId code)
-  | t => t
+  | .object id => .object ⟨opaqueWord id.word⟩
+  | .replyCap rid => .replyCap ⟨opaqueWord rid.word⟩
+  | .schedControl core => .schedControl (opaqueWord core)
+  | .irqHandler line => .irqHandler (opaqueWord line)
+  | .auditTrail code => .auditTrail (opaqueWord code)
+  | .irqControl code => .irqControl (opaqueWord code)
+  | .asidControl code => .asidControl (opaqueWord code)
+  | .asidPool pool => .asidPool ⟨opaqueWord pool.word⟩
+  | .serviceRegistry code => .serviceRegistry (opaqueWord code)
 
 theorem unshareTarget_eq (t : CapTarget) : unshareTarget t = t := by
   cases t <;> rfl
@@ -107,34 +106,33 @@ page table's slot
 cell, are rebuilt the same way. -/
 def KernelObject.unshareImpl : KernelObject → KernelObject
   | .tcb t => .tcb { t with
-      tid := opaqueId t.tid
+      tid := ⟨opaqueWord t.tid.word⟩
       spaceCells := t.spaceCells.map unshareSpaceCell
-      spaceLinks := t.spaceLinks.map opaqueId
+      spaceLinks := ⟨t.spaceLinks.1.unshare, by rw [WordArray.unshare_eq]; exact t.spaceLinks.2⟩
       registerContext := { t.registerContext with x0 := opaqueWord t.registerContext.x0 }
       fpContext := { t.fpContext with v0Lo := opaqueWord t.fpContext.v0Lo }
       spaceSpare := Quot.lift (fun a => Squash.mk (a.map unshareSpareCell))
         (fun _ _ _ => Subsingleton.elim _ _) t.spaceSpare }
-  | .endpoint e => .endpoint { e with sendHeadCode := opaqueId e.sendHeadCode }
+  | .endpoint e => .endpoint { e with sendHeadCode := opaqueWord e.sendHeadCode }
   | .notification n => .notification { n with state := opaqueId n.state }
   | .cnode c => .cnode { c with
       cells := c.cells.map unshareSlotCell
       cells_size := by rw [Array.size_map]; exact c.cells_size
-      links := c.links.map opaqueId
-      links_size := by rw [Array.size_map]; exact c.links_size
-      occ := c.occ.map opaqueId
-      occ_size := by rw [Array.size_map]; exact c.occ_size
+      links := c.links.unshare
+      links_size := by rw [WordArray.unshare_eq]; exact c.links_size
+      occ := c.occ.unshare
+      occ_size := by rw [WordArray.unshare_eq]; exact c.occ_size
       occ_agree := by
         have h : unshareSlotCell = id := funext unshareSlotCell_eq
-        have h' : (opaqueId : Nat → Nat) = id := rfl
-        rw [h, h', Array.map_id, Array.map_id]; exact c.occ_agree
+        rw [h, Array.map_id, WordArray.unshare_eq]; exact c.occ_agree
       spare := Quot.lift (fun a => Squash.mk (a.map unshareSpareCell))
         (fun _ _ _ => Subsingleton.elim _ _) c.spare }
   | .vspaceRoot v => .vspaceRoot { v with
       asid := opaqueId v.asid
       topEntries := v.topEntries.unshare }
   | .untyped u => .untyped { u with regionBase := SeLe4n.PAddr.ofWord (opaqueWord u.regionBase.word) }
-  | .schedContext sc => .schedContext { sc with scId := opaqueId sc.scId }
-  | .reply r => .reply { r with replyId := opaqueId r.replyId }
+  | .schedContext sc => .schedContext { sc with scId := ⟨opaqueWord sc.scId.word⟩ }
+  | .reply r => .reply { r with replyId := ⟨opaqueWord r.replyId.word⟩ }
   | .frame f => .frame { f with base := SeLe4n.PAddr.ofWord (opaqueWord f.base.word) }
   | .pageTable p => .pageTable { p with
       base := SeLe4n.PAddr.ofWord (opaqueWord p.base.word)
@@ -142,18 +140,17 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
         (fun _ _ _ => Subsingleton.elim _ _) p.slotCell
       entries := p.entries.unshare }
   -- WS-SX SX53.2 part 8: a pool's record and its binding array.
-  | .asidPool p => .asidPool { slot := opaqueId p.slot, entries := p.entries.map opaqueId }
+  | .asidPool p => .asidPool { slot := opaqueId p.slot, entries := p.entries.unshare }
 
 @[csimp] theorem KernelObject.unshare_eq_impl :
     @KernelObject.unshare = @KernelObject.unshareImpl := by
   funext o
   have hId : (opaqueId : Option Capability → Option Capability) = id := rfl
-  have hIdN : (opaqueId : Nat → Nat) = id := rfl
   cases o
   case cnode c =>
     have hC : unshareSlotCell = id := funext unshareSlotCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, hIdN, Array.map_id, 
-      KernelObject.cnode.injEq]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, Array.map_id,
+      WordArray.unshare_eq, KernelObject.cnode.injEq]
     exact CNode.ext_of_fields rfl rfl rfl rfl rfl
   case vspaceRoot v =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId,
@@ -163,11 +160,11 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       SeLe4n.PAddr.ofWord_word, TableEntries.unshare, PageTableObject.with_slotCell]
   case tcb t =>
     have hS : unshareSpaceCell = id := funext unshareSpaceCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, hIdN, Vector.map_id, opaqueId,
-      KernelObject.tcb.injEq]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, Vector.map_id,
+      WordArray.unshare_eq, KernelObject.tcb.injEq]
     exact (TCB.with_spaceSpare t _).symm
   case asidPool p =>
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hIdN, Vector.map_id, opaqueId]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, SeLe4n.WordVec.unshare_eq, opaqueId]
   all_goals
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, opaqueWord,
       SeLe4n.PAddr.ofWord_word]

@@ -331,7 +331,8 @@ theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
 /-- Setting the IPC state a thread already holds keeps its record view. -/
 theorem setIpcState_recordView_of_eq {x : TCB} {s : ThreadIpcState} (h : x.ipcState = s) :
     (x.setIpcState s).recordView = x.recordView := by
-  subst h; rw [TCB.setIpcState_ipcState]
+  subst h
+  simp only [TCB.recordView, TCB.replyView, TCB.blockingServer?, TCB.ipcState_setIpcState]
 
 /-- **The wake of a thread already `.ready`** keeps every record view: its
 `.ready` mark rewrites nothing, and the enqueue writes run links. -/
@@ -452,7 +453,7 @@ theorem TcbStaysParked.of_fields {x y : TCB} (hpf : y.pendingFault = x.pendingFa
 
 namespace RecordsStep
 
-theorem updateTcbAtCode (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : st.objects.invExt)
+theorem updateTcbAtCode (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
     (hS : ∀ x, TcbStaysParked x (g x)) : RecordsStep st (st.updateTcbAtCode k g) := by
   unfold SystemState.updateTcbAtCode
   split
@@ -468,7 +469,7 @@ theorem mapTcbInPlace_fields (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB �
     RecordsStep st (st.mapTcbInPlace t g) :=
   mapTcbInPlace st t hInv fun x _ => TcbStaysParked.of_fields (hf x).1 (hf x).2.1 (hf x).2.2
 
-theorem updateTcbAtCode_fields (st : SystemState) (k : Nat) {g : TCB → TCB}
+theorem updateTcbAtCode_fields (st : SystemState) (k : UInt64) {g : TCB → TCB}
     (hInv : st.objects.invExt)
     (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
       (g x).ipcState = x.ipcState := by intro _; exact ⟨rfl, rfl, rfl⟩) :
@@ -477,7 +478,7 @@ theorem updateTcbAtCode_fields (st : SystemState) (k : Nat) {g : TCB → TCB}
 
 /-- A sentinel-link thread write keeping its fault record, thread state and IPC
 state. -/
-theorem updateTcbAtLink_fields (st : SystemState) (k : Nat) {g : TCB → TCB}
+theorem updateTcbAtLink_fields (st : SystemState) (k : UInt64) {g : TCB → TCB}
     (hInv : st.objects.invExt)
     (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
       (g x).ipcState = x.ipcState) :
@@ -491,7 +492,7 @@ theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.ob
   have S1 := mapTcbInPlace_fields st w hInv (g := fun x => { x with
     replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
   have S2 := S1.trans (updateTcbAtLink_fields _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := w.val }) (fun _ => ⟨rfl, rfl, rfl⟩))
+    (g := fun x => { x with replyWaiterPrevCode := w.word }) (fun _ => ⟨rfl, rfl, rfl⟩))
   exact S2.trans (mapTcbInPlace_fields _ s S2.invExt)
 
 theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
@@ -548,7 +549,7 @@ theorem linkCallerReply {caller : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {st st
           (by rw [(SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT]; rfl))
       · simp at h
 
-theorem recordReplyStasher (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : RecordsFrame st (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]; exact refl hInv

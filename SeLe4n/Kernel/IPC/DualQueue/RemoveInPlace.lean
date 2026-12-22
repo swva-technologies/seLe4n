@@ -33,13 +33,13 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood
 /-- **The end code a removal leaves at one queue boundary**: `endCode`, unless it
 names the removed thread `tid` (`ThreadId.linkIs`), and then `replacement`
 (`queueRemoveBoundary`, on link words). -/
-@[inline] def removedEndCode (endCode : Nat) (tid : SeLe4n.ThreadId) (replacement : Nat) : Nat :=
+@[inline] def removedEndCode (endCode : UInt64) (tid : SeLe4n.ThreadId) (replacement : UInt64) : UInt64 :=
   if SeLe4n.ThreadId.linkIs endCode tid then replacement else endCode
 
 /-- The endpoint whose receive queue (`isReceiveQ`) or send queue starts at the
 thread `nextCode` names, its tail kept: the write the removal of a queue's head
 makes first. -/
-@[inline] def headAdvancedEndpoint (isReceiveQ : Bool) (nextCode : Nat) :
+@[inline] def headAdvancedEndpoint (isReceiveQ : Bool) (nextCode : UInt64) :
     KernelObject → KernelObject
   | .endpoint e => .endpoint
       (if isReceiveQ then { e with recvHeadCode := nextCode } else { e with sendHeadCode := nextCode })
@@ -47,7 +47,7 @@ makes first. -/
 
 /-- The endpoint with both ends of its receive queue (`isReceiveQ`) or its send
 queue written as codes. -/
-@[inline] def endsSetEndpoint (isReceiveQ : Bool) (headCode tailCode : Nat) :
+@[inline] def endsSetEndpoint (isReceiveQ : Bool) (headCode tailCode : UInt64) :
     KernelObject → KernelObject
   | .endpoint e => .endpoint
       (if isReceiveQ then { e with recvHeadCode := headCode, recvTailCode := tailCode }
@@ -55,11 +55,11 @@ queue written as codes. -/
   | o => o
 
 /-- The head code of one of `ep`'s queues. -/
-@[inline] def _root_.SeLe4n.Model.Endpoint.headCodeOf (ep : Endpoint) (isReceiveQ : Bool) : Nat :=
+@[inline] def _root_.SeLe4n.Model.Endpoint.headCodeOf (ep : Endpoint) (isReceiveQ : Bool) : UInt64 :=
   if isReceiveQ then ep.recvHeadCode else ep.sendHeadCode
 
 /-- The tail code of one of `ep`'s queues. -/
-@[inline] def _root_.SeLe4n.Model.Endpoint.tailCodeOf (ep : Endpoint) (isReceiveQ : Bool) : Nat :=
+@[inline] def _root_.SeLe4n.Model.Endpoint.tailCodeOf (ep : Endpoint) (isReceiveQ : Bool) : UInt64 :=
   if isReceiveQ then ep.recvTailCode else ep.sendTailCode
 
 /-- **The removal of `tid` (whose TCB is `tcb`) from one of the queues of the
@@ -80,6 +80,36 @@ and the thread is unlinked. -/
     | none => s1
   (s2.modifyObject endpointId (endsSetEndpoint isReceiveQ headCode tailCode)).updateTcb tid
     tcbOffQueue
+
+/-- **`storeQueueRemove` on words**: the two end codes the queue is left with, and
+the removed thread's back link (tag and thread), next and previous codes.  A
+removal handed the words holds neither the endpoint's nor the thread's record
+when it writes them. -/
+@[inline] def storeQueueRemoveWords (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64) : SystemState :=
+  let s1 := match tag with
+    | .endpointHead => st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ next)
+    | .tcbNext => st.updateTcb ⟨pprev⟩ fun p => p.withQueueNextCode next
+    | .detached => st
+  let s2 := if next = 0 then s1
+    else s1.updateTcb ⟨next⟩ fun n => n.withQueuePrevCodes prev tag pprev
+  (s2.modifyObject endpointId (endsSetEndpoint isReceiveQ headCode tailCode)).updateTcb tid
+    tcbOffQueue
+
+theorem storeQueueRemove_eq_words (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) :
+    storeQueueRemove st endpointId isReceiveQ tid ep tcb =
+      storeQueueRemoveWords st endpointId isReceiveQ tid
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)
+        tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode tcb.queuePrevCode := by
+  unfold storeQueueRemove storeQueueRemoveWords
+  rw [queueUnlinkPredecessor_eq_impl, queueUnlinkSuccessor_eq_impl]
+  unfold queueUnlinkPredecessorImpl queueUnlinkSuccessorImpl TCB.queuePPrev TCB.queueNext
+    SeLe4n.ThreadId.ofLinkCode
+  by_cases hn : tcb.queueNextCode = 0 <;> cases tcb.queuePPrevTag <;>
+    simp only [hn, ↓reduceIte] <;> rfl
 
 /-- **Whether the removal of `tid` writes only its slots**: the specification's
 own checks pass (`dualQueueRemovalEnabled`, and a predecessor names the thread,
@@ -112,7 +142,7 @@ threads distinct unreserved TCBs. -/
 /-- `dualQueueRemovalEnabled` read off a queue's two end codes and the thread's
 link codes (WS-ZA ZA6.35): the same answer (`dualQueueRemovalEnabled_ofCodes`),
 building neither the queue record nor any `some` to compare. -/
-@[inline] def dualQueueRemovalEnabledCode (headCode tailCode : Nat) (tid : SeLe4n.ThreadId)
+@[inline] def dualQueueRemovalEnabledCode (headCode tailCode : UInt64) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (pprev : QueuePPrev) : Bool :=
   !(headCode == 0 || tailCode == 0) &&
     (SeLe4n.ThreadId.linkIs tailCode tid == (tcb.queueNextCode == 0)) &&
@@ -121,14 +151,14 @@ building neither the queue record nor any `some` to compare. -/
     | .tcbNext p => !SeLe4n.ThreadId.linkIs headCode tid &&
         SeLe4n.ThreadId.linkIs tcb.queuePrevCode p
 
-theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : Nat) (tid : SeLe4n.ThreadId)
+theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : UInt64) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (pprev : QueuePPrev) :
     dualQueueRemovalEnabled (IntrusiveQueue.mk (SeLe4n.ThreadId.ofLinkCode headCode)
         (SeLe4n.ThreadId.ofLinkCode tailCode)) tid tcb pprev =
       dualQueueRemovalEnabledCode headCode tailCode tid tcb pprev := by
-  have hN : ∀ c : Nat, (SeLe4n.ThreadId.ofLinkCode c).isNone = (c == 0) := by
-    intro c; cases c <;> rfl
-  have hS : ∀ (c : Nat) (t : SeLe4n.ThreadId),
+  have hN : ∀ c : UInt64, (SeLe4n.ThreadId.ofLinkCode c).isNone = (c == 0) := by
+    intro c; by_cases h : c = 0 <;> simp [SeLe4n.ThreadId.ofLinkCode, h]
+  have hS : ∀ (c : UInt64) (t : SeLe4n.ThreadId),
       decide (SeLe4n.ThreadId.ofLinkCode c = some t) = SeLe4n.ThreadId.linkIs c t := by
     intro c t
     rw [Bool.eq_iff_iff, decide_eq_true_iff]
@@ -142,24 +172,27 @@ theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : Nat) (tid : SeLe4n.
 
 /-- `queueRemoveInPlace` as compiled: the removal's own checks read off the
 endpoint's end codes (`dualQueueRemovalEnabledCode`) and the thread's link
-codes, so the check builds no queue record and no `some`. -/
+codes, and the back-pointer by its tag, so the check builds no queue record, no
+`some` and no back-pointer. -/
 @[inline] def queueRemoveInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : Bool :=
   !tid.isReserved &&
   storeLeavesIndexAndTypes st endpointId .endpoint && st.objects.findsKey endpointId &&
   storeLeavesIndexAndTypes st tid.toObjId .tcb && st.objects.findsKey tid.toObjId &&
-  (match tcb.queuePPrev with
-   | none => false
-   | some pprev =>
+  (match tcb.queuePPrevTag with
+   | .detached => false
+   | .endpointHead =>
      dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
-       pprev &&
-     match pprev with
-     | .endpointHead => true
-     | .tcbNext p => !p.isReserved && p != tid &&
+       .endpointHead
+   | .tcbNext =>
+     let p : SeLe4n.ThreadId := ⟨tcb.queuePPrevThread⟩
+     dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
+       (.tcbNext p) &&
+       (!p.isReserved && p != tid &&
          storeLeavesIndexAndTypes st p.toObjId .tcb && st.objects.findsKey p.toObjId &&
          match st.getTcb? p with
          | some pt => queuePredecessorNamesSuccessor pt tid
-         | none => false) &&
+         | none => false)) &&
   (match tcb.queueNext with
    | none => true
    | some n => !n.isReserved && n != tid && !SeLe4n.ThreadId.linkIs tcb.queuePrevCode n &&
@@ -180,7 +213,8 @@ codes, so the check builds no queue record and no `some`. -/
     rw [Bool.eq_iff_iff, beq_iff_eq]
     exact ThreadId.ofLinkCode_eq_some_iff _ n
   unfold queueRemoveInPlace queueRemoveInPlaceImpl
-  simp only [hQ, dualQueueRemovalEnabled_ofCodes, hP]
+  simp only [hQ, dualQueueRemovalEnabled_ofCodes, hP, TCB.queuePPrev]
+  cases tcb.queuePPrevTag <;> simp only [QueuePPrev.ofTag, Bool.and_true]
 
 /-- **Whether `t` is blocked on the side of the endpoint `endpointId` a removal
 from its receive queue (`isReceiveQ`) or its send queue acts on**, read from its
@@ -188,9 +222,9 @@ two IPC codes (`ThreadIpcState.ofCodes`): receiving there, or sending or calling
 there. -/
 @[inline] def blockedOnQueueSide (isReceiveQ : Bool) (endpointId : SeLe4n.ObjId) (t : TCB) :
     Bool :=
-  if isReceiveQ then t.ipcStateCode == 1 && t.ipcObjectCode == endpointId.val
-  else (t.ipcStateCode == 0 && t.ipcObjectCode == endpointId.val + 1) ||
-    (t.ipcStateCode == 3 && t.ipcObjectCode == endpointId.val)
+  if isReceiveQ then t.ipcStateCode == 1 && t.ipcObjectCode == endpointId.word
+  else (t.ipcStateCode == 4 && t.ipcObjectCode == endpointId.word) ||
+    (t.ipcStateCode == 3 && t.ipcObjectCode == endpointId.word)
 
 /-- What `blockedOnQueueSide` reads: the thread's IPC state. -/
 theorem blockedOnQueueSide_ipcState {isReceiveQ : Bool} {endpointId : SeLe4n.ObjId} {t : TCB}
@@ -204,11 +238,11 @@ theorem blockedOnQueueSide_ipcState {isReceiveQ : Bool} {endpointId : SeLe4n.Obj
       beq_iff_eq] at h
     refine ⟨fun h' => absurd h' (by decide), fun _ => ?_⟩
     rcases h with ⟨hS, hO⟩ | ⟨hS, hO⟩
-    · left; simp only [TCB.ipcState, hS, hO, ThreadIpcState.ofCodes]
-    · right; simp only [TCB.ipcState, hS, hO, ThreadIpcState.ofCodes]
+    · left; simp [TCB.ipcState, hS, hO, ThreadIpcState.ofCodes]
+    · right; simp [TCB.ipcState, hS, hO, ThreadIpcState.ofCodes]
   · simp only [↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h
     refine ⟨fun _ => ?_, fun h' => absurd h' (by decide)⟩
-    simp only [TCB.ipcState, h.1, h.2, ThreadIpcState.ofCodes]
+    simp [TCB.ipcState, h.1, h.2, ThreadIpcState.ofCodes]
 
 -- ============================================================================
 -- The writes, as the specification's values
@@ -216,7 +250,7 @@ theorem blockedOnQueueSide_ipcState {isReceiveQ : Bool} {endpointId : SeLe4n.Obj
 
 /-- A removal's end code is the code of the boundary `queueRemoveBoundary`
 leaves. -/
-theorem linkCode_removedBoundary (c : Nat) (tid : SeLe4n.ThreadId) (r : Option SeLe4n.ThreadId) :
+theorem linkCode_removedBoundary (c : UInt64) (tid : SeLe4n.ThreadId) (r : Option SeLe4n.ThreadId) :
     SeLe4n.ThreadId.linkCode
       (if SeLe4n.ThreadId.ofLinkCode c = some tid then r else SeLe4n.ThreadId.ofLinkCode c) =
       removedEndCode c tid (SeLe4n.ThreadId.linkCode r) := by
@@ -245,7 +279,7 @@ theorem endsSetEndpoint_removed (isReceiveQ : Bool) (ep : Endpoint) (tid : SeLe4
     ↓reduceIte]
 
 /-- Writing both ends overwrites an advanced head. -/
-theorem endsSetEndpoint_headAdvanced (isReceiveQ : Bool) (h t c : Nat) (o : KernelObject) :
+theorem endsSetEndpoint_headAdvanced (isReceiveQ : Bool) (h t c : UInt64) (o : KernelObject) :
     endsSetEndpoint isReceiveQ h t (headAdvancedEndpoint isReceiveQ c o) =
       endsSetEndpoint isReceiveQ h t o := by
   cases o <;> cases isReceiveQ <;> rfl

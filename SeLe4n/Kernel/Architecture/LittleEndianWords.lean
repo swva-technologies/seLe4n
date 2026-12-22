@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Model.WordArray
 
 /-!
 # Little-endian words in a byte buffer
@@ -49,10 +50,6 @@ theorem ByteArray.get!_set! (b : ByteArray) (i j : Nat) (v : UInt8) :
     split
     · next h => omega
     · rfl
-
-@[simp] theorem ByteArray.size_set! (b : ByteArray) (i : Nat) (v : UInt8) :
-    (b.set! i v).size = b.size := by
-  cases b; simp [ByteArray.set!, ByteArray.size, Array.set!_eq_setIfInBounds]
 
 @[simp] theorem size_setLe64 (b : ByteArray) (off : Nat) (x : UInt64) :
     (setLe64 b off x).size = b.size := by
@@ -114,7 +111,7 @@ theorem get!_setLe64_of_lt (b : ByteArray) (off j : Nat) (x : UInt64)
 /-- The word just written reads back. -/
 theorem le64At_setLe64_same (b : ByteArray) (off : Nat) (x : UInt64)
     (h : off + 8 ≤ b.size) : le64At (setLe64 b off x) off = x := by
-  simp only [le64At, setLe64, ByteArray.get!_set!, ByteArray.size_set!]
+  simp only [le64At, setLe64, ByteArray.get!_set!, WordArray.size_set!]
   simp only [show off + 1 ≠ off from by omega, show off + 2 ≠ off from by omega,
     show off + 3 ≠ off from by omega, show off + 4 ≠ off from by omega,
     show off + 5 ≠ off from by omega, show off + 6 ≠ off from by omega,

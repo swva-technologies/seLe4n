@@ -68,14 +68,14 @@ def tcbSchedAuxOf : Option KernelObject → Option (Option SeLe4n.SchedContextId
 
 /-- **What the binding invariants read of an object**: a thread's binding
 codes, a scheduling context's bound-thread code. -/
-def schedBindingLinksOf : Option KernelObject → Option ((Nat × Nat) ⊕ Nat)
+def schedBindingLinksOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕ UInt64)
   | some (.tcb t) => some (.inl (t.scBindingScCode, t.scBindingOwnerCode))
   | some (.schedContext sc) => some (.inr sc.boundThreadCode)
   | _ => none
 
 /-- **What the release-queue agreement reads of an object**: a context's three
 release fields; nothing of any other kind. -/
-def schedReleaseOf : Option KernelObject → Option (Nat × Nat × Nat)
+def schedReleaseOf : Option KernelObject → Option (UInt64 × Nat × Nat)
   | some (.schedContext sc) => some (sc.releaseNextCode, sc.releaseCoreCode, sc.releaseAt)
   | _ => none
 
@@ -667,10 +667,10 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
   unfold SeLe4n.Kernel.unbindSchedContextNotification
   split
   · exact .refl st
-  · split
+  · dsimp only
+    split
     · exact .refl st
-    · dsimp only []
-      have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
+    · have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
         (fun _ => rfl)
       split
       · exact h1.trans (modifyObject_notification _ _ _
@@ -740,12 +740,12 @@ theorem storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.Obj
 theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : st.objects.invExt) :
     SchedLinkFrame st (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep tcb) := by
-  have hHead : ∀ (s : SystemState) (c : Nat), s.objects.invExt →
+  have hHead : ∀ (s : SystemState) (c : UInt64), s.objects.invExt →
       SchedLinkFrame s (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ c)) :=
     fun s c hI => modifyObject_endpoint s endpointId _ hI
       (fun e => by simp only [headAdvancedEndpoint]; exact ⟨_, rfl⟩)
       (fun o h => by cases o <;> first | rfl | exact absurd rfl (h _))
-  have hEnds : ∀ (s : SystemState) (h t : Nat), s.objects.invExt →
+  have hEnds : ∀ (s : SystemState) (h t : UInt64), s.objects.invExt →
       SchedLinkFrame s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)) :=
     fun s h t hI => modifyObject_endpoint s endpointId _ hI
       (fun e => by simp only [endsSetEndpoint]; exact ⟨_, rfl⟩)
@@ -763,7 +763,7 @@ theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isRecei
     · exact ⟨modifyObject_preserves_objects_invExt hInv, hHead st _ hInv⟩
     · exact ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv, updateTcb st _ _ hInv⟩
     · exact ⟨hInv, .refl st⟩
-  have hFin : ∀ (s2 : SystemState) (h t : Nat), s2.objects.invExt → SchedLinkFrame st s2 →
+  have hFin : ∀ (s2 : SystemState) (h t : UInt64), s2.objects.invExt → SchedLinkFrame st s2 →
       SchedLinkFrame st ((s2.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)).updateTcb
         tid tcbOffQueue) := fun s2 h t i2 h2 =>
     (h2.trans (hEnds s2 h t i2)).trans
@@ -842,8 +842,8 @@ theorem storeUnbindNotification (st : SystemState) (t : SeLe4n.ThreadId) (n : Se
 /-- The unstack: the head reply's upward link cleared, then the context's head. -/
 theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {rid : SeLe4n.ReplyId} {r : Reply}
     (hInv : s.objects.invExt) (hR : s.getReply? rid = some r)
-    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
-    SchedLinkFrame s (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) := by
+    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
+    SchedLinkFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) := by
   have hPre := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   exact (storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)).trans
     (updateSchedContext _ _ _ (storeObject_preserves_objects_invExt s s1 _ _ hInv hS) (fun _ => rfl))
@@ -865,8 +865,8 @@ theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : CoreId)
       e | ⟨pre, post, hp, hq, -⟩
     · rw [e]; exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.val⟩ post hq
-      rw [show (⟨oid.val⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
+        fuel hInv ⟨oid.word⟩ post hq
+      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
       cases hy
       rw [hp, hq]
       have p1 := TCB.proj_eq_of_withoutRunLinks_eq (·.timeoutBudget) hE
@@ -939,13 +939,13 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
     {t : SeLe4n.ThreadId} {tcb : TCB} {sc : SchedContext} {x : SeLe4n.ObjId}
     (hInv : s.objects.invExt) (hI : schedContextLinkInvariant s)
     (hT : s.getTcb? t = some tcb)
-    (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
+    (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.word⟩ = true)
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
     (hOk : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s') : schedContextLinkInvariant s' := by
   have hBind : ({ tcb with scBindingOwnerCode := 0 } : TCB).schedContextBinding =
-      .bound ⟨x.val⟩ := schedContextBinding_ownerCleared hS
-  generalize hId : (⟨x.val⟩ : SeLe4n.SchedContextId) = scId at hBind hSc
+      .bound ⟨x.word⟩ := schedContextBinding_ownerCleared hS
+  generalize hId : (⟨x.word⟩ : SeLe4n.SchedContextId) = scId at hBind hSc
   obtain ⟨hTSelf, hTNe⟩ := cancelBoundDonationOnCore_getTcb? s s' t _ scId hBind hInv hOk
   obtain ⟨hSSelf, hSNe⟩ := cancelBoundDonationOnCore_getSchedContext? s s' t _ scId hBind hInv hOk
   have hObjs := cancelBoundDonationOnCore_objects s s' t _ scId hBind hInv hOk
@@ -1296,7 +1296,7 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
 /-- **The donation-stack head pop writes no scheduling link**: it rewrites at
 most two replies, each over a reply. -/
 theorem SchedLinkFrame.storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} (hInv : st.objects.invExt)
+    {head? : Option StackFrame} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.storeDonationHeadPop scId head? st = .ok st') : SchedLinkFrame st st' := by
   have key : ∀ {α : Type} (p : Option KernelObject → α),
       (∀ r r' : Reply, p (some (.reply r')) = p (some (.reply r))) →
@@ -1644,7 +1644,7 @@ theorem ownerCleared_preserves_schedContextLinkInvariant (s : SystemState)
   have hRel : ∀ k, schedReleaseOf (s.objects.insert holder.toObjId
       (.tcb { ht with scBindingOwnerCode := 0 }))[k]? = schedReleaseOf s.objects[k]? :=
     proj_insert_eq schedReleaseOf hInv (by rw [hPre]; rfl)
-  have hCode : SeLe4n.SchedContextId.linkIs ht.scBindingScCode ⟨scId.toObjId.val⟩ = true :=
+  have hCode : SeLe4n.SchedContextId.linkIs ht.scBindingScCode ⟨scId.toObjId.word⟩ = true :=
     (SchedContextBinding.ofCodes_eq_donated hb).1
   have hBound : ({ ht with scBindingOwnerCode := 0 } : TCB).schedContextBinding = .bound scId :=
     schedContextBinding_ownerCleared (x := scId.toObjId) hCode
@@ -1703,7 +1703,7 @@ theorem cutCancelledCallerHead_preserves_schedContextLinkInvariant (s : SystemSt
         (by rw [hRo]; rfl)
       have hI1 := storeObject_preserves_objects_invExt s0 s1 _ _ h0.1 hS
       have F2 := SchedLinkFrame.updateSchedContext s1 scId
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
       exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
         (F1.trans F2).preserves h0.2⟩)
     (fun s0 scId holder ht o h0 hBt hT hb => by
@@ -1747,7 +1747,7 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
       s.getObject? x = some (.reply r) → SeLe4n.ThreadId.linkIs r.callerCode c = true → s.getTcb? c = some t →
       replyUnheldPopAdmitted s x r c t = true → P (finaliseReplyUnheldPop s r c))
     (hCut : FinaliseCutStep P) (hLink : FinaliseNotificationLinkStep P)
-    (target : Nat) (st : SystemState) (h : P st) (hInv : st.objects.invExt)
+    (target : UInt64) (st : SystemState) (h : P st) (hInv : st.objects.invExt)
     (hL : schedContextLinkInvariant st) :
     P (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt ∧
       schedContextLinkInvariant (finaliseFinalObject target st) :=
@@ -1766,8 +1766,8 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
     (fun n s nt t h a b c d =>
       ⟨hUnbind n s nt t h.1 a b c d, (FinaliseFrame.storeUnbindNotification s t n h.2.1).invExt,
         (SchedLinkFrame.storeUnbindNotification s t n h.2.1).preserves h.2.2⟩)
-    (fun s t tcb h a b c d =>
-      ⟨hDes s t tcb h.1 a b c d, (FinaliseFrame.descheduleAt s t _ h.2.1).invExt,
+    (fun s t tcb h a b c =>
+      ⟨hDes s t tcb h.1 a b c, (FinaliseFrame.descheduleAt s t _ h.2.1).invExt,
         (SchedLinkFrame.descheduleAtPlacement s t).preserves h.2.2⟩)
     (fun s s' t tcb sc x h hT hS hSc hB hOk =>
       ⟨hRel s s' t tcb sc x h.1 hT hS hSc hB hOk,
@@ -1781,8 +1781,8 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
       ⟨hEndpoint s e q t ep tcb h.1 a b c,
         (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1).invExt,
         (SchedLinkFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1).preserves h.2.2⟩)
-    (fun s t tcb h a b c d e =>
-      ⟨hSuspend s t tcb h.1 a b c d e, (FinaliseFrame.suspend s t h.2.1).invExt,
+    (fun s t tcb h a b c d =>
+      ⟨hSuspend s t tcb h.1 a b c d, (FinaliseFrame.suspend s t h.2.1).invExt,
         (SchedLinkFrame.suspend s t h.2.1).preserves h.2.2⟩)
     (fun s t h =>
       ⟨hRelease s t h.1, (FinaliseFrame.releaseCores s t h.2.1).invExt,
@@ -1825,14 +1825,14 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
 
 /-- **The finalisation keeps every scheduling-link invariant**
 (`finaliseFinalObject_closed_linked` on the trivial property). -/
-theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (h : schedContextLinkInvariant st) :
     schedContextLinkInvariant (finaliseFinalObject target st) :=
   (finaliseFinalObject_closed_linked (fun _ => True)
     (fun _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ => trivial)
     ⟨fun _ _ _ => trivial, fun _ _ _ => trivial⟩ (fun _ _ _ _ _ _ _ _ => trivial)
@@ -1844,7 +1844,7 @@ theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : Nat) (
 -- ============================================================================
 
 /-- A context after the retire is the context before it. -/
-theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc)) :
     st.objects[o]? = some (.schedContext sc) :=
@@ -1852,7 +1852,7 @@ theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : Nat
 
 /-- **The retire keeps every context bound to a thread**: a context it erases
 is bound to none. -/
-theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) {tid : SeLe4n.ThreadId}
     (hb : sc.boundThread = some tid) :
@@ -1863,23 +1863,24 @@ theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : Na
 
 /-- **The retire keeps every thread bound to a context**: a thread it erases is
 quiescent, bound to none. -/
-theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) {s : SeLe4n.SchedContextId}
     (hb : t.schedContextBinding.scId? = some s) :
     (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t) := by
   rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hInv h with e | ⟨-, -, -, hQ, -⟩
   · rw [e, h]
-  · have hc := (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  · have hc := (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.1
     rw [TCB.scBindingScCode_of_names hb] at hc
-    exact absurd hc (SchedContextBinding.scId?_ofCodes_val_ne_zero hb)
+    exact absurd ((SeLe4n.SchedContextId.val_eq_zero_iff _).mpr hc)
+      (SchedContextBinding.scId?_ofCodes_val_ne_zero hb)
 
 /-- **The final-delete retire keeps every queued context bound**: the scheduler
 is kept, and a context the retire erases is bound to no thread, so a context a
 core's replenishment queue holds — bound, by the invariant — is one the retire
 keeps.  So the guard reads no replenishment queue. -/
 theorem retireFinalObject_preserves_replenishQueueEntriesBound_smp (ec : CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : replenishQueueEntriesBound_smp st) :
     replenishQueueEntriesBound_smp (retireFinalObject ec target recorder st) := by
   intro c s0 n hMem
@@ -1894,7 +1895,7 @@ the scheduler and every thread's budget, and it erases a thread only bound to
 no context and a context only bound to no thread, so no binding loses its
 partner and no queued context its home. -/
 theorem retireFinalObject_preserves_schedContextLinkInvariant (ec : CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : schedContextLinkInvariant st) :
     schedContextLinkInvariant (retireFinalObject ec target recorder st) := by
   have hSch := (retireFinalObject_fields ec target recorder st).2.1

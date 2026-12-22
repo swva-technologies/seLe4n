@@ -388,6 +388,9 @@ TAINT_WORD_CONSTRUCTIONS = {
         ("clears", "the observer projection, which erases every object's words"),
     "SeLe4n.Model.TCB.ipcReadView":
         ("clears", "a read view of a thread, with its words erased"),
+    "SeLe4n.Kernel.Lifecycle.Suspend.waitWords":
+        ("builds", "a read view of a waiting thread over the four words a "
+                   "cancel reads, with no provenance; no state stores it"),
     "SeLe4n.Model.instDecidableEqNotification.decEq":
         ("reads", "the derived equality, which destructures two notifications"),
     "SeLe4n.Platform.Boot.notificationReferencesReservedIdleSlot":

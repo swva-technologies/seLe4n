@@ -260,7 +260,7 @@ def bootEntryBind (k : Nat) (e : AsidPoolEntries) (entry : ObjectEntry) : AsidPo
     fresh array (`AsidPoolTable.freshPool`) with each configured address space
     of a valid ASID of slot `k` written into its ASID's entry. -/
 def bootPoolEntries (objs : List ObjectEntry) (k : Nat) : AsidPoolEntries :=
-  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize)
+  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide))
 
 /-- **The configured pool object of slot `k` at `id`** over the objects
     `objs`: it binds exactly `objs`' address spaces of slot `k`
@@ -932,7 +932,7 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
   -- The derivation links name slots of CNodes, never an idle object, and so do
   -- the occupancy links; the spare records are no slot's capability
   -- (`SpareCells`: logically one value).
-  | ⟨_radixWidth, _cells, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
+  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
     !(cn.allSlots fun _ cap => !SeLe4n.Kernel.capTargetsReservedKernelObject cap)
 
 /-- PR #889 review round 8: every field of a boot **TCB** that can hold an
@@ -990,7 +990,9 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word, read under its tag.
-     queuePPrevThread⟩ =>
+     queuePPrevThread,
+     -- The replier word names a thread only under the reply tag, like the object word.
+     _ipcReplierCode⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
@@ -1053,7 +1055,7 @@ def topEntriesNameIdleSlotBelow (t : TableEntries) : Nat → Bool
   | 0 => false
   | n + 1 =>
     SeLe4n.Kernel.isIdleObjId
-        ⟨(SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)).toNat⟩ ||
+        ⟨SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)⟩ ||
       topEntriesNameIdleSlotBelow t n
 
 /-- Entries all invalid name no idle slot: an invalid entry's object word is
@@ -1118,7 +1120,8 @@ def pageTableReferencesReservedIdleSlot (p : PageTableObject) : Bool :=
 def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
   match p with
   | ⟨_slot, entries⟩ =>
-    entries.toArray.any fun w => (asidEntryRoot? w).any SeLe4n.Kernel.isIdleObjId
+    (List.finRange asidPoolSize).any fun i =>
+      (asidEntryRoot? (entries.get i)).any SeLe4n.Kernel.isIdleObjId
 
 /-- PR #889 review round 8 (the round-6 check, pinned by arity): a boot
     **untyped** whose allocation record names an idle slot as a child, or whose
@@ -1127,16 +1130,15 @@ def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
     both. -/
 def untypedReferencesReservedIdleSlot (ut : UntypedObject) : Bool :=
   match ut with
-  | ⟨_regionBase, _regionSize, children, _isDevice, parent⟩ =>
+  | ⟨_regionBase, _regionSize, children, _isDevice, _parentWord⟩ =>
     children.any (fun child => SeLe4n.Kernel.isIdleObjId child.objId) ||
-    parent.any SeLe4n.Kernel.isIdleObjId
+    ut.parent.any SeLe4n.Kernel.isIdleObjId
 
 /-- PR #889 review round 8: a boot **SchedContext**'s own id (`scId`, which
     `replenishScOnCore` keys the replenishment queue by), its bound thread and
     — since WS-OD OD2.1 — its reply-stack head (`scReply`, a Reply object id).
     Budgets, periods, the badge, replenishment entries and the consumed time hold no id.
-    The head-link cell names the context's own id (`SchedContext.headLinkCell_eq`),
-    so the id check covers it. -/
+    The head is a word (`scReplyCode`, `0` for none) read through its view. -/
 def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
   match sc with
   | ⟨scId, _budget, _period, _badge, _sporadic, _refillMax, _budgetRemaining, _periodStart,
@@ -1145,15 +1147,15 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
      _refillSlot3Amount, _refillSlot3EligibleAt, _refillSlot4Amount, _refillSlot4EligibleAt,
      _refillSlot5Amount, _refillSlot5EligibleAt, _refillSlot6Amount, _refillSlot6EligibleAt,
      _refillSlot7Amount, _refillSlot7EligibleAt,
-     boundThreadCode, scReply, _isActive,
+     boundThreadCode, scReplyCode, _isActive,
      releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
-     _notificationCode, _headLinkCell, _hHeadLinkCell⟩ =>
+     _notificationCode⟩ =>
     SeLe4n.Kernel.isIdleObjId scId.toObjId ||
     -- **WS-ZA ZA6.3**: and its release-queue successor, which names a scheduling
     -- context by its id (`0` is none).
-    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId (SeLe4n.ObjId.ofNat releaseNextCode)) ||
+    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releaseNextCode⟩) ||
     (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
-    scReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
+    (SeLe4n.ReplyId.ofLinkCode scReplyCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
 
 /-- PR #889 review round 8: a boot **Reply**'s own id, its blocked caller and its
     two reply-stack links — `prev` (a reply object id the round-6 arm did not
@@ -1164,14 +1166,13 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
     check covers it. -/
 def replyReferencesReservedIdleSlot (r : Reply) : Bool :=
   match r with
-  | ⟨replyId, callerCode, prev, next, stasherCode, _capTarget, _hCapTarget,
-     -- The id and frame-link cells name the reply's own id (`Reply.idCell_eq`).
-     _idCell, _frameLinkCell, _hIdCell, _hFrameLinkCell⟩ =>
+  | ⟨replyId, callerCode, prevCode, nextFrameCode, headOfCode, stasherCode, _capTarget,
+     _hCapTarget⟩ =>
     SeLe4n.Kernel.isIdleObjId replyId.toObjId ||
     (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
-    prev.any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
-    next.any (fun
+    (SeLe4n.ReplyId.ofLinkCode prevCode).any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
+    (ReplyStackLink.ofCodes nextFrameCode headOfCode).any (fun
       | .frame above => SeLe4n.Kernel.isIdleObjId above.toObjId
       | .head sc => SeLe4n.Kernel.isIdleObjId sc.toObjId)
 
@@ -1632,7 +1633,7 @@ def bootEntryCapabilities (e : ObjectEntry) : List Capability :=
     capability per untyped; this refuses a configuration that does otherwise.
     Since part 20 the count is of the capabilities naming the untyped
     (`Capability.namedObject`, seL4's `sameObjectAs`), and the one there is must
-    be an untyped capability: a CNode-slot capability aliasing an untyped's id
+    be an untyped capability: a reply capability aliasing an untyped's id
     would sit in its run of the derivation preorder without being a carver, so
     a carve's new child would split the run (`TreeShapeOver.untypedNamed`).
     Not attacker-reachable — the configuration is the integrator's. -/
@@ -1701,11 +1702,9 @@ def bootCapabilityDanglingBootError : String :=
     "(WS-ZA ZA5.4 part 18)"
 
 /-- **Whether a boot capability's target names a configured object of the kind
-    it claims**: a CNode-slot capability a configured CNode, a reply capability a
-    configured Reply; every other target claims no kind. -/
+    it claims**: a reply capability a configured Reply; every other target claims no kind. -/
 @[inline] def bootCapTargetKindInstalled (objs : List ObjectEntry) (c : Capability) : Bool :=
   match c.target with
-  | .cnodeSlotWord word => objs.any fun e => decide (e.id = (SeLe4n.Model.CapTarget.wordCnode word)) && e.obj.objectType == .cnode
   | .replyCap r => objs.any fun e => decide (e.id = r.toObjId) && e.obj.objectType == .reply
   | _ => true
 
@@ -1713,12 +1712,10 @@ def bootCapabilityDanglingBootError : String :=
     the kind its target claims.**
 
     The capability invariant holds every capability's target to its kind
-    (`capTargetKindBacked`): a CNode-slot capability names a CNode and a reply
-    capability a Reply.  The presence check above cannot say it — a CNode-slot
-    capability into a configured endpoint names an object the boot installs —
-    so the boot reads the configuration's objects for the kind.  The boot root
-    and the interrupt nodes are no capability's CNode at boot: the root is an
-    address space, and a node is reserved (`irqNodeIdsReserved`).  Not
+    (`capTargetKindBacked`): a reply capability names a Reply.  The presence
+    check above cannot say it — a reply capability naming a configured endpoint
+    names an object the boot installs —
+    so the boot reads the configuration's objects for the kind.  Not
     attacker-reachable — the configuration is the integrator's. -/
 def bootCapabilitiesNameObjectsOfTheirKind (config : PlatformConfig) : Bool :=
   (config.initialObjects.flatMap bootEntryCapabilities).all
@@ -1969,14 +1966,15 @@ def labelledBootObjIds (config : PlatformConfig) : List Nat :=
     | some r => (List.range rootServerPages).map fun i => (r.objId i).toNat
 
 /-- **WS-SX SX53.3 part 3.7.4.13: every id the boot gives an object of its
-    configuration is an index of the object store** — below `maxObjects`: each
+    configuration is an index of the object store** — above the reserved id `0`
+    (seL4's objects never sit at the null pointer) and below `maxObjects`: each
     configured object's, the root server's and the boot VSpace root's.  The
     idle threads and the interrupt nodes sit at fixed ids below it.  Every
     object of a deployed boot therefore has an id below the bound
     (`SystemState.objectIndexBounded`). -/
 def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
-  (labelledBootObjIds config).all (fun x => decide (x < maxObjects)) &&
-    config.bootVSpaceRoot.all (fun v => decide (v.id.toNat < maxObjects))
+  (labelledBootObjIds config).all (fun x => decide (0 < x ∧ x < maxObjects)) &&
+    config.bootVSpaceRoot.all (fun v => decide (0 < v.id.toNat ∧ v.id.toNat < maxObjects))
 
 /-- **WS-SX SX53.1 (D87): the seventeenth `wellFormed` conjunct — the id ranges
     are placed.**  No two ranges meet; the ranges, the idle threads, the
@@ -2079,7 +2077,7 @@ theorem bootPoolsBound_withBootAsidPools (objs : List ObjectEntry)
     intro k
     unfold bootPoolEntries withBootAsidPools
     rw [List.foldl_append]
-    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize) = acc
+    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide)) = acc
     induction pools generalizing acc with
     | nil => rfl
     | cons p ps ih => exact ih acc
@@ -2671,7 +2669,7 @@ def bootSafeCnodeCheck (cn : CNode) : Bool :=
   match cn with
   -- The spare records are no slot's capability (`SpareCells`: logically one value);
   -- the occupancy links name slots of this CNode alone.
-  | ⟨_radixWidth, _cells, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
+  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
     decide (cn.radixWidth ≤ 64) && decide (cn.cells.size = 2 ^ cn.radixWidth) &&
     cn.allSlots (fun _ cap => bootSafeCapCheck cap) &&
     cn.linksClear
@@ -2761,7 +2759,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread, _ipcReplierCode⟩ =>
     tcb.pendingMessage.isNone && decide (tcb.ipcState = .ready) &&
     tcb.queueNext.isNone && tcb.queuePrev.isNone && tcb.queuePPrev.isNone &&
     tcb.timeoutBudget.isNone &&
@@ -2856,7 +2854,7 @@ theorem bootSpaceSlotCapsSafe_of_cells_eq {t t' : TCB} (hCells : t'.spaceCells =
     record the check read no field of. -/
 def bootSafeUntypedCheck (ut : UntypedObject) : Bool :=
   match ut with
-  | ⟨_regionBase, _regionSize, _children, _isDevice, _parent⟩ =>
+  | ⟨_regionBase, _regionSize, _children, _isDevice, _parentWord⟩ =>
     ut.children.isEmpty && ut.parent.isNone
 
 @[simp] theorem bootSafeUntypedCheck_def (ut : UntypedObject) :
@@ -2883,7 +2881,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
      _refillSlot7Amount, _refillSlot7EligibleAt,
      _boundThread, _scReply, _isActive,
      _releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
-     _notificationCode, _headLinkCell, _hHeadLinkCell⟩ =>
+     _notificationCode⟩ =>
     sc.period.isPositive &&
     decide (sc.budget.val ≤ sc.period.val) &&
     decide (sc.budgetRemaining.val ≤ sc.budget.val) &&
@@ -2935,9 +2933,8 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
     `PlatformConfig.wellFormed`. -/
 def bootSafeReplyCheck (r : Reply) : Bool :=
   match r with
-  | ⟨_replyId, _caller, _prev, _next, _stasher, _capTarget, _hCapTarget,
-     -- The id and frame-link cells name the reply's own id (`Reply.idCell_eq`).
-     _idCell, _frameLinkCell, _hIdCell, _hFrameLinkCell⟩ => r.isFree
+  | ⟨_replyId, _caller, _prevCode, _nextFrameCode, _headOfCode, _stasher, _capTarget,
+     _hCapTarget⟩ => r.isFree
 
 @[simp] theorem bootSafeReplyCheck_def (r : Reply) :
     bootSafeReplyCheck r = (r.caller.isNone && r.prev.isNone && r.next.isNone) := rfl
@@ -4728,7 +4725,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread, _ipcReplierCode⟩ =>
     match tcb.cpuAffinity with
     | some c => cores.contains c
     | none   => true
@@ -6353,8 +6350,9 @@ theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      (bootSpaceSlotsSafe_of_check rfl rfl).1, rfl, rfl⟩
-  · rfl
+      (bootSpaceSlotsSafe_of_check rfl (by simp [TCB.spaceLinksClear, readyIdleThread,
+        createIdleThread])).1, rfl, rfl⟩
+  · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
 
 -- ============================================================================
 -- V4-A4b: Boot-safe object bridge — connect boot state objects to bootSafe
@@ -6464,7 +6462,8 @@ theorem idleSlotsFreshAt_of_initialObjects_below_base
   intro c
   -- Every idle slot's ObjId value is ≥ idleThreadIdBase.
   have hGe : idleThreadIdBase ≤ (idleThreadId c).toObjId.val := by
-    show idleThreadIdBase ≤ idleThreadIdBase + c.val
+    show idleThreadIdBase ≤ (idleThreadId c).val
+    rw [idleThreadId_val]
     exact Nat.le_add_right _ _
   cases hLook : (bootFromPlatform config).state.objects[(idleThreadId c).toObjId]? with
   | none => rfl
@@ -6618,10 +6617,10 @@ def bootDerivationTreeSound (st : SystemState) : Prop :=
 theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
     (hCdt : st.cdt = (default : SystemState).cdt)
     (hClear : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
-      st.objects[oid]? = some obj → bootObjectLinksClear obj) :
+      st.objects[oid]? = some obj → bootObjectLinksClear obj) (hZ : st.nullFree) :
     cdtLinksAgree st := by
-  refine LinksAgree.of_empty (by rw [hCdt]; exact CapDerivationTree.empty_edges)
-    (by rw [hCdt]; exact CapDerivationTree.empty_rootChains) fun r f => ?_
+  refine ⟨LinksAgree.of_empty (by rw [hCdt]; exact CapDerivationTree.empty_edges)
+    (by rw [hCdt]; exact CapDerivationTree.empty_rootChains) fun r f => ?_, hZ⟩
   rw [SystemState.slotLinkAt_def]
   cases hO : st.objects[r.cnode]? with
   | none => rfl
@@ -7601,7 +7600,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
     (oid : SeLe4n.ObjId) (tcb : TCB)
     (hObj : ist.state.objects[oid]? = some (KernelObject.tcb tcb)) :
-    isIdleThreadId ⟨oid.toNat⟩ = false := by
+    isIdleThreadId ⟨oid.word⟩ = false := by
   obtain ⟨hWf, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   have hPlain : (bootFromPlatform config).state.objects[oid]? = some (KernelObject.tcb tcb) := by
     rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
@@ -7622,7 +7621,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
   · have := idleSlotsReserved_initialObjects config
       (PlatformConfig.wellFormed_idleSlotsReserved config hWf) e hMem
     rw [hId] at this
-    exact this
+    simpa [isIdleObjId, SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using this
   · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
       exact bootInitial_objects_getElem? _ _
     rw [hEmpty] at hBase
@@ -7661,7 +7660,7 @@ theorem bootFromPlatformChecked_ok_threadStateConsistent (config : PlatformConfi
     threadStateConsistent ist.state := by
   intro oid tcb hObj
   obtain ⟨hInactive, hReady⟩ := bootFromPlatformChecked_ok_tcb_inactive config ist h oid tcb hObj
-  obtain ⟨hRun, hQ⟩ := bootFromPlatformChecked_ok_not_running_not_queued config ist h ⟨oid.toNat⟩
+  obtain ⟨hRun, hQ⟩ := bootFromPlatformChecked_ok_not_running_not_queued config ist h ⟨oid.word⟩
   rw [hInactive]
   unfold inferThreadState
   rw [hRun, hQ, bootFromPlatformChecked_ok_tcb_not_idle config ist h oid tcb hObj, hReady]
@@ -7823,9 +7822,9 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadStateConsistent (config : P
           SeLe4n.Kernel.Concurrency.allCores ist oid hFrame] at hObj
         have hStore := hPlain oid tcb hObj
         obtain ⟨hRun₁, hQ₁⟩ :=
-          bootFromPlatformChecked_ok_not_running_not_queued config ist hChecked ⟨oid.toNat⟩
+          bootFromPlatformChecked_ok_not_running_not_queued config ist hChecked ⟨oid.word⟩
         have hRun₂ : threadRunningOnSomeCore
-            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.toNat⟩
+            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.word⟩
               = false := by
           unfold threadRunningOnSomeCore runningOnSomeCore
           rw [List.any_eq_false]
@@ -7833,13 +7832,13 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadStateConsistent (config : P
           rw [bootFromPlatformCheckedWithIdleThreads_currentAllNone config _ hIdleBoot c']
           simp
         have hQ₂ : threadQueuedOnSomeCore
-            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.toNat⟩
+            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.word⟩
               = false := by
           unfold threadQueuedOnSomeCore runnableOnSomeCore
           rw [List.any_eq_false]
           intro c' _
           rw [(bootFromPlatformCheckedWithIdleThreads_runQueueRefined config _ hIdleBoot c').queuedOn]
-          show (⟨oid.toNat⟩ : SeLe4n.ThreadId) ∉
+          show (⟨oid.word⟩ : SeLe4n.ThreadId) ∉
             (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread
               ist).state.scheduler.runQueueOnCore c'
           rw [← SeLe4n.Kernel.RunQueue.mem_toList_iff_mem]
@@ -8351,8 +8350,14 @@ private theorem bootEntryBind_root? {k : Nat} {a : SeLe4n.ASID} (hk : a.poolSlot
       by_cases hi : root.asid.entryIndex = a.entryIndex
       · have hEq : root.asid = a := SeLe4n.ASID.eq_of_slot_entry (hC.2.trans hk.symm) hi
         subst hEq
-        rw [AsidPoolEntries.root?_write_self, asidEntryRoot?_word] at h
-        exact .inr ⟨Option.some.inj h, root, rfl, rfl⟩
+        rw [AsidPoolEntries.root?_write_self, asidEntryRoot?_eq_some_iff] at h
+        have hId : entry.id = r := by
+          obtain ⟨-, e⟩ := h
+          rcases hI : entry.id with ⟨w⟩
+          rcases r with ⟨w'⟩
+          simp only [asidEntryWord, hI] at e
+          rw [e]
+        exact .inr ⟨hId, root, rfl, rfl⟩
       · rw [AsidPoolEntries.root?_write_ne _ _ hi] at h
         exact .inl h
     · exact .inl h
@@ -8392,9 +8397,9 @@ theorem asid_poolSlot_lt (a : SeLe4n.ASID) : a.poolSlot < asidPoolCount := by
 
 /-- A boot pool past the table binds nothing: no ASID's pool lies there. -/
 theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPoolCount ≤ k) :
-    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize := by
+    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (by decide) := by
   unfold bootPoolEntries
-  generalize AsidPoolTable.freshPool asidPoolSize = e0
+  generalize AsidPoolTable.freshPool asidPoolSize (by decide) = e0
   induction objs generalizing e0 with
   | nil => rfl
   | cons x xs ih =>
@@ -8418,12 +8423,11 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
   intro hAny
   by_cases hk : k < asidPoolCount
   case neg =>
-    rw [bootPoolEntries_of_ge (by omega), Array.any_eq_true] at hAny
-    obtain ⟨i, hi, hW⟩ := hAny
+    rw [bootPoolEntries_of_ge (by omega), List.any_eq_true] at hAny
+    obtain ⟨i, -, hW⟩ := hAny
     simp [AsidPoolTable.freshPool, asidEntryRoot?] at hW
-  rw [Array.any_eq_true] at hAny
-  obtain ⟨i, hi, hW⟩ := hAny
-  have hi' : i < asidPoolSize := by simpa using hi
+  rw [List.any_eq_true] at hAny
+  obtain ⟨⟨i, hi'⟩, -, hW⟩ := hAny
   have hN : k * asidPoolSize + i < 65536 := by
     show k * 512 + i < 65536
     have : k < 128 := hk
@@ -8436,7 +8440,7 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
   have hIdx : (SeLe4n.ASID.ofNat (k * asidPoolSize + i)).entryIndex = i := by
     rw [SeLe4n.ASID.entryIndex_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi']
-  cases hR : asidEntryRoot? (bootPoolEntries objs k).toArray[i] with
+  cases hR : asidEntryRoot? ((bootPoolEntries objs k).get ⟨i, hi'⟩) with
   | none => rw [hR] at hW; cases hW
   | some r =>
     rw [hR] at hW
@@ -8444,7 +8448,8 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
       unfold AsidPoolEntries.root?
       rw [← hR]
       congr 1
-      simp only [Vector.getElem_toArray, hIdx]
+      rw [SeLe4n.WordVec.getElem_eq_get]
+      exact congrArg _ (Fin.ext hIdx)
     obtain ⟨e, he, hId, -⟩ := bootPoolEntries_root? hSlot hRoot
     have := List.all_eq_true.mp h e he
     rw [hId] at this
@@ -8809,10 +8814,10 @@ theorem bootFromPlatformChecked_ok_notificationBindingReciprocal (config : Platf
     simp only [notificationBindingCodes]
     have hEntry : o.bindingCodes ≠ (0, 0) → ∃ e ∈ config.initialObjects, e.id = k ∧ e.obj = o :=
       bootFromPlatformChecked_ok_boundObject_of_config config ist h k o hO
-    have hAt : ∀ e' ∈ config.initialObjects, ∀ c : Nat, e'.id.val + 1 = c + 1 →
-        ist.state.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some e'.obj := by
+    have hAt : ∀ e' ∈ config.initialObjects, ∀ c : SeLe4n.ObjId, e'.id.val + 1 = c.val + 1 →
+        ist.state.objects[c]? = some e'.obj := by
       intro e' hMem' c hc
-      have hId : e'.id = ⟨c⟩ := SeLe4n.ObjId.ext (by simp only at hc ⊢; omega)
+      have hId : e'.id = c := SeLe4n.ObjId.ext (by omega)
       rw [← hId]; exact bootFromPlatformChecked_ok_objects_of_mem config ist h e' hMem'
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · obtain ⟨e, hMem, hId, rfl⟩ := hEntry (fun h0 => by rw [h0] at hc; cases hc)
@@ -9090,12 +9095,6 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked
     exact ⟨e'.obj, bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem cores config ist h
       e' he', hT⟩
   cases hT : c.target with
-  | cnodeSlotWord w =>
-    rw [hT] at hC
-    obtain ⟨o, hO', hK⟩ := hInst (SeLe4n.Model.CapTarget.wordCnode w) .cnode hC
-    show ist.state.getCNode? (SeLe4n.Model.CapTarget.wordCnode w) ≠ none
-    unfold SystemState.getCNode?; rw [hO']
-    cases o <;> simp_all [KernelObject.objectType]
   | replyCap r =>
     rw [hT] at hC
     obtain ⟨o, hO', hK⟩ := hInst r.toObjId .reply hC
@@ -9563,7 +9562,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ _ c)
     (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?
@@ -9656,7 +9655,8 @@ theorem emptyBoot_bootLinkedShape :
   · rw [hE] at hMem; exact absurd hMem (SeLe4n.Kernel.RunQueue.not_mem_empty _)
   · refine ⟨fun ref h => absurd h (CapDerivationTree.empty_not_mentions ref),
       CapDerivationTree.empty_edgeWellFounded,
-      cdtLinksAgree_of_bootEmpty rfl (fun oid _ h => (by rw [hO] at h; cases h)), ?_,
+      cdtLinksAgree_of_bootEmpty (st := (bootFromPlatform { initialObjects := [] }).state) rfl (fun oid _ h => (by rw [hO] at h; cases h))
+        (fun r ⟨_, h, _⟩ => by rw [hO] at h; cases h), ?_,
       fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj),
       fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj)⟩
     exact ⟨fun r hr => absurd (emptyBoot_slotCapAt_none r) hr,

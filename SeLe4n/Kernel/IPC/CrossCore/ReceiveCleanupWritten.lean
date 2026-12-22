@@ -43,7 +43,7 @@ theorem storeObject_tcb_back {st s : SystemState} {id x : SeLe4n.ObjId} {o : Ker
 /-- The stack pop writes replies alone, so every TCB after it was there
 before it. -/
 theorem storeDonationHeadPop_tcb_back {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st s : SystemState} {x : SeLe4n.ObjId} {t : TCB}
+    {head? : Option StackFrame} {st s : SystemState} {x : SeLe4n.ObjId} {t : TCB}
     (h : storeDonationHeadPop scId head? st = .ok s) (hx : s.objects[x]? = some (.tcb t)) :
     st.objects[x]? = some (.tcb t) := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, hClear, hReHead⟩
@@ -90,8 +90,8 @@ where a read the specification refuses on finds nothing. -/
     | none => st
     | some ht =>
       let kept := heldPopOwnerCode ht.scBindingOwnerCode 0
-      (st.updateSchedContext scId fun s => { s with scReply := none }).updateTcb holder
-        fun t => { t with scBindingScCode := scId.val, scBindingOwnerCode := kept }
+      (st.updateSchedContext scId fun s => { s with scReplyCode := 0 }).updateTcb holder
+        fun t => { t with scBindingScCode := scId.word, scBindingOwnerCode := kept }
 
 /-- **A held pop of a context heading no stack that succeeds is the written
 one** (`keepDonatedSchedContextNoStack`). -/
@@ -117,9 +117,9 @@ theorem keepDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     (show SchedContextBinding.scId? (SchedContextBinding.ofCodes ht.scBindingScCode
       ht.scBindingOwnerCode) = some scId from hG)
   obtain ⟨hc, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hb
-  have h0' : scId.val ≠ 0 := hc ▸ h0
+  have h0' : scId.word ≠ 0 := hc ▸ h0
   have hBind : ht.schedContextBinding =
-      SchedContextBinding.ofCodes scId.val ht.scBindingOwnerCode := by
+      SchedContextBinding.ofCodes scId.word ht.scBindingOwnerCode := by
     unfold TCB.schedContextBinding; rw [hc]
   rw [hBind, show (none : Option SeLe4n.ThreadId) = SeLe4n.ThreadId.ofLinkCode 0 from rfl,
     heldPopOwner?_ofCodes _ _ _ h0'] at hS3
@@ -137,7 +137,7 @@ theorem keepDonatedSchedContextResolved_ok_noStack {st s : SystemState}
   dsimp only
   rw [SystemState.updateSchedContext_eq_of_some hSc]
   show _ = SystemState.updateTcb
-    { st with objects := st.objects.insert scId.toObjId (.schedContext (donationSeverSchedContext sc ((none : Option (SeLe4n.ReplyId × Reply)).bind fun p => p.snd.prev))) }
+    { st with objects := st.objects.insert scId.toObjId (.schedContext (donationSeverSchedContext sc ((none : Option StackFrame).bind fun p => p.reply.prev))) }
     holder _
   rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1)]
 
@@ -154,7 +154,7 @@ theorem replyStackOuterCaller?_ok_below {st : SystemState} {scId : SeLe4n.SchedC
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true := by
   intro b hb
-  have hD : donationHeadOf? st scId sc = .ok (some (hr, r)) := by
+  have hD : donationHeadOf? st scId sc = .ok (some ⟨hr, r⟩) := by
     unfold donationHeadOf?
     rw [hH]
     simp only [hR, hNext, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -263,9 +263,9 @@ nothing. -/
         let hdom := ht.domain
         let he := hasSufficientBudget st ht
         let s1 := st.updateSchedContext scId fun s =>
-          { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := none }
+          { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := 0 }
         let s4 := s1.updateTcb owner fun t =>
-          { t with scBindingScCode := scId.val, scBindingOwnerCode := 0 }
+          { t with scBindingScCode := scId.word, scBindingOwnerCode := 0 }
         let s5 := s4.updateTcb holder fun t =>
           { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
         markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
@@ -325,9 +325,9 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using
         storeLeavesIndexAndTypes_of_getElem? hScO (by simp [KernelObject.objectType])),
       SystemState.updateSchedContext_eq_of_some hSc]
-    simp only [storeDonationHeadPop_none]
+    simp only [storeDonationHeadPop_none, SeLe4n.ReplyId.linkCode_none]
     generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-      { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := none }) } :
+      { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := 0 }) } :
         SystemState) = S1
     have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
       rw [← hS1, ObjectStore.getElem?_insert', if_neg (fun e => hx (eq_of_beq e))]
@@ -343,7 +343,7 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
       SystemState.updateTcb_eq_of_some hO1g]
     simp only []
     generalize hT3 : ({ S1 with objects := S1.objects.insert owner.toObjId (.tcb
-      { ot with scBindingScCode := scId.val, scBindingOwnerCode := 0 }) } : SystemState) = T3
+      { ot with scBindingScCode := scId.word, scBindingOwnerCode := 0 }) } : SystemState) = T3
     have hX : T3.objects[holder.toObjId]? = some (.tcb ht) := by
       rw [← hT3, ObjectStore.getElem?_insert', if_neg (fun e => hOH (eq_of_beq e))]
       exact (hO1 _ hScH).trans hHT

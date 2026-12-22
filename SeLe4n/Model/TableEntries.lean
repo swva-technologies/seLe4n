@@ -8,6 +8,7 @@
 -/
 import SeLe4n.Prelude
 import SeLe4n.Kernel.Architecture.LittleEndianWords
+import SeLe4n.Model.WordArray
 
 /-!
 # A translation table's entries
@@ -40,42 +41,26 @@ instance : DecidableEq TableEntries := fun a b =>
   if h : a.bytes = b.bytes then isTrue (by cases a; cases b; cases h; rfl)
   else isFalse (fun e => h (e ▸ rfl))
 
-/-- `b` with `k` zero bytes pushed after it. -/
-def zeroFill (b : ByteArray) : Nat → ByteArray
-  | 0 => b
-  | k + 1 => zeroFill (b.push 0) k
-
-theorem zeroFill_data (b : ByteArray) (k : Nat) :
-    (zeroFill b k).data = b.data ++ Array.replicate k 0 := by
-  induction k generalizing b with
-  | zero => simp [zeroFill]
-  | succ k ih =>
-    rw [zeroFill, ih, ByteArray.data_push, Array.push_eq_append, Array.append_assoc]
-    congr 1
-    rw [← Array.replicate_succ']
-
-theorem zeroFill_empty_size (k : Nat) : (zeroFill (ByteArray.emptyWithCapacity k) k).size = k := by
-  show (zeroFill _ k).data.size = k
-  rw [zeroFill_data]; simp [ByteArray.emptyWithCapacity]; rfl
-
 /-- **`n` zero bytes in an array built where it is called**, with room for all
-of them, so no push grows it.  The size is an argument, so the empty array is
-not a constant the compiler could hoist and share. -/
-@[noinline, never_extract] def zeroBytes (n : Nat) : ByteArray :=
-  zeroFill (ByteArray.emptyWithCapacity n) n
+of them, so the fill (`WordArray.pushZeros`, a copy per block) grows nothing.
+The sizes are arguments, so the empty array is not a constant the compiler could
+hoist and share. -/
+@[noinline, never_extract] def zeroBytes (n : Nat) (count : UInt64) : ByteArray :=
+  WordArray.pushZeros (ByteArray.emptyWithCapacity n) count
+
+theorem zeroBytes_eq (n : Nat) (count : UInt64) :
+    zeroBytes n count = ⟨Array.replicate count.toNat 0⟩ := by
+  unfold zeroBytes
+  rw [WordArray.pushZeros_eq]; simp only [ByteArray.emptyWithCapacity]; simp; rfl
 
 /-- **A table's entries, all invalid**: a fresh array of zero bytes, built
 where it is called.  `never_extract` keeps each call where it is written and
 two calls apart, so every table and address space gets its own array. -/
 @[noinline, never_extract] def fresh (_ : Unit) : TableEntries :=
-  ⟨zeroBytes 8192, zeroFill_empty_size 8192⟩
+  ⟨zeroBytes 8192 8192, by rw [zeroBytes_eq]; exact Array.size_replicate⟩
 
-theorem fresh_bytes (u : Unit) : (fresh u).bytes = ⟨Array.replicate 8192 0⟩ := by
-  cases h : (fresh u).bytes with
-  | mk d =>
-    have := zeroFill_data (ByteArray.emptyWithCapacity 8192) 8192
-    simp only [fresh, zeroBytes] at h
-    rw [h] at this; simp [ByteArray.emptyWithCapacity] at this; rw [this]; simp; rfl
+theorem fresh_bytes (u : Unit) : (fresh u).bytes = ⟨Array.replicate 8192 0⟩ :=
+  zeroBytes_eq 8192 8192
 
 theorem bytes_set_get (b : ByteArray) (i : Nat) : b.set! i (b.get! i) = b := by
   cases b with
@@ -184,14 +169,14 @@ def zeroBelow (b : ByteArray) : Nat → ByteArray
 theorem size_zeroBelow (b : ByteArray) (k : Nat) : (zeroBelow b k).size = b.size := by
   induction k generalizing b with
   | zero => rfl
-  | succ k ih => rw [zeroBelow, ih, SeLe4n.Kernel.Architecture.ByteArray.size_set!]
+  | succ k ih => rw [zeroBelow, ih, WordArray.size_set!]
 
 theorem get!_zeroBelow (b : ByteArray) (k i : Nat) (hk : k ≤ b.size) :
     (zeroBelow b k).get! i = if i < k then 0 else b.get! i := by
   induction k generalizing b with
   | zero => simp [zeroBelow]
   | succ k ih =>
-    rw [zeroBelow, ih _ (by rw [SeLe4n.Kernel.Architecture.ByteArray.size_set!]; omega),
+    rw [zeroBelow, ih _ (by rw [WordArray.size_set!]; omega),
       SeLe4n.Kernel.Architecture.ByteArray.get!_set!]
     by_cases h1 : i < k
     · rw [if_pos h1, if_pos (by omega)]
@@ -254,13 +239,6 @@ theorem usize_toNat_le_of_lt {b : USize} (h : b < 8185) : b.toNat ≤ 8184 := by
     rcases System.Platform.numBits_eq with h | h <;> simp only [USize.toNat_ofNat, h, Nat.reducePow]
   omega
 
-theorem uget_eq_get! (b : ByteArray) (i : USize) (h : i.toNat < b.size) :
-    b.uget i h = b.get! i.toNat := by
-  cases b with
-  | mk d =>
-  simp only [ByteArray.uget, ByteArray.get!]
-  rw [getElem!_pos d i.toNat h]; rfl
-
 /-- The little-endian word at byte `base` of the table, the offset a machine
 word: the eight bytes are read in bounds (`ByteArray.uget`), so no offset is a
 `Nat`.  `base` past the last word reads 0, which no entry offset is. -/
@@ -286,7 +264,7 @@ theorem wordAtU_eq (t : TableEntries) (base : USize) (hb : base.toNat ≤ 8184) 
       simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
   unfold wordAtU le64At
   rw [dif_pos hb']
-  simp only [uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
+  simp only [WordArray.uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
     usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
     usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),
     usize_add_toNat _ hb (by omega : (6:Nat) < 16), usize_add_toNat _ hb (by omega : (7:Nat) < 16)]
@@ -324,22 +302,14 @@ is a `Nat` sum; compiled, it is `writeEntryImpl`, which computes the entry's
 offset in a `USize` and writes each byte in bounds (`ByteArray.uset`), in place
 when the array is not shared (`writeEntry_eq_impl`). -/
 
-theorem uset_eq_set! (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
-    b.uset i v h = b.set! i.toNat v := by
-  cases b with
-  | mk d =>
-  simp only [ByteArray.uset, ByteArray.set!, Array.uset, Array.set!_eq_setIfInBounds,
-    Array.setIfInBounds]
-  rw [dif_pos (show i.toNat < d.size from h)]
-
 /-- Byte `i` of the entries set to `v`, in bounds and in place. -/
 @[inline] def setByteU (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
     TableEntries :=
   ⟨t.bytes.uset i v (by rw [t.size_eq]; exact hi),
-    by rw [uset_eq_set!, SeLe4n.Kernel.Architecture.ByteArray.size_set!]; exact t.size_eq⟩
+    by rw [WordArray.uset_eq_set!, WordArray.size_set!]; exact t.size_eq⟩
 
 theorem setByteU_bytes (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
-    (t.setByteU i hi v).bytes = t.bytes.set! i.toNat v := uset_eq_set! _ _ _ _
+    (t.setByteU i hi v).bytes = t.bytes.set! i.toNat v := WordArray.uset_eq_set! _ _ _ _
 
 /-- `setLe64` on the entries with the offset a machine word, each byte written
 in bounds; an offset past the last word writes nothing, which no entry offset

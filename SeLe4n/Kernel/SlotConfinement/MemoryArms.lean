@@ -426,9 +426,9 @@ theorem vspaceObjectOnlyWrite.getObjectType? {st st' : SystemState}
 /-- **The retire of a final capability's object whose destroy writes no core
 writes no scheduler and no machine state**: the registration release and the
 finalisation are nothing for it, and the retire keeps both. -/
-theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target recorder : Nat)
+theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hIrq : retireTargetsIrqNode target = false)
-    (hK : finalObjectWritesCores (st.getObjectType? (SeLe4n.ObjId.ofNat (target - 1))) = false) :
+    (hK : finalObjectWritesCores (st.getObjectType? (⟨target⟩ : SeLe4n.ObjId)) = false) :
     SchedulerMachineFramed st (retireFinalisedObject ec target recorder st) := by
   have hRel : releaseFinalRegistration target st = st := by
     unfold releaseFinalRegistration
@@ -444,7 +444,7 @@ theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target recorder : N
     by_cases h0 : target = 0
     · simp [h0]
     · simp only [h0, if_false]
-      cases hT : st.getObjectType? (SeLe4n.ObjId.ofNat (target - 1)) with
+      cases hT : st.getObjectType? (⟨target⟩ : SeLe4n.ObjId) with
       | none => simp
       | some k => rw [hT] at hK; cases k <;> simp_all [finalObjectWritesCores]
   unfold retireFinalisedObject
@@ -483,7 +483,7 @@ theorem cspaceDeleteSlotFinalising_framed_of_cores_nil
   have hInv1 := cspaceDeleteSlot_preserves_objects_invExt st st1 addr hInv hD
   obtain ⟨-, hW2, -⟩ := finaliseDestroyedCapabilities_ok_frame executingCore _ _ st1 st2 hInv1 hF
   have hK : finalObjectWritesCores (st2.getObjectType?
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st addr.cnode addr.slot - 1))) = false := by
+      (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId)) = false := by
     rw [hW2.getObjectType?, cspaceDeleteSlot_getObjectType? hInv hD]; exact hQ.2
   obtain ⟨hs3, hm3⟩ := retireFinalisedObject_framed_of_quiet executingCore _
     (slotRetireRecorder st addr.cnode addr.slot) st2 hQ.1 hK
@@ -590,7 +590,7 @@ theorem copyThreadSpaces_confinedToCores (ec : CoreId) (st st' : SystemState)
 its old CSpace root names nothing holding a capability, so it is the plain
 space change; otherwise every core, since the zombie loop's finalisations wake
 the waiters they cancel on their own cores, as the zombie delete does. -/
-def copyThreadSpacesZombieCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) : List CoreId :=
+noncomputable def copyThreadSpacesZombieCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) : List CoreId :=
   if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot vtid.val.toObjId TCB.cspaceRootSlot = 0
   then [] else Concurrency.allCores
 

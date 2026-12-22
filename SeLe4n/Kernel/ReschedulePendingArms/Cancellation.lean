@@ -43,10 +43,10 @@ theorem keyInputsEq_of_lookups {pre post : SystemState}
       (pre.getSchedContext? s).map (fun x => x.budgetRemaining.isPositive)) :
     keyInputsEq pre post := by
   intro oid
-  have hT' := hT (SeLe4n.ThreadId.ofNat oid.toNat)
-  have hS' := hS (SeLe4n.SchedContextId.ofNat oid.toNat)
-  have hTo : (SeLe4n.ThreadId.ofNat oid.toNat).toObjId = oid := rfl
-  have hSo : (SeLe4n.SchedContextId.ofNat oid.toNat).toObjId = oid := rfl
+  have hT' := hT ((⟨oid.word⟩ : SeLe4n.ThreadId))
+  have hS' := hS ((⟨oid.word⟩ : SeLe4n.SchedContextId))
+  have hTo : ((⟨oid.word⟩ : SeLe4n.ThreadId)).toObjId = oid := rfl
+  have hSo : ((⟨oid.word⟩ : SeLe4n.SchedContextId)).toObjId = oid := rfl
   unfold SystemState.getTcb? at hT'
   unfold SystemState.getSchedContext? at hS'
   rw [hTo] at hT'
@@ -150,7 +150,7 @@ theorem stepCovers_markKeyChangeFrom_pair {e : CoreId} {pre m : SystemState}
 
 /-- The reply-stack pop moves no key input. -/
 theorem storeDonationHeadPop_keyInputsEq {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (hInv : st.objects.invExt) (h : storeDonationHeadPop scId head? st = .ok st') :
     keyInputsEq st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, hC, hR⟩
@@ -165,7 +165,7 @@ theorem storeDonationHeadPop_keyInputsEq {scId : SeLe4n.SchedContextId}
 /-- The return's store chain moves no key but the two rebound threads', and no
 scheduler field. -/
 theorem returnStoreChain_keys {st s1 s2 s3 s4 : SystemState} {scId : SeLe4n.SchedContextId}
-    {sc sc' : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {sc sc' : SchedContext} {head? : Option StackFrame}
     {owner server : SeLe4n.ThreadId} {ct ct' stcb stcb' : TCB}
     (hInv : st.objects.invExt)
     (hObj : st.objects[scId.toObjId]? = some (.schedContext sc))
@@ -410,7 +410,7 @@ theorem endpointQueueRemove_keyInputsEq {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : endpointQueueRemove epId isRecvQ tid st = .ok st') :
     keyInputsEq st st' := by
-  have hLF : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn,
+  have hLF : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn,
       tcbKeyCore { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } =
         tcbKeyCore t := fun _ _ _ _ => rfl
   refine keyInputsEq_of_slots (fun a t ha => ?_) (fun a t' ha => ?_)

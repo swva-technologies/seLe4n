@@ -835,7 +835,7 @@ pop's state, which is what the labelled pop's owner obligation reads
 (`contextLendersLabelsEqual` names the frame's caller).  What keeps the *write*
 safe besides is HP4.6's `donationRecipientAcceptable`, which refuses a recipient
 already holding a binding. -/
-def cancelledCallerDonation? (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+@[inline] def cancelledCallerDonation? (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match tcb.ipcState with
   | .blockedOnReply _ _ =>
@@ -912,11 +912,11 @@ theorem replyRecordsCaller_of_linkage {st : SystemState} (hLink : replyCallerLin
 word. -/
 theorem callerCode_of_replyRecordsCaller {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} (hX : st.getObject? x = some (.reply r))
-    (h : replyRecordsCaller st ⟨x.val⟩ c = true) : SeLe4n.ThreadId.linkIs r.callerCode c = true := by
+    (h : replyRecordsCaller st ⟨x.word⟩ c = true) : SeLe4n.ThreadId.linkIs r.callerCode c = true := by
   obtain ⟨r', hR', hC⟩ := (replyRecordsCaller_eq_true_iff st _ c).mp h
-  have hGR : st.getReply? ⟨x.val⟩ = some r := by
+  have hGR : st.getReply? ⟨x.word⟩ = some r := by
     unfold SystemState.getReply?
-    rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+    rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
       hX]
   rw [hGR] at hR'
   cases hR'
@@ -1039,7 +1039,7 @@ division rather than an omission: `applyCallDonation` rebinds and
 locks before the transition runs.  `cancelIpcBlockingOnCore` does the same for
 this return, which is also what keeps `cancelIpcBlocking_scheduler_eq` true —
 this step writes `objects` and nothing else. -/
-def returnDonationToCancelledCaller (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def returnDonationToCancelledCaller (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) : SystemState :=
   match cancelledCallerDonation? st tid tcb, st.getTcb? tid with
   -- WS-OD OD1.4: the caller's own TCB is now part of the guard rather than
@@ -1161,7 +1161,7 @@ noncomputable def cancelIpcBlocking (st : SystemState) (tid : SeLe4n.ThreadId)
 the splice, the restore, the consume and the reply-waiter unlink of
 `cancelIpcBlocking`'s reply arm, read from the caller's reply code and its
 server's code, each object written in its slot. -/
-@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : Nat)
+@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt64)
     (serverCode : Nat) : SystemState :=
   let st1 := if code = 0 then st else cutReplyFrameOutOrSelfInPlace st ⟨code⟩
   let st2 := restoreToReadyCancelled st1 c
@@ -1180,27 +1180,47 @@ theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : T
   · simp only [hk, ↓reduceIte]
   · simp only [hk, ↓reduceIte, cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
 
-/-- **`cancelIpcBlocking`, as compiled**: the reply arm reads the caller's
-reply and server codes before its first write and writes each object in its
-slot (`cancelReplyArmInPlace`), so the caller's thread record is held by its
-slot alone when the restore and the consume write it; the endpoint arms dequeue
-in place through `removeFromBlockingEndpoint`'s compiled form. -/
-def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
-    SystemState :=
-  match tcb.ipcState with
+set_option compiler.extract_closed false in
+/-- **A waiting thread's record seen through the four words a cancel reads**: its
+IPC state's tag, object and replier, and its reply object.  A cancel handed the
+words reads no thread record, so no record outlives the read and the thread's
+slot alone holds it when the cancel writes it.  Inline: no such record is ever
+built. -/
+@[inline] def waitWords (state object replier reply : UInt64) : TCB :=
+  { tid := ⟨0⟩, priority := ⟨0⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    ipcStateCode := state, ipcObjectCode := object, ipcReplierCode := replier,
+    replyObjectCode := reply }
+
+/-- **`cancelIpcBlocking` on the waiting thread's words**: the reply arm reads
+the caller's reply and server codes before its first write and writes each
+object in its slot (`cancelReplyArmInPlace`); the endpoint arms dequeue in place
+through `removeFromBlockingEndpoint`'s compiled form.  Out of line, and handed
+words, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) : SystemState :=
+  match (waitWords state object replier reply).ipcState with
   | .ready => st
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep =>
     restoreToReadyCancelled (removeFromBlockingEndpoint st tid ep) tid
   | .blockedOnReply _ _ =>
-    let code := tcb.replyObjectCode
-    let serverCode := replyCallerServerCode tcb
-    cancelReplyArmInPlace (returnDonationToCancelledCaller st tid tcb) tid code serverCode
+    let serverCode := replyCallerServerCode (waitWords state object replier reply)
+    cancelReplyArmInPlace (returnDonationToCancelledCaller st tid
+      (waitWords state object replier reply)) tid reply serverCode
   | .blockedOnNotification _ =>
     restoreToReadyCancelled (removeFromNotificationWaitQueue st tid) tid
 
-@[csimp] theorem cancelIpcBlocking_eq_impl : @cancelIpcBlocking = @cancelIpcBlockingImpl := by
+/-- `cancelIpcBlocking` as compiled: the thread's four words, read first
+(`cancelIpcBlockingImpl`). -/
+@[inline] def cancelIpcBlockingOfWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    SystemState :=
+  cancelIpcBlockingImpl st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode
+
+@[csimp] theorem cancelIpcBlocking_eq_impl : @cancelIpcBlocking = @cancelIpcBlockingOfWords := by
   funext st tid tcb
-  unfold cancelIpcBlocking cancelIpcBlockingImpl
+  unfold cancelIpcBlocking cancelIpcBlockingOfWords cancelIpcBlockingImpl
+  rw [show (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode).ipcState = tcb.ipcState from rfl]
   split
   · rfl
   · rfl
@@ -1231,11 +1251,11 @@ noncomputable def cutHeadFrameKeepingContext (st : SystemState) (rid : SeLe4n.Re
     match st.getReply? rid with
     | none => st
     | some r =>
-      match storeObject rid.toObjId (.reply { r with next := none }) st with
+      match storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
       | .error _ => st
       | .ok ((), st1) =>
         let st2 := st1.updateSchedContext scId fun sc =>
-          { sc with scReply := none }
+          { sc with scReplyCode := 0 }
         match (st2.getSchedContext? scId).bind (·.boundThread) with
         | none => st2
         | some holder =>
@@ -1269,15 +1289,15 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
         match sc0.scReply with
         | some x =>
           if x == rid then
-            let st1 := st.storeReplyWith rid.toObjId fun r => { r with next := none }
+            let st1 := st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }
             let st2 := st1.updateSchedContext s0 fun sc =>
-              { sc with scReply := none }
+              { sc with scReplyCode := 0 }
             match st2.getSchedContext? s0 with
             | none => st2
             | some sc =>
-              match sc.boundThreadCode with
-              | 0 => st2
-              | h@(_ + 1) =>
+              let h := sc.boundThreadCode
+              if h = 0 then st2
+              else
                 let holder : SeLe4n.ThreadId := ⟨h⟩
                 match st2.getTcb? holder with
                 | none => st2
@@ -1323,21 +1343,21 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
             by_cases hx : x = rid
             · simp only [hx, beq_self_eq_true, ↓reduceIte]
               have hS := SystemState.storeObject_reply_eq_storeReplyWith
-                ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with next := none })
+                ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with nextFrameCode := 0, headOfCode := 0 })
               simp only [] at hS
               rw [hS]
               dsimp only
-              generalize (st.storeReplyWith rid.toObjId fun r => { r with next := none }).updateSchedContext
-                s0 (fun sc => { sc with scReply := none }) = st2
+              generalize (st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }).updateSchedContext
+                s0 (fun sc => { sc with scReplyCode := 0 }) = st2
               cases st2.getSchedContext? s0 with
               | none => rfl
               | some sc =>
-                simp only [Option.bind_some, SchedContext.boundThread]
-                cases sc.boundThreadCode with
-                | zero => rfl
-                | succ h =>
-                  simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
-                  cases hT : st2.getTcb? ⟨h + 1⟩ with
+                simp only [Option.bind_some, SchedContext.boundThread, SeLe4n.ThreadId.ofLinkCode]
+                generalize sc.boundThreadCode = h
+                by_cases hh : h = 0
+                · simp only [hh, ↓reduceIte]
+                · simp only [hh, ↓reduceIte]
+                  cases hT : st2.getTcb? ⟨h⟩ with
                   | none => rfl
                   | some ht =>
                     dsimp only
@@ -1358,15 +1378,31 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
 
 
 /-- WS-ZA ZA6.33: the head cut keyed on a thread's own reply object. -/
-def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB) : SystemState :=
+noncomputable def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.replyObject with
   | none => st
   | some rid => cutHeadFrameKeepingContext st rid
 
+/-- The head cut of the reply the word `reply` names, `0` for none.  Out of line,
+and handed the word, so a caller keeps no thread record across it. -/
+@[noinline] def cutHeadFrameOfCode (st : SystemState) (reply : UInt64) : SystemState :=
+  if reply = 0 then st else cutHeadFrameKeepingContext st ⟨reply⟩
+
+/-- `cutThreadHeadFrameKeepingContext` as compiled (`cutHeadFrameOfCode`). -/
+@[inline] def cutThreadHeadFrameImpl (st : SystemState) (tcb : TCB) : SystemState :=
+  cutHeadFrameOfCode st tcb.replyObjectCode
+
+@[csimp] theorem cutThreadHeadFrameKeepingContext_eq_impl :
+    @cutThreadHeadFrameKeepingContext = @cutThreadHeadFrameImpl := by
+  funext st tcb
+  unfold cutThreadHeadFrameKeepingContext cutThreadHeadFrameImpl cutHeadFrameOfCode
+    TCB.replyObject SeLe4n.ReplyId.ofLinkCode
+  by_cases hk : tcb.replyObjectCode = 0 <;> simp only [hk, ↓reduceIte]
+
 /-- WS-ZA ZA6.33: the head cut a cancelled caller's IPC cancel makes first: on a
 thread blocked on a reply, its frame cut off the context it heads
 (`cutThreadHeadFrameKeepingContext`); on any other thread, nothing. -/
-def cutCancelledCallerHead (st : SystemState) (tcb : TCB) : SystemState :=
+@[inline] def cutCancelledCallerHead (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.ipcState with
   | .blockedOnReply _ _ => cutThreadHeadFrameKeepingContext st tcb
   | _ => st
@@ -1381,9 +1417,32 @@ and below (seL4's "break the chain"), `reply_unlink` and the caller's exit from
 its server's reply-waiter queue.  seL4's `cancelIPC` donates nothing; the
 return `cancelIpcBlocking` makes at a head is the reply object's own
 finalisation (`reply_remove`, whose head branch is `reply_pop`). -/
-def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SystemState :=
   cancelIpcBlocking (cutCancelledCallerHead st tcb) tid tcb
+
+theorem cancelIpcBlocking_waitWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    cancelIpcBlocking st tid (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+      tcb.replyObjectCode) = cancelIpcBlocking st tid tcb := by
+  rw [cancelIpcBlocking_eq_impl]; rfl
+
+/-- `cancelIpcKeepingContexts` on the thread's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcKeepingContextsWords (st : SystemState) (tid : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) : SystemState :=
+  cancelIpcBlocking (cutCancelledCallerHead st (waitWords state object replier reply)) tid
+    (waitWords state object replier reply)
+
+/-- `cancelIpcKeepingContexts` as compiled. -/
+@[inline] def cancelIpcKeepingContextsImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    SystemState :=
+  cancelIpcKeepingContextsWords st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode
+
+@[csimp] theorem cancelIpcKeepingContexts_eq_impl :
+    @cancelIpcKeepingContexts = @cancelIpcKeepingContextsImpl := by
+  funext st tid tcb
+  exact (cancelIpcBlocking_waitWords _ _ _).symm
 
 /-- WS-ZA ZA6.33: **the head cut, decomposed**: the identity, or the frame's
 upward link cleared (`storeObject` of the reply over itself), then the
@@ -1393,21 +1452,21 @@ theorem cutHeadFrameKeepingContext_cases (st : SystemState) (rid : SeLe4n.ReplyI
     cutHeadFrameKeepingContext st rid = st ∨
     ∃ (scId : SeLe4n.SchedContextId) (r : Reply) (st1 : SystemState),
       replyFrameHeadContext? st rid = some scId ∧ st.getReply? rid = some r ∧
-      storeObject rid.toObjId (.reply { r with next := none }) st = .ok ((), st1) ∧
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st = .ok ((), st1) ∧
       (cutHeadFrameKeepingContext st rid = st1.updateSchedContext scId (fun sc =>
-          { sc with scReply := none }) ∨
+          { sc with scReplyCode := 0 }) ∨
        ∃ (holder : SeLe4n.ThreadId) (ht : TCB) (o : SeLe4n.ThreadId),
          ((st1.updateSchedContext scId fun sc =>
-            { sc with scReply := none }).getSchedContext? scId).bind
+            { sc with scReplyCode := 0 }).getSchedContext? scId).bind
               (·.boundThread) = some holder ∧
          (st1.updateSchedContext scId fun sc =>
-            { sc with scReply := none }).getTcb? holder = some ht ∧
+            { sc with scReplyCode := 0 }).getTcb? holder = some ht ∧
          ht.schedContextBinding = .donated scId o ∧
          cutHeadFrameKeepingContext st rid =
            markKeyChangeFrom (st1.updateSchedContext scId fun sc =>
-               { sc with scReply := none })
+               { sc with scReplyCode := 0 })
              ((st1.updateSchedContext scId fun sc =>
-               { sc with scReply := none }).updateTcb holder
+               { sc with scReplyCode := 0 }).updateTcb holder
                  fun t => { t with scBindingOwnerCode := 0 }) holder) := by
   unfold cutHeadFrameKeepingContext
   cases hH : replyFrameHeadContext? st rid with
@@ -1417,14 +1476,14 @@ theorem cutHeadFrameKeepingContext_cases (st : SystemState) (rid : SeLe4n.ReplyI
     | none => exact .inl rfl
     | some r =>
       dsimp only
-      cases hS : storeObject rid.toObjId (.reply { r with next := none }) st with
+      cases hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
       | error => exact .inl rfl
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
         refine .inr ⟨scId, r, st1, rfl, rfl, hS, ?_⟩
         dsimp only
         generalize st1.updateSchedContext scId (fun sc =>
-          { sc with scReply := none }) = st2
+          { sc with scReplyCode := 0 }) = st2
         cases hB : (st2.getSchedContext? scId).bind (·.boundThread) with
         | none => exact .inl rfl
         | some holder =>
@@ -1451,8 +1510,8 @@ theorem cutHeadFrameKeepingContext_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1471,8 +1530,8 @@ theorem cutThreadHeadFrameKeepingContext_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1492,8 +1551,8 @@ theorem cutCancelledCallerHead_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1570,19 +1629,19 @@ theorem cutHeadFrameKeepingContext_getReply? (st : SystemState) (rid : SeLe4n.Re
     (hInv : st.objects.invExt) {scId : SeLe4n.SchedContextId}
     (hH : replyFrameHeadContext? st rid = some scId) :
     ∃ r, st.getReply? rid = some r ∧
-      (cutHeadFrameKeepingContext st rid).getReply? rid = some { r with next := none } := by
+      (cutHeadFrameKeepingContext st rid).getReply? rid = some { r with nextFrameCode := 0, headOfCode := 0 } := by
   obtain ⟨r, _, hR, _, _, _⟩ := replyFrameHeadContext?_eq_some hH
   refine ⟨r, hR, ?_⟩
   rw [SystemState.getReply?_eq_some_iff]
-  have hS : storeObject rid.toObjId (.reply { r with next := none }) st =
+  have hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st =
       .ok ((), _) := rfl
   have hI1 := storeObject_preserves_objects_invExt st _ _ _ hInv hS
   have h1 := storeObject_objects_eq st _ _ _ hInv hS
   have h2 := updateSchedContext_objects_of_not_sc _ scId
-    (fun sc => { sc with scReply := none }) hI1 _ _ h1
+    (fun sc => { sc with scReplyCode := 0 }) hI1 _ _ h1
     (fun _ h => by cases h)
   have hI2 := SystemState.updateSchedContext_preserves_objects_invExt _ scId
-    (fun sc => { sc with scReply := none }) hI1
+    (fun sc => { sc with scReplyCode := 0 }) hI1
   unfold cutHeadFrameKeepingContext
   rw [hH, hR]
   simp only [hS]
@@ -1611,6 +1670,7 @@ theorem replyFrameHeadContext?_cutHeadFrameKeepingContext (st : SystemState)
     obtain ⟨r, _, hR'⟩ := cutHeadFrameKeepingContext_getReply? st rid hInv hH
     unfold replyFrameHeadContext?
     rw [hR']
+    rfl
 
 /-- WS-ZA ZA6.33: **so the cancelled caller is owed nothing back** once its head
 is cut: the reclaim's trigger reads the frame's head. -/
@@ -1827,7 +1887,7 @@ queue is touched.  The settle runs on the arm that hands the context back
 same pre-state), and the held arm is the teardown alone.  The lock cores
 (`cancelIpcBlockingReplenishCores`) still name the settle's pair on the held
 arm: a proven superset, since that arm writes no replenish queue. -/
-def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : SystemState) :
+noncomputable def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : SystemState) :
     SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim tcb with
   | some (scId, holder) =>
@@ -1838,6 +1898,33 @@ def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : Syste
           (replenishHomeOfSchedContext torn scId fromCore) scId
       else torn
   | none => cancelIpcBlocking st victim tcb
+
+/-- `cancelIpcBlockingMigrated` on the victim's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+  match Lifecycle.Suspend.cancelledCallerDonation? st victim
+      (waitWords state object replier reply) with
+  | some (scId, holder) =>
+      let torn := cancelIpcBlocking st victim (waitWords state object replier reply)
+      if donationRecipientAcceptable st victim then
+        let fromCore := determineTargetCore st holder
+        SchedContextOps.settleReturnedContext torn
+          (replenishHomeOfSchedContext torn scId fromCore) scId
+      else torn
+  | none => cancelIpcBlocking st victim (waitWords state object replier reply)
+
+/-- `cancelIpcBlockingMigrated` as compiled. -/
+@[inline] def cancelIpcBlockingMigratedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
+    (st : SystemState) : SystemState :=
+  cancelIpcBlockingMigratedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode st
+
+@[csimp] theorem cancelIpcBlockingMigrated_eq_impl :
+    @cancelIpcBlockingMigrated = @cancelIpcBlockingMigratedImpl := by
+  funext victim tcb st
+  unfold cancelIpcBlockingMigrated cancelIpcBlockingMigratedImpl cancelIpcBlockingMigratedWords
+  rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **`v0.35.170`: the cores the reclaim's teardown writes a replenish queue
 on** (WS-ZA ZA6.33: the settle's) — the core the returned context's own release
@@ -2029,7 +2116,7 @@ donated context — the ordinary passive server servicing the request whose
 client is being suspended — is the case that would run unbudgeted: it is taken
 off its placement, which is the step the reply path performs on the server it
 unbinds. -/
-def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+noncomputable def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : Option SeLe4n.ThreadId :=
   match Lifecycle.Suspend.cancelledCallerDonation? stPre victim tcb with
   | none => none
@@ -2040,6 +2127,27 @@ def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
           ∧ v.schedContextBinding ≠ SchedContextBinding.unbound
       then some holder else none
     | _, _ => none
+
+/-- `cancelUnboundHolder?` reading each thread's binding by its context word
+(`SchedContextBinding.ofCodes_eq_unbound_iff`), so no binding is built to be
+compared; inlined, so a caller's match on the holder builds no `Option`.  The
+compiler runs it in `cancelUnboundHolder?`'s place
+(`cancelUnboundHolder?_eq_impl`). -/
+@[inline] def cancelUnboundHolderImpl (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+    (tcb : TCB) : Option SeLe4n.ThreadId :=
+  match Lifecycle.Suspend.cancelledCallerDonation? stPre victim tcb with
+  | none => none
+  | some (_, holder) =>
+    match stPost.getTcb? holder, stPost.getTcb? victim with
+    | some h, some v =>
+      if h.scBindingScCode = 0 ∧ v.scBindingScCode ≠ 0 then some holder else none
+    | _, _ => none
+
+@[csimp] theorem cancelUnboundHolder?_eq_impl :
+    @cancelUnboundHolder? = @cancelUnboundHolderImpl := by
+  funext stPre stPost victim tcb
+  unfold cancelUnboundHolder? cancelUnboundHolderImpl
+  simp only [TCB.schedContextBinding, ne_eq, SchedContextBinding.ofCodes_eq_unbound_iff]
 
 /-- **`v0.35.158`**: the reclaim's deschedule step — the holder the pop unbound,
 taken off the scheduler slot the post-teardown state places it on.
@@ -2060,7 +2168,7 @@ cross-core pokes from the committed pre/post **diff**
 pokes every remote core whose `current` slot changed — so a holder taken off a
 remote core's current slot is poked by the seam that observes the change, exactly
 as the victim's own remote deschedule is. -/
-def descheduleUnboundHolder (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+@[inline] def descheduleUnboundHolder (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : SystemState :=
   match cancelUnboundHolder? stPre stPost victim tcb with
   | none => stPost
@@ -2341,9 +2449,29 @@ the post-*teardown* state to check that the reclaim actually unbound it; both
 halves are load-bearing (see `cancelUnboundHolder?`).  Handing it a state further
 down a pipeline would be a different predicate, and every theorem stated about
 this pair would stop applying to it. -/
-def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : TCB)
     (st : SystemState) : SystemState :=
   descheduleUnboundHolder st (cancelIpcBlockingMigrated victim tcb st) victim tcb
+
+/-- `cancelIpcBlockingReclaimed` on the victim's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingReclaimedWords (victim : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+  descheduleUnboundHolder st (cancelIpcBlockingMigrated victim
+    (waitWords state object replier reply) st) victim (waitWords state object replier reply)
+
+/-- `cancelIpcBlockingReclaimed` as compiled. -/
+@[inline] def cancelIpcBlockingReclaimedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
+    (st : SystemState) : SystemState :=
+  cancelIpcBlockingReclaimedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode st
+
+@[csimp] theorem cancelIpcBlockingReclaimed_eq_impl :
+    @cancelIpcBlockingReclaimed = @cancelIpcBlockingReclaimedImpl := by
+  funext victim tcb st
+  unfold cancelIpcBlockingReclaimed cancelIpcBlockingReclaimedImpl cancelIpcBlockingReclaimedWords
+    cancelIpcBlockingMigrated
+  rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **WS-RR RR8.12**: with nothing donated the reclaim-complete teardown is the
 bare teardown — the arm every cancellation but a reply arm whose caller had
@@ -2493,6 +2621,15 @@ open SeLe4n.Kernel
 -- qualified reference.
 export SeLe4n.Kernel (runningCoreOf?)
 
+/-- A core's current thread and its effective priority, as `currentEffectivePrio?`
+snapshots them.  Its own structure rather than a pair, so the thread id is a
+plain word field and is never boxed. -/
+structure PrioSnapshot where
+  /-- The thread current on the core. -/
+  thread : SeLe4n.ThreadId
+  /-- Its effective run-queue priority. -/
+  prio : Nat
+
 /-- WS-SM SM6.E (PR #831 review 2): snapshot of core `ec`'s current thread and
 its *effective* run-queue priority (`resolveEffectivePrioDeadline`), taken at
 suspend entry.  `none` when the core is idle or its current slot does not
@@ -2502,11 +2639,11 @@ value (`currentDeboostedFrom`) detects a disinheritance of the core's own
 running thread — the one case no `.reschedule` SGI can cover (SGIs poke only
 *remote* cores). -/
 def currentEffectivePrio? (st : SystemState) (ec : CoreId)
-    : Option (SeLe4n.ThreadId × Nat) :=
+    : Option PrioSnapshot :=
   match st.scheduler.currentOnCore ec with
   | some curTid =>
     match st.getTcb? curTid with
-    | some curTcb => some (curTid, (resolveEffectivePrioDeadline st curTcb).1.val)
+    | some curTcb => some ⟨curTid, (resolveEffectivePrioDeadline st curTcb).1.val⟩
     | none => none
   | none => none
 
@@ -2518,9 +2655,9 @@ deboosted current's base and its old donation must preempt now, not at the
 next timer tick.  A raise (or an unchanged priority) triggers nothing — the
 running choice can only outrank strictly more than before. -/
 def currentDeboostedFrom (post : SystemState) (ec : CoreId)
-    (snapshot : Option (SeLe4n.ThreadId × Nat)) : Bool :=
+    (snapshot : Option PrioSnapshot) : Bool :=
   match snapshot with
-  | some (curTid, prePrio) =>
+  | some ⟨curTid, prePrio⟩ =>
     (post.scheduler.currentOnCore ec == some curTid)
       && (match post.getTcb? curTid with
           | some curTcb =>

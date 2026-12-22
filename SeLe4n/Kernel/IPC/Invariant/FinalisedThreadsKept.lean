@@ -46,7 +46,7 @@ def _root_.SeLe4n.Model.TCB.quiescentView (t : TCB) : Bool × SeLe4n.ThreadId :=
 /-- **Some object of `s` names the thread `y`** (`objectNamesThread`). -/
 def threadNamedAt (s : SystemState) (y : SeLe4n.ThreadId) : Prop :=
   ∃ (k : SeLe4n.ObjId) (o : KernelObject), s.objects[k]? = some o ∧
-    objectNamesThread o y.val = true
+    objectNamesThread o y.word = true
 
 /-- **Every thread off `E` keeps what quiescence reads**, and holds a TCB exactly
 where it did. -/
@@ -126,7 +126,7 @@ theorem of_named {a b : SystemState} {w : SeLe4n.ThreadId} (hR : ipcReachable a)
     · subst e; rw [hw t ht] at q; cases q
     · have hT : a.objects[y.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff _ _ _).mp ht
       have e := threadLinksQuiescent.namedByNone hR hBind hT q hk
-      exact absurd hn (by rw [show y.val = y.toObjId.val from rfl, e]; decide)
+      exact absurd hn (by rw [show y.word = y.toObjId.word from rfl, e]; decide)
   have e := h y hOff
   rw [ht] at e
   cases hb : b.getTcb? y with
@@ -213,7 +213,7 @@ theorem quiescentThreadsKept.of_yieldWrites {s s' : SystemState}
   | some t' =>
     rw [hb] at e
     simp only [Option.map_some, Option.some.injEq] at e
-    have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have hq0 : t.yieldToCode = 0 := (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     have h0 : t'.yieldToCode = 0 := by
       have hk := hU.zero (k := y.toObjId) (fun h => h) (by
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht]; exact hq0)
@@ -251,7 +251,7 @@ theorem threadLinksQuiescent_false_of_boundNotification {u : TCB}
     (h : u.boundNotificationCode ≠ 0) : threadLinksQuiescent u = false := by
   cases q : threadLinksQuiescent u
   · rfl
-  · exact absurd (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h
+  · exact absurd (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h
 
 /-- A thread with its IPC state word set is not quiescent. -/
 theorem threadLinksQuiescent_false_of_ipcStateCode {u : TCB}
@@ -265,7 +265,7 @@ theorem threadLinksQuiescent_false_of_scBinding {u : TCB}
     (h : u.scBindingScCode ≠ 0) : threadLinksQuiescent u = false := by
   cases q : threadLinksQuiescent u
   · rfl
-  · exact absurd (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.2.1 h
+  · exact absurd (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.2.2.2.1 h
 
 /-- A thread not suspended, or holding a message, is not quiescent. -/
 theorem threadLinksQuiescent_false_of_active {u : TCB}
@@ -273,7 +273,7 @@ theorem threadLinksQuiescent_false_of_active {u : TCB}
     threadLinksQuiescent u = false := by
   cases q : threadLinksQuiescent u
   · rfl
-  · obtain ⟨h1, -, -, h4, -⟩ := threadLinksQuiescent_codes q
+  · obtain ⟨h1, -, h4, -⟩ := threadLinksQuiescent_codes q
     rcases h with h | h
     · exact absurd h1 h
     · rw [h4] at h; cases h
@@ -316,7 +316,7 @@ theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB) 
   rw [SystemState.mapTcbInPlace_getTcb?_ne s w f y hne]
 
 /-- A write by code of what quiescence does not read keeps every thread. -/
-theorem updateTcbAtCode (s : SystemState) (k : Nat) (f : TCB → TCB)
+theorem updateTcbAtCode (s : SystemState) (k : UInt64) (f : TCB → TCB)
     (hf : ∀ u, (f u).quiescentView = u.quiescentView) :
     quiescentKeptOff E s (s.updateTcbAtCode k f) := by
   unfold SystemState.updateTcbAtCode
@@ -326,7 +326,7 @@ theorem updateTcbAtCode (s : SystemState) (k : Nat) (f : TCB → TCB)
 
 /-- **The run unlink keeps every thread but the one it unlinks**: it writes its
 neighbours' run links, which quiescence does not read. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) (ht : E t) :
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) (ht : E t) :
     quiescentKeptOff E s (s.runUnlinkLinks t pv nx bpv bnx) := by
   unfold SystemState.runUnlinkLinks
   have k1 := updateTcbAtCode (E := E) s pv (fun y => { y with runNextCode := nx }) (fun _ => rfl)
@@ -431,14 +431,14 @@ theorem threadHoldsShrink.suspendStep (s : SystemState) (t : SeLe4n.ThreadId) :
 
 /-- A thread a TCB of `s` names is named. -/
 theorem threadNamedAt.of_tcb {s : SystemState} {t y : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) y.val = true) :
+    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) y.word = true) :
     threadNamedAt s y :=
   ⟨t.toObjId, .tcb tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, h⟩
 
 /-- An endpoint-queue predecessor link, read back as its tag and thread. -/
 theorem TCB.queuePPrevTag_of_tcbNext {u : TCB} {p : SeLe4n.ThreadId}
     (h : u.queuePPrev = some (.tcbNext p)) :
-    u.queuePPrevTag = .tcbNext ∧ u.queuePPrevThread = p.val := by
+    u.queuePPrevTag = .tcbNext ∧ u.queuePPrevThread = p.word := by
   have e : QueuePPrev.ofTag u.queuePPrevTag u.queuePPrevThread = some (.tcbNext p) := h
   generalize u.queuePPrevTag = g at e ⊢
   cases g with
@@ -455,7 +455,7 @@ theorem threadNamedAt.of_queuePPrev {s : SystemState} {t p : SeLe4n.ThreadId} {t
 /-- The successor a thread's endpoint-queue link names is named by it. -/
 theorem threadNamedAt.of_queueNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.queueNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.linkIs tcb.queueNextCode ⟨n.val⟩ = true :=
+  have e : SeLe4n.ThreadId.linkIs tcb.queueNextCode ⟨n.word⟩ = true :=
     (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp h
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
@@ -466,14 +466,14 @@ theorem quiescentKeptOff.storeQueueRemove (s : SystemState) (e : SeLe4n.ObjId) (
     (hT : s.getTcb? t = some tcb) :
     quiescentKeptOff (fun y => y = t ∨ threadNamedAt s y) s
       (SeLe4n.Kernel.storeQueueRemove s e q t ep tcb) := by
-  have hEnd : ∀ (b : Bool) (h tl : Nat) (o : KernelObject), (∀ u, o ≠ .tcb u) →
+  have hEnd : ∀ (b : Bool) (h tl : UInt64) (o : KernelObject), (∀ u, o ≠ .tcb u) →
       ∀ u, endsSetEndpoint b h tl o ≠ .tcb u := by
     intro b h tl o ho u
     cases o with
     | tcb w => exact (ho w rfl).elim
     | endpoint _ => intro hc; cases hc
     | _ => exact ho u
-  have hHead : ∀ (b : Bool) (c : Nat) (o : KernelObject), (∀ u, o ≠ .tcb u) →
+  have hHead : ∀ (b : Bool) (c : UInt64) (o : KernelObject), (∀ u, o ≠ .tcb u) →
       ∀ u, headAdvancedEndpoint b c o ≠ .tcb u := by
     intro b c o ho u
     cases o with
@@ -481,7 +481,7 @@ theorem quiescentKeptOff.storeQueueRemove (s : SystemState) (e : SeLe4n.ObjId) (
     | endpoint _ => intro hc; cases hc
     | _ => exact ho u
   generalize hE : (fun y => y = t ∨ threadNamedAt s y) = E
-  have fin : ∀ (S : SystemState) (h tl : Nat), quiescentKeptOff E s S → S.objects.invExt →
+  have fin : ∀ (S : SystemState) (h tl : UInt64), quiescentKeptOff E s S → S.objects.invExt →
       quiescentKeptOff E s ((S.modifyObject e (endsSetEndpoint q h tl)).updateTcb t tcbOffQueue) :=
     fun S h tl k i => (k.trans (quiescentKeptOff.modifyObject (E := E) S e i (fun _ => rfl)
       (hEnd q h tl))).trans (quiescentKeptOff.updateTcb (E := E) _ t _
@@ -518,9 +518,9 @@ theorem threadLinksQuiescent_false_of_blockedOnQueueSide {q : Bool} {e : SeLe4n.
     (h : blockedOnQueueSide q e u = true) : threadLinksQuiescent u = false := by
   cases hq : threadLinksQuiescent u
   · rfl
-  · obtain ⟨-, h1, h2, -⟩ := threadLinksQuiescent_codes hq
+  · obtain ⟨-, h1, -⟩ := threadLinksQuiescent_codes hq
     unfold blockedOnQueueSide at h
-    rw [h1, h2] at h
+    rw [h1] at h
     split at h <;> simp at h
 
 /-- **The endpoint cancel keeps every quiescent thread**: it writes the thread
@@ -672,37 +672,33 @@ theorem quiescentThreadsKept.notificationCancelStep (s : SystemState) (n : SeLe4
 -- §6  The orphan step: the caller, its reply-waiter neighbours and its server
 -- ============================================================================
 
-/-- A caller waiting on the server `x` holds `x` in its IPC state word. -/
-theorem TCB.ipcStateCode_of_serverCode {u : TCB} {x : SeLe4n.ThreadId}
-    (h : replyCallerServerCode u = x.val + 1) : u.ipcStateCode = x.val + 1 + 4 := by
+/-- A caller waiting on the server `x` holds a replier tag and `x` in its
+replier word. -/
+theorem TCB.replierCode_of_serverCode {u : TCB} {x : SeLe4n.ThreadId}
+    (h : replyCallerServerCode u = x.val + 1) : 6 ≤ u.ipcStateCode ∧ u.ipcReplierCode = x.word := by
   unfold replyCallerServerCode at h
   split at h
   · rename_i srv hb
-    have e : (match ThreadIpcState.ofCodes u.ipcObjectCode u.ipcStateCode with
-        | .blockedOnReply _ (some server) => some server
-        | _ => none) = some srv := hb
-    generalize u.ipcObjectCode = o at e
-    generalize u.ipcStateCode = c at e ⊢
-    rcases c with _ | _ | _ | _ | c
-    · rcases o <;> simp [ThreadIpcState.ofCodes] at e
-    all_goals simp only [ThreadIpcState.ofCodes] at e
-    · cases e
-    · cases e
-    · cases e
-    · split at e
-      · rename_i hc
-        cases e
-        simp only [ThreadIpcState.blockedOnReply.injEq, SeLe4n.ThreadId.ofOptCode_eq_some_iff] at hc
-        omega
-      · cases e
-  · cases h
+    simp only [TCB.blockingServer?] at hb
+    split at hb
+    · rename_i ep s hI
+      cases hb
+      have hv : srv.val = x.val := by omega
+      obtain ⟨h6, hr⟩ := ThreadIpcState.six_le_of_ofCodes_eq_some hI
+      exact ⟨h6, hr.trans (UInt64.toNat_inj.mp hv)⟩
+    · cases hb
+  · omega
+
+/-- A replier tag is not the ready tag. -/
+theorem TCB.ipcStateCode_ne_zero_of_six_le {u : TCB} (h : 6 ≤ u.ipcStateCode) : u.ipcStateCode ≠ 0 :=
+  fun e => by rw [e] at h; exact absurd h (by decide)
 
 namespace quiescentKeptOff
 
 variable {E : SeLe4n.ThreadId → Prop}
 
 /-- A write by link of a thread in `E` keeps every other thread. -/
-theorem updateTcbAtLink_of (s : SystemState) (k : Nat) (f : TCB → TCB)
+theorem updateTcbAtLink_of (s : SystemState) (k : UInt64) (f : TCB → TCB)
     (hk : k ≠ 0 → E ⟨k⟩) : quiescentKeptOff E s (s.updateTcbAtLink k f) := by
   unfold SystemState.updateTcbAtLink
   split
@@ -713,9 +709,9 @@ end quiescentKeptOff
 
 /-- The thread a nonzero link names is named by any TCB holding the link in a
 field `objectNamesThread` reads. -/
-theorem threadNamedAt.of_link {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
+theorem threadNamedAt.of_link {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : UInt64}
     (hT : s.getTcb? t = some tcb)
-    (h : ∀ y : SeLe4n.ThreadId, y.val = k → objectNamesThread (.tcb tcb) y.val = true) :
+    (h : ∀ y : SeLe4n.ThreadId, y.word = k → objectNamesThread (.tcb tcb) y.word = true) :
     threadNamedAt s ⟨k⟩ :=
   .of_tcb hT (h _ rfl)
 
@@ -726,7 +722,7 @@ theorem quiescentThreadsKept.orphanStep (s : SystemState) (w x : SeLe4n.ThreadId
     (hR : ipcReachable s) (hBind : schedContextBindingConsistent s) (hT : s.getTcb? w = some t)
     (hS : replyCallerServerCode t = x.val + 1) :
     quiescentThreadsKept s (orphanReplyWaiter s w x) := by
-  have hCode := TCB.ipcStateCode_of_serverCode hS
+  have hCode := TCB.replierCode_of_serverCode hS
   refine .of_named (w := w) hR hBind ?_ (fun u hu => ?_)
   · let E : SeLe4n.ThreadId → Prop := fun y => y = w ∨ threadNamedAt s y
     have hT1 : (s.mapTcbInPlace w TCB.serverForgotten).getTcb? w = some t.serverForgotten := by
@@ -746,9 +742,9 @@ theorem quiescentThreadsKept.orphanStep (s : SystemState) (w x : SeLe4n.ThreadId
     · exact threadNamedAt.of_link hT (fun y hy => by
         simp only [TCB.serverForgotten] at hk
         simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [SeLe4n.ThreadId.linkIs, hy, hk])
-    · exact .of_tcb hT (by simp [objectNamesThread, hCode])
+    · exact .of_tcb hT (by simp [objectNamesThread, hCode.1, hCode.2])
   · rw [hT] at hu; cases hu
-    exact threadLinksQuiescent_false_of_ipcStateCode (by rw [hCode]; omega)
+    exact threadLinksQuiescent_false_of_ipcStateCode (TCB.ipcStateCode_ne_zero_of_six_le hCode.1)
 
 -- ============================================================================
 -- §7  The cut: no thread's view moves
@@ -844,7 +840,7 @@ theorem quiescentKeptOff.cancelBoundDonationOnCore (s s' : SystemState) (t : SeL
 is bound to the context, so not quiescent. -/
 theorem quiescentThreadsKept.scReleaseStep (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
     (x : SeLe4n.ObjId) (hInv : s.objects.invExt) (hT : s.getTcb? t = some tcb)
-    (hB : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
+    (hB : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.word⟩ = true)
     (h : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 } = .ok s') :
     quiescentThreadsKept s s' :=
   .of_self (quiescentKeptOff.cancelBoundDonationOnCore s s' t _ hInv h) (fun u hu => by
@@ -960,7 +956,7 @@ theorem quiescentKeptOff.cancelReplyArm (s : SystemState) (c : SeLe4n.ThreadId) 
     quiescentKeptOff (fun y => y = c ∨ threadNamedAt s y) s
       (Lifecycle.Suspend.cancelIpcBlocking s c t) := by
   let E : SeLe4n.ThreadId → Prop := fun y => y = c ∨ threadNamedAt s y
-  let P : TCB → Nat × Nat := fun u => (u.replyWaiterPrevCode, u.replyWaiterNextCode)
+  let P : TCB → UInt64 × UInt64 := fun u => (u.replyWaiterPrevCode, u.replyWaiterNextCode)
   unfold Lifecycle.Suspend.cancelIpcBlocking
   rw [hIpc]
   dsimp only
@@ -999,8 +995,8 @@ theorem quiescentKeptOff.cancelReplyArm (s : SystemState) (c : SeLe4n.ThreadId) 
   cases hS : t.blockingServer? with
   | none => exact quiescentKeptOff.refl _
   | some x =>
-    have hCode : t.ipcStateCode = x.val + 1 + 4 :=
-      TCB.ipcStateCode_of_serverCode (by unfold replyCallerServerCode; rw [hS])
+    have hCode : 6 ≤ t.ipcStateCode ∧ t.ipcReplierCode = x.word :=
+      TCB.replierCode_of_serverCode (by unfold replyCallerServerCode; rw [hS])
     show quiescentKeptOff E m4 (m4.unlinkReplyWaiter c x)
     unfold SystemState.unlinkReplyWaiter
     dsimp only
@@ -1021,7 +1017,7 @@ theorem quiescentKeptOff.cancelReplyArm (s : SystemState) (c : SeLe4n.ThreadId) 
       (quiescentKeptOff.mapTcbInPlace (E := E) _ c _ (Or.inl rfl))))
     · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
     · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
-    · exact .of_tcb hT (by simp [objectNamesThread, hCode])
+    · exact .of_tcb hT (by simp [objectNamesThread, hCode.1, hCode.2])
 
 /-- **What quiescence reads off the run links and the boost**: a record agreeing
 with a quiescent one off its run-queue fields and its boost, linked into no run
@@ -1031,24 +1027,24 @@ theorem threadLinksQuiescent_of_offRunLinks {t t' : TCB} {p : Nat}
     (hR : t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) (hV : t'.replyView = t.replyView) (hq : threadLinksQuiescent t = true) :
     threadLinksQuiescent t' = true ∧ t'.tid = t.tid := by
   have e := TCB.proj_eq_of_withoutRunLinks_eq (fun u : TCB => (u.threadState, u.ipcStateCode,
-    u.ipcObjectCode, u.pendingMessage, u.queueNextCode, u.queuePrevCode, u.queuePPrevTag,
+    u.pendingMessage, u.queueNextCode, u.queuePrevCode, u.queuePPrevTag,
     u.ntfnNextCode, u.ntfnPrevCode, u.scBindingScCode, u.scBindingOwnerCode,
     u.boundNotificationCode, u.replyObjectCode, u.pendingReceiveReplyCode, u.timeoutBudget,
     u.yieldToCode, u.tid)) hE
   simp only [Prod.mk.injEq] at e
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17⟩ := e
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16⟩ := e
   have v := congrArg (fun r : ReplyView => (r.prevCode, r.nextCode, r.headCode)) hV
   simp only [TCB.replyView, Prod.mk.injEq] at v
   obtain ⟨v1, v2, v3⟩ := v
-  obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, -, k11, k12, k13, k14, k15, k16, k17, k18, k19,
-    k20⟩ := threadLinksQuiescent_codes hq
-  refine ⟨?_, e17⟩
+  obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, -, k10, k11, k12, k13, k14, k15, k16, k17, k18,
+    k19⟩ := threadLinksQuiescent_codes hq
+  refine ⟨?_, e16⟩
   simp only [threadLinksQuiescent, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none,
     and_assoc]
   exact ⟨e1.trans k1, e2.trans k2, e3.trans k3, e4.trans k4, e5.trans k5, e6.trans k6,
-    e7.trans k7, e8.trans k8, e9.trans k9, hR, v2.trans k11, v1.trans k12, v3.trans k13,
-    e10.trans k14, e11.trans k15, e12.trans k16, e13.trans k17, e14.trans k18, e15.trans k19,
-    e16.trans k20⟩
+    e7.trans k7, e8.trans k8, hR, v2.trans k10, v1.trans k11, v3.trans k12,
+    e9.trans k13, e10.trans k14, e11.trans k15, e12.trans k16, e13.trans k17, e14.trans k18,
+    e15.trans k19⟩
 
 namespace quiescentThreadsKept
 
@@ -1068,7 +1064,7 @@ theorem mapTcbInPlace_mono (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → 
 /-- **The run unlink keeps every quiescent thread**: its neighbours' run links
 are not read, and its own thread's run core, cleared, is clear on a quiescent
 thread already. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) :
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     quiescentThreadsKept s (s.runUnlinkLinks t pv nx bpv bnx) := by
   unfold SystemState.runUnlinkLinks
   have k1 := quiescentKeptOff.updateTcbAtCode (E := fun _ => False) s pv
@@ -1087,7 +1083,7 @@ theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : 
     (fun _ => rfl)
   refine (of_off (((k1.trans k2).trans k3).trans k4)).trans
     (mapTcbInPlace_mono _ t TCB.detachRun (fun v qv => ?_))
-  have h0 := (threadLinksQuiescent_codes qv).2.2.2.2.2.2.2.2.2.1
+  have h0 := (threadLinksQuiescent_codes qv).2.2.2.2.2.2.2.2.1
   refine ⟨?_, rfl⟩
   unfold threadLinksQuiescent at qv ⊢
   simp only [TCB.detachRun]
@@ -1129,7 +1125,7 @@ theorem propagate (s : SystemState) (x : SeLe4n.ThreadId) (ec : Concurrency.Core
     fuel hInv y t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp ht')
   rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at ht; cases ht
   obtain ⟨t2, h2, z⟩ := propagatePipChainCrossCore_runCoreCode_zero ec fuel s x hInv y t
-    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.2.1
+    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.1
   rw [ht'] at h2; cases h2
   have hV := congrFun (propagatePipChainCrossCore_replyViews_eq s x ec fuel hInv)
     y.toObjId
@@ -1141,13 +1137,10 @@ theorem propagate (s : SystemState) (x : SeLe4n.ThreadId) (ec : Concurrency.Core
 
 end quiescentThreadsKept
 
-/-- A thread whose state word is at least `4` is blocked on a reply. -/
-theorem TCB.ipcState_of_four_le {u : TCB} (h : 4 ≤ u.ipcStateCode) :
+/-- A thread whose state word is at least `5` is blocked on a reply. -/
+theorem TCB.ipcState_of_five_le {u : TCB} (h : 5 ≤ u.ipcStateCode) :
     ∃ e rt, u.ipcState = .blockedOnReply e rt := by
-  show ∃ e rt, ThreadIpcState.ofCodes u.ipcObjectCode u.ipcStateCode = _
-  obtain ⟨k, hk⟩ : ∃ k, u.ipcStateCode = k + 4 := ⟨u.ipcStateCode - 4, by omega⟩
-  rw [hk]
-  exact ⟨_, _, rfl⟩
+  exact ThreadIpcState.ofCodes_of_five_le h
 
 /-- **The reply step keeps every quiescent thread**: the cancel writes the
 caller, which is reply-blocked, and threads it names; the replenishment
@@ -1158,18 +1151,19 @@ theorem quiescentThreadsKept.replyStep (s : SystemState) (x : SeLe4n.ObjId) (r :
     (hT : s.getTcb? c = some t) (hAdm : replyCallerFinalisable s x r c t = true) :
     quiescentThreadsKept s
       (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
-  have h4 : 4 ≤ t.ipcStateCode := by
+  have h4 : 5 ≤ t.ipcStateCode := by
     unfold replyCallerFinalisable at hAdm
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hAdm
     exact hAdm.1.1.1.1.2
-  obtain ⟨e, rt, hIpc⟩ := TCB.ipcState_of_four_le h4
+  obtain ⟨e, rt, hIpc⟩ := TCB.ipcState_of_five_le h4
   have hInv := hR.objects_invExt
   have i1 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s c t hInv
   have k1 : quiescentThreadsKept s (Lifecycle.Suspend.cancelIpcBlocking s c t) :=
     .of_named (w := c) hR hBind (quiescentKeptOff.cancelReplyArm s c t hInv hT hIpc)
       (fun u hu => by
         rw [hT] at hu; cases hu
-        exact threadLinksQuiescent_false_of_ipcStateCode (by omega))
+        exact threadLinksQuiescent_false_of_ipcStateCode fun e => by
+          rw [e] at h4; exact absurd h4 (by decide))
   have k2 : quiescentThreadsKept (Lifecycle.Suspend.cancelIpcBlocking s c t)
       (cancelIpcBlockingMigrated c t s) :=
     .of_off (quiescentKeptOff.of_getTcb (cancelIpcBlockingMigrated_getTcb? c t s))
@@ -1303,9 +1297,9 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
         h.1.2.2.2.trans (threadHoldsShrink.endpointCancelStep s e q t ep tcb)⟩,
        (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1).invExt,
        (SchedLinkFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1).preserves h.2.2⟩)
-    (fun s t tcb h hT hS hO hI hId =>
-      ⟨⟨(h.1.1.suspend hT hS hO hI hId).1,
-        finaliseSuspendStep_runQueueEntryStage st s t tcb h.1.2.1 hT hS hO hI hId,
+    (fun s t tcb h hT hS hI hId =>
+      ⟨⟨(h.1.1.suspend hT hS hI hId).1,
+        finaliseSuspendStep_runQueueEntryStage st s t tcb h.1.2.1 hT hS hI hId,
         h.1.2.2.1.trans (quiescentThreadsKept.suspendStep s t tcb h.2.1 hT hI),
         h.1.2.2.2.trans (threadHoldsShrink.suspendStep s t)⟩,
        (FinaliseFrame.suspend s t h.2.1).invExt, (SchedLinkFrame.suspend s t h.2.1).preserves h.2.2⟩)

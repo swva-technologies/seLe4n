@@ -30,7 +30,7 @@ namespace TCB
 
 /-- The capability a thread's space slot `s` holds; slots 0 to 3 only.  Out
 of line, so its bound check is no branch of its caller. -/
-@[noinline] def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
+noncomputable def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
   if h : s.toNat < 4 then t.spaceCells[s.toNat] else none
 
 /-- The cell of slot `s` of a thread's space cells, read from the cells alone
@@ -38,47 +38,112 @@ of line, so its bound check is no branch of its caller. -/
 rebuilds the thread after reading a slot (`removeSpaceCapImpl`) hands the
 thread to no call and rebuilds it over the old thread's cell when that is
 unshared. -/
-@[noinline] def spaceCellAt (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+noncomputable def spaceCellAt (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
     Option Capability :=
   if h : s.toNat < 4 then cells[s.toNat] else none
 
 theorem spaceCellAt_eq (t : TCB) (s : SeLe4n.Slot) :
     spaceCellAt t.spaceCells s = t.spaceSlotCap s := rfl
 
+/-- A slot word below 4 names the same index through its low byte. -/
+theorem slot_toUInt8_toNat {s : SeLe4n.Slot} (h : s.word < 4) :
+    s.word.toUInt8.toNat = s.toNat := by
+  have h' := UInt64.lt_iff_toNat_lt.mp h
+  simp only [UInt64.toNat_toUInt8, SeLe4n.Slot.toNat, SeLe4n.Slot.val] at h' ⊢
+  simp at h'
+  omega
+
+/-- `spaceCellAt` as compiled: the slot's word compared with 4 and the cell read
+at its low byte, so no word converts to a natural number. -/
+@[noinline] def spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+    Option Capability :=
+  if h : s.word < 4 then cells[s.word.toUInt8.toNat]'(slot_toUInt8_toNat h ▸
+    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
+        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
+  else none
+
+theorem spaceCellAt_eq_spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+    spaceCellAt cells s = spaceCellAtImpl cells s := by
+  unfold spaceCellAt spaceCellAtImpl
+  have hiff : s.word < 4 ↔ s.toNat < 4 := by
+    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  by_cases h : s.word < 4
+  · rw [dif_pos h, dif_pos (hiff.mp h)]; simp only [slot_toUInt8_toNat h]
+  · rw [dif_neg h, dif_neg (fun h' => h (hiff.mpr h'))]
+
+@[csimp] theorem spaceCellAt_eq_impl : @spaceCellAt = @spaceCellAtImpl := by
+  funext cells s; exact spaceCellAt_eq_spaceCellAtImpl cells s
+
+/-- `spaceSlotCap` as compiled: `spaceCellAtImpl` over the thread's cells. -/
+@[inline] def spaceSlotCapImpl (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
+  spaceCellAtImpl t.spaceCells s
+
+@[csimp] theorem spaceSlotCap_eq_impl : @spaceSlotCap = @spaceSlotCapImpl := by
+  funext t s; exact spaceCellAt_eq_spaceCellAtImpl t.spaceCells s
+
 /-- The object word of link `f` of the thread's space slot `s` (0 past slot 3). -/
-@[inline] def spaceLinkNodeWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
-  t.spaceLinks.toArray.getD (CNode.linkBase s f) 0
+@[inline] def spaceLinkNodeWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
+  CNode.nodeWordIn t.spaceLinks.1 s f
 
 /-- The slot word of link `f` of the thread's space slot `s`. -/
-@[inline] def spaceLinkSlotWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
-  t.spaceLinks.toArray.getD (CNode.linkBase s f + 1) 0
+@[inline] def spaceLinkSlotWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
+  CNode.slotWordIn t.spaceLinks.1 s f
 
 /-- Link `f` of the thread's space slot `s`, decoded from its two words. -/
 def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
   decodeLink (t.spaceLinkNodeWord s f) (t.spaceLinkSlotWord s f)
 
 /-- Write link `f` of the thread's space slot `s` in place, as its two words. -/
-@[inline] def setSpaceLinkWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) : TCB :=
+@[inline] def setSpaceLinkWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) : TCB :=
   { t with spaceLinks :=
-      (t.spaceLinks.setIfInBounds (CNode.linkBase s f) c).setIfInBounds (CNode.linkBase s f + 1) w }
+      ⟨CNode.writeLinkIn t.spaceLinks.1 s f c w, by
+        rw [CNode.bytes_size_writeLinkIn]; exact t.spaceLinks.2⟩ }
 
 /-- A space-slot link write keeps the thread's taint words. -/
 @[simp] theorem setSpaceLinkWords_taintWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : Nat) : (t.setSpaceLinkWords s f c w).taintWords = t.taintWords := rfl
+    (c w : UInt64) : (t.setSpaceLinkWords s f c w).taintWords = t.taintWords := rfl
 
 /-- The thread with every space-slot link cleared.  The information-flow
 projection reads a thread through this, so the links, like the derivation tree
 they encode, are never observable. -/
 def withoutLinks (t : TCB) : TCB :=
-  { t with spaceLinks := Vector.replicate _ 0 }
+  { t with spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩ }
+
+/-- Cell `s` of a thread's space cells set to `v` (the identity past slot 3). -/
+abbrev spaceCellsPut (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
+    (v : Option Capability) : Vector (Option Capability) 4 :=
+  cells.setIfInBounds s.toNat v
+
+/-- `spaceCellsPut` as compiled: the slot's word compared with 4 and the cell
+written at its low byte. -/
+@[inline] def spaceCellsPutImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
+    (v : Option Capability) : Vector (Option Capability) 4 :=
+  if h : s.word < 4 then cells.set s.word.toUInt8.toNat v (slot_toUInt8_toNat h ▸
+    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
+        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
+  else cells
+
+@[csimp] theorem spaceCellsPut_eq_impl : @spaceCellsPut = @spaceCellsPutImpl := by
+  funext cells s v
+  unfold spaceCellsPut spaceCellsPutImpl
+  have hiff : s.word < 4 ↔ s.toNat < 4 := by
+    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  by_cases h : s.word < 4
+  · rw [dif_pos h]; simp only [Vector.setIfInBounds, slot_toUInt8_toNat h]
+    apply Vector.ext; intro j hj
+    simp [Array.setIfInBounds, hiff.mp h, Vector.getElem_set, Array.getElem_set]
+  · rw [dif_neg h]
+    have h' : ¬ s.toNat < 4 := fun h' => h (hiff.mpr h')
+    apply Vector.ext; intro j hj
+    simp [Vector.setIfInBounds, Array.setIfInBounds, h']
 
 /-- The thread with its space slot `s` emptied (the identity past slot 3). -/
 @[inline] def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=
-  { t with spaceCells := t.spaceCells.setIfInBounds s.toNat none }
+  { t with spaceCells := spaceCellsPut t.spaceCells s none }
 
 /-- The thread with its space slot `s` holding `cap` (the identity past slot 3). -/
 @[inline] def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
-  { t with spaceCells := t.spaceCells.setIfInBounds s.toNat (some cap) }
+  { t with spaceCells := spaceCellsPut t.spaceCells s (some cap) }
 
 /-- WS-ZA ZA5.4 part 26: `removeSpaceCap` as compiled: the slot's cell, read
 before the slot is written, is kept as the slot's spare record
@@ -87,8 +152,8 @@ overwrites it in place (`removeSpaceCap_eq_impl`). -/
 @[inline] def removeSpaceCapImpl (t : TCB) (s : SeLe4n.Slot) : TCB :=
   let o := spaceCellAt t.spaceCells s
   { t with
-    spaceCells := t.spaceCells.setIfInBounds s.toNat none
-    spaceSpare := t.spaceSpare.keep s.toNat o }
+    spaceCells := spaceCellsPut t.spaceCells s none
+    spaceSpare := t.spaceSpare.keepSlot s o }
 
 @[csimp] theorem removeSpaceCap_eq_impl : @removeSpaceCap = @removeSpaceCapImpl := by
   funext t s
@@ -96,9 +161,9 @@ overwrites it in place (`removeSpaceCap_eq_impl`). -/
 
 @[simp] theorem withoutLinks_spaceCells (t : TCB) : t.withoutLinks.spaceCells = t.spaceCells := rfl
 @[simp] theorem withoutLinks_withoutLinks (t : TCB) : t.withoutLinks.withoutLinks = t.withoutLinks := rfl
-@[simp] theorem setSpaceLinkWords_spaceCells (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+@[simp] theorem setSpaceLinkWords_spaceCells (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     (t.setSpaceLinkWords s f c w).spaceCells = t.spaceCells := rfl
-@[simp] theorem withoutLinks_setSpaceLinkWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+@[simp] theorem withoutLinks_setSpaceLinkWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     (t.setSpaceLinkWords s f c w).withoutLinks = t.withoutLinks := rfl
 @[simp] theorem spaceSlotCap_withoutLinks (t : TCB) (s : SeLe4n.Slot) :
     t.withoutLinks.spaceSlotCap s = t.spaceSlotCap s := rfl
@@ -113,21 +178,13 @@ def spaceSlotCaps (t : TCB) : List (SeLe4n.Slot × Capability) :=
 
 /-- **Every space-slot link word is 0**: the thread's slots hold no derivation
 link.  The boot check reads it, as it reads `CNode.linksClear`. -/
-def spaceLinksClear (t : TCB) : Bool := t.spaceLinks.toList.all (· == 0)
+def spaceLinksClear (t : TCB) : Bool := t.spaceLinks.1.allZero
 
 theorem spaceLinkAt_of_spaceLinksClear {t : TCB} (h : t.spaceLinksClear = true)
     (s : SeLe4n.Slot) (f : LinkField) : t.spaceLinkAt s f = none := by
   have hz : t.spaceLinkNodeWord s f = 0 := by
-    unfold spaceLinkNodeWord
-    rw [Array.getD_eq_getD_getElem?]
-    cases hi : t.spaceLinks.toArray[CNode.linkBase s f]? with
-    | none => rfl
-    | some v =>
-      have hm : v ∈ t.spaceLinks.toArray := Array.mem_of_getElem? hi
-      have := (List.all_eq_true.mp h) v (by
-        rw [Vector.toList]; exact Array.mem_def.mp hm)
-      simpa using this
-  unfold spaceLinkAt decodeLink; rw [hz]; rfl
+    unfold spaceLinkNodeWord; rw [CNode.nodeWordIn_eq]; exact WordArray.get_of_allZero h _
+  unfold spaceLinkAt; rw [hz]; rfl
 
 /-- A capability a space slot holds is listed by `spaceSlotCaps`. -/
 theorem mem_spaceSlotCaps {t : TCB} {s : SeLe4n.Slot} {cap : Capability}
@@ -195,30 +252,19 @@ theorem map_proj_of_map_withoutLinks_eq {α : Sort _} {o o' : Option TCB} (f : T
 /-- **Writing a link's words** sets that link, for one of the thread's four
 slots, and leaves every other link. -/
 theorem spaceLinkAt_setSpaceLinkWords (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 4)
-    (f : LinkField) (c w : Nat) (s' : SeLe4n.Slot) (f' : LinkField) :
+    (f : LinkField) (c w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
     (t.setSpaceLinkWords s f c w).spaceLinkAt s' f' =
-      if s' = s ∧ f' = f then decodeLink c w else t.spaceLinkAt s' f' := by
-  have hb : CNode.linkBase s f + 1 < t.spaceLinks.toArray.size := by
-    rw [Vector.size_toArray]
-    unfold CNode.linkBase slotLinkWords
-    cases f <;> simp only [LinkField.offset] <;> omega
-  unfold spaceLinkAt spaceLinkNodeWord spaceLinkSlotWord setSpaceLinkWords
-  simp only [Vector.toArray_setIfInBounds, Array.getD_eq_getD_getElem?,
-    Array.getElem?_setIfInBounds, Array.size_setIfInBounds]
-  by_cases he : s' = s ∧ f' = f
-  · obtain ⟨rfl, rfl⟩ := he
-    have hne : CNode.linkBase s' f' + 1 ≠ CNode.linkBase s' f' := Nat.succ_ne_self _
-    simp only [hb, Nat.lt_of_succ_lt hb, if_true, hne, if_false, Option.getD_some, and_self]
-  · have ⟨n1, n2, n3, n4⟩ := CNode.linkBase_ne he
-    simp only [n1, n2, n3, n4, if_false, he]
+      if s' = s ∧ f' = f then decodeLink c w else t.spaceLinkAt s' f' :=
+  CNode.decode_writeLinkIn t.spaceLinks.1 c w
+    (by rw [t.spaceLinks.2]; exact CNode.linkBytes_lt (rw := 2) (by simpa using hs) f) s' f'
 
 /-- A thread's links past its four slots read as none. -/
 theorem spaceLinkAt_of_ge (t : TCB) {s : SeLe4n.Slot} (hs : 4 ≤ s.toNat) (f : LinkField) :
     t.spaceLinkAt s f = none := by
-  have : t.spaceLinks.toArray.size ≤ CNode.linkBase s f := by
-    rw [Vector.size_toArray]; unfold CNode.linkBase slotLinkWords; omega
-  unfold spaceLinkAt spaceLinkNodeWord decodeLink
-  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none this]; rfl
+  have : t.spaceLinks.1.bytes.size ≤ 8 * CNode.linkBase s f := by
+    rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
+  unfold spaceLinkAt spaceLinkNodeWord
+  rw [CNode.nodeWordIn_eq, WordArray.get_of_size_le _ this]; rfl
 
 /-- **Emptying a space slot** empties that slot and leaves the others. -/
 theorem spaceSlotCap_removeSpaceCap (t : TCB) (s s' : SeLe4n.Slot) :
@@ -360,14 +406,14 @@ def hasSlot (o : KernelObject) (s : SeLe4n.Slot) : Prop :=
   | _ => False
 
 /-- The object word of link `f` of slot `s` (0 when it has no target). -/
-@[inline] def linkNodeWord (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
+@[inline] def linkNodeWord (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
   match o with
   | .cnode cn => cn.linkNodeWord s f
   | .tcb t => t.spaceLinkNodeWord s f
   | _ => 0
 
 /-- The slot word of link `f` of slot `s`. -/
-@[inline] def linkSlotWord (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : Nat :=
+@[inline] def linkSlotWord (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
   match o with
   | .cnode cn => cn.linkSlotWord s f
   | .tcb t => t.spaceLinkSlotWord s f
@@ -382,7 +428,7 @@ def linkAt (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef
 
 /-- Write link `f` of slot `s` as its two words; the identity on an object with
 no slots. -/
-@[inline] def setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+@[inline] def setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     KernelObject :=
   match o with
   | .cnode cn => .cnode (cn.setLinkWords s f c w)
@@ -422,7 +468,7 @@ theorem hasSlot_of_slotCap {o : KernelObject} {s : SeLe4n.Slot} (h : o.slotCap s
 /-- **Writing a link's words** sets that link, for a slot of the object, and
 leaves every other link. -/
 theorem linkAt_setLinkWords {o : KernelObject} {s : SeLe4n.Slot} (hs : o.hasSlot s)
-    (f : LinkField) (c w : Nat) (s' : SeLe4n.Slot) (f' : LinkField) :
+    (f : LinkField) (c w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
     (o.setLinkWords s f c w).linkAt s' f' =
       if s' = s ∧ f' = f then decodeLink c w else o.linkAt s' f' := by
   cases o with
@@ -440,24 +486,31 @@ theorem linkAt_setLinkWords {o : KernelObject} {s : SeLe4n.Slot} (hs : o.hasSlot
 /-- The object's link words: a CNode's `links`, a thread's `spaceLinks`; none
 for any other object.  Every link read is a read of these words at the slot's
 `CNode.linkBase` (`linkAt_eq_linkWords`). -/
-def linkWords (o : KernelObject) : Array Nat :=
+def linkWords (o : KernelObject) : WordArray :=
   match o with
   | .cnode cn => cn.links
-  | .tcb t => t.spaceLinks.toArray
-  | _ => #[]
+  | .tcb t => t.spaceLinks.1
+  | _ => default
 
 theorem linkAt_eq_linkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) :
-    o.linkAt s f = decodeLink (o.linkWords.getD (CNode.linkBase s f) 0)
-      (o.linkWords.getD (CNode.linkBase s f + 1) 0) := by
-  cases o <;> rfl
+    o.linkAt s f = decodeLink (o.linkWords.get (CNode.linkBase s f))
+      (o.linkWords.get (CNode.linkBase s f + 1)) := by
+  cases o <;> simp [linkAt, linkWords, CNode.linkAt, TCB.spaceLinkAt, CNode.linkNodeWord,
+    CNode.linkSlotWord, TCB.spaceLinkNodeWord, TCB.spaceLinkSlotWord, CNode.nodeWordIn_eq,
+    CNode.slotWordIn_eq] <;>
+    rw [WordArray.get_of_size_le _ (Nat.zero_le _)] <;> rfl
 
 theorem linkNodeWord_eq_linkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) :
-    o.linkNodeWord s f = o.linkWords.getD (CNode.linkBase s f) 0 := by
-  cases o <;> rfl
+    o.linkNodeWord s f = o.linkWords.get (CNode.linkBase s f) := by
+  cases o <;> simp [linkNodeWord, linkWords, CNode.linkNodeWord, TCB.spaceLinkNodeWord,
+    CNode.nodeWordIn_eq] <;>
+    exact (WordArray.get_of_size_le _ (Nat.zero_le _)).symm
 
 theorem linkSlotWord_eq_linkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) :
-    o.linkSlotWord s f = o.linkWords.getD (CNode.linkBase s f + 1) 0 := by
-  cases o <;> rfl
+    o.linkSlotWord s f = o.linkWords.get (CNode.linkBase s f + 1) := by
+  cases o <;> simp [linkSlotWord, linkWords, CNode.linkSlotWord, TCB.spaceLinkSlotWord,
+    CNode.slotWordIn_eq] <;>
+    exact (WordArray.get_of_size_le _ (Nat.zero_le _)).symm
 
 /-- The object with every derivation link cleared (a CNode's, a thread's); any
 other object as it is. -/
@@ -469,7 +522,8 @@ def withoutLinks (o : KernelObject) : KernelObject :=
 
 /-- A thread's space slots and their links; none for any other object.  The
 part of a thread the capability invariants read. -/
-def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 × Vector Nat (slotLinkWords * 4)) :=
+def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 ×
+    {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) :=
   match o with
   | .tcb t => some (t.spaceCells, t.spaceLinks)
   | _ => none
@@ -710,31 +764,31 @@ theorem slotCap_of_not_holdsSlots {o : KernelObject} (h : o.holdsSlots = false) 
   cases o <;> first | rfl | simp [holdsSlots] at h
 
 theorem setLinkWords_of_not_holdsSlots {o : KernelObject} (h : o.holdsSlots = false)
-    (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) : o.setLinkWords s f c w = o := by
+    (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) : o.setLinkWords s f c w = o := by
   cases o <;> first | rfl | simp [holdsSlots] at h
 
 theorem linkAt_of_not_holdsSlots {o : KernelObject} (h : o.holdsSlots = false)
     (s : SeLe4n.Slot) (f : LinkField) : o.linkAt s f = none := by
   cases o <;> first | rfl | simp [holdsSlots] at h
 
-@[simp] theorem slotCap_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat)
+@[simp] theorem slotCap_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64)
     (s' : SeLe4n.Slot) : (o.setLinkWords s f c w).slotCap s' = o.slotCap s' := by
   cases o <;> rfl
 
-@[simp] theorem hasSlot_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat)
+@[simp] theorem hasSlot_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64)
     (s' : SeLe4n.Slot) : (o.setLinkWords s f c w).hasSlot s' ↔ o.hasSlot s' := by
   cases o <;> exact Iff.rfl
 
-@[simp] theorem holdsSlots_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+@[simp] theorem holdsSlots_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     (o.setLinkWords s f c w).holdsSlots = o.holdsSlots := by
   cases o <;> rfl
 
 @[simp] theorem withoutLinks_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : Nat) : (o.setLinkWords s f c w).withoutLinks = o.withoutLinks := by
+    (c w : UInt64) : (o.setLinkWords s f c w).withoutLinks = o.withoutLinks := by
   cases o <;> rfl
 
 @[simp] theorem objectType_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : Nat) : (o.setLinkWords s f c w).objectType = o.objectType := by
+    (c w : UInt64) : (o.setLinkWords s f c w).objectType = o.objectType := by
   cases o <;> rfl
 
 /-- A slot outside the object reads no link. -/
@@ -743,36 +797,35 @@ theorem linkAt_of_not_hasSlot {o : KernelObject} {s : SeLe4n.Slot} (h : ¬ o.has
   cases o with
   | cnode cn =>
     show cn.linkAt s f = none
-    have hb : cn.links.size ≤ CNode.linkBase s f := by
+    have hb : cn.links.bytes.size ≤ 8 * CNode.linkBase s f := by
       unfold CNode.linkBase; rw [cn.links_size]
       have := Nat.mul_le_mul_left slotLinkWords (Nat.le_of_not_lt h); omega
-    unfold CNode.linkAt CNode.linkNodeWord decodeLink
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none hb]; rfl
+    unfold CNode.linkAt CNode.linkNodeWord
+    rw [CNode.nodeWordIn_eq, WordArray.get_of_size_le _ hb]; rfl
   | tcb t => exact t.spaceLinkAt_of_ge (Nat.le_of_not_lt h) f
   | _ => rfl
 
 /-- Writing link words at a slot outside the object changes no link. -/
 theorem linkWords_setLinkWords_of_not_hasSlot {o : KernelObject} {s : SeLe4n.Slot}
-    (h : ¬ o.hasSlot s) (f : LinkField) (c w : Nat) :
+    (h : ¬ o.hasSlot s) (f : LinkField) (c w : UInt64) :
     (o.setLinkWords s f c w).linkWords = o.linkWords := by
   have hf : f.offset + 1 < slotLinkWords := by
     cases f <;> simp [LinkField.offset, slotLinkWords]
   cases o with
   | cnode cn =>
-    have hb : cn.links.size ≤ CNode.linkBase s f := by
+    have hb : cn.links.bytes.size ≤ 8 * CNode.linkBase s f := by
       unfold CNode.linkBase; rw [cn.links_size]
       have := Nat.mul_le_mul_left slotLinkWords (Nat.le_of_not_lt h); omega
-    show ((cn.links.setIfInBounds _ c).setIfInBounds _ w) = cn.links
-    rw [Array.setIfInBounds_eq_of_size_le hb,
-      Array.setIfInBounds_eq_of_size_le (by omega : cn.links.size ≤ CNode.linkBase s f + 1)]
+    show CNode.writeLinkIn cn.links s f c w = cn.links
+    rw [CNode.writeLinkIn_eq, WordArray.set_of_size_le _ hb,
+      WordArray.set_of_size_le _ (by omega)]
   | tcb t =>
     have hs : 4 ≤ s.toNat := Nat.le_of_not_lt h
-    have hb : t.spaceLinks.toArray.size ≤ CNode.linkBase s f := by
-      rw [Vector.size_toArray]; unfold CNode.linkBase slotLinkWords; omega
-    show ((t.spaceLinks.setIfInBounds _ c).setIfInBounds _ w).toArray = t.spaceLinks.toArray
-    simp only [Vector.toArray_setIfInBounds]
-    rw [Array.setIfInBounds_eq_of_size_le hb,
-      Array.setIfInBounds_eq_of_size_le (by omega : t.spaceLinks.toArray.size ≤ CNode.linkBase s f + 1)]
+    have hb : t.spaceLinks.1.bytes.size ≤ 8 * CNode.linkBase s f := by
+      rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
+    show CNode.writeLinkIn t.spaceLinks.1 s f c w = t.spaceLinks.1
+    rw [CNode.writeLinkIn_eq, WordArray.set_of_size_le _ hb,
+      WordArray.set_of_size_le _ (by omega)]
   | _ => rfl
 
 theorem linkAt_eq_of_linkWords_eq {o o' : KernelObject} (h : o'.linkWords = o.linkWords) :

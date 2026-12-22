@@ -995,7 +995,7 @@ witness below computes it beside the live predicate, so the assertion is known t
 discriminate rather than merely to pass. -/
 private def retiredPairingAcceptingAnyMissingBackPointer (st : SystemState) : Bool :=
   st.objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? (.ofNat (oid.toNat)) with
     | some tcb =>
         (match tcb.queuePPrev with
          | none => true
@@ -1482,12 +1482,12 @@ private def runReplyNextLinkReciprocalChecks : IO Unit := do
           upper.toObjId (.reply u) }
   let check (st : SystemState) : Bool := (replyNextLinkReciprocalChecks ids st).all (·.2)
   -- (1) the reciprocal pair.
-  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), next := some (.frame upper) }
-  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prev := some lower }
+  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), nextFrameCode := upper.word, headOfCode := 0 }
+  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prevCode := lower.word }
   let stPair := withReplies lowerR upperR
   expectBool "a reciprocal two-frame stack satisfies the check" (check stPair) true
   -- (2) the counterexample: the upper frame no longer names the lower one.
-  let stDangling := withReplies lowerR { upperR with prev := none }
+  let stDangling := withReplies lowerR { upperR with prevCode := 0 }
   expectBool "NEGATIVE: a frame naming a frame above that does not name it back fails the check"
     (check stDangling) false
   let failing := ((replyNextLinkReciprocalChecks ids stDangling).filter (fun c => !c.2)).map (·.1)
@@ -1553,16 +1553,16 @@ private def runSlotLinkAgreementChecks : IO Unit := do
       (fun c => !c.2 && c.1 == "cdt slot links fit together as a tree")
   expectBool "control: a sparse radix-16 CNode's links fit together as a tree"
     (linkCheckFails seed) false
-  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) : SystemState :=
+  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) : SystemState :=
     match st.getCNode? wideId with
     | some cn => { st with objects := st.objects.insert wideId (.cnode (cn.setLinkWords s f c w)) }
     | none => st
   expectBool "a stray parent link at a slot its parent does not list is refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent (wideId.toNat + 1) 4)) true
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent wideId.word 3)) true
   expectBool "a next link its target does not answer is refused"
-    (linkCheckFails (withLink seed childSlot.slot .next (wideId.toNat + 1) 4)) true
+    (linkCheckFails (withLink seed childSlot.slot .next wideId.word 3)) true
   expectBool "a slot word alone, with no CNode word, is no link and is not refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent 0 4)) false
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent 0 3)) false
 
 /-- PR #958 review: the runtime link check refuses link shapes that agree
 locally but break the tree's other invariants: a pair of empty slots linked as
@@ -1596,7 +1596,7 @@ private def runSlotLinkShapeChecks : IO Unit := do
       (w : SeLe4n.Slot) : SystemState :=
     match st.getCNode? cnId with
     | some cn =>
-      let cn' := cn.setLinkWords s f (o.toNat + 1) (w.toNat + 1)
+      let cn' := cn.setLinkWords s f o.word w.word
       { st with objects := st.objects.insert cnId (.cnode cn') }
     | none => st
   expectBool "control: a populated one-edge tree passes every link check"
@@ -2284,7 +2284,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   -- need says so: more than a write at the next free id asks.
   expectCond "heap" "a child id past the store's capacity needs the grown array"
     (SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨4 * roomy.objects.capacity⟩)
+      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification (.ofNat (4 * roomy.objects.capacity)))
 
 /-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
 `memoryLeft`) and does not read the kernel heap's free bytes: after one carve
@@ -2366,7 +2366,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   let pad := SeLe4n.Model.maxObjects - 1 - presized.size
   let padded : SystemState := { base with
     objects := (List.range pad).foldl
-      (fun t i => t.insert ⟨0x1_0000 + i⟩ (.notification { state := .idle })) presized }
+      (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
   expectCond "capacity" "the padded store is one short of capacity"
     (padded.objects.size == SeLe4n.Model.maxObjects - 1)
   -- WS-UC UC3: filling a boot-sized store to maxObjects - 1 never grew it.
@@ -2513,7 +2513,7 @@ def runWSH16LifecycleChecks : IO Unit := do
       |>.buildChecked)
   let carveAt (req : SeLe4n.Kernel.CarveRequest) (child dstSlot : Nat) (s : SystemState) :
       Option SystemState :=
-    match SeLe4n.Kernel.untypedRetypeObject (carveRefusalSlot 0) ⟨child⟩ (carveRefusalSlot dstSlot)
+    match SeLe4n.Kernel.untypedRetypeObject (carveRefusalSlot 0) (.ofNat (child)) (carveRefusalSlot dstSlot)
         req s with
     | .ok ((), s') => some s'
     | .error _ => none
@@ -3679,7 +3679,7 @@ private def runWSR4CoherenceChecks : IO Unit := do
     match SeLe4n.Kernel.registerInterface iface r4State3 with
     | .error _ => throw <| IO.userError "interface registration failed"
     | .ok (_, stIface3) =>
-      let svcSid : ServiceId := ServiceId.ofNat epForRetype.toNat
+      let svcSid : ServiceId := (⟨epForRetype.word⟩ : ServiceId)
       let svcCap : Capability := { target := .object epForRetype, rights := .singleton .write }
       let svcReg : ServiceRegistration := {
         iface := iface, endpointCap := svcCap
@@ -3974,7 +3974,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
         (.vspaceRoot { asid := boundaryAsid })).insert ⟨501⟩
         (.asidPool
           { slot := boundaryAsid.poolSlot,
-            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize) boundaryAsid
+            entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) boundaryAsid
               (asidEntryWord rootOid) })
       asidPools := AsidPoolTable.withPools [(boundaryAsid.poolSlot, ⟨501⟩)] }
   let resultReject := SeLe4n.Kernel.Architecture.vspaceMapPageCheckedWithFlushFromState
@@ -4728,18 +4728,18 @@ private def runUntypedRetireSpliceChecks : IO Unit := do
       |>.withObject u1 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101000)
           regionSizeWord := 0x1000
-          parent := some u0
+          parentWord := u0.word
           children := [{ objId := epId, offset := 0, size := 0x100 },
             { objId := u2, offset := 0x200, size := 0x200 }] })
       |>.withObject epId (.endpoint {})
       |>.withObject u2 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101200)
           regionSizeWord := 0x200
-          parent := some u1 })
+          parentWord := u1.word })
       |>.buildChecked)
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 0 }
-  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.toNat + 1 &&
-      SeLe4n.Kernel.slotRetireRecorder st cnId addr.slot == u0.toNat + 1 do
+  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.word &&
+      SeLe4n.Kernel.slotRetireRecorder st cnId addr.slot == u0.word do
     throw <| IO.userError "the final capability to untyped 31 must retire it, recorded by 30"
   match SeLe4n.Kernel.cspaceDeleteSlotFinalising bootCoreId addr st with
   | .error e => throw <| IO.userError s!"the final delete of untyped 31 must succeed, got {repr e}"

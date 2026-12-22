@@ -83,7 +83,7 @@ theorem storeDonationHeadClear {st st' : SystemState} {rid? : Option SeLe4n.Repl
     | none => intro h; cases h
     | some r =>
       dsimp only
-      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with prev := none, next := none }) st with
+      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
       | error e => intro h; cases h
       | ok p => intro h; cases h; exact storeReplyAt hInv hR hS
 
@@ -100,12 +100,12 @@ theorem storeReplyReHead {st st' : SystemState} {scId : SeLe4n.SchedContextId}
     | none => intro h; cases h
     | some r =>
       dsimp only
-      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := some (.head scId) }) st with
+      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
       | error e => intro h; cases h
       | ok p => intro h; cases h; exact storeReplyAt hInv hR hS
 
 theorem storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.storeDonationHeadPop scId head? st = .ok st') :
     RecordsFrame st st' := by
   rcases storeDonationHeadPop_cases h with ⟨-, rfl⟩ | ⟨rid, r, s1, -, h1, h2⟩
@@ -114,7 +114,7 @@ theorem storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextI
     exact F1.trans (storeReplyReHead F1.invExt h2)
 
 /-- A thread's binding codes rewritten. -/
-theorem storeTcbBinding {st st' : SystemState} {t : SeLe4n.ThreadId} {x : TCB} {c o : Nat}
+theorem storeTcbBinding {st st' : SystemState} {t : SeLe4n.ThreadId} {x : TCB} {c o : UInt64}
     (hInv : st.objects.invExt) (hL : lookupTcb st t = some x)
     (h : SeLe4n.Model.storeObject t.toObjId
       (.tcb { x with scBindingScCode := c, scBindingOwnerCode := o }) st = .ok ((), st')) :
@@ -219,8 +219,8 @@ theorem propagatePipChainCrossCore (st : SystemState) (t : SeLe4n.ThreadId) (ec 
     e | ⟨pre, post, hPre, hPost, -⟩
   · rw [e]
   · obtain ⟨tcb, p, hT, hw⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st t ec
-      fuel hInv ⟨k.val⟩ post hPost
-    have hk : (⟨k.val⟩ : SeLe4n.ThreadId).toObjId = k := rfl
+      fuel hInv ⟨k.word⟩ post hPost
+    have hk : (⟨k.word⟩ : SeLe4n.ThreadId).toObjId = k := rfl
     rw [hk, hPre] at hT; cases hT
     have hR := congrFun (propagatePipChainCrossCore_replyViews_eq st t ec fuel hInv) k
     unfold SystemState.replyViews SystemState.getObject? at hR

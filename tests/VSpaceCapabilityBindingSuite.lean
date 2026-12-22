@@ -2345,7 +2345,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   -- table names another pool at.
   let stray : SystemState :=
     match storeObject assignStrayPool (.asidPool
-        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize }) st with
+        { slot := assignPoolSlot, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) st with
     | .ok ((), s) => s
     | .error _ => st
   assertBool "NEGATIVE: a pool the table does not name at its base is refused (invalidCapability 0)"
@@ -2360,7 +2360,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
     | some oid =>
       match storeObject oid (.asidPool
           { slot := assignPoolSlot,
-            entries := Vector.replicate asidPoolSize (asidEntryWord assignNamed) }) st with
+            entries := SeLe4n.WordVec.ofFn (fun _ => asidEntryWord assignNamed) (by decide) }) st with
       | .ok ((), s) => s
       | .error _ => st
     | none => st
@@ -2371,7 +2371,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   let harness := SeLe4n.Kernel.harnessLabelingContext
   let poolObj := SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId assignPoolSlot
   let split : SeLe4n.Kernel.LabelingContext :=
-    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if poolObj = o then SecurityLabel.kernelTrusted else harness.objectLabelOf o }
   assertBool "CONTROL: the table names the capability's pool object at its slot"
     (st.asidPools.poolAt? assignPoolSlot == some poolObj)
@@ -2925,12 +2925,12 @@ private def decodeBindSchedContext (scSlot : Nat) : SyscallDecodeResult :=
 /-- The scheduling-context code of the thread at `oid` (its id plus one, `0`
 when unbound). -/
 private def scCodeOf (st : SystemState) (oid : Nat) : Option Nat :=
-  (st.getTcb? ⟨oid⟩).map (·.scBindingScCode)
+  (st.getTcb? (.ofNat oid)).map (·.scBindingScCode.toNat)
 
 /-- The thread at `oid` in the scheduler state `ts`, the state its IPC block
 leaves it in. -/
 private def stageThreadState (st : SystemState) (oid : Nat) (ts : ThreadState) : SystemState :=
-  st.updateTcb ⟨oid⟩ fun t => { t with threadState := ts }
+  st.updateTcb (.ofNat oid) fun t => { t with threadState := ts }
 
 /-- A kernel step's state, its result dropped. -/
 private def kernelState {α : Type} (r : Except KernelError (α × SystemState)) :
@@ -3104,7 +3104,7 @@ private def runThreadFinaliseChecks : IO Unit := do
       { ready with
         scheduler := ready.scheduler.setCurrentOnCore c0 (some tid)
         machine := (ready.machine.setFpOwnerOnCore c0 (some tid)).setResidentOnCore c0 (some tid) }
-    let st1 := SeLe4n.Kernel.finaliseFinalObject 961 ownCore
+    let st1 := SeLe4n.Kernel.finaliseFinalObject 960 ownCore
     assertBool "finalising the executing core's current thread empties the core's slot and its FP/SIMD and resident records, flags the core to reschedule, and leaves the thread retirable"
       (st1.scheduler.currentOnCore c0 == none && st1.machine.fpOwnerOnCore c0 == none &&
         st1.machine.residentOnCore c0 == none && st1.scheduler.reschedulePendingOnCore c0 &&
@@ -3173,7 +3173,7 @@ private def runThreadFinaliseChecks : IO Unit := do
         let queueOf (s : SystemState) := (s.getEndpoint? epId).map fun ep =>
           if isRecv then ep.receiveQ else ep.sendQ
         let blockedAt (s : SystemState) (oid : Nat) :=
-          (s.getTcb? ⟨oid⟩).map (·.ipcState) == some blocked
+          (s.getTcb? (.ofNat oid)).map (·.ipcState) == some blocked
         assertBool s!"setup: the three carved threads wait {name} on the carved endpoint in carve order"
           (queueOf st == some { head := some ⟨960⟩, tail := some ⟨962⟩ } &&
             blockedAt st 960 && blockedAt st 961 && blockedAt st 962)
@@ -3250,7 +3250,7 @@ private def runThreadFinaliseChecks : IO Unit := do
 
 /-- The reply at `oid`, if one is stored there. -/
 private def replyAt (st : SystemState) (oid : Nat) : Option SeLe4n.Kernel.Reply :=
-  st.getReply? ⟨oid⟩
+  st.getReply? (.ofNat oid)
 
 /-- Stage the carved thread at `960` as a caller blocked, after a call on the
 endpoint at `ep`, on the carved reply at `rid`, whose server is `server?`: no
@@ -3259,10 +3259,10 @@ a later row), so the call's two writes are the kernel's own — the caller's
 `.blockedOnReply` state, then `linkCallerReply`'s two links. -/
 private def stageCallerOn (st : SystemState) (caller ep rid : Nat)
     (server? : Option SeLe4n.ThreadId) : Option SystemState :=
-  let st1 := st.updateTcb ⟨caller⟩ fun t =>
+  let st1 := st.updateTcb (.ofNat caller) fun t =>
     { (t.setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat ep) server?)) with
         threadState := .BlockedCall }
-  match SystemState.linkCallerReply ⟨caller⟩ ⟨rid⟩ st1 with
+  match SystemState.linkCallerReply (.ofNat caller) (.ofNat rid) st1 with
   | .ok ((), st2) => some st2
   | .error _ => none
 
@@ -3278,24 +3278,24 @@ private def stageWaitersOn (st : SystemState) (sv : SeLe4n.ThreadId) :
   | [] => some st
   | (c, r) :: rest =>
     match stageCallerOn st c 0 r (some sv) with
-    | some st1 => stageWaitersOn (SystemState.linkReplyWaiter st1 ⟨c⟩ sv) sv rest
+    | some st1 => stageWaitersOn (SystemState.linkReplyWaiter st1 (.ofNat c) sv) sv rest
     | none => none
 
 /-- The caller at `oid` ended as `reply_remove` ends it: `.Inactive`, holding
 no reply, and on no server's queue. -/
 private def waiterEnded (st : SystemState) (oid : Nat) : Bool :=
-  (st.getTcb? ⟨oid⟩).map (fun t => t.threadState == .Inactive && t.replyObjectCode == 0 &&
+  (st.getTcb? (.ofNat oid)).map (fun t => t.threadState == .Inactive && t.replyObjectCode == 0 &&
     t.ipcStateCode == 0 && t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true
 
 /-- The caller at `oid` orphaned as seL4 MCS leaves a caller whose server is
 finalised: still blocked on its reply `rid` (`replyTCB` intact), recording no
 server, and on no server's queue. -/
 private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
-  (st.getTcb? ⟨oid⟩).map (fun t => (match t.ipcState with
+  (st.getTcb? (.ofNat oid)).map (fun t => (match t.ipcState with
       | .blockedOnReply _ none => true
-      | _ => false) && t.replyObjectCode == rid &&
+      | _ => false) && t.replyObjectCode.toNat == rid &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
-  (replyAt st rid).map (·.callerCode) == some oid
+  (replyAt st rid).map (·.callerCode.toNat) == some oid
 
 /-- The caller at `960` staged on the reply at `961`, after a call on no
 endpoint the scenario carves. -/
@@ -3392,14 +3392,14 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "setup: the carved reply is stored" false
       | some r =>
         match SeLe4n.Model.storeObject (SeLe4n.ObjId.ofNat 961)
-            (.reply { r with next := some (.head ⟨963⟩) }) st with
+            (.reply { r with nextFrameCode := 0, headOfCode := 963 }) st with
         | .error _ => assertBool "staging the reply as the lent context's stack head succeeds" false
         | .ok ((), stH) => do
           -- The loan as a call's first donation makes it (`donateSchedContext`):
           -- the context names the reply as its head and the server as its
           -- holder; the server holds it on loan from the caller.
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
-              { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
+              { sc with scReplyCode := 961, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
             { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the context on loan from the caller, and the reply heads its stack"
             ((stL.getSchedContext? ⟨963⟩).map (fun sc => sc.scReply == some ⟨961⟩ && sc.boundThreadCode == 962) == some true &&
@@ -3464,11 +3464,11 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "setup: the carved reply is stored" false
       | some r =>
         match SeLe4n.Model.storeObject (SeLe4n.ObjId.ofNat 961)
-            (.reply { r with next := some (.head ⟨963⟩) }) st with
+            (.reply { r with nextFrameCode := 0, headOfCode := 963 }) st with
         | .error _ => assertBool "staging the reply as the lent context's stack head succeeds" false
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
-              { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
+              { sc with scReplyCode := 961, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
             { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the caller's context on loan, and the caller's reply heads its stack"
             ((stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩) &&
@@ -3522,7 +3522,7 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "setup: the carved reply is stored" false
       | some r =>
         match SeLe4n.Model.storeObject (SeLe4n.ObjId.ofNat 961)
-            (.reply { r with next := some (.head ⟨963⟩) }) st with
+            (.reply { r with nextFrameCode := 0, headOfCode := 963 }) st with
         | .error _ => assertBool "staging the reply as a stack head succeeds" false
         | .ok ((), stH) =>
           match runAll stH [decodeDelete 13] with
@@ -3545,10 +3545,10 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "setup: the carved reply is stored" false
       | some r =>
         match SeLe4n.Model.storeObject (SeLe4n.ObjId.ofNat 961)
-            (.reply { r with next := some (.head ⟨963⟩) }) st with
+            (.reply { r with nextFrameCode := 0, headOfCode := 963 }) st with
         | .error _ => assertBool "staging the reply as the context's stack head succeeds" false
         | .ok ((), stH) => do
-          let stS := stH.updateSchedContext ⟨963⟩ fun sc => { sc with scReply := some ⟨961⟩ }
+          let stS := stH.updateSchedContext ⟨963⟩ fun sc => { sc with scReplyCode := 961 }
           assertBool "setup: the carved context heads the carved reply's stack"
             ((stS.getSchedContext? ⟨963⟩).map (·.scReply) == some (some ⟨961⟩))
           match runAll stS [decodeDelete 14] with
@@ -3603,11 +3603,11 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
       | none => assertBool "setup: the lender's reply is stored" false
       | some r =>
         match SeLe4n.Model.storeObject (SeLe4n.ObjId.ofNat 961)
-            (.reply { r with next := some (.head ⟨963⟩) }) st with
+            (.reply { r with nextFrameCode := 0, headOfCode := 963 }) st with
         | .error _ => assertBool "staging the lender's reply as the lent context's stack head succeeds" false
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
-              { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
+              { sc with scReplyCode := 961, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
             { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server borrows the lender's context and has two waiters"
             ((stL.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .donated ⟨963⟩ ⟨960⟩ &&
@@ -3685,9 +3685,9 @@ private def runContextlessStackChecks : IO Unit := do
     let staged : Option SystemState := do
       let s1 ← stageCallerOn st0 960 0 961 none
       let s2 ← stageCallerOn s1 964 0 965 none
-      let s3 ← restageReply s2 961 fun r => { r with next := some (.frame ⟨965⟩) }
-      let s4 ← restageReply s3 965 fun r => { r with prev := some ⟨961⟩, next := some (.head ⟨963⟩) }
-      pure (s4.updateSchedContext ⟨963⟩ fun sc => { sc with scReply := some ⟨965⟩ })
+      let s3 ← restageReply s2 961 fun r => { r with nextFrameCode := 965, headOfCode := 0 }
+      let s4 ← restageReply s3 965 fun r => { r with prevCode := 961, nextFrameCode := 0, headOfCode := 963 }
+      pure (s4.updateSchedContext ⟨963⟩ fun sc => { sc with scReplyCode := 965 })
     match staged with
     | none => assertBool "staging the two-reply stack succeeds" false
     | some st =>
@@ -3729,11 +3729,11 @@ private def runMiddleReplyFinaliseChecks : IO Unit := do
       let s1 ← stageCallerOn st0 960 0 961 none
       let s2 ← stageCallerOn s1 964 0 965 none
       let s3 ← stageCallerOn s2 966 0 967 none
-      let s4 ← restageReply s3 961 fun r => { r with next := some (.frame ⟨965⟩) }
+      let s4 ← restageReply s3 961 fun r => { r with nextFrameCode := 965, headOfCode := 0 }
       let s5 ← restageReply s4 965 fun r =>
-        { r with prev := some ⟨961⟩, next := some (.frame ⟨967⟩) }
-      let s6 ← restageReply s5 967 fun r => { r with prev := some ⟨965⟩, next := some (.head ⟨963⟩) }
-      pure (s6.updateSchedContext ⟨963⟩ fun sc => { sc with scReply := some ⟨967⟩ })
+        { r with prevCode := 961, nextFrameCode := 967, headOfCode := 0 }
+      let s6 ← restageReply s5 967 fun r => { r with prevCode := 965, nextFrameCode := 0, headOfCode := 963 }
+      pure (s6.updateSchedContext ⟨963⟩ fun sc => { sc with scReplyCode := 967 })
     match staged with
     | none => assertBool "staging the three-reply stack succeeds" false
     | some st =>

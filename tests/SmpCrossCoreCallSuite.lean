@@ -245,7 +245,7 @@ private def recvRemoteTid : SeLe4n.ThreadId := ⟨403⟩
 private def replyId : SeLe4n.ReplyId := ⟨420⟩
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- Endpoint + unbound caller + unbound (local) receiver + core1-bound (remote)
@@ -761,7 +761,7 @@ private theorem witnessChainOuterObject :
 private theorem witnessChainValidatedHead :
     donationHeadOf? donationChainWitness donationChainWitnessContext
         witnessChainSchedContext
-      = .ok (some (donationChainWitnessInner, witnessChainInnerReply)) := by
+      = .ok (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) := by
   have hInner : donationChainWitness.getReply? donationChainWitnessInner
       = some witnessChainInnerReply := by
     rw [SystemState.getReply?_eq_some_iff, donationChainWitness_lookup_cases]
@@ -770,7 +770,7 @@ private theorem witnessChainValidatedHead :
   rw [show witnessChainSchedContext.scReply = some donationChainWitnessInner from rfl]
   simp only []
   rw [hInner]
-  simp [witnessChainInnerReply]
+  simp [witnessChainInnerReply, Reply.next, ReplyStackLink.ofCodes, donationChainWitnessContext]
 
 /-- WS-OD OD3.8: **the pop preserves the chain on a stack that is actually two
 frames deep.**  The head the operation clears is the inner call's reply, and the
@@ -780,13 +780,13 @@ theorem donationChainWitness_pop_wellFormed
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
-      (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
+      (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) s1 = .ok s2) :
     donationChainWellFormed s2 :=
   donationHeadPop_preserves_donationChainWellFormed
-    (head? := some (donationChainWitnessInner, witnessChainInnerReply))
+    (head? := some ⟨donationChainWitnessInner, witnessChainInnerReply⟩)
     donationChainWitness_objects_invExt donationChainWitness_wellFormed
     -- **WS-RR RR8 (`v0.35.100`)**: the read-set hypothesis.  The lemma states the
     -- read set rather than the pop's own record, so it accepts any stored record
@@ -802,10 +802,10 @@ theorem donationChainWitness_pop_chain
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
-      (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
+      (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) s1 = .ok s2) :
     donationChainFrom s2 donationChainWitnessContext 1 (some donationChainWitnessOuter)
       = some [donationChainWitnessOuter] := by
   have hInv1 := SeLe4n.Model.storeObject_preserves_objects_invExt
@@ -816,7 +816,7 @@ theorem donationChainWitness_pop_chain
   -- is about: the walk's first step tests exactly that field.
   rcases storeDonationHeadPop_cases hPop with ⟨hAbs, _⟩ | ⟨rid, r, sMid, hEq, hClear, hReHead⟩
   · cases hAbs
-  obtain ⟨hRid, hR⟩ := Prod.mk.inj (Option.some.inj hEq)
+  obtain ⟨hRid, hR⟩ := StackFrame.mk.inj (Option.some.inj hEq)
   subst hRid; subst hR
   obtain ⟨r0, _, hS2⟩ := storeDonationHeadClear_some_ok hClear
   have hInvMid := SeLe4n.Model.storeObject_preserves_objects_invExt s1 sMid _ _ hInv1 hS2
@@ -843,13 +843,14 @@ theorem donationChainWitness_pop_chain
   subst hR'
   have hOuter2 : s2.objects[donationChainWitnessOuter.toObjId]?
       = some (.reply { witnessChainOuterReply with
-                next := some (.head donationChainWitnessContext) }) :=
+                nextFrameCode := 0, headOfCode := donationChainWitnessContext.word }) :=
     SeLe4n.Model.storeObject_objects_eq sMid s2 _ _ hInvMid hS3
   have hLinks : replyStackLinksAt? s2 donationChainWitnessOuter
       = some (none, some (.head donationChainWitnessContext)) := by
     unfold replyStackLinksAt? SystemState.getObject?
     rw [hOuter2]
-    simp [replyStackLinks?, witnessChainOuterReply]
+    simp [replyStackLinks?, witnessChainOuterReply, Reply.next, ReplyStackLink.ofCodes,
+      donationChainWitnessContext]
   rw [donationChainFrom_succ, hLinks]
   simp
 

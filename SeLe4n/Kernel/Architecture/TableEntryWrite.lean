@@ -37,7 +37,7 @@ nine low bits (`TableEntries.writeEntry`).  A table entry's words are the
 child's table descriptor and the child's object (`tableEntryObjectWord`). -/
 
 /-- The second word of a table entry: the object of the table it names. -/
-@[inline] def tableEntryObjectWord (table : SeLe4n.ObjId) : UInt64 := table.toNat.toUInt64
+@[inline] def tableEntryObjectWord (table : SeLe4n.ObjId) : UInt64 := table.word
 
 /-- The root with entry `j` of its top level written. -/
 @[inline] def _root_.SeLe4n.Model.VSpaceRoot.withTopEntry (root : VSpaceRoot) (j : Nat)

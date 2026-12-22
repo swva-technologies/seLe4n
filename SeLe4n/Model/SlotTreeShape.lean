@@ -86,13 +86,12 @@ as seL4's `sameObjectAs` compares two `ASIDPoolCap`s' `capASIDPool`. -/
 def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   match c.target with
   | .object o => some o
-  | .cnodeSlotWord word => some (SeLe4n.Model.CapTarget.wordCnode word)
   | .replyCap r => some r.toObjId
   | .auditTrail _ => none
   | .schedControl _ => none
   | .irqControl _ => none
   | .serviceRegistry _ => none
-  | .irqHandler l => some (irqNodeId l)
+  | .irqHandler l => some (irqNodeIdW l)
   | .asidControl _ => none
   | .asidPool p => some p
 
@@ -1477,10 +1476,8 @@ theorem withIrqLineCleared {st : SystemState} (h : st.CapTreeShape) (l : Nat)
         have : irqNodeId l = o := by
           subst he
           simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hNode
-          apply SeLe4n.ObjId.ext
-          simp only [irqNodeId, SeLe4n.ObjId.ofNat]
-          simp only [SeLe4n.ObjId.toNat] at hNode ⊢
-          omega
+          have hb : irqNodeIdBase + (o.toNat - irqNodeIdBase) = o.toNat := by omega
+          simp only [irqNodeId]; rw [hb]; exact SeLe4n.ObjId.ofNat_val o
         rw [this]; exact hn
       show (st.cdt.issuedIrqLines.set l false).mem (o.toNat - irqNodeIdBase) = true
       rw [InterruptLineSet.mem_set_ne _ _ hne]

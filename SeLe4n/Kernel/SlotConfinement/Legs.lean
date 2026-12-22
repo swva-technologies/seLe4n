@@ -195,7 +195,7 @@ theorem storeObject_confinedToCores (st st' : SystemState) (oid : SeLe4n.ObjId)
 
 /-- **The reply's stasher record writes only the object store**, so it is
 confined to no core: the identity, or one store. -/
-theorem recordReplyStasher_confinedToCores (st : SystemState) (code : Nat)
+theorem recordReplyStasher_confinedToCores (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) :
     observableSlotsConfinedToCores st (st.recordReplyStasher code recv) [] := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩

@@ -363,7 +363,7 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
       · split at h
         · exact absurd h (by simp)
         · rename_i stStored hStore
-          have Fp := purgeReplenishment st ⟨vScId.val.toNat⟩ hInv
+          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
           have F1 : RecordsFrame st stStored := Fp.trans (storeObject Fp.invExt hStore
             (by rw [Fp.views]; exact (congrArg recordViewOf hScRaw).symm))
           split at h

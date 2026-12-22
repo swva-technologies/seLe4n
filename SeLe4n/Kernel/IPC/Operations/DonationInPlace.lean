@@ -14,8 +14,8 @@ server with the donor's reply as its head, that reply linked onto the stack,
 the frame below linked up to it, the donor's binding cleared and the server's
 set.  Every key the reschedule hook compares is read before the first write,
 so nothing holds the state the writes rewrite, and the links the push stores
-are the cells the objects were built with (`SeLe4n.reuseSome`), so the push
-builds none.
+are plain words (seL4-MCS's `replyPrev`/`replyNext` and `scReply`), so the push
+builds nothing.
 -/
 
 namespace SeLe4n.Kernel
@@ -39,15 +39,14 @@ specification's). -/
       else
         match st.getReply? ⟨k⟩ with
         | none => st
-        | some pr =>
+        | some _ =>
           match st.getTcb? server with
           | none => st
           | some srv =>
             let rid : SeLe4n.ReplyId := ⟨k⟩
-            let below := sc.scReply
-            let headC := ReplyStackLink.reuseHead sc.headLinkCell scId
-            let ridC := SeLe4n.reuseSome pr.idCell rid
-            let frameC := ReplyStackLink.reuseFrame pr.frameLinkCell rid
+            -- The old head is read here, so nothing holds the context when it is
+            -- written.
+            let below := sc.scReplyCode
             let cp := donor.boostedPriority
             let cd := donor.deadline
             let cdom := donor.domain
@@ -57,13 +56,16 @@ specification's). -/
             let sdom := srv.domain
             let se := hasSufficientBudget st srv
             let s1 := st.updateSchedContext scId fun s =>
-              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := ridC }
+              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReplyCode := k }
             let s2 := s1.modifyObject rid.toObjId
-              (SystemState.mapReplyObject fun r => { r with prev := below, next := headC })
-            let s3 := match below with
+              (SystemState.mapReplyObject fun r =>
+                { r with prevCode := below, nextFrameCode := 0, headOfCode := scId.word })
+            -- The frame below is decoded where it is matched: an `Option`
+            -- held across the writes would be boxed.
+            let s3 := match SeLe4n.ReplyId.ofLinkCode below with
               | none => s2
               | some old => s2.modifyObject old.toObjId
-                  (SystemState.mapReplyObject fun r => { r with next := frameC })
+                  (SystemState.mapReplyObject fun r => { r with nextFrameCode := k, headOfCode := 0 })
             let s4 := s3.updateTcb client fun t =>
               { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
             let s5 := s4.updateTcb server fun t =>
@@ -141,7 +143,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   have hScR : scId.toObjId ≠ rid.toObjId := fun h => by rw [h, hRO'] at hScO; cases hScO
   have hScC : scId.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hScO; cases hScO
   have hRC : rid.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hRO'; cases hRO'
-  have hk : donor.replyObjectCode ≠ 0 ∧ donor.replyObjectCode = rid.val :=
+  have hk : donor.replyObjectCode ≠ 0 ∧ donor.replyObjectCode = rid.word :=
     (SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp hRO
   have hBNe : (sc.boundThread != some client) = false := by rw [hB]; exact bne_self_eq_false _
   have hHNe : (sc.scReply == some rid) = false := by
@@ -165,18 +167,19 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
     (fun o h => by obtain ⟨oR, hOR⟩ := (hOld o h).1; rw [hOR]; rfl)
     (by unfold lookupTcb; rw [hSRes]; simp only [Bool.false_eq_true, ↓reduceIte, hS]; rfl)]
   dsimp only
-  rw [show (⟨rid.val⟩ : SeLe4n.ReplyId) = rid from rfl, hR, hS]
+  rw [show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, hR, hS]
   dsimp only
-  simp only [SeLe4n.reuseSome_eq, ReplyStackLink.reuseHead_eq, ReplyStackLink.reuseFrame_eq]
+  rw [show SeLe4n.ReplyId.ofLinkCode sc.scReplyCode = sc.scReply from rfl]
   -- The context's store.
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLsc),
     SystemState.updateSchedContext_eq_of_some hSc]
   dsimp only
   unfold storeDonationFramePush
-  rw [hHNe]
+  rw [hHNe, show SeLe4n.ReplyId.linkCode sc.scReply = sc.scReplyCode from
+    SeLe4n.ReplyId.linkCode_ofLinkCode _]
   simp only [Bool.false_eq_true, ↓reduceIte]
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid }) } : SystemState) = S1
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReplyCode := rid.word }) } : SystemState) = S1
   have hO1 : ∀ k, scId.toObjId ≠ k → S1.objects[k]? = st.objects[k]? := fun k hk' => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFsc hk'
   have hK1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by
@@ -189,14 +192,14 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL1 hLr)]
   dsimp only
   have hM2 : S1.modifyObject rid.toObjId (SystemState.mapReplyObject fun r =>
-        { r with prev := sc.scReply, next := some (.head scId) }) =
-      { S1 with objects := S1.objects.insert rid.toObjId (.reply { pr with prev := sc.scReply, next := some (.head scId) }) } := by
+        { r with prevCode := sc.scReplyCode, nextFrameCode := 0, headOfCode := scId.word }) =
+      { S1 with objects := S1.objects.insert rid.toObjId (.reply { pr with prevCode := sc.scReplyCode, nextFrameCode := 0, headOfCode := scId.word }) } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hR1)]
     rfl
   rw [hM2]
   have hFr1 := (hK1 _).trans hFr
-  generalize hS2 : ({ S1 with objects := S1.objects.insert rid.toObjId (.reply { pr with prev := sc.scReply, next := some (.head scId) }) } : SystemState) = S2
+  generalize hS2 : ({ S1 with objects := S1.objects.insert rid.toObjId (.reply { pr with prevCode := sc.scReplyCode, nextFrameCode := 0, headOfCode := scId.word }) } : SystemState) = S2
   have hO2 : ∀ k, rid.toObjId ≠ k → S2.objects[k]? = S1.objects[k]? := fun k hk' => by
     rw [← hS2]; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFr1 hk'
   have hK2 : ∀ k, S2.objects.findsKey k = st.objects.findsKey k := fun k => by
@@ -262,29 +265,29 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL2 hLo)]
     dsimp only
     have hM3 : S2.modifyObject old.toObjId (SystemState.mapReplyObject fun r =>
-          { r with next := some (.frame rid) }) =
-        { S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } := by
+          { r with nextFrameCode := rid.word, headOfCode := 0 }) =
+        { S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } := by
       unfold SystemState.modifyObject
       rw [ObjectStore.modify_of_getElem? (by exact hO2q)]
       rfl
     rw [hM3]
     have hFo2 := (hK2 _).trans hFo
-    have hTC : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState).objects[client.toObjId]? =
+    have hTC : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState).objects[client.toObjId]? =
           some (.tcb donor) :=
       (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFo2 hQC).trans
         (((hO2 _ hRC).trans (hO1 _ hScC)).trans hCO)
-    have hTS : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState).objects[server.toObjId]? =
+    have hTS : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState).objects[server.toObjId]? =
           some (.tcb srv) :=
       (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFo2 hQS).trans
         (((hO2 _ hRS).trans (hO1 _ hScS)).trans hSO)
-    have hFTc : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState).objects.findsKey
+    have hFTc : ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState).objects.findsKey
           client.toObjId = true :=
       (ObjectStore.findsKey_insert_of_findsKey _ _ hFo2).trans ((hK2 _).trans hFc)
-    have hLTc : storeLeavesIndexAndTypes ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState) client.toObjId .tcb = true :=
+    have hLTc : storeLeavesIndexAndTypes ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState) client.toObjId .tcb = true :=
       storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFo2 (by simpa only [KernelObject.objectType] using hL2 hLo) (hL2 hLc)
-    have hLTs : storeLeavesIndexAndTypes ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState) server.toObjId .tcb = true :=
+    have hLTs : storeLeavesIndexAndTypes ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState) server.toObjId .tcb = true :=
       storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFo2 (by simpa only [KernelObject.objectType] using hL2 hLo) (hL2 hLs)
-    generalize ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with next := some (.frame rid) }) } : SystemState) = T
+    generalize ({ S2 with objects := S2.objects.insert old.toObjId (.reply { oR with nextFrameCode := rid.word, headOfCode := 0 }) } : SystemState) = T
       at hTC hTS hFTc hLTc hLTs ⊢
     have hLk : lookupTcb T client = some donor := by
       unfold lookupTcb; rw [hCRes]; exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTC

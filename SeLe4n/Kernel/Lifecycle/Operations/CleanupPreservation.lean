@@ -358,7 +358,7 @@ relation* — the splice's own patches are link rewrites, so every non-link fiel
 framed by the same fact, and fixing one field meant the next conjunct to need one
 (here `schedContextBinding`) had to re-derive the whole case analysis. -/
 def tcbQueueLinkRewrite (a b : TCB) : Prop :=
-  ∃ (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn np nn : Nat), a = { b with
+  ∃ (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn np nn : UInt64), a = { b with
     queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
     ntfnPrevCode := np, ntfnNextCode := nn }
 
@@ -380,7 +380,7 @@ exactly those three, so `f` is fixed by `rfl` after the existential is opened.
 The two link-writing updates the splice performs are its instances
 (`tcbQueueLinkRewrite_queueUnlinkPredecessor` / `_Successor` below). -/
 theorem tcbQueueLinkRewrite.field {α : Type} (f : TCB → α) {a b : TCB}
-    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
+    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t) :
@@ -511,11 +511,11 @@ theorem ntfnUnlinkReach_rewriteNotification {st : SystemState} (hInv : st.object
 theorem ntfnUnlinkReach_unlinkNtfnNeighbours {st s : SystemState} (h : ntfnUnlinkReach st s)
     (prev next : Option SeLe4n.ThreadId) :
     ntfnUnlinkReach st (unlinkNtfnNeighbours s prev next) := by
-  have hP : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : Nat), ntfnUnlinkReach st u →
+  have hP : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
       ntfnUnlinkReach st (u.updateTcb p (fun t => { t with ntfnNextCode := c })) :=
     fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
       (fun t => ⟨t.ntfnPrevCode, _, rfl⟩)
-  have hN : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : Nat), ntfnUnlinkReach st u →
+  have hN : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
       ntfnUnlinkReach st (u.updateTcb p (fun t => { t with ntfnPrevCode := c })) :=
     fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
       (fun t => ⟨_, t.ntfnNextCode, rfl⟩)
@@ -895,7 +895,7 @@ theorem removeFromNotificationWaitQueue_other_slot
 /-- WS-ZA ZA4.4: every TCB field the intrusive links do not carry reads the same
 through `getTcb?` after the unlink. -/
 theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t)
@@ -1782,6 +1782,7 @@ theorem spliceOccupiedSlot_shape (st : SystemState) (ref : SlotRef) :
   · exact ⟨_, spliceDeletedCdtNode_reach st ref⟩
   · exact ⟨st.cdt, .refl _⟩
 
+set_option compiler.extract_closed false in
 /-- **Splice all four of a thread's slots out of the derivation tree**
 (`spliceOccupiedSlot`, the delete's own tree step on a slot that holds a
 capability), as `detachCNodeSlots` does a CNode's: run on a thread being
@@ -1997,7 +1998,7 @@ def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
     -- pop, the splice, `Reply.consumed`), so nothing is pinned by this guard
     -- that a cancellation cannot free: the `v0.35.4` finding was exactly a frame
     -- that stayed linked after its caller was consumed.
-    if !r.isFree || st.replyStashedAt (SeLe4n.ReplyId.ofNat target.toNat) r then
+    if !r.isFree || st.replyStashedAt (⟨target.word⟩ : SeLe4n.ReplyId) r then
       .error .revocationRequired
     else .ok st
   | .tcb tcb =>
@@ -2707,7 +2708,7 @@ theorem spliceOutMidQueueNode_preserves_queuePPrevAgreesWithPrev
     (hPre : queuePPrevAgreesWithPrev st) :
     queuePPrevAgreesWithPrev (spliceOutMidQueueNode st tid) := by
   have hPreAt : ∀ (a : SeLe4n.ObjId) (t : TCB), st.objects[a]? = some (.tcb t) →
-      t.queuePPrevAgreesWithPrev := fun a t hA => hPre ⟨a.toNat⟩ t (by simpa using hA)
+      t.queuePPrevAgreesWithPrev := fun a t hA => hPre ⟨a.word⟩ t (by simpa using hA)
   intro k t' hPost
   rw [spliceOutMidQueueNode_eq_patches] at hPost
   revert hPost
@@ -2784,7 +2785,7 @@ cancellation bundle that first needed it (WS-RR RR8.11 wrote it `private` there,
 downstream of both the destroy path and the retype wrapper — so the retype's own
 reservation theorems could not be stated at all until `v0.35.166` moved it). -/
 theorem spliceOutMidQueueNode_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t)
@@ -3446,7 +3447,7 @@ theorem returnDonatedSchedContextResolved_runQueueStage {st st' : SystemState}
 /-- **The donation-stack head pop is a run-queue stage**: at most two replies
 stored over replies. -/
 theorem storeDonationHeadPop_runQueueStage {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     (h : storeDonationHeadPop scId head? st = .ok st') : SystemState.RunQueueStage st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, rh, s1, _, hClear, hReHead⟩
   · exact .refl _

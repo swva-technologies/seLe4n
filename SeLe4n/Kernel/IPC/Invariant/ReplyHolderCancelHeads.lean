@@ -384,7 +384,7 @@ reply-waiter and run-queue links and the priority boost (the unlink and the
 revert); a reading blind to all of them reads every other thread alike across
 it (`cancelReplyHolder_tcbReadingKeptExcept`). -/
 structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
-  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
+  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
       g { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = g t

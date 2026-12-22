@@ -1767,6 +1767,8 @@ theorem endpointFlowCheckAtCore_is_not_constant :
           (default : SystemState), bootCoreId, ⟨1⟩, by decide, ?_, ?_⟩
   · simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]; rfl
   · simp only [endpointFlowCheckAtCore, SchedulerState.setCurrentOnCore_currentOnCore_self]
+    rw [show (default : SystemState).scheduler.currentOnCore bootCoreId = none from
+      (default_state_perCoreInitialized bootCoreId).1]
     decide
 
 /-- SM8.B.11: under the per-core restriction, an endpoint flow admitted at any

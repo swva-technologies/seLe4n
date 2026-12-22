@@ -365,7 +365,7 @@ theorem symm {a b : SystemState} (h : releaseSlotAgrees ctx observer s a b) :
   Eq.symm h
 
 /-- A successor link rewritten, anywhere, is erased. -/
-theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : Nat) :
+theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : UInt64) :
     releaseSlotAgrees ctx observer s (st.mapSchedContextInPlace y (SchedContext.withReleaseNext n))
       st := by
   unfold releaseSlotAgrees
@@ -435,7 +435,7 @@ theorem project_leaveRelease (x : SchedContext) :
       SystemState.mapSchedContextObject SchedContext.leaveRelease
         (projectKernelObject ctx observer (.schedContext x)) := rfl
 
-theorem project_joinRelease (c : CoreId) (n t : Nat) (x : SchedContext) :
+theorem project_joinRelease (c : CoreId) (n : UInt64) (t : Nat) (x : SchedContext) :
     projectKernelObject ctx observer (.schedContext (x.joinRelease c n t)) =
       SystemState.mapSchedContextObject (SchedContext.joinRelease c 0 t)
         (projectKernelObject ctx observer (.schedContext x)) := rfl

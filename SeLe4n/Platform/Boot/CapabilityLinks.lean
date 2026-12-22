@@ -22,8 +22,8 @@ slot naming an object (`Capability.namedObject`, seL4's `sameObjectAs`) joins
 the end of the root chain, and a later slot naming the same object becomes that
 root's first child, a copy of it.  The slots naming one object are therefore one
 contiguous preorder run, a root followed by its copies (`sameObjectContiguous`).
-Until `v0.36.131` slots were grouped by their whole target, so a CNode's own
-capability and a CNode-slot capability into it were two runs of one object.
+Until `v0.36.131` slots were grouped by their whole target, so two capabilities
+naming one object through different target kinds were two runs of one object.
 
 `BootLinks.Sound` is what each step keeps: link writes and a tree alone moved,
 the links agree with the tree, the tree names exactly the linked slots and each
@@ -58,8 +58,7 @@ earlier root names (`Capability.namedObject`, seL4's `sameObjectAs`) becomes
 that root's first child, a copy of it, as seL4's `create_initial_thread` derives
 a thread's slots from the root CNode's.  Grouping by object rather than by
 target is what keeps the slots naming one object one contiguous preorder run
-(WS-ZA ZA5.4 part 20): a CNode-slot capability names its CNode as the CNode's
-own capability does.  A slot that holds nothing, or that is already linked, is
+(WS-ZA ZA5.4 part 20): a capability names its object whatever its target kind.  A slot that holds nothing, or that is already linked, is
 left alone. -/
 def bootLinkSlot (a : BootLinks) (r : SlotRef) : BootLinks :=
   match a.st.slotCapAt r with
@@ -83,7 +82,7 @@ tree has a preorder in which the slots naming one object are one contiguous
 run. -/
 def BootLinks.Sound (st₀ : SystemState) (a : BootLinks) : Prop :=
   linkReach { st₀ with cdt := a.st.cdt } a.st ∧
-  LinksAgree a.st.slotLinkAt a.st.cdt ∧
+  (LinksAgree a.st.slotLinkAt a.st.cdt ∧ a.st.nullFree) ∧
   (∀ x, a.st.cdt.mentions x ↔ x ∈ a.done) ∧
   (∀ x ∈ a.done, st₀.slotCapAt x ≠ none) ∧
   a.st.cdt.edgeWellFounded ∧
@@ -97,7 +96,8 @@ def BootLinks.Sound (st₀ : SystemState) (a : BootLinks) : Prop :=
     ∀ o, SlotList.Chunked (SystemState.namesAt st₀.slotCapAt · o) P
 
 theorem BootLinks.Sound.start {st₀ : SystemState} (hE : st₀.cdt = CapDerivationTree.empty)
-    (hL : LinksAgree st₀.slotLinkAt st₀.cdt) : BootLinks.Sound st₀ ⟨st₀, none, [], []⟩ := by
+    (hL : LinksAgree st₀.slotLinkAt st₀.cdt ∧ st₀.nullFree) :
+    BootLinks.Sound st₀ ⟨st₀, none, [], []⟩ := by
   refine ⟨linkReach.refl _, hL, fun x => ?_, fun _ h => (by cases h), ?_, ?_,
     fun _ h => (by cases h), fun p c h => ?_, fun _ h => (by cases h), fun _ h => (by cases h),
     [], ?_, fun _ => SlotList.Chunked.of_none fun _ h => by cases h⟩
@@ -435,14 +435,23 @@ def bootFreeIdsInto (st : SystemState) (base : Nat) :
        else acc.push (SeLe4n.ObjId.ofNat (base + i)))
 
 theorem bootFreeIdsInto_eq (st : SystemState) (base : Nat) :
-    ∀ (i : Nat) (acc : Array SeLe4n.ObjId),
+    ∀ (i : Nat) (acc : Array SeLe4n.ObjId), i ≤ 2 ^ 64 - base →
       bootFreeIdsInto st base i acc =
         acc ++ (ObjIdPool.rangeFreeIds base i (bootIdTaken st)).toArray
-  | 0, acc => by simp [bootFreeIdsInto, ObjIdPool.rangeFreeIds]
-  | i + 1, acc => by
-    rw [bootFreeIdsInto, bootFreeIdsInto_eq st base i]
+  | 0, acc, _ => by simp [bootFreeIdsInto, ObjIdPool.rangeFreeIds]
+  | i + 1, acc, hi => by
+    rw [bootFreeIdsInto, bootFreeIdsInto_eq st base i _ (by omega)]
+    have h1 : min (i + 1) (2 ^ 64 - base) = i + 1 := Nat.min_eq_left hi
+    have h2 : min i (2 ^ 64 - base) = i := Nat.min_eq_left (by omega)
     by_cases h : bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) <;>
-      simp [h, ObjIdPool.rangeFreeIds, List.range_succ]
+      simp [h, ObjIdPool.rangeFreeIds, h1, h2, List.range_succ]
+
+/-- A range's free ids are those of the range cut at the id width. -/
+theorem rangeFreeIds_capped (base size : Nat) (present : SeLe4n.ObjId → Bool) :
+    ObjIdPool.rangeFreeIds base (min size (2 ^ 64 - base)) present =
+      ObjIdPool.rangeFreeIds base size present := by
+  unfold ObjIdPool.rangeFreeIds
+  rw [show min (min size (2 ^ 64 - base)) (2 ^ 64 - base) = min size (2 ^ 64 - base) by omega]
 
 /-- The bytes of `[base + i, base + i + n)` pushed onto `acc`, in order: `1`
 for an id the boot leaves free, `0` for one it takes (`bootIdTaken`) —
@@ -465,16 +474,28 @@ theorem bootMemberInto_eq (st : SystemState) (base : Nat) :
       List.range'_succ]
     simp
 
-/-- **The boot's pool of the range `r`**: its free ids those no boot object or
-reserved id takes (`bootIdTaken`), the lowest on top, and a byte per id of the
-range, each built by a loop into storage the size of the range, so every id
-the range holds can later be returned to the stack in place
-(`ObjIdPool.push`). -/
-def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
-  ObjIdPool.ofRangeWith r.1 r.2 (bootIdTaken st)
-    (bootFreeIdsInto st r.1 r.2 (Array.mkEmpty r.2))
+/-- The range `r` when it ends within the object table, as every range a
+well-formed configuration places does (`objIdRangesPlaced`); no id otherwise. -/
+def tabledRange (r : Nat × Nat) : Nat × Nat :=
+  if r.1 + r.2 ≤ maxObjects then r else (0, 0)
+
+theorem tabledRange_fits (r : Nat × Nat) :
+    (tabledRange r).1 + (tabledRange r).2 < 2 ^ 32 := by
+  unfold tabledRange
+  split
+  · next h => exact Nat.lt_of_le_of_lt h (by decide)
+  · decide
+
+theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabledRange r = r :=
+  if_pos h
+
+/-- The pool of the range `r`, which ends below `2 ^ 32` (`bootIdPool`). -/
+def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32) : ObjIdPool :=
+  ObjIdPool.ofRangeWith r.1 r.2 hF (bootIdTaken st)
+    (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
     (bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2))
-    (by rw [bootFreeIdsInto_eq, Array.mkEmpty_eq]; simp)
+    (by rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
+          rangeFreeIds_capped]; simp)
     (by
       cases hM : bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2) with
       | mk d =>
@@ -485,6 +506,22 @@ def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
         rw [show d = (ByteArray.mk d).data from rfl, h]
         show #[] ++ _ = _
         exact Array.empty_append)
+
+/-- **The boot's pool of the range `r`**: its free ids those no boot object or
+reserved id takes (`bootIdTaken`), the lowest on top, and a byte per id of the
+range, each built by a loop into storage the size of the range, so every id
+the range holds can later be returned to the stack in place
+(`ObjIdPool.push`). -/
+def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
+  bootRangePool st (tabledRange r) (tabledRange_fits r)
+
+theorem bootIdPool_base {st : SystemState} {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) :
+    (bootIdPool st r).base = r.1 := by
+  show (tabledRange r).1 = _; rw [tabledRange_of_le h]
+
+theorem bootIdPool_size {st : SystemState} {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) :
+    (bootIdPool st r).size = r.2 := by
+  show (tabledRange r).2 = _; rw [tabledRange_of_le h]
 
 /-- The pools of `ranges` pushed onto `acc`, in order. -/
 def bootIdPoolsInto (st : SystemState) : List (Nat × Nat) → Array ObjIdPool → Array ObjIdPool
@@ -516,9 +553,15 @@ theorem bootIdPools_getElem? (ranges : List (Nat × Nat)) (st : SystemState) (k 
 from** (`bootIdTaken`). -/
 theorem mem_bootIdPool_free {st : SystemState} {r : Nat × Nat} {x : SeLe4n.ObjId}
     (h : x ∈ (bootIdPool st r).free.toList) : st.objects[x]? = none := by
-  have h' : x ∈ (bootFreeIdsInto st r.1 r.2 (Array.mkEmpty r.2)).toList := h
+  unfold bootIdPool bootRangePool at h
+  rw [ObjIdPool.ofRangeWith_free] at h
+  revert h
+  generalize tabledRange r = r
+  intro h'
   have hm : x ∈ ObjIdPool.rangeFreeIds r.1 r.2 (bootIdTaken st) := by
-    rw [bootFreeIdsInto_eq, Array.mkEmpty_eq] at h'; simpa using h'
+    rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
+      rangeFreeIds_capped] at h'
+    simpa using h'
   have hT : bootIdTaken st x = false := by
     simp only [ObjIdPool.rangeFreeIds, List.mem_filter] at hm; simpa using hm.2
   simp only [bootIdTaken, Bool.or_eq_false_iff] at hT
@@ -589,22 +632,26 @@ theorem linkBootCapabilities_idPoolsSound (config : PlatformConfig) (ist : Inter
     | some _ => rw [hc] at e; cases e
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     obtain ⟨r', hr', rfl⟩ := get l q hq
+    have h1 := hAll r (List.mem_of_getElem? hr)
+    have h2 := hAll r' (List.mem_of_getElem? hr')
+    simp only [decide_eq_true_eq] at h1 h2
+    rw [bootIdPool_base h1.2, bootIdPool_size h1.2, bootIdPool_base h2.2, bootIdPool_size h2.2]
     exact extentsPairwiseDisjoint_getElem? hDisj hr hr' hkl
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     have h := hAll r (List.mem_of_getElem? hr)
     simp only [decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨h0, -⟩, hIrq⟩, -⟩, -⟩, -⟩ := h
+    obtain ⟨⟨⟨⟨⟨h0, -⟩, hIrq⟩, -⟩, -⟩, hM⟩ := h
     have hIrq' := (extentsDisjoint_iff _ _).mp hIrq
+    rw [bootIdPool_base hM, bootIdPool_size hM]
     refine ⟨h0, fun x h1 h2 => ?_⟩
     simp only [isIrqNodeObjId, Bool.and_eq_false_iff, decide_eq_false_iff_not, Nat.not_le,
       Nat.not_lt]
     show _ ∨ _
-    simp only [bootIdPool, ObjIdPool.ofRangeWith] at h1 h2
     omega
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     have h := hAll r (List.mem_of_getElem? hr)
     simp only [decide_eq_true_eq] at h
-    simp only [bootIdPool, ObjIdPool.ofRangeWith]
+    rw [bootIdPool_base h.2, bootIdPool_size h.2]
     exact h.2
 
 
@@ -676,13 +723,17 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     (hUncarved : ∀ u U, ist.state.getUntyped? u = some U → U.children = [])
     (hNamedU : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u)
-    (hKinds : capTargetKindBacked ist.state) (hGeom : cnodeCapGeometry ist.state) :
+    (hKinds : capTargetKindBacked ist.state) (hGeom : cnodeCapGeometry ist.state)
+    (hZ : (linkBootCapabilities config ist).state.nullFree) :
     bootLinkedShape (linkBootCapabilities config ist) := by
   obtain ⟨hShape, ⟨hCdt, hF⟩, ⟨hA1, hA3, hA4⟩, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩,
     hBindings, hMaps⟩ := h
   have hInv₀ := ist.hAllTables.objects.1
   have hE : ist.state.cdt = CapDerivationTree.empty := hCdt
-  have hL₀ := cdtLinksAgree_of_bootEmpty hCdt fun oid obj hO => (hShape oid obj hO).2
+  have hZ₀ : ist.state.nullFree := fun r hr =>
+    hZ r ((((linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).agree
+      hInv₀).slotInObject_iff r).2 hr)
+  have hL₀ := cdtLinksAgree_of_bootEmpty hCdt (fun oid obj hO => (hShape oid obj hO).2) hZ₀
   have hStart := BootLinks.Sound.start hE hL₀
   have hDone := (BootLinks.Sound.foldl_done hInv₀ (bootLinkOrder config ist.state)
     hStart).2
@@ -824,7 +875,7 @@ theorem threadStateConsistent_of_agree {st st' : SystemState}
     threadStateConsistent st' := by
   intro oid tcb' hO
   obtain ⟨tcb, hT, hw⟩ := (hA oid).tcb_back hO
-  have hE : inferThreadState st' ⟨oid.toNat⟩ tcb' = inferThreadState st ⟨oid.toNat⟩ tcb := by
+  have hE : inferThreadState st' ⟨oid.word⟩ tcb' = inferThreadState st ⟨oid.word⟩ tcb := by
     unfold inferThreadState threadQueuedOnSomeCore threadRunningOnSomeCore
     rw [runnableOnSomeCore_of_agree hA, TCB.proj_eq_of_withoutLinks_eq TCB.ipcState hw]
     simp only [runningOnSomeCore, hSch]

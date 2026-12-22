@@ -567,7 +567,7 @@ def notificationSignalBoundWriteSet (st : SystemState) (notificationId : SeLe4n.
 bound thread blocked on a receive, for an idle notification
 (`boundDeliveryTarget?`), else the head of the notification's wait queue; none
 when the signal accumulates its word. -/
-def signalWokenThread? (st : SystemState) (n : SeLe4n.ObjId) : Option SeLe4n.ThreadId :=
+@[inline] def signalWokenThread? (st : SystemState) (n : SeLe4n.ObjId) : Option SeLe4n.ThreadId :=
   match boundDeliveryTarget? st n with
   | some (t, _) => some t
   | none => (st.getNotification? n).bind (·.waitHead)

@@ -864,7 +864,7 @@ theorem deploymentLabelingContext_valid (d : DeploymentLabeling) :
     — the corollary a platform binding cites when it installs
     `confinedLabelingContext` at boot. -/
 theorem confinedLabelingContext_valid (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     LabelingContextValid
       (confinedLabelingContext upperDomainBase lowerWitness hLowerAdmissible hLowerBelow) :=

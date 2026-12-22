@@ -107,7 +107,8 @@ theorem cspaceDeleteSlotCore_preserves_capabilityInvariantBundleOff
     cdtAcyclicity_of_cdt_eq st st' hAcyclic hCdt, hDepth',
     storeObject_preserves_objects_invExt st st' addr.cnode _ hObjInv hStore,
     cspaceDeleteSlotCore_preserves_capTargetKindBacked st st' addr hRCPV hObjInv hStep,
-    cdtLinksAgree_of_eq hLinks hCdt hLinksEq,
+    cdtLinksAgree_of_eq hLinks hCdt hLinksEq (SystemState.slotInObject_storeObject_of_hasSlot hObjInv hPre
+      (KernelObject.hasSlot_removeSlotCap o addr.slot) hStore),
     fun r hM => (SystemState.slotInObject_storeObject_of_hasSlot hObjInv hPre
       (KernelObject.hasSlot_removeSlotCap o addr.slot) hStore r).mpr
         (hComp.slotInObject (hCdt ▸ hM))⟩
@@ -183,7 +184,7 @@ theorem cspaceDeleteSlot_preserves_capabilityInvariantBundle
     fun ref hEq => by
       subst hEq; exact CapDerivationTree.spliceNode_not_mentions_self _ _ hInvC.2.2.1
   obtain ⟨hA, hI⟩ := spliceDeletedCdtNode_agree hInvC.2.2.2.2.1 addr
-  have hL := hInv.linksAgree
+  have hL := hInv.linksAgree.1
   have hE := cspaceDeleteSlotCore_slotCapAt hInv.2.2.2.2.1 hCore
   exact capabilityInvariantBundle_of_agree hTree hA (spliceDeletedCdtNode_reach stC addr).cdt hI
     (SystemState.cdtSplice_agree hInvC.2.2.2.2.1 hInvC.2.2.2.2.2.2.1
@@ -269,7 +270,7 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
           SystemState.cdtSplice_agree g5 g6 g7 g3 _,
           fun r hM => (hA.slotInObject_iff r).mpr (g7 r (CapDerivationTree.spliceNode_mentions _ _ _
             (by rw [spliceDeletedCdtNode_cdt] at hM; exact hM))),
-          hA.getUntyped? ▸ g8.splice g6.childrenUnique g6.rootsParentless (g6.parentOf_ne_self_of_wf g3 _)
+          hA.getUntyped? ▸ g8.splice g6.1.childrenUnique g6.1.rootsParentless (g6.1.parentOf_ne_self_of_wf g3 _)
             (spliceDeletedCdtNode_cdt _ _)
             (by
               have hNm : ¬ (spliceDeletedCdtNode acc ⟨cnodeId, slot⟩).cdt.mentions ⟨cnodeId, slot⟩ := by
@@ -395,13 +396,7 @@ theorem cspaceRevoke_preserves_capTargetKindBacked
             by_cases hc : rid.toObjId = addr.cnode
             · rw [hc, hMidSelf, hPre]
             · rw [hMidNe rid.toObjId hc]
-          have hGetCNode : ∀ cn : SeLe4n.ObjId, st.getCNode? cn ≠ none → stMid.getCNode? cn ≠ none := by
-            intro cn hC
-            simp only [SystemState.getCNode?] at hC ⊢
-            by_cases hc : cn = addr.cnode
-            · rw [hc, hMidSelf]; simp
-            · rw [hMidNe cn hc]; exact hC
-          have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h) hGetCNode
+          have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h)
           intro oid cn slot cap' hObj hLook
           by_cases hc : oid = addr.cnode
           · subst hc
@@ -474,7 +469,9 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
             exact detachRevokedSlots_preserves stMid addr.cnode preCn
               addr.slot parent.target hCompMid hAcyclicMid hDepthMid hObjInvMid
               (cdtLinksAgree_of_eq hLinks hCdtMid
-                (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.filterSlots_links ..) hStore))
+                (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.filterSlots_links ..) hStore)
+                (SystemState.slotInObject_storeObject_cnode
+                  (cn' := preCn.revokeTargetLocal addr.slot parent.target) hObjInv hPre rfl hStore))
               (fun r hM => (SystemState.slotInObject_storeObject_cnode
                 (cn' := preCn.revokeTargetLocal addr.slot parent.target) hObjInv hPre rfl hStore r).mpr
                 (hComp.slotInObject (hCdtMid ▸ hM)))

@@ -58,7 +58,7 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
       ((∃ p : AsidPool, st.objects[oid]? = some (KernelObject.asidPool p)) ∧
         (∃ p' : AsidPool, st₁.objects[oid]? = some (KernelObject.asidPool p'))))
     (hS : storeObject k (.vspaceRoot { r with asid := a }) st₁ = .ok ((), st'))
-    (hLkSelf : st'.asidLookup a = some k)
+    (hLkSelf : ∀ r, st'.asidLookup a = some r → r = k)
     (hLkNe : ∀ b : SeLe4n.ASID, b ≠ a → st'.asidLookup b = st.asidLookup b) :
     teardownWellFormed st' := by
   obtain ⟨-, hB⟩ := hT
@@ -96,7 +96,7 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
     ?_, ?_, Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
   · intro b o hL
     by_cases hb : b = a
-    · subst hb; rw [hLkSelf] at hL; cases hL; exact ⟨_, hEq, rfl⟩
+    · subst hb; obtain rfl := hLkSelf _ hL; exact ⟨_, hEq, rfl⟩
     · rw [hLkNe b hb] at hL
       obtain ⟨q, hq, hqa⟩ := c3a b o hL
       have hok : o ≠ k := fun e => by

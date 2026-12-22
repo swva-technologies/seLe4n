@@ -42,11 +42,11 @@ open SeLe4n.Model
 
 /-- **The retire keeps every page table but its target**: it erases only its
 target among the objects that are neither untyped nor ASID pools. -/
-theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {x : SeLe4n.ObjId} {pt : PageTableObject}
     (hp : st.objects[x]? = some (.pageTable pt)) :
     (retireFinalObject ec target recorder st).objects[x]? = some (.pageTable pt) ∨
-      (target ≠ 0 ∧ x = SeLe4n.ObjId.ofNat (target - 1)) := by
+      (target ≠ 0 ∧ x = (⟨target⟩ : SeLe4n.ObjId)) := by
   by_cases h0 : target = 0
   · subst h0; rw [retireFinalObject_zero]; exact .inl hp
   rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 x with
@@ -64,11 +64,11 @@ witnessing a live mapping is not, its witness naming it.  A thread slot's set
 retires no page table (`threadSlotRetireTarget_not_pageTable`): a page table's
 retire needs its detach first, which only the finalising delete runs. -/
 theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hNamed : target ≠ 0 →
-      ∀ r, ¬ SystemState.namesAt st.slotCapAt r (SeLe4n.ObjId.ofNat (target - 1)))
+      ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId))
     (hPT : target ≠ 0 → ∀ pt : PageTableObject,
-      st.objects[SeLe4n.ObjId.ofNat (target - 1)]? ≠ some (.pageTable pt))
+      st.objects[(⟨target⟩ : SeLe4n.ObjId)]? ≠ some (.pageTable pt))
     (hL : st.liveMappingsRecorded) :
     (retireFinalObject ec target recorder st).liveMappingsRecorded := by
   have hRoot : ∀ (oid : SeLe4n.ObjId) (R : VSpaceRoot),

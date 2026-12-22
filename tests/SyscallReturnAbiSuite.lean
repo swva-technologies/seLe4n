@@ -1273,7 +1273,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
       assertBool s!"9f': the register returns the empty reply (got {reprStr out})"
         (out == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
       assertBool "9f': the endpoint now holds the registration"
-        (st'.serviceRegistry[ServiceId.ofNat epId.toNat]?).isSome
+        (st'.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
   -- 9f'' — the same register through the cross-core step the hardware runs
   match (do
       let ((), st1) ← Kernel.registerInterface
@@ -1291,7 +1291,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
       assertBool s!"9f'': the cross-core register returns the empty reply (got {reprStr r.1})"
         (r.1 == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
       assertBool "9f'': the endpoint now holds the registration"
-        (stC.serviceRegistry[ServiceId.ofNat epId.toNat]?).isSome
+        (stC.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
   -- 9g — the self-suspend returns-unit split (§3.5's parenthetical)
   match selfSuspendScenario with
   | .error e => assertBool s!"9g dispatches (got .error {reprStr e})" false
@@ -1620,7 +1620,7 @@ private def cnodeMintWordLines : List String :=
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs stub with
   | .error _ => ["cnodeMintWord refused"]
   | .ok a =>
-    (List.range 6).map fun i =>
+    (List.range 6).map fun (i : Nat) =>
       let v := i + 1
       let owner :=
         if a.destIndex.toNat == v then "destIndex"
@@ -1655,7 +1655,7 @@ private def errorPayloadLayoutLine (name : String) (fields : List String)
     | some (_, n) => n
     | none => if w != other.getD i 0 then "wasSource" else s!"const {w.toNat}"
   s!"errorPayload {name} length {len}" ++
-    String.join ((List.range len).map fun i => s!" mr{i} {owner i}")
+    String.join ((List.range len).map fun (i : Nat) => s!" mr{i} {owner i}")
 
 private def errorPayloadLayoutLines : List String :=
   [ errorPayloadLayoutLine "invalidCapability" ["capNumber"]
@@ -1727,14 +1727,14 @@ first hop (high → low), the policy authorizes it, and the second hop (the
 notification to its low waiter) is an ordinary flow — one record. -/
 private def declassLabeling : LabelingContext :=
   { trustedLabeling with
-      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
+      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
         if t = peerTid then declassHigh
         else if t = callerTid then declassLow
         else trustedLabeling.threadLabelOf t,
-      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId ∨ o = callerTid.toObjId then declassLow
         else trustedLabeling.objectLabelOf o,
-      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
       declassMask := SeLe4n.Kernel.legacyMaskOf (fun s d =>
         decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) }
@@ -2081,25 +2081,25 @@ back, when `holds`, and the context serves no thread otherwise.  The context is
 private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId)
     (holds : Bool) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty ntfnScId with
-    boundThreadCode := if holds then holder.val else 0,
-    notificationCode := ntfnId.val, isActive := true }
+    boundThreadCode := if holds then holder.word else 0,
+    notificationCode := ntfnId.word, isActive := true }
   let st1 := { st with objects := st.objects.insert ntfnScId.toObjId (.schedContext sc) }
   let bindNtfn (n : Notification) : Notification :=
-    { n with boundTCBCode := holder.val, schedContextCode := ntfnScId.val }
+    { n with boundTCBCode := holder.word, schedContextCode := ntfnScId.word }
   let st2 := match st1.getNotification? ntfnId with
     | some n => { st1 with objects := st1.objects.insert ntfnId (.notification (bindNtfn n)) }
     | none => st1
   st2.updateTcb holder fun t => { t with
-    boundNotificationCode := ntfnId.val,
-    scBindingScCode := if holds then ntfnScId.val else 0, scBindingOwnerCode := 0 }
+    boundNotificationCode := ntfnId.word,
+    scBindingScCode := if holds then ntfnScId.word else 0, scBindingOwnerCode := 0 }
 
 /-- `st` with `tid` holding context `s` of its own, the context naming it back. -/
 private def withOwnContext (st : SystemState) (tid : SeLe4n.ThreadId)
     (s : SeLe4n.SchedContextId) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty s with
-    boundThreadCode := tid.val, isActive := true }
+    boundThreadCode := tid.word, isActive := true }
   let st1 := { st with objects := st.objects.insert s.toObjId (.schedContext sc) }
-  st1.updateTcb tid fun t => { t with scBindingScCode := s.val, scBindingOwnerCode := 0 }
+  st1.updateTcb tid fun t => { t with scBindingScCode := s.word, scBindingOwnerCode := 0 }
 
 /-- `twoThreadState` with the reply object the shared reply capability names,
 answering no caller: a reply-receive through it replies to nobody and receives. -/

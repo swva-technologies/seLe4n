@@ -126,10 +126,9 @@ objects through capability slot contents. -/
 def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target : CapTarget) : Bool :=
   match target with
   | .object oid => objectObservable ctx observer oid
-  | .cnodeSlotWord word => objectObservable ctx observer (SeLe4n.Model.CapTarget.wordCnode word)
   -- WS-SM SM6.D: a reply cap now references a `Reply` object by `ReplyId`; the
   -- slot reveals that object's identity, so it is observable iff the reply
-  -- object is — consistent with the `.object`/`.cnodeSlot` arms above.
+  -- object is — consistent with the `.object` arm above.
   | .replyCap rid => objectObservable ctx observer rid.toObjId
   -- WS-SM SM9.A.9: an audit-trail capability names no object, so there is no
   -- entity whose identity a slot holding it could leak.  Observable to every
@@ -152,14 +151,14 @@ def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target 
   | .asidControl _ => true
   | .asidPool p => objectObservable ctx observer p
   | .serviceRegistry _ => true
-  | .irqHandler l => objectObservable ctx observer (irqNodeId l)
+  | .irqHandler l => objectObservable ctx observer (irqNodeIdW l)
 
 /-- WS-SX SX9.1 (D34): a word naming a scheduling context is shown to an
 observer that can see that context, and erased (`0`) for one that cannot.  The
 empty word (`0`) answers `false`: erasing it changes nothing, and "the word is
 hidden" then holds of every unbound thread, which the old-word side of each
 binding store needs. -/
-def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
+def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.SchedContextId.ofLinkCode k with
   | some s => objectObservable ctx observer s.toObjId
   | none => false
@@ -167,7 +166,7 @@ def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool
 /-- WS-SX SX9.1 (D34): a word naming a thread is shown to an observer that can
 see that thread, and erased (`0`) for one that cannot; the empty word answers
 `false`, as for `scWordShown`. -/
-def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
+def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.ThreadId.ofLinkCode k with
   | some t => threadObservable ctx observer t
   | none => false
@@ -180,25 +179,25 @@ def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : 
 
 /-- A context word is the context's id itself, so a nonzero id is shown
 exactly when its context is observable. -/
-theorem scWordShown_val (ctx : LabelingContext) (observer : IfObserver)
-    (s : SeLe4n.SchedContextId) (h : s.val ≠ 0) :
-    scWordShown ctx observer s.val = objectObservable ctx observer s.toObjId := by
-  simp [scWordShown, SeLe4n.SchedContextId.ofLinkCode_val s h]
+theorem scWordShown_word (ctx : LabelingContext) (observer : IfObserver)
+    (s : SeLe4n.SchedContextId) (h : s.word ≠ 0) :
+    scWordShown ctx observer s.word = objectObservable ctx observer s.toObjId := by
+  simp [scWordShown, SeLe4n.SchedContextId.ofLinkCode_word s h]
 
 /-- A context's own word is hidden from an observer that cannot see the
 context (the reserved id's word is `0`, hidden from everyone). -/
 theorem scWordShown_val_of_hidden {ctx : LabelingContext} {observer : IfObserver}
     {s : SeLe4n.SchedContextId} (h : objectObservable ctx observer s.toObjId = false) :
-    scWordShown ctx observer s.val = false := by
-  by_cases h0 : s.val = 0
+    scWordShown ctx observer s.word = false := by
+  by_cases h0 : s.word = 0
   · rw [h0]; rfl
-  · rw [scWordShown_val _ _ _ h0]; exact h
+  · rw [scWordShown_word _ _ _ h0]; exact h
 
 /-- A thread word is the thread's id itself (`SeLe4n.ThreadId.linkCode`), so a
 nonzero id is shown exactly when its thread is observable. -/
-theorem threadWordShown_val (ctx : LabelingContext) (observer : IfObserver)
-    (t : SeLe4n.ThreadId) (h : t.val ≠ 0) :
-    threadWordShown ctx observer t.val = threadObservable ctx observer t := by
+theorem threadWordShown_word (ctx : LabelingContext) (observer : IfObserver)
+    (t : SeLe4n.ThreadId) (h : t.word ≠ 0) :
+    threadWordShown ctx observer t.word = threadObservable ctx observer t := by
   simp [threadWordShown, SeLe4n.ThreadId.ofLinkCode, h]
 
 /-- A hidden thread's bound or lent context is hidden. -/
@@ -336,7 +335,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        -- The derivation links of the thread's three space slots
                        -- are cleared, as a CNode's are: the tree they encode is
                        -- not projected.  The space capabilities stay visible.
-                       spaceLinks := Vector.replicate _ 0,
+                       spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩,
                        -- WS-ZA ZA5.11: the taint words are provenance about
                        -- the content the thread holds, recorded for the
                        -- downgrade detector, not observable state — erased as
@@ -384,7 +383,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                                 if threadWordShown ctx observer sc.boundThreadCode then
                                   sc.boundThreadCode
                                 else 0,
-                              scReply := none,
+                              scReplyCode := 0,
                               releaseNextCode := 0,
                               -- The notification link (seL4-MCS's
                               -- `scNotification`) names a notification of any
@@ -421,11 +420,8 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- a stash records it only on its own write, so no wake or clear on the
       -- thread's side changes this projection.
       .reply { r with replyId := SeLe4n.ReplyId.sentinel,
-                      callerCode := 0, prev := none, next := none, stasherCode := 0,
-                      capTarget := .replyCap SeLe4n.ReplyId.sentinel, capTarget_eq := rfl,
-                      idCell := some SeLe4n.ReplyId.sentinel, idCell_eq := rfl,
-                      frameLinkCell := some (.frame SeLe4n.ReplyId.sentinel),
-                      frameLinkCell_eq := rfl }
+                      callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0, stasherCode := 0,
+                      capTarget := .replyCap SeLe4n.ReplyId.sentinel, capTarget_eq := rfl }
   -- WS-SM SM8.B.4 stripped the per-object lock word here, because `RwLockState`
   -- carries core identities (`writerHeld`, `readers`, `waiters`) and an
   -- observer that could see an object would otherwise see the cores operating
@@ -628,8 +624,9 @@ arm had erased every link field from the day it was written while only `caller`
 had a statement. -/
 theorem projectKernelObject_reply_next_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (n : Option SeLe4n.Kernel.ReplyStackLink) :
-    projectKernelObject ctx observer (.reply { r with next := n })
+    (nextFrame headOf : UInt64) :
+    projectKernelObject ctx observer
+      (.reply { r with nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -638,8 +635,8 @@ reply below it on the stack — the third of the three fields the `.reply` arm
 erases, and the one the donation pop rewrites. -/
 theorem projectKernelObject_reply_prev_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (p : Option SeLe4n.ReplyId) :
-    projectKernelObject ctx observer (.reply { r with prev := p })
+    (p : UInt64) :
+    projectKernelObject ctx observer (.reply { r with prevCode := p })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -648,8 +645,9 @@ frame — the two links the donation return's head clear resets together.  State
 one lemma so a projection hop over that write is one rewrite rather than two. -/
 theorem projectKernelObject_reply_stackLinks_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (prev : Option SeLe4n.ReplyId) (next : Option SeLe4n.Kernel.ReplyStackLink) :
-    projectKernelObject ctx observer (.reply { r with prev := prev, next := next })
+    (prev nextFrame headOf : UInt64) :
+    projectKernelObject ctx observer
+      (.reply { r with prevCode := prev, nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -657,7 +655,7 @@ theorem projectKernelObject_reply_stackLinks_invariant
 arm erases `stasherCode`, so the stash's record on the Reply is unobservable
 through it whatever the Reply's label. -/
 theorem projectKernelObject_reply_stasher_invariant
-    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : Nat) :
+    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : UInt64) :
     projectKernelObject ctx observer (.reply { r with stasherCode := k })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
@@ -679,7 +677,7 @@ TCB's SchedContext binding — `projectKernelObject` strips the field (AI4-A), s
 donation hand-off is invisible to any observer, not merely to a high one. -/
 theorem projectKernelObject_tcb_schedContextBinding_invariant
     (ctx : LabelingContext) (observer : IfObserver) (t : TCB)
-    (c o : Nat) (hC : scWordShown ctx observer c = false)
+    (c o : UInt64) (hC : scWordShown ctx observer c = false)
     (hT : scWordShown ctx observer t.scBindingScCode = false) :
     projectKernelObject ctx observer (.tcb { t with scBindingScCode := c, scBindingOwnerCode := o })
       = projectKernelObject ctx observer (.tcb t) := by
@@ -710,7 +708,7 @@ interval. -/
 theorem projectKernelObject_schedContext_scReply_invariant
     (ctx : LabelingContext) (observer : IfObserver) (sc : SchedContext)
     (rid : Option SeLe4n.ReplyId) :
-    projectKernelObject ctx observer (.schedContext { sc with scReply := rid })
+    projectKernelObject ctx observer (.schedContext { sc with scReplyCode := SeLe4n.ReplyId.linkCode (rid) })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject]
 
@@ -726,7 +724,7 @@ theorem projectKernelObject_schedContext_donationWrite_invariant
     (hB : threadWordShown ctx observer (SeLe4n.ThreadId.linkCode bt) = false)
     (hS : threadWordShown ctx observer sc.boundThreadCode = false) :
     projectKernelObject ctx observer
-        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt), scReply := rid })
+        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt), scReplyCode := SeLe4n.ReplyId.linkCode (rid) })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject, hB, hS]
 
@@ -851,17 +849,17 @@ projection keeps a visible endpoint whole, service record included — so for a
 visible endpoint the observer reads the registry off its projected objects. -/
 theorem serviceRegistry_of_projectObjects
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (SeLe4n.ObjId.ofNat sid.toNat) = true) :
+    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
     st.serviceRegistry[sid]? =
-      match projectObjects ctx observer st (SeLe4n.ObjId.ofNat sid.toNat) with
+      match projectObjects ctx observer st (⟨sid.word⟩ : SeLe4n.ObjId) with
       | some (.endpoint ep) =>
-        if ep.serviceRegistered then some (ep.service.registrationAt (SeLe4n.ObjId.ofNat sid.toNat))
+        if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
         else none
       | _ => none := by
   rw [SystemState.serviceRegistry_getElem?]
   unfold projectObjects SystemState.getObject?
   rw [if_pos hObs]
-  cases st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
   | none => rfl
   | some o => cases o <;> rfl
 
@@ -870,7 +868,7 @@ registry needs no projection of its own. -/
 theorem serviceRegistry_eq_of_projectObjects_eq
     (ctx : LabelingContext) (observer : IfObserver) {s₁ s₂ : SystemState}
     (h : projectObjects ctx observer s₁ = projectObjects ctx observer s₂) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (SeLe4n.ObjId.ofNat sid.toNat) = true) :
+    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
     s₁.serviceRegistry[sid]? = s₂.serviceRegistry[sid]? := by
   rw [serviceRegistry_of_projectObjects ctx observer s₁ sid hObs,
     serviceRegistry_of_projectObjects ctx observer s₂ sid hObs, h]
@@ -986,13 +984,13 @@ sees nothing of slot `k` before (free) or after, and every other slot reads as
 it did. -/
 theorem projectAsidPools_makePool_hidden (ctx : LabelingContext) (observer : IfObserver)
     {st st' : SystemState} {k : Nat} {oid : SeLe4n.ObjId}
-    (hHid : objectObservable ctx observer oid = false)
+    (hHid : objectObservable ctx observer oid = false) (ho : oid.word ≠ 0)
     (hFree : st.asidPools.poolAt? k = none)
     (h : st'.asidPools = st.asidPools.makePool k oid) :
     projectAsidPools ctx observer st' = projectAsidPools ctx observer st := by
   funext j
   unfold projectAsidPools asidPoolObservable
-  rw [h, AsidPoolTable.poolAt?_makePool]
+  rw [h, AsidPoolTable.poolAt?_makePool _ _ _ ho]
   by_cases hk : k = j
   · subst hk; rw [hFree]
     by_cases hj : k < asidPoolCount <;> simp [hj, hHid]
@@ -1063,7 +1061,8 @@ theorem idPoolsLabelled_deployment {d : DeploymentLabeling} {ranges : List (Nat 
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hx
   have h := hC _ (hE k p hp) x.toNat hx.1 hx.2
   simp only [deploymentLabelingContext_objectLabelOf]
-  rw [h]; simp [SeLe4n.ObjId.toNat_ofNat]
+  have hb : p.base < 2 ^ 64 := Nat.lt_of_le_of_lt hx.1 x.word.toNat_lt
+  rw [h, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val_ofNat hb]
 
 /-- **Returning a hidden id keeps the free ids the observer sees**: the pool it
 goes back to holds it, so is hidden when the ranges are labelled. -/
@@ -1399,7 +1398,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectCurrent ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectCurrent, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        PerCoreVector.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
+        SeLe4n.WordVec.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectCurrent
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl
@@ -1410,7 +1409,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectMachineRegs ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectMachineRegs, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        PerCoreVector.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
+        SeLe4n.WordVec.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectMachineRegs
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl

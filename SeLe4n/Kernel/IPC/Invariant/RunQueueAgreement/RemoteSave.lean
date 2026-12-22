@@ -312,7 +312,7 @@ structure RemoteSaveObligation (e d : CoreId) (pre post entry : SystemState) (t 
   /-- The target is another core. -/
   ne : d ≠ e
   /-- The HAL record at the commit. -/
-  decided : Vector Nat Concurrency.numCores
+  decided : SeLe4n.WordVec Concurrency.numCores
   /-- The record names the thread the target ran. -/
   record : decided.get d = SeLe4n.ThreadId.linkCode (some t)
   /-- The target ran `t` at EL0: its last settle recorded `t` resident. -/

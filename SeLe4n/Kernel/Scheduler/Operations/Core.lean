@@ -546,6 +546,15 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 -- Z6-E: Timeout blocked threads on budget expiry
 -- ============================================================================
 
+/-- The endpoint a thread is blocked on and whether it waits in the receive
+queue: `tcbBlockingInfo`'s answer.  Its own structure rather than a pair, so the
+endpoint id is a plain word field and is never boxed. -/
+structure IpcBlocking where
+  /-- The endpoint the thread is blocked on. -/
+  endpoint : SeLe4n.ObjId
+  /-- Whether the thread waits in the endpoint's receive queue. -/
+  receiveQ : Bool
+
 /-- Z6-E: Helper to determine if a TCB's IPC state is a blocking state
 that should be timed out, and returns the endpoint ID and queue type.
 
@@ -554,12 +563,12 @@ preservation proofs (`timeoutBlockedThreads_preserves_objects_invExt`, which fol
 over `tcbBlockingInfo`'s `Option` result) can `cases` on it as an opaque
 `Option (ObjId × Bool)` rather than splitting it into `ipcState` constructor
 cases. -/
-def tcbBlockingInfo (tcb : TCB) : Option (SeLe4n.ObjId × Bool) :=
+def tcbBlockingInfo (tcb : TCB) : Option IpcBlocking :=
   match tcb.ipcState with
-  | .blockedOnSend epId => some (epId, false)      -- sendQ
-  | .blockedOnReceive epId => some (epId, true)     -- receiveQ
-  | .blockedOnCall epId => some (epId, false)       -- sendQ (Call uses sendQ)
-  | .blockedOnReply epId _ => some (epId, false)    -- not in queue but still blocked
+  | .blockedOnSend epId => some ⟨epId, false⟩      -- sendQ
+  | .blockedOnReceive epId => some ⟨epId, true⟩     -- receiveQ
+  | .blockedOnCall epId => some ⟨epId, false⟩       -- sendQ (Call uses sendQ)
+  | .blockedOnReply epId _ => some ⟨epId, false⟩    -- not in queue but still blocked
   | _ => none
 
 /-- The one timeout step of `timeoutBlockedThreads`: a thread blocked in IPC is
@@ -569,17 +578,17 @@ home core's `.reschedule` SGI is accumulated for the caller to emit after its
 state commit.  A refused timeout is collected rather than swallowed (AG1-B);
 under `crossSubsystemInvariant` it is unreachable. -/
 def timeoutBlockedThreadStep (execCore : CoreId)
-    (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind))
+    (acc : SystemState × List TimeoutError × List (CoreId × SgiKind))
     (tid : SeLe4n.ThreadId) :
-    SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind) :=
+    SystemState × List TimeoutError × List (CoreId × SgiKind) :=
   let (st', errs, sgis) := acc
   match st'.getTcb? tid with
   | some tcb =>
     match tcbBlockingInfo tcb with
-    | some (epId, isReceiveQ) =>
+    | some ⟨epId, isReceiveQ⟩ =>
       match timeoutThread epId isReceiveQ tid execCore st' with
       | .ok r => (r.1, errs, sgis ++ r.2.toList)
-      | .error e => (st', errs ++ [(tid, e)], sgis)
+      | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
     | none => (st', errs, sgis)  -- not blocked on IPC
   | none => (st', errs, sgis)
 
@@ -614,7 +623,7 @@ The definition matches on the context directly, so the pass builds no list;
 reason about. -/
 def timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId)
     (execCore : CoreId)
-    : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind) :=
+    : SystemState × List TimeoutError × List (CoreId × SgiKind) :=
   match st.getSchedContext? scId with
   | some sc =>
     match sc.boundThread with
@@ -1242,10 +1251,10 @@ thread code (`chooseThreadEffectiveOnCoreCode`), so no candidate record,
 place.  Proven equal (`scheduleEffectiveOnCore_eq_impl`). -/
 def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
-  match chooseThreadEffectiveOnCoreCode st c with
-  | 0 =>
+  let k := chooseThreadEffectiveOnCoreCode st c
+  if k = 0 then
       .ok ((idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c)
-  | k@(_ + 1) =>
+  else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -1264,7 +1273,7 @@ def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
   funext st c
   unfold scheduleEffectiveOnCore scheduleEffectiveOnCoreImpl
   rw [chooseThreadEffectiveOnCore_eq_code]
-  cases chooseThreadEffectiveOnCoreCode st c <;> rfl
+  by_cases hk : chooseThreadEffectiveOnCoreCode st c = 0 <;> simp only [hk, ↓reduceIte] <;> rfl
 
 -- ============================================================================
 -- §1  The dispatch never refuses
@@ -1272,29 +1281,29 @@ def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
 
 /-- The selection scan names only a thread the store holds and the eligibility
 test admits: a found candidate is one, and every improvement is one. -/
-theorem chooseBestRunnableEffectiveCode_succ (st : SystemState) (eligible : TCB → Bool) :
+theorem chooseBestRunnableEffectiveCode_ne_zero (st : SystemState) (eligible : TCB → Bool) :
     ∀ (l : List SeLe4n.ThreadId) (found : Bool) (bt : SeLe4n.ThreadId) (bp : SeLe4n.Priority)
-      (bd : SeLe4n.Deadline) (k : Nat),
+      (bd : SeLe4n.Deadline) (k : UInt64), k ≠ 0 →
       (found = true → ∃ tcb, st.getTcb? bt = some tcb ∧ eligible tcb = true) →
-      chooseBestRunnableEffectiveCode st eligible l found bt bp bd = k + 1 →
-      ∃ tcb, st.getTcb? ⟨k + 1⟩ = some tcb ∧ eligible tcb = true := by
+      chooseBestRunnableEffectiveCode st eligible l found bt bp bd = k →
+      ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ eligible tcb = true := by
   intro l
   induction l with
   | nil =>
-    intro found bt bp bd k hF h
+    intro found bt bp bd k hk hF h
     unfold chooseBestRunnableEffectiveCode at h
     cases found
-    · simp at h
+    · exact absurd h.symm (by simpa using hk)
     · simp only [if_true] at h
       obtain ⟨tcb, hT, hE⟩ := hF rfl
       obtain ⟨b⟩ := bt
       subst h
       exact ⟨tcb, hT, hE⟩
   | cons tid rest ih =>
-    intro found bt bp bd k hF h
+    intro found bt bp bd k hk hF h
     unfold chooseBestRunnableEffectiveCode at h
     cases hT : st.getTcb? tid with
-    | none => rw [hT] at h; exact ih found bt bp bd k hF h
+    | none => rw [hT] at h; exact ih found bt bp bd k hk hF h
     | some tcb =>
       rw [hT] at h
       simp only at h
@@ -1302,35 +1311,35 @@ theorem chooseBestRunnableEffectiveCode_succ (st : SystemState) (eligible : TCB 
       · rw [if_pos hE] at h
         have hEl : eligible tcb = true := (Bool.and_eq_true _ _ ▸ hE).1
         split at h
-        · exact ih true tid _ _ k (fun _ => ⟨tcb, hT, hEl⟩) h
-        · exact ih found bt bp bd k hF h
+        · exact ih true tid _ _ k hk (fun _ => ⟨tcb, hT, hEl⟩) h
+        · exact ih found bt bp bd k hk hF h
       · rw [if_neg hE] at h
-        exact ih found bt bp bd k hF h
+        exact ih found bt bp bd k hk hF h
 
 /-- Core `c`'s selection names a thread the store holds, in `c`'s active domain. -/
-theorem chooseThreadEffectiveOnCoreCode_succ {st : SystemState} {c : CoreId} {k : Nat}
-    (h : chooseThreadEffectiveOnCoreCode st c = k + 1) :
-    ∃ tcb, st.getTcb? ⟨k + 1⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c := by
+theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt64}
+    (hk : k ≠ 0) (h : chooseThreadEffectiveOnCoreCode st c = k) :
+    ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c := by
   unfold chooseThreadEffectiveOnCoreCode at h
   have hNone : (false = true → ∃ tcb, st.getTcb? default = some tcb ∧
       (fun tcb : TCB => tcb.domain == st.scheduler.activeDomainOnCore c) tcb = true) :=
     fun h => absurd h Bool.false_ne_true
   dsimp only at h
   split at h
-  · obtain ⟨tcb, hT, hE⟩ := chooseBestRunnableEffectiveCode_succ st _ _ false _ _ _ k hNone h
+  · obtain ⟨tcb, hT, hE⟩ := chooseBestRunnableEffectiveCode_ne_zero st _ _ false _ _ _ k hk hNone h
     exact ⟨tcb, hT, beq_iff_eq.mp hE⟩
-  · obtain ⟨tcb, hT, hE⟩ := chooseBestRunnableEffectiveCode_succ st _ _ false _ _ _ k hNone h
+  · obtain ⟨tcb, hT, hE⟩ := chooseBestRunnableEffectiveCode_ne_zero st _ _ false _ _ _ k hk hNone h
     exact ⟨tcb, hT, beq_iff_eq.mp hE⟩
 
 /-- `scheduleEffectiveOnCore`'s state, which it always reaches
 (`scheduleEffectiveOnCore_eq_state`): the selection names a thread the store
-holds in the core's active domain (`chooseThreadEffectiveOnCoreCode_succ`), so
+holds in the core's active domain (`chooseThreadEffectiveOnCoreCode_ne_zero`), so
 the dispatch's lookup and domain test always pass and the dispatch writes
 without a refusal to keep the state for, as seL4's `schedule` never fails. -/
 @[inline] def scheduleEffectiveOnCoreState (st : SystemState) (c : CoreId) : SystemState :=
-  match chooseThreadEffectiveOnCoreCode st c with
-  | 0 => (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
-  | k@(_ + 1) =>
+  let k := chooseThreadEffectiveOnCoreCode st c
+  if k = 0 then (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
+  else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       let stSaved := saveOutgoingContextOnCore st c
       let stDequeued := stSaved.runRemoveOnCore c tid
@@ -1342,11 +1351,11 @@ theorem scheduleEffectiveOnCore_eq_state (st : SystemState) (c : CoreId) :
     scheduleEffectiveOnCore st c = .ok (scheduleEffectiveOnCoreState st c) := by
   rw [scheduleEffectiveOnCore_eq_impl]
   unfold scheduleEffectiveOnCoreImpl scheduleEffectiveOnCoreState
-  cases hk : chooseThreadEffectiveOnCoreCode st c with
-  | zero => rfl
-  | succ k =>
-    obtain ⟨tcb, hT, hD⟩ := chooseThreadEffectiveOnCoreCode_succ hk
-    simp only [hT, hD, ↓reduceIte]
+  generalize hK : chooseThreadEffectiveOnCoreCode st c = k
+  by_cases hk : k = 0
+  · subst hk; rfl
+  · obtain ⟨tcb, hT, hD⟩ := chooseThreadEffectiveOnCoreCode_ne_zero hk hK
+    simp only [hk, hT, hD, ↓reduceIte]
 
 
 /-- WS-SM SM5.E (deprecated alias).  The idle dispatch is now folded directly into
@@ -2862,7 +2871,7 @@ def syncThreadStates (st : SystemState) : SystemState :=
   let objs := st.objects.fold (init := st.objects) fun acc oid obj =>
     match obj with
     | .tcb tcb =>
-      let expected := inferThreadState st ⟨oid.toNat⟩ tcb
+      let expected := inferThreadState st ⟨oid.word⟩ tcb
       if tcb.threadState == expected then acc
       else acc.insert oid (.tcb { tcb with threadState := expected })
     | _ => acc
@@ -2876,7 +2885,7 @@ running on a secondary core satisfies this rather than falsifying it. -/
 def threadStateConsistent (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (tcb : TCB),
     st.objects[oid]? = some (.tcb tcb) →
-    tcb.threadState = inferThreadState st ⟨oid.toNat⟩ tcb
+    tcb.threadState = inferThreadState st ⟨oid.word⟩ tcb
 
 /-- PR #889 review round 2: the relation the **live** kernel actually keeps on
 the stored `threadState` field, stated on its own so it can be cited honestly.
@@ -2908,7 +2917,7 @@ New code must not cite `threadStateConsistent` of a post-dispatch state. -/
 def threadInactiveFlagConsistent (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (tcb : TCB),
     st.objects[oid]? = some (.tcb tcb) →
-    (tcb.threadState = .Inactive ↔ inferThreadState st ⟨oid.toNat⟩ tcb = .Inactive)
+    (tcb.threadState = .Inactive ↔ inferThreadState st ⟨oid.word⟩ tcb = .Inactive)
 
 /-- PR #889 review round 2: the full classification entails the inactive-flag
 relation — what carries the boot-state result over. -/
@@ -3072,7 +3081,7 @@ theorem threadInactiveFlagConsistent_of_frame_placing (st st' : SystemState)
     threadInactiveFlagConsistent st' := by
   intro oid tcb' hObj
   obtain ⟨tcb, hPre, hState, hIpc⟩ := hTcb oid tcb' hObj
-  by_cases hEq : (⟨oid.toNat⟩ : SeLe4n.ThreadId) = moved
+  by_cases hEq : (⟨oid.word⟩ : SeLe4n.ThreadId) = moved
   · subst hEq
     have hNot := hMovedActive tcb ((SystemState.getTcb?_eq_some_iff st _ tcb).mpr hPre)
     constructor
@@ -3086,7 +3095,7 @@ theorem threadInactiveFlagConsistent_of_frame_placing (st st' : SystemState)
   · have hOld := h oid tcb hPre
     rw [inferThreadState_eq_inactive_iff] at hOld
     rw [hState, inferThreadState_eq_inactive_iff, hIpc]
-    cases hI : isIdleThreadId ⟨oid.toNat⟩
+    cases hI : isIdleThreadId ⟨oid.word⟩
     · rw [hOthers _ hEq hI]; rw [hI] at hOld; exact hOld
     · simpa [hI] using hOld
 

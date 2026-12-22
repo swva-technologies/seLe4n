@@ -226,7 +226,7 @@ thread held (`completeHeldYield`, seL4-MCS's `unbindFromSC` →
 `schedContext_completeYieldTo`), which writes the yield writes alone
 (`replenishQueueAffinityConsistent_smp_of_objectsAgreeOffYield`). -/
 theorem cleanupTcbReferences_after_donationArm_preserves_replenishQueueAffinityConsistent_smp
-    (st stArm : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (held : Nat)
+    (st stArm : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (held : UInt64)
     (hInv : st.objects.invExt)
     (hCons : replenishQueueAffinityConsistent_smp st)
     (hArm : cancelDonationArmOnCore st tid tcb = .ok stArm) :
@@ -537,7 +537,7 @@ binding, and the reference sweep is the one §1 exists for.
 Stated as a lemma of its own rather than inlined below, so the suspend
 pipeline — whose G2/G3 pair runs the same two steps — has something to cite. -/
 theorem cleanupTcbReferences_after_donationArm_preserves_schedContextBindingConsistent
-    (st stArm : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (held : Nat)
+    (st stArm : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (held : UInt64)
     (hTcb : lookupTcb st tid = some tcb)
     (hInv : st.objects.invExt)
     (hCons : schedContextBindingConsistent st)
