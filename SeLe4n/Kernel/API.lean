@@ -8178,8 +8178,8 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           | .ok (some (rid, prevCaller, replyBadge, replyGrant)) =>
               -- WS-SX SX7.3: the reply capability is named by `replyRegister`
               -- (x6), so the reply's payload is the whole message, MR0 on.
-              -- The reply badge is the *reply cap's* badge (`replyBadge`), not
-              -- the endpoint receive cap's.
+              -- A reply delivers badge 0 (`replyBadge` is always `none`), as
+              -- seL4's `doReplyTransfer` does; never a capability's badge.
               let msg : IpcMessage :=
                 { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
                   badge := replyBadge }
