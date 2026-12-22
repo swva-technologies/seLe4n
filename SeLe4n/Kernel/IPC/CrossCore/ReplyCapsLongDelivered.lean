@@ -109,8 +109,8 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyCapsDeliveredLong st c server rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) := by
+        badged core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
+        (if g then routedExtraCaps rf else 0) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

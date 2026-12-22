@@ -50,7 +50,7 @@ namespace SeLe4n.Testing.An10Cascade
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 10) : TCB :=
   { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- Helper: construct a minimal test Endpoint. -/
@@ -524,7 +524,7 @@ def an10_e_cspaceLookupSlot_cnode_no_slot_is_invalidCapability : IO Bool := do
 object with `.invalidRoot`. -/
 def resolveAddressBits_wrong_variant_is_invalidRoot : IO Bool := do
   let cnodeAddr : ObjId := ObjId.ofNat 300
-  let rootCap : Capability := { target := .object cnodeAddr, rights := AccessRightSet.ofList [.read] }
+  let rootCap : Capability := (Capability.of (.object cnodeAddr) (AccessRightSet.ofList [.read]))
   -- Wrong variant at the capability's object.
   let tcb : TCB := mkTcb 300
   let st : SystemState := { (default : SystemState) with
@@ -538,7 +538,7 @@ CNode with `.invalidRoot`, as seL4's `resolveAddressBits` rejects a capability
 that is not a CNode capability (`getCNode?` returns `none` for both a
 wrong-variant and an absent object). -/
 def resolveAddressBits_missing_root_is_invalidRoot : IO Bool := do
-  let rootCap : Capability := { target := .object (ObjId.ofNat 999), rights := AccessRightSet.ofList [.read] }
+  let rootCap : Capability := (Capability.of (.object (ObjId.ofNat 999)) (AccessRightSet.ofList [.read]))
   let addr : SeLe4n.CPtr := SeLe4n.CPtr.ofNat 0
   let st : SystemState := default
   match SeLe4n.Kernel.resolveAddressBits rootCap addr 16 st with

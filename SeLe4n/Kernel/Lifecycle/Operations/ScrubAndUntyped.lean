@@ -893,8 +893,7 @@ frame is not retyped; its memory returns to its untyped once its last
 capability is deleted, and the next carve through the then childless untyped
 capability resets it (`retypeFreeIndex`). -/
 def frameCapability (frameId : SeLe4n.ObjId) : Capability :=
-  { target := .object frameId
-    rights := AccessRightSet.ofList [.read, .write, .grant] }
+  (Capability.of (.object frameId) (AccessRightSet.ofList [.read, .write, .grant]))
 
 /-- **WS-BP BP7.1: the memory write a carve performs.**  A RAM frame's page is
 zeroed before any capability to it exists, so the memory a thread is handed
@@ -961,8 +960,7 @@ usable as a boot one.  Carving from the child asks no right of this
 capability (`lifecycleRetypeAuthority` asks only that it name the untyped, as
 seL4's `decodeUntypedInvocation` asks none). -/
 def untypedCapability (untypedId : SeLe4n.ObjId) : Capability :=
-  { target := .object untypedId
-    rights := AccessRightSet.ofList [.read, .write, .retype] }
+  (Capability.of (.object untypedId) (AccessRightSet.ofList [.read, .write, .retype]))
 
 /-- **WS-ZA ZA5.4 part 14: the capability a carve hands back for a kernel
 object** — seL4's `seL4_AllRights` (read, write, grant and grant-reply), the
@@ -974,7 +972,7 @@ def kernelObjectRights : AccessRightSet := AccessRightSet.ofList [.read, .write,
 /-- The capability a carve hands back for a kernel object it made: the object,
 with `kernelObjectRights`. -/
 noncomputable def kernelObjectCapability (childId : SeLe4n.ObjId) : Capability :=
-  { target := .object childId, rights := kernelObjectRights }
+  (Capability.of (.object childId) kernelObjectRights)
 
 /-- seL4's AArch64 CNode slot size, `seL4_SlotBits`: a CNode of `r` radix bits is
 `2 ^ (r + cnodeSlotBits)` bytes. -/
@@ -1008,8 +1006,7 @@ def carvedTcb (childId : SeLe4n.ObjId) (domain : SeLe4n.DomainId)
     maxControlledPriority := SeLe4n.Priority.ofNat 0
     domain := domain
     cpuAffinity := some core
-    ipcBuffer := SeLe4n.VAddr.ofNat 0
-    spaceSpare := Squash.mk carvedTcbSpareCells }
+    ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- **WS-ZA ZA5.4 part 14: the CNode a carve makes** — `2 ^ radixBits` empty
 slots, no guard, resolving exactly its radix bits: the CNode seL4's
@@ -1146,8 +1143,7 @@ def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
 table.**  Read and write — `.pageTableMap` and `.pageTableUnmap` ask `.write`.
 `.retype` is absent: a table's page returns to its untyped through the reset. -/
 def pageTableCapability (tableId : SeLe4n.ObjId) : Capability :=
-  { target := .object tableId
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object tableId) (AccessRightSet.ofList [.read, .write]))
 
 /-- **WS-BP BP7.1 slice 4b (`v0.36.10`): the VSpace root a carve makes** — no
 mappings, and its **table base the page at the
@@ -1163,8 +1159,7 @@ root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
 address-space capability.  `.retype` is absent: a root's page returns to its
 untyped through the reset. -/
 def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
-  { target := .object rootId
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object rootId) (AccessRightSet.ofList [.read, .write]))
 
 /-- The type of the object a request carves, read without building it
 (`CarveRequest.object_objectType`).  WS-ZA ZA5.4. -/
@@ -1304,7 +1299,7 @@ noncomputable def CarveRequest.capability (childId : SeLe4n.ObjId) : CarveReques
   | .asidPool _ => Capability.asidPoolOf childId
 
 theorem CarveRequest.capability_eq (childId : SeLe4n.ObjId) (req : CarveRequest) :
-    req.capability childId = { target := req.target childId, rights := req.rights } := by
+    req.capability childId = (Capability.of (req.target childId) req.rights) := by
   cases req <;> rfl
 
 /-- A request's capability names the carved object: as an object capability,
@@ -2506,7 +2501,8 @@ theorem untypedRetypeObject_ok_tcb
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.boundNotification) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.runCoreCode) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.pendingMessage) hW
-    · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW
+    · exact (TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW).trans
+        (Vector.toArray_inj.mp (CapArray.view_empty 4))
 
 /-- A carved thread is queued on no core. -/
 theorem untypedRetypeObject_ok_tcb_notQueued

@@ -967,12 +967,10 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
       flags) hold no id.
     * `spaceLinks` — the space slots' derivation links, which name slots, not
       objects a capability reaches through, and which a boot thread leaves
-      clear.
-    * `spaceSpare` — the space slots' spare records, no slot's capability
-      (`SpareCells`: logically one value). -/
+      clear. -/
 def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
   match tcb with
-  | ⟨tid, _priority, _domain, spaceCells, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
+  | ⟨tid, _priority, _domain, spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
      _timeSlice, _deadline, queuePrevCode, queuePPrevTag, queueNextCode, _pendingMessage, _registerContext,
      boundNotificationCode, scBindingScCode, scBindingOwnerCode, timeoutBudget,
      _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, replyObjectCode,
@@ -982,8 +980,6 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
      replyWaiterPrevCode, replyWaiterNextCode, replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The space slots' spare records are no slot's capability (`SpareCells`).
-     _spaceSpare,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
@@ -993,8 +989,8 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      -- The replier word names a thread only under the reply tag, like the object word.
      _ipcReplierCode⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
-    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
-    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
+    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[0]'(by simp))) ||
+    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[1]'(by simp))) ||
     (SeLe4n.ObjId.ofLinkCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
     (SeLe4n.ThreadId.ofLinkCode queueNextCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode queuePrevCode).any SeLe4n.Kernel.isIdleThreadId ||
@@ -1160,13 +1156,10 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
     two reply-stack links — `prev` (a reply object id the round-6 arm did not
     read) and, since WS-OD `v0.35.4`, `next`, which names either the frame above
     (a reply object id) or the scheduling context this frame heads — and the
-    thread it records as its stasher (`stasherCode`).  Its
-    reply-capability target names its own id (`Reply.capTarget_eq`), so the id
-    check covers it. -/
+    thread it records as its stasher (`stasherCode`). -/
 def replyReferencesReservedIdleSlot (r : Reply) : Bool :=
   match r with
-  | ⟨replyId, callerCode, prevCode, nextFrameCode, headOfCode, stasherCode, _capTarget,
-     _hCapTarget⟩ =>
+  | ⟨replyId, callerCode, prevCode, nextFrameCode, headOfCode, stasherCode⟩ =>
     SeLe4n.Kernel.isIdleObjId replyId.toObjId ||
     (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
@@ -1869,7 +1862,7 @@ def rootServerMemoryPlaced (config : PlatformConfig) (r : RootServerReservation)
 def rootServerTaskPlaced (config : PlatformConfig) (r : RootServerReservation) : Bool :=
   match config.configuredObject? r.thread.toObjId with
   | some (.tcb t) =>
-    t.spaceCells[2].isNone &&
+    t.ipcBufferCap.isNone &&
       (match config.configuredObject? t.cspaceRoot with
        | some (.cnode cn) => (List.range rootServerPages).all fun i =>
            decide ((r.cnodeSlot i).toNat < cn.slotCount) && (cn.lookupCells (r.cnodeSlot i)).isNone
@@ -2738,7 +2731,7 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     agrees with the words (`SystemState.taintStored`). -/
 def bootSafeTcbCheck (tcb : TCB) : Bool :=
   match tcb with
-  | ⟨_tid, _priority, _domain, _spaceCells, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
+  | ⟨_tid, _priority, _domain, _spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
      _timeSlice, _deadline, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode, _timeoutBudget,
      _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, _replyObject,
@@ -2748,8 +2741,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
      _replyWaiterPrevCode, _replyWaiterNextCode, _replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The space slots' spare records are no slot's capability (`SpareCells`).
-     _spaceSpare,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
      -- The yield link is empty (WS-ZA ZA6.6): a boot state has yielded to nothing.
@@ -2931,8 +2922,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
     `PlatformConfig.wellFormed`. -/
 def bootSafeReplyCheck (r : Reply) : Bool :=
   match r with
-  | ⟨_replyId, _caller, _prevCode, _nextFrameCode, _headOfCode, _stasher, _capTarget,
-     _hCapTarget⟩ => r.isFree
+  | ⟨_replyId, _caller, _prevCode, _nextFrameCode, _headOfCode, _stasher⟩ => r.isFree
 
 @[simp] theorem bootSafeReplyCheck_def (r : Reply) :
     bootSafeReplyCheck r = (r.caller.isNone && r.prev.isNone && r.next.isNone) := rfl
@@ -4706,7 +4696,7 @@ def undeclaredAffinityBootError : String :=
     rather than silently ignored (the round-8 arity discipline). -/
 def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : TCB) : Bool :=
   match tcb with
-  | ⟨_tid, _priority, _domain, _spaceCells, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
+  | ⟨_tid, _priority, _domain, _spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
      _timeSlice, _deadline, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode, _timeoutBudget,
      _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, _replyObject,
@@ -4716,8 +4706,6 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
      _replyWaiterPrevCode, _replyWaiterNextCode, _replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The space slots' spare records are no slot's capability (`SpareCells`).
-     _spaceSpare,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
@@ -6341,6 +6329,27 @@ theorem bootSafeVSpaceRoot_bootObjectShape {vs : VSpaceRoot}
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
   exact SeLe4n.Platform.RPi5.VSpaceBoot.bootRootTranslationsSafe_mappingsSafe hT
 
+/-- The idle thread's space slots are empty. -/
+theorem readyIdleThread_spaceCells (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    (readyIdleThread c).spaceCells = Vector.replicate 4 none := by
+  have hE : (readyIdleThread c).spaceCaps =
+      CapArray.ofVector (TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel) := by
+    unfold readyIdleThread createIdleThread; dsimp only
+  apply Vector.toArray_inj.mp
+  show (readyIdleThread c).spaceCaps.view = _
+  rw [hE, CapArray.view_ofVector]
+  rfl
+
+/-- The idle thread holds no capability, so its slots pass the boot check. -/
+theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    (readyIdleThread c).spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) = true := by
+  have hN : (readyIdleThread c).spaceSlotCaps = [] := by
+    unfold TCB.spaceSlotCaps TCB.cspaceRootCap TCB.vspaceRootCap TCB.ipcBufferCap
+      TCB.faultHandlerCap
+    rw [readyIdleThread_spaceCells]
+    rfl
+  rw [hN]; rfl
+
 /-- **WS-BP BP3.5**: the stored idle TCB has the boot shape — it is
     `createIdleThread`'s structure defaults with `threadState := .Ready`, and
     every clean-state field the TCB arm reads is a default. -/
@@ -6348,7 +6357,7 @@ theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      (bootSpaceSlotsSafe_of_check rfl (by simp [TCB.spaceLinksClear, readyIdleThread,
+      (bootSpaceSlotsSafe_of_check (readyIdleThread_spaceSlotCaps_safe c) (by simp [TCB.spaceLinksClear, readyIdleThread,
         createIdleThread])).1, rfl, rfl⟩
   · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
 
@@ -8950,7 +8959,8 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_capObject_of_config
     subst h
     rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with hB | ⟨c, _, rfl⟩
     · exact bootFromPlatformChecked_ok_capObject_of_config config base hChecked oid obj hB s hs
-    · have hc : (readyIdleThread c).spaceCells = Vector.replicate 4 none := rfl
+    · have hc : (readyIdleThread c).spaceCells = Vector.replicate 4 none :=
+        readyIdleThread_spaceCells c
       have hn : ∀ (i : Nat) (hi : i < 4),
           (Vector.replicate 4 none : Vector (Option Capability) 4)[i] = none :=
         fun i hi => Vector.getElem_replicate hi
@@ -9301,7 +9311,7 @@ private theorem bootEntryCapabilities_cells {e : ObjectEntry} :
     refine ⟨t.spaceCells.toList, rfl, fun s c hs => ?_⟩
     simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hs
     split at hs
-    · rename_i hl; simp [hl, hs]
+    · rename_i hl; simpa [hl] using hs
     · cases hs
   | _ => exact ⟨[], rfl, fun s c hs => by simp [KernelObject.slotCap] at hs⟩
 

@@ -874,7 +874,7 @@ private def runPipChainFootprintChecks : IO Unit := do
     objects := st.objects.insert high.toObjId
       (.tcb (SeLe4n.Model.TCB.setIpcState
             { tid := high, priority := ⟨10⟩, domain := ⟨0⟩,
-              spaceCells := SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0),
+              spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
               ipcBuffer := SeLe4n.VAddr.ofNat 0
               } (.blockedOnReply (SeLe4n.ObjId.ofNat 0) (some low)))) }
   let descending := SeLe4n.Kernel.PriorityInheritance.pipChainVisited stChain high 4
@@ -926,7 +926,7 @@ private def runCSpaceWalkFootprintChecks : IO Unit := do
   --    lock with the resolution whose verdict it changed).  A footprint is owed
   --    exactly where a read happened, and a failed read is a read.
   let replyRoot : SeLe4n.Model.Capability :=
-    { target := .replyCap (SeLe4n.ReplyId.ofNat 3), rights := SeLe4n.Model.AccessRightSet.empty }
+    (SeLe4n.Model.Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 3)) SeLe4n.Model.AccessRightSet.empty)
   assertBool "a capability naming no object reads no CNode"
     (decide (SeLe4n.Kernel.cspaceWalkPath replyRoot addr 32 st = []))
   assertBool "an unresolvable root is the walk's one read"
@@ -979,8 +979,7 @@ private def runCSpaceWalkFootprintChecks : IO Unit := do
   let chainId : Nat → SeLe4n.ObjId := fun k => SeLe4n.ObjId.ofNat (100 + k)
   let link : Nat → SeLe4n.Model.CNode := fun k =>
     SeLe4n.Model.CNode.ofList 1 [(SeLe4n.Slot.ofNat 0,
-        { target := .object (chainId (k + 1)),
-          rights := SeLe4n.Model.AccessRightSet.empty })]
+        (SeLe4n.Model.Capability.of (.object (chainId (k + 1))) SeLe4n.Model.AccessRightSet.empty))]
   let stChain : SeLe4n.Model.SystemState :=
     (List.range overCeiling).foldl (fun s k => { s with
       objects := s.objects.insert (chainId k) (.cnode (link k)) }) st

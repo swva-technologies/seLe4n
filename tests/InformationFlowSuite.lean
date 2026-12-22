@@ -324,7 +324,7 @@ def test_projectKernelObject_strips_tcb_signals : IO Bool := do
     { tid := SeLe4n.ThreadId.ofNat 1
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0))
       ipcBuffer := (SeLe4n.VAddr.ofNat 0)
       pendingMessage := some testMsg
       timedOut := true }
@@ -507,7 +507,7 @@ private def runServiceRegistryFlowChecks : IO Unit := do
       |>.withLifecycleObjectType highEp .endpoint
       |>.buildChecked)
   let capTo (oid : SeLe4n.ObjId) : Capability :=
-    { target := .object oid, rights := .ofList [.read, .write] }
+    (Capability.of (.object oid) (.ofList [.read, .write]))
   let highReg : ServiceRegistration := { iface := iface, endpointCap := capTo highEp }
   let lowReg : ServiceRegistration := { iface := iface, endpointCap := capTo lowEp }
   match SeLe4n.Kernel.registerInterface iface st0 with
@@ -651,7 +651,7 @@ def runInformationFlowChecks : IO Unit := do
       -- The sender is a thread: the kernel's arm reads its frame.
       |>.withObject (⟨1⟩ : SeLe4n.ThreadId).toObjId (.tcb
           { tid := ⟨1⟩, priority := ⟨1⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel),
             ipcBuffer := (SeLe4n.VAddr.ofNat 0) })
       |>.withRunnable []
       |>.withCurrent (some ⟨1⟩)
@@ -688,7 +688,7 @@ def runInformationFlowChecks : IO Unit := do
   -- cspaceMintChecked: same-domain mint should be allowed
   let mintState :=
     (BootstrapBuilder.empty
-      |>.withObject ⟨100⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([((SeLe4n.Slot.ofNat 0), { target := .object ⟨200⟩, rights := AccessRightSet.ofList [.read, .write] })]))))
+      |>.withObject ⟨100⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([((SeLe4n.Slot.ofNat 0), (Capability.of (.object ⟨200⟩) (AccessRightSet.ofList [.read, .write])))]))))
       |>.withObject ⟨101⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([]))))
       |>.buildChecked)
 
@@ -1027,9 +1027,9 @@ def runInformationFlowChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject ⟨1⟩ (.endpoint {})  -- public target
       |>.withObject ⟨2⟩ (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })  -- secret target
-      |>.withObject ⟨50⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([ ((SeLe4n.Slot.ofNat 0), { target := .object ⟨1⟩, rights := AccessRightSet.ofList [.read] })
-          , ((SeLe4n.Slot.ofNat 1), { target := .object ⟨2⟩, rights := AccessRightSet.ofList [.read, .write] })
-          , ((SeLe4n.Slot.ofNat 2), { target := .replyCap (SeLe4n.ReplyId.ofNat 1), rights := AccessRightSet.ofList [.read] })
+      |>.withObject ⟨50⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([ ((SeLe4n.Slot.ofNat 0), (Capability.of (.object ⟨1⟩) (AccessRightSet.ofList [.read])))
+          , ((SeLe4n.Slot.ofNat 1), (Capability.of (.object ⟨2⟩) (AccessRightSet.ofList [.read, .write])))
+          , ((SeLe4n.Slot.ofNat 2), (Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 1)) (AccessRightSet.ofList [.read])))
           ]))))
       |>.buildChecked)
 
@@ -1142,9 +1142,7 @@ def runInformationFlowChecks : IO Unit := do
 
   -- WS-H8: cspaceCopyChecked tests
   let copySrcCNode := SeLe4n.Model.CNode.empty
-  let copySrcCNodeWithCap := copySrcCNode.insert (SeLe4n.Slot.ofNat 0) {
-    target := .object ⟨99⟩
-    rights := AccessRightSet.ofList [.read] }
+  let copySrcCNodeWithCap := copySrcCNode.insert (SeLe4n.Slot.ofNat 0) (Capability.of (.object ⟨99⟩) (AccessRightSet.ofList [.read]))
   let copyState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨40⟩ (.cnode copySrcCNodeWithCap)
@@ -1529,7 +1527,7 @@ def runInformationFlowChecks : IO Unit := do
     let nonCNodeRoot : SeLe4n.ObjId := ⟨3540⟩
     let senderCNode : SeLe4n.ObjId := ⟨3520⟩
     let cap1 : Capability :=
-      { target := .object targetObj, rights := AccessRightSet.ofList [.read] }
+      (Capability.of (.object targetObj) (AccessRightSet.ofList [.read]))
     let st :=
       (BootstrapBuilder.empty
         |>.withObject targetObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
@@ -1567,11 +1565,11 @@ def runInformationFlowChecks : IO Unit := do
             (SeLe4n.Model.CNode.ofSlots 4 ([((SeLe4n.Slot.ofNat 0), cap1)])))
         |>.withObject senderTid.toObjId (.tcb
             { tid := senderTid, priority := ⟨1⟩, domain := ⟨0⟩,
-              spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0)
+              spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0)
               })
         |>.withObject receiverTid.toObjId (.tcb
             { tid := receiverTid, priority := ⟨1⟩, domain := ⟨0⟩,
-              spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨3799⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0)
+              spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨3799⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0)
               })
         |>.withRunnable [senderTid, receiverTid]
         |>.buildChecked)
@@ -1602,7 +1600,7 @@ def runInformationFlowChecks : IO Unit := do
       let receiverTid : SeLe4n.ThreadId := ⟨3713⟩
       let callerCNode : SeLe4n.ObjId := ⟨3521⟩
       let cap1 : Capability :=
-        { target := .object ⟨3530⟩, rights := AccessRightSet.ofList [.read] }
+        (Capability.of (.object ⟨3530⟩) (AccessRightSet.ofList [.read]))
       let baseSt :=
         (BootstrapBuilder.empty
           |>.withObject epId (.endpoint {})
@@ -1610,11 +1608,11 @@ def runInformationFlowChecks : IO Unit := do
               (SeLe4n.Model.CNode.ofSlots 4 ([((SeLe4n.Slot.ofNat 0), cap1)])))
           |>.withObject callerTid.toObjId (.tcb
               { tid := callerTid, priority := ⟨1⟩, domain := ⟨0⟩,
-                spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCNode ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0)
+                spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCNode ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0)
                 })
           |>.withObject receiverTid.toObjId (.tcb
               { tid := receiverTid, priority := ⟨1⟩, domain := ⟨0⟩,
-                spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨3799⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0)
+                spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨3799⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0)
                 })
           |>.withRunnable [callerTid, receiverTid]
           |>.buildChecked)
@@ -1654,7 +1652,7 @@ def runInformationFlowChecks : IO Unit := do
       { tid := SeLe4n.ThreadId.ofNat 1,
         priority := ⟨5⟩,
         domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0),
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
         ipcBuffer := (SeLe4n.VAddr.ofNat 0),
         pendingMessage := some testMsg,
         timedOut := true }
@@ -1822,7 +1820,7 @@ private def twoWayCtx : SeLe4n.Kernel.LabelingContext :=
 
 private def twoWayTcb : TCB :=
   { tid := twoWayHigh, priority := ⟨40⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨800⟩ ⟨805⟩,
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨800⟩ ⟨805⟩),
     ipcBuffer := SeLe4n.VAddr.ofNat 4096, cpuAffinity := none, threadState := .Ready }
 
 private def twoWayState (obj : KernelObject) : SystemState :=

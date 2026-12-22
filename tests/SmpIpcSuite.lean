@@ -281,7 +281,7 @@ private def sendMsgE : IpcMessage :=
 -- `.Inactive` default: a context returned to a thread is settled only while its
 -- holder is active (`settleReturnedContext`, seL4's `schedContext_resume`).
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff, threadState := .Ready }
 
 /-- The 4-thread / 4-core IPC workload: two client/server pairs, one per core
@@ -1230,7 +1230,7 @@ private def recvSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 1
 object (not the endpoint), so it is uniquely identifiable in whichever CSpace it
 lands, letting the test prove it reaches the *receiver's* root and only there. -/
 private def payloadCap : Capability :=
-  { target := .object capMarkerObj, rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.object capMarkerObj) (AccessRightSet.ofList [.read]))
 /-- The caller's slot the payload capability is resolved from. The transfer
 records its edge against that slot's derivation node, so revoking the slot is
 what must reach the copy installed in the server's CSpace — and the slot has to
@@ -1444,15 +1444,15 @@ private def apiReply : SeLe4n.ReplyId := ⟨864⟩
 /-- A call capability: `Write`, and `GrantReply` so the call links the server's
 reply (seL4's `sendIPC` links a caller only through `Grant` or `GrantReply`). -/
 private def apiEpCap : Capability :=
-  { target := .object apiEp, rights := AccessRightSet.ofList [.write, .grantReply] }
+  (Capability.of (.object apiEp) (AccessRightSet.ofList [.write, .grantReply]))
 /-- `Write` alone: a call through it links no reply. -/
 private def apiEpCapWriteOnly : Capability :=
-  { target := .object apiEp, rights := AccessRightSet.ofList [.write] }
-private def apiEpCapRO : Capability := { target := .object apiEp, rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.object apiEp) (AccessRightSet.ofList [.write]))
+private def apiEpCapRO : Capability := (Capability.of (.object apiEp) (AccessRightSet.ofList [.read]))
 /-- A cap whose target is a TCB, not an endpoint — resolves, but the `.call` arm
 rejects it (the transition finds a wrong-kinded object). -/
 private def apiWrongKindCap : Capability :=
-  { target := .object apiServer.toObjId, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.object apiServer.toObjId) (AccessRightSet.ofList [.write]))
 
 /-- A `.call` syscall decode whose primary cap sits at CPtr `capSlot`. -/
 private def apiCallDecoded (capSlot : Nat) : SyscallDecodeResult :=

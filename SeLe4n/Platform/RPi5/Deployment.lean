@@ -202,7 +202,7 @@ def rpi5InitialThread (id cspace vspace : SeLe4n.ObjId) (guard : UInt64 := 0)
   { tid := ⟨id.word⟩
     priority := rpi5InitialThreadPriority
     domain := ⟨0⟩
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOfRoot cspace guard guardSize vspace
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOfRoot cspace guard guardSize vspace)
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- **WS-BP BP7.11**: the core the untrusted domain's thread runs on — core 1,
@@ -221,8 +221,7 @@ def rpi5UntrustedThread : TCB :=
     capability carries its guard (`cnodeGuard`, `cnodeGuardSize`). -/
 def rpi5InitialCap (target : SeLe4n.ObjId) (rights : List AccessRight) (guard : UInt64 := 0)
     (guardSize : UInt8 := 0) : Capability :=
-  { target := .object target, rights := AccessRightSet.ofList rights, cnodeGuard := guard,
-    cnodeGuardSize := guardSize }
+  { Capability.of (.object target) (AccessRightSet.ofList rights) with cnodeGuard := guard, cnodeGuardSize := guardSize }
 
 /-- An initial CSpace: 16 slots, which the capabilities naming it as a root
     reach through a 60-bit zero guard (seL4's root-CNode convention, the guard

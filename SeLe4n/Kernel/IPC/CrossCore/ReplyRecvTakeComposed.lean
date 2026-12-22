@@ -848,8 +848,8 @@ theorem replyRecvOnCore_arm_takeCapsDelivered (arm : ReplyRecvArm)
           sTcb.ipcBadgeView).x4
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
+        ct.cspaceRootCap) := by
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     rw [Architecture.regMessageBody_size]; unfold maxMessageRegisters; omega
   obtain ⟨-, hNe, -, -⟩ :=
@@ -1249,8 +1249,8 @@ theorem replyRecvOnCore_arm_takeCapsDeliveredLong (arm : ReplyRecvArm)
           sTcb.ipcBadgeView).x4
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
+        ct.cspaceRootCap) := by
   have hSz := hSzL
   obtain ⟨-, hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid

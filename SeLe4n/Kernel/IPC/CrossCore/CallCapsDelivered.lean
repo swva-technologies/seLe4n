@@ -322,8 +322,8 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
           (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
-        badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] false scId donorHome doneeHome := by
+        badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count rt.ipcBufferCap
+        rt.ipcBuffer rt.cspaceRootCap false scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
@@ -389,8 +389,8 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
       | .ok (s, st'') => Architecture.stageWokenDelivery st'' (some r) s.capInfo
       | .error _ => st) =
       performCallNoReplyCapsDelivered st endpointId caller r (ThreadId.linkCode next) layout len
-        badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+        badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) := by
   have hA := ipcBufferReadsAgree_storeCallNoReplyReady st endpointId caller r true
@@ -481,7 +481,7 @@ theorem ipcBufferReadsAgree_takeReady (st : SystemState) (endpointId : SeLe4n.Ob
     (core : Concurrency.CoreId) :
     ipcBufferReadsAgree ((wakeThread ((storePopHead st endpointId false s next).updateTcb
       s receiverReady) s core).1.updateTcb receiver receiverReady) st := by
-  have hR : ∀ t : TCB, (receiverReady t).spaceCells[2] = t.spaceCells[2] ∧
+  have hR : ∀ t : TCB, (receiverReady t).ipcBufferCap = t.ipcBufferCap ∧
       (receiverReady t).ipcBuffer = t.ipcBuffer := fun _ => ⟨rfl, rfl⟩
   exact (ipcBufferReadsAgree_updateTcb _ receiver receiverReady hR).trans
     ((ipcBufferReadsAgree_wakeThread _ s core).trans

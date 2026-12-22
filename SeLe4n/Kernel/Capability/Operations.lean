@@ -694,7 +694,7 @@ theorem lookupSlotFromK_eq {α : Type} (root : Capability) (cptr : SeLe4n.CPtr)
 /-- The guard size of the caller's CSpace root capability (its first space
 cell), 0 when it holds none. -/
 def rootCapGuardSize (tcb : TCB) : Nat :=
-  match tcb.spaceCells[0] with
+  match tcb.cspaceRootCap with
   | some root => root.cnodeGuardSize.toNat
   | none => 0
 
@@ -705,7 +705,7 @@ A thread with no root capability has no CNode capability to start from:
 `invalidRoot`. -/
 def lookupSlot (tcb : TCB) (cptr : SeLe4n.CPtr) (st : SystemState) :
     Except LookupFault SlotRef :=
-  match tcb.spaceCells[0] with
+  match tcb.cspaceRootCap with
   | some root => lookupSlotFrom root cptr st
   | none => .error .invalidRoot
 
@@ -715,7 +715,7 @@ lookup fault to `onErr` as words and its slot to `onOk`
 @[inline] def lookupSlotK {α : Type} (tcb : TCB) (cptr : SeLe4n.CPtr) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
     (onOk : SeLe4n.ObjId → SeLe4n.Slot → α) : α :=
-  match tcb.spaceCells[0] with
+  match tcb.cspaceRootCap with
   | some root => resolveAddressBitsK root cptr 64 st onErr (fun c s _ => onOk c s)
   | none => onErr 1 0 0 0
 
@@ -750,7 +750,7 @@ theorem lookupSlot_single_level_read {tcb : TCB} {st₁ st₂ : SystemState} {ro
     lookupSlot tcb cptr st₂ = lookupSlot tcb cptr st₁ ∧
       ∀ ref, lookupSlot tcb cptr st₁ = .ok ref → ref.cnode = tcb.cspaceRoot := by
   unfold lookupSlot
-  cases h0 : tcb.spaceCells[0] with
+  cases h0 : tcb.cspaceRootCap with
   | none => exact ⟨rfl, fun _ h => by cases h⟩
   | some root =>
     have hG : rootCapGuardSize tcb = root.cnodeGuardSize.toNat := by
@@ -1385,9 +1385,12 @@ capability's own otherwise. -/
 as `updateCapData` takes it for `kind`. -/
 @[inline] def mintedCap (parent : Capability) (rights : AccessRightSet) (kind : CapDataKind)
     (badge : Option SeLe4n.Badge) : Capability :=
-  ((Capability.ofParts parent.target rights (mintedBadge kind parent badge)).withFreeIndexWord
-    parent.freeIndexWord).withCNodeGuard (mintedGuard kind parent (SeLe4n.Badge.ofOption badge).word)
-    (mintedGuardSize kind parent (SeLe4n.Badge.ofOption badge).word)
+  { parent.withoutMapping with
+    rights := rights
+    badgeWord := SeLe4n.Badge.ofOption (mintedBadge kind parent badge)
+    badged := (mintedBadge kind parent badge).isSome
+    cnodeGuard := mintedGuard kind parent (SeLe4n.Badge.ofOption badge).word
+    cnodeGuardSize := mintedGuardSize kind parent (SeLe4n.Badge.ofOption badge).word }
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1509,6 +1512,7 @@ theorem mintDerivedCap_preserves_non_null
     (hMint : mintDerivedCap parent rights kind badge = .ok child) :
     child.isNull = false := by
   obtain ⟨-, -, hN, rfl⟩ := mintDerivedCap_eq_ok hMint
+  simp only [Capability.isNull, Capability.ofParts_target, Capability.ofParts_rights] at hN
   exact hN
 
 /-- AN4-E (H-06): Tightened post-condition convenience wrapper — returns a
@@ -2631,8 +2635,7 @@ def mintReplyCap (src dst : CSpaceAddr) : Kernel Unit :=
                 -- (seL4 MCS `capReplyCanGrant`) as `.grant`, kept only where the
                 -- parent carries it (`replyCapRightsFrom`).
                 let child : Capability :=
-                  { target := .replyCap rid
-                    rights := replyCapRightsFrom parent.rights }
+                  (Capability.of (.replyCap rid) (replyCapRightsFrom parent.rights))
                 cspaceInsertSlot dst child st'
             | none => .error (.invalidCapability 0)
         | _ => .error (.invalidCapability 0)
@@ -2818,17 +2821,17 @@ builds no kind. -/
 theorem mintedCap_capDataKind (st : SystemState) (parent : Capability) (rights : AccessRightSet)
     (badge : Option SeLe4n.Badge) :
     mintedCap parent rights (capDataKind st parent) badge =
-      ((Capability.ofWords parent.target rights
-          (if capDataCode st parent = 1 then SeLe4n.Badge.ofOption badge
-           else SeLe4n.Badge.ofOption parent.badge)
-          (if capDataCode st parent = 1 then badge.isSome else parent.badge.isSome) none).withFreeIndexWord
-        parent.freeIndexWord).withCNodeGuard
-        (if capDataCode st parent = 2 then capDataGuard (SeLe4n.Badge.ofOption badge).word
-         else parent.cnodeGuard)
-        (if capDataCode st parent = 2 then capDataGuardSize (SeLe4n.Badge.ofOption badge).word
-         else parent.cnodeGuardSize) := by
+      { parent.withoutMapping with
+        rights := rights
+        badgeWord := if capDataCode st parent = 1 then SeLe4n.Badge.ofOption badge
+          else SeLe4n.Badge.ofOption parent.badge
+        badged := if capDataCode st parent = 1 then badge.isSome else parent.badge.isSome
+        cnodeGuard := if capDataCode st parent = 2 then capDataGuard (SeLe4n.Badge.ofOption badge).word
+          else parent.cnodeGuard
+        cnodeGuardSize :=
+          if capDataCode st parent = 2 then capDataGuardSize (SeLe4n.Badge.ofOption badge).word
+          else parent.cnodeGuardSize } := by
   unfold mintedCap capDataKind capDataCode mintedBadge mintedGuard mintedGuardSize
-    Capability.ofParts
   cases hT : parent.target with
   | object id =>
     cases hO : st.objects[id]? with
@@ -2861,7 +2864,7 @@ noncomputable def cspaceMintPerform (src dst : CSpaceAddr) (rights : AccessRight
   | none => st
 
 /-- `cspaceMintPerform` as compiled: the minted capability's fields are written
-straight over the destination slot's own record (`CNode.insertFields`), each
+straight into the destination slot's words (`CNode.insert`), each
 chosen by the parent's kind code (`capDataCode`), so the mint builds neither a
 capability, its cell nor a kind (WS-ZA ZA5.3 part 6). -/
 @[inline] def cspaceMintPerformWords (src dst : CSpaceAddr) (rights : AccessRightSet)
@@ -2871,11 +2874,13 @@ capability, its cell nor a kind (WS-ZA ZA5.3 part 6). -/
       let c := capDataCode st parent
       untypedSourceSetFull
         ((st.storeCNodeWith dst.cnode
-          (·.insertFields dst.slot parent.target rights
-            (if c = 1 then badgeWord else SeLe4n.Badge.ofOption parent.badge)
-            (if c = 1 then badged else parent.badge.isSome) parent.freeIndexWord
-            (if c = 2 then capDataGuard badgeWord.word else parent.cnodeGuard)
-            (if c = 2 then capDataGuardSize badgeWord.word else parent.cnodeGuardSize))).cdtAddChild
+          (·.insert dst.slot { parent.withoutMapping with
+            rights := rights
+            badgeWord := if c = 1 then badgeWord else SeLe4n.Badge.ofOption parent.badge
+            badged := if c = 1 then badged else parent.badge.isSome
+            cnodeGuard := if c = 2 then capDataGuard badgeWord.word else parent.cnodeGuard
+            cnodeGuardSize :=
+              if c = 2 then capDataGuardSize badgeWord.word else parent.cnodeGuardSize })).cdtAddChild
           src dst .mint) src parent
   | none => st
 
@@ -2891,7 +2896,7 @@ capability holds (`cspaceMintPerformWords`), so no `Option` is passed. -/
   cases SystemState.lookupSlotCap st src with
   | none => rfl
   | some parent =>
-    simp only [CNode.insertFields_eq_insert, mintedCap_capDataKind]
+    simp only [mintedCap_capDataKind]
 
 /-- WS-ZA ZA5.3: an admitted mint is its writes. -/
 theorem cspaceMintWithCdt_of_admitted {src dst : CSpaceAddr} {rights : AccessRightSet}
@@ -2953,7 +2958,7 @@ theorem cspaceMintWithCdt_of_dataRefused {src dst : CSpaceAddr} {rights : Access
 
 /-- WS-ZA ZA5.3: the reply capability a reply-capability mint writes. -/
 @[inline] def mintedReplyCap (rid : SeLe4n.ReplyId) (parentRights : AccessRightSet) : Capability :=
-  { target := .replyCap rid, rights := replyCapRightsFrom parentRights }
+  (Capability.of (.replyCap rid) (replyCapRightsFrom parentRights))
 
 /-- WS-ZA ZA5.3: **`mintReplyCapWithCdt`'s checks**: the source names an object
 that is a reply object, and the destination is admitted
@@ -2968,7 +2973,7 @@ that is a reply object, and the destination is admitted
   cspaceDstAdmitted dst st
 
 /-- WS-ZA ZA5.3: **`mintReplyCapWithCdt`'s writes**, in place. -/
-noncomputable def mintReplyCapPerform (src dst : CSpaceAddr) (st : SystemState) : SystemState :=
+@[inline] def mintReplyCapPerform (src dst : CSpaceAddr) (st : SystemState) : SystemState :=
   match SystemState.lookupSlotCap st src with
   | some parent =>
       match parent.target with
@@ -2976,57 +2981,6 @@ noncomputable def mintReplyCapPerform (src dst : CSpaceAddr) (st : SystemState) 
           cspaceInstallPerform src dst (mintedReplyCap (SeLe4n.ReplyId.ofObjId target) parent.rights) .mint st
       | _ => st
   | none => st
-
-/-- The target `.replyCap rid`, built (out of line, so no caller's equal
-literal is shared with it and hoisted onto every path). -/
-@[noinline] def replyCapTargetBuilt (rid : SeLe4n.ReplyId) : CapTarget := .replyCap rid
-
-/-- WS-ZA ZA5.3 part 6: **the target `.replyCap rid`, as the reply object `rid`
-holds it** (`Reply.capTarget`, built once with the object), so a reply-capability
-mint shares that target rather than building one, whatever record the
-destination slot keeps.  Equal to `.replyCap rid` in every state
-(`replyCapTargetIn_eq`): a store with no reply object of that id, or one under
-another id, gets the target built. -/
-@[noinline] def replyCapTargetIn (st : SystemState) (rid : SeLe4n.ReplyId) : CapTarget :=
-  match st.getReply? rid with
-  | some r => if r.replyId.word == rid.word then r.capTarget else replyCapTargetBuilt rid
-  | none => replyCapTargetBuilt rid
-
-theorem replyCapTargetIn_eq (st : SystemState) (rid : SeLe4n.ReplyId) :
-    replyCapTargetIn st rid = .replyCap rid := by
-  unfold replyCapTargetIn replyCapTargetBuilt
-  split
-  · next r _ =>
-    split
-    · next h =>
-      have hId : r.replyId = rid := by
-        cases hr : r.replyId; cases rid; simp_all
-      rw [r.capTarget_eq, hId]
-    · rfl
-  · rfl
-
-/-- `mintReplyCapPerform` as compiled: the reply capability's fields are written
-over the destination slot's own record (`CNode.insertFields`), its target the one
-the reply object holds (`replyCapTargetIn`), so the mint builds neither a
-capability nor a target (WS-ZA ZA5.3 part 6).  The target is read before the
-store, so the store is not held across its write. -/
-@[inline] def mintReplyCapPerformImpl (src dst : CSpaceAddr) (st : SystemState) : SystemState :=
-  match SystemState.lookupSlotCap st src with
-  | some parent =>
-      match parent.target with
-      | .object target =>
-          let t := replyCapTargetIn st (SeLe4n.ReplyId.ofObjId target)
-          (st.storeCNodeWith dst.cnode
-              (·.insertFields dst.slot t (replyCapRightsFrom parent.rights) SeLe4n.Badge.zero false 0
-                0 0)).cdtAddChild
-            src dst .mint
-      | _ => st
-  | none => st
-
-@[csimp] theorem mintReplyCapPerform_eq_impl : @mintReplyCapPerform = @mintReplyCapPerformImpl := by
-  funext src dst st
-  unfold mintReplyCapPerform mintReplyCapPerformImpl cspaceInstallPerform
-  simp only [CNode.insertFields_eq_insert, replyCapTargetIn_eq]; rfl
 
 /-- WS-ZA ZA5.3: an admitted reply-capability mint is its writes. -/
 theorem mintReplyCapWithCdt_of_admitted {src dst : CSpaceAddr} {st : SystemState}
@@ -3068,26 +3022,6 @@ the copy's edge (`cspaceInstallPerform`). -/
       untypedSourceSetFull
         (cspaceInstallPerform src dst (cap.maskRights mask).withoutMapping .copy st) src cap
   | none => st
-
-/-- `cspaceCopyPerform` as compiled: the source capability's fields, its rights
-masked and with no mapping record, are written straight over the destination slot's own record
-(`CNode.insertFields`), so copying a mapped capability builds no unmapped
-capability first (WS-ZA ZA5.3 part 6). -/
-@[inline] def cspaceCopyPerformImpl (src dst : CSpaceAddr) (mask : AccessRightSet)
-    (st : SystemState) : SystemState :=
-  match SystemState.lookupSlotCap st src with
-  | some cap =>
-      untypedSourceSetFull
-        ((st.storeCNodeWith dst.cnode
-          (·.insertFields dst.slot cap.target (cap.rights.maskBy mask) cap.badgeWord
-            cap.badged cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)).cdtAddChild
-          src dst .copy) src cap
-  | none => st
-
-@[csimp] theorem cspaceCopyPerform_eq_impl : @cspaceCopyPerform = @cspaceCopyPerformImpl := by
-  funext src dst mask st
-  unfold cspaceCopyPerform cspaceCopyPerformImpl cspaceInstallPerform
-  simp only [CNode.insertFields_eq_insert]; rfl
 
 /-- The copy's writes keep the scheduler. -/
 theorem cspaceCopyPerform_scheduler (src dst : CSpaceAddr) (mask : AccessRightSet)

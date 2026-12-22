@@ -507,7 +507,7 @@ theorem overflowSlotsFrom_congr {S S' : SystemState} (h : ipcWordReadsAgree S' S
 /-- **The overflow copy commutes past a TCB write that keeps every buffer
 read**: the copy records machine writes, the TCB write rewrites one object. -/
 theorem overflowCopyStore_mapTcbInPlace (r s t : SeLe4n.ThreadId) (g : TCB → TCB)
-    (hg : ∀ x, (g x).spaceCells[2] = x.spaceCells[2] ∧ (g x).ipcBuffer = x.ipcBuffer) :
+    (hg : ∀ x, (g x).ipcBufferCap = x.ipcBufferCap ∧ (g x).ipcBuffer = x.ipcBuffer) :
     ∀ (n i : Nat) (S : SystemState),
       overflowCopyStore (S.mapTcbInPlace t g) r s i n = (overflowCopyStore S r s i n).mapTcbInPlace t g
   | 0, _, _ => rfl
@@ -524,7 +524,7 @@ that keeps every buffer read.** -/
 theorem deliverLongReplyRecvFrame_mapTcbInPlace (X : SystemState) (r s t : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (capInfo : Nat)
     (g : TCB → TCB)
-    (hg : ∀ x, (g x).spaceCells[2] = x.spaceCells[2] ∧ (g x).ipcBuffer = x.ipcBuffer)
+    (hg : ∀ x, (g x).ipcBufferCap = x.ipcBufferCap ∧ (g x).ipcBuffer = x.ipcBuffer)
     (hNe : r ≠ t) :
     deliverLongReplyRecvFrame (X.mapTcbInPlace t g) r rf len s badge capInfo =
       (deliverLongReplyRecvFrame X r rf len s badge capInfo).mapTcbInPlace t g := by

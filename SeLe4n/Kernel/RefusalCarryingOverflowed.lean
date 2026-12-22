@@ -76,13 +76,12 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       .error (if truncationTarget decoded.syscallId cap.target then .truncatedMessage
         else (.invalidCapability 0)) := by
-  rcases cap with ⟨target, rights, badge, mapping⟩
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   cases hS : decoded.syscallId <;> rw [hS] at hR hT <;>
     simp only [routedInvocation, routedOverflowOne, Bool.false_eq_true, Bool.or_false,
       Bool.false_or, truncationMinimum, Nat.not_lt_zero] at hR hT <;>
     have hL := fun k => @requireMessageLength_of_lt decoded k <;>
-    cases target <;>
+    cases hTgt : cap.target <;>
     simp only [truncationTarget, ↓reduceIte, Bool.false_eq_true, 
       decodeCSpaceMintArgs, decodeCSpaceCopyArgs, decodeCSpaceMoveArgs, decodeMintReplyCapArgs,
       decodeCSpaceDeleteArgs,
@@ -104,9 +103,8 @@ theorem truncationTarget_of_accepted (sid : SyscallId) (st : SystemState) (cap :
     (hM : 0 < truncationMinimum sid)
     (hA : syscallTargetAccepted sid st cap = true) :
     truncationTarget sid cap.target = true := by
-  rcases cap with ⟨target, rights, badge, mapping⟩
   cases sid <;> first | (cases hR; done) | skip
-  all_goals cases target <;>
+  all_goals cases hTgt : cap.target <;>
     simp_all [syscallTargetAccepted, syscallObjectKind?, truncationTarget, truncationMinimum]
 
 /-- An invocation short of its arguments, behind the operand check: the gate's

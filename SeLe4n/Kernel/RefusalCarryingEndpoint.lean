@@ -528,9 +528,9 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap := by
   intro P W
   obtain ⟨-, hDQ, -⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
     sTcb sgi0 hE hH hT hNC hD
@@ -681,9 +681,9 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
         performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
           scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext len
-          (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false
+          (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap false
         rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
@@ -815,9 +815,9 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
       performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
         SeLe4n.arm64DefaultLayout sTcb.registerContext len
-        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
-        sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true
+        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap sTcb.ipcBuffer
+        sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true
         rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
@@ -941,9 +941,9 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap := by
   intro P W
   obtain ⟨hTake, hDQ, -⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
     sTcb sgi0 hE hH hT hNC hD
@@ -1100,9 +1100,9 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
         performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
           scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
-          (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false
+          (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap false
         rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
@@ -1231,9 +1231,9 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
       performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
         SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
-        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
-        sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true
+        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap sTcb.ipcBuffer
+        sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true
         rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
@@ -1362,9 +1362,9 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap := by
   obtain ⟨hTake, hDq⟩ := receiveCallNoLinkTake_ok_take st S0 endpointId ep receiver replyId core s
     d0 sTcb sgi0 hE hH hT hNC hD
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
@@ -1490,9 +1490,9 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer
-          sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          sTcb.ipcBufferCap sTcb.ipcBuffer
+          sTcb.cspaceRootCap (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap := by
   obtain ⟨hTake, hDq⟩ := receiveCallNoLinkTake_ok_take st S0 endpointId ep receiver replyId core s
     d0 sTcb sgi0 hE hH hT hNC hD
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
@@ -1968,13 +1968,13 @@ theorem sendTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   rcases hSend with hSend | hSend <;>
   simp only [syscallTaintPlan, contentFlowClass, hSend, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
     contentFlowBypassed] <;>
-  rcases syscallOperandCap? st tid decoded.capAddr with _ | ⟨target, _, _⟩ <;>
+  rcases syscallOperandCap? st tid decoded.capAddr with _ | cap <;>
   first
   | simp [applySyscallTaintAfter, syscallRecordsDeclassification,
       applyOrigination, applyTaintStep]; done
-  | cases target with
+  | cases hTgt : cap.target with
     | object epId =>
-      simp only [sendTaintHeadCode, senderTaintEdges]
+      simp only [sendTaintHeadCode, senderTaintEdges, hTgt]
       cases st.getEndpoint? epId with
       | none =>
         simp [sendTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
@@ -1987,7 +1987,7 @@ theorem sendTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             syscallRecordsDeclassification, applyOrigination, applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT, hk]
     | _ =>
-      simp [sendTaintHeadCode, sendTaintStep, applySyscallTaintAfter,
+      simp [hTgt, sendTaintHeadCode, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
 
 /-- The send's slot check, gate, arm and taint step on the capability its
@@ -2076,7 +2076,7 @@ theorem dispatchSendCheckedR_eq (ctx : LabelingContext)
     (hNR := by rw [hSend]; decide)
   intro tcb ref hTcb hRef
   have hArm := sendOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref rf capAddr mi hSend hFrame hR hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
@@ -2452,7 +2452,7 @@ theorem dispatchCallCheckedR_eq (ctx : LabelingContext)
     (hNR := by rw [hCall]; decide)
   intro tcb ref hTcb hRef
   have hArm := callOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref rf capAddr mi hCall hFrame hR hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
@@ -2798,7 +2798,7 @@ theorem dispatchCallLongCheckedR_eq (ctx : LabelingContext)
     (hNR := by rw [hCall]; decide)
   intro tcb ref hTcb hRef
   have hArm := callLongOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref rf capAddr mi hCall hFrame hR hRead hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
@@ -2826,12 +2826,12 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         | none => post) := by
   simp only [syscallTaintPlan, contentFlowClass, hReply, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
     contentFlowBypassed]
-  rcases syscallOperandCap? st tid decoded.capAddr with _ | ⟨target, _, _⟩
+  rcases syscallOperandCap? st tid decoded.capAddr with _ | cap
   · simp [applySyscallTaintAfter, syscallRecordsDeclassification,
       applyOrigination, applyTaintStep]
-  · cases target with
+  · cases hTgt : cap.target with
     | replyCap rid =>
-      simp only [replyTaintCaller?, replyTaintEdges]
+      simp only [replyTaintCaller?, replyTaintEdges, hTgt]
       cases st.getReply? rid with
       | none =>
         simp [sendTaintStep, ThreadId.linkCode, applySyscallTaintAfter,
@@ -2844,7 +2844,7 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             syscallRecordsDeclassification, applyOrigination, applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT, hk]
     | _ =>
-      simp [replyTaintCaller?, sendTaintStep, applySyscallTaintAfter,
+      simp [hTgt, replyTaintCaller?, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
 
 /-- **A reply to a caller that is not waiting for it refuses on the entry
@@ -3073,7 +3073,7 @@ reply writes is held across it. -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         (routedExtraCaps stcb.registerContext) rv rb rroot
   | none => replyRendezvousDelivered st c server rid layout rf len badgeWord badged core
 
@@ -3087,7 +3087,7 @@ whose server is recorded (`performReplyPopCapsDelivered`). -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         (routedExtraCaps stcb.registerContext) rv rb rroot keep recv
   | none => performReplyPopDelivered st c server rid layout rf len badgeWord badged core keep recv
 
@@ -3101,7 +3101,7 @@ recording no server (`performReplyPopUnheldCapsDelivered`). -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         (routedExtraCaps stcb.registerContext) rv rb rroot keep recv
   | none => performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core keep recv
 
@@ -3130,7 +3130,7 @@ theorem performReplyCapsOfReplier_eq_general (ctx : LabelingContext)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool := false) :
     (.ok ((), performReplyCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
-        executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) :
+        executingCore tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap) :
         Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
@@ -3171,7 +3171,7 @@ theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool) :
     (.ok ((), performReplyPopCapsOfReplier st c server rid layout rf len cap.badgeWord
-        cap.badged executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) :
+        cap.badged executingCore tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap keep) :
         Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
@@ -3211,7 +3211,7 @@ theorem performReplyPopUnheldCapsOfReplier_eq_general (ctx : LabelingContext)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool) :
     (.ok ((), performReplyPopUnheldCapsOfReplier st c rid layout rf len cap.badgeWord
-        cap.badged executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) :
+        cap.badged executingCore tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap keep) :
         Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
@@ -3246,7 +3246,7 @@ between writes. -/
         if replyRecvCallTakeReplyInert st tid c grant then
           replyRendezvousDelivered st c server rid layout rf len badgeWord badged executingCore
         else performReplyCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
-          tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+          tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
       else
         performFaultReplyAnswer st c server rid executingCore ct.faultKind label ct.faultIp
           ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
@@ -3271,7 +3271,7 @@ the fault answer, the message alone, or the transfer and the message
       else if replyRecvCallTakeReplyInert st tid c grant then
         performReplyPopDelivered st c server rid layout rf len badgeWord badged executingCore keep
       else performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
-        tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+        tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap keep
   | none => st
 
 /-- **The reply arm's writes on a popped reply, its caller recording no
@@ -3291,7 +3291,7 @@ server** (`performFaultReplyPopUnheldAnswer`, `performReplyPopUnheldDelivered`,
       else if replyRecvCallTakeReplyInert st tid c grant then
         performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged executingCore keep
       else performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged executingCore
-        tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+        tid ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap keep
   | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -3874,7 +3874,7 @@ theorem dispatchReplyCheckedR_eq (ctx : LabelingContext)
     (hNR := by rw [hReply]; decide)
   intro tcb ref hTcb hRef
   have hArm := replyOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref layout rf hReply hRegs hL hRq hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
@@ -3960,18 +3960,18 @@ extra capabilities. -/
     | some stcb =>
       .ok ((), performSendCapsDelivered st epId r rt.queueNextCode
         SeLe4n.arm64DefaultLayout rf len cap.badgeWord cap.badged executingCore
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap)
     | none => .error (.objectNotFound, st)
   else
     match st.getTcb? tid with
     | some stcb =>
       .ok ((), performSendCapsDeliveredLong st epId r rt.queueNextCode
         SeLe4n.arm64DefaultLayout rf len tid cap.badgeWord cap.badged
-        executingCore stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        executingCore stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap)
     | none => .error (.objectNotFound, st)
 
 /-- The checked send arm for a sender whose frame asks to transfer
@@ -4253,10 +4253,10 @@ longer.  With no receiver waiting the caller blocks and nothing is resolved
                           if decide (len ≤ 4) then
                             .ok ((), performCallNoReplyCapsDelivered st epId tid r
                               rt.queueNextCode SeLe4n.arm64DefaultLayout len cap.badgeWord
-                              cap.badged executingCore ctcb.spaceCells[2] ctcb.ipcBuffer
-                              ctcb.spaceCells[0]
+                              cap.badged executingCore ctcb.ipcBufferCap ctcb.ipcBuffer
+                              ctcb.cspaceRootCap
                               (if cap.rights.mem .grant then routedExtraCaps rf else 0)
-                              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+                              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
@@ -4264,10 +4264,10 @@ longer.  With no receiver waiting the caller blocks and nothing is resolved
                           else
                             .ok ((), performCallNoReplyCapsDeliveredLong st epId tid r
                               rt.queueNextCode len cap.badgeWord
-                              cap.badged executingCore ctcb.spaceCells[2] ctcb.ipcBuffer
-                              ctcb.spaceCells[0]
+                              cap.badged executingCore ctcb.ipcBufferCap ctcb.ipcBuffer
+                              ctcb.cspaceRootCap
                               (if cap.rights.mem .grant then routedExtraCaps rf else 0)
-                              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+                              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
                               (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
@@ -4283,17 +4283,17 @@ longer.  With no receiver waiting the caller blocks and nothing is resolved
                           if decide (len ≤ 4) then
                             .ok ((), callLinkCapsDelivered st epId tid r rt
                               ⟨rt.pendingReceiveReplyCode⟩ SeLe4n.arm64DefaultLayout rf len
-                              cap.badgeWord cap.badged executingCore ctcb.spaceCells[2]
-                              ctcb.ipcBuffer ctcb.spaceCells[0]
+                              cap.badgeWord cap.badged executingCore ctcb.ipcBufferCap
+                              ctcb.ipcBuffer ctcb.cspaceRootCap
                               (if cap.rights.mem .grant then routedExtraCaps rf else 0)
-                              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+                              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap)
                           else
                             .ok ((), callLinkCapsDeliveredLong st epId tid r rt
                               ⟨rt.pendingReceiveReplyCode⟩ SeLe4n.arm64DefaultLayout rf len
-                              cap.badgeWord cap.badged executingCore ctcb.spaceCells[2]
-                              ctcb.ipcBuffer ctcb.spaceCells[0]
+                              cap.badgeWord cap.badged executingCore ctcb.ipcBufferCap
+                              ctcb.ipcBuffer ctcb.cspaceRootCap
                               (if cap.rights.mem .grant then routedExtraCaps rf else 0)
-                              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+                              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap)
                         | none => .error (.objectNotFound, st)
                 | none => .error (.objectNotFound, st)
             | none =>
@@ -4675,7 +4675,7 @@ theorem dispatchTransferringCheckedR_eq (ctx : LabelingContext)
     (hNR := by rcases hSC with h | h <;> rw [h] <;> decide)
   intro tcb ref hTcb hRef
   exact transferringOperandArmThenTaintR_eq ctx decoded _ tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref rfl hSC hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef) rf capAddr mi
@@ -4712,7 +4712,7 @@ one with none would name no capability, and its reply is the message alone. -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyCapsDeliveredLong st c server rid rf len replier badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] (routedExtraCaps rf) rv rb rroot
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps rf) rv rb rroot
   | none => performReplyDeliveredLong st c server rid rf len replier badgeWord badged core
 
 /-- As `performReplyCapsLongOfReplier`, on every reply-stack shape of a caller
@@ -4726,7 +4726,7 @@ grant right: without it the transfer counts none and moves nothing. -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopCapsDeliveredLong st c server rid rf len replier badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         (if grant then routedExtraCaps rf else 0) rv rb rroot keep recv
   | none =>
       performReplyPopCapsDeliveredLong st c server rid rf len replier badgeWord badged core
@@ -4742,7 +4742,7 @@ caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopUnheldCapsDeliveredLong st c rid rf len replier badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
         (if grant then routedExtraCaps rf else 0) rv rb rroot keep recv
   | none =>
       performReplyPopUnheldCapsDeliveredLong st c rid rf len replier badgeWord badged core
@@ -4766,7 +4766,7 @@ caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
         performReplyDeliveredLong st c server rid rf len tid badgeWord badged executingCore
       else
         performReplyCapsLongOfReplier st c server rid rf len tid badgeWord badged executingCore
-          ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+          ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
   | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -4821,8 +4821,8 @@ its words. -/
                             ct.faultX6 ct.faultX7 tid rf len keep)
                         else
                           .ok ((), performReplyPopCapsLongOfReplier st c server rid rf len tid
-                            badgeWord badged executingCore ct.spaceCells[2]
-                            ct.ipcBuffer ct.spaceCells[0] grant keep)
+                            badgeWord badged executingCore ct.ipcBufferCap
+                            ct.ipcBuffer ct.cspaceRootCap grant keep)
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | .blockedOnReply _ none =>
@@ -4837,8 +4837,8 @@ its words. -/
                             ct.faultX6 ct.faultX7 tid rf len keep)
                         else
                           .ok ((), performReplyPopUnheldCapsLongOfReplier st c rid rf len tid
-                            badgeWord badged executingCore ct.spaceCells[2]
-                            ct.ipcBuffer ct.spaceCells[0] grant keep)
+                            badgeWord badged executingCore ct.ipcBufferCap
+                            ct.ipcBuffer ct.cspaceRootCap grant keep)
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | _ =>
@@ -5264,7 +5264,7 @@ theorem dispatchReplyLongCheckedR_eq (ctx : LabelingContext)
     (hNR := by rw [hReply]; decide)
   intro tcb ref hTcb hRef
   have hArm := replyLongOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref rf capAddr hReply hR hRegs hRead hRf hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
@@ -5660,9 +5660,9 @@ sender's registers, past four words its overflow words are copied. -/
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 1)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 2)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 3)
-            sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+            sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+            rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
         | none => done st
     else
       match st.getTcb? tid with
@@ -5675,9 +5675,9 @@ sender's registers, past four words its overflow words are copied. -/
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+          sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
           (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
       | none => done st
   else
   match SeLe4n.ReplyId.ofLinkCode replyCode with
@@ -5690,34 +5690,34 @@ sender's registers, past four words its overflow words are copied. -/
             done (performCallTakeCapsLending st epId s sTcb.queueNextCode tid rid
               ⟨0⟩ executingCore executingCore
               executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext (min len 4)
-              (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
-              sTcb.ipcBuffer sTcb.spaceCells[0]
+              (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap
+              sTcb.ipcBuffer sTcb.cspaceRootCap
               (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false rr dn holder rs)
+              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap false rr dn holder rs)
           else
             done (performCallTakeCapsLending st epId s sTcb.queueNextCode tid rid
               ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
               executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext (min len 4)
-              (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
-              sTcb.ipcBuffer sTcb.spaceCells[0]
+              (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap
+              sTcb.ipcBuffer sTcb.cspaceRootCap
               (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true rr dn holder rs)
+              rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true rr dn holder rs)
         else if callLendsNothing st tid sTcb then
           done (performCallTakeCapsLendingLong st epId s sTcb.queueNextCode tid rid
             ⟨0⟩ executingCore executingCore
             executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
-            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
-            sTcb.ipcBuffer sTcb.spaceCells[0]
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap
+            sTcb.ipcBuffer sTcb.cspaceRootCap
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false rr dn holder rs)
+            rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap false rr dn holder rs)
         else
           done (performCallTakeCapsLendingLong st epId s sTcb.queueNextCode tid rid
             ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
             executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
-            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
-            sTcb.ipcBuffer sTcb.spaceCells[0]
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.ipcBufferCap
+            sTcb.ipcBuffer sTcb.cspaceRootCap
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true rr dn holder rs)
+            rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true rr dn holder rs)
       | none => done st
     else
       match st.getTcb? tid with
@@ -5732,9 +5732,9 @@ sender's registers, past four words its overflow words are copied. -/
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 1)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 2)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 3)
-            sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+            sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+            rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
         else
           let rf := sTcb.registerContext
           done (receiveOtherPostW rr dn holder rs executingCore
@@ -5744,9 +5744,9 @@ sender's registers, past four words its overflow words are copied. -/
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
             (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3)
-            sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+            sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+            rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
       | none => done st
   | none =>
     match st.getTcb? tid with
@@ -5761,9 +5761,9 @@ sender's registers, past four words its overflow words are copied. -/
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf (min len 4) 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+          sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
           (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
       else
         let rf := sTcb.registerContext
         done (receiveOtherPostW rr dn holder rs executingCore
@@ -5773,9 +5773,9 @@ sender's registers, past four words its overflow words are copied. -/
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3)
-          sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
+          sTcb.ipcBufferCap sTcb.ipcBuffer sTcb.cspaceRootCap
           (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]))
+          rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap))
     | none => done st
 
 /-- WS-ZA ZA4.7: the checked receive arm's rendezvous.  A receive that takes a
@@ -7406,11 +7406,10 @@ theorem receiveTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       applyOrigination, applyTaintStep]
   · have h := hS cap
     have hN := hN cap
-    rcases cap with ⟨target, _, _⟩
-    cases target with
+    cases hTgt : cap.target with
     | object epId =>
       simp only [receiveTaintSourceCode, receiveTaintSignalCode, receiverTaintEdges,
-        boundSignalTaintEdges] at h hN ⊢
+        boundSignalTaintEdges, hTgt] at h hN ⊢
       revert h hN
       generalize boundSignalTaintCode st tid = sc
       cases st.getEndpoint? epId with
@@ -7430,7 +7429,7 @@ theorem receiveTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,
             joinTaintAt_toWords_of_decode _ _ hn]
     | _ =>
-      simp [receiveTaintSourceCode, receiveTaintSignalCode, receiveTaintStep, applySyscallTaintAfter,
+      simp [hTgt, receiveTaintSourceCode, receiveTaintSignalCode, receiveTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
 
 /-- The receive's slot check, gate, arm and taint step on the capability its
@@ -7546,7 +7545,7 @@ theorem dispatchReceiveCheckedR_eq (ctx : LabelingContext)
     (hOrder := fun _ _ => Or.inl (by rw [hRecv]; decide))
   intro tcb ref hTcb hRef
   have hArm := receiveOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref hRecv canReply replyAddr rfl (by simp only [callerCspaceRoot, hTcb]) hLen hArgs hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)

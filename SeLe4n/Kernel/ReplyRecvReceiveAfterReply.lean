@@ -169,10 +169,9 @@ theorem replyRecvAnsweringThen_eq_of_entryResolved {ctx : LabelingContext}
   obtain ⟨capAddr, mi, sid, regs, ic, oc, cr, rp⟩ := decoded
   dsimp only at hSid
   subst hSid
-  obtain ⟨target, rights, badge⟩ := cap
-  dsimp only at hT
-  subst hT
   unfold dispatchWithCapChecked dispatchCapabilityOnly
+  dsimp only
+  rw [hT]
   dsimp only
   rw [hF, if_neg (by decide)]
   dsimp only at hAns

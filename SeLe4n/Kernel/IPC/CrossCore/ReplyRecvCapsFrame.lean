@@ -210,11 +210,9 @@ theorem transferFrame_transferInstallPerform (scn : SeLe4n.ObjId) (ssl : SeLe4n.
     transferFrame (transferInstallPerform scn ssl dcn dsl cap s) s := by
   unfold transferInstallPerform
   have f1 := transferFrame_storeCNodeWith s dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
-      cap.cnodeGuard cap.cnodeGuardSize)
+    (·.insert dsl cap.withoutMapping)
   have f2 := transferFrame_cdtAddChild (s.storeCNodeWith dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
-      cap.cnodeGuard cap.cnodeGuardSize)) ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer
+    (·.insert dsl cap.withoutMapping)) ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer
   have f12 := f2.trans f1
   refine untypedSourceSetFull_of (P := fun t => transferFrame t s) f12 (fun idx => ?_)
   exact (transferFrame_storeCNodeWith _ scn (·.setFreeIndex ssl idx)).trans f12
@@ -399,8 +397,8 @@ theorem receiveTransferCaps_reply_transferFrame {S st : SystemState}
   have hK := capTransferK_eq_at S ep false stcb count rt (fun _ Y => Y)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte, hT] at hK
   rw [capTransferK_eq_words, capTransferWords_congr hAg] at hK
-  generalize capTransferWords st ep stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count
-    rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] = w at hK
+  generalize capTransferWords st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
+    rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap = w at hK
   dsimp only at hK
   rw [← hK]
   exact transferFrame_capStepsApply_noUnwrap _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ S

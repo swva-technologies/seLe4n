@@ -254,16 +254,16 @@ theorem declassifyBypassedTargets_contains (st : SystemState) (tid : SeLe4n.Thre
         x == operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) := by
   unfold declassifyBypassedTargets
   rw [h]
-  rcases declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps with _ | ⟨target, _, _⟩
+  rcases declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps with _ | cap
   · rfl
-  · cases target with
+  · cases hTgt : cap.target with
     | object targetId =>
-      simp only [declassifyBypassedTarget, declassifyBypassB, operandObjectId, capObjectId]
+      simp only [declassifyBypassedTarget, declassifyBypassB, operandObjectId, capObjectId, hTgt]
       by_cases hC : declassifyTargetHoldsContent st targetId = true
       · simp [hC]
       · simp only [hC, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
         simp only [List.contains_cons, List.contains_nil, Bool.or_false]
-    | _ => rfl
+    | _ => simp only [declassifyBypassB, hTgt]; rfl
 
 /-- **The `.declassify`'s taint step, fused**: no flow and no clear, so the
 step is the window's origination, skipping the target the downgrade released
@@ -442,13 +442,13 @@ theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   intro hN
   have hSN := decode_seedWords _
     (post.declassificationAudit.window preLength (recordedCount preEpoch preLength post)) wN P hN
-  rcases operand with _ | ⟨target, _, _⟩
+  rcases operand with _ | cap
   · simp only [List.foldl_nil, List.append_nil, signalTaintCaseOf]
     exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _).symm
-  · cases target with
+  · cases hTgt : cap.target with
     | object nid =>
-      simp only [operandObjectId, capObjectId] at hSN
-      simp only [signalTaintCaseOf, signalTaintCaseOfCap, operandObjectId, capObjectId,
+      simp only [operandObjectId, capObjectId, hTgt] at hSN
+      simp only [signalTaintCaseOf, signalTaintCaseOfCap, operandObjectId, capObjectId, hTgt,
         signalTaintEdges, signalClearedNotification, signalBypassedNotification]
       cases signalDelivery st nid with
       | stored =>
@@ -468,7 +468,7 @@ theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
           (fun x => by rw [List.contains_cons, List.contains_nil, Bool.or_false, Bool.true_and])
           _ _ _).symm
     | _ =>
-      simp only [List.foldl_nil, List.append_nil, signalTaintCaseOf, signalTaintCaseOfCap]
+      simp only [List.foldl_nil, List.append_nil, signalTaintCaseOf, signalTaintCaseOfCap, hTgt]
       exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _).symm
 
 end SeLe4n.Kernel

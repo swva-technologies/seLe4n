@@ -102,7 +102,7 @@ theorem ipcBufferReadsAgree_storeEndpointEnqueue (st : SystemState) (epId : SeLe
       | _ => rfl)
   generalize st.modifyObject epId (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?)) = s1
     at a1
-  have hL : ∀ t, (enqueueLinks tail? t).spaceCells[2] = t.spaceCells[2] ∧
+  have hL : ∀ t, (enqueueLinks tail? t).ipcBufferCap = t.ipcBufferCap ∧
       (enqueueLinks tail? t).ipcBuffer = t.ipcBuffer := fun t => by
     unfold enqueueLinks; split <;> exact ⟨rfl, rfl⟩
   cases tail? with

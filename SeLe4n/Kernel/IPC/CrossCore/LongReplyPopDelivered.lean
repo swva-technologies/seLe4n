@@ -202,8 +202,8 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyPopCapsDeliveredLong st c server rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        badged core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
+        (if g then routedExtraCaps rf else 0) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
         keep) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -267,8 +267,8 @@ theorem replyTransferChecked_popUnheldCapsWrittenLong (ctx : LabelingContext) (s
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyPopUnheldCapsDeliveredLong st c rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        badged core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
+        (if g then routedExtraCaps rf else 0) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
         keep) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

@@ -561,7 +561,7 @@ def senderFrameCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : T
   | .ok decoded =>
       let addrs := senderExtraCapAddrs st tcb decoded.msgInfo.extraCaps
       if addrs.isEmpty then none else
-      match tcb.spaceCells[0] with
+      match tcb.cspaceRootCap with
       | some root => some (root, addrs)
       | none => none
 

@@ -3762,7 +3762,6 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.TCB.serverForgotten_blockingServer,
   ``SeLe4n.Model.TCB.setPendingFault_none_of_none,
   ``SeLe4n.Model.TCB.setSendCap_ipcBadgeView,
-  ``SeLe4n.Model.TCB.spaceCellAt_eq,
   ``SeLe4n.Model.TCB.spaceCellObject_cspaceCellOf,
   ``SeLe4n.Model.TCB.spaceCellObject_spaceCellOf,
   ``SeLe4n.Model.TCB.withCSpaceRoot_cspaceRoot,

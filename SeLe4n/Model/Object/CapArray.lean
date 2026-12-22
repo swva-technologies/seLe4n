@@ -30,7 +30,7 @@ def capSlotWord (o : Option Capability) (k : Nat) : UInt64 :=
   | some c =>
     match k with
     | 0 => c.head
-    | 1 => c.target.word
+    | 1 => c.targetWord
     | 2 => c.badgeWord.word
     | 3 => c.mapVaddr.word
     | 4 => c.mapEpoch
@@ -367,7 +367,7 @@ def SlotWordsOf (o : Option Capability) (w0 w1 w2 w3 w4 w5 w6 : UInt64) : Prop :
     w4 = capSlotWord o 4 ∧ w5 = capSlotWord o 5 ∧ w6 = capSlotWord o 6
 
 theorem Capability.slotWordsOf (c : Capability) :
-    SlotWordsOf (some c) c.head c.target.word c.badgeWord.word c.mapVaddr.word c.mapEpoch
+    SlotWordsOf (some c) c.head c.targetWord c.badgeWord.word c.mapVaddr.word c.mapEpoch
       c.freeIndexWord c.cnodeGuard :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -396,6 +396,44 @@ theorem putWords_eq (a : CapArray n) (s : Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
     a.putWords s w0 w1 w2 w3 w4 w5 w6 hs hw = a.put s.toNat o := by
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h
   simp only [putWords, putWordsAt_eq, put, if_pos hs]
+
+/-- Slot `s` filled with `cap`, in place; nothing past the end.  `m` is the slot
+count as the word the slot is compared with. -/
+@[inline] def putSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot)
+    (cap : Capability) : CapArray n :=
+  if h : s.word < m then
+    a.putWords s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word cap.mapEpoch
+      cap.freeIndexWord cap.cnodeGuard (hm ▸ UInt64.lt_iff_toNat_lt.mp h) ⟨some cap, cap.slotWordsOf⟩
+  else a
+
+/-- Slot `s` emptied, in place: its words zeroed; nothing past the end. -/
+@[inline] def clearSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) : CapArray n :=
+  if h : s.word < m then
+    a.putWords s 0 0 0 0 0 0 0 (hm ▸ UInt64.lt_iff_toNat_lt.mp h) ⟨none, slotWordsOf_none⟩
+  else a
+
+theorem put_of_le (a : CapArray n) {i : Nat} (h : n ≤ i) (o : Option Capability) :
+    a.put i o = a := by
+  have : ¬ i < n := by omega
+  cases a; simp only [put, if_neg this]
+
+theorem le_slot_of_not_lt {m : UInt64} (hm : m.toNat = n) {s : Slot} (h : ¬ s.word < m) :
+    n ≤ s.toNat := by
+  rw [UInt64.lt_iff_toNat_lt, hm] at h; exact Nat.le_of_not_lt h
+
+theorem putSlot_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) (cap : Capability) :
+    a.putSlot m hm s cap = a.put s.toNat (some cap) := by
+  unfold putSlot
+  split
+  · exact putWords_eq _ _ _ _ _ _ _ _ _ _ _ cap.slotWordsOf
+  · next h => exact (a.put_of_le (le_slot_of_not_lt hm h) _).symm
+
+theorem clearSlot_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) :
+    a.clearSlot m hm s = a.put s.toNat none := by
+  unfold clearSlot
+  split
+  · exact putWords_eq _ _ _ _ _ _ _ _ _ _ _ slotWordsOf_none
+  · next h => exact (a.put_of_le (le_slot_of_not_lt hm h) _).symm
 
 end CapArray
 
@@ -428,9 +466,8 @@ they were. -/
 
 theorem Capability.headWithMapping_head (c : Capability) (mapped : Bool) (asid : UInt16) :
     headWithMapping c.head mapped asid =
-      headWord c.target.tagWord c.rights.word c.cnodeGuardSize c.badged mapped asid := by
-  have hT : c.target.tagWord.toNat < 9 := by
-    rw [CapTarget.tagWord_toNat]; exact CapTarget.tag_lt _
+      headWord c.targetTag c.rights.word c.cnodeGuardSize c.badged mapped asid := by
+  have hT := c.targetTag_toNat_lt
   unfold headWithMapping head
   rw [headTag_headWord hT, headRights_headWord hT, headGuardSize_headWord hT,
     headBadged_headWord hT]
@@ -674,6 +711,12 @@ def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapA
   apply Array.ext
   · simp [h]
   · intro i h1 h2; simp [h1]
+
+/-- The slots holding what a vector's entries do. -/
+def ofVector (v : Vector (Option Capability) n) : CapArray n := ofCells v.toArray v.size_toArray
+
+@[simp] theorem view_ofVector (v : Vector (Option Capability) n) : (ofVector v).view = v.toArray :=
+  view_ofCells _ _
 
 /-- A copy that shares nothing (`WordArray.unshare`). -/
 @[inline] def unshare (a : CapArray n) : CapArray n where

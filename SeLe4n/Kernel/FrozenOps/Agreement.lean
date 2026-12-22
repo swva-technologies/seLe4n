@@ -97,8 +97,7 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
     -- reads it whole, the CNode's slot map is read from it).
     -- The derivation links are compared word for word (PR #956 review): the
     -- frozen CNode carries them, and `frozenStateAgrees` compares the tree's
-    -- edges they index.  The spare records are not compared: they are no
-    -- slot's capability (`SpareCells`: logically one value).  The occupancy
+    -- edges they index.  The occupancy
     -- links are not compared: the frozen CNode keeps no order of its slots,
     -- and the links list exactly the slots the slot map fills (`occ_agree`).
     .cnode (lc@⟨lrw, _lcaps, _, llinks, _, _locc, _, _lhead, _⟩) =>

@@ -889,8 +889,8 @@ the guard does not read them; the retire erases the record with them. -/
 /-- **Whether a thread's own record is quiescent**: quiescent but for its space
 slots (`threadLinksQuiescent`), and its three space slots empty. -/
 @[inline] def threadQuiescent (t : TCB) : Bool :=
-  threadLinksQuiescent t && t.spaceCells[0].isNone && t.spaceCells[1].isNone &&
-    t.spaceCells[2].isNone && t.spaceCells[3].isNone
+  threadLinksQuiescent t && t.cspaceRootCap.isNone && t.vspaceRootCap.isNone &&
+    t.ipcBufferCap.isNone && t.faultHandlerCap.isNone
 
 /-- **Whether a final delete retires the thread at `x`**: the thread stored
 under its own id, no core's idle thread, quiescent on its own links
@@ -2663,8 +2663,8 @@ theorem threadQuiescent.slotCap {t : TCB} (h : threadQuiescent t = true) (s : Se
     (KernelObject.tcb t).slotCap s = none := by
   unfold threadQuiescent threadLinksQuiescent at h
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-  have h0 : t.spaceCells[0] = none := h.1.1.1.2
-  have h1 : t.spaceCells[1] = none ∧ t.spaceCells[2] = none ∧ t.spaceCells[3] = none :=
+  have h0 : t.cspaceRootCap = none := h.1.1.1.2
+  have h1 : t.vspaceRootCap = none ∧ t.ipcBufferCap = none ∧ t.faultHandlerCap = none :=
     ⟨h.1.1.2, h.1.2, h.2⟩
   show t.spaceSlotCap s = none
   unfold TCB.spaceSlotCap
@@ -2725,8 +2725,8 @@ theorem threadQuiescent_codes {t : TCB} (h : threadQuiescent t = true) :
     t.replyWaiterNextCode = 0 ∧ t.replyWaiterPrevCode = 0 ∧
     t.replyWaitersHeadCode = 0 ∧ t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
-    t.timeoutBudget = none ∧ t.yieldToCode = 0 ∧ t.spaceCells[0] = none ∧
-    t.spaceCells[1] = none ∧ t.spaceCells[2] = none ∧ t.spaceCells[3] = none := by
+    t.timeoutBudget = none ∧ t.yieldToCode = 0 ∧ t.cspaceRootCap = none ∧
+    t.vspaceRootCap = none ∧ t.ipcBufferCap = none ∧ t.faultHandlerCap = none := by
   unfold threadQuiescent threadLinksQuiescent at h
   simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none, and_assoc] at h
   exact h

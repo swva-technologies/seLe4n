@@ -1104,7 +1104,7 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
         replyCapRequest st tid true = frameCapRequestOf st stcb
           (routedExtraCaps tcb.registerContext))
     (hLongW : long = true → ReplyRecvLongRouted st tid tcb.registerContext len extraCaps label) :
-    replyRecvAfterReplyRoute ctx executingCore tid capWord tcb.registerContext tcb.spaceCells[0]
+    replyRecvAfterReplyRoute ctx executingCore tid capWord tcb.registerContext tcb.cspaceRootCap
         long len extraCaps label rid c badge grant st =
       replyRecvRoutedK ctx
         (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid tcb.registerContext long len
@@ -1114,7 +1114,7 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
   cases hT'
   have hGate : replyRecvCallerGate (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid
       tcb.registerContext long len extraCaps label st) tid tcb =
-      replyRecvOperandGate tid tcb.spaceCells[0] (SeLe4n.CPtr.ofWord capWord) := rfl
+      replyRecvOperandGate tid tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord) := rfl
   obtain ⟨hAns, hFlow⟩ := replyRecvAnsweringReply?_answers hA
   rw [replyRecvAfterReplyRoute_eq (hShort := hShort) (hLong := hLong) (hLongW := hLongW)
     (hAns := hAns) (hFlow := hFlow)]
@@ -1129,12 +1129,12 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
     replyRecvAfterReplyRunR_eq (replyRecvReplyLegEdges_of_answering hT (hG ▸ hA)), hG, hGate,
     ← replyRecvEntryLookupOkW_eq _ tid _ _ st rfl]
   rcases replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid
-      tcb.spaceCells[0] (SeLe4n.CPtr.ofWord capWord)) tid)
+      tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord)) tid)
       (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid
       tcb.registerContext long len extraCaps label st) tid executingCore rid c badge grant st with
     ⟨ke, s⟩ | ⟨⟨⟩, s⟩
   · dsimp only [liftReport]
-    exact replyRecvAfterReplyOutcomeW_eq tid tcb.spaceCells[0] (SeLe4n.CPtr.ofWord capWord)
+    exact replyRecvAfterReplyOutcomeW_eq tid tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord)
       (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid tcb.registerContext long len
         extraCaps label st) rfl _ ke _
   · rfl

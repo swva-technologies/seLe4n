@@ -54,6 +54,47 @@ def dispatchOperationFromAbi (ctx : LabelingContext)
   dispatchFromAbi ctx executingCore sid.syscall.number.toUInt32 x0 (sid.msgInfoWithLabel x1)
     x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
 
+/-! ## The operand arms
+
+The arms the entry runs once its operand has looked up, compiled once each, for
+the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -/
+
+/-- `replyOperandArmThenTaintR`, compiled once. -/
+@[noinline] def replyOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len extraCaps label : Nat) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
+    RefusalCarrying Unit := fun st =>
+  replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len extraCaps label tid core
+    (syscallRequiredRight .reply) operand st
+
+/-- `transferringOperandArmThenTaintR`, compiled once. -/
+@[noinline] def transferringOperandArm (ctx : LabelingContext) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
+    RefusalCarrying Unit := fun st =>
+  transferringOperandArmThenTaintR ctx sid rf len tid core (syscallRequiredRight sid) operand st
+
+/-- `sendOperandArmThenTaintR`, compiled once. -/
+@[noinline] def sendOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (operand : Option Capability) : RefusalCarrying Unit := fun st =>
+  sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
+    (syscallRequiredRight .send) operand st
+
+/-- `callOperandArmThenTaintR`, compiled once. -/
+@[noinline] def callOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (operand : Option Capability) : RefusalCarrying Unit := fun st =>
+  callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
+    (syscallRequiredRight .call) operand st
+
+/-- `invocationOperandArmR`, compiled once. -/
+@[noinline] def invocationOperandArm (ctx : LabelingContext) (sid : SyscallId)
+    (capAddr : SeLe4n.CPtr) (xc : Nat) (rf : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
+    RefusalCarrying Unit := fun st =>
+  invocationOperandArmR ctx sid capAddr xc rf tid core operand st
+
 /-- `syscallDispatchCrossCoreStep`, compiled once. -/
 @[noinline] def dispatchCrossCoreStep (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32)

@@ -2312,10 +2312,10 @@ thread, card, 2026-10-25: "list order"). -/
       (SlotOccupancy.nextAt cn.occ (cn.occHead - 1)).toNat
     else cn.occHead.toNat
   | .tcb t =>
-    if t.spaceCells[0].isSome && skip != 1 then 1
-    else if t.spaceCells[1].isSome && skip != 2 then 2
-    else if t.spaceCells[2].isSome && skip != 3 then 3
-    else if t.spaceCells[3].isSome && skip != 4 then 4 else 0
+    if t.cspaceRootCap.isSome && skip != 1 then 1
+    else if t.vspaceRootCap.isSome && skip != 2 then 2
+    else if t.ipcBufferCap.isSome && skip != 3 then 3
+    else if t.faultHandlerCap.isSome && skip != 4 then 4 else 0
   | _ => 0
 
 /-- **Whether a thread the loop reaches is finalised**: its own record quiescent

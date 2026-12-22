@@ -37,17 +37,16 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 /-- The caller's CSpace root: CNode 10, radix 3, behind a 61-bit guard so a
 64-bit CPtr names its slot by its low three bits. -/
 private def rootCap : Capability :=
-  { target := .object ⟨10⟩, rights := AccessRightSet.ofList [.read, .write, .grant],
-    cnodeGuardSize := 61 }
+  { Capability.of (.object ⟨10⟩) (AccessRightSet.ofList [.read, .write, .grant]) with cnodeGuardSize := 61 }
 
 private def frameCap (id : Nat) : Capability :=
-  { target := .object (.ofNat id), rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object (.ofNat id)) (AccessRightSet.ofList [.read, .write]))
 
 /-- A thread whose CSpace root is `rootCap` and VSpace root is object 100. -/
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (bufferSlot : Option Capability := none) : TCB :=
   { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩,
-    spaceCells := #v[some rootCap,
+    spaceCaps := .ofVector #v[some rootCap,
       TCB.spaceCellOf ⟨100⟩ TCB.vspaceRootRights, bufferSlot, none],
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := state }
 
@@ -56,7 +55,7 @@ private def rootCNode : CNode :=
   CNode.ofList 3
     [(SeLe4n.Slot.ofNat 3, frameCap 50),
      (SeLe4n.Slot.ofNat 4, frameCap 51),
-     (SeLe4n.Slot.ofNat 5, { target := .object ⟨60⟩, rights := AccessRightSet.ofList [.read] })]
+     (SeLe4n.Slot.ofNat 5, (Capability.of (.object ⟨60⟩) (AccessRightSet.ofList [.read])))]
 
 private def mkState (objs : List (ObjId × KernelObject))
     (current : Option SeLe4n.ThreadId := none) : SystemState :=
@@ -82,7 +81,7 @@ private def twoThreads (state : ThreadState := .Ready) (current : Option SeLe4n.
   mkState [(⟨1⟩, .tcb (mkTcb 1)), (⟨2⟩, .tcb (mkTcb 2 state bufferSlot))] current
 
 private def slotTarget (st : SystemState) : Option CapTarget :=
-  (st.getTcb? ⟨2⟩).bind (fun t => t.spaceCells[2].map (·.target))
+  (st.getTcb? ⟨2⟩).bind (fun t => t.ipcBufferCap.map (·.target))
 
 private def bufferAddr (st : SystemState) : Option Nat :=
   (st.getTcb? ⟨2⟩).map (·.ipcBuffer.toNat)
@@ -142,7 +141,7 @@ private def ib005_noExtraCap : IO Unit :=
 /-- IB-006: an extra capability the caller's CSpace cannot resolve is a lookup
 failure. -/
 private def ib006_lookupFails : IO Unit := do
-  let st := mkState [(⟨1⟩, .tcb { mkTcb 1 with spaceCells := #v[none, none, none, none] }),
+  let st := mkState [(⟨1⟩, .tcb { mkTcb 1 with spaceCaps := .ofVector #v[none, none, none, none] }),
     (⟨2⟩, .tcb (mkTcb 2))]
   expectErr "unresolvable extra capability" (setBuffer st (some 3) 1024)
     (fun e => match e with | .failedLookup _ _ => true | _ => false)

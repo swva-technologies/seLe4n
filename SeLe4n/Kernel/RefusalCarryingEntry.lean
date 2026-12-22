@@ -2347,12 +2347,12 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
         ((dispatchOperandCheckedK sid capAddr tid executingCore xc arm st kPre kArm onLookup =
             kArm (dispatchOperandCheckedR capAddr tid executingCore xc arm st) ∧
           ∀ ke s, dispatchOperandCheckedR capAddr tid executingCore xc arm st = .error (ke, s) →
-            ∀ a e, syscallOperandLookup sid ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ xc st =
+            ∀ a e, syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
               .error (a, e) → e ≠ ke) ∨
          ∃ a e s, dispatchOperandCheckedK sid capAddr tid executingCore xc arm st kPre kArm
             onLookup = onLookup a e s ∧
           dispatchOperandCheckedR capAddr tid executingCore xc arm st = .error (e, s) ∧
-          syscallOperandLookup sid ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ xc st =
+          syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             .error (a, e)) := by
   unfold dispatchOperandCheckedK dispatchOperandCheckedR
   by_cases hc : (!(st.scheduler.currentOnCore executingCore).isEqSome tid) = true
@@ -2400,7 +2400,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
       simp only [hF]
       by_cases hN : capHeldNone (SystemState.lookupSlotCap st { cnode := cn, slot := sl }) = true
       · rw [if_pos (by simpa only [slotHeldNone] using hN), if_pos hN]
-        have hLk : syscallOperandLookup sid ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ xc st =
+        have hLk : syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             if syscallReceivesOnCap sid then .error (capAddr, .invalidCapability 0) else .ok () := by
           revert hN
           cases hC : SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
@@ -2427,7 +2427,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
         cases SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
         | none => intro hN; exact absurd rfl hN
         | some cap => intro hN; exact ⟨cap, rfl, by simpa only [capHeldNone, Bool.not_eq_true] using hN⟩
-      have hResolve : syscallResolveCap ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ st = .ok (cap, st) := by
+      have hResolve : syscallResolveCap ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ st = .ok (cap, st) := by
         simp only [syscallResolveCap, SyscallGate.lookupSlot_mk, hRes, hC, hIdle, Bool.false_eq_true,
           ↓reduceIte]
       simp only [hC]
@@ -2438,8 +2438,8 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
             else noCapRefusal false kArm (onLookup capAddr) (arm (some cap) st)) =
             noCapRefusal noCap kArm (onLookup capAddr) (arm (some cap) st) ∧
           (noCap = true → syscallOperandLookup sid
-            ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ xc st = .error (capAddr, .invalidCapability 0)) ∧
-          (∀ a e, syscallOperandLookup sid ⟨tid, tcb.spaceCells[0], capAddr, rr⟩ xc st =
+            ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st = .error (capAddr, .invalidCapability 0)) ∧
+          (∀ a e, syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             .error (a, e) → noCap = true ∧ a = capAddr ∧ e = (.invalidCapability 0)) := by
         rw [receiveRefusedAt_some]
         by_cases hG : receiveGateRefuses sid tid st cap = true
@@ -2449,7 +2449,8 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
               Except.error.injEq, Prod.mk.injEq] at h
             exact ⟨rfl, h.1.symm, h.2.symm⟩
         · refine ⟨false, by simp [hG], (fun h => nomatch h), fun a e h => ?_⟩
-          simp [syscallOperandLookup, hResolve, hXf, hF, hG] at h
+          simp only [syscallOperandLookup, hResolve, hXf, hF, hG] at h
+          cases h
       rw [hK]
       unfold noCapRefusal
       rcases hA : arm (some cap) st with ⟨e, s⟩ | v <;> (try dsimp only)
@@ -2849,7 +2850,7 @@ def EntryOperandOutcome {β : Type} (ctx : LabelingContext) (executingCore : Con
     replyRecvLooksUpAfterReply ctx decoded tid st = false ∧
     ((result = kRes (syscallEntryCheckedR ctx executingCore st) ∧
       ∀ ke s, syscallEntryCheckedR ctx executingCore st = .error (ke, s) → (∀ a e,
-        syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0], decoded.capAddr,
+        syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
           syscallRequiredRight decoded.syscallId⟩
           (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
             .error (a, e) → e ≠ ke) ∧
@@ -2857,12 +2858,12 @@ def EntryOperandOutcome {β : Type} (ctx : LabelingContext) (executingCore : Con
           syscallRequiredRight decoded.syscallId⟩ decoded s ke = none) ∨
      (∃ a e s, result = kLook decoded.syscallId a e s ∧
       syscallEntryCheckedR ctx executingCore st = .error (e, s) ∧
-      syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0], decoded.capAddr,
+      syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
         syscallRequiredRight decoded.syscallId⟩
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .error (a, e)) ∨
      ∃ ke s replyAddr lf, result = kLook decoded.syscallId replyAddr (.failedLookup false lf) s ∧
       syscallEntryCheckedR ctx executingCore st = .error (ke, s) ∧
-      (∀ a e, syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0], decoded.capAddr,
+      (∀ a e, syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
           syscallRequiredRight decoded.syscallId⟩
           (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
             .error (a, e) → e ≠ ke) ∧
@@ -2970,12 +2971,12 @@ theorem entryOperandOutcome_of_replyArm {β : Type} (ctx : LabelingContext)
             (fun lf s => kLook decoded.syscallId replyAddr (.failedLookup false lf) s)
             (syscallEntryCheckedR ctx executingCore st) ∧
           ∀ ke s, syscallEntryCheckedR ctx executingCore st = .error (ke, s) → ∀ a e,
-            syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0], decoded.capAddr,
+            syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
               syscallRequiredRight decoded.syscallId⟩ (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
                 .error (a, e) → e ≠ ke) ∨
         ∃ a e s, result = kLook decoded.syscallId a e s ∧
           syscallEntryCheckedR ctx executingCore st = .error (e, s) ∧
-          syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0], decoded.capAddr,
+          syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
             syscallRequiredRight decoded.syscallId⟩ (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .error (a, e)) :
     EntryOperandOutcome ctx executingCore st kRes kLook result := by
   -- The reply capability's lookup is re-read on the state the refusal hands

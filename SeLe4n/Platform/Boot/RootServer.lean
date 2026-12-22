@@ -162,8 +162,9 @@ def rootServerCNode (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode
     (pageTableCapability (r.objId 1))).insert (r.cnodeSlot 2)
     (pageTableCapability (r.objId 2))).insert (r.cnodeSlot 3) (pageTableCapability (r.objId 3))
 
--- Its proofs read the CNode through its lemmas, never through four slot writes.
-attribute [local irreducible] rootServerCNode
+-- Its proofs read the CNode, and the thread's slots, through their lemmas, never
+-- through the slot writes.
+attribute [local irreducible] rootServerCNode CapArray.put
 
 /-- The root task once the stage has run: the derived frame capability in its
     buffer slot and the buffer address set (seL4's `tcbBuffer`,
@@ -179,7 +180,7 @@ def rootServerThread (r : RootServerReservation) (t : TCB) : TCB :=
     address is canonical and the address space is named by an ASID. -/
 def rootServerInstallable (st : SystemState) (r : RootServerReservation) (t : TCB) (cn : CNode)
     (vs : VSpaceRoot) : Bool :=
-  t.spaceCells[2].isNone &&
+  t.ipcBufferCap.isNone &&
     (List.range rootServerPages).all (fun i =>
       decide ((r.cnodeSlot i).toNat < cn.slotCount) && (cn.lookup (r.cnodeSlot i)).isNone &&
         (st.getObject? (r.objId i)).isNone) &&
@@ -328,7 +329,7 @@ theorem createEntries_frame {α : Type} (proj : SystemState → α)
 /-- The installable check, read clause by clause. -/
 theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation} {t : TCB}
     {cn : CNode} {vs : VSpaceRoot} (h : rootServerInstallable st r t cn vs = true) :
-    t.spaceCells[2] = none ∧
+    t.ipcBufferCap = none ∧
     (∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount ∧
       cn.lookup (r.cnodeSlot i) = none ∧ st.objects[r.objId i]? = none) ∧
     vs.tableBase.isSome = true ∧ vs.tables = [] ∧
@@ -798,13 +799,21 @@ theorem rootServerThread_spaceSlotCap (r : RootServerReservation) (t : TCB) (s :
 
 @[simp] theorem rootServerThread_cspaceRoot (r : RootServerReservation) (t : TCB) :
     (rootServerThread r t).cspaceRoot = t.cspaceRoot := by
-  show TCB.spaceCellObject (t.spaceCells.setIfInBounds 2 _)[0] = TCB.spaceCellObject t.spaceCells[0]
-  rw [Vector.getElem_setIfInBounds_ne (by decide) (by decide)]
+  have hC : (rootServerThread r t).spaceCells =
+      t.spaceCells.setIfInBounds 2 (some (rootServerBufferCap r)) :=
+    TCB.insertSpaceCap_spaceCells t TCB.ipcBufferSlot (rootServerBufferCap r)
+  show TCB.spaceCellObject (rootServerThread r t).spaceCells[0] =
+    TCB.spaceCellObject t.spaceCells[0]
+  rw [hC, Vector.getElem_setIfInBounds_ne (by decide) (by decide)]
 
 @[simp] theorem rootServerThread_vspaceRoot (r : RootServerReservation) (t : TCB) :
     (rootServerThread r t).vspaceRoot = t.vspaceRoot := by
-  show TCB.spaceCellObject (t.spaceCells.setIfInBounds 2 _)[1] = TCB.spaceCellObject t.spaceCells[1]
-  rw [Vector.getElem_setIfInBounds_ne (by decide) (by decide)]
+  have hC : (rootServerThread r t).spaceCells =
+      t.spaceCells.setIfInBounds 2 (some (rootServerBufferCap r)) :=
+    TCB.insertSpaceCap_spaceCells t TCB.ipcBufferSlot (rootServerBufferCap r)
+  show TCB.spaceCellObject (rootServerThread r t).spaceCells[1] =
+    TCB.spaceCellObject t.spaceCells[1]
+  rw [hC, Vector.getElem_setIfInBounds_ne (by decide) (by decide)]
 
 /-- **A capability the stage makes**: the mapped frame's (in the root CNode),
     its derived copy (in the buffer slot), or a table's. -/

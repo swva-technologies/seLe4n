@@ -216,6 +216,7 @@ theorem installIrqNodes_notificationInertObjects (n : Nat) (hn : n ≤ Interrupt
   · cases hk; rfl
   · exact h k o hk
 
+attribute [local irreducible] CapArray.put in
 /-- The root server's objects are inert, and its thread keeps its IPC state and
 its notification-queue links. -/
 theorem installRootServer_notificationInertObjects (config : PlatformConfig)
@@ -230,7 +231,8 @@ theorem installRootServer_notificationInertObjects (config : PlatformConfig)
     · rw [hF] at hk; cases hk; rfl
     · rw [hF] at hk; cases hk; rfl
     · rw [hF] at hk; cases hk; rfl
-    · rw [hF] at hk; cases hk
+    · rw [hF] at hk
+      obtain rfl := Option.some.inj hk
       exact (h k _ hPre : notificationInertObject (.tcb t) = true)
 
 /-- Linking the boot capabilities writes only derivation links. -/

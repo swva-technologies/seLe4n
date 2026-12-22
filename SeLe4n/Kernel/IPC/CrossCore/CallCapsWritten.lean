@@ -50,8 +50,8 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
-        badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true scId donorHome doneeHome := by
+        badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
@@ -99,8 +99,8 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf
-        len badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true scId donorHome doneeHome := by
+        len badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
@@ -170,8 +170,8 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (hCR : caller.isReserved = false) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4) :
     callLinkCapsDelivered st endpointId caller r rt rid layout rf len badgeWord badged core
-        ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
-        rt.spaceCells[0] =
+        ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count rt.ipcBufferCap rt.ipcBuffer
+        rt.cspaceRootCap =
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r core
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
@@ -229,8 +229,8 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
     (hCR : caller.isReserved = false) (hNe : caller ≠ r)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
     callLinkCapsDeliveredLong st endpointId caller r rt rid layout rf len badgeWord badged core
-        ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
-        rt.spaceCells[0] =
+        ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count rt.ipcBufferCap rt.ipcBuffer
+        rt.cspaceRootCap =
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r core
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)

@@ -256,10 +256,10 @@ def SyscallGate.lookupSlot (gate : SyscallGate) (st : SystemState) :
   | none => .error .invalidRoot
 
 theorem SyscallGate.lookupSlot_eq (gate : SyscallGate) (tcb : TCB) (st : SystemState)
-    (h : gate.cspaceRootCap = tcb.spaceCells[0]) :
+    (h : gate.cspaceRootCap = tcb.cspaceRootCap) :
     gate.lookupSlot st = SeLe4n.Kernel.lookupSlot tcb gate.capAddr st := by
   unfold SyscallGate.lookupSlot SeLe4n.Kernel.lookupSlot; rw [h]
-  cases tcb.spaceCells[0] <;> rfl
+  cases tcb.cspaceRootCap <;> rfl
 
 /-- `SyscallGate.lookupSlot` reads only CNodes. -/
 theorem SyscallGate.lookupSlot_congr_getCNode? (gate : SyscallGate)
@@ -294,8 +294,18 @@ theorem SyscallGate.lookupSlotK_eq {α : Type} (gate : SyscallGate) (st : System
 thread. -/
 @[simp] theorem SyscallGate.lookupSlot_mk (c : SeLe4n.ThreadId) (tcb : TCB)
     (a : SeLe4n.CPtr) (r : Option AccessRight) (st : SystemState) :
-    SyscallGate.lookupSlot (SyscallGate.mk c tcb.spaceCells[0] a r) st =
+    SyscallGate.lookupSlot (SyscallGate.mk c tcb.cspaceRootCap a r) st =
       SeLe4n.Kernel.lookupSlot tcb a st := rfl
+
+/-- `lookupSlot_mk` with the thread's CSpace root read from its slot words, the
+form `simp` leaves it in. -/
+@[simp] theorem SyscallGate.lookupSlot_mk_words (c : SeLe4n.ThreadId) (tcb : TCB)
+    (a : SeLe4n.CPtr) (r : Option AccessRight) (st : SystemState) :
+    SyscallGate.lookupSlot (SyscallGate.mk c (capAt tcb.spaceCaps.words 0) a r) st =
+      SeLe4n.Kernel.lookupSlot tcb a st := by
+  have hR : tcb.cspaceRootCap = capAt tcb.spaceCaps.words 0 := by simp
+  rw [← hR]
+  exact SyscallGate.lookupSlot_mk c tcb a r st
 
 /-- `SyscallGate.lookupSlot` reads only the object store. -/
 theorem SyscallGate.lookupSlot_congr_objects (gate : SyscallGate)
@@ -566,7 +576,7 @@ fully-rights-bearing capability to an ordinary object — the shape every thread
 holds to its own TCB — fails the check. -/
 theorem extractAuditAuthority_rejects_non_audit_capability (oid : SeLe4n.ObjId) :
     extractAuditAuthority
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } = .error (.invalidCapability 0) := rfl
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) := rfl
 
 /-- **The reply capability's address a receive names**, when it names one
 (WS-SX SX7.3: seL4-MCS's `replyRegister`, x6): a `.receive` with `canReply`
@@ -1093,7 +1103,7 @@ def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
 reads it: its TCB's first space cell. -/
 @[inline] def callerCspaceRoot (st : SystemState) (tid : SeLe4n.ThreadId) : Option Capability :=
   match st.getObject? tid.toObjId with
-  | some (.tcb t) => t.spaceCells[0]
+  | some (.tcb t) => t.cspaceRootCap
   | _ => none
 
 /-- The gate a thread's own syscall reads its reply capability through: its
@@ -2632,7 +2642,7 @@ def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
     | some callerTcb =>
       let tcbGate : SyscallGate := {
         callerId      := callerTid
-        cspaceRootCap := callerTcb.spaceCells[0]
+        cspaceRootCap := callerTcb.cspaceRootCap
         capAddr       := args.tcbCPtr
         requiredRight := none
       }
@@ -2661,7 +2671,7 @@ theorem resolveSchedContextBindThread_ok_authorised
       args? = .ok args ∧
       st.getTcb? callerTid = some callerTcb ∧
       syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.tcbCPtr,
           requiredRight := none } st = .ok (tcbCap, st) ∧
       tcbCap.target = .object v.val.toObjId ∧
@@ -2678,7 +2688,7 @@ theorem resolveSchedContextBindThread_ok_authorised
       rw [hCaller] at h
       simp only at h
       cases hLk : syscallLookupCap
-          { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+          { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
             capAddr := args.tcbCPtr,
             requiredRight := none } st with
       | error e => rw [hLk] at h; cases h
@@ -2748,7 +2758,7 @@ def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
     | some callerTcb =>
       let gate : SyscallGate := {
         callerId      := callerTid
-        cspaceRootCap := callerTcb.spaceCells[0]
+        cspaceRootCap := callerTcb.cspaceRootCap
         capAddr       := args.tcbCPtr
         requiredRight := none
       }
@@ -2967,7 +2977,7 @@ def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
   | some callerTcb =>
     let frameGate : SyscallGate := {
       callerId      := callerTid
-      cspaceRootCap := callerTcb.spaceCells[0]
+      cspaceRootCap := callerTcb.cspaceRootCap
       capAddr       := args.frame
       requiredRight := none
     }
@@ -4651,7 +4661,7 @@ theorem resolveVSpaceMapFrame_ok_authorised
     ∃ (callerTcb : TCB) (frameObjId : SeLe4n.ObjId),
       st.getTcb? callerTid = some callerTcb ∧
       syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.frame,
           requiredRight := none } st = .ok (frameCap, st) ∧
       frameCap.target = .object frameObjId ∧
@@ -4665,7 +4675,7 @@ theorem resolveVSpaceMapFrame_ok_authorised
     rw [hCaller] at h
     simp only at h
     cases hLk : syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.frame,
           requiredRight := none } st with
     | error e => rw [hLk] at h; cases h
@@ -5445,7 +5455,7 @@ binds, so the two tiers cannot disagree about which notification is bound. -/
       | some callerTcb =>
         let ntfnGate : SyscallGate := {
           callerId      := tid
-          cspaceRootCap := callerTcb.spaceCells[0]
+          cspaceRootCap := callerTcb.cspaceRootCap
           capAddr       := args.notificationCPtr
           requiredRight := some .read
         }
@@ -6463,7 +6473,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           | some callerTcb =>
               simp only [hCaller] at hStep
               try dsimp only at hStep
-              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.spaceCells[0], capAddr := args.notificationCPtr, requiredRight := some .read } st with
+              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.cspaceRootCap, capAddr := args.notificationCPtr, requiredRight := some .read } st with
               | error e => simp only [hCap2] at hStep; cases hStep
               | ok notifId =>
                   simp only [hCap2] at hStep
@@ -8850,7 +8860,7 @@ noncomputable def replyRecvAfterReplyTaint (ctx : LabelingContext) (decoded : Sy
 through, as `dispatchSyscallChecked` builds it. -/
 noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SyscallGate :=
-  { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+  { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
     requiredRight := syscallRequiredRight decoded.syscallId }
 
 /-- **The state a refused answering reply-receive reports, with its reply's
@@ -9678,12 +9688,12 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
     by_cases hSig : receiveCompletesSignal ctx st tid = true
     · rw [if_pos hSig] at h
       obtain ⟨s, epId, hE, hRun⟩ := replyRecvCompletesSignalArmThen_ok h
-      obtain ⟨⟨target, rights, badge⟩, hL, hA, hT⟩ := replyRecvReceiveEndpoint_resolved hE
-      dsimp only at hT
-      subst hT
+      obtain ⟨cap, hL, hA, hT⟩ := replyRecvReceiveEndpoint_resolved hE
       refine ⟨s, _, ?_, hL, hA, ?_⟩
       · intro h0; cases h0
       unfold dispatchWithCapChecked dispatchCapabilityOnly
+      dsimp only
+      rw [hT]
       dsimp only
       rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
       rw [hX]
@@ -9702,12 +9712,12 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
         obtain ⟨summary, s'⟩ := r
         rw [hT] at h
         obtain ⟨s, epId, hE, hRun⟩ := replyRecvTransferThen_ok hT
-        obtain ⟨⟨target, rights, badge⟩, hL, hA, hTg⟩ := replyRecvReceiveEndpoint_resolved hE
-        dsimp only at hTg
-        subst hTg
+        obtain ⟨cap, hL, hA, hTg⟩ := replyRecvReceiveEndpoint_resolved hE
         refine ⟨s, _, ?_, hL, hA, ?_⟩
         · intro h0; cases h0
         unfold dispatchWithCapChecked dispatchCapabilityOnly
+        dsimp only
+        rw [hTg]
         dsimp only
         rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
         rw [hX]
@@ -9892,7 +9902,7 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
     | some (.tcb tcb) =>
       let gate : SyscallGate := {
         callerId     := tid
-        cspaceRootCap := tcb.spaceCells[0]
+        cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
         requiredRight := syscallRequiredRight decoded.syscallId
       }
@@ -10104,7 +10114,7 @@ noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
     | some (.tcb tcb) =>
       let gate : SyscallGate := {
         callerId     := tid
-        cspaceRootCap := tcb.spaceCells[0]
+        cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
         requiredRight := syscallRequiredRight decoded.syscallId
       }
@@ -12194,7 +12204,7 @@ theorem dispatchSyscallChecked_type_before_rights
     (hLookup : SystemState.lookupSlotCap st ref = some cap)
     (hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
@@ -12231,7 +12241,7 @@ theorem dispatchSyscallChecked_extraCaps_before_type
   -- failure names a syscall other than `.replyRecv`.
   have hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
@@ -12266,7 +12276,7 @@ theorem dispatchSyscallChecked_extraCaps_before_null
   -- failure names a syscall other than `.replyRecv`.
   have hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
@@ -12296,7 +12306,7 @@ theorem dispatchSyscallChecked_right_after_type
     (hNotReserved : SeLe4n.Kernel.capTargetsReservedKernelObject cap = false)
     (hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
@@ -12341,7 +12351,7 @@ theorem dispatchSyscallChecked_requires_right
         ∃ s cap ref,
           ((decoded.syscallId ≠ .replyRecv ∨
             replyRecvAnsweringReply? ctx
-              { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+              { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
                 requiredRight := syscallRequiredRight decoded.syscallId }
               decoded tid st = none) → s = st) ∧
           lookupSlot tcb decoded.capAddr s = .ok ref ∧
@@ -12402,7 +12412,7 @@ theorem syscallEntryChecked_implies_capability_held
           ∃ s cap ref,
             ((decoded.syscallId ≠ .replyRecv ∨
               replyRecvAnsweringReply? ctx
-                { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+                { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
                   requiredRight := syscallRequiredRight decoded.syscallId }
                 decoded tid st = none) → s = st) ∧
             lookupSlot tcb decoded.capAddr s = .ok ref ∧
@@ -12552,7 +12562,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
     (∀ (anyCap : Capability) (st' : SystemState),
       dispatchWithCapChecked ctx decoded tid executingCore gate anyCap st ≠ .ok ((), st')) ∧
     dispatchWithCapChecked ctx decoded tid executingCore gate
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } st = .error (.invalidCapability 0) ∧
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) st = .error (.invalidCapability 0) ∧
     (∀ (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
         (badge : Option SeLe4n.Badge) (child : Capability) (code : UInt64),
       mintDerivedCap parent rights kind badge = .ok child → child.target = .auditTrail code →

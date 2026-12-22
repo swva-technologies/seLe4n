@@ -104,15 +104,14 @@ private def fs008_freezeTcb : IO Unit := do
   let tid : ThreadId := ⟨1⟩
   let tcb : TCB :=
     { tid := tid, priority := ⟨10⟩, domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
   let frozen := freezeObject (.tcb tcb)
   expect "frozen TCB has correct type" (frozen.objectType == .tcb)
 
 /-- FS-009: freezeObject converts CNode to FrozenCNode -/
 private def fs009_freezeCNode : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨100⟩
-      rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object ⟨100⟩) (AccessRightSet.ofList [.read]))
   let cn : CNode :=
     CNode.ofList 4 [(SeLe4n.Slot.ofNat 3, cap)]
   let frozen := freezeObject (.cnode cn)

@@ -28,43 +28,6 @@ namespace SeLe4n.Model
 /-- The base-two logarithm of a slot's word count. -/
 def capSlotLog : Nat := 3
 
-namespace CapTarget
-
-/-- The target's constructor as a word (`CapTarget.tag`). -/
-@[inline] def tagWord : CapTarget → UInt64
-  | .object _ => 0
-  | .replyCap _ => 1
-  | .auditTrail _ => 2
-  | .schedControl _ => 3
-  | .irqControl _ => 4
-  | .irqHandler _ => 5
-  | .serviceRegistry _ => 6
-  | .asidControl _ => 7
-  | .asidPool _ => 8
-
-theorem tagWord_toNat (t : CapTarget) : t.tagWord.toNat = t.tag := by cases t <;> rfl
-
-theorem tag_lt (t : CapTarget) : t.tag < 9 := by cases t <;> simp [tag]
-
-/-- The target of constructor word `k` carrying word `w`, the inverse of
-`tagWord` and `word`; a `k` past the last constructor names an IRQ handler. -/
-@[inline] def ofTagWords (k w : UInt64) : CapTarget :=
-  if k = 0 then .object ⟨w⟩
-  else if k = 1 then .replyCap ⟨w⟩
-  else if k = 2 then .auditTrail w
-  else if k = 3 then .schedControl w
-  else if k = 4 then .irqControl w
-  else if k = 6 then .serviceRegistry w
-  else if k = 7 then .asidControl w
-  else if k = 8 then .asidPool ⟨w⟩
-  else .irqHandler w
-
-@[simp] theorem ofTagWords_tagWord_word (t : CapTarget) :
-    ofTagWords t.tagWord t.word = t := by
-  cases t <;> rfl
-
-end CapTarget
-
 namespace Capability
 
 /-- One bit for a flag. -/
@@ -207,14 +170,25 @@ end
 
 /-- A capability's head word. -/
 @[inline] def head (c : Capability) : UInt64 :=
-  headWord c.target.tagWord c.rights.word c.cnodeGuardSize c.badged c.mapped c.mapAsid.word
+  headWord c.targetTag c.rights.word c.cnodeGuardSize c.badged c.mapped c.mapAsid.word
+
+/-- A constructor word read from a slot's head, a word past the last constructor
+read as an interrupt handler's (`CapTarget.ofTagWords`); no written head holds
+one (`headTag_headWord`). -/
+@[inline] def clampTag (k : UInt64) : UInt64 := if k < 9 then k else 5
+
+theorem clampTag_lt (k : UInt64) : clampTag k < 9 := by
+  unfold clampTag; split
+  · assumption
+  · decide
 
 /-- **The capability a slot's words hold**: none where the head is zero. -/
 @[inline] def ofSlotWords (head target badge vaddr epoch free guard : UInt64) :
     Option Capability :=
   if head = 0 then none
   else some
-    { target := CapTarget.ofTagWords (headTag head) target
+    { targetTag := clampTag (headTag head)
+      targetWord := target
       rights := .ofByte (headRights head)
       badgeWord := SeLe4n.Badge.ofWord badge
       badged := headBadged head
@@ -224,21 +198,24 @@ end
       mapped := headMapped head
       freeIndexWord := free
       cnodeGuard := guard
-      cnodeGuardSize := headGuardSize head }
+      cnodeGuardSize := headGuardSize head
+      targetTag_lt := clampTag_lt _ }
+
+theorem targetTag_toNat_lt (c : Capability) : c.targetTag.toNat < 9 :=
+  UInt64.lt_iff_toNat_lt.mp c.targetTag_lt
 
 theorem head_ne_zero (c : Capability) : c.head ≠ 0 :=
-  headWord_ne_zero (by rw [CapTarget.tagWord_toNat]; exact CapTarget.tag_lt _) _ _ _ _ _
+  headWord_ne_zero c.targetTag_toNat_lt _ _ _ _ _
 
 /-- **A capability is read back from its words.** -/
 theorem ofSlotWords_words (c : Capability) :
-    ofSlotWords c.head c.target.word c.badgeWord.word c.mapVaddr.word c.mapEpoch
+    ofSlotWords c.head c.targetWord c.badgeWord.word c.mapVaddr.word c.mapEpoch
       c.freeIndexWord c.cnodeGuard = some c := by
-  have hT : c.target.tagWord.toNat < 9 := by
-    rw [CapTarget.tagWord_toNat]; exact CapTarget.tag_lt _
+  have hT := c.targetTag_toNat_lt
   rw [ofSlotWords, if_neg c.head_ne_zero]
   simp only [head, headTag_headWord hT, headRights_headWord hT, headGuardSize_headWord hT,
-    headBadged_headWord hT, headMapped_headWord hT, headAsid_headWord hT,
-    CapTarget.ofTagWords_tagWord_word, AccessRightSet.ofByte_word]
+    headBadged_headWord hT, headMapped_headWord hT, headAsid_headWord hT, clampTag,
+    if_pos c.targetTag_lt, AccessRightSet.ofByte_word]
   rfl
 
 /-- An empty slot's words hold no capability. -/

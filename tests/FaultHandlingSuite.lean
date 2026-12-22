@@ -289,24 +289,19 @@ private def grantReplyCPtr : SeLe4n.CPtr := SeLe4n.CPtr.ofNat 2
 private def rootCnode : CNode :=
   (SeLe4n.Model.CNode.ofSlots 2 ([
       (SeLe4n.Slot.ofNat 0,
-        { target := .object epHandler
-          rights := AccessRightSet.ofList [.read, .write, .grant]
-          badgeWord := (SeLe4n.Badge.ofNat 7), badged := true }),
+        { Capability.of (.object epHandler) (AccessRightSet.ofList [.read, .write, .grant]) with badgeWord := (SeLe4n.Badge.ofNat 7), badged := true }),
       (SeLe4n.Slot.ofNat 1,
-        { target := .object epHandler
-          rights := AccessRightSet.ofList [.read] }),
+        (Capability.of (.object epHandler) (AccessRightSet.ofList [.read]))),
       (SeLe4n.Slot.ofNat 2,
-        { target := .object epHandler
-          rights := AccessRightSet.ofList [.write, .grantReply]
-          badgeWord := (SeLe4n.Badge.ofNat 9), badged := true })
+        { Capability.of (.object epHandler) (AccessRightSet.ofList [.write, .grantReply]) with badgeWord := (SeLe4n.Badge.ofNat 9), badged := true })
     ]))
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId)
     (fh : Option SeLe4n.CPtr) : TCB :=
   { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
     ipcBuffer := SeLe4n.VAddr.ofNat 4096,
-    spaceCells := (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot).set 3
-      (fh.bind fun p => rootCnode.lookupCells (SeLe4n.Slot.ofNat p.toNat)),
+    spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot).set 3
+      (fh.bind fun p => rootCnode.lookupCells (SeLe4n.Slot.ofNat p.toNat))),
     threadState := .Ready, cpuAffinity := aff,
     registerContext :=
       SeLe4n.RegisterFile.withGprs 0 0x7000 (fun r => if r = 30 then 0xF00D else (r * 100).toUInt64) }
@@ -319,8 +314,8 @@ private def withReadOnlyBuffer (st : SystemState) (tid : SeLe4n.ThreadId) : Syst
   match st.getTcb? tid with
   | none => st
   | some t =>
-    let cell := t.spaceCells[2].map fun c => { c with rights := AccessRightSet.ofList [.read] }
-    match storeObject tid.toObjId (.tcb { t with spaceCells := t.spaceCells.set 2 cell }) st with
+    let cell := t.ipcBufferCap.map fun c => { c with rights := AccessRightSet.ofList [.read] }
+    match storeObject tid.toObjId (.tcb { t with spaceCaps := t.spaceCaps.put 2 cell }) st with
     | .ok ((), st') => st'
     | .error _ => st
 
@@ -434,7 +429,7 @@ private def faultReplyArm (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
           msgInfo := { length := mi.length, extraCaps := 0, label := mi.label },
           syscallId := .reply, msgRegs := msg.registers }
         replier core
-        { target := .replyCap rid, rights := AccessRightSet.ofList [.write] } 3 st with
+        (Capability.of (.replyCap rid) (AccessRightSet.ofList [.write])) 3 st with
       | .ok ((), s) => (s, .ok ())
       | .error e => (st, .error e)
   match replied with
@@ -645,7 +640,7 @@ private def runResolutionChecks : IO Unit := do
   -- and grant OR grant-reply.  The idiomatic handler capability withholds full
   -- grant and carries grant-reply; a send-and-grant reading refused it.
   let capWith (rs : List AccessRight) : Capability :=
-    { target := .object epHandler, rights := AccessRightSet.ofList rs }
+    (Capability.of (.object epHandler) (AccessRightSet.ofList rs))
   assertBool "send + grant-reply is an authorised fault-handler capability"
     (faultHandlerCapAuthorized (capWith [.write, .grantReply]))
   assertBool "send + grant is authorised too"
@@ -1289,7 +1284,7 @@ private def runUnknownSyscallChecks : IO Unit := do
 handler thread, with the write right every thread-configuration syscall
 demands. -/
 private def orphanTcbCap : Capability :=
-  { target := .object orphan.toObjId, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object orphan.toObjId) (AccessRightSet.ofList [.read, .write]))
 
 private def configGate : SyscallGate :=
   { callerId := handler, cspaceRootCap := some (cnodeCapOf cnRoot 0 62), capAddr := SeLe4n.CPtr.ofNat 0,
@@ -1322,7 +1317,7 @@ private def setSpaceState (st : SystemState) (slot2 : Option Capability) (fh : N
   let cnCap : Capability :=
     { cnodeCapOf cnRoot 0 62 with rights := AccessRightSet.ofList [.read, .write, .grant] }
   let vsCap : Capability :=
-    { target := .object vsRoot, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object vsRoot) (AccessRightSet.ofList [.read, .write]))
   let base := (rootCnode.insert (SeLe4n.Slot.ofNat 1) cnCap).insert (SeLe4n.Slot.ofNat 3) vsCap
   let cn : CNode := match slot2 with
     | some c => base.insert (SeLe4n.Slot.ofNat 2) c
@@ -1332,11 +1327,11 @@ private def setSpaceState (st : SystemState) (slot2 : Option Capability) (fh : N
   let objs := objs.insert orphanOldVs (.vspaceRoot { asid := ⟨2⟩ })
   let objs := match st.getTcb? orphan with
     | some t => objs.insert orphan.toObjId
-        (.tcb { t with spaceCells := (TCB.spaceCellsOf orphanOldCn orphanOldVs).set 3 none })
+        (.tcb { t with spaceCaps := .ofVector ((TCB.spaceCellsOf orphanOldCn orphanOldVs).set 3 none) })
     | none => objs
   let objs := match st.getTcb? handler with
     | some t => objs.insert handler.toObjId
-        (.tcb { t with spaceCells := t.spaceCells.set 0 (some (cnodeCapOf cnRoot 0 62)) })
+        (.tcb { t with spaceCaps := t.spaceCaps.put 0 (some (cnodeCapOf cnRoot 0 62)) })
     | _ => objs
   SeLe4n.Testing.withSenderCapAddrs { st with objects := objs } handler
     #[SeLe4n.CPtr.ofNat fh, SeLe4n.CPtr.ofNat 1, SeLe4n.CPtr.ofNat 3]
@@ -1344,9 +1339,7 @@ private def setSpaceState (st : SystemState) (slot2 : Option Capability) (fh : N
 /-- The send-and-grant-reply endpoint capability the root CNode's slot 2
 holds (`grantReplyCPtr`). -/
 private def grantReplyEpCap : Capability :=
-  { target := .object epHandler
-    rights := AccessRightSet.ofList [.write, .grantReply]
-    badgeWord := (SeLe4n.Badge.ofNat 9), badged := true }
+  { Capability.of (.object epHandler) (AccessRightSet.ofList [.write, .grantReply]) with badgeWord := (SeLe4n.Badge.ofNat 9), badged := true }
 
 /-- The thread's fault-handler slot. -/
 private def faultSlotOf (st : SystemState) (tid : SeLe4n.ThreadId) : Option Capability :=
@@ -1391,7 +1384,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
      | .ok (_, st') => (faultSlotOf st' orphan).isNone
      | .error _ => false)
   let readOnly : Capability :=
-    { target := .object epHandler, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object epHandler) (AccessRightSet.ofList [.read]))
   assertBool "a read-only capability is refused, naming capability 1"
     (errorOf (setSpace (setSpaceState stSusp0 (some readOnly) 2))
       == some (.invalidCapability 1))
@@ -1413,7 +1406,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
     SeLe4n.Testing.dispatchSyscallCheckedAsCurrent harnessLabelingContext
       { setSpaceDecoded with capAddr := SeLe4n.CPtr.ofNat 2 } handler c1
       (setSpaceState stSusp0
-        (some { target := .object orphan.toObjId, rights := AccessRightSet.ofList rights }) 0)
+        (some (Capability.of (.object orphan.toObjId) (AccessRightSet.ofList rights))) 0)
   assertBool "a capability without the write right cannot set a thread's space"
     (errorOf (viaLookup [.read]) == some .illegalAuthority)
   assertBool "…and with the write right the real lookup path installs the handler"
@@ -1465,7 +1458,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
   let stPlain := faultSuspendOnCore stRunning weak c3
   assertBool "control: a plain suspend records no fault"
     ((pendingFaultOf stPlain weak).isNone)
-  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 { orphanTcbCap with target := .object weak.toObjId } stPlain with
+  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 (orphanTcbCap.withTarget (.object weak.toObjId)) stPlain with
   | .ok (_, stW) =>
       assertBool "control: resuming an unfaulted thread does not touch its saved pc"
         (savedPcOf stW weak == some 0)
@@ -1672,7 +1665,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
   -- A CNode capability parked at slot 3 of the caller's root: the delete's
   -- type.  The checks run lookup, type, right, length.
   let cnodeCapAt3 (rights : List AccessRight) : SystemState :=
-    let cap : Capability := { target := .object cnRoot, rights := AccessRightSet.ofList rights }
+    let cap : Capability := (Capability.of (.object cnRoot) (AccessRightSet.ofList rights))
     let cn : KernelObject := .cnode (rootCnode.insert (SeLe4n.Slot.ofNat 3) cap)
     { stRunning with objects := stRunning.objects.insert cnRoot cn }
   let deleteAt3 (st : SystemState) :=
@@ -1696,7 +1689,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
   -- `illegalAuthority`.
   let auditCapAt3 : SystemState :=
     let cap : Capability :=
-      { target := .auditTrail CapTarget.authorityCode, rights := AccessRightSet.ofList [] }
+      (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList []))
     let cn : KernelObject := .cnode (rootCnode.insert (SeLe4n.Slot.ofNat 3) cap)
     { stRunning with objects := stRunning.objects.insert cnRoot cn }
   let declassifyAt3 := SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 SyscallId.declassify 3
@@ -1833,7 +1826,7 @@ private def replyGate : SyscallGate :=
     requiredRight := some .write }
 
 private def replyCapH : Capability :=
-  { target := .replyCap replyH, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.replyCap replyH) (AccessRightSet.ofList [.read, .write]))
 
 /-- WS-RR RR8.12 Cut C3a: does a scheduler-domain footprint name this core's run-queue
 write lock? -/
@@ -1942,7 +1935,7 @@ private def serverReplyGate : SyscallGate :=
     requiredRight := some .write }
 
 private def serverReplyCap : Capability :=
-  { target := .replyCap replyS, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.replyCap replyS) (AccessRightSet.ofList [.read, .write]))
 
 /-- Fault delivery is a Call, so the faulted thread is the recorded caller of
 the handler's reply object, and a handler loop answers it with `ReplyRecv`.

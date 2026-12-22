@@ -72,8 +72,8 @@ theorem replyRendezvousCaps_eq_delivered (st : SystemState) (c server : SeLe4n.T
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
+        ct.cspaceRootCap) := by
   have hA := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
     (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
   unfold performReplyCapsDelivered
@@ -158,8 +158,8 @@ theorem replyTransferChecked_caps_inPlace (ctx : LabelingContext) (st : SystemSt
         { registers := Architecture.regMessageBody layout rf len,
           badge := SeLe4n.Badge.opt badgeWord badged } true core st keep =
       .ok ((), performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] (routedExtraCaps stcb.registerContext)
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps stcb.registerContext)
+        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap) := by
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hNF : threadHasPendingFault st c = false := by

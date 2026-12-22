@@ -50,7 +50,7 @@ private def emptyFrozenState : FrozenSystemState :=
 /-- Helper: construct a test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
   { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct a FrozenSystemState with given objects. -/
 private def mkFrozenState (objs : List (ObjId × FrozenKernelObject))
@@ -448,10 +448,7 @@ private def frozenBudgetTickPlacesExhaustedContext : IO Unit := do
 /-- FO-007: frozenCspaceLookup — O(1) radix lookup -/
 private def fo007_cspaceLookup : IO Unit := do
   -- Create a CNodeRadix with one slot
-  let cap : Capability := {
-    target := .object ⟨42⟩
-    rights := .ofNat 7
-  }
+  let cap : Capability := (Capability.of (.object ⟨42⟩) (.ofNat 7))
   let radix := (CNodeRadix.empty 4).insert (SeLe4n.Slot.ofNat 3) cap
   let cn : FrozenCNode := { radixWidth := 4, slots := radix }
   let fst := mkFrozenState [(⟨10⟩, .cnode cn)]
@@ -514,7 +511,7 @@ private def fo011_serviceLookup : IO Unit := do
   let reg : ServiceRegistration := {
     iface := { ifaceId := ⟨1⟩, methodCount := 1, maxMessageSize := 64,
                maxResponseSize := 64, requiresGrant := false }
-    endpointCap := { target := .object ⟨42⟩, rights := .ofNat 7 }
+    endpointCap := (Capability.of (.object ⟨42⟩) (.ofNat 7))
   }
   -- A service's identity is its endpoint's: `⟨42⟩`.  The endpoint records the
   -- registration — its flag and words, since WS-ZA ZA5.9 its only home — which
@@ -542,7 +539,7 @@ private def fo012_serviceLookupMissing : IO Unit := do
 
 /-- FO-013: frozenCspaceDelete — erase slot from frozen CNode -/
 private def fo013_cspaceDelete : IO Unit := do
-  let cap : Capability := { target := .object ⟨42⟩, rights := .ofNat 7 }
+  let cap : Capability := (Capability.of (.object ⟨42⟩) (.ofNat 7))
   let radix := (CNodeRadix.empty 4).insert (SeLe4n.Slot.ofNat 3) cap
   let cn : FrozenCNode := { radixWidth := 4, slots := radix }
   let fst := mkFrozenState [(⟨10⟩, .cnode cn)]
@@ -562,7 +559,7 @@ whose capability is gone — the defect the live cut closes.  The control is the
 same capability with no record, which FO-013 already deletes. -/
 private def fo013b_cspaceDeleteRefusesMappedFrameCap : IO Unit := do
   let cap : Capability :=
-    Capability.withMapping { target := .object ⟨42⟩, rights := .ofNat 7 }
+    Capability.withMapping (Capability.of (.object ⟨42⟩) (.ofNat 7))
       (some { asid := SeLe4n.ASID.ofNat 3, vaddr := SeLe4n.VAddr.ofNat 0x60000 })
   let radix := (CNodeRadix.empty 4).insert (SeLe4n.Slot.ofNat 3) cap
   let cn : FrozenCNode := { radixWidth := 4, slots := radix }
@@ -585,7 +582,7 @@ decide *last*, so it refuses.  Two controls: the same capability once the root
 no longer holds the table (a stale record, which the live kernel reads as not
 installed), and a capability naming a table installed nowhere — both delete. -/
 private def fo013c_cspaceDeleteRefusesInstalledTableCap : IO Unit := do
-  let cap : Capability := { target := .object ⟨42⟩, rights := .ofNat 3 }
+  let cap : Capability := (Capability.of (.object ⟨42⟩) (.ofNat 3))
   let radix := (CNodeRadix.empty 4).insert (SeLe4n.Slot.ofNat 3) cap
   let cn : FrozenCNode := { radixWidth := 4, slots := radix }
   let inst : PageTableInstall := { root := ⟨20⟩, levelWord := 1, indexWord := 0 }
@@ -756,7 +753,7 @@ private def fo020_frozenCspaceMint : IO Unit := do
   -- `v0.36.38`: the source carries a mapping record, which a new capability
   -- must not inherit — it made no mapping (seL4's `deriveCap`).
   let testCap : Capability :=
-    Capability.withMapping { target := .object epId, rights := .ofNat 7 }
+    Capability.withMapping (Capability.of (.object epId) (.ofNat 7))
       (some { asid := SeLe4n.ASID.ofNat 1, vaddr := SeLe4n.VAddr.ofNat 0x1000 })
   match frozenCspaceMint cnodeId (SeLe4n.Slot.ofNat 0) testCap st0 with
   | .ok ((), st1) =>
@@ -1054,7 +1051,7 @@ actually called; `fo033` pins exactly that. -/
 threads.  Small enough to read, and containing every kind the recorded
 divergences touched. -/
 private def diffTcb (n : Nat) : TCB :=
-  { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨64⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
+  { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨64⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 private def diffEpId    : SeLe4n.ObjId := ⟨60⟩
 private def diffNotifId : SeLe4n.ObjId := ⟨61⟩
@@ -1082,8 +1079,7 @@ private def diffAddCSpace (ist : IntermediateState)
 
 /-- The capability naming `oid`, as an actor's CSpace would hold it. -/
 private def diffObjCap (oid : SeLe4n.ObjId) : Capability :=
-  { target := .object oid,
-    rights := AccessRightSet.ofList [.read, .write, .grant] }
+  (Capability.of (.object oid) (AccessRightSet.ofList [.read, .write, .grant]))
 
 /-! The three adders below take the object's *structure* rather than a
 `KernelObject`, so the builder's CNode-slot and VSpace-mapping obligations are

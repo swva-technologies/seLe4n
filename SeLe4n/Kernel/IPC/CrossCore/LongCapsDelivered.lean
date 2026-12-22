@@ -304,8 +304,8 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
           s.capInfo
       | .error _ => st) =
       performSendCapsDeliveredLong st endpointId r (ThreadId.linkCode next) layout rf len sender
-        badgeWord badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] := by
+        badgeWord badged core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
+        rt.ipcBuffer rt.cspaceRootCap := by
   have hAY0 : ipcBufferReadsAgree
       (wakeThread (storeSendRendezvousWith st endpointId r next ipcReadyTcb) r core).1 st :=
     (ipcBufferReadsAgree_wakeThread _ r core).trans
@@ -420,8 +420,8 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
           (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
-        badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] false scId donorHome doneeHome := by
+        badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count rt.ipcBufferCap
+        rt.ipcBuffer rt.cspaceRootCap false scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
@@ -486,8 +486,8 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
       | .ok (s, st'') => Architecture.stageWokenDelivery st'' (some r) s.capInfo
       | .error _ => st) =
       performCallNoReplyCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next)
-        len badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+        len badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) := by
   have hA := ipcBufferReadsAgree_storeCallNoReplyReady st endpointId caller r true
@@ -623,7 +623,7 @@ theorem ipcBufferReadsAgree_callNoLinkTakeReady (st : SystemState) (endpointId :
     (s : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (receiver : SeLe4n.ThreadId) :
     ipcBufferReadsAgree ((((storePopHead st endpointId false s next).updateTcb
       s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb receiver receiverReady) st := by
-  have hR : ∀ t : TCB, (receiverReady t).spaceCells[2] = t.spaceCells[2] ∧
+  have hR : ∀ t : TCB, (receiverReady t).ipcBufferCap = t.ipcBufferCap ∧
       (receiverReady t).ipcBuffer = t.ipcBuffer := fun _ => ⟨rfl, rfl⟩
   exact (ipcBufferReadsAgree_updateTcb _ receiver receiverReady hR).trans
     ((ipcBufferReadsAgree_updateTcb _ s (TCB.inactiveAfterCall true) (fun _ => ⟨rfl, rfl⟩)).trans

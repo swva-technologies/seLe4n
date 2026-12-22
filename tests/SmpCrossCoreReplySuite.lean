@@ -274,7 +274,7 @@ private def replyMsg2 : IpcMessage :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) (ipc : ThreadIpcState) : TCB :=
   (TCB.setIpcState
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff } ipc)
 
 private def replyLocal711 : SeLe4n.ReplyId := ⟨711⟩
@@ -758,52 +758,10 @@ private def runDonationChecks : IO Unit := do
   -- The state-resolved reply footprint is proof-only: that it holds the returned
   -- SchedContext's and the recorded server's write locks on a delegated reply is
   -- `lockSet_endpointReplyOnCore_covers_donationPop`, for every state.
-  -- ==========================================================================
-  -- `v0.35.44`: WS-HP HP6.2 — the ORPHAN HEAD, where the two resolvers disagree
-  -- ==========================================================================
-  --
-  -- The decisive witness for the repoint, and the shape above cannot be it: there
-  -- the holder *is* the recorded server, so the holder's TCB lock is in the
-  -- footprint through the `server` member whichever resolver supplies the pair,
-  -- and the assertion would pass with the repoint reverted.
-  --
-  -- Here `orphanHolderTid` runs on the context while `serverTid` is still the
-  -- caller's recorded reply target -- the state HP6's splice creates by re-heading
-  -- a frame whose recorded server has gone.  The binding-driven resolver reads
-  -- `serverTid`'s `.donated` binding and names `clientLocalTid`; the head-driven
-  -- one reads the frame and names `orphanHolderTid`, which is the thread the pop
-  -- actually sets `.unbound`.  A footprint that omits it is FALSE of the
-  -- transition, which this tree rates worse than a wide one.
-  let stOrphanHead : SystemState :=
-    (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint {})
-      |>.withObject serverTid.toObjId
-          (.tcb { mkTcb 601 50 none .ready with
-                    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId clientLocalTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId clientLocalTid) })
-      |>.withObject orphanHolderTid.toObjId (.tcb (mkTcb 605 45 none .ready))
-      |>.withObject clientLocalTid.toObjId
-          (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
-                    replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709) })
-      |>.withObject replyId709.toObjId
-          (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                    nextFrameCode := 0, headOfCode := scId.word })
-      |>.withObject scId.toObjId
-          (.schedContext { SchedContext.empty scId with
-                            boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolderTid),
-                            scReplyCode := replyId709.word })
-      |>.withRunnable [serverTid]
-      |>.build)
   -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
   -- The footprint declaring the thread the pop unbinds, on `.reply` and on
   -- `.replyRecv`, is `lockSet_endpointReplyOnCore_covers_donationPop` and
   -- `lockSet_endpointReplyRecvOnCore_covers_donationPop`, for every state.
-  -- NEGATIVE: the *retired* reading's second component is not declared as a write
-  -- here at all, so this pair of rows cannot both pass under a revert -- which is
-  -- what makes them a witness for the repoint rather than for the fixture.  (The
-  -- answered caller's own TCB is a declared write on its own account, as the reply
-  -- target, so the thread named is the recorded server's *binding owner* read back
-  -- through a thread that is neither principal.)
-  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
   -- ==========================================================================
   -- `v0.35.37`: the donation return deschedules at the server's PLACEMENT
   -- ==========================================================================

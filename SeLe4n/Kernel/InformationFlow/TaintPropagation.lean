@@ -2891,9 +2891,8 @@ theorem taintPropagation_replyRecv_reply_to_prevCaller (st post : SystemState)
     cases hCap : syscallOperandCap? st tid decoded.capAddr with
     | none => simpa only [replyRecvOperandFreeEdges, hSid, ↓reduceIte] using hLeg
     | some cap =>
-      rcases cap with ⟨target, _, _⟩
       simp only [hSid]
-      cases target <;> simp only [List.mem_append] <;> first | exact Or.inr hLeg | exact hLeg
+      cases hTgt : cap.target <;> simp only [List.mem_append] <;> first | exact Or.inr hLeg | exact hLeg
   obtain ⟨hIn, hCleared⟩ := mem_movesContent_edges hClass hMem
   refine taintPropagation_edge _ st post _ hIn ?_ hLive hServer
   rw [hCleared]

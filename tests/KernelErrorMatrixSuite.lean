@@ -125,7 +125,7 @@ private def mkTcb (tid : Nat) : TCB :=
   { tid := ThreadId.ofNat tid
     priority := ⟨10⟩
     domain := ⟨0⟩
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- A send or call from thread 1 to endpoint `ep` (absent when `present` is
@@ -177,10 +177,8 @@ private def replyFixtureRun (linked : Bool) (targetState : ThreadIpcState) :
 private def ipcBufferFrameState (device : Bool := false) : SystemState :=
   let st0 : SystemState := default
   let cn : CNode := CNode.ofList 3
-    [(SeLe4n.Slot.ofNat 0, { target := .object (ObjId.ofNat 92),
-                             rights := AccessRightSet.ofList [.read, .write] }),
-     (SeLe4n.Slot.ofNat 1, { target := .object (ObjId.ofNat 93),
-                             rights := AccessRightSet.ofList [.read] })]
+    [(SeLe4n.Slot.ofNat 0, (Capability.of (.object (ObjId.ofNat 92)) (AccessRightSet.ofList [.read, .write]))),
+     (SeLe4n.Slot.ofNat 1, (Capability.of (.object (ObjId.ofNat 93)) (AccessRightSet.ofList [.read])))]
   let frame : KernelObject := .frame { base := SeLe4n.PAddr.ofNat 0x10000, isDevice := device }
   let objs := (((st0.objects.insert (ObjId.ofNat 90) (.tcb (mkTcb 90))).insert
       (ObjId.ofNat 91) (.cnode cn)).insert (ObjId.ofNat 92) frame).insert
@@ -486,7 +484,7 @@ private def row_targetSlotOccupied : KernelErrorRejection :=
       let cnodeId : ObjId := ObjId.ofNat 120
       let slot : SeLe4n.Slot := SeLe4n.Slot.ofNat 0
       let occupant : Capability :=
-        { target := .object (ObjId.ofNat 200), rights := AccessRightSet.empty, }
+        (Capability.of (.object (ObjId.ofNat 200)) AccessRightSet.empty)
       let cn : CNode := mkEmptyCNode.insert slot occupant
       let st : SystemState := { (default : SystemState) with
         objects := (default : SystemState).objects.insert cnodeId
@@ -843,8 +841,7 @@ private def row_untypedTypeMismatch : KernelErrorRejection :=
       let n : Notification := { state := .idle }
       -- Need a CSpace with the authority cap; build a minimal CNode.
       let authCap : Capability :=
-        { target := .object untypedId
-          rights := AccessRightSet.singleton .write }
+        (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
       let st : SystemState := { (default : SystemState) with
         objects := ((default : SystemState).objects.insert untypedId
@@ -873,8 +870,7 @@ private def row_untypedAllocSizeTooSmall : KernelErrorRejection :=
           children := []
           parentWord := 0 }
       let authCap : Capability :=
-        { target := .object untypedId
-          rights := AccessRightSet.singleton .write }
+        (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
       let st : SystemState := { (default : SystemState) with
         objects := ((default : SystemState).objects.insert untypedId
@@ -907,8 +903,7 @@ private def row_addressOutOfBounds_childExtent : KernelErrorRejection :=
           children := []
           parentWord := 0 }
       let authCap : Capability :=
-        { target := .object untypedId
-          rights := AccessRightSet.singleton .write }
+        (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
       let st : SystemState := { (default : SystemState) with
         objects := ((default : SystemState).objects.insert untypedId
@@ -936,8 +931,7 @@ private def row_untypedDeviceRestriction : KernelErrorRejection :=
           children := []
           parentWord := 0 }
       let authCap : Capability :=
-        { target := .object untypedId
-          rights := AccessRightSet.singleton .write }
+        (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
       let st : SystemState := { (default : SystemState) with
         objects := ((default : SystemState).objects.insert untypedId

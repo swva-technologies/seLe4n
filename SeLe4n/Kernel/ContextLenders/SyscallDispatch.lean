@@ -326,7 +326,7 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (hInv : st.objects.invExt)
     (P : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid ec
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId } cap st)
     (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st)

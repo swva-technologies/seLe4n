@@ -153,7 +153,7 @@ def spaceRootWrite (st st' : SystemState) : Prop :=
     (∃ cn cn' : CNode, st.objects[oid]? = some (.cnode cn) ∧
       st'.objects[oid]? = some (.cnode cn')) ∨
     (∃ t t' : TCB, st.objects[oid]? = some (.tcb t) ∧ st'.objects[oid]? = some (.tcb t') ∧
-      t' = { t with spaceCells := t'.spaceCells, spaceLinks := t'.spaceLinks }) ∨
+      t' = { t with spaceCaps := t'.spaceCaps, spaceLinks := t'.spaceLinks }) ∨
     (∃ r r' : VSpaceRoot, st.objects[oid]? = some (.vspaceRoot r) ∧
       st'.objects[oid]? = some (.vspaceRoot r')) ∨
     (∃ t t' : PageTableObject, st.objects[oid]? = some (.pageTable t) ∧
@@ -171,12 +171,11 @@ theorem spaceRootWrite.asidPoolAt? {st st' : SystemState} (h : spaceRootWrite st
 /-- A thread whose links alone differ from another's differs in its space
 slots alone. -/
 theorem TCB.eq_withSpaces_of_withoutLinks {t t' : TCB} (h : t'.withoutLinks = t.withoutLinks) :
-    t' = { t with spaceCells := t'.spaceCells, spaceLinks := t'.spaceLinks } := by
-  have hC : t'.spaceCells = t.spaceCells := by
-    rw [← TCB.withoutLinks_spaceCells t', h, TCB.withoutLinks_spaceCells]
+    t' = { t with spaceCaps := t'.spaceCaps, spaceLinks := t'.spaceLinks } := by
+  have hC : t'.spaceCaps = t.spaceCaps := congrArg (·.spaceCaps) h
   calc t' = { t'.withoutLinks with spaceLinks := t'.spaceLinks } := rfl
     _ = { t.withoutLinks with spaceLinks := t'.spaceLinks } := by rw [h]
-    _ = { t with spaceCells := t'.spaceCells, spaceLinks := t'.spaceLinks } := by rw [hC]; rfl
+    _ = { t with spaceCaps := t'.spaceCaps, spaceLinks := t'.spaceLinks } := by rw [hC]; rfl
 
 /-- **A page table after a slot delete is the one before it**: the delete
 stores a CNode or a thread over itself and splices derivation links. -/
@@ -235,7 +234,7 @@ theorem trans {a b c : SystemState} (h₁ : spaceRootWrite a b) (h₂ : spaceRoo
 theorem tcb_back {st st' : SystemState} (h : spaceRootWrite st st') {k : SeLe4n.ObjId}
     {t' : TCB} (hk : st'.objects[k]? = some (.tcb t')) :
     ∃ t, st.objects[k]? = some (.tcb t) ∧
-      t' = { t with spaceCells := t'.spaceCells, spaceLinks := t'.spaceLinks } := by
+      t' = { t with spaceCaps := t'.spaceCaps, spaceLinks := t'.spaceLinks } := by
   rcases h.2 k with e | ⟨cn, cn', -, q⟩ | ⟨t, t'', p, q, w⟩ | ⟨r, r', -, q⟩ | ⟨g, g', -, q⟩
   · exact ⟨t', by rw [← e]; exact hk, rfl⟩
   · rw [q] at hk; cases hk

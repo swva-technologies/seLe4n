@@ -583,9 +583,9 @@ theorem replyRecvCapsArmR_inPlace (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
       .ok ((), performReplyRecvArmCapsDelivered
         (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
         ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-        (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.spaceCells[2]
-        stcb.ipcBuffer stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) ct.spaceCells[2]
-        ct.ipcBuffer ct.spaceCells[0]) := by
+        (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.ipcBufferCap
+        stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps stcb.registerContext) ct.ipcBufferCap
+        ct.ipcBuffer ct.cspaceRootCap) := by
   unfold replyRecvCapsArmR
   simp only [hS, hR, hC, hAdm, if_true]
 
@@ -1290,7 +1290,7 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     replyRecvReplyLegEdges st tid decoded =
       (let k := replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps
        if k = 0 then [] else [{ sink := (⟨k⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }]) := by
-  have hCR : callerCspaceRoot st tid = tcb.spaceCells[0] := by
+  have hCR : callerCspaceRoot st tid = tcb.cspaceRootCap := by
     unfold callerCspaceRoot; rw [hTcb]
   have hTcb' : st.getTcb? tid = some tcb :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
@@ -1311,7 +1311,7 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   dsimp only [Option.isSome_none]
   rw [if_neg Bool.false_ne_true, hReply, hOp, hCR]
   unfold lookupSlot
-  cases tcb.spaceCells[0] with
+  cases tcb.cspaceRootCap with
   | none => rfl
   | some root =>
   dsimp only
@@ -1372,14 +1372,13 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         joinTaintAt_toWords_of_decode _ _ hT]
   · have h := hS cap
     have hN := hN cap
-    rcases cap with ⟨target, _, _⟩
-    cases target with
+    cases hTgt : cap.target with
     | object epId =>
       simp -iota only [receiveTaintSourceCode, receiveTaintSignalCode, receiverTaintEdges,
         boundSignalTaintEdges,
         replyRecvReplyLegEdges_eq st tid decoded layout rf tcb hTcb hReply,
         replyRecvTaintStep] at h hN ⊢
-      dsimp only at h hN ⊢
+      simp only [hTgt] at h hN ⊢
       generalize replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps = k
       revert h hN
       generalize boundSignalTaintCode st tid = sc
@@ -1406,7 +1405,7 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     | _ =>
       simp -iota only [receiveTaintSourceCode, receiveTaintSignalCode, replyRecvTaintStep,
         replyRecvReplyLegEdges_eq st tid decoded layout rf tcb hTcb hReply]
-      dsimp only
+      simp only [hTgt]
       generalize replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps = k
       by_cases hk : k = 0 <;>
         simp [receiveTaintStep, sendTaintStep, applySyscallTaintAfter,
@@ -1548,12 +1547,12 @@ theorem replyRecvOperandArmThenTaintR_eq (ctx : LabelingContext)
           decoded.replyCPtr executingCore (syscallRequiredRight decoded.syscallId)
           (SystemState.lookupSlotCap st ref))
         (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
         (syscallTaintPlan st tid decoded) preEpoch preLength st.declassificationTaint) st := by
   have hOperand := syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef
   simp -iota only [dispatchCheckedArmThenTaint, RefusalCarrying.ofKernelReporting]
   rw [dispatchSyscallArmChecked_of_entryOrder
-    (gate := { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId })
+    (gate := { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId })
     (Or.inr hOrd) (fun _ => rfl)]
   simp -iota only [hRR, syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   dsimp only
@@ -1581,12 +1580,12 @@ theorem replyRecvOperandArmThenTaintR_eq (ctx : LabelingContext)
       · simp -iota only [hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte,
           withTaintWordsAt_eq, TaintWords.mk_fields, replyRecvEntryRefusalStepW_fields]
         rw [endpointReplyRecvCheckedArmR_eq ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
           cap layout rf st hRR hRegs hReply rfl (by unfold callerCspaceRoot; rw [hTcb]) hL hRq]
         unfold RefusalCarrying.ofKernelReporting
         simp -iota only [hRR]
         rcases dispatchWithCapChecked ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .replyRecv }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .replyRecv }
           cap st with e' | ⟨⟨⟩, stPost⟩
         · dsimp only
           rw [hReply, replyRecvEntryRefusalTaint_eq_step]
@@ -2196,12 +2195,16 @@ theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.Register
 `grant` says: the capability the checked reply arms read as words. -/
 private noncomputable def replyCapOfWords (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) :
     Capability :=
-  { target := .replyCap rid, rights := if grant then .singleton .grant else .empty,
-    badgeWord := badge.getD SeLe4n.Badge.zero, badged := badge.isSome }
+  { Capability.of (.replyCap rid) (if grant then .singleton .grant else .empty) with badgeWord := badge.getD SeLe4n.Badge.zero, badged := badge.isSome }
 
 private theorem replyCapOfWords_grant (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge)
     (grant : Bool) : (replyCapOfWords rid badge grant).rights.mem .grant = grant := by
-  unfold replyCapOfWords; cases grant <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> decide
+  show ((if grant then .singleton .grant else .empty) : AccessRightSet).mem .grant = grant
+  cases grant <;> decide
+
+private theorem replyCapOfWords_target (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge)
+    (grant : Bool) : (replyCapOfWords rid badge grant).target = .replyCap rid :=
+  Capability.of_target (.replyCap rid) (if grant then .singleton .grant else .empty)
 
 private theorem replyCapOfWords_badge (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge)
     (grant : Bool) : (replyCapOfWords rid badge grant).badge = badge :=
@@ -2233,11 +2236,11 @@ theorem endpointReplyArmCheckedR_eq_transfer (ctx : LabelingContext)
   have hG := replyCapOfWords_grant rid badge grant
   have hB := replyCapOfWords_badge rid badge grant
   unfold endpointReplyCheckedArmR at h
-  dsimp only [replyCapOfWords] at h hG
-  rw [hG] at h
-  rw [h]
+  rw [replyCapOfWords_target, hG] at h
+  refine Eq.trans h ?_
   unfold endpointReplyCheckedArmGeneralR
-  dsimp only [replyCapOfWords]
+  rw [replyCapOfWords_target]
+  dsimp only
   rw [hAns]
   dsimp only
   rw [if_pos hFlow]
@@ -2247,7 +2250,6 @@ theorem endpointReplyArmCheckedR_eq_transfer (ctx : LabelingContext)
       { registers := Architecture.regMessageBody layout rf len, badge := badge })
     (Architecture.regMessageRegs layout rf) (Architecture.regMessageBody layout rf len) _ _ _ st
     rfl (fun i fb hi => replyWordOr_regMessageRegs_body layout rf len 0 label i fb hi) true]
-  dsimp only [replyCapOfWords] at hB hG
   rw [hB, hG]
   have hMsg : ({ registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := 0, label := label }, badge := badge } : IpcMessage) =
       { registers := Architecture.regMessageBody layout rf len, badge := badge } := rfl
@@ -2294,15 +2296,14 @@ theorem endpointReplyLongArmCheckedR_eq_transfer (ctx : LabelingContext)
   have hG := replyCapOfWords_grant rid badge grant
   have hB := replyCapOfWords_badge rid badge grant
   unfold endpointReplyLongCheckedArmR at h
-  dsimp only [replyCapOfWords] at h hG
-  rw [hG] at h
-  rw [h]
+  rw [replyCapOfWords_target, hG] at h
+  refine Eq.trans h ?_
   unfold endpointReplyLongGeneralR endpointReplyCheckedArmGeneralR
-  dsimp only [replyCapOfWords]
+  rw [replyCapOfWords_target]
+  dsimp only
   rw [hAns]
   dsimp only
   rw [if_pos hFlow]
-  dsimp only [replyCapOfWords] at hB hG
   rw [hB, hG]
   rw [replyTransferOnCoreChecked_congr_words ctx tid c
     { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }
@@ -2496,12 +2497,12 @@ theorem replyRecvLongOperandArmThenTaintR_eq (ctx : LabelingContext)
           decoded.replyCPtr executingCore (syscallRequiredRight decoded.syscallId)
           (SystemState.lookupSlotCap st ref))
         (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
         (syscallTaintPlan st tid decoded) preEpoch preLength st.declassificationTaint) st := by
   have hOperand := syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef
   simp -iota only [dispatchCheckedArmThenTaint, RefusalCarrying.ofKernelReporting]
   rw [dispatchSyscallArmChecked_of_entryOrder
-    (gate := { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId })
+    (gate := { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId })
     (Or.inr hOrd) (fun _ => rfl)]
   simp -iota only [hRR, syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   dsimp only
@@ -2530,13 +2531,13 @@ theorem replyRecvLongOperandArmThenTaintR_eq (ctx : LabelingContext)
           withTaintWordsAt_eq, TaintWords.mk_fields,
           replyRecvEntryRefusalStepW_fields]
         rw [endpointReplyRecvLongCheckedArmR_eq ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
           cap rf capAddr st hRR hR hRegs hReply rfl (by unfold callerCspaceRoot; rw [hTcb])
           hRead hRf]
         unfold RefusalCarrying.ofKernelReporting
         simp -iota only [hRR]
         rcases dispatchWithCapChecked ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .replyRecv }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .replyRecv }
           cap st with e' | ⟨⟨⟩, stPost⟩
         · dsimp only
           rw [hReply, replyRecvEntryRefusalTaint_eq_step]

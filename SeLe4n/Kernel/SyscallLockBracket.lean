@@ -340,7 +340,7 @@ noncomputable def abiEntryGate (decoded : SyscallDecodeResult) (tid : SeLe4n.Thr
           if ref.cnode ≠ tcb.cspaceRoot then none
           else
             some (tcb,
-              { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+              { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                 capAddr := decoded.capAddr,
                 requiredRight := syscallRequiredRight decoded.syscallId })
 
@@ -429,7 +429,7 @@ theorem abiEntryGate_components (decoded : SyscallDecodeResult) (tid : SeLe4n.Th
     (h : abiEntryGate decoded tid s = some (tcb, gate)) :
     s.getTcb? tid = some tcb ∧
       ∃ rootCn : CNode, s.getCNode? tcb.cspaceRoot = some rootCn ∧
-        gate = { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+        gate = { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                  capAddr := decoded.capAddr,
                  requiredRight := syscallRequiredRight decoded.syscallId } := by
   unfold abiEntryGate at h

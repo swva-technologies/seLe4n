@@ -1602,7 +1602,7 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
       cases obj with
       | tcb tcb =>
           simp only [hT] at hStep
-          cases hInvk : dispatchSyscallArmChecked ctx decoded tid executingCore { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } (decodedExtraCapsFault? st tid decoded) st with
+          cases hInvk : dispatchSyscallArmChecked ctx decoded tid executingCore { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } (decodedExtraCapsFault? st tid decoded) st with
           | error e => rw [hInvk] at hStep; cases hStep
           | ok pair =>
               obtain ⟨u, stPost⟩ := pair; cases u
@@ -1639,7 +1639,7 @@ private def witnessTid : SeLe4n.ThreadId := ⟨1⟩
 private def witnessScId : SeLe4n.SchedContextId := ⟨2⟩
 
 private def witnessTcbFresh : TCB :=
-  { tid := witnessTid, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+  { tid := witnessTid, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 private def witnessTcbBound : TCB :=
   { witnessTcbFresh with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound witnessScId), scBindingOwnerCode := 0 }
@@ -1914,7 +1914,7 @@ private def witnessDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default, syscallId := .send }
 
 private def witnessCap : Capability :=
-  { target := .replyCap (SeLe4n.ReplyId.ofNat 0), rights := default }
+  (Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 0)) default)
 
 private def witnessGate : SyscallGate :=
   { callerId := witnessTid, cspaceRootCap := none,
@@ -2119,7 +2119,7 @@ private def witnessGateSignal : SyscallGate :=
 store, so the object-target fields are exercised against a real object rather
 than by absent-lookup vacuity. -/
 private def witnessCapTcbObject : Capability :=
-  { target := .object witnessTid.toObjId, rights := default }
+  (Capability.of (.object witnessTid.toObjId) default)
 
 private theorem witnessSt3_getNotification_tcbSlot :
     witnessSt3.getNotification? witnessTid.toObjId = none := by
@@ -2181,7 +2181,8 @@ theorem syscallDispatchQuiescence_inhabited_signal :
     injection hTgt with hObj
     subst hObj
     unfold boundDeliveryTarget? at hBound
-    rw [witnessSt3_getNotification_tcbSlot] at hBound
+    have hW : (⟨witnessCapTcbObject.targetWord⟩ : SeLe4n.ObjId) = witnessTid.toObjId := rfl
+    rw [hW, witnessSt3_getNotification_tcbSlot] at hBound
     cases hBound
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedSignal] at hSy
@@ -2288,7 +2289,7 @@ private theorem witnessSt3_detached_of (target : SeLe4n.ObjId)
 stage transitions evaluate down their refusal paths and their `invExt`
 conclusions are discharged by computation on the witness state. -/
 private def witnessCapEndpoint : Capability :=
-  { target := .object (SeLe4n.ObjId.ofNat 7), rights := default }
+  (Capability.of (.object (SeLe4n.ObjId.ofNat 7)) default)
 
 private theorem witnessSt3_lookup_seven :
     witnessSt3.objects[(SeLe4n.ObjId.ofNat 7 : SeLe4n.ObjId)]? = none := by
@@ -2473,7 +2474,8 @@ theorem syscallDispatchQuiescence_inhabited_call :
     injection hTgt with hObj
     subst hObj
     intro ep receiverTid hEp
-    rw [witnessSt3_getEndpoint_seven] at hEp
+    have hW : (⟨witnessCapEndpoint.targetWord⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.ofNat 7 := rfl
+    rw [hW, witnessSt3_getEndpoint_seven] at hEp
     cases hEp
   · intro epId replyIdOpt hSy
     simp [witnessDecodedCall, receivesWithoutReply] at hSy
@@ -2768,7 +2770,7 @@ private def witnessGateReply : SyscallGate :=
     requiredRight := syscallRequiredRight .reply }
 
 private def witnessCapReply : Capability :=
-  { target := .replyCap witnessReplyId, rights := default }
+  (Capability.of (.replyCap witnessReplyId) default)
 
 /-- **WS-OD OD4.4**: the reply witness adds a Reply object and no stack head, so
 the obligation is discharged from `witnessSt3`'s. -/

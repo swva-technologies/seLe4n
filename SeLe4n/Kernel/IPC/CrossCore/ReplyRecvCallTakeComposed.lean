@@ -1865,8 +1865,8 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
         (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
         (Architecture.regLayoutWord layout rf 3)
         sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
+        ct.cspaceRootCap) := by
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     rw [Architecture.regMessageBody_size]; unfold maxMessageRegisters; omega
   obtain ⟨-, hNe, -, -⟩ :=
@@ -2192,8 +2192,8 @@ theorem replyRecvOnCore_arm_callTakeCapsDeliveredLong (arm : ReplyRecvArm) (lend
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 2)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 3)
         sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
+        ct.cspaceRootCap) := by
   have hSz := hSzL
   obtain ⟨-, hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid

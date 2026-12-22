@@ -2219,7 +2219,7 @@ def entryCapTarget (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : 
       | .ok ref =>
         if ref.cnode ≠ tcb.cspaceRoot then none
         else
-        match syscallLookupCap { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+        match syscallLookupCap { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                                  capAddr := decoded.capAddr,
                                  requiredRight := syscallRequiredRight decoded.syscallId } s with
         | .error _ => none

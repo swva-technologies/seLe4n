@@ -61,19 +61,19 @@ kind read as words, so the scrub builds no frame record. -/
   | .asidPool _ => st
 
 /-- WS-SX SX53.2 part 8: **the capability a request hands back, written into
-slot `slot` of `cn`** field by field (`CNode.insertFields`), so the carve
+slot `slot` of `cn`** field by field (`CNode.insert`), so the carve
 builds no capability record (`insertCap_eq`). -/
 @[inline] def CarveRequest.insertCap (req : CarveRequest) (cn : CNode) (slot : SeLe4n.Slot)
     (childId : SeLe4n.ObjId) : CNode :=
   match req with
-  | .asidPool _ => cn.insertFields slot (.asidPool childId) req.rights SeLe4n.Badge.zero false 0 0 0
-  | _ => cn.insertFields slot (.object childId) req.rights SeLe4n.Badge.zero false 0 0 0
+  | .asidPool _ => cn.insert slot (Capability.of (.asidPool childId) req.rights)
+  | _ => cn.insert slot (Capability.of (.object childId) req.rights)
 
 theorem CarveRequest.insertCap_eq (req : CarveRequest) (cn : CNode) (slot : SeLe4n.Slot)
     (childId : SeLe4n.ObjId) :
     req.insertCap cn slot childId = cn.insert slot (req.capability childId) := by
   cases req <;>
-    simp only [CarveRequest.insertCap, CNode.insertFields_eq_insert] <;> rfl
+    rfl
 
 theorem CarveRequest.scrub_eq_scrubAt (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) :
@@ -86,7 +86,7 @@ object, the page's base and kind — is read before either is written, so the
 untyped records its child in its slot (`storeUntypedWith`) and the capability
 takes its advanced index in its own cell (`CNode.setFreeIndexCells`); the scrub
 reads words (`CarveRequest.scrubAt`), and the new capability goes into its
-slot's own words (`CNode.insertFields`). -/
+slot's own words (`CNode.insert`). -/
 noncomputable def untypedRetypePerformWords (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (childId : SeLe4n.ObjId)
     (req : CarveRequest) (st : SystemState) : SystemState :=
@@ -363,8 +363,8 @@ theorem CarveRequest.scrubAtW_eq (st : SystemState) (base : SeLe4n.PAddr) (isDev
 @[inline] def CarveRequest.insertCapW (cn : CNode) (slot : SeLe4n.Slot) (childId : SeLe4n.ObjId)
     (k : Nat) : CNode :=
   match k with
-  | 10 => cn.insertFields slot (.asidPool childId) (CarveRequest.rightsW k) SeLe4n.Badge.zero false 0 0 0
-  | _ => cn.insertFields slot (.object childId) (CarveRequest.rightsW k) SeLe4n.Badge.zero false 0 0 0
+  | 10 => cn.insert slot (Capability.of (.asidPool childId) (CarveRequest.rightsW k))
+  | _ => cn.insert slot (Capability.of (.object childId) (CarveRequest.rightsW k))
 
 theorem CarveRequest.insertCapW_eq (cn : CNode) (slot : SeLe4n.Slot) (childId : SeLe4n.ObjId) :
     CarveRequest.insertCapW cn slot childId k =
@@ -381,8 +381,8 @@ leave one branch without the record it reuses, and every carve of an object
 kind would then build a new object record for the CNode. -/
 @[inline] def CarveRequest.storeCapW (st : SystemState) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (childId : SeLe4n.ObjId) (k : Nat) : SystemState :=
-  if k = 10 then st.storeCNodeWith cnode (·.insertFields slot (.asidPool childId) (CarveRequest.rightsW 10) SeLe4n.Badge.zero false 0 0 0)
-  else st.storeCNodeWith cnode (·.insertFields slot (.object childId) (CarveRequest.rightsW k) SeLe4n.Badge.zero false 0 0 0)
+  if k = 10 then st.storeCNodeWith cnode (·.insert slot (Capability.of (.asidPool childId) (CarveRequest.rightsW 10)))
+  else st.storeCNodeWith cnode (·.insert slot (Capability.of (.object childId) (CarveRequest.rightsW k)))
 
 theorem CarveRequest.storeCapW_eq (st : SystemState) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (childId : SeLe4n.ObjId) :

@@ -21,14 +21,12 @@ structure TCB where
       `TCB.cspaceRoot` and `TCB.vspaceRoot`, slot 2 the capability to the
       frame of its IPC buffer (`TCB.ipcBufferSlot`), and slot 3 the capability
       to the endpoint its faults are sent to (`TCB.faultHandlerSlot`), which
-      `TCB_SetSpace` copies in, and which fault delivery reads.  The same
-      cell type as a CNode's slot array (`CNode.cells`); an empty root slot
-      reads as the sentinel root, an empty fault-handler slot as no handler.
-      A fixed-size vector, so a write replaces one entry in place.  The empty
-      default is built at exactly four entries (`Vector.replicate`, compiled to
-      `lean_mk_array`): a literal is built by pushes onto a shared array, which
-      over-expands it, and the carve copies the array at its capacity. -/
-  spaceCells : Vector (Option Capability) 4 := Vector.replicate 4 none
+      `TCB_SetSpace` copies in, and which fault delivery reads.  Held as a
+      CNode's slots are (`CNode.caps`): four slots of eight machine words, read
+      through the `TCB.spaceCells` view and written in place, so filling,
+      emptying or copying a slot builds nothing.  An empty root slot reads as
+      the sentinel root, an empty fault-handler slot as no handler. -/
+  spaceCaps : CapArray 4 := CapArray.empty 4
   /-- The derivation links of the four slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
@@ -324,15 +322,6 @@ structure TCB where
       send or call that blocks.  seL4 decides the same question at the
       rendezvous from `tcbFault`. -/
   ipcFaultSend : Bool := false
-  /-- WS-ZA ZA5.4 part 26, WS-SX SX6.6 and SX6.5: **the records the four space
-      slots keep while empty** (the CSpace root, the VSpace root, the
-      IPC-buffer slot and the fault handler's), as a CNode's slots keep theirs (`CNode.spare`): entry `i` is the
-      capability cell slot `i` last held, or the one made with the thread
-      (seL4's TCB CTEs, which exist from the retype; `carvedTcbSpareCells`),
-      so the next capability written there, by a space set or a buffer set,
-      overwrites it in place.  Logically one value (`SpareCells`), so no
-      theorem reads it. -/
-  spaceSpare : SpareCells := Squash.mk carvedTcbSpareCells
   /-- WS-ZA ZA5.11: **the thread's declassification provenance**, as plain
       words: eight tag words, the count of those in use and the saturated bit,
       read through `TCB.taintWords` (`SeLe4n.Kernel.TaintWords`) and written in
@@ -546,7 +535,7 @@ empty or its capability names no object. -/
 thread with no root), else the capability to `id` with those rights alone. -/
 @[inline] def TCB.spaceCellOf (id : SeLe4n.ObjId) (rights : AccessRightSet) : Option Capability :=
   if id.isReserved then none
-  else some ⟨.object id, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
+  else some (Capability.of (.object id) rights)
 
 @[simp] theorem TCB.spaceCellObject_spaceCellOf (id : SeLe4n.ObjId) (rights : AccessRightSet) :
     TCB.spaceCellObject (TCB.spaceCellOf id rights) = id := by
@@ -555,7 +544,7 @@ thread with no root), else the capability to `id` with those rights alone. -/
   · simp only [h, if_true]
     cases id with
     | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
-  · simp only [h, Bool.false_eq_true, if_false]
+  · simp only [h, Bool.false_eq_true, if_false, Capability.of_target]
 
 /-- The CSpace root slot naming CNode `id` with seL4's root-capability guard
 `guard` of `guardSize` bits (`cnodeGuard`, `cnodeGuardSize`): empty for the
@@ -564,8 +553,7 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
 64-bit address and a capability address is its slot number. -/
 @[inline] def TCB.cspaceCellOf (id : SeLe4n.ObjId) (guard : UInt64) (guardSize : UInt8) : Option Capability :=
   if id.isReserved then none
-  else some ⟨.object id, TCB.cspaceRootRights, SeLe4n.Badge.zero, false, default, default, 0,
-    false, 0, guard, guardSize⟩
+  else some ((Capability.of (.object id) TCB.cspaceRootRights).withCNodeGuard guard guardSize)
 
 @[simp] theorem TCB.spaceCellObject_cspaceCellOf (id : SeLe4n.ObjId) (guard : UInt64) (guardSize : UInt8) :
     TCB.spaceCellObject (TCB.cspaceCellOf id guard guardSize) = id := by
@@ -574,7 +562,8 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
   · simp only [h, if_true]
     cases id with
     | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
-  · simp only [h, Bool.false_eq_true, if_false]
+  · simp only [h, Bool.false_eq_true, if_false, Capability.withCNodeGuard_target,
+      Capability.of_target]
 
 /-- The four slots of a thread whose CSpace root is CNode `c`, named with
 the root guard `guard` of `guardSize` bits (`cspaceCellOf`), and whose VSpace
@@ -589,13 +578,67 @@ and fault-handler slots empty. -/
 @[inline] def TCB.spaceCellsOf (c v : SeLe4n.ObjId) : Vector (Option Capability) 4 :=
   #v[TCB.spaceCellOf c TCB.cspaceRootRights, TCB.spaceCellOf v TCB.vspaceRootRights, none, none]
 
+/-- **What the thread's four slots hold**, the view of their words. -/
+@[reducible] noncomputable def TCB.spaceCells (t : TCB) : Vector (Option Capability) 4 :=
+  ⟨t.spaceCaps.view, CapArray.size_view _⟩
+
+/-- `TCB.spaceCells` as compiled, for the host suites; the kernel reads one slot
+at a time (`TCB.cspaceRootCap` and its siblings, `TCB.spaceSlotCap`). -/
+def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 4 :=
+  ⟨t.spaceCaps.viewImpl, by rw [← CapArray.view_eq_impl]; exact CapArray.size_view _⟩
+
+@[csimp] theorem TCB.spaceCells_eq_impl : @TCB.spaceCells = @TCB.spaceCellsImpl := by
+  funext t; simp only [TCB.spaceCells, TCB.spaceCellsImpl, CapArray.view_eq_impl]
+
+/-- Slot `s` of a thread, decoded from its words: inlined, so a caller that
+matches it builds neither the `some` nor the capability. -/
+theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
+    capAtSlot t.spaceCaps.words s = t.spaceCells[s.toNat] := by
+  rw [capAtSlot_eq]; exact (CapArray.getElem_view t.spaceCaps s.toNat (by simpa using h)).symm
+
+/-- **The thread's CSpace root capability**, what its slot 0 holds (seL4's
+`tcbCTable`). -/
+@[reducible] noncomputable def TCB.cspaceRootCap (t : TCB) : Option Capability :=
+  t.spaceCells[0]
+
+/-- `TCB.cspaceRootCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.cspaceRootCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.cspaceRootSlot
+
+@[csimp] theorem TCB.cspaceRootCap_eq_w : @TCB.cspaceRootCap = @TCB.cspaceRootCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.cspaceRootSlot (by decide)).symm
+
+/-- **The thread's VSpace root capability**, what its slot 1 holds (seL4's
+`tcbVTable`). -/
+@[reducible] noncomputable def TCB.vspaceRootCap (t : TCB) : Option Capability :=
+  t.spaceCells[1]
+
+/-- `TCB.vspaceRootCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.vspaceRootCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.vspaceRootSlot
+
+@[csimp] theorem TCB.vspaceRootCap_eq_w : @TCB.vspaceRootCap = @TCB.vspaceRootCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.vspaceRootSlot (by decide)).symm
+
+/-- **The capability to the thread's IPC buffer's frame**, what its slot 2 holds
+(seL4's `tcbBuffer`). -/
+@[reducible] noncomputable def TCB.ipcBufferCap (t : TCB) : Option Capability :=
+  t.spaceCells[2]
+
+/-- `TCB.ipcBufferCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.ipcBufferCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.ipcBufferSlot
+
+@[csimp] theorem TCB.ipcBufferCap_eq_w : @TCB.ipcBufferCap = @TCB.ipcBufferCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.ipcBufferSlot (by decide)).symm
+
 /-- **The thread's CSpace root**: the object its CSpace root slot names. -/
 @[reducible, inline] def TCB.cspaceRoot (t : TCB) : SeLe4n.ObjId :=
-  TCB.spaceCellObject t.spaceCells[0]
+  TCB.spaceCellObject t.cspaceRootCap
 
 /-- **The thread's VSpace root**: the object its VSpace root slot names. -/
 @[reducible, inline] def TCB.vspaceRoot (t : TCB) : SeLe4n.ObjId :=
-  TCB.spaceCellObject t.spaceCells[1]
+  TCB.spaceCellObject t.vspaceRootCap
 
 @[simp] theorem TCB.spaceCellsOf_get_zero (c v : SeLe4n.ObjId) :
     (TCB.spaceCellsOf c v)[0] = TCB.spaceCellOf c TCB.cspaceRootRights := rfl
@@ -679,8 +722,15 @@ theorem TCB.replyObject_ne_reserved {t : TCB} {r : SeLe4n.ReplyId} (h : t.replyO
 /-- **The thread's fault-handler capability**, the one its fault-handler slot
 holds (`TCB.faultHandlerSlot`, seL4-MCS's `tcbFaultHandler`), `none` when the
 slot is empty. -/
-@[reducible, inline] def TCB.faultHandlerCap (t : TCB) : Option Capability :=
+@[reducible] noncomputable def TCB.faultHandlerCap (t : TCB) : Option Capability :=
   t.spaceCells[3]
+
+/-- `TCB.faultHandlerCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.faultHandlerCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.faultHandlerSlot
+
+@[csimp] theorem TCB.faultHandlerCap_eq_w : @TCB.faultHandlerCap = @TCB.faultHandlerCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.faultHandlerSlot (by decide)).symm
 
 /-- WS-ZA ZA5.2: the bound notification, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old value by `rfl`.  Written
@@ -755,6 +805,9 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 
 @[simp] theorem TCB.setIpcState_vspaceRoot (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).vspaceRoot = t.vspaceRoot := rfl
+
+@[simp] theorem TCB.setIpcState_spaceCaps (t : TCB) (s : ThreadIpcState) :
+    (t.setIpcState s).spaceCaps = t.spaceCaps := rfl
 
 @[simp] theorem TCB.setIpcState_spaceCells (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).spaceCells = t.spaceCells := rfl
@@ -868,26 +921,28 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).cspaceRoot = TCB.spaceCellObject f4[0] := rfl
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).cspaceRoot =
+      TCB.spaceCellObject (f4.view[0]'(by simp)) := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).vspaceRoot = TCB.spaceCellObject f4[1] := rfl
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).vspaceRoot =
+      TCB.spaceCellObject (f4.view[1]'(by simp)) := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 f75 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ipcState = ThreadIpcState.ofCodes f7 f56 f74 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode = t.ipcState := rfl
@@ -928,14 +983,14 @@ theorem TCB.ipcStateCode_eq_one_iff (t : TCB) :
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
 
-@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
+@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
 
-@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePPrev = QueuePPrev.ofTag f12 f74 := rfl
+@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePPrev = QueuePPrev.ofTag f12 f73 := rfl
 
-@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
+@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -945,11 +1000,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.ntfnNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode
 
-@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 @[simp] theorem TCB.ofLinkCode_ntfnPrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode = t.ntfnPrev := rfl
@@ -1275,32 +1330,38 @@ def queueSpliceNeighbors? (removed : TCB) :
     Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
   (removed.queuePrev, removed.queueNext)
 
+/-- Slot `i` of a thread written: the same write to the view. -/
+theorem TCB.spaceCells_put (t : TCB) (i : Nat) (o : Option Capability) :
+    ({ t with spaceCaps := t.spaceCaps.put i o } : TCB).spaceCells =
+      t.spaceCells.setIfInBounds i o :=
+  Vector.toArray_inj.mp (t.spaceCaps.view_put i o)
+
 /-- The record with only its CSpace root slot written (`spaceCellOf c`). -/
 @[reducible] def TCB.withCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) : TCB :=
-  { t with spaceCells := t.spaceCells.set 0 (TCB.spaceCellOf c TCB.cspaceRootRights) }
+  { t with spaceCaps := t.spaceCaps.put 0 (TCB.spaceCellOf c TCB.cspaceRootRights) }
 
 /-- The record with only its VSpace root slot written (`spaceCellOf v`). -/
 @[reducible] def TCB.withVSpaceRoot (t : TCB) (v : SeLe4n.ObjId) : TCB :=
-  { t with spaceCells := t.spaceCells.set 1 (TCB.spaceCellOf v TCB.vspaceRootRights) }
+  { t with spaceCaps := t.spaceCaps.put 1 (TCB.spaceCellOf v TCB.vspaceRootRights) }
 
 /-! Reading a record after one of its space slots is written: that root is the
 one written, and the other root is the record's. -/
 
 @[simp] theorem TCB.withCSpaceRoot_cspaceRoot (t : TCB) (c : SeLe4n.ObjId) :
     (t.withCSpaceRoot c).cspaceRoot = c := by
-  simp only [TCB.cspaceRoot, Vector.getElem_set_self, TCB.spaceCellObject_spaceCellOf]
+  simp [TCB.cspaceRoot, TCB.withCSpaceRoot]
 
 @[simp] theorem TCB.withCSpaceRoot_vspaceRoot (t : TCB) (c : SeLe4n.ObjId) :
     (t.withCSpaceRoot c).vspaceRoot = t.vspaceRoot := by
-  simp only [TCB.vspaceRoot, Vector.getElem_set_ne _ _ (by decide : (0 : Nat) ≠ 1)]
+  simp [TCB.vspaceRoot, TCB.withCSpaceRoot]
 
 @[simp] theorem TCB.withVSpaceRoot_vspaceRoot (t : TCB) (v : SeLe4n.ObjId) :
     (t.withVSpaceRoot v).vspaceRoot = v := by
-  simp only [TCB.vspaceRoot, Vector.getElem_set_self, TCB.spaceCellObject_spaceCellOf]
+  simp [TCB.vspaceRoot, TCB.withVSpaceRoot]
 
 @[simp] theorem TCB.withVSpaceRoot_cspaceRoot (t : TCB) (v : SeLe4n.ObjId) :
     (t.withVSpaceRoot v).cspaceRoot = t.cspaceRoot := by
-  simp only [TCB.cspaceRoot, Vector.getElem_set_ne _ _ (by decide : (1 : Nat) ≠ 0)]
+  simp [TCB.cspaceRoot, TCB.withVSpaceRoot]
 
 /-- WS-H12c: Manual `BEq` for `TCB`: field-wise comparison, the saved
 `registerContext` by `RegisterFile`'s decidable equality.  Proofs that need
@@ -1671,7 +1732,7 @@ equality of TCBs. `TCB.ext` requires each structural field to match,
 `registerContext` included.  Companion to `RegisterFile.ext` (Machine.lean). -/
 theorem TCB.ext {a b : TCB}
     (hTid : a.tid = b.tid) (hPrio : a.priority = b.priority) (hDom : a.domain = b.domain)
-    (hCells : a.spaceCells = b.spaceCells) (hLinks : a.spaceLinks = b.spaceLinks)
+    (hCells : a.spaceCaps = b.spaceCaps) (hLinks : a.spaceLinks = b.spaceLinks)
     (hBuf : a.ipcBuffer = b.ipcBuffer)
     (hIpcO : a.ipcObjectCode = b.ipcObjectCode) (hIpcS : a.ipcStateCode = b.ipcStateCode)
     (hIpcR : a.ipcReplierCode = b.ipcReplierCode)
@@ -1760,12 +1821,7 @@ theorem TCB.ext {a b : TCB}
          hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hF5, hF6, hF7, hF8, hF9,
          hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio, hRPrev, hRNext, hRBPrev, hRBNext, hWPrev, hWNext, hWHead, hWCount,
-         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, Subsingleton.elim _ _,
-         hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread, hIpcR⟩
-
-/-- A thread's spare space cells are logically one value (`SpareCells`). -/
-@[simp] theorem TCB.with_spaceSpare (t : TCB) (v : SpareCells) : { t with spaceSpare := v } = t := by
-  cases t; congr; exact Subsingleton.elim _ _
+         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread, hIpcR⟩
 
 /-- Intrusive FIFO queue metadata for endpoint wait queues.
 

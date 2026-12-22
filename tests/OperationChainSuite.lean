@@ -73,7 +73,7 @@ private def chain1CarveMintRevoke : IO Unit := do
       |>.withObject utId (.untyped
           { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
-            ((SeLe4n.Slot.ofNat 0), { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.object utId) (AccessRightSet.ofList [.read, .write, .retype])))
           ])))
       |>.withLifecycleObjectType utId .untyped
       |>.withLifecycleObjectType cnodeId .cnode
@@ -101,9 +101,9 @@ private def chain2SendSendReceiveFifo : IO Unit := do
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
-      |>.withObject tid1.toObjId (.tcb { tid := tid1, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject tid2.toObjId (.tcb { tid := tid2, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
-      |>.withObject tid3.toObjId (.tcb { tid := tid3, priority := ⟨38⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
+      |>.withObject tid1.toObjId (.tcb { tid := tid1, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject tid2.toObjId (.tcb { tid := tid2, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject tid3.toObjId (.tcb { tid := tid3, priority := ⟨38⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
       |>.withRunnable [tid1, tid2, tid3]
       |>.buildChecked)
   let msg1 : IpcMessage := .empty
@@ -143,7 +143,7 @@ private def chain5CopyMoveDelete : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject target (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
-            ((SeLe4n.Slot.ofNat 0), { target := .object target, rights := AccessRightSet.ofList [.read, .write] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])))
           ])))
       |>.withLifecycleObjectType target .endpoint
       |>.withLifecycleObjectType cnodeId .cnode
@@ -193,7 +193,7 @@ private def chain5bLeafDeleteReclaimsNode : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject target (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
-            ((SeLe4n.Slot.ofNat 0), { target := .object target, rights := AccessRightSet.ofList [.read, .write] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])))
           ])))
       |>.withLifecycleObjectType target .endpoint
       |>.withLifecycleObjectType cnodeId .cnode
@@ -227,7 +227,7 @@ private def chain5cCNodeRetypeReclaimsNodes : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject target (.endpoint {})
       |>.withObject srcCNode (.cnode (CNode.ofList 2 [
-            ((SeLe4n.Slot.ofNat 0), { target := .object target, rights := AccessRightSet.ofList [.read, .write] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])))
           ]))
       |>.withObject dstCNode (.cnode emptyCNode)
       |>.withLifecycleObjectType target .endpoint
@@ -258,7 +258,7 @@ private def chain6NotificationBadgeAccumulation : IO Unit := do
           tid := waiter
           priority := ⟨20⟩
           domain := ⟨0⟩
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
           ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         })
       |>.withRunnable [waiter]
@@ -331,10 +331,10 @@ private def chain8IpcInterleavedSendOrdering : IO Unit := do
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
-      |>.withObject tidA.toObjId (.tcb { tid := tidA, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject tidB.toObjId (.tcb { tid := tidB, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
-      |>.withObject tidC.toObjId (.tcb { tid := tidC, priority := ⟨38⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
-      |>.withObject tidD.toObjId (.tcb { tid := tidD, priority := ⟨37⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 16384) })
+      |>.withObject tidA.toObjId (.tcb { tid := tidA, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject tidB.toObjId (.tcb { tid := tidB, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject tidC.toObjId (.tcb { tid := tidC, priority := ⟨38⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
+      |>.withObject tidD.toObjId (.tcb { tid := tidD, priority := ⟨37⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 16384) })
       |>.withRunnable [tidA, tidB, tidC, tidD]
       |>.buildChecked)
 
@@ -382,7 +382,7 @@ private def chain9LifecycleCascadingRevokeAndAttenuation : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject targetId (.endpoint {})
       |>.withObject rootCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-            ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) (AccessRightSet.ofList [.read, .write, .grant])))
           ])))
       |>.withObject childCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
       |>.withObject grandCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
@@ -445,12 +445,12 @@ private def buildParameterizedTopology
         tid := (.ofNat (1000 + i))
         priority := (.ofNat (basePriority + i))
         domain := ⟨0⟩
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨2000⟩ ⟨3000⟩
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨2000⟩ ⟨3000⟩)
         ipcBuffer := (SeLe4n.VAddr.ofNat (4096 + i * 4096))
       })
   let cnodeSlots : List (SeLe4n.Slot × Capability) :=
     (List.range threadCount).map fun (i : Nat) =>
-      (SeLe4n.Slot.ofNat i, { target := .object (.ofNat (1000 + i)), rights := AccessRightSet.ofList [.read, .write] })
+      (SeLe4n.Slot.ofNat i, (Capability.of (.object (.ofNat (1000 + i))) (AccessRightSet.ofList [.read, .write])))
   let cnodeObj : KernelObject :=
     .cnode (CNode.ofList radix cnodeSlots)
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
@@ -486,10 +486,10 @@ private def schedulerStressChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject ⟨260⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 1 []))
       |>.withObject ⟨3000⟩ (.vspaceRoot { asid := ⟨1⟩ })
-      |>.withObject ⟨2600⟩ (.tcb { tid := ⟨2600⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject ⟨2601⟩ (.tcb { tid := ⟨2601⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
-      |>.withObject ⟨2602⟩ (.tcb { tid := ⟨2602⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
-      |>.withObject ⟨2603⟩ (.tcb { tid := ⟨2603⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 16384) })
+      |>.withObject ⟨2600⟩ (.tcb { tid := ⟨2600⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject ⟨2601⟩ (.tcb { tid := ⟨2601⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject ⟨2602⟩ (.tcb { tid := ⟨2602⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
+      |>.withObject ⟨2603⟩ (.tcb { tid := ⟨2603⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 16384) })
       |>.withRunnable [⟨2600⟩, ⟨2601⟩, ⟨2602⟩, ⟨2603⟩]
       |>.buildChecked)
   let (_, stFirst) ← expectOkSt "scheduler same-priority baseline" (bootSchedule samePrioState)
@@ -513,7 +513,7 @@ private def schedulerStressChecks : IO Unit := do
         tid := tid
         priority := (.ofNat (50 + i))
         domain := dom
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨4000⟩ vroot
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨4000⟩ vroot)
         ipcBuffer := (SeLe4n.VAddr.ofNat (4096 + i * 4096))
       })
   let runnableDomainThreads : List SeLe4n.ThreadId :=
@@ -574,7 +574,7 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
         tid := ⟨300⟩
         priority := ⟨50⟩
         domain := ⟨0⟩
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩)
         ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         -- x0=0 (capPtr for slot 0), x1=0 (msgInfo), x7=seL4's `Send` word
         registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r =>
@@ -584,7 +584,7 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
         tid := ⟨301⟩
         priority := ⟨40⟩
         domain := ⟨0⟩
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩)
         ipcBuffer := (SeLe4n.VAddr.ofNat 8192)
         -- x0=1 (capPtr for slot 1), x1=0 (msgInfo), x7=seL4's `Wait` word: a
         -- receive naming no reply capability (a `Recv` names one in x6)
@@ -595,8 +595,8 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
       })
       |>.withObject epId (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-          ((SeLe4n.Slot.ofNat 0), { target := .object epId, rights := AccessRightSet.ofList [.read, .write] }),
-          ((SeLe4n.Slot.ofNat 1), { target := .object epId, rights := AccessRightSet.ofList [.read] })
+          ((SeLe4n.Slot.ofNat 0), (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write]))),
+          ((SeLe4n.Slot.ofNat 1), (Capability.of (.object epId) (AccessRightSet.ofList [.read])))
         ])))
       |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType senderId .tcb
@@ -655,7 +655,7 @@ private def chain11RegisterDecodeIpcTransfer : IO Unit := do
         tid := ⟨400⟩
         priority := ⟨50⟩
         domain := ⟨0⟩
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId ⟨20⟩)
         ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         -- x0=0 (capPtr), x1=0 (msgInfo), x7=seL4's `Send` word
         registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r =>
@@ -663,7 +663,7 @@ private def chain11RegisterDecodeIpcTransfer : IO Unit := do
       })
       |>.withObject epId (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-          (SeLe4n.Slot.ofNat 0, ({ target := .object epId, rights := AccessRightSet.ofList [.read, .write], badgeWord := badgeVal, badged := true } : Capability))
+          (SeLe4n.Slot.ofNat 0, ({ Capability.of (.object epId) (AccessRightSet.ofList [.read, .write]) with badgeWord := badgeVal, badged := true } : Capability))
         ])))
       |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType senderId .tcb
@@ -716,9 +716,9 @@ private def chain12IpcCapTransfer : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3221⟩
   let targetObj : SeLe4n.ObjId := ⟨3230⟩
 
-  let cap1 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.read] }
-  let cap2 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.read, .write] }
-  let cap3 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.read, .write, .grant] }
+  let cap1 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.read]))
+  let cap2 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.read, .write]))
+  let cap3 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.read, .write, .grant]))
   let grantRights := AccessRightSet.ofList [.read, .write, .grant]
 
   -- Setup: receiver waiting on endpoint, sender has caps in CNode
@@ -732,8 +732,8 @@ private def chain12IpcCapTransfer : IO Unit := do
             ((SeLe4n.Slot.ofNat 2), cap3)
           ]))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -793,9 +793,9 @@ private def ipcCapTransferRevocable : IO Unit := do
   -- The capability that will be transferred, and the one occupying slot 0 —
   -- distinct targets so the assertions below cannot confuse them.
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let unrelatedCap : Capability :=
-    { target := .object unrelatedObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object unrelatedObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
 
@@ -809,8 +809,8 @@ private def ipcCapTransferRevocable : IO Unit := do
             (srcSlot, payloadCap)
           ])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -958,10 +958,9 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
   let utSlot : SlotRef := { cnode := senderCNode, slot := SeLe4n.Slot.ofNat 5 }
   let ntfnSlot : SlotRef := { cnode := senderCNode, slot := SeLe4n.Slot.ofNat 7 }
   let utCap : Capability :=
-    { target := .object untypedId, rights := AccessRightSet.ofList [.read, .write, .retype],
-      freeIndexWord := 0x1000 }
+    { Capability.of (.object untypedId) (AccessRightSet.ofList [.read, .write, .retype]) with freeIndexWord := 0x1000 }
   let ntfnCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject untypedId (.untyped
@@ -981,7 +980,7 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
   let epId : SeLe4n.ObjId := ⟨3394⟩
   let rtcb : TCB :=
     { tid := ⟨3395⟩, priority := ⟨1⟩, domain := ⟨0⟩,
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel,
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel),
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   -- A childless source: the carving right moves to the receiver.
   -- The transfers run the kernel's in-place loop (`capTransferCompiled`).
@@ -1035,7 +1034,7 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3371⟩
   let payloadObj : SeLe4n.ObjId := ⟨3380⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let noGrantRights : AccessRightSet := AccessRightSet.ofList [.read, .write]
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
@@ -1047,8 +1046,8 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1164,7 +1163,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
   let payloadObj : SeLe4n.ObjId := ⟨3480⟩
   let rid : SeLe4n.ReplyId := ⟨3490⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
   let recvSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 0
@@ -1175,9 +1174,9 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject serverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject server.toObjId (.tcb { tid := server, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf serverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
-      |>.withObject nextSender.toObjId (.tcb { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
+      |>.withObject server.toObjId (.tcb { tid := server, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf serverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
+      |>.withObject nextSender.toObjId (.tcb { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) })
       |>.withRunnable [server, nextSender]
       |>.buildChecked)
@@ -1280,17 +1279,17 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
       boundThreadCode := if held = otherSc then server.word else 0 }
     let srv : TCB :=
       { tid := server, priority := ⟨40⟩, domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
         ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.word,
         scBindingScCode := held.word }
     let caller : TCB := TCB.setIpcState
       { tid := prevCaller, priority := ⟨39⟩,
-        domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
+        domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
         ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))
     let sender : TCB :=
       { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
         ipcBuffer := (SeLe4n.VAddr.ofNat 12288) }
     let reply : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) }
     (BootstrapBuilder.empty
@@ -1351,7 +1350,7 @@ private def receiveWithoutSenderInstallsNothing : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3571⟩
   let payloadObj : SeLe4n.ObjId := ⟨3580⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
   let recvSlot0 : SeLe4n.Slot := SeLe4n.Slot.ofNat 0
@@ -1363,8 +1362,8 @@ private def receiveWithoutSenderInstallsNothing : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1428,8 +1427,8 @@ private def receiveTakesParkedSenderRegisters : IO Unit := do
       |>.withObject epId (.endpoint {})
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1508,7 +1507,7 @@ private def revokeWhileParkedTransfersNothing : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3771⟩
   let payloadObj : SeLe4n.ObjId := ⟨3780⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let parentSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
@@ -1520,8 +1519,8 @@ private def revokeWhileParkedTransfersNothing : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(parentSlot, payloadCap)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1596,7 +1595,7 @@ private def revokeLeavesIndependentSibling : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3871⟩
   let payloadObj : SeLe4n.ObjId := ⟨3880⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   -- Two slots in ONE CNode naming the SAME target, each the root of its own CDT
   -- node: independent capabilities, neither derived from the other.
@@ -1610,8 +1609,8 @@ private def revokeLeavesIndependentSibling : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(revokedSlot, payloadCap), (siblingSlot, payloadCap)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1701,7 +1700,7 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3821⟩
   let payloadObj : SeLe4n.ObjId := ⟨3830⟩
   let payloadCap : Capability :=
-    { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object payloadObj) (AccessRightSet.ofList [.read]))
   let grantRights : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
   let noGrantRights : AccessRightSet := AccessRightSet.ofList [.read, .write]
   let srcSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
@@ -1713,8 +1712,8 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
       |>.withObject payloadObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1790,7 +1789,7 @@ private def chain13IpcCapTransferNoGrant : IO Unit := do
   let receiverCNode : SeLe4n.ObjId := ⟨3321⟩
   let targetObj : SeLe4n.ObjId := ⟨3330⟩
 
-  let cap1 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.read] }
+  let cap1 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.read]))
   -- No Grant right on endpoint
   let noGrantRights := AccessRightSet.ofList [.read, .write]
 
@@ -1800,8 +1799,8 @@ private def chain13IpcCapTransferNoGrant : IO Unit := do
       |>.withObject targetObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([((SeLe4n.Slot.ofNat 0), cap1)])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1846,9 +1845,8 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
 
   let unwrapBadge : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 0xB0B
   let cap1 : Capability :=
-    { target := .object epId, rights := AccessRightSet.ofList [.write], badgeWord := unwrapBadge,
-      badged := true }
-  let cap2 : Capability := { target := .object targetObj2, rights := AccessRightSet.ofList [.read, .write] }
+    { Capability.of (.object epId) (AccessRightSet.ofList [.write]) with badgeWord := unwrapBadge, badged := true }
+  let cap2 : Capability := (Capability.of (.object targetObj2) (AccessRightSet.ofList [.read, .write]))
   let grantRights := AccessRightSet.ofList [.read, .write, .grant]
 
   let st0 :=
@@ -1860,8 +1858,8 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
             ((SeLe4n.Slot.ofNat 1), cap2)
           ])))
       |>.withObject receiverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
-      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
+      |>.withObject sender.toObjId (.tcb { tid := sender, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
+      |>.withObject receiver.toObjId (.tcb { tid := receiver, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withRunnable [sender, receiver]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · receiver (.ofNat (receiverCNode.toNat + 1000)) 0)
@@ -1934,7 +1932,7 @@ private def chain15RevokeDeepChain : IO Unit := do
   let mut builder := BootstrapBuilder.empty
   builder := builder.withObject targetId (.endpoint {})
   builder := builder.withObject rootCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-      ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+      ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) (AccessRightSet.ofList [.read, .write, .grant])))
     ])))
   for cid in childIds do
     builder := builder.withObject cid (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
@@ -2008,7 +2006,7 @@ private def chain17RevokeBranchingTree : IO Unit := do
   for cid in [rootCNode, cnodeA, cnodeB, cnodeA1, cnodeB1, cnodeB2] do
     builder := builder.withObject cid (.cnode (CNode.ofList 4
       (if cid = rootCNode then [
-          ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+          ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) (AccessRightSet.ofList [.read, .write, .grant])))
         ] else [])))
   let st0 := builder.buildChecked
 
@@ -2066,7 +2064,7 @@ private def chain19RevokeNoDescendants : IO Unit := do
   let mut builder := BootstrapBuilder.empty
   builder := builder.withObject targetId (.endpoint {})
   builder := builder.withObject rootCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-      ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+      ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) (AccessRightSet.ofList [.read, .write, .grant])))
     ])))
   let st0 := builder.buildChecked
 
@@ -2101,7 +2099,7 @@ private def chain20RevokeLinearChain : IO Unit := do
   for cid in [rootCNode, cnodeA, cnodeB, cnodeC, cnodeD] do
     builder := builder.withObject cid (.cnode (CNode.ofList 4
       (if cid = rootCNode then [
-          ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+          ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) (AccessRightSet.ofList [.read, .write, .grant])))
         ] else [])))
   let st0 := builder.buildChecked
 
@@ -2156,7 +2154,7 @@ private def revokeFinalisingTakesPlainLoop : IO Unit := do
   for cid in [rootCNode, cnodeA, cnodeB, cnodeC] do
     builder := builder.withObject cid (.cnode (CNode.ofList 4
       (if cid = rootCNode then [
-          ((SeLe4n.Slot.ofNat 0), { target := .object targetId, rights := rights })
+          ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetId) rights))
         ] else [])))
   let st0 := builder.buildChecked
   let (_, st1) ← expectOkSt "plain revoke: mint root→A"
@@ -2208,7 +2206,7 @@ private def chain22NotificationBadgeDelivery : IO Unit := do
           tid := waiter
           priority := ⟨20⟩
           domain := ⟨0⟩
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
           ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         })
       |>.withRunnable [waiter]
@@ -2256,7 +2254,7 @@ private def chain23CdtDeepCascadeWithMidDelete : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject targetEp (.endpoint {})
       |>.withObject cnodeRoot (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
-          ((SeLe4n.Slot.ofNat 0), { target := .object targetEp, rights := AccessRightSet.ofList [.read, .write, .grant] })
+          ((SeLe4n.Slot.ofNat 0), (Capability.of (.object targetEp) (AccessRightSet.ofList [.read, .write, .grant])))
         ])))
       |>.withObject cnodeChild (.cnode (SeLe4n.Model.CNode.ofSlots 4 emptyCNode))
       |>.withObject cnodeGrand (.cnode (SeLe4n.Model.CNode.ofSlots 4 emptyCNode))
@@ -2354,7 +2352,7 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject tid.toObjId (.tcb {
         tid := tid, priority := prio, domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         })
       |>.withObject ⟨10⟩ (.cnode CNode.empty)
       |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
@@ -2531,14 +2529,14 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
   let mut builder := BootstrapBuilder.empty
     |>.withObject tid.toObjId (.tcb {
         tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId,
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId),
         ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
         registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun i => (regFile ⟨i⟩).val.toUInt64)
     })
     |>.withObject targetId (match extraObjects with | (_, obj) :: _ => obj | [] => .endpoint {})
     |>.withObject cnodeId (.cnode (CNode.ofList 4 (
           (SeLe4n.Slot.ofNat capAddr,
-            invokedCap.getD ({ target := .object targetId, rights := capRights } : Capability))
+            invokedCap.getD ((Capability.of (.object targetId) capRights) : Capability))
           :: extraSlots.map (fun (n, c) => (SeLe4n.Slot.ofNat n, c)))))
     |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩ })
     |>.withLifecycleObjectType tid.toObjId .tcb
@@ -2574,7 +2572,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
   let epId : SeLe4n.ObjId := ⟨601⟩
   -- CNode with a cap at slot 0 pointing to endpoint, and empty slots 1-3
   let cnode : SeLe4n.Model.CNode := (SeLe4n.Model.CNode.ofSlots 4 ([
-      ((SeLe4n.Slot.ofNat 0), { target := .object epId, rights := AccessRightSet.ofList [.read, .write, .grant] })
+      ((SeLe4n.Slot.ofNat 0), (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write, .grant])))
     ]))
   -- === cspaceMint (syscallId=4), seL4's words: x2=destIndex(1), x3=its
   -- depth 4, x4=srcIndex(0), x5=its depth 4, then rights 3 (read|write) and
@@ -2659,7 +2657,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
       (AccessRightSet.ofList [.read, .write, .grant])
       [(cnodeTarget, .cnode cnode), (epId, .endpoint {})] [(2, dI), (3, dD), (4, sI), (5, sD)]
       [(cnodeTarget, .cnode), (epId, .endpoint)]
-      [(1, ({ target := .object epId, rights := AccessRightSet.ofList [.read] } : Capability))]
+      [(1, ((Capability.of (.object epId) (AccessRightSet.ofList [.read])) : Capability))]
       (overflowWords := [7]) (extraCapWords := srcRoot)
     match syscallEntryOnBoot stBad with
     | .error err => expect s!"chain27: {label} refused {toString want} (got {toString err})" (err == want)
@@ -2708,7 +2706,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
   -- frame must be mapped cacheable (`frameMappingAdmissible`).
   let frameId : SeLe4n.ObjId := ⟨701⟩
   let rootCap : Capability :=
-    { target := .object vsId, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object vsId) (AccessRightSet.ofList [.read, .write]))
   let stMap := buildSyscallState .vspaceMap 0 frameId
     (AccessRightSet.ofList [.read])
     ((frameId, .frame { base := SeLe4n.PAddr.ofNat 0x3000 }) :: fixtureMappableRootObjects vsId chainAsid)
@@ -2758,7 +2756,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
       | .error _ => st
     | _ => st
   let frameCap : Capability :=
-    { target := .object unmapFrameId, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object unmapFrameId) (AccessRightSet.ofList [.read]))
   let slotRecord (st : SystemState) : Option FrameMapping :=
     (SystemState.lookupSlotCap st { cnode := ⟨501⟩, slot := SeLe4n.Slot.ofNat 0 }).bind (·.mapping)
   match syscallEntryOnBoot (unmapState frameCap true []) with
@@ -2784,7 +2782,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
   | .error err =>
     throw <| IO.userError s!"chain28: unmap through an unrecorded frame capability failed ({toString err})"
   match syscallEntryOnBoot (unmapState
-      { target := .object vsId, rights := AccessRightSet.ofList [.read, .write] } false
+      (Capability.of (.object vsId) (AccessRightSet.ofList [.read, .write])) false
       [(2, 1), (3, 0x4000)]) with
   -- The entry selects the invocation by the label the invoked object takes;
   -- a VSpace root takes no Page_Unmap label (seL4: `IllegalOperation`).
@@ -2807,7 +2805,7 @@ private def chain29SyscallCarve : IO Unit := do
   let utId : SeLe4n.ObjId := ⟨800⟩
   let child : SeLe4n.ObjId := ⟨801⟩
   let rootCap : Capability :=
-    { target := .object ⟨501⟩, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object ⟨501⟩) (AccessRightSet.ofList [.read, .write]))
   let st0 := buildSyscallState .untypedRetype 0 utId
     (AccessRightSet.ofList [.read, .write, .retype])
     [(utId, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })]
@@ -2846,7 +2844,7 @@ endpoint's record. -/
 private def chain30SyscallServiceOps : IO Unit := do
   let epId : SeLe4n.ObjId := ⟨900⟩
   let epCap : Capability :=
-    { target := .object epId, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write]))
   let iface : InterfaceSpec :=
     { ifaceId := ⟨1⟩, methodCount := 3, maxMessageSize := 64,
       maxResponseSize := 32, requiresGrant := false }
@@ -2915,13 +2913,13 @@ private def chain31SyscallReply : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject tid.toObjId (.tcb {
           tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId),
           ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
           registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun i => (regFile ⟨i⟩).val.toUInt64)
       })
       |>.withObject senderId (.tcb (TCB.setIpcState {
           tid := ⟨503⟩, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId),
           ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
           replyObjectCode := SeLe4n.ReplyId.linkCode (some (SeLe4n.ReplyId.ofNat 505)),
           registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun _ => 0)
@@ -2934,7 +2932,7 @@ private def chain31SyscallReply : IO Unit := do
       |>.withObject epId (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
             -- Slot 0: reply cap referencing the Reply object (ReplyId 505)
-            ((SeLe4n.Slot.ofNat 0), { target := .replyCap (SeLe4n.ReplyId.ofNat 505), rights := AccessRightSet.ofList [.read, .write] })
+            ((SeLe4n.Slot.ofNat 0), (Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 505)) (AccessRightSet.ofList [.read, .write])))
           ])))
       |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType tid.toObjId .tcb
@@ -2998,10 +2996,10 @@ private def chain33ServiceLifecycle : IO Unit := do
   }
   let writeRights := AccessRightSet.ofList [.read, .write]
   let readOnlyRights := AccessRightSet.ofList [.read]
-  let epCap1 : Capability := { target := .object epId1, rights := writeRights }
-  let epCap2 : Capability := { target := .object epId2, rights := writeRights }
-  let noWriteCap : Capability := { target := .object epId1, rights := readOnlyRights }
-  let nonEpCap : Capability := { target := .object nonEpId, rights := writeRights }
+  let epCap1 : Capability := (Capability.of (.object epId1) writeRights)
+  let epCap2 : Capability := (Capability.of (.object epId2) writeRights)
+  let noWriteCap : Capability := (Capability.of (.object epId1) readOnlyRights)
+  let nonEpCap : Capability := (Capability.of (.object nonEpId) writeRights)
   -- Base state with 2 endpoints and 1 notification (non-endpoint target for error tests)
   let st0 :=
     (BootstrapBuilder.empty
@@ -3044,7 +3042,7 @@ private def chain33ServiceLifecycle : IO Unit := do
   expectErr "chain33: registerService duplicate"
     (SeLe4n.Kernel.registerService reg1 st2) .illegalState
   -- 5e: Non-existent endpoint ObjId (capability targets ObjId not in state)
-  let missingEpCap : Capability := { target := .object ⟨999⟩, rights := writeRights }
+  let missingEpCap : Capability := (Capability.of (.object ⟨999⟩) writeRights)
   let regMissingEp : ServiceRegistration := { iface := iface1, endpointCap := missingEpCap }
   expectErr "chain33: registerService non-existent endpoint"
     (SeLe4n.Kernel.registerService regMissingEp st2) (.invalidCapability 0)
@@ -3092,8 +3090,8 @@ private def chain34ResolveExtraCapsSilentDrop : IO Unit := do
   let targetObj : SeLe4n.ObjId := ⟨3401⟩
 
   -- CNode with slots 0 and 1 occupied, slot 2 empty
-  let cap0 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.read] }
-  let cap1 : Capability := { target := .object targetObj, rights := AccessRightSet.ofList [.write] }
+  let cap0 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.read]))
+  let cap1 : Capability := (Capability.of (.object targetObj) (AccessRightSet.ofList [.write]))
   let st :=
     (BootstrapBuilder.empty
       |>.withObject targetObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })

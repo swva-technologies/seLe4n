@@ -65,26 +65,10 @@ addressable empty slot of a CNode, seL4's `ensureEmptySlot`). -/
 /-- **`seL4_IRQControl_Get`'s writes**, in place: the line put at `IRQSignal`
 (`setIRQState`), then the handler capability installed at `dst` as a derivation
 child of the interrupt-control capability's slot `control` (`cteInsert`). -/
-noncomputable def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (st : SystemState) :
+@[inline] def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (st : SystemState) :
     SystemState :=
   cspaceInstallPerform control dst (Capability.irqHandlerOf (UInt64.ofNat line)) .mint
     (Architecture.setIrqLineSignal st line true)
-
-/-- `irqControlGetPerform` as compiled: the handler capability written into
-the destination slot's own words (`CNode.insertFields`), so
-the issue builds neither a capability nor its target. -/
-@[inline] def irqControlGetPerformImpl (control dst : CSpaceAddr) (line : Nat)
-    (st : SystemState) : SystemState :=
-  ((Architecture.setIrqLineSignal st line true).storeCNodeWith dst.cnode
-    (·.insertFields dst.slot (.irqHandler (UInt64.ofNat line)) (AccessRightSet.ofList [.write])
-      SeLe4n.Badge.zero false 0 0 0)).cdtAddChild
-    control dst .mint
-
-@[csimp] theorem irqControlGetPerform_eq_impl :
-    @irqControlGetPerform = @irqControlGetPerformImpl := by
-  funext control dst line st
-  unfold irqControlGetPerform irqControlGetPerformImpl cspaceInstallPerform
-  simp only [CNode.insertFields_eq_insert]; rfl
 
 /-- `irqControlGetAdmitted` on the slots' words, so the live arm builds no
 address record. -/
@@ -720,7 +704,7 @@ def irqNodesWellFormed (st : SystemState) : Prop :=
     (st.slotCapAt (irqNodeAddr line) = none ∨ irqNodeHoldsNotificationCap st line = true) ∧
     (∀ id cn s c, st.getCNode? id = some cn → cn.lookup s = some c →
       c.target ≠ .object (irqNodeId line)) ∧
-    (∀ t tcb root, st.getTcb? t = some tcb → tcb.spaceCells[0] = some root →
+    (∀ t tcb root, st.getTcb? t = some tcb → tcb.cspaceRootCap = some root →
       root.target ≠ .object (irqNodeId line))
 
 /-- **No state the bind refuses with `illegalState` is reachable under the
@@ -756,7 +740,7 @@ theorem irqHandlerSetNotificationInPlace_or_overFinal {st : SystemState} {line :
   have hSrc : srcCnode ≠ irqNodeId line := by
     intro hEq
     unfold lookupSlot lookupSlotFrom at hLk
-    cases hR : tcb.spaceCells[0] with
+    cases hR : tcb.cspaceRootCap with
     | none => rw [hR] at hLk; cases hLk
     | some root =>
       rw [hR] at hLk

@@ -269,9 +269,8 @@ inductive CapTarget where
       trail is a singleton `SystemState` component, not an object in the store —
       so this capability carries authority and nothing else.  WS-ZA ZA6.35: its
       one word is a reserved code (`CapTarget.authorityCode`) and means nothing;
-      it is there so the compiled kernel holds the target as a cell, which the
-      slot's record owns and the next capability written there writes over
-      (`CapTarget.copyOver`), as it holds every other target. -/
+      it is there so every target is a constructor and one word, as a slot
+      holds it. -/
   | auditTrail (code : UInt64)
   /-- WS-ZA ZA6.4: core `core`'s scheduling control, seL4-MCS's `SchedControl`
       capability: the one authority to configure a scheduling context's budget
@@ -326,10 +325,10 @@ inductive CapTarget where
     the H-06/WS-E3 sentinel convention. -/
 instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
-/-- WS-UC UC4: **a target's constructor, as a number** (`0` object, `1` reply,
+/-- WS-UC UC4: **a target's constructor, as a word** (`0` object, `1` reply,
 `2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
 service registry, `7` ASID control, `8` ASID pool). -/
-def CapTarget.tag : CapTarget → Nat
+@[inline] def CapTarget.tagWord : CapTarget → UInt64
   | .object _ => 0
   | .replyCap _ => 1
   | .auditTrail _ => 2
@@ -340,14 +339,13 @@ def CapTarget.tag : CapTarget → Nat
   | .asidControl _ => 7
   | .asidPool _ => 8
 
-/-- WS-UC UC4: `CapTarget.tag`, out of line: `CapTarget.over` branches on it
-without the compiler seeing which constructor each branch holds. -/
-@[noinline] def CapTarget.tagOf (t : CapTarget) : Nat := t.tag
+theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 9 := by
+  unfold tagWord; split <;> decide
 
 /-- WS-UC UC4: **a target's one word**: every constructor carries one machine
 word (an object id, a reply id, a code, a core or a line), so every target is
 the same cell and compiled this is the cell's one field. -/
-def CapTarget.word : CapTarget → UInt64
+@[inline] def CapTarget.word : CapTarget → UInt64
   | .object id => id.word
   | .replyCap rid => rid.word
   | .auditTrail code => code
@@ -358,35 +356,59 @@ def CapTarget.word : CapTarget → UInt64
   | .asidControl code => code
   | .asidPool pool => pool.word
 
-/-- WS-UC UC4: **the target of constructor `k` carrying word `w`**, the inverse
-of `tag` and `word` (`ofTagWord_tag_word`); a `k` past the last constructor
-names an IRQ handler. -/
-@[inline] def CapTarget.ofTagWord (k : Nat) (w : UInt64) : CapTarget :=
-  match k with
-  | 0 => .object ⟨w⟩
-  | 1 => .replyCap ⟨w⟩
-  | 2 => .auditTrail w
-  | 3 => .schedControl w
-  | 4 => .irqControl w
-  | 6 => .serviceRegistry w
-  | 7 => .asidControl w
-  | 8 => .asidPool ⟨w⟩
-  | _ => .irqHandler w
+/-- WS-UC UC4: **the target of constructor word `k` carrying word `w`**, the
+inverse of `tagWord` and `word`; a `k` past the last constructor names an IRQ
+handler. -/
+@[inline] def CapTarget.ofTagWords (k w : UInt64) : CapTarget :=
+  if k = 0 then .object ⟨w⟩
+  else if k = 1 then .replyCap ⟨w⟩
+  else if k = 2 then .auditTrail w
+  else if k = 3 then .schedControl w
+  else if k = 4 then .irqControl w
+  else if k = 6 then .serviceRegistry w
+  else if k = 7 then .asidControl w
+  else if k = 8 then .asidPool ⟨w⟩
+  else .irqHandler w
 
-@[simp] theorem CapTarget.ofTagWord_tag_word (t : CapTarget) :
-    CapTarget.ofTagWord t.tag t.word = t := by
-  cases t <;> simp [CapTarget.ofTagWord, CapTarget.tag, CapTarget.word]
+@[simp] theorem CapTarget.ofTagWords_tagWord_word (t : CapTarget) :
+    CapTarget.ofTagWords t.tagWord t.word = t := by
+  cases t <;> rfl
+
+@[simp] theorem CapTarget.word_ofTagWords (k w : UInt64) :
+    (CapTarget.ofTagWords k w).word = w := by
+  unfold CapTarget.ofTagWords; repeat' split
+  all_goals rfl
+
+/-- A constructor word below nine is read back. -/
+theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 9) (w : UInt64) :
+    (CapTarget.ofTagWords k w).tagWord = k := by
+  unfold CapTarget.ofTagWords
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  split; · next e => exact e.symm
+  · next h0 h1 h2 h3 h4 h6 h7 h8 =>
+    have hk := UInt64.lt_iff_toNat_lt.mp h
+    simp only [← UInt64.toNat_inj, UInt64.reduceToNat] at *
+    show (5 : UInt64).toNat = _
+    simp only [UInt64.reduceToNat]
+    omega
 
 /-- WS-SX SX53.2: **two targets are equal exactly when their tag and word
-are** (`ofTagWord_tag_word`), so equality is decided on the two numbers.
+are** (`ofTagWords_tagWord_word`), so equality is decided on the two words.
 Written by hand: the derived instance at ten constructors compiles through a
 same-constructor matcher that captures each argument in a closure, an
 allocation on every comparison the kernel makes. -/
 instance : DecidableEq CapTarget := fun a b =>
-  if h : a.tag = b.tag ∧ a.word = b.word then
-    isTrue (by rw [← CapTarget.ofTagWord_tag_word a, ← CapTarget.ofTagWord_tag_word b, h.1, h.2])
+  if h : a.tagWord = b.tagWord ∧ a.word = b.word then
+    isTrue (by rw [← CapTarget.ofTagWords_tagWord_word a, ← CapTarget.ofTagWords_tagWord_word b,
+      h.1, h.2])
   else
-    isFalse fun e => h ⟨congrArg CapTarget.tag e, congrArg CapTarget.word e⟩
+    isFalse fun e => h ⟨congrArg CapTarget.tagWord e, congrArg CapTarget.word e⟩
 
 /-- WS-ZA ZA6.35: the word an audit-trail or interrupt-control target holds.  It
 carries no meaning (no check reads it); the boot writes it and a copy or mint
@@ -481,9 +503,18 @@ structure MappedPage where
     made (`FrameMapping`).  Only `.vspaceMap` writes it, on the invoked frame
     capability's own slot; a **derived** capability — a copy, a mint, an IPC
     transfer — starts with none (`withoutMapping`, seL4's `deriveCap`), a move
-    carries it, and destroying the capability unmaps what it records. -/
+    carries it, and destroying the capability unmaps what it records.
+
+    Every field is a machine word, a byte or a flag, as a slot holds them
+    (`Capability.head` and the words after it), so a capability read from a slot
+    is read word by word and no target cell is built.  The target is the pair
+    `targetTag`, `targetWord`, read through the `target` view and written
+    through `Capability.of` and `withTarget`. -/
 structure Capability where
-  target : CapTarget
+  /-- The target's constructor (`CapTarget.tagWord`). -/
+  targetTag : UInt64
+  /-- The target's word (`CapTarget.word`). -/
+  targetWord : UInt64
   rights : AccessRightSet
   /-- WS-ZA ZA5.3 part 6: the badge's word, meaningful only when `badged`.
       Held as a plain word with a flag, as a blocked sender's TCB holds its
@@ -527,7 +558,85 @@ structure Capability where
   /-- WS-SX SX2: the guard's width in bits, seL4's six-bit
       `capCNodeGuardSize`, a byte held unboxed beside the guard. -/
   cnodeGuardSize : UInt8 := 0
-  deriving Repr, DecidableEq, Inhabited
+  /-- The constructor word is one of the nine. -/
+  targetTag_lt : targetTag < 9
+  deriving DecidableEq
+
+namespace Capability
+
+/-- **What the capability names**: the view of its two target words.  Inlined,
+so a caller that matches it branches on the constructor word and builds no
+target. -/
+@[inline] def target (cap : Capability) : CapTarget :=
+  CapTarget.ofTagWords cap.targetTag cap.targetWord
+
+/-- **The capability to `target` with `rights`** and nothing else: no badge, no
+mapping record, a zero free index and no guard. -/
+@[inline] def of (target : CapTarget) (rights : AccessRightSet) : Capability :=
+  { targetTag := target.tagWord, targetWord := target.word, rights,
+    targetTag_lt := target.tagWord_lt }
+
+/-- The capability naming `target` instead, every other field kept. -/
+@[inline] def withTarget (cap : Capability) (target : CapTarget) : Capability :=
+  { cap with targetTag := target.tagWord, targetWord := target.word,
+             targetTag_lt := target.tagWord_lt }
+
+instance : Inhabited Capability := ⟨of default default⟩
+
+theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :=
+  CapTarget.tagWord_ofTagWords cap.targetTag_lt _
+
+@[simp] theorem target_word (cap : Capability) : cap.target.word = cap.targetWord :=
+  CapTarget.word_ofTagWords _ _
+
+/-- A capability holding a target's two words names that target. -/
+@[simp] theorem target_mk (t : CapTarget) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
+    (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
+    (h : t.tagWord < 9) :
+    (Capability.mk t.tagWord t.word r bw b a v e m f g gs h).target = t :=
+  CapTarget.ofTagWords_tagWord_word t
+
+/-- A capability holding another's two target words names the other's target. -/
+@[simp] theorem target_mk_words (c : Capability) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
+    (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
+    (h : c.targetTag < 9) :
+    (Capability.mk c.targetTag c.targetWord r bw b a v e m f g gs h).target = c.target := rfl
+
+@[simp] theorem of_target (t : CapTarget) (r : AccessRightSet) : (of t r).target = t :=
+  CapTarget.ofTagWords_tagWord_word t
+
+@[simp] theorem of_targetTag (t : CapTarget) (r : AccessRightSet) :
+    (of t r).targetTag = t.tagWord := rfl
+
+@[simp] theorem of_targetWord (t : CapTarget) (r : AccessRightSet) :
+    (of t r).targetWord = t.word := rfl
+
+@[simp] theorem of_rights (t : CapTarget) (r : AccessRightSet) : (of t r).rights = r := rfl
+
+@[simp] theorem withTarget_target (cap : Capability) (t : CapTarget) :
+    (cap.withTarget t).target = t :=
+  CapTarget.ofTagWords_tagWord_word t
+
+/-- **Two capabilities are equal exactly when their fields are**, the two target
+words read as one target. -/
+theorem ext_target {a b : Capability} (hT : a.target = b.target) (hR : a.rights = b.rights)
+    (hBw : a.badgeWord = b.badgeWord) (hB : a.badged = b.badged) (hA : a.mapAsid = b.mapAsid)
+    (hV : a.mapVaddr = b.mapVaddr) (hE : a.mapEpoch = b.mapEpoch) (hM : a.mapped = b.mapped)
+    (hF : a.freeIndexWord = b.freeIndexWord) (hG : a.cnodeGuard = b.cnodeGuard)
+    (hGs : a.cnodeGuardSize = b.cnodeGuardSize) : a = b := by
+  have h1 := (target_tagWord a).symm.trans ((congrArg CapTarget.tagWord hT).trans (target_tagWord b))
+  have h2 := (target_word a).symm.trans ((congrArg CapTarget.word hT).trans (target_word b))
+  cases a; cases b; simp_all
+
+/-- Writing back the target a capability names leaves it as it is. -/
+@[simp] theorem withTarget_self (cap : Capability) : cap.withTarget cap.target = cap := by
+  apply ext_target <;> first | exact withTarget_target _ _ | rfl
+
+end Capability
+
+instance : Repr Capability := ⟨fun c p => reprPrec
+  (c.target, c.rights, c.badgeWord, c.badged, c.mapAsid, c.mapVaddr, c.mapEpoch, c.mapped,
+    c.freeIndexWord, c.cnodeGuard, c.cnodeGuardSize) p⟩
 
 namespace Capability
 
@@ -716,6 +825,21 @@ theorem withFreeIndex_toNat (cap : Capability) (w : UInt64) :
 @[inline] def badge (cap : Capability) : Option SeLe4n.Badge :=
   if cap.badged then some cap.badgeWord else none
 
+@[simp] theorem of_badge (t : CapTarget) (r : AccessRightSet) : (of t r).badge = none := rfl
+
+@[simp] theorem of_cnodeGuard (t : CapTarget) (r : AccessRightSet) : (of t r).cnodeGuard = 0 := rfl
+
+@[simp] theorem of_cnodeGuardSize (t : CapTarget) (r : AccessRightSet) :
+    (of t r).cnodeGuardSize = 0 := rfl
+
+/-- A capability whose badge word and flag spell `o` has the badge `o`. -/
+theorem badge_of_option (cap : Capability) (o : Option SeLe4n.Badge)
+    (hw : cap.badgeWord = SeLe4n.Badge.ofOption o) (hb : cap.badged = o.isSome) :
+    cap.badge = o := by
+  unfold badge
+  rw [hw, hb]
+  cases o <;> rfl
+
 /-- **The badge a signal through this capability ORs into its notification**:
 the badge minted into the capability, and the zero badge for an unbadged one —
 seL4's `sendSignal` argument `cap_notification_cap_get_capNtfnBadge(cap)`.  The
@@ -771,12 +895,14 @@ theorem signalBadge_eq_ofOption (cap : Capability) :
 @[inline] def ofWords (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge)
     (badged : Bool) (m : Option FrameMapping) : Capability :=
   match m with
-  | some m => { target, rights, badgeWord, badged, mapAsid := m.asid, mapVaddr := m.vaddr,
+  | some m => { of target rights with
+                badgeWord, badged, mapAsid := m.asid, mapVaddr := m.vaddr,
                 mapEpoch := m.epoch, mapped := true }
-  | none => { target, rights, badgeWord, badged }
+  | none => { of target rights with badgeWord, badged }
 
 @[simp] theorem ofWords_target (t : CapTarget) (r : AccessRightSet) (w : SeLe4n.Badge) (b : Bool)
-    (m : Option FrameMapping) : (ofWords t r w b m).target = t := by cases m <;> rfl
+    (m : Option FrameMapping) : (ofWords t r w b m).target = t := by
+  cases m <;> exact of_target t r
 
 @[simp] theorem ofWords_rights (t : CapTarget) (r : AccessRightSet) (w : SeLe4n.Badge) (b : Bool)
     (m : Option FrameMapping) : (ofWords t r w b m).rights = r := by cases m <;> rfl
@@ -855,22 +981,8 @@ mapping and destroying either would unmap the other's. -/
 @[inline] def withoutMapping (cap : Capability) : Capability :=
   cap.withMapping none
 
-/-- `withoutMapping` as compiled: a capability that records no mapping is
-returned as it is, so deriving it builds no record (WS-ZA ZA5.3 part 6). -/
-@[inline] def withoutMappingImpl (cap : Capability) : Capability :=
-  if cap.mapAsid = default && cap.mapVaddr = default && cap.mapEpoch == 0 && !cap.mapped then cap
-  else cap.withMapping none
-
-@[csimp] theorem withoutMapping_eq_impl : @withoutMapping = @withoutMappingImpl := by
-  funext cap
-  unfold withoutMappingImpl withoutMapping withMapping
-  by_cases h : (decide (cap.mapAsid = default) && decide (cap.mapVaddr = default) &&
-      cap.mapEpoch == 0 && !cap.mapped) = true
-  · rw [if_pos h]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Bool.not_eq_true'] at h
-    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-    cases cap; simp_all
-  · rw [if_neg h]
+@[simp] theorem withoutMapping_target (cap : Capability) :
+    cap.withoutMapping.target = cap.target := rfl
 
 /-- **The capability with its rights masked by `mask`**, seL4's
 `maskCapRights` (`AccessRightSet.maskBy`), every other field kept.  A copy
@@ -928,7 +1040,7 @@ theorem isNotNull_iff (cap : Capability) :
 `ObjId.sentinel`, rights set is empty, badge is `none`. Useful as a
 default/sentinel capability for CSpace slot initialisation. -/
 def null : Capability :=
-  { target := .object ObjId.sentinel, rights := AccessRightSet.empty }
+  (Capability.of (.object ObjId.sentinel) AccessRightSet.empty)
 
 /-- AK7-I: The canonical null capability satisfies `isNull`. -/
 theorem null_isNull : (Capability.null).isNull = true := by
@@ -943,14 +1055,14 @@ between this and `auditTrailManage` is the whole reason the two audit syscalls
 require different rights: a deployment that hands out only this one has a reader
 that provably cannot remove evidence. -/
 def auditTrailRead : Capability :=
-  { target := .auditTrail CapTarget.authorityCode, rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read]))
 
 /-- WS-SM SM9.A.9: **the read-and-drain audit capability**, for the deployment's
 audit monitor.  Draining additionally requires the configured
 `LabelingContext.auditMonitorClearance`, so this right is necessary and not
 sufficient. -/
 def auditTrailManage : Capability :=
-  { target := .auditTrail CapTarget.authorityCode, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
 
 /-- WS-SM SM9.A.9 (**the separation, as a theorem**): a read-only audit
 capability grants the reader's right and **not** the drain's.
@@ -978,7 +1090,7 @@ theorem auditTrail_capabilities_not_null :
 hands it to the root task: the `.write` right a configure requires
 (`syscallRequiredRight .schedContextConfigure`) and nothing else. -/
 def schedControlOf (core : UInt64) : Capability :=
-  { target := .schedControl core, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.schedControl core) (AccessRightSet.ofList [.write]))
 
 /-- WS-ZA ZA6.4: a scheduling-control capability is non-null, so it survives the
 null-capability gate at every entry point that runs it. -/
@@ -989,7 +1101,7 @@ theorem schedControlOf_not_null (core : UInt64) : (Capability.schedControlOf cor
 the root task: the `.write` right `seL4_IRQControl_Get` requires
 (`syscallRequiredRight .irqControlGet`) and nothing else. -/
 def irqControl : Capability :=
-  { target := .irqControl CapTarget.authorityCode, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.irqControl CapTarget.authorityCode) (AccessRightSet.ofList [.write]))
 
 /-- WS-ZA ZA6.32: the interrupt-control capability is non-null. -/
 theorem irqControl_not_null : Capability.irqControl.isNull = false := by
@@ -1000,8 +1112,7 @@ the root task: `.read` to query (`syscallRequiredRight .serviceQuery`) and
 `.write` to register and revoke.  A holder can mint a read-only copy that
 queries and provably cannot register or revoke. -/
 def serviceRegistry : Capability :=
-  { target := .serviceRegistry CapTarget.authorityCode,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.serviceRegistry CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
 
 /-- WS-SX SX6.7: the service-registry capability is non-null. -/
 theorem serviceRegistry_not_null : Capability.serviceRegistry.isNull = false := by
@@ -1011,19 +1122,19 @@ theorem serviceRegistry_not_null : Capability.serviceRegistry.isNull = false := 
 the root task: the `.write` right, as the interrupt control's, and nothing
 else. -/
 def asidControl : Capability :=
-  { target := .asidControl CapTarget.authorityCode, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.asidControl CapTarget.authorityCode) (AccessRightSet.ofList [.write]))
 
 /-- WS-SX SX53.2 (D84): **the capability to the ASID pool object `pool`**, as
 the boot hands the root task its own ASID's pool: the `.write` right and
 nothing else. -/
 def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
-  { target := .asidPool pool, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.asidPool pool) (AccessRightSet.ofList [.write]))
 
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
 require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/
 def irqHandlerOf (irq : UInt64) : Capability :=
-  { target := .irqHandler irq, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.irqHandler irq) (AccessRightSet.ofList [.write]))
 
 /-- WS-ZA ZA6.32: an interrupt-handler capability is non-null. -/
 theorem irqHandlerOf_not_null (irq : UInt64) : (Capability.irqHandlerOf irq).isNull = false := by
@@ -1606,352 +1717,3 @@ end QueuePPrev
 first child, next sibling, previous sibling; a CNode word and a slot word each). -/
 def slotLinkWords : Nat := 8
 
-/-- WS-ZA ZA5.4: the target naming object `id`, built fresh, out of line. -/
-@[noinline] def CapTarget.ofObject (id : SeLe4n.ObjId) : CapTarget := .object id
-
-/-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, built fresh,
-out of line. -/
-@[noinline] def CapTarget.ofIrqHandler (line : UInt64) : CapTarget := .irqHandler line
-
-/-- WS-ZA ZA6.35: the target naming reply `rid`, built fresh, out of line. -/
-@[noinline] def CapTarget.ofReplyCap (rid : SeLe4n.ReplyId) : CapTarget := .replyCap rid
-
-/-- WS-ZA ZA6.35: core `core`'s scheduling-control target, built fresh, out of
-line. -/
-@[noinline] def CapTarget.ofSchedControl (core : UInt64) : CapTarget := .schedControl core
-
-/-- WS-ZA ZA6.35: the audit-trail target of word `code`, built fresh, out of
-line. -/
-@[noinline] def CapTarget.ofAuditTrail (code : UInt64) : CapTarget := .auditTrail code
-
-/-- WS-ZA ZA6.35: the interrupt-control target of word `code`, built fresh, out
-of line. -/
-@[noinline] def CapTarget.ofIrqControl (code : UInt64) : CapTarget := .irqControl code
-
-/-- WS-SX SX6.7: the service-registry target of word `code`, built fresh, out
-of line. -/
-@[noinline] def CapTarget.ofServiceRegistry (code : UInt64) : CapTarget := .serviceRegistry code
-
-/-- WS-SX SX53.2: the ASID-control target of word `code`, built fresh, out of
-line. -/
-@[noinline] def CapTarget.ofAsidControl (code : UInt64) : CapTarget := .asidControl code
-
-/-- WS-SX SX53.2: the target naming ASID pool object `pool`, built fresh, out
-of line. -/
-@[noinline] def CapTarget.ofAsidPool (pool : SeLe4n.ObjId) : CapTarget := .asidPool pool
-
-@[simp] theorem CapTarget.tagOf_eq (t : CapTarget) : t.tagOf = t.tag := rfl
-
-/-- WS-UC UC4: **the target of constructor `k` carrying word `w`, written over
-`t` in `t`'s cell**.  Every target constructor is one word, the same cell size,
-so the compiler can build any of them in any other's cell; it does so only
-where it has matched `t` against one constructor (reset and reuse), and a match
-whose arms all build the same thing is folded into one arm with no constructor
-matched.  So each branch here first tests `t`'s constructor number out of line
-(`tagOf`), which the compiler cannot see through, and then matches `t` against
-that one constructor, the rest refuted by the test: every branch matches `t`
-and builds the new target in its cell, allocating nothing.  Equal to
-`ofTagWord k w` (`over_eq`). -/
-@[noinline] def CapTarget.over (t : CapTarget) (k : Nat) (w : UInt64) : CapTarget :=
-  if h0 : t.tagOf = 0 then
-    match t, h0 with
-    | .object _, _ => CapTarget.ofTagWord k w
-    | .replyCap _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
-    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h1 : t.tagOf = 1 then
-    match t, h1 with
-    | .replyCap _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
-    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h2 : t.tagOf = 2 then
-    match t, h2 with
-    | .auditTrail _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .schedControl _, h | .irqControl _, h
-    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h3 : t.tagOf = 3 then
-    match t, h3 with
-    | .schedControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .irqControl _, h
-    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h4 : t.tagOf = 4 then
-    match t, h4 with
-    | .irqControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h5 : t.tagOf = 5 then
-    match t, h5 with
-    | .irqHandler _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h6 : t.tagOf = 6 then
-    match t, h6 with
-    | .serviceRegistry _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h7 : t.tagOf = 7 then
-    match t, h7 with
-    | .asidControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else
-    match t, h0, h1, h2, h3, h4, h5, h6, h7 with
-    | .asidPool _, _, _, _, _, _, _, _, _ => CapTarget.ofTagWord k w
-    | .object _, h, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .replyCap _, _, h, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .auditTrail _, _, _, h, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .schedControl _, _, _, _, h, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqControl _, _, _, _, _, h, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqHandler _, _, _, _, _, _, h, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .serviceRegistry _, _, _, _, _, _, _, h, _ => absurd (by simp [CapTarget.tag]) h
-    | .asidControl _, _, _, _, _, _, _, _, h => absurd (by simp [CapTarget.tag]) h
-
-theorem CapTarget.over_eq (t : CapTarget) (k : Nat) (w : UInt64) :
-    t.over k w = CapTarget.ofTagWord k w := by
-  unfold CapTarget.over
-  cases t <;> simp [CapTarget.tag]
-
-/-- WS-ZA ZA5.4: the target naming object `id`, written over `t` in `t`'s cell
-(`CapTarget.over`), whatever `t` names. -/
-@[inline] def CapTarget.objectOver (t : CapTarget) (id : SeLe4n.ObjId) : CapTarget :=
-  t.over 0 id.word
-
-theorem CapTarget.objectOver_eq (t : CapTarget) (id : SeLe4n.ObjId) :
-    t.objectOver id = .object id := by
-  simp [CapTarget.objectOver, CapTarget.over_eq, CapTarget.ofTagWord]
-
-/-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, written
-over `t` in `t`'s cell (`CapTarget.over`), whatever `t` names. -/
-@[inline] def CapTarget.irqHandlerOver (t : CapTarget) (line : UInt64) : CapTarget :=
-  t.over 5 line
-
-theorem CapTarget.irqHandlerOver_eq (t : CapTarget) (line : UInt64) :
-    t.irqHandlerOver line = .irqHandler line := by
-  simp [CapTarget.irqHandlerOver, CapTarget.over_eq, CapTarget.ofTagWord]
-
-/-- WS-SX SX53.2 part 8, part 9: the target naming ASID pool object `pool`,
-written over `t` in `t`'s cell (`CapTarget.over`). -/
-@[inline] def CapTarget.asidPoolOver (t : CapTarget) (pool : SeLe4n.ObjId) : CapTarget :=
-  t.over 8 pool.word
-
-theorem CapTarget.asidPoolOver_eq (t : CapTarget) (pool : SeLe4n.ObjId) :
-    t.asidPoolOver pool = .asidPool pool := by
-  simp [CapTarget.asidPoolOver, CapTarget.over_eq, CapTarget.ofTagWord]
-
-/-- WS-ZA ZA6.35, WS-UC UC4: **the target `src`, written into the record's own
-target `t`**: `src`'s constructor and word, built in `t`'s cell
-(`CapTarget.over`) whatever either names, so a copy, mint or move allocates
-nothing and never answers `src` itself: it leaves its slot a target cell of its
-own, shared with nothing (not with the source slot's record, and not with the
-target a reply object holds), which the next capability written there, a
-carve's among them, writes over in turn.  Equal to `src` (`copyOver_eq`). -/
-@[noinline] def CapTarget.copyOver (t src : CapTarget) : CapTarget :=
-  t.over src.tagOf src.word
-
-theorem CapTarget.copyOver_eq (t src : CapTarget) : t.copyOver src = src := by
-  simp [CapTarget.copyOver, CapTarget.over_eq]
-
-/-- WS-ZA ZA5.3 part 6: the capability with the given fields, written over the
-record `r` (a slot's spare): out of line, so `r` is the only record the
-compiler can write it into, its fields matched apart and rebuilt with no join
-point between, and its rights read back through `r`'s own, so that `r` is the
-cell written; its target is written over `r`'s own (`CapTarget.copyOver`).
-Equal to the capability of those fields (`overwrite_eq`). -/
-@[noinline] def Capability.overwrite (r : Capability) (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
-    Capability :=
-  match r with
-  | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
-    ⟨t.copyOver target, if rr = rights then rr else rights, badgeWord, badged,
-      mapAsid, mapVaddr, mapEpoch, mapped, freeIndex, cnodeGuard, cnodeGuardSize⟩
-
-/-- WS-ZA ZA5.4: `rights`, kept as the record's own `rr` when equal.  Out of line,
-so the capability built from it has no join point before it. -/
-@[noinline] def AccessRightSet.keepOr (rr rights : AccessRightSet) : AccessRightSet :=
-  if rr = rights then rr else rights
-
-/-- WS-ZA ZA5.4: the capability naming object `id` with `rights`, the badge
-`badgeWord` (carried when `badged`) and nothing else, written over the record
-`r` (a slot's spare), its target cell written over too when it already names
-an object (`CapTarget.objectOver`): the record is matched apart and rebuilt with
-no join point between, so it is written in place, and its target, then owned
-alone, is too.  Equal to that capability (`overwriteObject_eq`). -/
-@[noinline] def Capability.overwriteObject (r : Capability) (id : SeLe4n.ObjId)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
-    (guardSize : UInt8) : Capability :=
-  match r with
-  | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
-    ⟨t.objectOver id, rr.keepOr rights, badgeWord, badged, default, default, 0, false, 0,
-      guard, guardSize⟩
-
-/-- WS-ZA ZA5.4: the capability naming object `id` with `rights` and the badge
-alone, built fresh out of line, so its target is built only on the path that
-builds it. -/
-@[noinline] def Capability.ofObject (id : SeLe4n.ObjId) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64) (guardSize : UInt8) : Capability :=
-  ⟨.object id, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩
-
-theorem AccessRightSet.keepOr_eq (rr rights : AccessRightSet) : rr.keepOr rights = rights := by
-  unfold keepOr; split <;> simp_all
-
-theorem Capability.overwriteObject_eq (r : Capability) (id : SeLe4n.ObjId)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
-    (guardSize : UInt8) :
-    r.overwriteObject id rights badgeWord badged guard guardSize =
-      ⟨.object id, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩ := by
-  obtain ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ := r
-  unfold overwriteObject
-  dsimp only
-  rw [CapTarget.objectOver_eq, AccessRightSet.keepOr_eq]
-
-/-- WS-ZA ZA6.32: the handler capability of line `line` with `rights` and nothing
-else, written over the record `r` (a slot's spare) and its target
-(`CapTarget.irqHandlerOver`), as `overwriteObject` writes an object's, so
-`seL4_IRQControl_Get` builds neither (`overwriteIrqHandler_eq`). -/
-@[noinline] def Capability.overwriteIrqHandler (r : Capability) (line : UInt64)
-    (rights : AccessRightSet) : Capability :=
-  match r with
-  | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
-    ⟨t.irqHandlerOver line, rr.keepOr rights, SeLe4n.Badge.zero, false, default, default, 0,
-      false, 0, 0, 0⟩
-
-/-- WS-ZA ZA6.32: the handler capability of line `line` with `rights`, built fresh
-out of line. -/
-@[noinline] def Capability.ofIrqHandler (line : UInt64) (rights : AccessRightSet) : Capability :=
-  ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
-
-theorem Capability.overwriteIrqHandler_eq (r : Capability) (line : UInt64)
-    (rights : AccessRightSet) :
-    r.overwriteIrqHandler line rights =
-      ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
-  obtain ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ := r
-  unfold overwriteIrqHandler
-  dsimp only
-  rw [CapTarget.irqHandlerOver_eq, AccessRightSet.keepOr_eq]
-
-/-- WS-SX SX53.2 part 8, part 9: the capability to ASID pool object `pool` with
-`rights` and nothing else, written over the record `r` (a slot's spare) and its
-target (`CapTarget.asidPoolOver`), as `overwriteIrqHandler` writes a handler's,
-so a MakePool's carve builds neither (`overwriteAsidPool_eq`). -/
-@[noinline] def Capability.overwriteAsidPool (r : Capability) (pool : SeLe4n.ObjId)
-    (rights : AccessRightSet) : Capability :=
-  match r with
-  | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
-    ⟨t.asidPoolOver pool, rr.keepOr rights, SeLe4n.Badge.zero, false, default, default, 0,
-      false, 0, 0, 0⟩
-
-/-- WS-SX SX53.2 part 8, part 9: the capability to ASID pool object `pool` with
-`rights`, built fresh out of line. -/
-@[noinline] def Capability.ofAsidPoolCap (pool : SeLe4n.ObjId) (rights : AccessRightSet) :
-    Capability :=
-  ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
-
-theorem Capability.overwriteAsidPool_eq (r : Capability) (pool : SeLe4n.ObjId)
-    (rights : AccessRightSet) :
-    r.overwriteAsidPool pool rights =
-      ⟨.asidPool pool, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
-  obtain ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ := r
-  unfold overwriteAsidPool
-  dsimp only
-  rw [CapTarget.asidPoolOver_eq, AccessRightSet.keepOr_eq]
-
-/-- WS-UC UC4: **the target `t`, in a cell of its own**: each constructor
-rebuilt out of line (`ofObject`, `ofReplyCap`, `ofSchedControl`, `ofIrqHandler`,
-`ofAuditTrail`, `ofIrqControl`, `ofServiceRegistry`, `ofAsidControl`, `ofAsidPool`),
-so the record that holds the
-result shares no cell with whatever holds `t` (a source slot's record, a reply
-object's own target).  Equal to `t` (`fresh_eq`). -/
-@[noinline] def CapTarget.fresh (t : CapTarget) : CapTarget :=
-  match t with
-  | .object id => CapTarget.ofObject id
-  | .replyCap rid => CapTarget.ofReplyCap rid
-  | .schedControl core => CapTarget.ofSchedControl core
-  | .irqHandler line => CapTarget.ofIrqHandler line
-  | .auditTrail code => CapTarget.ofAuditTrail code
-  | .irqControl code => CapTarget.ofIrqControl code
-  | .serviceRegistry code => CapTarget.ofServiceRegistry code
-  | .asidControl code => CapTarget.ofAsidControl code
-  | .asidPool pool => CapTarget.ofAsidPool pool
-
-theorem CapTarget.fresh_eq (t : CapTarget) : t.fresh = t := by
-  cases t <;> rfl
-
-/-- WS-ZA ZA5.3 part 6: the capability with the given fields, built fresh (a
-slot with no record of its own).  Out of line, so a caller's literal of the same
-fields is not shared with it and stays unbuilt.  WS-UC UC4: its target is built
-fresh too (`CapTarget.fresh`), so the new record owns its target cell and holds
-none of the caller's. -/
-@[noinline] def Capability.ofFields (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
-    Capability :=
-  ⟨target.fresh, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
-    cnodeGuard, cnodeGuardSize⟩
-
-theorem Capability.ofFields_eq (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
-    Capability.ofFields target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
-        cnodeGuard cnodeGuardSize =
-      ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
-        cnodeGuard, cnodeGuardSize⟩ := by
-  unfold Capability.ofFields; rw [CapTarget.fresh_eq]
-
-theorem Capability.overwrite_eq (r : Capability) (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
-    r.overwrite target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
-        cnodeGuard cnodeGuardSize =
-      ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
-        cnodeGuard, cnodeGuardSize⟩ := by
-  obtain ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ := r
-  unfold overwrite
-  dsimp only
-  rw [CapTarget.copyOver_eq]
-  split <;> simp_all
-
-/-- WS-ZA ZA5.3 part 6: **the records a CNode's slots keep while empty** (seL4's
-`cte_t`, which a slot owns for the CNode's life).  Entry `i` is the capability
-cell slot `i` last held, kept when the slot is cleared so the next capability
-written there overwrites it in place instead of allocating one.  Logically a
-single value (`Squash`), so no theorem reads it and a CNode with any spares is
-the CNode with any other: only the compiled kernel sees the records. -/
-abbrev SpareCells := Squash (Array (Option Capability))
-
-instance : Repr SpareCells := ⟨fun _ _ => "spare cells"⟩
-
-namespace SpareCells
-
-/-- `sp` with slot `i` keeping the cell `o` (a cleared slot's record); a `none`
-leaves the slot's spare as it was. -/
-@[inline] def keep (sp : SpareCells) (i : Nat) (o : Option Capability) : SpareCells :=
-  Quot.lift (fun a => Squash.mk (match o with
-      | some _ => a.setIfInBounds i o
-      | none => a))
-    (fun _ _ _ => Quot.sound trivial) sp
-
-/-- `sp` with each slot `i` whose cell in `cells` holds a capability `f i`
-rejects keeping that capability as its record (a bulk clear's `keep`). -/
-def keepFiltered (sp : SpareCells) (cells : Array (Option Capability))
-    (f : Nat → Capability → Bool) : SpareCells :=
-  Quot.lift (fun a => Squash.mk (a.mapIdx fun i o =>
-      match cells[i]? with
-      | some (some c) => if f i c then o else some c
-      | _ => o))
-    (fun _ _ _ => Quot.sound trivial) sp
-
-end SpareCells
-
-/-- **A record of its own for each of a thread's four space slots** (seL4-MCS's
-TCB CTEs, `tcbCTable`, `tcbVTable`, `tcbBuffer` and `tcbFaultHandler`, which
-exist from the thread's creation), so the thread's first space or buffer set
-writes over its slot's record rather than allocating one.  Each record targets
-an object named by its slot number, so the compiler cannot share one record
-between the slots; a carved or boot thread gets its own copies
-(`KernelObject.unshareFresh`).  The array is built at exactly four entries
-(`Array.ofFn` pushes onto an array it owns, allocated at capacity four): a
-literal is built by pushes onto a shared array, which over-expands it, and the
-carve copies the array at its capacity. -/
-def carvedTcbSpareCells : Array (Option Capability) :=
-  Array.ofFn (n := 4) fun i =>
-    some { target := .object (SeLe4n.ObjId.ofNat i.val), rights := AccessRightSet.empty }

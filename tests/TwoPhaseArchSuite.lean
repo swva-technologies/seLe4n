@@ -77,7 +77,7 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
   { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct an empty FrozenSystemState. -/
 private def emptyFrozenState : FrozenSystemState :=
@@ -598,7 +598,7 @@ private def tph015f_objIdCollisionRejected : IO Unit := do
   -- non-sentinel collision.
   let tcb : KernelObject := KernelObject.tcb
     { tid := ⟨1⟩, priority := ⟨0⟩, domain := ⟨0⟩,
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩,
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩),
       ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
   let entry : ObjectEntry := {
     id := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId
@@ -790,7 +790,7 @@ private def cnodeHolding (id : Nat) (cap : Capability) : ObjectEntry :=
     constructor yields a valid badge.) -/
 private def tph015q_replyCapInBootCNodeRefused : IO Unit := do
   let replyCap : Capability :=
-    { target := .replyCap (SeLe4n.ReplyId.ofNat 20), rights := AccessRightSet.ofList [.grant] }
+    (Capability.of (.replyCap (SeLe4n.ReplyId.ofNat 20)) (AccessRightSet.ofList [.grant]))
   let objectCap : Capability :=
     SeLe4n.Platform.RPi5.rpi5InitialCap (SeLe4n.ObjId.ofNat 9) [.read]
   expect "TPH-015q CNode check refuses a slot holding a reply capability"

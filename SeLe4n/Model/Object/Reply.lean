@@ -65,11 +65,6 @@ structure Reply where
   `pendingReceiveReplyWellFormed`'s third clause: every stash is recorded here.
   A carved Reply starts at `0`. -/
   stasherCode : UInt64                         := 0
-  /-- WS-ZA ZA5.3 part 6: the target every reply capability to this object
-  carries, built once with the object (`capTarget_eq`), so a reply-capability
-  mint shares it instead of building one (`CapTarget.ofReplyObject`). -/
-  capTarget : SeLe4n.Model.CapTarget       := .replyCap replyId
-  capTarget_eq : capTarget = .replyCap replyId := by rfl
 deriving Repr
 
 namespace Reply
@@ -80,9 +75,8 @@ Written as `callerCode := SeLe4n.ThreadId.linkCode c`. -/
 @[reducible, inline] def caller (r : Reply) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode r.callerCode
 
-@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c p n h s : UInt64)
-    (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid) :
-    (Reply.mk rid c p n h s t ht).caller = SeLe4n.ThreadId.ofLinkCode c :=
+@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c p n h s : UInt64) :
+    (Reply.mk rid c p n h s).caller = SeLe4n.ThreadId.ofLinkCode c :=
   rfl
 
 /-- The frame below this one, read from its word.  Reducible, so a record

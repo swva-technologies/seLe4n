@@ -379,7 +379,7 @@ write that keeps the thread's buffer slot and IPC buffer resolves every slot
 where it was. -/
 theorem ipcBufferSlotPAddr?_mapTcbInPlace (X : SystemState) (r : SeLe4n.ThreadId)
     (g : TCB → TCB) (t t' : TCB) (idx : Nat) (needWrite : Bool)
-    (hV : t'.spaceCells[2] = t.spaceCells[2]) (hB : t'.ipcBuffer = t.ipcBuffer) :
+    (hV : t'.ipcBufferCap = t.ipcBufferCap) (hB : t'.ipcBuffer = t.ipcBuffer) :
     Architecture.IpcBufferRead.ipcBufferSlotPAddr? (X.mapTcbInPlace r g) t' idx needWrite =
       Architecture.IpcBufferRead.ipcBufferSlotPAddr? X t idx needWrite := by
   unfold Architecture.IpcBufferRead.ipcBufferSlotPAddr? Architecture.IpcBufferRead.lookupIPCBuffer
@@ -387,7 +387,7 @@ theorem ipcBufferSlotPAddr?_mapTcbInPlace (X : SystemState) (r : SeLe4n.ThreadId
 
 /-- …so a delivery's overflow writes are where they were. -/
 theorem overflowDeliveryWrites_mapTcbInPlace (X : SystemState) (r : SeLe4n.ThreadId)
-    (g : TCB → TCB) (t t' : TCB) (hV : t'.spaceCells[2] = t.spaceCells[2])
+    (g : TCB → TCB) (t t' : TCB) (hV : t'.ipcBufferCap = t.ipcBufferCap)
     (hB : t'.ipcBuffer = t.ipcBuffer) :
     ∀ (ws : List SeLe4n.RegValue) (i : Nat),
       Architecture.overflowDeliveryWrites (X.mapTcbInPlace r g) t' ws i =

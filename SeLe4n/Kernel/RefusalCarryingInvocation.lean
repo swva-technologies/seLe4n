@@ -51,7 +51,7 @@ and the word resolved in it as `ipcBufferWordIn?` resolves it, read-only. -/
     | some (.tcb tcb) =>
       let idx := Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord i
       if idx < Architecture.IpcBufferRead.ipcBufferWords then
-        Architecture.IpcBufferRead.bufferFrameBaseK st false tcb.spaceCells[2] tcb.ipcBuffer kNone
+        Architecture.IpcBufferRead.bufferFrameBaseK st false tcb.ipcBufferCap tcb.ipcBuffer kNone
           (fun base =>
             let pa := Architecture.IpcBufferRead.ipcBufferWordAt base idx
             if pa.toNat % 8 == 0 then
@@ -81,7 +81,7 @@ theorem callerExtraCapAddrK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Thre
     · simp only [h2, ↓reduceIte]
       rw [Architecture.IpcBufferRead.bufferFrameBaseK_eq]
       unfold Architecture.IpcBufferRead.lookupIPCBuffer
-      rcases Architecture.IpcBufferRead.bufferFrameBase? st false tcb.spaceCells[2] tcb.ipcBuffer
+      rcases Architecture.IpcBufferRead.bufferFrameBase? st false tcb.ipcBufferCap tcb.ipcBuffer
         with _ | base
       · rfl
       dsimp only
@@ -345,7 +345,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
           | some callerTcb =>
             let ntfnGate : SyscallGate := {
               callerId      := tid
-              cspaceRootCap := callerTcb.spaceCells[0]
+              cspaceRootCap := callerTcb.cspaceRootCap
               capAddr       := args.notificationCPtr
               requiredRight := some .read
             }
@@ -549,12 +549,11 @@ theorem dispatchWithCapChecked_eq_invocationBy (ctx : LabelingContext)
   have hIrqGet := decodeIrqControlGetArgs_eq_by layout regs decoded hRegs
   have hMakePool := decodeAsidControlMakePoolArgs_eq_by layout regs decoded hRegs
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only [truncationMinimum] at *
   cases sid <;> simp only [routedInvocation, Bool.false_eq_true] at h <;>
     simp only at hLen <;>
-    cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchInvocationBy, hLen,
+    cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchInvocationBy, hTgt, hLen,
       hMove, hReply, hDelete, hMap, hUnify,
       hPrio, hMcp, hIpcBuf, hAff,
       hSpace, hPt, hIrqGet, hMakePool,
@@ -1326,32 +1325,30 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     dispatchInvocationByR ctx sid capAddr xc layout regs tid executingCore cap st =
       RefusalCarrying.ofKernel
         (dispatchInvocationBy ctx sid capAddr xc layout regs tid executingCore cap) st := by
-  rcases cap with ⟨target, rights, badge, mapping, mAsid, mVaddr, mEpoch, mapped, freeIndex,
-    cnGuard, cnGuardSize⟩
   unfold dispatchInvocationByR
   cases sid
   case tcbSetPriority =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodeSetPriorityArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, resolvePriorityAuthority]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, resolvePriorityAuthority]
         | some cptr =>
           dsimp only
           cases hCT : st.getTcb? tid with
           | none =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hCT, resolvePriorityAuthority]
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, resolvePriorityAuthority]
           | some callerTcb =>
             dsimp only
             rw [lookupSlotK_eq]
             cases hL : lookupSlot callerTcb cptr st with
             | error f =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hCT, hL,
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, hL,
                 resolvePriorityAuthority, LookupFault.ofWords_word]
             | ok ref =>
               dsimp only
@@ -1359,43 +1356,43 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                   priorityAuthorityAt st ref.cnode ref.slot := by
                 simp [resolvePriorityAuthority, hX, hCT, hL]
               cases hC : priorityAuthorityAt st ref.cnode ref.slot with
-              | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC]
+              | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC]
               | ok vC =>
                 dsimp only
                 cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-                | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC, hT]
+                | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
                   refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                  · simp only [dispatchInvocationBy, hD, hR, hC, hT]
+                  · simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                     split <;> simp_all
                   intro hA
                   obtain ⟨sgi, hS⟩ :=
                     SchedContext.PriorityManagement.setPriorityOnCore_of_admitted _ _ _ _ _ hA
-                  simp only [dispatchInvocationBy, hD, hR, hC, hT, hS]
-    all_goals rfl
+                  simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT, hS]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetMCPriority =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodeSetMCPriorityArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, resolvePriorityAuthority]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, resolvePriorityAuthority]
         | some cptr =>
           dsimp only
           cases hCT : st.getTcb? tid with
           | none =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hCT, resolvePriorityAuthority]
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, resolvePriorityAuthority]
           | some callerTcb =>
             dsimp only
             rw [lookupSlotK_eq]
             cases hL : lookupSlot callerTcb cptr st with
             | error f =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hCT, hL,
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, hL,
                 resolvePriorityAuthority, LookupFault.ofWords_word]
             | ok ref =>
               dsimp only
@@ -1403,129 +1400,129 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                   priorityAuthorityAt st ref.cnode ref.slot := by
                 simp [resolvePriorityAuthority, hX, hCT, hL]
               cases hC : priorityAuthorityAt st ref.cnode ref.slot with
-              | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC]
+              | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC]
               | ok vC =>
                 dsimp only
                 cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-                | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC, hT]
+                | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
                   refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                  · simp only [dispatchInvocationBy, hD, hR, hC, hT]
+                  · simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT]
                     split <;> simp_all
                   intro hA
-                  simp only [dispatchInvocationBy, hD, hR, hC, hT,
+                  simp only [dispatchInvocationBy, hTgt, hD, hR, hC, hT,
                     SchedContext.PriorityManagement.setMCPriorityOnCore_of_admitted _ _ _ _ _ hA]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetIPCBuffer =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodeSetIPCBufferArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT]
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT]
         | ok vT =>
           dsimp only
           rw [callerExtraCapAddrK_eq]
           cases hX : callerExtraCapAddr? st tid xc 0 with
           | none =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT, hX,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hX,
               Architecture.IpcBufferValidation.setIPCBufferOp]
           | some cptr =>
             dsimp only
             cases hC : st.getTcb? tid with
             | none =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT, hX, hC,
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hX, hC,
                 Architecture.IpcBufferValidation.setIPCBufferOp]
             | some callerTcb =>
               dsimp only
               rw [lookupSlotK_eq]
               cases hL : lookupSlot callerTcb cptr st with
               | error f =>
-                simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT, hX, hC, hL,
+                simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
                   Architecture.IpcBufferValidation.setIPCBufferOp, LookupFault.ofWords_word]
               | ok ref =>
                 dsimp only
                 refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                · simp only [dispatchInvocationBy, hD, hT, hX, hC, hL,
+                · simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
                     Architecture.IpcBufferValidation.setIPCBufferOp]
                   split <;> simp_all
                 intro hA
-                simp only [dispatchInvocationBy, hD, hT, hX, hC, hL,
+                simp only [dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
                   Architecture.IpcBufferValidation.setIPCBufferOp,
                   Architecture.IpcBufferValidation.setIPCBufferFrom_of_admitted hA]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetAffinity =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodeSetAffinityArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT]
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT]
         | ok vT =>
           dsimp only
           rw [decodeAffinityK_eq]
           cases hF : decodeAffinity args.affinityRaw with
-          | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT, hF]
+          | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hF]
           | ok affinity =>
             dsimp only
             refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-            · simp only [dispatchInvocationBy, hD, hT, hF]
+            · simp only [dispatchInvocationBy, hTgt, hD, hT, hF]
               split <;> simp_all
             intro hA
             obtain ⟨sgi, hS⟩ := setThreadCpuAffinityOnCore_of_admitted _ _ _ executingCore hA
-            simp only [dispatchInvocationBy, hD, hT, hF, hS]
-    all_goals rfl
+            simp only [dispatchInvocationBy, hTgt, hD, hT, hF, hS]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSuspend =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hT]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT]
       | ok vT =>
         dsimp only
         refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hT]
+        · simp only [dispatchInvocationBy, hTgt, hT]
           split <;> simp_all
         intro hA
         obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.suspendThreadOnCore_of_admitted _ _ executingCore hA
-        simp only [dispatchInvocationBy, hT, hS]
-    all_goals rfl
+        simp only [dispatchInvocationBy, hTgt, hT, hS]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbResume =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hT]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT]
       | ok vT =>
         dsimp only
         split
         · next hL =>
-          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hT,
+          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT,
             Lifecycle.Suspend.restartThreadOnCore_of_leavesAsIs (executingCore := executingCore) hL]
         refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hT]
+        · simp only [dispatchInvocationBy, hTgt, hT]
           split <;> simp_all
         intro hA
         obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.resumeThreadOnCore_of_admitted _ _ executingCore
           (resumeAdmitted_retirePendingFault hA)
-        simp only [dispatchInvocationBy, hT,
+        simp only [dispatchInvocationBy, hTgt, hT,
           Lifecycle.Suspend.restartThreadOnCore_of_resumeAdmitted (executingCore := executingCore) hA,
           hS]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetSpace => simp [invocationPreemptible] at hO
   case schedContextBind =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
           schedContextBindArgsOf, hX]
       | some tcbCPtr =>
         have hD : schedContextBindArgsOf st tid xc = .ok { tcbCPtr := tcbCPtr } := by
@@ -1533,27 +1530,27 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         dsimp only
         cases hC : st.getTcb? tid with
         | none =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
             hD, hC]
         | some callerTcb =>
           dsimp only
           rw [lookupSlotK_eq]
           cases hRes : lookupSlot callerTcb tcbCPtr st with
           | error e =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-              hD, hC, syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+              hD, hC, syscallLookupCap, syscallResolveCap, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
             cases hL : SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
             | none =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-                hD, hC, syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, KernelError.forArgumentCap, hRes, hL]
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+                hD, hC, syscallLookupCap, syscallResolveCap, syscallLookupArgumentCap, KernelError.forArgumentCap, hRes, hL]
             | some tcbCap =>
               dsimp only
               by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject tcbCap = true
-              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                  resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, KernelError.forArgumentCap,
+              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                  resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, KernelError.forArgumentCap,
                   syscallResolveCap, hRes, hL, hIdle]
               · have hRight : Capability.admitsRight tcbCap none = true := rfl
                 · cases hTg : tcbCap.target with
@@ -1562,77 +1559,77 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                     | some ntfn =>
                       by_cases hNLab : schedContextBindNotificationLabelAdmits ctx objId tcbObjId = true
                       rotate_left
-                      · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                      · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hNLab]
                       simp only [hNLab, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
                       cases hS : validateObjIdArg objId with
                       | error e =>
-                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hNLab, hS]
                       | ok vScId =>
                         simp only [hIdle, hNt, Bool.false_eq_true, ↓reduceIte]
                         apply RefusalCarrying.ofCheckedExact_eq
                         · intro hA
-                          simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
+                          simp only [dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                             hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextBindNotification_of_admitted _ _ _ hA]
                         · intro hA
-                          simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
+                          simp only [dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                             hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextBindNotification_of_refused hA]
                     | none =>
                       cases hT : st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | none =>
-                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                          resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                          resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT]
                       | some _ =>
                         cases hV : validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                         | error e =>
-                          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                            resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                            resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                             syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT, hV]
                         | ok vThreadId =>
                           by_cases hLab : schedContextBindLabelAdmits ctx objId vThreadId.val = true
                           rotate_left
-                          · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                          · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                               syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT, hV, hLab]
                           cases hS : validateObjIdArg objId with
                           | error e =>
-                            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                               syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT, hV, hS, hLab]
                           | ok vScId =>
                             simp only [hIdle, hNt, hT, hV, hLab, Bool.not_true, Bool.false_eq_true,
                               ↓reduceIte]
                             apply RefusalCarrying.ofCheckedExact_eq
                             · intro hA
-                              simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                              simp only [dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
                                 syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                                 hTg, hNt, hT, hV, hS, hLab, Bool.false_eq_true, ↓reduceIte,
                                 SchedContextOps.schedContextBind_of_admitted _ _ _ hA]
                             · intro hA
-                              simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                              simp only [dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
                                 syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                                 hTg, hNt, hT, hV, hS, hLab, Bool.false_eq_true, ↓reduceIte,
                                 schedContextBind_of_refused hA]
-                  | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
-                    resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                  | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate,
+                    resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                     syscallResolveCap, hRes, hL, hIdle, hRight, hTg]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextUnbindObject =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
           schedContextBindArgsOf, hX]
       | some tcbCPtr =>
         have hD : schedContextBindArgsOf st tid xc = .ok { tcbCPtr := tcbCPtr } := by
@@ -1640,27 +1637,27 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         dsimp only
         cases hC : st.getTcb? tid with
         | none =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
             hD, hC]
         | some callerTcb =>
           dsimp only
           rw [lookupSlotK_eq]
           cases hRes : lookupSlot callerTcb tcbCPtr st with
           | error e =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-              hD, hC, syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+              hD, hC, syscallLookupCap, syscallResolveCap, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
             cases hL : SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
             | none =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-                hD, hC, syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, KernelError.forArgumentCap, hRes, hL]
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
+                hD, hC, syscallLookupCap, syscallResolveCap, syscallLookupArgumentCap, KernelError.forArgumentCap, hRes, hL]
             | some tcbCap =>
               dsimp only
               by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject tcbCap = true
-              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                  resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, KernelError.forArgumentCap,
+              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                  resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, KernelError.forArgumentCap,
                   syscallResolveCap, hRes, hL, hIdle]
               · have hRight : Capability.admitsRight tcbCap none = true := rfl
                 · cases hTg : tcbCap.target with
@@ -1669,45 +1666,45 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                     | some ntfn =>
                       cases hS : validateObjIdArg objId with
                       | error e =>
-                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                          resolveSchedContextBindNotificationCode, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hS]
                       | ok vScId =>
                         simp only [hIdle, hNt, Bool.false_eq_true, ↓reduceIte]
                         apply RefusalCarrying.ofCheckedExact_eq
                         · intro hA
-                          simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, hD, hC,
+                          simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                             hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             SchedContextOps.schedContextUnbindNotificationObject_of_admitted _ _ _ hA]
                         · intro hA
-                          simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, hD, hC,
+                          simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                             hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextUnbindNotificationObject_of_refused hA]
                     | none =>
                       cases hT : st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | none =>
-                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                          resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                          resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT]
                       | some _ =>
                         cases hV : validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                         | error e =>
-                          simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                            resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                            resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                             syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT, hV]
                         | ok vThreadId =>
                           cases hS : validateObjIdArg objId with
                           | error e =>
-                            simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                              resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                               syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT, hV, hS]
                           | ok vScId =>
                             simp only [hIdle, hNt, hT, hV, Bool.false_eq_true,
                               ↓reduceIte]
                             refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-                            · simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                            · simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
                               syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                               hTg, hNt, hT, hV, hS, Bool.false_eq_true, ↓reduceIte]
                               rcases SchedContextOps.schedContextUnbindThreadObjectOnCore vScId
@@ -1716,112 +1713,112 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                             obtain ⟨sgi, hU⟩ :=
                               SchedContextOps.schedContextUnbindThreadObjectOnCore_of_admitted st
                                 vScId vThreadId.val executingCore hA
-                            simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
+                            simp only [dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC,
                               syscallLookupCap, syscallResolveCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
                               hTg, hNt, hT, hV, hS, Bool.false_eq_true, ↓reduceIte, hU]
-                  | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
-                    resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
+                  | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+                    resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, syscallLookupArgumentCap, 
                     syscallResolveCap, hRes, hL, hIdle, hRight, hTg]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextUnbind =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hS]
+        · simp only [dispatchInvocationBy, hTgt, hS]
           rcases SchedContextOps.schedContextUnbindAllOnCore vScId executingCore st with
             _ | ⟨st', _⟩ <;> rfl
         intro hA
         obtain ⟨sgi, hU⟩ := SchedContextOps.schedContextUnbindAllOnCore_of_admitted st vScId
           executingCore hA
-        simp only [dispatchInvocationBy, hS, hU]
-    all_goals rfl
+        simp only [dispatchInvocationBy, hTgt, hS, hU]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextConsumed =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hS]
+        · simp only [dispatchInvocationBy, hTgt, hS]
           split <;> simp_all
         intro hA
-        simp only [dispatchInvocationBy, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
-    all_goals rfl
+        simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextYieldTo =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, hS]
+        · simp only [dispatchInvocationBy, hTgt, hS]
           split <;> simp_all
         intro hA
-        simp only [dispatchInvocationBy, hS,
+        simp only [dispatchInvocationBy, hTgt, hS,
           SchedContextOps.schedContextYieldToOnCore_of_admitted _ _ _ hA]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerAck =>
-    cases target
+    cases hTgt : cap.target
     case irqHandler line =>
       dsimp only
       apply RefusalCarrying.ofCheckedExact_eq
       · intro hA
-        simp only [dispatchInvocationBy, Architecture.irqHandlerAck, hA, ↓reduceIte]
+        simp only [dispatchInvocationBy, hTgt, Architecture.irqHandlerAck, hA, ↓reduceIte]
       · intro hA
-        simp only [dispatchInvocationBy, irqHandlerAck_of_refused hA]
-    all_goals rfl
+        simp only [dispatchInvocationBy, hTgt, irqHandlerAck_of_refused hA]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqControlGet =>
-    cases target
+    cases hTgt : cap.target
     case irqControl =>
       dsimp only
       cases hD : decodeIrqControlGetArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqControlGetFromCap, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqControlGetFromCap, hD]
       | ok args =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqControlGetFromCap, hD, hX]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqControlGetFromCap, hD, hX]
         | some rootAddr =>
         dsimp only
         cases hL : irqControlLineRefusal st args.line with
         | some e =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqControlGetFromCap, hD, hX, hL]
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqControlGetFromCap, hD, hX, hL]
         | none =>
           dsimp only
           rw [resolveIssuingSlotsAtK_eq]
           cases hR : resolveIssuingSlotsAt tid capAddr rootAddr args.dstIndex args.dstDepth st with
           | error e =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqControlGetFromCap, hD, hX, hL,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqControlGetFromCap, hD, hX, hL,
               hR]
           | ok pr =>
             obtain ⟨src, ⟨dc, ds⟩⟩ := pr
             dsimp only
             apply RefusalCarrying.ofCheckedExact_eq
             · intro hA
-              simp only [dispatchInvocationBy, irqControlGetFromCap, hD, hX, hL, hR,
+              simp only [dispatchInvocationBy, hTgt, irqControlGetFromCap, hD, hX, hL, hR,
                 irqControlGet_of_admitted hA]
               rfl
             · intro hA
-              simp only [dispatchInvocationBy, irqControlGetFromCap, hD, hX, hL, hR,
+              simp only [dispatchInvocationBy, hTgt, irqControlGetFromCap, hD, hX, hL, hR,
                 irqControlGet_of_refused (control := src) hL hA]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerSetNotification =>
-    cases target
+    cases hTgt : cap.target
     case irqHandler line =>
       dsimp only
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqHandlerSetNotificationFromCap,
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqHandlerSetNotificationFromCap,
           irqHandlerSetNotificationArgsOf, hX]
       | some ntfnCPtr =>
         have hD : irqHandlerSetNotificationArgsOf st tid xc = .ok { notificationCPtr := ntfnCPtr } := by
@@ -1830,7 +1827,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         rw [resolveCallerCapSlotK_eq]
         cases hR : resolveCallerCapSlot tid ntfnCPtr (some .write) st with
         | error e =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, irqHandlerSetNotificationFromCap,
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, irqHandlerSetNotificationFromCap,
             hD, hR, KernelError.argumentCapRefusal]
         | ok r =>
           obtain ⟨src, ncap, oid⟩ := r
@@ -1839,54 +1836,54 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           dsimp only
           apply RefusalCarrying.ofCheckedRefusing_eq
           · intro hA
-            simp only [dispatchInvocationBy, irqHandlerSetNotificationFromCap, hD, hR,
+            simp only [dispatchInvocationBy, hTgt, irqHandlerSetNotificationFromCap, hD, hR,
               irqHandlerSetNotification_of_admitted hLk hA]
           · intro _ e hE
-            simp only [dispatchInvocationBy, irqHandlerSetNotificationFromCap, hD, hR,
+            simp only [dispatchInvocationBy, hTgt, irqHandlerSetNotificationFromCap, hD, hR,
               irqHandlerSetNotification_of_refusalAt hLk hE]
           · intro hA hNo
             rw [irqHandlerSetNotificationAdmitted_of_refusalAt_none hNo] at hA
             cases hA
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerClear => simp [invocationPreemptible] at hO
   case tcbBindNotification =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
-      | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, tcbBindNotificationArgsOf, hX]
+      | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbBindNotificationArgsOf, hX]
       | some ntfnCPtr =>
         have hD : tcbBindNotificationArgsOf st tid xc = .ok { notificationCPtr := ntfnCPtr } := by
           simp [tcbBindNotificationArgsOf, hX]
         dsimp only
         cases hC : st.getTcb? tid with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC]
         | some callerTcb =>
           dsimp only
           rw [lookupSlotK_eq]
           cases hRes : lookupSlot callerTcb ntfnCPtr st with
           | error e =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-              SyscallGate.lookupSlot_mk, LookupFault.ofWords_word, hRes]
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+              LookupFault.ofWords_word, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
             cases hL : SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
             | none =>
-              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-                SyscallGate.lookupSlot_mk, hRes, hL]
+              simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+                hRes, hL]
             | some ntfnCap =>
               dsimp only
               by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject ntfnCap = true
-              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-                  SyscallGate.lookupSlot_mk, hRes, hL, hIdle]
+              · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+                  hRes, hL, hIdle]
               · cases hTg : ntfnCap.target with
                 | object notifId =>
                   cases hN : st.getNotification? notifId with
                   | none =>
-                    simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-                      SyscallGate.lookupSlot_mk, hRes, hL, hIdle, hTg, hN]
+                    simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+                      hRes, hL, hIdle, hTg, hN]
                   | some ntfn =>
                     by_cases hRight : ntfnCap.hasRight .read = true
                     · by_cases hG : notificationFlowGate ctx notifId
@@ -1894,66 +1891,64 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                       · simp only [hIdle, hRight, hN, hG, Bool.false_eq_true, ↓reduceIte]
                         apply RefusalCarrying.ofCheckedRefusing_eq
                         · intro hA
-                          simp only [dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
+                          simp only [dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
                             SyscallGate.lookupSlot_mk, hRes, hL, hIdle, hRight, hTg, hN,
                             Bool.false_eq_true, ↓reduceIte, bindNotificationChecked, hG,
                             bindNotification_of_inPlace _ _ _ hA]
                         · intro _ e hE
-                          simp only [dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
+                          simp only [dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
                             SyscallGate.lookupSlot_mk, hRes, hL, hIdle, hRight, hTg, hN,
                             Bool.false_eq_true, ↓reduceIte, bindNotificationChecked, hG,
                             bindNotification_of_refusalAt hE]
                         · intro hA hNo
                           rw [bindNotificationInPlace_of_refusalAt_none hNo] at hA
                           cases hA
-                      · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC,
-                          resolveBindNotificationCap, SyscallGate.lookupSlot_mk, hRes, hL, hIdle,
+                      · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC,
+                          resolveBindNotificationCap, hRes, hL, hIdle,
                           hTg, hN, hRight, bindNotificationChecked, hG]
-                    · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-                        SyscallGate.lookupSlot_mk, hRes, hL, hIdle, hTg, hN, hRight]
-                | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hC, resolveBindNotificationCap,
-                    SyscallGate.lookupSlot_mk, hRes, hL, hIdle, hTg]
-    all_goals rfl
+                    · simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+                        hRes, hL, hIdle, hTg, hN, hRight]
+                | _ => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
+                    hRes, hL, hIdle, hTg]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbUnbindNotification =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       apply RefusalCarrying.ofCheckedRefusing_eq
       · intro hA
-        simp only [dispatchInvocationBy, unbindNotification_of_admitted _ _ hA]
+        simp only [dispatchInvocationBy, hTgt, unbindNotification_of_admitted _ _ hA]
       · intro _ e hE
-        simp only [dispatchInvocationBy, unbindNotification_of_refusalAt hE]
+        simp only [dispatchInvocationBy, hTgt, unbindNotification_of_refusalAt hE]
       · intro hA hNo
         rw [unbindNotificationAdmitted_of_refusalAt_none hNo] at hA
         cases hA
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case cspaceMove =>
-    cases target
+    cases hTgt : cap.target
     case object cnodeId =>
       dsimp only
       cases hD : decodeCSpaceMoveArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
         rw [resolveCallerCNodeOpSlotsK_eq, resolveCNodeOpSlotsK_eq]
         cases hR : resolveCNodeOpSlots tid
-            ⟨.object cnodeId, rights, badge, mapping, mAsid, mVaddr, mEpoch, mapped, freeIndex,
-              cnGuard, cnGuardSize⟩ args.destIndex args.destDepth
+            cap args.destIndex args.destDepth
             (callerExtraCapAddr? st tid xc 0) args.srcIndex args.srcDepth st with
         | error e =>
-          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR]
+          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hR]
           cases cnodeInvoked cnodeId st <;> rfl
         | ok p =>
           obtain ⟨⟨sc, ss⟩, ⟨dc, ds⟩⟩ := p
           dsimp only [cspaceMoveAdmittedAt, cspaceMovePerformAt]
           rw [show cnodeInvoked cnodeId st = true from
-            cnodeInvoked_of_resolveCNodeOpSlots_ok hR]
+            cnodeInvoked_of_resolveCNodeOpSlots_ok hR hTgt]
           simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           have hK : dispatchInvocationBy ctx .cspaceMove capAddr xc layout regs tid executingCore
-              ⟨.object cnodeId, rights, badge, mapping, mAsid, mVaddr, mEpoch, mapped, freeIndex,
-                cnGuard, cnGuardSize⟩ st = cspaceMoveChecked ctx ⟨sc, ss⟩ ⟨dc, ds⟩ st := by
-            simp only [dispatchInvocationBy, hD, cnodeInvoked,
-              cnodeInvoked_of_resolveCNodeOpSlots_ok hR, hR, Bool.not_true, Bool.false_eq_true,
+              cap st = cspaceMoveChecked ctx ⟨sc, ss⟩ ⟨dc, ds⟩ st := by
+            simp only [dispatchInvocationBy, hTgt, hD, cnodeInvoked,
+              cnodeInvoked_of_resolveCNodeOpSlots_ok hR hTgt, hR, Bool.not_true, Bool.false_eq_true,
               ↓reduceIte]
           apply RefusalCarrying.ofCheckedRefusing_eq
           · intro hA
@@ -1974,18 +1969,18 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
             · simp only [hF, ↓reduceIte] at hN
               simp [hF, cspaceMoveAdmitted_of_refusalAt_none hN] at hA
             · simp [hF] at hN
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case cspaceDelete => simp [invocationPreemptible] at hO
   case cspaceRevoke => simp [invocationPreemptible] at hO
   case mintReplyCap =>
-    cases target
+    cases hTgt : cap.target
     case object cnodeId =>
       dsimp only
       cases hD : decodeMintReplyCapArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         by_cases hAbs : mintReplyCapSourceAbsent cnodeId args.srcSlot st = true
-        · simp only [hAbs, ↓reduceIte, RefusalCarrying.ofKernel, dispatchInvocationBy, hD,
+        · simp only [hAbs, ↓reduceIte, RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD,
             cnodeInvoked_of_mintReplyCapSourceAbsent hAbs, Bool.not_true, Bool.false_eq_true,
             mintReplyCapWithCdt_of_sourceAbsent hAbs]
         simp only [Bool.not_eq_true] at hAbs
@@ -1993,45 +1988,44 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         apply RefusalCarrying.ofCheckedRefusing_eq
         · intro hA
           dsimp only [mintReplyCapAdmittedAt, mintReplyCapPerformAt] at hA ⊢
-          simp only [dispatchInvocationBy, hD, cnodeInvoked_of_mintReplyCapAdmitted hA,
+          simp only [dispatchInvocationBy, hTgt, hD, cnodeInvoked_of_mintReplyCapAdmitted hA,
             Bool.not_true, Bool.false_eq_true, ↓reduceIte, mintReplyCapWithCdt_of_admitted hA]
         · intro _ e hE
           cases hI : cnodeInvoked cnodeId st
           · have hL := lookupSlotCap_none_of_not_cnodeInvoked (slot := args.srcSlot) hI
             simp only [mintReplyCapRefusalAt, hL, cspaceLookupRefusalAt, hI, Bool.false_eq_true,
               ↓reduceIte, Option.some.injEq] at hE
-            simp only [dispatchInvocationBy, hD, hI, Bool.not_false, ↓reduceIte, hE]
-          · simp only [dispatchInvocationBy, hD, hI, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            simp only [dispatchInvocationBy, hTgt, hD, hI, Bool.not_false, ↓reduceIte, hE]
+          · simp only [dispatchInvocationBy, hTgt, hD, hI, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             exact mintReplyCapWithCdt_of_refusalAt hE
         · intro hA hN
           have := mintReplyCapRefusalAt_isSome hA
           rw [hN] at this; cases this
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case vspaceMap =>
-    cases target
+    cases hTgt : cap.target
     case object oid =>
       dsimp only
       cases hD : decodePageMapArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok words =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX]
         | some rootCPtr =>
         dsimp only
         rw [resolvePageMapOperandsK_eq]
         cases hO : resolvePageMapOperands tid capAddr rootCPtr
-            (⟨.object oid, rights, badge, mapping, mAsid, mVaddr, mEpoch, mapped, freeIndex, cnGuard,
-              cnGuardSize⟩ : Capability) words st with
-        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO]
+            cap words st with
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hO]
         | ok pr =>
           obtain ⟨rootId, args⟩ := pr
           dsimp only
           rw [resolveVSpaceMapFrameK_eq]
           cases hRs : resolveVSpaceMapFrame tid args st with
           | error e =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hO,
               vspaceMapOrRemapFromFrameCap, hRs]
           | ok triple =>
             obtain ⟨frameSlot, frameCap, frame⟩ := triple
@@ -2040,14 +2034,14 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
             · next hLive =>
               cases hRf : vspaceRemapRefusal st args frameCap frame with
               | error e =>
-                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hO,
                   vspaceMapOrRemapFromFrameCap_of_remapRefused tid executingCore args st
                     frameSlot frameCap frame e hRs hLive hRf]
               | ok u =>
                 cases u
                 dsimp only
                 obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
-                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hO,
                   vspaceMapOrRemapFromFrameCap_of_remapAdmitted tid executingCore args st
                     frameSlot frameCap frame rootId hRs hLive hRf
                     (vspaceUnmapAdmittedAt_of_remap hRA hLive hRf)]
@@ -2055,7 +2049,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               have hLive' : capabilityMappingLive st frameCap = false := by simpa using hLive
               cases hFA : frameMappingAdmissible frameCap frame args.perms with
               | error e =>
-                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hO,
                   vspaceMapOrRemapFromFrameCap_of_frameRefused tid executingCore args st
                     frameSlot frameCap frame e hRs hLive' hFA]
               | ok u =>
@@ -2065,7 +2059,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                 · next hC =>
                   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hC
                   simp only [Architecture.asidWalkRefused_eq, RefusalCarrying.ofKernel,
-                    dispatchInvocationBy, hD, hX, hO,
+                    dispatchInvocationBy, hTgt, hD, hX, hO,
                     vspaceMapOrRemapFromFrameCap_of_walkRefused tid executingCore args st
                       frameSlot frameCap frame hRs hLive' hFA hC.1 hC.2]
                 · next hC =>
@@ -2074,156 +2068,156 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                     simpa using hC
                   apply RefusalCarrying.ofCheckedRefusing_eq
                   · intro hA
-                    simp only [dispatchInvocationBy, hD, hX, hO,
+                    simp only [dispatchInvocationBy, hTgt, hD, hX, hO,
                       vspaceMapOrRemapFromFrameCap_of_admitted tid executingCore args st frameSlot
                         frameCap frame rootId hRs hA]
                   · intro _ e hE
-                    simp only [dispatchInvocationBy, hD, hX, hO, vspaceMapOrRemapFromFrameCap, hRs,
+                    simp only [dispatchInvocationBy, hTgt, hD, hX, hO, vspaceMapOrRemapFromFrameCap, hRs,
                       hLive', Bool.false_eq_true, ↓reduceIte,
                       vspaceMapFromFrameCap_of_freshRefusalAt hRs hFA hLive' hC' hE]
                   · intro hA hNo
                     obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
                     rw [vspaceMapAdmittedAt_of_freshRefusalAt_none hFA hLive' hC' hRA hNo] at hA
                     cases hA
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case vspaceUnmap =>
-    cases target
+    cases hTgt : cap.target
     case object _ =>
       dsimp only
       rw [resolveCallerCapSlotK_eq]
       cases hR : resolveCallerCapSlot tid capAddr (syscallRequiredRight .vspaceUnmap) st with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hR]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hR]
       | ok triple =>
         obtain ⟨⟨cnode, slot⟩, _, _⟩ := triple
-        simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hR,
+        simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hR,
           vspaceUnmapFrameCap_eq_teardownAt]
         split
         · next hA => rw [vspaceUnmapFrameCap_eq_performAt executingCore cnode slot st hA]
         · cases cspaceClearFrameMappingImpl { cnode := cnode, slot := slot }
             (vspaceUnmapFrameCapTeardownAt executingCore cnode slot st) <;> rfl
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case vspaceUnifyInstruction =>
-    cases target
+    cases hTgt : cap.target
     case object rootId =>
       dsimp only
       cases hD : decodeVSpaceUnifyInstructionArgsBy (msgRegOfFile layout regs) st.machine.maxASID with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
         split
-        · next hAu => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hAu]
+        · next hAu => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hAu]
         · next hAu =>
           apply RefusalCarrying.ofCheckedExact_eq
           · intro hA
-            simp only [dispatchInvocationBy, hD, hAu, Bool.false_eq_true, ↓reduceIte,
+            simp only [dispatchInvocationBy, hTgt, hD, hAu, Bool.false_eq_true, ↓reduceIte,
               vspaceUnifyInstructionPage_of_admitted args.asid args.vaddr st hA]
           · intro hA
-            simp only [dispatchInvocationBy, hD, hAu, Bool.false_eq_true, ↓reduceIte,
+            simp only [dispatchInvocationBy, hTgt, hD, hAu, Bool.false_eq_true, ↓reduceIte,
               vspaceUnifyInstructionPage_of_refused hA]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case pageTableMap =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodePageTableMapArgsBy (msgRegOfFile layout regs) with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
-        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX]
+        | none => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX]
         | some rootCPtr =>
         dsimp only
         rw [resolveCallerCapObjectK_eq]
         cases hRs : resolveCallerCapObject tid rootCPtr (some .write) st with
-        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hRs,
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hRs,
             KernelError.argumentCapRefusal]
         | ok pr =>
           obtain ⟨_, rootId⟩ := pr
           dsimp only
           split
           · next hP =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hRs,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hRs,
               pageTableMap_of_recordedAt (vaddr := args.vaddr) hP]
           split
           · next hP =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hRs,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hRs,
               pageTableMap_of_pastUserTopAt hP]
           · apply RefusalCarrying.ofCheckedRefusing_eq
             · intro hA
-              simp only [dispatchInvocationBy, hD, hX, hRs,
+              simp only [dispatchInvocationBy, hTgt, hD, hX, hRs,
                 pageTableMap_of_admitted objId rootId args.vaddr st hA]
             · intro _ e hE
-              simp only [dispatchInvocationBy, hD, hX, hRs, pageTableMap_of_refusalAt hE]
+              simp only [dispatchInvocationBy, hTgt, hD, hX, hRs, pageTableMap_of_refusalAt hE]
             · intro hA hNo
               rw [pageTableMapAdmitted_of_refusalAt_none hNo] at hA
               cases hA
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case pageTableUnmap =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       apply RefusalCarrying.ofCheckedRefusing_eq
       · intro hA
-        simp only [dispatchInvocationBy, pageTableUnmap_of_admitted objId st hA]
+        simp only [dispatchInvocationBy, hTgt, pageTableUnmap_of_admitted objId st hA]
       · intro _ e hE
-        simp only [dispatchInvocationBy, pageTableUnmap_of_refusalAt hE]
+        simp only [dispatchInvocationBy, hTgt, pageTableUnmap_of_refusalAt hE]
       · intro hA hNo
         unfold pageTableUnmapAdmittedAt at hA
         unfold pageTableUnmapRefusalAt at hNo
         cases hT : st.getPageTable? objId <;> simp [hT] at hA hNo
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case serviceRevoke =>
-    cases target
+    cases hTgt : cap.target
     case serviceRegistry _ =>
       dsimp only
       rw [resolveServiceEndpointK_eq]
       cases hR : resolveServiceEndpoint .serviceRevoke tid xc st with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, serviceEndpointArm, hR]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, serviceEndpointArm, hR]
       | ok pr =>
         obtain ⟨epCap, epId⟩ := pr
         dsimp only
         apply RefusalCarrying.ofCheckedExact_eq
         · intro hA
-          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+          simp only [dispatchInvocationBy, hTgt, serviceEndpointArm, hR,
             revokeServiceChecked_of_admitted ctx tid epId st hA]
         · intro hN
-          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+          simp only [dispatchInvocationBy, hTgt, serviceEndpointArm, hR,
             revokeServiceChecked_of_refused hN]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case serviceQuery =>
-    cases target
+    cases hTgt : cap.target
     case serviceRegistry _ =>
       dsimp only
       rw [resolveServiceEndpointK_eq]
       cases hR : resolveServiceEndpoint .serviceQuery tid xc st with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, serviceEndpointArm, hR]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, serviceEndpointArm, hR]
       | ok pr =>
         obtain ⟨epCap, epId⟩ := pr
         dsimp only
         apply RefusalCarrying.ofCheckedExact_eq
         · intro hA
-          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+          simp only [dispatchInvocationBy, hTgt, serviceEndpointArm, hR,
             serviceQueryStaged_of_admitted ctx tid epId st hA]
         · intro hN
-          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+          simp only [dispatchInvocationBy, hTgt, serviceEndpointArm, hR,
             serviceQueryStaged_of_refused hN]
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case asidPoolAssign =>
-    cases target
+    cases hTgt : cap.target
     case asidPool pool =>
       dsimp only
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidPoolAssignLabelGate,
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
           asidPoolAssignFromCap, hX]
       | some rootCPtr =>
       dsimp only
       rw [resolveCallerCapObjectK_eq]
       cases hRs : resolveCallerCapObject tid rootCPtr (some .write) st with
       | error e =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidPoolAssignLabelGate,
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
           asidPoolAssignFromCap, hX, hRs, KernelError.argumentCapRefusal]
       | ok pr =>
         obtain ⟨_, rootId⟩ := pr
@@ -2234,50 +2228,50 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         · rw [if_pos hAd]
           simp only [Bool.and_eq_true] at hAd
           obtain ⟨root, hC⟩ := Architecture.asidPoolAssignChecks_of_admitted hAd.2
-          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, asidPoolAssignLabelGate,
+          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
             asidPoolAssignFromCap, hX, hRs, hC, hAd.1, ↓reduceIte,
             Architecture.asidPoolAssign_of_admitted hAd.2]
         rw [if_neg hAd]
         cases hC : Architecture.asidPoolAssignChecks pool rootId st with
         | error e =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidPoolAssignLabelGate,
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
             asidPoolAssignFromCap, Architecture.asidPoolAssign, hX, hRs, hC]
         | ok p =>
           obtain ⟨root, a⟩ := p
           dsimp only
           cases hL : asidPoolAssignLabelAdmits ctx pool rootId with
           | false =>
-            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidPoolAssignLabelGate, hX,
+            simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate, hX,
               hRs, hC, hL]
           | true =>
             exact absurd (by rw [hL, Architecture.asidPoolAssignAdmitted_of_checks hC]; rfl) hAd
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case asidControlMakePool =>
-    cases target
+    cases hTgt : cap.target
     case asidControl =>
       dsimp only
       cases hD : decodeAsidControlMakePoolArgsBy (msgRegOfFile layout regs) with
       | error e =>
-        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidControlMakePoolFromCap, hD]
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidControlMakePoolFromCap, hD]
       | ok args =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hX : callerExtraCapAddr? st tid xc 0 with
         | none =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidControlMakePoolFromCap, hD, hX]
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidControlMakePoolFromCap, hD, hX]
         | some utAddr =>
         dsimp only
         rw [callerExtraCapAddrK_eq]
         cases hY : callerExtraCapAddr? st tid xc 1 with
         | none =>
-          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, asidControlMakePoolFromCap, hD,
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidControlMakePoolFromCap, hD,
             hX, hY]
         | some rootAddr =>
         dsimp only
         rw [resolveIssuingSlotsAtK_eq]
         cases hR : resolveIssuingSlotsAt tid utAddr rootAddr args.dstIndex args.dstDepth st with
         | error e =>
-          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hY,
+          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hY,
             asidControlMakePoolFromCap_of_walkRefused hR]
         | ok pr =>
           obtain ⟨parent, dst⟩ := pr
@@ -2286,16 +2280,16 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           | true =>
             have hA' : Architecture.asidControlMakePoolAdmittedAt parent.cnode parent.slot
                 dst.cnode dst.slot st = true := hA
-            simp only [hA', ↓reduceIte, RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hY,
+            simp only [hA', ↓reduceIte, RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hY,
               asidControlMakePoolFromCap_of_admitted hR hA]
             rfl
           | false =>
             have hA' : Architecture.asidControlMakePoolAdmittedAt parent.cnode parent.slot
                 dst.cnode dst.slot st = false := hA
             simp only [hA', Bool.false_eq_true, ↓reduceIte, RefusalCarrying.ofKernel,
-              dispatchInvocationBy, hD, hX, hY, asidControlMakePoolFromCap_of_refused hR hA]
+              dispatchInvocationBy, hTgt, hD, hX, hY, asidControlMakePoolFromCap_of_refused hR hA]
             rfl
-    all_goals rfl
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   all_goals rfl
 
 
@@ -2314,37 +2308,35 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
   cases hP : invocationPreemptible sid
   · exact RefusalCarrying.agrees_of_eq
       (dispatchInvocationByR_eq_of_ordinary ctx sid capAddr xc layout regs tid executingCore cap st hP)
-  rcases cap with ⟨target, rights, badge, mapping, mAsid, mVaddr, mEpoch, mapped, freeIndex,
-    cnGuard, cnGuardSize⟩
   unfold dispatchInvocationByR
   cases sid <;> simp only [invocationPreemptible, Bool.false_eq_true] at hP
   case tcbSetSpace =>
-    cases target
+    cases hTgt : cap.target
     case object objId =>
       dsimp only
       cases hD : decodeSetSpaceArgsBy (msgRegOfFile layout regs) with
-      | error e => left; simp [dispatchInvocationBy, hD]
+      | error e => left; simp [dispatchInvocationBy, hTgt, hD]
       | ok args =>
         cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-        | error e => left; simp [dispatchInvocationBy, hD, hT]
+        | error e => left; simp [dispatchInvocationBy, hTgt, hD, hT]
         | ok vT =>
           dsimp only
           rw [resolveSetSpaceK_eq]
           cases hR : resolveSetSpace tid xc args st with
-          | error e => left; simp [dispatchInvocationBy, hD, hT, hR]
+          | error e => left; simp [dispatchInvocationBy, hTgt, hD, hT, hR]
           | ok ids =>
             obtain ⟨cnSrc, vrSrc, fhSrc⟩ := ids
             try dsimp only
             apply RefusalCarrying.ofCheckedRunRefusing_agrees
             · intro hA
-              simp only [dispatchInvocationBy, hD, hT, hR, copyThreadSpacesZombie_of_admitted hA]
+              simp only [dispatchInvocationBy, hTgt, hD, hT, hR, copyThreadSpacesZombie_of_admitted hA]
               exact copyThreadSpacesZombieRunR_agrees _ _ _ _ _ _ _ _ _ _ _
             · intro hA
-              simp only [dispatchInvocationBy, hD, hT, hR, copyThreadSpacesZombie, hA,
+              simp only [dispatchInvocationBy, hTgt, hD, hT, hR, copyThreadSpacesZombie, hA,
                 Bool.false_eq_true, ↓reduceIte, copyThreadSpaces_of_refused hA]
-    all_goals (left; rfl)
+    all_goals (left; simp only [dispatchInvocationBy, hTgt])
   case irqHandlerClear =>
-    cases target
+    cases hTgt : cap.target
     case irqHandler lineW =>
       dsimp only
       apply RefusalCarrying.ofCheckedRunRefusing_agrees
@@ -2352,42 +2344,42 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
         have hF : cspaceDeleteFinalisingAdmitted (irqNodeAddr lineW.toNat) st = true :=
           cspaceDeleteFinalisingAdmitted_of_cnodeInvoked hA
         have hA' : cnodeInvoked (irqNodeId lineW.toNat) st = true := hA
-        simp only [dispatchInvocationBy, irqHandlerClear, hA', Bool.not_true, Bool.false_eq_true,
+        simp only [dispatchInvocationBy, hTgt, irqHandlerClear, hA', Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, cspaceDeleteSlotZombie_of_admitted hF]
         unfold zombieDeleteRunR; rw [zombieDeleteRunK_eq]
         exact RefusalCarrying.agrees_deleteRun _ _ rfl
       · intro hA
         have hA' : cnodeInvoked (irqNodeId lineW.toNat) st = false := hA
-        simp only [dispatchInvocationBy, irqHandlerClear, hA', Bool.not_false, ↓reduceIte]
-    all_goals (left; rfl)
+        simp only [dispatchInvocationBy, hTgt, irqHandlerClear, hA', Bool.not_false, ↓reduceIte]
+    all_goals (left; simp only [dispatchInvocationBy, hTgt])
   case cspaceDelete =>
-    cases target
+    cases hTgt : cap.target
     case object cnodeId =>
       dsimp only
       cases hD : decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
-      | error e => left; simp [dispatchInvocationBy, hD]
+      | error e => left; simp [dispatchInvocationBy, hTgt, hD]
       | ok args =>
         apply RefusalCarrying.ofCheckedRunRefusing_agrees
         · intro hA
           have hF : cspaceDeleteFinalisingAdmitted { cnode := cnodeId, slot := args.targetSlot } st =
               true := cspaceDeleteFinalisingAdmitted_of_cnodeInvoked hA
-          simp only [dispatchInvocationBy, hD, hA, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          simp only [dispatchInvocationBy, hTgt, hD, hA, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
             cspaceDeleteSlotZombie_of_admitted hF]
           unfold zombieDeleteRunR; rw [zombieDeleteRunK_eq]
           exact RefusalCarrying.agrees_deleteRun _ _ rfl
         · intro hA
-          simp only [dispatchInvocationBy, hD, hA, Bool.not_false, ↓reduceIte]
-    all_goals (left; rfl)
+          simp only [dispatchInvocationBy, hTgt, hD, hA, Bool.not_false, ↓reduceIte]
+    all_goals (left; simp only [dispatchInvocationBy, hTgt])
   case cspaceRevoke =>
-    cases target
+    cases hTgt : cap.target
     case object cnodeId =>
       dsimp only
       cases hD : decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
-      | error e => left; simp [dispatchInvocationBy, hD]
+      | error e => left; simp [dispatchInvocationBy, hTgt, hD]
       | ok args =>
         apply RefusalCarrying.ofCheckedRunRefusing_agrees
         · intro hA
-          simp only [dispatchInvocationBy, hD, cnodeInvoked_of_lookupSlotCap hA, Bool.not_true,
+          simp only [dispatchInvocationBy, hTgt, hD, cnodeInvoked_of_lookupSlotCap hA, Bool.not_true,
             Bool.false_eq_true, ↓reduceIte, cspaceRevokeCdtFinalising_of_admitted hA]
           rw [cspaceRevokeRunR_eq]
           exact RefusalCarrying.agrees_deleteRun _ _ rfl
@@ -2395,15 +2387,15 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
           have hL : SystemState.lookupSlotCap st ⟨cnodeId, args.targetSlot⟩ = none := by
             unfold cspaceRevokeAdmitted at hA; simpa using hA
           cases hI : cnodeInvoked cnodeId st
-          · simp only [dispatchInvocationBy, hD, hI, Bool.not_false, ↓reduceIte,
+          · simp only [dispatchInvocationBy, hTgt, hD, hI, Bool.not_false, ↓reduceIte,
               cspaceLookupRefusalAt, Bool.false_eq_true]
-          · simp only [dispatchInvocationBy, hD, hI, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          · simp only [dispatchInvocationBy, hTgt, hD, hI, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
               cspaceLookupRefusalAt, cspaceRevokeCdtFinalising, hL]
             unfold cnodeInvoked at hI
             cases hC : st.getCNode? cnodeId with
             | none => rw [hC] at hI; cases hI
             | some _ => rfl
-    all_goals (left; rfl)
+    all_goals (left; simp only [dispatchInvocationBy, hTgt])
 
 /-- A routed invocation's arm behind the operand check: the gate's type and
 right (`syscallInvokeTyped`), then `dispatchInvocationBy` reading the caller's own
@@ -2469,11 +2461,11 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
           decoded.msgInfo.extraCaps SeLe4n.arm64DefaultLayout regs tid executingCore cap st
         rw [← dispatchWithCapChecked_eq_invocationBy ctx decoded SeLe4n.arm64DefaultLayout regs
           tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
           cap st hRouted hRegs hLen] at hA
         revert hA
         rcases dispatchWithCapChecked ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
           cap st with _ | ⟨⟨⟩, _⟩ <;> exact id
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
         left; rfl
@@ -2531,11 +2523,10 @@ theorem dispatchWithCapChecked_eq_configureBy (ctx : LabelingContext)
   have hRes := fun core scCPtr (s : SystemState) =>
     resolveSchedControlConfigureTarget_len_of_le tid core scCPtr s hLen
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only at h
   subst h
-  cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchConfigureBy, hDec, hRes]
+  cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchConfigureBy, hTgt, hDec, hRes]
   all_goals rfl
 
 /-- `dispatchConfigureBy`, refusal-carrying: the checks read first
@@ -2670,7 +2661,7 @@ theorem dispatchConfigureCheckedR_eq (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_configureBy ctx decoded SeLe4n.arm64DefaultLayout regs w
           tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .schedContextConfigure }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .schedContextConfigure }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -2717,11 +2708,10 @@ theorem dispatchWithCapChecked_eq_serviceRegisterBy (ctx : LabelingContext)
       dispatchServiceRegisterBy ctx tid decoded.msgInfo.extraCaps layout regs w cap st := by
   have hDec := decodeServiceRegisterArgs_eq_by layout regs w decoded hRegs hLen
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only at h
   subst h
-  cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchServiceRegisterBy, hDec]
+  cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchServiceRegisterBy, hTgt, hDec]
   all_goals rfl
 
 /-- **WS-ZA ZA5.9**: the service record a register writes, built from the
@@ -2927,26 +2917,23 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
       dsimp only
       unfold RefusalCarrying.ofCheckedExact
       simp only [registerServicePerform_eq_impl]
-      rcases epCap with ⟨target, rights, badge, badged, mAsid, mVaddr, mEpoch, mapped, freeIndex,
-        cnGuard, cnGuardSize⟩
-      simp only at hTg
-      subst hTg
-      let cap : Capability := ⟨.object epId, rights, badge, badged, mAsid, mVaddr, mEpoch, mapped,
-        freeIndex, cnGuard, cnGuardSize⟩
       let reg : ServiceRegistration :=
         { iface := { ifaceId := args.interfaceId, methodCount := args.methodCount
                      maxMessageSize := args.maxMessageSize
                      maxResponseSize := args.maxResponseSize
                      requiresGrant := args.requiresGrant }
-          endpointCap := cap }
+          endpointCap := epCap }
       have hC : (registrationWriteAdmitted ctx tid reg && registerServiceAdmitted st reg) =
           (serviceEndpointWriteAdmitted ctx tid epId &&
             (!recordedRegistrationPresent st
                 (⟨epId.word⟩ : SeLe4n.ObjId) &&
               st.interfaceRegistry.contains args.interfaceId &&
               match st.getObject? epId with
-              | some (.endpoint ep) => Capability.hasRight cap .write && !ep.serviceRegistered
-              | _ => false)) := rfl
+              | some (.endpoint ep) => Capability.hasRight epCap .write && !ep.serviceRegistered
+              | _ => false)) := by
+        simp only [registrationWriteAdmitted, registerServiceAdmitted, ServiceRegistration.sid, reg,
+          hTg]
+        rfl
       change (if (registrationWriteAdmitted ctx tid reg && registerServiceAdmitted st reg) = true
         then _ else _) = _
       rw [hC]
@@ -2955,9 +2942,16 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
                 (⟨epId.word⟩ : SeLe4n.ObjId) &&
               st.interfaceRegistry.contains args.interfaceId &&
               match st.getObject? epId with
-              | some (.endpoint ep) => Capability.hasRight cap .write && !ep.serviceRegistered
+              | some (.endpoint ep) => Capability.hasRight epCap .write && !ep.serviceRegistered
               | _ => false)) = true
-      · rw [if_pos hA, if_pos hA]; rfl
+      · rw [if_pos hA, if_pos hA]
+        have hW : registerServicePerformImpl st reg = registerServiceWordsPerform st epId
+            args.interfaceId args.methodCount args.maxMessageSize args.maxResponseSize
+            args.requiresGrant epCap := by
+          unfold registerServicePerformImpl
+          simp only [reg, hTg]
+          rfl
+        exact congrArg (fun s => Except.ok ((), s)) hW
       · rw [if_neg hA, if_neg hA]
   | _ => rfl
 
@@ -3028,7 +3022,7 @@ theorem dispatchServiceRegisterCheckedR_eq (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_serviceRegisterBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .serviceRegister }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .serviceRegister }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3073,11 +3067,10 @@ theorem dispatchWithCapChecked_eq_copyBy (ctx : LabelingContext)
       dispatchCopyBy ctx tid decoded.msgInfo.extraCaps layout regs w cap st := by
   have hDec := decodeCSpaceCopyArgs_eq_by layout regs w decoded hRegs hLen
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only at h
   subst h
-  cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCopyBy, hDec]
+  cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCopyBy, hTgt, hDec]
   all_goals rfl
 
 /-- `dispatchCopyBy`, refusal-carrying: the slots resolved, then the checks read
@@ -3229,7 +3222,7 @@ theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_copyBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceCopy }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceCopy }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3278,11 +3271,10 @@ theorem dispatchWithCapChecked_eq_mintBy (ctx : LabelingContext)
       dispatchMintBy ctx tid decoded.msgInfo.extraCaps layout regs w0 w1 cap st := by
   have hDec := decodeCSpaceMintArgs_eq_by layout regs w0 w1 decoded hRegs hLen
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only at h
   subst h
-  cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchMintBy, hDec]
+  cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchMintBy, hTgt, hDec]
   all_goals rfl
 
 /-- `dispatchMintBy`, refusal-carrying: the slots resolved, then the checks read
@@ -3457,7 +3449,7 @@ theorem dispatchMintCheckedR_eq (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_mintBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w0 w1 tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceMint }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceMint }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3499,11 +3491,10 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
         w0 w1 cap st := by
   have hDec := decodeUntypedRetypeArgs_eq_by layout regs w0 w1 decoded hRegs hLen
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
-  rcases cap with ⟨target, rights, badge, mapping⟩
   simp only at h
   subst h
-  cases target <;>
-    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchRetypeBy, hDec]
+  cases hTgt : cap.target <;>
+    simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchRetypeBy, hTgt, hDec]
   all_goals rfl
 
 /-- `dispatchRetypeBy`, refusal-carrying: the root read in continuation form
@@ -3660,7 +3651,7 @@ theorem dispatchRetypeCheckedR_eq (ctx : LabelingContext)
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_retypeBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w0 w1 tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
             requiredRight := syscallRequiredRight .untypedRetype }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with

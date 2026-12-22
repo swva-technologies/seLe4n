@@ -2463,14 +2463,14 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
           simp only [SystemState.getObject?, SystemState.getNotification?, hFillObj]
         have hRoot : callerCspaceRoot
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid
-              = tcb.spaceCells[0] := by
+              = tcb.cspaceRootCap := by
           simp only [callerCspaceRoot, hTcbRegs]
         exact Platform.FFI.syscallCapFaultAt_none_of_lookup_ok ctx SeLe4n.arm64DefaultLayout _ _ tid
           ke tcb decoded inRecv hTcbRegs' hDec hPhase
           (by
             have hX := abiEntryLockOperands_extraCaps decoded tid stSpilled ops hY hOps
             rw [hFilled] at hX
-            simp [syscallOperandLookup, hResolve, hRecv', hX])
+            simp only [syscallOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
           (by
             rw [hFrameR.1, hRoot, receiveReplyFault?_congr_getCNode? _ decoded _ _ hFrameR.2,
               ← receiveReplyFault?_congr_objects _ decoded _ _ hFillObj]
@@ -2544,7 +2544,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
             (by
               have hX := abiEntryLockOperands_extraCaps decoded tid stSpilled ops hY hOps
               rw [hFilled] at hX
-              simp [syscallOperandLookup, hResolve, hRecv', hX])
+              simp only [syscallOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
             hResolve hAcc (by rw [← hFilled]; exact hDisp) with hSt | hN
         · exact hNoFaultOf (by rw [hSt]; exact ⟨rfl, fun _ => rfl⟩)
         · exact hN

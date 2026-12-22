@@ -2876,8 +2876,8 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCapsDelivered arm scId home st c tid rid epId ep.recvTailCode layout rf len
-        badge core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2]
-        ct.ipcBuffer ct.spaceCells[0]) := by
+        badge core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap
+        ct.ipcBuffer ct.cspaceRootCap) := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
   have hNe := hAd.facts hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -2971,8 +2971,8 @@ theorem replyRecvOnCore_arm_capsDeliveredLong (arm : ReplyRecvArm)
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCapsDeliveredLong arm scId home st c tid rid epId ep.recvTailCode rf len
-        badge core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2]
-        ct.ipcBuffer ct.spaceCells[0]) := by
+        badge core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap
+        ct.ipcBuffer ct.cspaceRootCap) := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
   have hNe := hAd.facts hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

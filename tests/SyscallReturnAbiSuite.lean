@@ -159,9 +159,7 @@ private def forgedBadge : Nat := 0x99
 /-- The notification capability, minted with `signalledBadge`: a signal through
 it ORs exactly that word in, whatever the caller's registers hold. -/
 private def ntfnCap : Capability :=
-  { target := .object ntfnId,
-    rights := AccessRightSet.ofList [.read, .write],
-    badgeWord := Badge.ofNatMasked signalledBadge, badged := true }
+  { Capability.of (.object ntfnId) (AccessRightSet.ofList [.read, .write]) with badgeWord := Badge.ofNatMasked signalledBadge, badged := true }
 
 /-- Every entity the fixture uses is labelled `kernelTrusted`, so every flow
 gate on the dispatch path is reflexively satisfied and the ABI shape is what the
@@ -188,7 +186,7 @@ private def witnessState : SystemState :=
           hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := 0 })
     |>.withObject callerTid.toObjId (.tcb
         { tid := callerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 4096,
           threadState := .Running })
     |>.withRunnable [callerTid]
@@ -222,14 +220,10 @@ private def epBadgeVal  : Nat := 9
 private def replyBadgeVal : Nat := 3
 
 private def epCap : Capability :=
-  { target := .object epId,
-    rights := AccessRightSet.ofList [.read, .write, .grant],
-    badgeWord := (Badge.ofNatMasked epBadgeVal), badged := true }
+  { Capability.of (.object epId) (AccessRightSet.ofList [.read, .write, .grant]) with badgeWord := (Badge.ofNatMasked epBadgeVal), badged := true }
 
 private def replyCapability : Capability :=
-  { target := .replyCap replyRid,
-    rights := AccessRightSet.ofList [.read, .write, .grant],
-    badgeWord := (Badge.ofNatMasked replyBadgeVal), badged := true }
+  { Capability.of (.replyCap replyRid) (AccessRightSet.ofList [.read, .write, .grant]) with badgeWord := (Badge.ofNatMasked replyBadgeVal), badged := true }
 
 private def selfTcbCapPtr : Nat := 8
 
@@ -238,8 +232,7 @@ self-`.tcbSuspend` deschedules the caller without IPC-blocking it, and, as
 seL4's `handleInvocation` answers only a caller left `Restart`, the caller
 is answered nothing (`.blocks`). -/
 private def selfTcbCap : Capability :=
-  { target := .object callerTid.toObjId,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object callerTid.toObjId) (AccessRightSet.ofList [.read, .write]))
 
 private def epCapNoGrantPtr : Nat := 9
 private def payloadCapPtr   : Nat := 10
@@ -247,16 +240,13 @@ private def payloadCapPtr   : Nat := 10
 /-- The same endpoint WITHOUT `.grant` — the 9h honesty witness's send cap:
 a transfer through it is grant-denied while the message itself delivers. -/
 private def epCapNoGrant : Capability :=
-  { target := .object epId,
-    rights := AccessRightSet.ofList [.read, .write],
-    badgeWord := (Badge.ofNatMasked epBadgeVal), badged := true }
+  { Capability.of (.object epId) (AccessRightSet.ofList [.read, .write]) with badgeWord := (Badge.ofNatMasked epBadgeVal), badged := true }
 
 /-- The capability the 9h send carries as its ONE extra cap — a read cap on
 the notification object (distinctive and harmless), resolved from the
 sender's CSpace at `payloadCapPtr`. -/
 private def payloadCapability : Capability :=
-  { target := .object ntfnId,
-    rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.object ntfnId) (AccessRightSet.ofList [.read]))
 
 /-- The notification minted three more ways, for the badge-from-capability
 witnesses (§9s): with the declassified badge, with badge `0x1`, and unbadged
@@ -275,8 +265,7 @@ the endpoint it reads is its extra capability 0, `epCapPtr`).  Not slot 15:
 private def registryCapPtr : Nat := 4
 
 private def ntfnCapWith (badgeWord : Nat) (badged : Bool) : Capability :=
-  { target := .object ntfnId,
-    rights := AccessRightSet.ofList [.read, .write],
+  { Capability.of (.object ntfnId) (AccessRightSet.ofList [.read, .write]) with
     badgeWord := Badge.ofNatMasked badgeWord, badged }
 
 private def core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
@@ -297,8 +286,7 @@ private def sharedCnOf (replyCap : Capability) : SeLe4n.Model.CNode :=
        (SeLe4n.Slot.ofNat badgeOneCapPtr, ntfnCapWith 0x1 true),
        (SeLe4n.Slot.ofNat unbadgedCapPtr, ntfnCapWith 0x7 false),
        (SeLe4n.Slot.ofNat declassAuditCapPtr,
-        { target := .auditTrail CapTarget.authorityCode,
-          rights := AccessRightSet.ofList [.read, .write] }),
+        (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))),
        (SeLe4n.Slot.ofNat registryCapPtr, Capability.serviceRegistry)]))
 
 private def sharedCn : SeLe4n.Model.CNode := sharedCnOf replyCapability
@@ -317,12 +305,12 @@ private def twoThreadState : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject callerTid.toObjId (.tcb
         { tid := callerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 4096,
           threadState := .Running })
     |>.withObject peerTid.toObjId (.tcb
         { tid := peerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 8192,
           threadState := .Running })
     |>.withRunnable [callerTid]
@@ -346,13 +334,13 @@ private def replyPendingStateOf (cn : SeLe4n.Model.CNode) : SystemState :=
     |>.withObject callerTid.toObjId (.tcb
         (TCB.setIpcState
         { tid := callerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 4096,
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some replyRid) } (.blockedOnReply epId (some peerTid))))
     |>.withObject peerTid.toObjId (.tcb
         { tid := peerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 8192,
           threadState := .Running })
     |>.withObject replyRid.toObjId (.reply
@@ -875,7 +863,7 @@ the caller holds both and the two are told apart by *target*. -/
 private def auditCapPtr : Nat := 7
 
 private def auditCap : Capability :=
-  { target := .auditTrail CapTarget.authorityCode, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
 
 /-- A capability with every right, targeting an ordinary object — the shape every
 thread holds to its own TCB.  The confused-deputy negative: it must be rejected
@@ -929,20 +917,17 @@ private def auditWitnessState : SystemState :=
           (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat capPtrValue, ntfnCap),
                (SeLe4n.Slot.ofNat auditCapPtr, auditCap),
                (SeLe4n.Slot.ofNat ordinaryCapPtr,
-                 { target := .object ntfnId,
-                   rights := AccessRightSet.ofList AccessRight.all }),
+                 (Capability.of (.object ntfnId) (AccessRightSet.ofList AccessRight.all))),
                (SeLe4n.Slot.ofNat rightlessCapPtr,
-                 { target := .object ntfnId,
-                   rights := AccessRightSet.ofList [] }),
+                 (Capability.of (.object ntfnId) (AccessRightSet.ofList []))),
                (SeLe4n.Slot.ofNat readOnlyAuditCapPtr,
-                 { target := .auditTrail CapTarget.authorityCode,
-                   rights := AccessRightSet.ofList [.read] })])))
+                 (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read])))])))
       |>.withObject ntfnId (.notification
           { state := .idle, 
             hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := 0 })
       |>.withObject callerTid.toObjId (.tcb
           { tid := callerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
             ipcBuffer := SeLe4n.VAddr.ofNat 4096,
             threadState := .Running })
       |>.withRunnable [callerTid]
@@ -1865,12 +1850,11 @@ private def mappedBuffersState (rxWrite : Bool) : SystemState :=
   let rxFrame : SeLe4n.ObjId := ⟨0x7FF1⟩
   let txFrame : SeLe4n.ObjId := ⟨0x7FF2⟩
   let bufCap (fr : SeLe4n.ObjId) (w : Bool) : Capability :=
-    { target := .object fr,
-      rights := SeLe4n.Model.AccessRightSet.ofList (if w then [.read, .write] else [.read]) }
+    (Capability.of (.object fr) (SeLe4n.Model.AccessRightSet.ofList (if w then [.read, .write] else [.read])))
   let withCap (objs : SeLe4n.Model.ObjectStore)
       (t : SeLe4n.ThreadId) (c : Capability) :=
     match objs.get? t.toObjId with
-    | some (.tcb tcb) => objs.insert t.toObjId (.tcb { tcb with spaceCells := tcb.spaceCells.set 2 (some c) })
+    | some (.tcb tcb) => objs.insert t.toObjId (.tcb { tcb with spaceCaps := tcb.spaceCaps.put 2 (some c) })
     | _ => objs
   let objs := withCap (withCap st.objects callerTid (bufCap rxFrame rxWrite)) peerTid (bufCap txFrame true)
   { st with

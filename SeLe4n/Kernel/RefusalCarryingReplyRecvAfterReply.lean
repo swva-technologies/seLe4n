@@ -263,10 +263,10 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
       dsimp only
       rw [replyRecvAnsweringThenR_eq_reporting hA]
       have hT : ∀ stPost, checkedArmTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
             requiredRight := syscallRequiredRight decoded.syscallId } st stPost =
           replyRecvAfterReplyTaint ctx decoded tid executingCore
-            { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+            { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
               requiredRight := syscallRequiredRight decoded.syscallId }
             rid prevCaller replyBadge replyGrant st stPost := by
         intro stPost

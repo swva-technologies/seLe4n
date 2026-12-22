@@ -1687,7 +1687,7 @@ theorem insertWords_eq (node : CNode) (slot : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6
 
 /-- `insert` as compiled: the capability's words stored (`insertWords`). -/
 @[inline] def insertImpl (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
-  node.insertWords slot cap.head cap.target.word cap.badgeWord.word cap.mapVaddr.word cap.mapEpoch
+  node.insertWords slot cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word cap.mapEpoch
     cap.freeIndexWord cap.cnodeGuard ⟨cap, cap.slotWordsOf⟩
 
 @[csimp] theorem insert_eq_impl : @insert = @insertImpl := by
@@ -1698,22 +1698,6 @@ theorem insertWords_eq (node : CNode) (slot : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6
 returns its CNode through this is not folded back into the stored object, which
 would keep that object alive across the write and copy the CNode. -/
 noncomputable def unchanged (node : CNode) : CNode := node
-
-/-- `insert` of the capability with these fields and no mapping record (mint,
-copy): the fields go straight into the slot's words, so the capability is never
-built. -/
-@[inline] def insertFields (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
-    (guard : UInt64) (guardSize : UInt8) : CNode :=
-  node.insert slot
-    ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
-
-theorem insertFields_eq_insert (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
-    (guard : UInt64) (guardSize : UInt8) :
-    node.insertFields slot target rights badgeWord badged freeIndex guard guardSize =
-      node.insert slot (((Capability.ofWords target rights badgeWord badged none).withFreeIndexWord
-        freeIndex).withCNodeGuard guard guardSize) := rfl
 
 /-- WS-ZA ZA5.4 part 26: a rewrite of one entry that keeps it occupied or empty
 keeps every slot's occupancy. -/

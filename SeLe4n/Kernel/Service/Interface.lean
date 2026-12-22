@@ -88,7 +88,7 @@ theorem sid_of_target {reg : ServiceRegistration} {e : SeLe4n.ObjId}
 instance : Inhabited ServiceRegistration where
   default := {
     iface := default
-    endpointCap := { target := .object ⟨0⟩, rights := .empty }
+    endpointCap := (Capability.of (.object ⟨0⟩) .empty)
   }
 
 end ServiceRegistration
@@ -113,11 +113,7 @@ the kept capability naming `e`. -/
   { iface := { ifaceId := sv.interfaceId, methodCount := sv.methodCount,
                maxMessageSize := sv.maxMessageSize, maxResponseSize := sv.maxResponseSize,
                requiresGrant := sv.requiresGrant },
-    endpointCap := { target := .object e, rights := sv.capRights,
-                     badgeWord := sv.capBadgeWord, badged := sv.capBadged,
-                     mapAsid := sv.capMapAsid, mapVaddr := sv.capMapVaddr,
-                     mapEpoch := sv.capMapEpoch, mapped := sv.capMapped,
-                     freeIndexWord := sv.capFreeIndex } }
+    endpointCap := { Capability.of (.object e) sv.capRights with badgeWord := sv.capBadgeWord, badged := sv.capBadged, mapAsid := sv.capMapAsid, mapVaddr := sv.capMapVaddr, mapEpoch := sv.capMapEpoch, mapped := sv.capMapped, freeIndexWord := sv.capFreeIndex } }
 
 @[simp] theorem ofRegistration_registered (reg : ServiceRegistration) :
     (ofRegistration reg).registered = true := rfl
@@ -138,8 +134,9 @@ theorem registrationAt_ofRegistration {reg : ServiceRegistration} {e : SeLe4n.Ob
     (h : reg.endpointCap.target = .object e) :
     (ofRegistration reg).registrationAt e =
       { reg with endpointCap := reg.endpointCap.withCNodeGuard 0 0 } := by
-  obtain ⟨⟨_, _, _, _, _⟩, ⟨t, _, _, _, _, _, _, _, _, _, _⟩⟩ := reg
-  simp only at h; subst h; rfl
+  unfold ofRegistration registrationAt
+  simp only [ServiceRegistration.mk.injEq, true_and]
+  refine Capability.ext_target ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> first | exact h.symm | rfl
 
 end EndpointService
 

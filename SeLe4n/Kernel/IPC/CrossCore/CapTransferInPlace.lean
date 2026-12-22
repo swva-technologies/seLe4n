@@ -57,7 +57,7 @@ address in the frame (`ipcBufferWordPAddrIn?`, `bufferWordPAddrOf?_eq`). -/
 
 theorem bufferWordPAddrOf?_eq (st : SystemState) (tcb : TCB) (idx : Nat) (w : Bool) :
     ipcBufferWordPAddrIn? (lookupIPCBuffer w st tcb) idx =
-      bufferWordPAddrOf? st tcb.spaceCells[2] tcb.ipcBuffer idx w :=
+      bufferWordPAddrOf? st tcb.ipcBufferCap tcb.ipcBuffer idx w :=
   rfl
 
 /-- `receiverBufferWord?` of a thread named by its two buffer words. -/
@@ -77,7 +77,7 @@ theorem bufferWordPAddrOf?_eq (st : SystemState) (tcb : TCB) (idx : Nat) (w : Bo
   | none => st
 
 theorem recordUnwrappedBadge_eq_of (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge) :
-    recordUnwrappedBadge st tcb i b = recordBadgeOf st tcb.spaceCells[2] tcb.ipcBuffer i b := rfl
+    recordUnwrappedBadge st tcb i b = recordBadgeOf st tcb.ipcBufferCap tcb.ipcBuffer i b := rfl
 
 /-- **The sender's extra capability address `i`, read in place**:
 `senderExtraCapAddr?` with its answer handed to a continuation. -/
@@ -89,13 +89,13 @@ theorem recordUnwrappedBadge_eq_of (st : SystemState) (tcb : TCB) (i : Nat) (b :
 
 theorem senderCapAddrK_eq {α : Type} (st : SystemState) (stcb : TCB) (i : Nat)
     (kNone : Unit → α) (k : SeLe4n.CPtr → α) :
-    senderCapAddrK st stcb.spaceCells[2] stcb.ipcBuffer i kNone k =
+    senderCapAddrK st stcb.ipcBufferCap stcb.ipcBuffer i kNone k =
       match senderExtraCapAddr? st stcb i with
       | none => kNone ()
       | some a => k a := by
   unfold senderCapAddrK senderExtraCapAddr?
   rw [bufferWordPAddrOf?_eq]
-  cases bufferWordPAddrOf? st stcb.spaceCells[2] stcb.ipcBuffer (ipcBufferCapsOrBadgesWord i) false <;>
+  cases bufferWordPAddrOf? st stcb.ipcBufferCap stcb.ipcBuffer (ipcBufferCapsOrBadgesWord i) false <;>
     rfl
 
 /-- **The slot the sender's extra capability address `i` names**, read and
@@ -109,7 +109,7 @@ resolved in place from the sender's CSpace root capability `root` at 64 bits
 
 theorem extraCapRefK_eq {α : Type} (st : SystemState) (stcb : TCB) (root : Capability)
     (i : Nat) (kFail : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α) :
-    extraCapRefK st stcb.spaceCells[2] stcb.ipcBuffer root i kFail k =
+    extraCapRefK st stcb.ipcBufferCap stcb.ipcBuffer root i kFail k =
       match senderExtraCapAddr? st stcb i with
       | none => kFail ()
       | some a =>
@@ -148,12 +148,12 @@ from the receiver's CSpace root slot `croot` (`TCB.spaceCells` slot 0). -/
 
 theorem receivePathSlotK_eq {α : Type} (st : SystemState) (tcb : TCB) (c i d : UInt64)
     (kNone : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α) :
-    receivePathSlotK st tcb.spaceCells[0] c i d kNone k =
+    receivePathSlotK st tcb.cspaceRootCap c i d kNone k =
       match receivePathSlot? st tcb c i d with
       | none => kNone ()
       | some dst => k dst.cnode dst.slot := by
   unfold receivePathSlotK receivePathSlot? lookupSlot
-  cases tcb.spaceCells[0] with
+  cases tcb.cspaceRootCap with
   | none => rfl
   | some root =>
     simp only [lookupSlotFromK_eq]
@@ -185,17 +185,17 @@ theorem receivePathSlotK_eq {α : Type} (st : SystemState) (tcb : TCB) (c i d : 
 
 theorem receiveSlotK_eq {α : Type} (st : SystemState) (tcb : TCB)
     (kNone : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α) :
-    receiveSlotK st tcb.spaceCells[2] tcb.ipcBuffer tcb.spaceCells[0] kNone k =
+    receiveSlotK st tcb.ipcBufferCap tcb.ipcBuffer tcb.cspaceRootCap kNone k =
       match receiveSlot? st tcb with
       | none => kNone ()
       | some dst => k dst.cnode dst.slot := by
   unfold receiveSlotK receiveSlot?
-  have hw : ∀ idx, receiverBufferWord? st tcb idx = bufferWordOf? st tcb.spaceCells[2] tcb.ipcBuffer idx :=
+  have hw : ∀ idx, receiverBufferWord? st tcb idx = bufferWordOf? st tcb.ipcBufferCap tcb.ipcBuffer idx :=
     fun _ => rfl
   simp only [hw]
-  cases bufferWordOf? st tcb.spaceCells[2] tcb.ipcBuffer ipcBufferReceiveCNodeWord <;>
-    cases bufferWordOf? st tcb.spaceCells[2] tcb.ipcBuffer ipcBufferReceiveIndexWord <;>
-    cases bufferWordOf? st tcb.spaceCells[2] tcb.ipcBuffer ipcBufferReceiveDepthWord <;>
+  cases bufferWordOf? st tcb.ipcBufferCap tcb.ipcBuffer ipcBufferReceiveCNodeWord <;>
+    cases bufferWordOf? st tcb.ipcBufferCap tcb.ipcBuffer ipcBufferReceiveIndexWord <;>
+    cases bufferWordOf? st tcb.ipcBufferCap tcb.ipcBuffer ipcBufferReceiveDepthWord <;>
     first | rfl | exact receivePathSlotK_eq _ _ _ _ _ _ _
 
 /-! ### The transfer loop, in place -/
@@ -317,7 +317,7 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
       (free = true → LedgerOnly Zs Z) →
       ∃ s : CapTransferSummary,
         ipcUnwrapCapsLoop caps (transferEndpoint? unw ep) rt idx (if free then some ⟨dcn, dsl⟩ else none) acc fuel Z =
-          .ok (s, capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free Z) ∧
+          .ok (s, capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free Z) ∧
         s.capInfo = capStepsInfo ep unw c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl Zs idx fuel free
           (capInfoCounts acc).1 (capInfoCounts acc).2
   | 0, idx, free, acc, Z, _, _ => ⟨{ results := acc }, rfl, rfl⟩
@@ -443,7 +443,7 @@ def frameCapRequestOf (st : SystemState) (stcb : TCB) (count : Nat) :
     Option (Capability × Array SeLe4n.CPtr) :=
   let addrs := senderExtraCapAddrs st stcb count
   if addrs.isEmpty then none else
-  match stcb.spaceCells[0] with
+  match stcb.cspaceRootCap with
   | some root => some (root, addrs)
   | none => none
 
@@ -461,11 +461,11 @@ theorem ipcUnwrapCaps_eq_run {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) 
     (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
     (hSize : caps.size = n)
     (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j)) :
-    receiveSlotK st rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+    receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
         (fun _ => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
-          (capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
+          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
         (fun dcn dsl => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
-          (capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st)) =
+          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st)) =
       match ipcUnwrapCaps caps (transferEndpoint? unw ep) rt (receiveSlot? st rt) st with
       | .ok (s, st') => K s.capInfo st'
       | .error _ => K 0 st := by
@@ -536,11 +536,11 @@ abbrev capRunFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bo
     (K : Nat → SystemState → α) (n : Nat) (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId)
     (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId) (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId)
     (b2 : SeLe4n.Slot) : α :=
-  receiveSlotK st rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
+  receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
     (fun _ => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
-      (capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
+      (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
     (fun dcn dsl => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
-      (capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st))
+      (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st))
 
 /-- The specification's transfer over the capabilities `caps` resolved, to a
 receiver with a buffer, its answer handed to `K`. -/
@@ -684,16 +684,16 @@ summary's report and the state the specification's transfer answers, for a
 message sent on `ep` (`unw`) or on no endpoint. -/
 theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (stcb : TCB)
     (count : Nat) (rt : TCB) (K : Nat → SystemState → α) :
-    capTransferK st ep stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    capTransferK st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
+        rt.ipcBuffer rt.cspaceRootCap (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
         K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
-          (capStepsApply ep unw rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free st)) =
+          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (transferEndpoint? unw ep)
           (capTargetOf st rt) st with
       | .ok (s, st') => K s.capInfo st'
       | .error _ => K 0 st := by
   unfold capTransferK capTargetOf
-  rw [show hasBufferOf st rt.spaceCells[2] rt.ipcBuffer = receiverHasBuffer st rt from rfl]
+  rw [show hasBufferOf st rt.ipcBufferCap rt.ipcBuffer = receiverHasBuffer st rt from rfl]
   cases hB : receiverHasBuffer st rt with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, receiveTransferCaps_of_noTarget]
@@ -701,7 +701,7 @@ theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (u
   | true =>
   simp only [↓reduceIte]
   unfold frameCapRequestOf
-  cases hR : stcb.spaceCells[0] with
+  cases hR : stcb.cspaceRootCap with
   | none =>
     simp only [ite_self]
     rfl
@@ -784,10 +784,10 @@ theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (u
 sent on `ep` (`capTransferK_eq_at`). -/
 theorem capTransferK_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (stcb : TCB)
     (count : Nat) (rt : TCB) (K : Nat → SystemState → α) :
-    capTransferK st ep stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    capTransferK st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
+        rt.ipcBuffer rt.cspaceRootCap (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
         K (capStepsInfo ep true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
-          (capStepsApply ep true rt.spaceCells[2] rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n
+          (capStepsApply ep true rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n
             free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (some ep)
           (capTargetOf st rt) st with

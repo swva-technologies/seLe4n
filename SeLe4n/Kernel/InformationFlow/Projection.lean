@@ -420,8 +420,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- a stash records it only on its own write, so no wake or clear on the
       -- thread's side changes this projection.
       .reply { r with replyId := SeLe4n.ReplyId.sentinel,
-                      callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0, stasherCode := 0,
-                      capTarget := .replyCap SeLe4n.ReplyId.sentinel, capTarget_eq := rfl }
+                      callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0, stasherCode := 0 }
   -- WS-SM SM8.B.4 stripped the per-object lock word here, because `RwLockState`
   -- carries core identities (`writerHeld`, `readers`, `waiters`) and an
   -- observer that could see an object would otherwise see the cores operating

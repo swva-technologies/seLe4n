@@ -221,8 +221,8 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
           s.capInfo
       | .error _ => st) =
       performSendCapsDelivered st endpointId r (ThreadId.linkCode next) layout rf len badgeWord badged
-        core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
-        rt.spaceCells[0] := by
+        core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap rt.ipcBuffer
+        rt.cspaceRootCap := by
   have hA := ipcBufferReadsAgree_sendWoken st endpointId r (ThreadId.linkCode next) core
   unfold performSendCapsDelivered
   have hK := capTransferK_eq

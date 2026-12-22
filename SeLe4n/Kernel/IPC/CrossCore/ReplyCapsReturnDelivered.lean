@@ -191,11 +191,11 @@ theorem replyHeldCaps_eq_delivered (st X : SystemState) (c : SeLe4n.ThreadId)
         (.ok ((), Architecture.stageDeliveredMessage st'' c s.capInfo) :
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
-      .ok ((), capTransferK X c.toObjId stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+      .ok ((), capTransferK X c.toObjId stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
+        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
         deliverCapsFrame
           (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-          (capStepsApply c.toObjId false ct.spaceCells[2] ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
+          (capStepsApply c.toObjId false ct.ipcBufferCap ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c layout rf len badgeWord badged) := by
   have hK := capTransferK_eq_at X c.toObjId false stcb count ct
@@ -226,11 +226,11 @@ theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.
         (.ok ((), Architecture.stageDeliveredMessage st'' c s.capInfo) :
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
-      .ok ((), capTransferK X c.toObjId stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+      .ok ((), capTransferK X c.toObjId stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
+        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
         deliverLongCapsFrame
           (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-          (capStepsApply c.toObjId false ct.spaceCells[2] ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
+          (capStepsApply c.toObjId false ct.ipcBufferCap ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c SeLe4n.arm64DefaultLayout rf len replier badgeWord badged) := by
   have hK := capTransferK_eq_at X c.toObjId false stcb count ct
@@ -402,8 +402,8 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
       .ok ((), performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
+        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
         keep) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
@@ -465,8 +465,8 @@ theorem replyTransferChecked_popUnheldCapsWritten (ctx : LabelingContext) (st : 
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
       .ok ((), performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
+        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
         keep) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc

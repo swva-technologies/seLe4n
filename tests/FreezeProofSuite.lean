@@ -113,8 +113,7 @@ private def fp009c_objectsField : IO Unit := do
 /-- FP-010: CNode radix — single slot lookup preserved -/
 private def fp010_cnodeRadixSingle : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨100⟩
-      rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object ⟨100⟩) (AccessRightSet.ofList [.read]))
   let cn : CNode :=
     CNode.ofList 4 [(SeLe4n.Slot.ofNat 3, cap)]
   let frozen := freezeObject (.cnode cn)
@@ -129,8 +128,7 @@ private def fp010_cnodeRadixSingle : IO Unit := do
 /-- FP-011: CNode radix — multiple slots all preserved -/
 private def fp011_cnodeRadixMulti : IO Unit := do
   let mkCap (n : Nat) : Capability :=
-    { target := .object (.ofNat n)
-      rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object (.ofNat n)) (AccessRightSet.ofList [.read]))
   let cn : CNode :=
     CNode.ofList 4
       [(SeLe4n.Slot.ofNat 1, mkCap 1), (SeLe4n.Slot.ofNat 2, mkCap 2),
@@ -158,8 +156,7 @@ private def fp012_cnodeRadixEmpty : IO Unit := do
 /-- FP-013: CNode radix — structural properties preserved -/
 private def fp013_cnodeRadixStructure : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨42⟩
-      rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object ⟨42⟩) (AccessRightSet.ofList [.read, .write]))
   let cn : CNode :=
     CNode.ofList 3 [(SeLe4n.Slot.ofNat 4, cap)]
   let frozen := freezeObject (.cnode cn)
