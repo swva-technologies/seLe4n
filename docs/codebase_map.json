@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel25",
-      "commit_sha": "4fbb870a5d53b591a90057ce4f34e023040916ae",
-      "tree_sha": "d0d8e9f3b588dbc0c59779ac2a9f09b152600414",
-      "committed_at_utc": "2026-12-22T09:10:30+00:00"
+      "commit_sha": "ef9c31fe8074a901c184532b80e21a2555a96e70",
+      "tree_sha": "f3afd9b6b160557076ff5d1dfd01ed1fcf97612a",
+      "committed_at_utc": "2026-12-22T09:50:23+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "283877b6db052f05193aab14e69dadf3619da945a1d27688f1688b92f6facf3b"
+    "source_digest": "9374aeff321f736e8fba70afa510117316d2ec89dcbb16c2493cac35210982fa"
   },
   "summary": {
     "module_count": 877,

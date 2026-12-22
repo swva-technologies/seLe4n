@@ -136,8 +136,8 @@ STATE = os.path.join(SRC, "Model", "State.lean")
 
 
 def per_core_scheduler_fields() -> list[str]:
-    """The `SchedulerState` fields that are per-core slots (`Vector`s and
-    `PerCoreFlags`).
+    """The `SchedulerState` fields that are per-core slots (`Vector`s,
+    `WordVec`s and `PerCoreFlags`).
 
     PR #861 review round 25: the read and write inventories were hand-written,
     and a hand-written inventory is how three of the seven per-core slots came
@@ -179,11 +179,11 @@ def per_core_scheduler_fields() -> list[str]:
         elif decls and line.strip():
             decls[-1][1].append(line)
 
-    # A per-core slot is a `Vector … numCores` or a `PerCoreFlags` (one flag
-    # per core packed into a word, read and written through the same
-    # `…OnCore` accessors).
+    # A per-core slot is a `Vector … numCores`, a `WordVec numCores` (one word
+    # per core) or a `PerCoreFlags` (one flag per core packed into a word), each
+    # read and written through the same `…OnCore` accessors.
     fields = [name for name, body in decls
-              if (re.search(r"\bVector\b", " ".join(body))
+              if (re.search(r"\b(?:Vector|WordVec)\b", " ".join(body))
                   and re.search(r"\bnumCores\b", " ".join(body)))
               or re.search(r"\bPerCoreFlags\b", " ".join(body))]
     if not fields:
@@ -1115,6 +1115,9 @@ def main() -> int:
             "  runQueue :\n"
             "    Vector RunQueue\n"
             "      numCores\n"
+            "  headWords :\n"
+            "    SeLe4n.WordVec\n"
+            "      numCores\n"
             "  /-- A doc mentioning phantomField : Vector Nat numCores. -/\n"
             "  scalarField : Nat\n"
             "def after := 1\n"
@@ -1129,11 +1132,11 @@ def main() -> int:
             elif _decls and _line.strip():
                 _decls[-1][1].append(_line)
         _got = {n for n, b in _decls
-                if re.search(r"\bVector\b", " ".join(b))
+                if re.search(r"\b(?:Vector|WordVec)\b", " ".join(b))
                 and re.search(r"\bnumCores\b", " ".join(b))}
-        if _got != {"runQueue"}:
+        if _got != {"headWords", "runQueue"}:
             print(f"[per-core-routing] SELF-TEST FAIL: the field parse gives {sorted(_got)} on "
-                  f"the wrapped/commented witness, expected ['runQueue'] — a wrapped field "
+                  f"the wrapped/commented witness, expected ['headWords', 'runQueue'] — a wrapped field "
                   f"must be found and a commented one must not be invented.")
             return 1
         print("[per-core-routing] SELF-TEST PASS: the per-core field parse survives line "

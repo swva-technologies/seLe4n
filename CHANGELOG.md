@@ -50,6 +50,8 @@ gate's unreached pin from 2552 to 2537 (class-two list 1304 to 1297).
   uses, and copies of lemmas stated elsewhere, are deleted.
 - Tier 3 anchors, and the negative ones that name a link write, follow the word
   fields.
+- The per-core routing check counts a `WordVec numCores` scheduler field as a
+  per-core slot, so the current-thread and release-head words stay covered.
 
 ## v0.37.173 — Free index, carve and ASIDs as machine words (WS-SX SX53.3)
 

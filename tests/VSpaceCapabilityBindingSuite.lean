@@ -3104,7 +3104,7 @@ private def runThreadFinaliseChecks : IO Unit := do
       { ready with
         scheduler := ready.scheduler.setCurrentOnCore c0 (some tid)
         machine := (ready.machine.setFpOwnerOnCore c0 (some tid)).setResidentOnCore c0 (some tid) }
-    let st1 := SeLe4n.Kernel.finaliseFinalObject 961 ownCore
+    let st1 := SeLe4n.Kernel.finaliseFinalObject 960 ownCore
     assertBool "finalising the executing core's current thread empties the core's slot and its FP/SIMD and resident records, flags the core to reschedule, and leaves the thread retirable"
       (st1.scheduler.currentOnCore c0 == none && st1.machine.fpOwnerOnCore c0 == none &&
         st1.machine.residentOnCore c0 == none && st1.scheduler.reschedulePendingOnCore c0 &&
