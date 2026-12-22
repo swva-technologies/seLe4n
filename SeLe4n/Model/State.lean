@@ -130,7 +130,7 @@ structure TimeoutError where
   thread : SeLe4n.ThreadId
   /-- What `timeoutThread` answered. -/
   error : KernelError
-  deriving DecidableEq, Repr, BEq
+  deriving DecidableEq
 
 structure SchedulerState where
   /-- WS-G4/F-P02: Priority-bucketed run queue replacing the flat list.

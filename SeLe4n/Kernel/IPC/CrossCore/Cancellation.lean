@@ -3197,7 +3197,7 @@ WS-RR RR8.6).  Four arms:
   PR #831 review 2);
 * victim not current anywhere: surface nothing — but still run the local
   preemption gate on a local disinheritance. -/
-def suspendRescheduleOnCore (st : SystemState) (runningCore executingCore : CoreId)
+noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore executingCore : CoreId)
     (wasCurrent localDeboosted : Bool)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   if wasCurrent then

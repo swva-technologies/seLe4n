@@ -44,7 +44,7 @@ spelling, since a second spelling is how the two drift.
 
 Reading it from the **pre**-state is sound: `endpointQueueRemove` writes queue
 links only, so the removed thread's `ipcState` is the same before and after. -/
-def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
+noncomputable def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
   match tcb.ipcState with
   | .blockedOnReply _ (some serverId) => some serverId
   | _ => none
@@ -53,7 +53,7 @@ def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
 absent, which is the conservative answer (no revert).  Named so `timeoutThread`'s
 body has **one** match rather than a nested pair, which is what keeps its
 preservation proofs a single `split`. -/
-def timeoutBlockingServerOf? (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def timeoutBlockingServerOf? (st : SystemState) (tid : SeLe4n.ThreadId) :
     Option SeLe4n.ThreadId :=
   match lookupTcb st tid with
   | some tcb => timeoutBlockingServer? tcb
@@ -620,7 +620,7 @@ SGI the caller must emit after its state commit (`none` for a local or
 unbound wake), or an error if endpoint/thread lookup fails.  The
 `executingCore` parameter is the core running the timeout (the budget
 tick's core) — the SGI decision compares the wake target against it. -/
-def timeoutThread
+noncomputable def timeoutThread
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)

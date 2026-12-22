@@ -10126,7 +10126,26 @@ is its other fields (`CNode.ext_of_fields`).  Clearing a slot keeps its
 capability as the slot's record (`SpareCells.keep`), and so does a filter that
 drops slots (`CNode.filterSlots`, through `SpareCells.keepFiltered`); writing a slot takes the
 record out and writes the new capability's fields over it
-(`CNode.insertCellWith`, `Capability.overwrite`).  A reply capability's
+(`CNode.insertCellWith`, `Capability.overwrite`).
+
+**Ids, slots and links are machine words** (`v0.37.174`).  `ObjId`,
+`ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one `UInt64`
+(`word`); `val` and `toNat` are the proof view, and `ofNat` truncates.  A link
+is the word of what it names and 0 is no link, as in seL4: a CNode slot's four
+derivation links are eight little-endian words in one byte array
+(`Model/WordArray.lean`), its occupancy list is two words a slot
+(`SlotOccupancy`), and queue, reply-stack and scheduling-context links are
+words of their objects' records.  Id 0 therefore never names a stored object:
+`SystemState.nullFree` states it, `cdtLinksAgree` carries it, and every carve
+keeps it (`carveIdFresh`).  A capability's target payload is a word as well;
+the capability kind that named one CNode slot is gone, since no kernel path
+created one and seL4 has none.  The store, the CNode cells and the label tables
+are indexed by the word where it fits the machine index, with one out-of-line
+`Nat` path for an index that does not (`ObjectStore.slotIndex`,
+`slotCellIndex`).  The per-core current-thread and release-head codes, the
+free-id pools and the ASID tables are fixed word vectors (`WordVec`).
+
+A reply capability's
 target is the one its reply object holds (`Reply.capTarget`, equal to
 `.replyCap` of the object's id by `capTarget_eq`), so a reply-capability mint
 shares it (`replyCapTargetIn`) and builds nothing whatever record the slot

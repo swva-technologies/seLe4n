@@ -568,7 +568,7 @@ notification transitions it to `.idle` — `notificationQueueWellFormed` require
 a `.waiting` notification to have a nonempty queue.  A `.waiting` notification
 has `pendingBadge = none`, so the `.idle` transition is well-formed by
 construction (the single-op discipline of `Notification.withHeadPopped`). -/
-def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
       match tcb.ipcState with

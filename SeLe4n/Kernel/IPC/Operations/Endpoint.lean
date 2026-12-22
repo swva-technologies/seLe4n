@@ -974,7 +974,7 @@ theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt64}
     · exact storeLeavesIndexAndTypes_insert_inPlace hS.1
         (fun o ho => by rw [hS.2.2] at ho; cases ho; rfl) h
 
-def storeTcbIpcState (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) : Except KernelError SystemState :=
+noncomputable def storeTcbIpcState (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => (tcb.setIpcState ipcState))
 
 /-- `storeTcbIpcState` as compiled: the state's three words are read before the
@@ -3730,7 +3730,7 @@ the ordering the plan's own numbering rule forbids.  OD5.1 keeps the other half
 **The error arm is unreachable under the chain invariant**, which validates every
 link of the stack; `donationChainWellFormed` is what rules it out, and a theorem
 asserting this resolver *succeeds* states it. -/
-def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
   match st.getSchedContext? scId with
   | none => .error .objectNotFound
@@ -4354,7 +4354,7 @@ donation return carries has to say what happens at both.  Naming the step keeps
 that a *single* extra hop in each of those proofs rather than a second arm in
 each of them: `storeDonationHeadClear_of_none` is definitional, and the frames
 below state what the `some` arm does once. -/
-def storeDonationHeadClear :
+noncomputable def storeDonationHeadClear :
     Option SeLe4n.ReplyId → SystemState → Except KernelError SystemState
   | none, st => .ok st
   | some rid, st =>
@@ -4651,7 +4651,7 @@ donation return carries has to say what happens at both.  Naming the step keeps
 that a *single* extra hop in each of those proofs rather than a second arm in
 each of them: `storeReplyReHead_of_none` is definitional, and the frames
 below state what the `some` arm does once. -/
-def storeReplyReHead (scId : SeLe4n.SchedContextId) :
+noncomputable def storeReplyReHead (scId : SeLe4n.SchedContextId) :
     Option SeLe4n.ReplyId → SystemState → Except KernelError SystemState
   | none, st => .ok st
   | some rid, st =>
@@ -4890,7 +4890,7 @@ below that does not resolve — under `donationChainWellFormed.prevLinkReciproca
 every `prev` link resolves, so that arm is unreachable on a reachable state, and
 a pop that could not re-head its new head would leave `scReply` naming a frame
 that does not point back, which is what every head validator refuses. -/
-def storeDonationHeadPop (scId : SeLe4n.SchedContextId) :
+noncomputable def storeDonationHeadPop (scId : SeLe4n.SchedContextId) :
     Option StackFrame → SystemState → Except KernelError SystemState
   | none, st => .ok st
   | some ⟨rid, r⟩, st =>
@@ -8021,12 +8021,56 @@ thread chosen by object reuse; so it propagates, and the pop commits nothing.
 
 **Inert wherever the context heads no stack** (`_eq_legacy_of_no_stack`), which
 is every state reachable before OD4.1's push and every depth-1 state after it. -/
-def returnDonatedSchedContextResolved (st : SystemState)
+noncomputable def returnDonatedSchedContextResolved (st : SystemState)
     (serverTid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (originalOwner : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match replyStackOuterCaller? st scId with
   | .error e => .error e
   | .ok newOwner? => returnDonatedSchedContext st serverTid scId originalOwner newOwner?
+
+/-- The id word of the frame below a context's stack head, 0 when the stack is
+empty: the context's next head once the head is popped.  Out of line, so the pops
+that read it keep one copy of the writes after it. -/
+@[noinline] def donationHeadPrevCode (head? : Option StackFrame) : UInt64 :=
+  match head? with
+  | none => 0
+  | some p => p.reply.prevCode
+
+/-- The returned context's record, its next head written as a word. -/
+theorem donationReturnSchedContext_prevCode (sc : SchedContext) (owner : SeLe4n.ThreadId)
+    (head? : Option StackFrame) :
+    donationReturnSchedContext sc owner (head?.bind (fun p => p.2.prev)) =
+      { sc with boundThreadCode := owner.word, scReplyCode := donationHeadPrevCode head? } := by
+  unfold donationReturnSchedContext donationHeadPrevCode
+  cases head? with
+  | none => rfl
+  | some p => simp only [Option.bind_some, Reply.prev, SeLe4n.ReplyId.linkCode_ofLinkCode]; rfl
+
+/-- A returned context's bound thread and next stack head written as words, the
+context read here so the write finds it unshared.  Out of line, so each donation
+return keeps one copy of the write. -/
+@[noinline] def storeReturnedContextWords (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (boundCode headCode : UInt64) : Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | none => .error .objectNotFound
+  | some sc =>
+    match storeObject scId.toObjId (.schedContext { sc with
+        boundThreadCode := boundCode, scReplyCode := headCode }) st with
+    | .error e => .error e
+    | .ok ((), st') => .ok st'
+
+/-- A thread's scheduling-context binding written as its two words: the context
+it holds (0 for none) and the thread that lent it (0 for its own).  Out of line,
+so each donation return keeps one copy of the write. -/
+@[noinline] def storeTcbBindingWords (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scCode ownerCode : UInt64) : Except KernelError SystemState :=
+  match lookupTcb st tid with
+  | none => .error .objectNotFound
+  | some t =>
+    match storeObject tid.toObjId (.tcb { t with
+        scBindingScCode := scCode, scBindingOwnerCode := ownerCode }) st with
+    | .error e => .error e
+    | .ok ((), st') => .ok st'
 
 /-- `returnDonatedSchedContext` with the outer caller as its word (`0`: none), so
 no `Option` of it is built. -/
@@ -8049,32 +8093,19 @@ def returnDonatedSchedContextWord
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      let sc' := donationReturnSchedContext sc originalOwner
-        (head?.bind (fun p => p.2.prev))
-      match storeObject scId.toObjId (.schedContext sc') st with
+      match storeReturnedContextWords st scId originalOwner.word (donationHeadPrevCode head?) with
       | .error e => .error e
-      | .ok ((), st1) =>
+      | .ok st1 =>
         match storeDonationHeadPop scId head? st1 with
         | .error e => .error e
         | .ok st2 =>
-          match lookupTcb st2 originalOwner with
-          | none => .error .objectNotFound
-          | some clientTcb =>
-            let clientTcb' := { clientTcb with
-              scBindingScCode := scId.word, scBindingOwnerCode := outer }
-            match storeObject originalOwner.toObjId (.tcb clientTcb') st2 with
+          match storeTcbBindingWords st2 originalOwner scId.word outer with
+          | .error e => .error e
+          | .ok st3 =>
+            match storeTcbBindingWords st3 serverTid 0 0 with
             | .error e => .error e
-            | .ok ((), st3) =>
-              match lookupTcb st3 serverTid with
-              | none => .error .objectNotFound
-              | some serverTcb =>
-                let serverTcb' := { serverTcb with
-                  scBindingScCode := 0, scBindingOwnerCode := 0 }
-                match storeObject serverTid.toObjId (.tcb serverTcb') st3 with
-                | .error e => .error e
-                | .ok ((), st4) =>
-                  .ok (markKeyChangeFrom st (markKeyChangeFrom st
-                    st4 originalOwner) serverTid)
+            | .ok st4 =>
+              .ok (markKeyChangeFrom st (markKeyChangeFrom st st4 originalOwner) serverTid)
   | none => .error .objectNotFound
 
 theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
@@ -8084,7 +8115,41 @@ theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.
         (SeLe4n.ThreadId.ofLinkCode outer) := by
   unfold returnDonatedSchedContextWord returnDonatedSchedContext
   simp only [← outerCallerAcceptableCode_eq, donationReturnBinding_scCode,
-    donationReturnBinding_ownerCode]
+    donationReturnBinding_ownerCode, donationReturnSchedContext_prevCode]
+  cases hS : st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    simp only
+    split; · rfl
+    split; · rfl
+    split; · rfl
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      simp only [storeReturnedContextWords, hS]
+      generalize storeObject scId.toObjId _ st = r1
+      rcases r1 with e | ⟨⟨⟩, st1⟩
+      · rfl
+      simp only
+      generalize storeDonationHeadPop scId head? st1 = r2
+      rcases r2 with e | st2
+      · rfl
+      simp only
+      unfold storeTcbBindingWords
+      cases lookupTcb st2 originalOwner with
+      | none => rfl
+      | some ct =>
+        simp only
+        generalize storeObject originalOwner.toObjId _ st2 = r3
+        rcases r3 with e | ⟨⟨⟩, st3⟩
+        · rfl
+        simp only
+        cases lookupTcb st3 serverTid with
+        | none => rfl
+        | some t =>
+          simp only
+          generalize storeObject serverTid.toObjId _ st3 = r4
+          rcases r4 with e | ⟨⟨⟩, st4⟩ <;> rfl
 
 /-- `returnDonatedSchedContextResolved` as compiled: the outer caller stays the
 word the reply stack holds. -/
@@ -8243,7 +8308,7 @@ records no owner, and seL4 checks nothing of the frame below), and a head
 that does not name the context back.  Its internal holder guard (the holder's
 binding names the context) never refuses where the binding pair holds
 (`keepDonatedSchedContext_ok_of_schedContextBindingConsistent`). -/
-def keepDonatedSchedContext (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keepDonatedSchedContext (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   match st.getSchedContext? scId with
@@ -8366,7 +8431,7 @@ theorem keepDonatedSchedContextWord_eq (st : SystemState) (holder : SeLe4n.Threa
 
 /-- **The held pop, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as the donation pop resolves it. -/
-def keepDonatedSchedContextResolved (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keepDonatedSchedContextResolved (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   match replyStackOuterCaller? st scId with
   | .error e => .error e
@@ -9065,7 +9130,7 @@ below it (`replyStackOuterCaller?`), and a store of one kind keeps every object
 of another, so the two late lookups are the pre-state's.  So a caller that asks
 this first commits the return or refuses it before writing anything
 (`returnDonatedSchedContextResolved_ok_of_commits`). -/
-def donatedReturnCommits (st : SystemState) (serverTid : SeLe4n.ThreadId)
+noncomputable def donatedReturnCommits (st : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) : Bool :=
   match replyStackOuterCaller? st scId with
   | .error _ => false
@@ -9128,7 +9193,7 @@ head, and at the holder's lookup and its binding after its first two stores.
 Each is answered here on the pre-state: the resolver's success validates the
 head, and the two stores write no thread, so the holder read after them is the
 pre-state's (`keepDonatedSchedContextResolved_ok_of_commits`). -/
-def keptPopCommits (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keptPopCommits (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Bool :=
   match replyStackOuterCaller? st scId with
   | .error _ => false

@@ -314,7 +314,6 @@ inductive QueueOwner where
   | endpoint (oid : ObjId)
   /-- The thread is in a notification's wait queue. -/
   | notification (oid : ObjId)
-  deriving DecidableEq, Repr
 
 /-- The lock a `QueueOwner` denotes. -/
 @[inline] def QueueOwner.lock : QueueOwner → LockKey

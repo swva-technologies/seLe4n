@@ -551,7 +551,7 @@ theorem toNat_of_toUSize_roundtrip (k : UInt64) (h : k.toUSize.toUInt64 = k) :
 
 /-- The label at the id word `k`: `apply` at `k.toNat`, compiled as a word read
 (`applyW_eq_impl`), so a label lookup by id makes no number. -/
-def applyW (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
+noncomputable def applyW (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
 
 /-- The read the word form cannot address, out of line: an index past what a
 `USize` holds, or a table or split bound past `2 ^ 63 - 1`. -/

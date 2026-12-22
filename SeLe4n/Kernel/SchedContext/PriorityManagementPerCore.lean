@@ -56,7 +56,7 @@ decision, factored out so the SGI discipline is provable arm-by-arm.
 
 A raise never preempts (`shouldPreempt = false` at the call sites), so this fires
 only where the target may have lost the core it holds. -/
-def priorityRescheduleOnCore (st : SystemState) (running? : Option CoreId)
+noncomputable def priorityRescheduleOnCore (st : SystemState) (running? : Option CoreId)
     (executingCore : CoreId) (shouldPreempt : Bool) :
     Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   if shouldPreempt then

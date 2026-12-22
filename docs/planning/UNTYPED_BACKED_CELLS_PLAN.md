@@ -304,8 +304,8 @@ rewrites it there.
 
 - **Done.** `CapTarget.copyOver` writes any source into the destination's
   own target cell whatever either names (`CapTarget.over`): every target
-  constructor carries one word, a CNode slot's pair packed into one
-  (`CapTarget.cnodeSlotWord`, `SeLe4n.pairWords`); `copyOver_eq` still holds.  `Capability.ofFields`, the
+  constructor carries one word (the CNode-slot target, once a packed pair, was
+  deleted at `v0.37.174`: no kernel path created one); `copyOver_eq` still holds.  `Capability.ofFields`, the
   record the no-spare build path of `insertCellWith` stores, builds its target
   afresh (`CapTarget.fresh`, `fresh_eq`, `Capability.ofFields_eq`), so a minted
   reply capability no longer holds the reply object's own target cell.  In

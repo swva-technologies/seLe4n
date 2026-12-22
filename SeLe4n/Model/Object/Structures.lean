@@ -974,7 +974,6 @@ structure PageTableInstall where
   levelWord : UInt64
   /-- The slot's index, as a machine word (`PageTableInstall.index`). -/
   indexWord : UInt64
-  deriving Repr, DecidableEq
 
 namespace PageTableInstall
 
@@ -1406,7 +1405,7 @@ changes nothing. -/
 /-- Whether slot `s` holds a capability, out of line: the compiled writers read
 it before they write the slot array, so the write is in place, and the read
 adds no branch to the writer, so the writer still rebuilds its CNode in place. -/
-@[noinline] def occupiedAt (cells : Array (Option Capability)) (s : SeLe4n.Slot) : Bool :=
+noncomputable def occupiedAt (cells : Array (Option Capability)) (s : SeLe4n.Slot) : Bool :=
   SlotOccupancy.occupied cells s.toNat
 
 /-- `occupiedAt` as compiled: the cell is read at the slot's machine word
@@ -1780,7 +1779,7 @@ theorem insertCell_eq_insert (node : CNode) (slot : SeLe4n.Slot) (cap : Capabili
 /-- WS-ZA ZA5.4: the CNode as it is, out of line: a write's no-op branch that
 returns its CNode through this is not folded back into the stored object, which
 would keep that object alive across the write and copy the CNode. -/
-@[noinline] def unchanged (node : CNode) : CNode := node
+noncomputable def unchanged (node : CNode) : CNode := node
 
 @[noinline] def insertObjectCapCold (node : CNode) (slot : SeLe4n.Slot) (id : SeLe4n.ObjId)
     (rights : AccessRightSet) : CNode :=
@@ -2005,7 +2004,7 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
 /-- WS-ZA ZA5.4: **`recordMapping` as compiled** — the slot's entry rewritten
 where it stands (`Array.modify`), so a capability the CNode alone holds takes
 the record's words in its own cell and nothing is built. -/
-def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
+noncomputable def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
   { node with
     cells := slotArrayModify node.cells slot (cellWithMapping asid vaddr epoch)
@@ -2122,7 +2121,7 @@ def clearMapping (node : CNode) (slot : SeLe4n.Slot) : CNode :=
 /-- **`clearMapping` as compiled** — the slot's entry rewritten where it stands
 (`Array.modify`), so a capability the CNode alone holds drops its record in its
 own cell and nothing is built. -/
-def clearMappingCells (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+noncomputable def clearMappingCells (node : CNode) (slot : SeLe4n.Slot) : CNode :=
   { node with
     cells := slotArrayModify node.cells slot cellWithoutMapping
     cells_size := by rw [Array.size_modify]; exact node.cells_size
@@ -2255,7 +2254,7 @@ theorem cellWithFreeIndexWord_eq (w : UInt64) :
 
 /-- `setFreeIndexCells` at a word: the word is written as it is, with no
 conversion through its view (`setFreeIndexCellsWord_eq`). -/
-def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
+noncomputable def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
   { node with
     cells := slotArrayModify node.cells slot (cellWithFreeIndexWord w)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
@@ -2727,7 +2726,7 @@ consuming a slot-table entry in an object whose memory was accounted, at retype
 time, by `2 ^ radixWidth` slots — so an install that does not ask this question
 lets a CNode grow without bound.  Every capability install asks it, at
 `cspaceInsertSlot`, which is the one primitive all four of them pass through. -/
-def slotAddressable (node : CNode) (s : SeLe4n.Slot) : Bool :=
+noncomputable def slotAddressable (node : CNode) (s : SeLe4n.Slot) : Bool :=
   s.toNat < node.slotCount
 
 /-- WS-ZA ZA5.3: the slot array has an entry for exactly the addressable

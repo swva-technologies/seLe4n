@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.LockSet
+import SeLe4n.Testing.RecordDecisions
 
 /-!
 # WS-SM SM3.B — LockSet regression suite (plan §5.2.SM3.B.9)

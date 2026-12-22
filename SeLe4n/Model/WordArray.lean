@@ -341,11 +341,11 @@ def zeros (n : Nat) : WordArray := ⟨⟨Array.replicate (8 * n) 0⟩⟩
 byte array made at its full size (seL4 clears an object's memory on retype). -/
 def pushZeros (b : ByteArray) (k : UInt64) : ByteArray :=
   if h : k = 0 then b else pushZeros (b.push 0) (k - 1)
-termination_by k.toNat
-decreasing_by
-  have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
-  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
-  simp; omega
+  termination_by k.toNat
+  decreasing_by
+    have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+    simp; omega
 
 theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
     pushZeros b k = ⟨b.data ++ Array.replicate k.toNat 0⟩ := by
@@ -365,7 +365,7 @@ theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
 
 /-- Push `n` zero bytes onto `b`, by structural recursion: the form proofs and
 `decide` read (`pushZeros` is the compiled loop on a word count). -/
-def pushZerosN : ByteArray → Nat → ByteArray
+noncomputable def pushZerosN : ByteArray → Nat → ByteArray
   | b, 0 => b
   | b, n + 1 => pushZerosN (b.push 0) n
 
@@ -382,7 +382,7 @@ theorem pushZerosN_eq (b : ByteArray) (n : Nat) :
 /-- **The zero words**: `count` zero bytes pushed onto a byte array made with
 capacity `cap` (the caller passes the size twice, as a number and as a word:
 `zerosW_eq`).  Compiled as `zerosWImpl`, the loop on the word count. -/
-def zerosW (cap : Nat) (count : UInt64) : WordArray :=
+noncomputable def zerosW (cap : Nat) (count : UInt64) : WordArray :=
   ⟨pushZerosN (ByteArray.emptyWithCapacity cap) count.toNat⟩
 
 /-- The compiled zero words: the push loop counts down a word, so it makes no
@@ -401,7 +401,7 @@ theorem zerosW_eq {n : Nat} (cap : Nat) {count : UInt64} (h : count.toNat = 8 * 
   rfl
 
 /-- **Every word is 0** (the boot check that a fresh object holds no link). -/
-def allZero (a : WordArray) : Bool := a.bytes.data.toList.all (· == 0)
+noncomputable def allZero (a : WordArray) : Bool := a.bytes.data.toList.all (· == 0)
 
 /-- The compiled zero test walks the byte array in place (`allZero_eq_impl`);
 `allZero` reads the bytes as a list, which the kernel can evaluate. -/
@@ -621,8 +621,9 @@ theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
     · rw [if_neg hij]; exact get_set_ne v ⟨i, h⟩ j x (fun e => hij (congrArg Fin.val e))
   · rename_i h; rw [if_neg (fun e => h (by rw [e]; exact j.isLt))]
 
-/-- The words `f` names, written one by one over zeros (boot and test tables). -/
-def ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) : WordVec n :=
+/-- The words `f` names, written one by one over zeros (boot and test tables).
+Inline, so each table's fill is its own loop and applies no closure. -/
+@[inline] def ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) : WordVec n :=
   (List.finRange n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
 
 private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :

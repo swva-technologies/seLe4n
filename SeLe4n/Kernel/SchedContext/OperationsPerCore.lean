@@ -121,14 +121,29 @@ The running core is resolved from the **pre-state**, before the demotion, so the
 transition acts on the placement it observed. -/
 def schedContextUnbindOnCore (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
-  if schedContextRunsOn st vScId.val executingCore then .error .illegalState
+  -- read once, before the unbind, so the unbind is handed the state
+  let rc? := schedContextRunningCore? st vScId.val
+  if (match rc? with | some rc => rc == executingCore | none => false) then .error .illegalState
   else
     match schedContextUnbind vScId st with
     | .error e      => .error e
     | .ok ((), st') =>
-        match schedContextRunningCore? st vScId.val with
+        match rc? with
         | some rc => .ok (st', some (rc, SgiKind.reschedule))
         | none => .ok (st', none)
+
+/-- The per-core unbind over `schedContextRunsOn`, the form its proofs read. -/
+theorem schedContextUnbindOnCore_eq (vScId : SeLe4n.ValidObjId) (executingCore : CoreId)
+    (st : SystemState) :
+    schedContextUnbindOnCore vScId executingCore st =
+      if schedContextRunsOn st vScId.val executingCore then .error .illegalState
+      else
+        match schedContextUnbind vScId st with
+        | .error e => .error e
+        | .ok ((), st') =>
+          match schedContextRunningCore? st vScId.val with
+          | some rc => .ok (st', some (rc, SgiKind.reschedule))
+          | none => .ok (st', none) := rfl
 
 /-- **What a successful per-core thread unbind did**: its context's thread is
 not the executing core's current one, its state is the single-core unbind's,
@@ -141,7 +156,7 @@ theorem schedContextUnbindOnCore_ok {vScId : SeLe4n.ValidObjId} {executingCore :
       sgi = (match schedContextRunningCore? st vScId.val with
         | some rc => some (rc, SgiKind.reschedule)
         | none => none) := by
-  unfold schedContextUnbindOnCore at h
+  rw [schedContextUnbindOnCore_eq] at h
   by_cases hR : schedContextRunsOn st vScId.val executingCore = true
   · simp [hR] at h
   · simp only [hR, Bool.false_eq_true, ↓reduceIte] at h
@@ -166,7 +181,7 @@ theorem schedContextUnbindOnCore_error (vScId : SeLe4n.ValidObjId)
     (executingCore : CoreId) (st : SystemState) (e : KernelError)
     (hStep : schedContextUnbind vScId st = .error e) :
     ∃ e', schedContextUnbindOnCore vScId executingCore st = .error e' := by
-  unfold schedContextUnbindOnCore
+  rw [schedContextUnbindOnCore_eq]
   split
   · exact ⟨_, rfl⟩
   · rw [hStep]; exact ⟨e, rfl⟩
@@ -181,7 +196,7 @@ theorem schedContextUnbindOnCore_no_running_core (vScId : SeLe4n.ValidObjId)
     (hRunning : schedContextRunningCore? st vScId.val = none)
     (hStep : schedContextUnbind vScId st = .ok ((), st')) :
     schedContextUnbindOnCore vScId executingCore st = .ok (st', none) := by
-  simp [schedContextUnbindOnCore, schedContextRunsOn, hRunning, hStep]
+  simp [schedContextUnbindOnCore_eq, schedContextRunsOn, hRunning, hStep]
 
 /-- WS-SM SM8.B: **every SGI this operation surfaces is a `.reschedule` for a
 core other than the executing one**, and that core is genuinely the one running
@@ -208,7 +223,7 @@ theorem schedContextUnbindOnCore_refuses_current (vScId : SeLe4n.ValidObjId)
     (executingCore : CoreId) (st : SystemState)
     (hRunning : schedContextRunningCore? st vScId.val = some executingCore) :
     schedContextUnbindOnCore vScId executingCore st = .error .illegalState := by
-  simp [schedContextUnbindOnCore, schedContextRunsOn_iff.mpr hRunning]
+  simp [schedContextUnbindOnCore_eq, schedContextRunsOn_iff.mpr hRunning]
 
 /-! ## `SchedContext_Unbind` (seL4-MCS `invokeSchedContext_Unbind`)
 
@@ -295,7 +310,7 @@ theorem schedContextUnbindAllOnCore_of_admitted (st : SystemState) (vScId : SeLe
     ·
       simp only [hC, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
       obtain ⟨hR, hA⟩ := h
-      unfold schedContextUnbindOnCore
+      rw [schedContextUnbindOnCore_eq]
       simp only [hC, hR, Bool.false_eq_true, ↓reduceIte]
       rw [schedContextUnbind_of_admitted st vScId hA]
       cases schedContextRunningCore? st vScId.val with
@@ -416,7 +431,8 @@ theorem schedContextUnbindThreadObjectOnCore_of_admitted (st : SystemState)
     ∃ sgi, schedContextUnbindThreadObjectOnCore vScId tid executingCore st =
       .ok (schedContextUnbindPerform st vScId, sgi) := by
   unfold schedContextUnbindThreadObjectAdmitted at h
-  unfold schedContextUnbindThreadObjectOnCore schedContextUnbindOnCore
+  unfold schedContextUnbindThreadObjectOnCore
+  simp only [schedContextUnbindOnCore_eq]
   cases hS : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => simp [hS] at h
   | some sc =>

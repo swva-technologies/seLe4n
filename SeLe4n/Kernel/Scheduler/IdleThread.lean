@@ -119,7 +119,7 @@ theorem idleThreadId_toObjId_ne {c₁ c₂ : CoreId}
     syscall and sends no message, so a labeling that differs only on idle threads
     separates nothing a flow decision can observe — the same reason the reserved
     sentinel is excluded. -/
-def isIdleThreadId (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def isIdleThreadId (tid : SeLe4n.ThreadId) : Bool :=
   idleThreadIdBase ≤ tid.toNat && tid.toNat < idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores
 
 /-- **WS-RR RR5.4** (audit): every per-core idle id is recognised. -/
@@ -149,7 +149,7 @@ theorem isIdleThreadId_iff (tid : SeLe4n.ThreadId) :
     The object-store key form of `isIdleThreadId`, for the boot validator: a
     platform config may not place an object at an idle slot, or the idle store
     would overwrite it. -/
-def isIdleObjId (oid : SeLe4n.ObjId) : Bool :=
+noncomputable def isIdleObjId (oid : SeLe4n.ObjId) : Bool :=
   isIdleThreadId (⟨oid.word⟩ : SeLe4n.ThreadId)
 
 /-- **WS-RR RR5.13**: every idle thread's object slot is recognised. -/

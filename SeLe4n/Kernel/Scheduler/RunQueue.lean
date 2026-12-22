@@ -29,13 +29,11 @@ structure RunQueueLink where
   next : UInt64 := 0
   bucketPrev : UInt64 := 0
   bucketNext : UInt64 := 0
-deriving Inhabited, DecidableEq
 
 /-- WS-ZA ZA4.5: the codes of a priority bucket's first and last threads. -/
 structure BucketEnds where
   head : UInt64 := 0
   tail : UInt64 := 0
-deriving Inhabited, DecidableEq
 
 namespace RunQueue
 

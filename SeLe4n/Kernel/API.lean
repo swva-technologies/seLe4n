@@ -375,7 +375,7 @@ Returns the resolved capability if all checks pass; an error otherwise.
 The state is unchanged (capability lookup is read-only).  The resolution half
 is the shared `syscallResolveCap`; the dispatchers' gate, `syscallInvokeTyped`,
 checks the capability's type between the resolution and the right. -/
-def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
+noncomputable def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
   fun st =>
     match syscallResolveCap gate st with
     | .error e => .error e

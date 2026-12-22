@@ -2030,7 +2030,7 @@ donated context — the ordinary passive server servicing the request whose
 client is being suspended — is the case that would run unbudgeted: it is taken
 off its placement, which is the step the reply path performs on the server it
 unbinds. -/
-def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+noncomputable def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : Option SeLe4n.ThreadId :=
   match Lifecycle.Suspend.cancelledCallerDonation? stPre victim tcb with
   | none => none

@@ -3350,7 +3350,7 @@ Composes the SM5.A selection and SM5.B switch.  Its lock-set
 write locks), which subsumes both the selection's reads and the
 `candidateOutranksCurrentOnCore` priority-comparison reads on the same two
 domains. -/
-def handleRescheduleSgiOnCore (st : SystemState) (c : CoreId) :
+noncomputable def handleRescheduleSgiOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   -- The reschedule-SGI accumulator (KSC-1): this is a scheduling point on `c`,
   -- so every `.ok` arm ends by clearing `c`'s flag — AFTER the switch's own

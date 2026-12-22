@@ -239,7 +239,7 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
 receiver popped and handed the message, woken on its home core; the caller
 blocked on its reply, linked to the reply object the receiver stashed, taken off
 its core and queued on the receiver's reply waiters. -/
-@[noinline] def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   let s2 := (storePopHead st endpointId true r next).updateTcb r (callReceiverTcb msg)
@@ -323,7 +323,7 @@ of its link code, so no `some` cell is built for it
 
 /-- The call rendezvous's state after the receiver's priority walk: what the
 call dispatch commits on a rendezvous that donates nothing. -/
-@[noinline] def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore

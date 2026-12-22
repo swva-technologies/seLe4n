@@ -1438,19 +1438,19 @@ run_check "INVARIANT" rg -n '^noncomputable def cutReplyFrameOut($|[ ({:\[\]])' 
 # three stores: the cut reads the link the consume clears, so a swap is a
 # different program.
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameOut[^\n]*(\n([ \t][^\n]*)?)*else cutReplyFrameStores st rid above r a" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject above\.toObjId \(\.reply \(a\.unlinkedFrom rid\)\) st[^\n]*(\n([ \t][^\n]*)?)*storeObject below\.toObjId \(\.reply \{ b with next := none \}\) s1[^\n]*(\n([ \t][^\n]*)?)*storeObject rid\.toObjId \(\.reply \{ r with prev := none, next := none \}\) s2" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject above\.toObjId \(\.reply \(a\.unlinkedFrom rid\)\) st[^\n]*(\n([ \t][^\n]*)?)*storeObject below\.toObjId \(\.reply \{ b with nextFrameCode := 0, headOfCode := 0 \}\) s1[^\n]*(\n([ \t][^\n]*)?)*storeObject rid\.toObjId \(\.reply \{ r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 \}\) s2" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # The cut frame loses BOTH of its links on both arms (seL4's `reply_remove`), so
 # its upward `next` never outlives the `prev` that answered it
 # (`nextLinkReciprocal`).  On the degenerate arm the frame above is cleared
 # through `Reply.unlinkedFrom`, which also drops a `next` naming the cut frame
 # back (the two-frame cycle the invariant does not exclude), and the cut frame's
 # store comes LAST, so a self-loop ends cleared.
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*  \| none =>\n    match storeObject above\.toObjId \(\.reply \(a\.unlinkedFrom rid\)\) st with\n    \| \.error e => \.error e\n    \| \.ok \(\(\), s1\) =>\n      match storeObject rid\.toObjId \(\.reply \{ r with prev := none, next := none \}\) s1 with" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*  \| none =>\n    match storeObject above\.toObjId \(\.reply \(a\.unlinkedFrom rid\)\) st with\n    \| \.error e => \.error e\n    \| \.ok \(\(\), s1\) =>\n      match storeObject rid\.toObjId \(\.reply \{ r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 \}\) s1 with" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # NEGATIVE: ...and the retired SPLICE spelling is gone from the step's middle
 # arm.  The mutation keeps every store and re-points the frame above at the frame
 # below, which is the policy this cut replaced (WS-ZA ZA6.33).
-run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject above\.toObjId \(\.reply \{ a with prev := some below \}\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
-run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject below\.toObjId \(\.reply \{ b with next := some \(\.frame above\) \}\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject above\.toObjId \(\.reply \{ a with prevCode := below\.word\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def cutReplyFrameStores[^\n]*(\n([ \t][^\n]*)?)*some \(below, b\) =>[^\n]*(\n([ \t][^\n]*)?)*storeObject below\.toObjId \(\.reply \{ b with nextFrameCode := above\.word" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # ...and the below-side resolution is validated and fail-soft: it refuses a `prev`
 # naming the frame above, and one whose own `next` does not link back, and a
 # refusal degenerates to the sever rather than to an error -- which is what keeps
@@ -1785,7 +1785,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "let sc. := donationReturnSchedContext 
 # NEGATIVE: and the inlined literal must not come back anywhere in either file --
 # the de-duplication is the point, and a second copy reads exactly like the one
 # definition in a diff.
-run_negative_check "INVARIANT" bash -lc 'rg -U -n "boundThreadCode := SeLe4n\.ThreadId\.optCode \(some originalOwner\),\n\s*scReply := head\?\.bind" SeLe4n/Kernel/IPC/Operations/Endpoint.lean SeLe4n/Kernel/FrozenOps/Core.lean SeLe4n/Kernel/IPC/Invariant/DonationPreservation.lean SeLe4n/Kernel/IPC/Invariant/Defs.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "boundThreadCode := SeLe4n\.ThreadId\.optCode \(some originalOwner\),\n\s*scReplyCode := SeLe4n\.ReplyId\.linkCode \(head\?\.bind" SeLe4n/Kernel/IPC/Operations/Endpoint.lean SeLe4n/Kernel/FrozenOps/Core.lean SeLe4n/Kernel/IPC/Invariant/DonationPreservation.lean SeLe4n/Kernel/IPC/Invariant/Defs.lean'
 # **The frozen pop reads the live reader, not the bare accessor.**  The live pop
 # resolves both of its TCBs with `lookupTcb`, which refuses the reserved sentinel
 # thread id; this mirror used `getTcb?` for both, so it would have handed a
@@ -1812,7 +1812,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "if r\.next != some \(\.head s
 # to be pinning something the cut retired, and the only one of the four that failed
 # LOUDLY (a positive on a vanished literal), which is why the other three had to be
 # swept for rather than waited for.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def donationReturnSchedContext[^\n]*(\n([ \t][^\n]*)?)*boundThreadCode := SeLe4n\.ThreadId\.linkCode \(some originalOwner\),\n\s*scReply := nextHead\? \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def donationReturnSchedContext[^\n]*(\n([ \t][^\n]*)?)*boundThreadCode := SeLe4n\.ThreadId\.linkCode \(some originalOwner\),\n\s*scReplyCode := SeLe4n\.ReplyId\.linkCode \(nextHead\?\) \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # The head clear is its own step with its own frames, so a downstream frame
 # extends by one rewrite rather than by a second arm through the whole proof.
 run_check "INVARIANT" rg -n '^def storeDonationHeadClear($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
@@ -1842,7 +1842,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "storeDonationHeadPop scId head\? s1 = 
 # a Reply that is no longer on any stack.  Token-preserving: the head clear stays.
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "storeDonationHeadClear \(head\?\.map Prod\.fst\) s1 = \.ok s2 ∧" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationHeadPop[^\n]*(\n([ \t][^\n]*)?)*storeReplyReHead scId r\.prev st1" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def storeReplyReHead[^\n]*(\n([ \t][^\n]*)?)*next := some \(\.head scId\) \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def storeReplyReHead[^\n]*(\n([ \t][^\n]*)?)*nextFrameCode := 0, headOfCode := scId\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # NEGATIVE: `returnDonatedSchedContext_walk` was the same question with a second,
 # weaker answer.  It is retired; a re-introduction is the drift this refuses.
 run_negative_check "INVARIANT" rg -n 'theorem returnDonatedSchedContext_walk' SeLe4n/Kernel/IPC/Invariant/DonationPreservation.lean
@@ -1942,7 +1942,7 @@ run_check "INVARIANT" rg -n 'so the caller below a cut can still be cancelled, a
 # donating operation checks its donor side; the pop mints `.donated scId outer`
 # and checked nothing, which is why the depth-≥ 2 obligation was undischargeable
 # on the reply path.  The guard is O(1) and fail-closed.
-run_check "INVARIANT" rg -n '^def outerCallerAcceptable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def outerCallerAcceptable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "if !outerCallerAcceptable st serverTid originalOwner newOwner\? then\n      \.error \(\.invalidArgument 0\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # All three clauses, each load-bearing: the donor shape, and the two threads the
 # pop rewrites (a claim about their pre-state shape would not survive the step).
@@ -2391,18 +2391,18 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem donationPushFrame\?_
 # The push writes the head and the frame, and the frame's `prev` is the OLD head
 # -- read out of the same SchedContext object the store rewrites.  Relation, not
 # presence: the mutation keeps both stores and drops the link.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*scReply := some pushRid \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*scReplyCode := pushRid\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def donateSchedContext[^\n]*(\n([ \t][^\n]*)?)*storeDonationFramePush clientScId pushRid pushReply sc\.scReply st1" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*prev := oldHead\?, next := some \(\.head scId\) \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*prevCode := SeLe4n\.ReplyId\.linkCode \(oldHead\?\), nextFrameCode := 0, headOfCode := scId\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # ...and the FIFTH store: the old head stops heading the context and links up to
 # the frame pushed above it.  Without it a middle frame is unreachable from
 # above, which is what makes an `O(1)` mid-stack removal impossible.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*oldR with next := some \(\.frame pushRid\) \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*oldR with nextFrameCode := pushRid\.word, headOfCode := 0 \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # ...and a frame cannot be pushed onto itself, which would close a one-frame cycle.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*if oldHead\? == some pushRid then \.error \(\.invalidArgument 0\)" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # NEGATIVE: a push whose frame does not link to the previous head is a stack of
 # depth one that overwrites the chain below it.
-run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*prev := none, next := some \(\.head scId\) \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def storeDonationFramePush[^\n]*(\n([ \t][^\n]*)?)*prevCode := 0, nextFrameCode := 0, headOfCode := scId\.word \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # The store chain is the ONE description of the operation; every field frame is
 # a corollary of it.  Four stores, named in order.
 run_check "INVARIANT" rg -n '^theorem donateSchedContext_ok_storeChain($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
@@ -4432,7 +4432,7 @@ run_check "INVARIANT" rg -n 't\.tid\.val = x\.val ∧ threadLinksQuiescent t = t
 # from the frame below, seL4's `reply_remove` `prev->replyNext = 0`: in the
 # specification's removal, the in-place splice and the frozen removal alike, so
 # the removed reply is named by no other object and is retired.
-run_check "INVARIANT" rg -n -U 'def severReplyFrameBelowStores \(st : SystemState\) \(rid below : SeLe4n\.ReplyId\)\n    \(r b : Reply\) : Except KernelError SystemState :=\n  match storeObject below\.toObjId \(\.reply \{ b with next := none \}\) st with\n  \| \.error e => \.error e\n  \| \.ok \(\(\), s1\) =>\n    match storeObject rid\.toObjId \(\.reply \{ r with prev := none \}\) s1 with' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
+run_check "INVARIANT" rg -n -U 'def severReplyFrameBelowStores \(st : SystemState\) \(rid below : SeLe4n\.ReplyId\)\n    \(r b : Reply\) : Except KernelError SystemState :=\n  match storeObject below\.toObjId \(\.reply \{ b with nextFrameCode := 0, headOfCode := 0 \}\) st with\n  \| \.error e => \.error e\n  \| \.ok \(\(\), s1\) =>\n    match storeObject rid\.toObjId \(\.reply \{ r with prevCode := 0 \}\) s1 with' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n -U '    \| some \(\.head _\) => \.ok st\n    \| none =>\n      match r\.prev with\n      \| none => \.ok st\n      \| some below =>\n        match st\.getReply\? below with\n        \| none => \.ok st\n        \| some b =>\n          if b\.next != some \(\.frame rid\) then \.ok st\n          else severReplyFrameBelowStores st rid below r b' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n -U '          if b\.next != some \(\.frame rid\) then st\n          else severReplyFrameBelowStoresInPlace st rid below r b' SeLe4n/Kernel/IPC/Operations/ReplyFrameInPlace.lean
 run_check "INVARIANT" rg -n -U '        if a\.prev != some rid then st\n        else cutReplyFrameStoresInPlace st rid above r a' SeLe4n/Kernel/IPC/Operations/ReplyFrameInPlace.lean
@@ -4993,7 +4993,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def unheldPopCom
 # WS-SX SX8: seL4-MCS's `reply_pop` held arm (the recipient holds a context of
 # its own) writes in place: the resolved held pop, the held-head router and its
 # commit test each compile through a proven `@[csimp]`.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem keepDonatedSchedContextResolved_eq_impl' SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem keepDonatedSchedContextResolved_eq_word' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem keptPopCommits_eq_impl' SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem popHeldReplyHead_eq_impl' SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem heldPopCommits_eq_impl' SeLe4n/Kernel/IPC/Operations/HeldContextPopInPlace.lean
@@ -13229,7 +13229,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def resolveSchedContextBindThread[^\n
 # the arm asks the notification reading first, on the thread resolver's own gate
 # (`resolveSchedContextBindNotificationCode`), and binds a notification through
 # `schedContextBindNotification`; a code of 0 is the thread path, unchanged.
-run_check "INVARIANT" bash -lc 'rg -U -n "\| \.schedContextBind =>\n    some <\| match cap\.target with\n    \| \.object scId =>(\n[ \t]*(--[^\n]*)?)*\n      fun st => match resolveSchedContextBindNotificationCode tid\n          \(schedContextBindArgsOf st tid decoded\.msgInfo\.extraCaps\) st with\n      \| k \+ 1 =>\n        match validateObjIdArg scId with\n        \| \.error e => \.error e\n        \| \.ok vScId => schedContextBindNotification vScId ⟨k⟩ st\n      \| 0 =>\n      match resolveSchedContextBindThread tid \(schedContextBindArgsOf st tid decoded\.msgInfo\.extraCaps\) st with" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.schedContextBind =>\n    some <\| match cap\.target with\n    \| \.object scId =>(\n[ \t]*(--[^\n]*)?)*\n      fun st => match resolveSchedContextBindNotificationCode tid\n          \(schedContextBindArgsOf st tid decoded\.msgInfo\.extraCaps\) st with\n      \| k \+ 1 =>\n        match validateObjIdArg scId with\n        \| \.error e => \.error e\n        \| \.ok vScId => schedContextBindNotification vScId \(SeLe4n\.ObjId\.ofNat k\) st\n      \| 0 =>\n      match resolveSchedContextBindThread tid \(schedContextBindArgsOf st tid decoded\.msgInfo\.extraCaps\) st with" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def resolveSchedContextBindNotificationCode[^\n]*(\n([ \t][^\n]*)?)*        requiredRight := none(\n([ \t][^\n]*)?)*      match syscallLookupArgumentCap bindThreadCapNumber gate st with" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" rg -n '^theorem resolveSchedContextBindNotificationCode_eq_zero_of_thread($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # seL4-MCS SchedContext_Unbind: the live arm runs the unbind that refuses the
@@ -13264,7 +13264,7 @@ run_check "INVARIANT" rg -n -U '^        let ntfnGate : SyscallGate := \{\n     
 # `CanReceive`, each refusal `IllegalOperation` (`.illegalState`), on the
 # specification's resolver and the compiled arm alike.
 run_check "INVARIANT" rg -n -U '      else match ntfnCap\.target with\n        \| \.object notifId =>\n          match st\.getNotification\? notifId with\n          \| none => \.error \.illegalState\n          \| some _ => if ntfnCap\.hasRight \.read then \.ok notifId else \.error \.illegalState\n        \| _ => \.error \.illegalState$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^        \| \.ok notifId => bind notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) st$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^        \| \.ok notifId => bind notifId \(⟨tcbObjId\.word⟩ : SeLe4n\.ThreadId\) st$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^            \| \.ok notifId => bindNotificationChecked ctx notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) st$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n -U '                    match st\.getNotification\? notifId with\n                    \| none => \.error \(\.illegalState, st\)\n                    \| some _ =>\n                      if ntfnCap\.hasRight \.read then$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n -U '^            if notificationId\.val == 0 \|\| ntfn\.boundTCB\.isSome \|\| tcb\.boundNotification\.isSome \|\|\n                ntfn\.waitHeadCode != 0 then$' SeLe4n/Kernel/IPC/Operations/NotificationBind.lean
@@ -15659,7 +15659,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def frozenS
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def schedContextBind \([^\n]*(\n([ \t][^\n]*)?)*sc\.scReply\.isSome then \.error" SeLe4n/Kernel/SchedContext/Operations.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def schedContextDonateAdmitted \([^\n]*(\n([ \t][^\n]*)?)*sc\.scReply\.isSome then false" SeLe4n/Kernel/SchedContext/Operations.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def schedContextBindLabelGate \([^\n]*(\n([ \t][^\n]*)?)*\| \.ok vT => if schedContextBindLabelAdmits ctx scId vT\.val then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def schedContextBindLabelGate \([^\n]*(\n([ \t][^\n]*)?)*    \| n \+ 1 =>\n      if schedContextBindNotificationLabelAdmits ctx scId ⟨n⟩ then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def schedContextBindLabelGate \([^\n]*(\n([ \t][^\n]*)?)*    \| n \+ 1 =>\n      if schedContextBindNotificationLabelAdmits ctx scId \(SeLe4n\.ObjId\.ofNat n\) then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextBindLabelAdmits [^\n]*(\n([ \t][^\n]*)?)*  twoWayLabelGate \(ctx\.objectLabelOf scId\) \(ctx\.threadLabelOf t\)$" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def schedContextBindNotificationLabelAdmits [^\n]*(\n([ \t][^\n]*)?)*  twoWayLabelGate \(ctx\.objectLabelOf scId\) \(ctx\.objectLabelOf n\)$" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\| some _ =>\n[^\n]*\n *if !schedContextBindNotificationLabelAdmits ctx scObjId tcbObjId then\n *\.error \(\.flowDenied, st\)" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
@@ -15943,13 +15943,13 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def replyFr
 # that the two triggers agree *except* there, so the negative is the one that
 # matters -- an "equivalence" with no exhibited disagreement would be a claim
 # that HP4 changes nothing.
-run_check "INVARIANT" rg -n '^def replyFrameHeadContext\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def replyFrameHeadContext\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 # WS-HP HP4.1: both resolvers live in `Endpoint.lean` now, because the pop --
 # which is declared there -- keys on the frame one and the answered-caller one is
 # its composition.  A second thread-level spelling in the lower module is the
 # plan's SS3.8.2 hazard, so the composition is the anchor.
 run_check "INVARIANT" rg -n '^def answeredFrameHeadContext\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
-run_check "INVARIANT" rg -n '^def replyFrameHeadHolder\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def replyFrameHeadHolder\?' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def answeredFrameHeadContext\?[^\n]*(\n([ \t][^\n]*)?)*some rid => replyFrameHeadHolder\? st rid" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # WS-HP HP7 (`v0.35.46`): HP2.1's equivalence and HP2.3's orphan-head pair are
 # **DELETED** -- the equivalence because its subject was the retired

@@ -172,7 +172,7 @@ inductive ReplyStackLink where
   | frame (above : SeLe4n.ReplyId)
   /-- This frame **heads** the stack of the named scheduling context. -/
   | head (sc : SeLe4n.SchedContextId)
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq
 
 namespace ReplyStackLink
 

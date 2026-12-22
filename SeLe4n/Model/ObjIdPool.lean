@@ -195,7 +195,7 @@ theorem count_lt_of_not_mem (p : ObjIdPool) {x : SeLe4n.ObjId} (h1 : p.base ≤ 
   simp at this; omega
 
 /-- The range holds `id`. -/
-def holds (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
+noncomputable def holds (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
   decide (p.base ≤ id.toNat) && decide (id.toNat < p.base + p.size)
 
 /-- `holds` on words: the range ends below the word's. -/
@@ -340,7 +340,7 @@ empty pool as it was. -/
 
 /-- **`x` can be returned to the pool**: its range holds it and its byte says it
 is not free. -/
-def pushable (p : ObjIdPool) (x : SeLe4n.ObjId) : Bool :=
+noncomputable def pushable (p : ObjIdPool) (x : SeLe4n.ObjId) : Bool :=
   decide (p.base ≤ x.toNat ∧ x.toNat < p.base + p.size ∧ p.member.get! (x.toNat - p.base) ≠ 1)
 
 /-- `holds` as the two bounds. -/

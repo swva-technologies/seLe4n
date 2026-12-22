@@ -536,7 +536,7 @@ def unbindMaybeNotification (notificationId : SeLe4n.ObjId) (st : SystemState) :
 side**: a thread with no successor whose back-pointer names a thread `p` leaves
 `p` the tail, and `p` must wait on the same queue (`endpointBlockedCancellable`'s
 last test). -/
-def tailPredecessorBlocked (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def tailPredecessorBlocked (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tcb : TCB) : Bool :=
   match tcb.queueNext, tcb.queuePPrev with
   | none, some (.tcbNext p) =>

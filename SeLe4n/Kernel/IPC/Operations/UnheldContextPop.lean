@@ -79,7 +79,7 @@ def returnUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 /-- **The unheld pop, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as `returnDonatedSchedContextResolved` resolves
 it. -/
-def returnUnheldSchedContextResolved (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def returnUnheldSchedContextResolved (st : SystemState) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match replyStackOuterCaller? st scId with
   | .error e => .error e
@@ -103,23 +103,15 @@ def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextI
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      let sc' := donationReturnSchedContext sc owner (head?.bind (fun p => p.2.prev))
-      match storeObject scId.toObjId (.schedContext sc') st with
+      match storeReturnedContextWords st scId owner.word (donationHeadPrevCode head?) with
       | .error e => .error e
-      | .ok ((), st1) =>
+      | .ok st1 =>
         match storeDonationHeadPop scId head? st1 with
         | .error e => .error e
         | .ok st2 =>
-          match lookupTcb st2 owner with
-          | none => .error .objectNotFound
-          | some ot =>
-            let ot' := { ot with
-              scBindingScCode := scId.word,
-              scBindingOwnerCode := outer }
-            match storeObject owner.toObjId (.tcb ot') st2 with
-            | .error e => .error e
-            | .ok ((), st3) =>
-              .ok (markKeyChangeFrom st st3 owner)
+          match storeTcbBindingWords st2 owner scId.word outer with
+          | .error e => .error e
+          | .ok st3 => .ok (markKeyChangeFrom st st3 owner)
   | none => .error .objectNotFound
 
 theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -128,7 +120,34 @@ theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedC
       returnUnheldSchedContext st scId owner (SeLe4n.ThreadId.ofLinkCode outer) := by
   unfold returnUnheldSchedContextWord returnUnheldSchedContext
   simp only [← outerCallerAcceptableCode_eq, donationReturnBinding_scCode,
-    donationReturnBinding_ownerCode]
+    donationReturnBinding_ownerCode, donationReturnSchedContext_prevCode]
+  cases hS : st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    simp only
+    split; · rfl
+    split; · rfl
+    split; · rfl
+    split; · rfl
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      simp only [storeReturnedContextWords, hS]
+      generalize storeObject scId.toObjId _ st = r1
+      rcases r1 with e | ⟨⟨⟩, st1⟩
+      · rfl
+      simp only
+      generalize storeDonationHeadPop scId head? st1 = r2
+      rcases r2 with e | st2
+      · rfl
+      simp only
+      unfold storeTcbBindingWords
+      cases lookupTcb st2 owner with
+      | none => rfl
+      | some ot =>
+        simp only
+        generalize storeObject owner.toObjId _ st2 = r3
+        rcases r3 with e | ⟨⟨⟩, st3⟩ <;> rfl
 
 /-- `returnUnheldSchedContextResolved` as compiled: the outer caller stays the
 word the reply stack holds. -/
@@ -194,7 +213,7 @@ reply-stack resolver answers, the context is no reserved id `0` and is bound to
 no thread, the outer
 caller and the recipient are acceptable, and the recipient is a stored thread.
 Each read is `O(1)`. -/
-def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId) : Bool :=
   match replyStackOuterCaller? st scId with
   | .error _ => false

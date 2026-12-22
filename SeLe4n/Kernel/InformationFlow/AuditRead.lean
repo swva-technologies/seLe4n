@@ -1148,7 +1148,6 @@ inductive AuditReadOp where
       trail — a still-present predecessor is `chainNamesEntry`'s question, asked
       through an index the projection checks. -/
   | chainNamesArchived (later timestamp : Nat)
-  deriving Repr, DecidableEq, Inhabited
 
 /-- WS-SM SM9.A.2 (plan §3.7, **the fusion**): every read operation names the
 structure it reads.

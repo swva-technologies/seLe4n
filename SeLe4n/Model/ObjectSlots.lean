@@ -30,7 +30,7 @@ namespace TCB
 
 /-- The capability a thread's space slot `s` holds; slots 0 to 3 only.  Out
 of line, so its bound check is no branch of its caller. -/
-@[noinline] def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
+noncomputable def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
   if h : s.toNat < 4 then t.spaceCells[s.toNat] else none
 
 /-- The cell of slot `s` of a thread's space cells, read from the cells alone
@@ -38,7 +38,7 @@ of line, so its bound check is no branch of its caller. -/
 rebuilds the thread after reading a slot (`removeSpaceCapImpl`) hands the
 thread to no call and rebuilds it over the old thread's cell when that is
 unshared. -/
-@[noinline] def spaceCellAt (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+noncomputable def spaceCellAt (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
     Option Capability :=
   if h : s.toNat < 4 then cells[s.toNat] else none
 

@@ -680,19 +680,6 @@ instance : ToString ServiceId where
 /-- H-06/WS-E3: The sentinel ServiceId (value 0). -/
 @[inline] def sentinel : ServiceId := ⟨0⟩
 
-/-- An endpoint's service id read back as its object id is the endpoint. -/
-@[simp] theorem objId_ofNat_toNat (e : ObjId) : ObjId.ofNat (ofNat e.toNat).toNat = e := by
-  cases e; simp [ofNat, toNat, val, ObjId.ofNat, ObjId.toNat, ObjId.val]
-
-/-- A service id read as an object id and back is itself. -/
-@[simp] theorem ofNat_objId_toNat (s : ServiceId) : ofNat (ObjId.ofNat s.toNat).toNat = s := by
-  cases s; simp [ofNat, toNat, val, ObjId.ofNat, ObjId.toNat, ObjId.val]
-
-/-- A number read as a service id and then as an object id is the number read
-as an object id: both truncate to the same word. -/
-@[simp] theorem objId_ofNat_ofNat_toNat (n : Nat) : ObjId.ofNat (ofNat n).toNat = ObjId.ofNat n := by
-  simp only [ofNat, toNat, val, ObjId.ofNat, UInt64.ofNat_toNat]
-
 end ServiceId
 
 /-- Identifier for interface specifications in the service registry. -/

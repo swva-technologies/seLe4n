@@ -1094,6 +1094,9 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnUnheldSchedContextR, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.severUnheldSchedContextR, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
+    -- The context store of the donation returns' word forms, out of line: the
+    -- same rebinding and head write the specification's return makes.
+  , (`SeLe4n.Kernel.storeReturnedContextWords, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
   , (`SeLe4n.Kernel.returnDonatedSchedContextWord, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
   , (`SeLe4n.Kernel.returnUnheldSchedContextWord, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextR, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)

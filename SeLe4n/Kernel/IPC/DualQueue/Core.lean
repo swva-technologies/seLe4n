@@ -939,7 +939,7 @@ states. The fallback is retained (rather than returning an error) because:
 - The invariant proofs guarantee this branch is dead code in practice
 
 Returns the updated state, or an error if the endpoint or thread is not found. -/
-def endpointQueueRemove
+noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -1039,8 +1039,7 @@ def endpointQueueRemoveImpl
       let ep' := if isReceiveQ then { ep with recvHeadCode := hc', recvTailCode := tc' }
         else { ep with sendHeadCode := hc', sendTailCode := tc' }
       let cleared : KernelObject := .tcb (tcbWithQueueLinks tcb none none none)
-      let objs := (st.objects.insert endpointId (.endpoint ep')).insert tid.toObjId cleared
-      .ok { st with objects := objs }
+      .ok (withObjectInserted (withObjectInserted st endpointId (.endpoint ep')) tid.toObjId cleared)
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
 
@@ -1048,7 +1047,7 @@ def endpointQueueRemoveImpl
 private theorem patchLinkedTcb_eq (st : SystemState) (c : UInt64) (f : TCB → TCB) :
     (if c = 0 then st else st.updateTcb ⟨c⟩ f) =
       { st with objects := if c = 0 then st.objects else
-          match st.objects[(⟨c⟩ : SeLe4n.ThreadId).toObjId]? with
+          match st.getObject? (⟨c⟩ : SeLe4n.ThreadId).toObjId with
           | some (.tcb t) => st.objects.insert (⟨c⟩ : SeLe4n.ThreadId).toObjId (.tcb (f t))
           | _ => st.objects } := by
   by_cases h : c = 0
@@ -1056,10 +1055,13 @@ private theorem patchLinkedTcb_eq (st : SystemState) (c : UInt64) (f : TCB → T
   · simp only [h, ↓reduceIte]
     cases hg : st.getTcb? ⟨c⟩ with
     | some t =>
-      rw [SystemState.updateTcb_eq_of_some hg, (SystemState.getTcb?_eq_some_iff _ _ _).mp hg]
+      rw [SystemState.updateTcb_eq_of_some hg]
+      unfold SystemState.getObject?
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hg]
     | none =>
       rw [SystemState.updateTcb_eq_self_of_none hg]
       unfold SystemState.getTcb? at hg
+      unfold SystemState.getObject?
       split
       · rename_i t heq; simp [heq] at hg
       · rfl
@@ -1135,7 +1137,8 @@ private theorem linkCode_removedEnd (c n : UInt64) (tid : SeLe4n.ThreadId) :
         intro o
         by_cases h : tcb.queueNextCode = 0 <;>
           simp only [TCB.queueNext, SeLe4n.ThreadId.ofLinkCode, h, ↓reduceIte]
-      simp only [hP, hN, hB, patchLinkedTcb_eq]
+      simp only [hP, hN, hB, patchLinkedTcb_eq, SystemState.getObject?,
+        withObjectInserted]
       cases isReceiveQ <;> rfl
   · rfl
   · rfl

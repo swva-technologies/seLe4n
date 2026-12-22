@@ -259,7 +259,7 @@ link in its slot whatever the cores. -/
 rendezvous, the donation, the replenishment migration from the donor's home
 core to the server's (`donorHome`, `doneeHome`, read off the pre-state), the
 walk, each write in its slot. -/
-@[noinline] def performCallDonating (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=

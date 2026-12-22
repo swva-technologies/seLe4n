@@ -290,7 +290,7 @@ is handed: its guards before its first write, then whether the popped head's
 predecessor is a reply object and the holder a thread naming the context (the
 writes before those reads store only the context and reply objects, so the
 pre-state answers them). -/
-def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) : Option KernelError :=
   match st.getSchedContext? scId with
   | some sc =>
@@ -416,7 +416,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
 
 /-- **The refusal `popHeldReplyHead` answers**: the reply stack's outer
 caller resolved, then the donation return's or the held pop's refusal. -/
-def popHeldReplyHeadRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def popHeldReplyHeadRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) : Option KernelError :=
   match replyStackOuterCaller? st scId with
   | .error e => some e

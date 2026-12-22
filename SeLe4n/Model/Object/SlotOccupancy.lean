@@ -437,14 +437,14 @@ theorem Encodes.congr {α β : Type} {cells : Array (Option α)} {cells' : Array
 whose head word is `head`: each occupied slot from `k - 1` down to `0` linked in
 at the head (`linkWords`), so the list runs in slot order.  The words alone, as
 two accumulators: no pair is built. -/
-def buildWords {α : Type} (cells : Array (Option α)) : Nat → Array Nat → Nat → Array Nat
+noncomputable def buildWords {α : Type} (cells : Array (Option α)) : Nat → Array Nat → Nat → Array Nat
   | 0, occ, _ => occ
   | k + 1, occ, head =>
     if occupied cells k then buildWords cells k (linkWords occ head k) (k + 1)
     else buildWords cells k occ head
 
 /-- **The head word `buildWords` leaves.** -/
-def buildHead {α : Type} (cells : Array (Option α)) : Nat → Nat → Nat
+noncomputable def buildHead {α : Type} (cells : Array (Option α)) : Nat → Nat → Nat
   | 0, head => head
   | k + 1, head => if occupied cells k then buildHead cells k (k + 1) else buildHead cells k head
 

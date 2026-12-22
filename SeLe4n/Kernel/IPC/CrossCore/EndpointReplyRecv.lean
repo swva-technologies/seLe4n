@@ -265,7 +265,7 @@ def replyRecvPopCommits (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe
       | some scId => unheldPopCommits st scId target
 
 /-- Whether the held pop's outer caller is a thread other than `c`. -/
-def keptPopOuterIsNot (st : SystemState) (holder : SeLe4n.ThreadId)
+noncomputable def keptPopOuterIsNot (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (c : SeLe4n.ThreadId) : Bool :=
   match replyStackOuterCaller? st scId with
   | .ok n => heldPopOuter? st holder n != some c
@@ -535,7 +535,7 @@ current on `serverCore` is descheduled at its placement, as before.  On a
 receive that dequeued no `Call` this differs from `replyRecvPostReceiveDonation`
 only there: a successful receive is not followed by a fault, so that arm keeps
 its deschedule at the step. -/
-def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     SystemState :=
   match returned? with

@@ -335,7 +335,6 @@ structure TlbShootdownState where
   shootdownAck : Vector Nat numCores :=
     Vector.replicate numCores 0
   roundGeneration : Nat := 0
-  deriving Repr, DecidableEq
 
 namespace TlbShootdownState
 
