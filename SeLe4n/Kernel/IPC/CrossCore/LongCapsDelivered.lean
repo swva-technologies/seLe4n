@@ -275,13 +275,16 @@ the transfer reads of them (`capTransferK`), read before the rendezvous. -/
     (r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrame
-      (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r layout rf len s badgeWord badged
 
 /-- **The staged long send rendezvous that transfers capabilities is the
@@ -304,8 +307,9 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
           s.capInfo
       | .error _ => st) =
       performSendCapsDeliveredLong st endpointId r (ThreadId.linkCode next) layout rf len sender
-        badgeWord badged core stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
-        rt.ipcBuffer rt.cspaceRootCap := by
+        badgeWord badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights
+        rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize := by
   have hAY0 : ipcBufferReadsAgree
       (wakeThread (storeSendRendezvousWith st endpointId r next ipcReadyTcb) r core).1 st :=
     (ipcBufferReadsAgree_wakeThread _ r core).trans
@@ -382,21 +386,24 @@ frame with the transfer's report. -/
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (donate : Bool) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId) :
     SystemState :=
   let X := storeCallRendezvousReady st endpointId caller r nextCode rid core
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     if donate then
       finishCallCapsDonatingLong
-        (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-        (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+        (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+        (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         caller r scId donorHome doneeHome core layout rf len badgeWord badged
     else
     finishCallCapsLong
-      (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r core layout rf len caller badgeWord badged
 
 /-- **The staged long call rendezvous that transfers capabilities is the
@@ -420,8 +427,9 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
           (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
-        badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count rt.ipcBufferCap
-        rt.ipcBuffer rt.cspaceRootCap false scId donorHome doneeHome := by
+        badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+          ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count rt.bufferFrame rt.bufferRights
+        rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize false scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
@@ -457,14 +465,17 @@ report and the caller's overflow words. -/
 @[noinline] def performCallNoReplyCapsDeliveredLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (w0 w1 w2 w3 : UInt64) : SystemState :=
   let X := storeCallNoReplyReady st endpointId caller r true nextCode core
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrameWords
-      (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       r len caller badgeWord badged w0 w1 w2 w3
 
 /-- **The staged long no-reply call that transfers capabilities is the
@@ -486,8 +497,9 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
       | .ok (s, st'') => Architecture.stageWokenDelivery st'' (some r) s.capInfo
       | .error _ => st) =
       performCallNoReplyCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next)
-        len badgeWord badged core ctcb.ipcBufferCap ctcb.ipcBuffer ctcb.cspaceRootCap count
-        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
+        len badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+          ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
+        rt.bufferFrame rt.bufferRights rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) := by
   have hA := ipcBufferReadsAgree_storeCallNoReplyReady st endpointId caller r true
@@ -571,13 +583,16 @@ before the take. -/
 @[noinline] def performTakeCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (core : Concurrency.CoreId)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (w0 w1 w2 w3 : UInt64)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady) s core).1.updateTcb receiver receiverReady
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishTakeCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+    finishTakeCapsLong (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver len badgeWord badged w0 w1 w2 w3
 
 /-! ## The take of a capability-carrying call that links no reply -/
@@ -591,13 +606,16 @@ from the caller's saved registers before the take.  No thread is woken. -/
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (layout : SeLe4n.SyscallRegisterLayout) (len : Nat)
     (w0 w2 w3 w4 w5 : UInt64)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := (((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb receiver receiverReady
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishTakeCaps (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+    finishTakeCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver layout len w0 w2 w3 w4 w5
 
 /-- **The no-link take of a long call that transfers capabilities,
@@ -608,13 +626,16 @@ it. -/
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (w0 w1 w2 w3 : UInt64)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := (((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb receiver receiverReady
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishTakeCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+  capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+    finishTakeCapsLong (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver len badgeWord badged w0 w1 w2 w3
 
 /-- The no-link take's state before its transfer reads every buffer and CNode

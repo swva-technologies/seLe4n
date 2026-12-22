@@ -191,11 +191,13 @@ theorem replyHeldCaps_eq_delivered (st X : SystemState) (c : SeLe4n.ThreadId)
         (.ok ((), Architecture.stageDeliveredMessage st'' c s.capInfo) :
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
-      .ok ((), capTransferK X c.toObjId stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
-        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+      .ok ((), capTransferK X c.toObjId stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize
+        fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
         deliverCapsFrame
-          (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-          (capStepsApply c.toObjId false ct.ipcBufferCap ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
+          (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+          (capStepsApply c.toObjId false ct.bufferFrame ct.bufferRights ct.ipcBuffer a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c layout rf len badgeWord badged) := by
   have hK := capTransferK_eq_at X c.toObjId false stcb count ct
@@ -226,11 +228,13 @@ theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.
         (.ok ((), Architecture.stageDeliveredMessage st'' c s.capInfo) :
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
-      .ok ((), capTransferK X c.toObjId stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
-        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+      .ok ((), capTransferK X c.toObjId stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize
+        fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
         deliverLongCapsFrame
-          (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-          (capStepsApply c.toObjId false ct.ipcBufferCap ct.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2
+          (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+          (capStepsApply c.toObjId false ct.bufferFrame ct.bufferRights ct.ipcBuffer a0 b0 a1 b1 a2 b2
             dcn dsl 0 n free X)
           c SeLe4n.arm64DefaultLayout rf len replier badgeWord badged) := by
   have hK := capTransferK_eq_at X c.toObjId false stcb count ct
@@ -346,16 +350,18 @@ before the reply's writes. -/
 @[noinline] def performReplyPopCapsDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
   let X := replyCapsHeldPop S1 rid c server keepCurrent core recv
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 
 /-- **A reply to a caller recording no server that transfers capabilities,
@@ -364,16 +370,18 @@ server's waiters to leave and no boost to revert. -/
 @[noinline] def performReplyPopUnheldCapsDelivered (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyLegReady st c rid
   let X := replyCapsUnheldPop S1 rid c keepCurrent core recv
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 
 /-- **The checked reply to a caller whose server is recorded that transfers
@@ -402,8 +410,10 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
       .ok ((), performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         keep) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
@@ -465,8 +475,10 @@ theorem replyTransferChecked_popUnheldCapsWritten (ctx : LabelingContext) (st : 
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
       .ok ((), performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         keep) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc

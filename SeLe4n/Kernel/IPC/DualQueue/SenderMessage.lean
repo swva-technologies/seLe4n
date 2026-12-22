@@ -13,7 +13,7 @@ import SeLe4n.Kernel.Architecture.SyscallArgDecode
 import SeLe4n.Kernel.Architecture.Fault
 -- The extra capabilities' lookup walks the CSpace exactly as the operation's
 -- selection does (`operationCodeOfWords`); importing the selection lets this
--- module reuse its compiled specialisation of `resolveAddressBitsWalk` rather
+-- module reuse its compiled specialisation of `resolveNodeWalk` rather
 -- than compile a second copy of the same walk.
 import SeLe4n.Kernel.Architecture.SyscallSelect
 

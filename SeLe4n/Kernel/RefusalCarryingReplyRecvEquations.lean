@@ -583,9 +583,9 @@ theorem replyRecvCapsArmR_inPlace (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
       .ok ((), performReplyRecvArmCapsDelivered
         (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
         ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-        (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.ipcBufferCap
-        stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps stcb.registerContext) ct.ipcBufferCap
-        ct.ipcBuffer ct.cspaceRootCap) := by
+        (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.bufferFrame stcb.bufferRights
+        stcb.ipcBuffer stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights
+        ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   unfold replyRecvCapsArmR
   simp only [hS, hR, hC, hAdm, if_true]
 

@@ -40,6 +40,127 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Architecture.IpcBufferRead
 
+/-! ### A thread's buffer and root slots as words
+
+A transfer reads two of a thread's space slots after it has written the thread,
+so they enter it as words: the buffer slot's frame and rights, and the root
+slot's CNode, guard and guard size.  A slot naming no object enters as an empty
+rights set, or as a guard wider than any address (`TCB.rootGuardSize`), which the
+reads refuse as they refuse the slot itself. -/
+
+/-- The object the thread's buffer slot names. -/
+@[inline] def _root_.SeLe4n.Model.TCB.bufferFrame (t : TCB) : SeLe4n.ObjId :=
+  match t.ipcBufferCap with
+  | some cap => ⟨cap.targetWord⟩
+  | none => ⟨0⟩
+
+/-- The rights the thread's buffer slot holds to that object; none for a slot
+that names no object. -/
+@[inline] def _root_.SeLe4n.Model.TCB.bufferRights (t : TCB) : AccessRightSet :=
+  match t.ipcBufferCap with
+  | some cap => if cap.targetTag = 0 then cap.rights else .empty
+  | none => .empty
+
+/-- The CNode the thread's CSpace root slot names. -/
+@[inline] def _root_.SeLe4n.Model.TCB.rootNode (t : TCB) : SeLe4n.ObjId :=
+  match t.cspaceRootCap with
+  | some cap => ⟨cap.targetWord⟩
+  | none => ⟨0⟩
+
+/-- The guard of the thread's CSpace root capability. -/
+@[inline] def _root_.SeLe4n.Model.TCB.rootGuard (t : TCB) : UInt64 :=
+  match t.cspaceRootCap with
+  | some cap => cap.cnodeGuard
+  | none => 0
+
+/-- The guard size of the thread's CSpace root capability, or 255, wider than
+any address, for a slot that names no object. -/
+@[inline] def _root_.SeLe4n.Model.TCB.rootGuardSize (t : TCB) : UInt8 :=
+  match t.cspaceRootCap with
+  | some cap => if cap.targetTag = 0 then cap.cnodeGuardSize else 255
+  | none => 255
+
+/-- The buffer slot two words stand for. -/
+@[inline] def bufferCellOf (bf : SeLe4n.ObjId) (br : AccessRightSet) : Option Capability :=
+  some (Capability.of (.object bf) br)
+
+/-- The CSpace root slot three words stand for. -/
+@[inline] def rootCellOf (node : SeLe4n.ObjId) (guard : UInt64) (gsz : UInt8) :
+    Option Capability :=
+  some ((Capability.of (.object node) .empty).withCNodeGuard guard gsz)
+
+/-- A capability of the object tag names the object its target word does. -/
+theorem target_of_targetTag_zero {cap : Capability} (h : cap.targetTag = 0) :
+    cap.target = .object ⟨cap.targetWord⟩ := by
+  unfold Capability.target CapTarget.ofTagWords
+  rw [if_pos h]
+
+/-- A capability of any other tag names no object. -/
+theorem target_ne_object {cap : Capability} (h : cap.targetTag ≠ 0) (id : SeLe4n.ObjId) :
+    cap.target ≠ .object id := by
+  intro e
+  have := Capability.target_tagWord cap
+  rw [e] at this
+  exact h this.symm
+
+/-- **The buffer is found from the slot's words as from the slot.** -/
+theorem bufferFrameBase?_bufferCellOf (st : SystemState) (w : Bool) (t : TCB)
+    (buf : SeLe4n.VAddr) :
+    bufferFrameBase? st w (bufferCellOf t.bufferFrame t.bufferRights) buf =
+      bufferFrameBase? st w t.ipcBufferCap buf := by
+  unfold bufferFrameBase? bufferCellOf TCB.bufferFrame TCB.bufferRights
+  simp only [Capability.of_target, Capability.of_rights]
+  have hE : ∀ r : AccessRight, AccessRightSet.empty.mem r = false := by intro r; cases r <;> decide
+  cases t.ipcBufferCap with
+  | none => simp only [hE, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+  | some cap =>
+    by_cases h : cap.targetTag = 0
+    · simp only [target_of_targetTag_zero h, h, ↓reduceIte]
+    · simp only [h, hE, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      cases hT : cap.target with
+      | object id => exact absurd hT (target_ne_object h id)
+      | _ => simp only []; split <;> rfl
+
+/-- **An address resolves from the root's words as from the slot**, where every
+failure is answered alike. -/
+theorem lookupSlotFrom_rootCellOf (st : SystemState) (t : TCB) (a : SeLe4n.CPtr) :
+    (match rootCellOf t.rootNode t.rootGuard t.rootGuardSize with
+      | none => none
+      | some root => (lookupSlotFrom root a st).toOption) =
+      match t.cspaceRootCap with
+      | none => none
+      | some root => (lookupSlotFrom root a st).toOption := by
+  have hW : ∀ (node : SeLe4n.ObjId) (g : UInt64),
+      (lookupSlotFrom ((Capability.of (.object node) .empty).withCNodeGuard g 255) a st).toOption =
+        none := by
+    intro node g
+    unfold lookupSlotFrom
+    rw [resolveAddressBits]
+    simp only [Capability.withCNodeGuard_target, Capability.of_target,
+        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize]
+    cases st.getCNode? node with
+    | none => rfl
+    | some cn =>
+      simp only [show (255 : UInt8).toNat > 64 by decide, true_or, ↓reduceIte]
+      rfl
+  unfold rootCellOf TCB.rootNode TCB.rootGuard TCB.rootGuardSize
+  cases t.cspaceRootCap with
+  | none => exact hW _ _
+  | some cap =>
+    simp only
+    by_cases h : cap.targetTag = 0
+    · rw [if_pos h]
+      unfold lookupSlotFrom
+      rw [resolveAddressBits.eq_def cap, resolveAddressBits, target_of_targetTag_zero h]
+      simp only [Capability.withCNodeGuard_target, Capability.of_target,
+        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize]
+    · rw [if_neg h, hW]
+      unfold lookupSlotFrom
+      rw [resolveAddressBits]
+      cases hT : cap.target with
+      | object id => exact absurd hT (target_ne_object h id)
+      | _ => simp only []; rfl
+
 /-! ### Reading the request and the receive slot in place
 
 A thread enters the transfer as three words read before the rendezvous: its
@@ -78,6 +199,13 @@ theorem bufferWordPAddrOf?_eq (st : SystemState) (tcb : TCB) (idx : Nat) (w : Bo
 
 theorem recordUnwrappedBadge_eq_of (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge) :
     recordUnwrappedBadge st tcb i b = recordBadgeOf st tcb.ipcBufferCap tcb.ipcBuffer i b := rfl
+
+theorem recordUnwrappedBadge_eq_words (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge) :
+    recordUnwrappedBadge st tcb i b =
+      recordBadgeOf st (bufferCellOf tcb.bufferFrame tcb.bufferRights) tcb.ipcBuffer i b := by
+  rw [recordUnwrappedBadge_eq_of]
+  unfold recordBadgeOf bufferWordPAddrOf?
+  rw [bufferFrameBase?_bufferCellOf]
 
 /-- **The sender's extra capability address `i`, read in place**:
 `senderExtraCapAddr?` with its answer handed to a continuation. -/
@@ -231,46 +359,166 @@ theorem capUnwrapsAt_transferEndpoint (cap : Capability) (unw : Bool) (ep : SeLe
     unfold capUnwrapsAt
     cases cap.target <;> rfl
 
-/-- **seL4's `transferCapsToSlots` loop, in place**, over the capabilities
-`c0`, `c1`, `c2` read from the slots `(r0c, r0s)`, `(r1c, r1s)`, `(r2c, r2s)`:
-from index `idx`, a capability to the endpoint unwraps (its badge to the
-receiver's buffer) when the message was sent on one (`unw`); any other is installed in the receive slot `(dcn, dsl)` if
-it is still free and the install's checks pass, and the slot is used up; or
-the loop stops. -/
-def capStepsApply (ep : SeLe4n.ObjId) (unw : Bool) (rv : Option Capability) (rb : SeLe4n.VAddr) (c0 c1 c2 : Capability)
+/-- **seL4's `transferCapsToSlots` loop, in place**, over the capabilities the
+slots `r0c`/`r0s` … `r2c`/`r2s` hold, read where each is used, as seL4 reads
+`slot->cap`: from index `idx`, a capability to the endpoint unwraps (its badge to
+the buffer the words `bf br rb` name) when the message was sent on one (`unw`);
+any other is installed in the receive slot `(dcn, dsl)` if it is still free and
+the install's checks pass, and the slot is used up; or the loop stops. -/
+def capStepsApply (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : AccessRightSet)
+    (rb : SeLe4n.VAddr)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) :
     (idx fuel : Nat) → (free : Bool) → SystemState → SystemState
   | _, 0, _, st => st
   | idx, fuel + 1, free, st =>
-    let cap := pick3 idx c0 c1 c2
-    if unw && capUnwrapsAt cap (some ep) then
-      capStepsApply ep unw rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl (idx + 1) fuel free
-        (recordBadgeOf st rv rb idx (capBadgeOrZero cap))
-    else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
-        dcn dsl cap st then
-      capStepsApply ep unw rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl (idx + 1) fuel false
-        (transferInstallPerform (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s) dcn dsl cap st)
-    else st
+    match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
+    | none => st
+    | some cap =>
+      if unw && capUnwrapsAt cap (some ep) then
+        capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl (idx + 1) fuel free
+          (recordBadgeOf st (bufferCellOf bf br) rb idx (capBadgeOrZero cap))
+      else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
+          dcn dsl cap st then
+        capStepsApply ep unw bf br rb r0c r0s r1c r1s r2c r2s dcn dsl (idx + 1) fuel false
+          (transferInstallPerform (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s) dcn dsl cap st)
+      else st
 
 /-- **The loop's report, read off the state it starts from**: the count of the
 capabilities it processes plus four times the mask of those it unwraps
 (`CapTransferSummary.capInfo`), from the counts `n` and `m` so far.  The
 install's checks read objects only, which the badge writes before it keep. -/
-def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool) (c0 c1 c2 : Capability)
+def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
     (st : SystemState) : (idx fuel : Nat) → (free : Bool) → (n m : Nat) → Nat
   | _, 0, _, n, m => n + 4 * m
   | idx, fuel + 1, free, n, m =>
-    let cap := pick3 idx c0 c1 c2
-    if unw && capUnwrapsAt cap (some ep) then
-      capStepsInfo ep unw c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel free (n + 1)
-        (m + 2 ^ n)
-    else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
-        dcn dsl cap st then
-      capStepsInfo ep unw c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1) m
-    else n + 4 * m
+    match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
+    | none => n + 4 * m
+    | some cap =>
+      if unw && capUnwrapsAt cap (some ep) then
+        capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel free (n + 1)
+          (m + 2 ^ n)
+      else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
+          dcn dsl cap st then
+        capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1) m
+      else n + 4 * m
+
+/-! ### What the loop's slots hold after its install
+
+The loop reads each capability from its slot as it comes to it.  Its one install
+fills a slot it found empty and may rewrite its source's free index, so every
+slot that held a capability holds one with the same target and badge, which are
+all the loop reads once the receive slot is used up. -/
+
+/-- Slot `r` holds a capability with the target and badge of `cap`. -/
+def SlotHolds (s : SystemState) (r : SlotRef) (cap : Capability) : Prop :=
+  ∃ c, SystemState.lookupSlotCap s r = some c ∧ c.target = cap.target ∧ c.badge = cap.badge
+
+theorem SlotHolds.of_objects_eq {s s' : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (hO : s'.objects = s.objects) : SlotHolds s' r cap := by
+  unfold SlotHolds; rw [SystemState.lookupSlotCap_eq_of_objects_eq _ _ _ hO]; exact h
+
+/-- A write of one present key that keeps a CNode a CNode, and in its slot `r`
+a capability of the same target and badge, keeps what `r` holds. -/
+theorem SlotHolds.mapValueAt {s : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (k : SeLe4n.ObjId) (F : KernelObject → KernelObject)
+    (hF : ∀ cn c, s.objects[k]? = some (.cnode cn) → cn.lookup r.slot = some c → k = r.cnode →
+      ∃ cn' c', F (.cnode cn) = .cnode cn' ∧ cn'.lookup r.slot = some c' ∧
+        c'.target = c.target ∧ c'.badge = c.badge) :
+    SlotHolds { s with objects := s.objects.mapValueAt k F } r cap := by
+  obtain ⟨c, hL, hT, hB⟩ := h
+  obtain ⟨cn, hO, hS⟩ := SystemState.lookupSlotCap_cnode hL
+  unfold SlotHolds SystemState.lookupSlotCap SystemState.lookupCNode
+  simp only [ObjectStore.getElem?_mapValueAt]
+  by_cases hk : k = r.cnode
+  · obtain ⟨cn', c', hF', hL', hT', hB'⟩ := hF cn c (hk ▸ hO) hS hk
+    rw [if_pos (beq_iff_eq.mpr hk), hO]
+    simp only [Option.map_some, hF']
+    exact ⟨c', hL', hT'.trans hT, hB'.trans hB⟩
+  · rw [if_neg (fun e => hk (beq_iff_eq.mp e)), hO]
+    exact ⟨c, hS, hT, hB⟩
+
+theorem SlotHolds.setSlotLinkWords {s : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    SlotHolds (s.setSlotLinkWords o sl f c w) r cap := by
+  rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
+  exact h.mapValueAt o _ fun cn c' _ hL _ => ⟨_, c', rfl, hL, rfl, rfl⟩
+
+theorem SlotHolds.linkAddChild {s : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (p c : SlotRef) : SlotHolds (s.linkAddChild p c) r cap := by
+  unfold SystemState.linkAddChild
+  dsimp only
+  split <;> (repeat apply SlotHolds.setSlotLinkWords) <;> exact h
+
+theorem SlotHolds.storeObject_cnode {s s' : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (k : SeLe4n.ObjId) (cn0 cn : CNode)
+    (hk : s.objects[k]? = some (.cnode cn0))
+    (hS : storeObject k (.cnode cn) s = .ok ((), s'))
+    (hKeep : ∀ c, cn0.lookup r.slot = some c →
+      ∃ c', cn.lookup r.slot = some c' ∧ c'.target = c.target ∧ c'.badge = c.badge) :
+    SlotHolds s' r cap := by
+  unfold storeObject at hS
+  simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hS
+  have := h.mapValueAt k (fun _ => .cnode cn) fun cn1 c hO hL _ => by
+    rw [hk] at hO; cases hO
+    obtain ⟨c', h1, h2, h3⟩ := hKeep c hL
+    exact ⟨cn, c', rfl, h1, h2, h3⟩
+  refine this.of_objects_eq ?_
+  rw [← hS]
+  exact ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hk)
+
+theorem SlotHolds.untypedSourceSetFull {s : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) (src : CSpaceAddr) (c0 : Capability) :
+    SlotHolds (untypedSourceSetFull s src c0) r cap := by
+  refine untypedSourceSetFull_of (P := fun s => SlotHolds s r cap) h fun idx => ?_
+  unfold setCapFreeIndex
+  rcases SystemState.storeCNodeWith_cases s src.cnode (·.setFreeIndex src.slot idx)
+    with ⟨cn, hk, hS⟩ | e
+  · refine h.storeObject_cnode src.cnode cn _ hk hS fun c hL => ?_
+    by_cases hs : src.slot = r.slot
+    · refine ⟨c.withFreeIndex idx, ?_, Capability.withFreeIndex_target c idx, rfl⟩
+      rw [← hs, CNode.lookup_setFreeIndex_self, hs, hL]; rfl
+    · exact ⟨c, by rw [CNode.lookup_setFreeIndex_ne _ _ hs]; exact hL, rfl, rfl⟩
+  · rw [e]; exact h
+
+/-- **An admitted install keeps what every filled slot holds**, up to the free
+index of its source. -/
+theorem SlotHolds.transferInstallPerform {s : SystemState} {r : SlotRef} {cap : Capability}
+    (h : SlotHolds s r cap) {scn : SeLe4n.ObjId} {ssl : SeLe4n.Slot} {dcn : SeLe4n.ObjId}
+    {dsl : SeLe4n.Slot} {c0 : Capability}
+    (hA : transferInstallAdmitted scn ssl dcn dsl c0 s = true) :
+    SlotHolds (transferInstallPerform scn ssl dcn dsl c0 s) r cap := by
+  have hT := ipcTransferSingleCap_of_admitted (src := ⟨scn, ssl⟩) (dst := ⟨dcn, dsl⟩) hA
+  obtain ⟨_, s2, -, -, -, hIns, e⟩ := ipcTransferSingleCap_ok_cases hT
+  dsimp only at e
+  rw [e]
+  obtain ⟨cn, hC, -, hN, hS⟩ := cspaceInsertSlot_ok_decompose _ _ _ _ hIns
+  have hk := (SystemState.getCNode?_eq_some_iff _ _ _).mp hC
+  obtain ⟨c1, hL1, hT1, hB1⟩ := h
+  obtain ⟨cn1, hO1, hS1⟩ := SystemState.lookupSlotCap_cnode hL1
+  have h2 : SlotHolds s2 r cap := by
+    by_cases hc : dcn = r.cnode
+    · subst hc
+      rw [hk] at hO1; cases hO1
+      refine SlotHolds.storeObject_cnode ⟨c1, hL1, hT1, hB1⟩ _ cn _ hk hS fun c hL => ?_
+      refine ⟨c, ?_, rfl, rfl⟩
+      rw [CNode.lookup_insert_ne _ _ _ _ (fun e => by rw [e, hL] at hN; cases hN)
+        (CNode.slotsUnique_holds _)]
+      exact hL
+    · unfold storeObject at hS
+      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hS
+      have := SlotHolds.mapValueAt ⟨c1, hL1, hT1, hB1⟩ dcn
+        (fun _ => .cnode (cn.insert dsl c0.withoutMapping)) fun _ _ _ _ e => absurd e hc
+      refine this.of_objects_eq ?_
+      rw [← hS]
+      exact ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hk)
+  exact (SlotHolds.linkAddChild (s := s2.modifyCdt _) h2 _ _).untypedSourceSetFull _ _
+
+theorem capUnwrapsAt_congr {c c' : Capability} (h : c.target = c'.target)
+    (ep : Option SeLe4n.ObjId) : capUnwrapsAt c ep = capUnwrapsAt c' ep := by
+  unfold capUnwrapsAt; rw [h]
 
 /-- The transfer's capability `j` of the three. -/
 noncomputable def transferCapAt (c0 c1 c2 : Capability)
@@ -298,6 +546,10 @@ theorem LedgerOnly.badge {Zs Z : SystemState} (h : LedgerOnly Zs Z) (rt : TCB) (
   · exact ⟨_, _, rfl⟩
   · exact ⟨L, D, rfl⟩
 
+theorem LedgerOnly.lookupSlotCap {Zs Z : SystemState} (h : LedgerOnly Zs Z) (r : SlotRef) :
+    SystemState.lookupSlotCap Z r = SystemState.lookupSlotCap Zs r := by
+  obtain ⟨L, D, rfl⟩ := h; rfl
+
 theorem transferInstallAdmitted_ledgerOnly {Zs Z : SystemState} (h : LedgerOnly Zs Z)
     (scn : SeLe4n.ObjId) (ssl : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
     (cap : Capability) :
@@ -306,33 +558,57 @@ theorem transferInstallAdmitted_ledgerOnly {Zs Z : SystemState} (h : LedgerOnly 
   rfl
 
 /-- **The specification's loop is the loop in place**, over capabilities the
-array holds at the indices the loop visits: the same state, and a summary whose
-report is the in-place report read off the state the loop starts from. -/
+array holds at the indices the loop visits and the slots held when the transfer
+began (`Zs`): the same state, and a summary whose report is the in-place report
+read off the state the loop starts from. -/
 theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB) (c0 c1 c2 : Capability)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
     (caps : Array TransferCap) (Zs : SystemState) :
     ∀ (fuel idx : Nat) (free : Bool) (acc : Array CapTransferResult) (Z : SystemState),
       (∀ j, j < fuel → caps[idx + j]? = some (transferCapAt c0 c1 c2 r0c r0s r1c r1s r2c r2s (idx + j))) →
+      (∀ j, j < fuel → SystemState.lookupSlotCap Zs
+        ⟨pick3 (idx + j) r0c r1c r2c, pick3 (idx + j) r0s r1s r2s⟩ = some (pick3 (idx + j) c0 c1 c2)) →
+      (∀ j, j < fuel → SlotHolds Z
+        ⟨pick3 (idx + j) r0c r1c r2c, pick3 (idx + j) r0s r1s r2s⟩ (pick3 (idx + j) c0 c1 c2)) →
       (free = true → LedgerOnly Zs Z) →
       ∃ s : CapTransferSummary,
         ipcUnwrapCapsLoop caps (transferEndpoint? unw ep) rt idx (if free then some ⟨dcn, dsl⟩ else none) acc fuel Z =
-          .ok (s, capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free Z) ∧
-        s.capInfo = capStepsInfo ep unw c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl Zs idx fuel free
+          .ok (s, capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer
+            r0c r0s r1c r1s r2c r2s dcn dsl idx fuel free Z) ∧
+        s.capInfo = capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl Zs idx fuel free
           (capInfoCounts acc).1 (capInfoCounts acc).2
-  | 0, idx, free, acc, Z, _, _ => ⟨{ results := acc }, rfl, rfl⟩
-  | fuel + 1, idx, free, acc, Z, hC, hL => by
+  | 0, idx, free, acc, Z, _, _, _, _ => ⟨{ results := acc }, rfl, rfl⟩
+  | fuel + 1, idx, free, acc, Z, hC, hR, hH, hL => by
     have h0 := hC 0 (Nat.succ_pos _)
-    rw [Nat.add_zero] at h0
+    have hR0 := hR 0 (Nat.succ_pos _)
+    have hH0 := hH 0 (Nat.succ_pos _)
+    rw [Nat.add_zero] at h0 hR0 hH0
     have hC' : ∀ j, j < fuel → caps[idx + 1 + j]? =
         some (transferCapAt c0 c1 c2 r0c r0s r1c r1s r2c r2s (idx + 1 + j)) := by
       intro j hj
       have := hC (j + 1) (Nat.succ_lt_succ hj)
       rwa [show idx + (j + 1) = idx + 1 + j by omega] at this
-    simp only [ipcUnwrapCapsLoop_succ, h0, capStepsApply, capStepsInfo]
+    have hR' : ∀ j, j < fuel → SystemState.lookupSlotCap Zs
+        ⟨pick3 (idx + 1 + j) r0c r1c r2c, pick3 (idx + 1 + j) r0s r1s r2s⟩ =
+          some (pick3 (idx + 1 + j) c0 c1 c2) := by
+      intro j hj
+      have := hR (j + 1) (Nat.succ_lt_succ hj)
+      rwa [show idx + (j + 1) = idx + 1 + j by omega] at this
+    have hH' : ∀ j, j < fuel → SlotHolds Z
+        ⟨pick3 (idx + 1 + j) r0c r1c r2c, pick3 (idx + 1 + j) r0s r1s r2s⟩
+          (pick3 (idx + 1 + j) c0 c1 c2) := by
+      intro j hj
+      have := hH (j + 1) (Nat.succ_lt_succ hj)
+      rwa [show idx + (j + 1) = idx + 1 + j by omega] at this
+    obtain ⟨c, hZ, hT, hB⟩ := hH0
+    have hEq : free = true → c = pick3 idx c0 c1 c2 := fun hf => by
+      rw [(hL hf).lookupSlotCap, hR0] at hZ; exact (Option.some.inj hZ).symm
+    rw [capStepsApply, capStepsInfo]
+    simp only [ipcUnwrapCapsLoop_succ, h0, hZ, hR0]
     unfold transferCapAt TransferCap.fromSlot
     dsimp only
-    rw [capUnwrapsAt_transferEndpoint]
+    rw [capUnwrapsAt_transferEndpoint, capUnwrapsAt_congr hT]
     split
     · next hU =>
       have hCounts : capInfoCounts (acc.push (.unwrapped ((pick3 idx c0 c1 c2).badge.getD
@@ -340,10 +616,12 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
             (capInfoCounts acc).2 + 2 ^ (capInfoCounts acc).1) := by
         unfold capInfoCounts; rw [Array.foldl_push]; rfl
       obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt c0 c1 c2 r0c r0s r1c r1s r2c r2s
-        dcn dsl caps Zs fuel (idx + 1) free _ _ hC'
+        dcn dsl caps Zs fuel (idx + 1) free _
+        (recordUnwrappedBadge Z rt idx ((pick3 idx c0 c1 c2).badge.getD SeLe4n.Badge.zero)) hC' hR'
+        (fun j hj => (hH' j hj).of_objects_eq (recordUnwrappedBadge_objects _ _ _ _))
         (fun hf => (hL hf).badge rt idx _)
       refine ⟨s, ?_, ?_⟩
-      · rw [capBadgeOrZero_eq]; exact hs
+      · rw [capBadgeOrZero_eq, hB, ← recordUnwrappedBadge_eq_words]; exact hs
       · rw [hi, hCounts]
     · next hU =>
       cases free with
@@ -351,6 +629,7 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
         simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and]
         exact ⟨{ results := acc }, rfl, rfl⟩
       | true =>
+        cases hEq rfl
         simp only [↓reduceIte, Bool.true_and]
         rw [transferInstallAdmitted_ledgerOnly (hL rfl)]
         cases hA : transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s) dcn dsl
@@ -363,7 +642,8 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
               ((capInfoCounts acc).1 + 1, (capInfoCounts acc).2) := by
             unfold capInfoCounts; rw [Array.foldl_push]; rfl
           obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt c0 c1 c2 r0c r0s r1c r1s
-            r2c r2s dcn dsl caps Zs fuel (idx + 1) false _ _ hC' (fun hf => by cases hf)
+            r2c r2s dcn dsl caps Zs fuel (idx + 1) false _ _ hC' hR'
+            (fun j hj => (hH' j hj).transferInstallPerform hA') (fun hf => by cases hf)
           refine ⟨s, ?_, ?_⟩
           · exact hs
           · rw [hi, hCounts]
@@ -376,24 +656,22 @@ theorem ipcUnwrapCapsLoop_eq_capSteps (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB
 
 /-! ### The whole transfer, in place -/
 
-/-- **The capabilities the slots hold, read once, up to the first empty one**
-(`extraCapsFromSlots`): how many (`n`) and the slots' own records, the last
-one repeated past `n` (never read there). -/
+/-- **How many of the slots hold a capability, up to the first empty one**
+(`extraCapsFromSlots`), counted once, before any write. -/
 @[inline] def transferCapsReadK {α : Type} (st : SystemState) (count : Nat)
     (a0 : SeLe4n.ObjId) (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId) (b1 : SeLe4n.Slot)
-    (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
-    (k : Nat → Capability → Capability → Capability → α) : α :=
+    (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot) (k : Nat → α) : α :=
   match SystemState.lookupSlotCap st ⟨a0, b0⟩ with
-  | none => k 0 default default default
-  | some x0 =>
-    if count ≤ 1 then k 1 x0 x0 x0 else
+  | none => k 0
+  | some _ =>
+    if count ≤ 1 then k 1 else
     match SystemState.lookupSlotCap st ⟨a1, b1⟩ with
-    | none => k 1 x0 x0 x0
-    | some x1 =>
-      if count ≤ 2 then k 2 x0 x1 x1 else
+    | none => k 1
+    | some _ =>
+      if count ≤ 2 then k 2 else
       match SystemState.lookupSlotCap st ⟨a2, b2⟩ with
-      | none => k 2 x0 x1 x1
-      | some x2 => k 3 x0 x1 x2
+      | none => k 2
+      | some _ => k 3
 
 /-- **The slots the sender's addresses name, all or nothing**
 (`senderExtraCapAddrs`, then `resolveExtraCaps`'s lookup): each of the first
@@ -414,28 +692,116 @@ its CSpace; any that does not read or resolve fails the whole request. -/
 /-- **seL4's `transferCaps`, in place**, for a sender (its buffer words `sv`, `sb`
 and CSpace root `sroot`) naming `count` extra capabilities and a receiver (`rv`,
 `rb`, `rroot`), of a message sent on `ep`: everything
-the loop reads, handed to `kRun` as words and the slots' own records — whether
-the receive slot is free and where it is, how many capabilities there are, the
-capabilities and the slots they were read from.  A request that transfers
-nothing hands over no capability. -/
-@[inline] def capTransferK {α : Type} (st : SystemState) (ep : SeLe4n.ObjId)
+the loop reads, handed to `kRun` as words: whether the receive slot is free and
+where it is, how many capabilities there are, and the slots they are in. -/
+@[inline] def capTransferCellsK {α : Type} (st : SystemState) (ep : SeLe4n.ObjId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (kRun : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat → Capability → Capability → Capability →
+    (kRun : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat →
       SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
     α :=
   if hasBufferOf st rv rb then
     match sroot with
-    | none => kRun false ep default 0 default default default ep default ep default ep default
+    | none => kRun false ep default 0 ep default ep default ep default
     | some root =>
       transferRefsK st sv sb root count
-        (fun _ => kRun false ep default 0 default default default ep default ep default ep default)
+        (fun _ => kRun false ep default 0 ep default ep default ep default)
         fun a0 b0 a1 b1 a2 b2 =>
-          transferCapsReadK st count a0 b0 a1 b1 a2 b2 fun n x0 x1 x2 =>
+          transferCapsReadK st count a0 b0 a1 b1 a2 b2 fun n =>
             receiveSlotK st rv rb rroot
-              (fun _ => kRun false ep default n x0 x1 x2 a0 b0 a1 b1 a2 b2)
-              (fun dcn dsl => kRun true dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2)
-  else kRun false ep default 0 default default default ep default ep default ep default
+              (fun _ => kRun false ep default n a0 b0 a1 b1 a2 b2)
+              (fun dcn dsl => kRun true dcn dsl n a0 b0 a1 b1 a2 b2)
+  else kRun false ep default 0 ep default ep default ep default
+
+/-- **`capTransferCellsK` on the two threads' slots as words**: the sender's
+buffer frame and rights and its CSpace root's node, guard and guard size, and the
+receiver's the same (`TCB.bufferFrame` … `TCB.rootGuardSize`).  No capability
+record is held across the writes that come before it. -/
+@[inline] def capTransferK {α : Type} (st : SystemState) (ep : SeLe4n.ObjId)
+    (sf : SeLe4n.ObjId) (sr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (sn : SeLe4n.ObjId) (sg : UInt64) (sz : UInt8) (count : Nat)
+    (rf : SeLe4n.ObjId) (rr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8)
+    (kRun : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat →
+      SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
+    α :=
+  capTransferCellsK st ep (bufferCellOf sf sr) sb (rootCellOf sn sg sz) count
+    (bufferCellOf rf rr) rb (rootCellOf rn rg rz) kRun
+
+/-- A lookup from the root's words answers as one from the slot, every failure
+alike. -/
+theorem lookupSlotFromK_rootCellOf {α : Type} (st : SystemState) (t : TCB) (a : SeLe4n.CPtr)
+    (kF : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α) :
+    (match rootCellOf t.rootNode t.rootGuard t.rootGuardSize with
+      | none => kF ()
+      | some root => lookupSlotFromK root a st (fun _ _ _ _ => kF ()) k) =
+      match t.cspaceRootCap with
+      | none => kF ()
+      | some root => lookupSlotFromK root a st (fun _ _ _ _ => kF ()) k := by
+  have h := lookupSlotFrom_rootCellOf st t a
+  simp only [lookupSlotFromK_eq]
+  unfold rootCellOf at h ⊢
+  simp only at h ⊢
+  cases hR : t.cspaceRootCap with
+  | none =>
+    rw [hR] at h
+    simp only at h ⊢
+    revert h
+    cases lookupSlotFrom _ a st with
+    | error _ => intro _; rfl
+    | ok _ => intro h; cases h
+  | some root =>
+    rw [hR] at h
+    simp only at h ⊢
+    revert h
+    cases lookupSlotFrom _ a st <;> cases lookupSlotFrom root a st <;> intro h <;> cases h <;> rfl
+
+/-- **The transfer on the threads' words is the transfer on their slots.** -/
+theorem capTransferK_eq_cells {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (stcb : TCB)
+    (count : Nat) (rt : TCB)
+    (kRun : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat →
+      SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
+    capTransferK st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer stcb.rootNode
+        stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize kRun =
+      capTransferCellsK st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count
+        rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap kRun := by
+  have hW : ∀ (t : TCB) i w, bufferWordPAddrOf? st (bufferCellOf t.bufferFrame t.bufferRights)
+      t.ipcBuffer i w = bufferWordPAddrOf? st t.ipcBufferCap t.ipcBuffer i w := by
+    intro t i w; unfold bufferWordPAddrOf?; rw [bufferFrameBase?_bufferCellOf]
+  have hRecv : ∀ (c i d : UInt64) (kN : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α),
+      receivePathSlotK st (rootCellOf rt.rootNode rt.rootGuard rt.rootGuardSize) c i d kN k =
+        receivePathSlotK st rt.cspaceRootCap c i d kN k := by
+    intro c i d kN k
+    unfold receivePathSlotK
+    exact lookupSlotFromK_rootCellOf st rt _ kN _
+  have hExtra : ∀ (i : Nat) (kF : Unit → α) (k : SeLe4n.ObjId → SeLe4n.Slot → α),
+      (match rootCellOf stcb.rootNode stcb.rootGuard stcb.rootGuardSize with
+        | none => kF ()
+        | some root => extraCapRefK st stcb.ipcBufferCap stcb.ipcBuffer root i kF k) =
+        match stcb.cspaceRootCap with
+        | none => kF ()
+        | some root => extraCapRefK st stcb.ipcBufferCap stcb.ipcBuffer root i kF k := by
+    intro i kF k
+    unfold extraCapRefK senderCapAddrK
+    cases bufferWordPAddrOf? st stcb.ipcBufferCap stcb.ipcBuffer (ipcBufferCapsOrBadgesWord i)
+        false with
+    | none => cases stcb.cspaceRootCap <;> rfl
+    | some pa => exact lookupSlotFromK_rootCellOf st stcb _ kF k
+  unfold capTransferK capTransferCellsK hasBufferOf receiveSlotK bufferWordOf? transferRefsK
+  simp only [hW, hRecv]
+  split
+  · have hE : ∀ root i (kF : Unit → α) k,
+        extraCapRefK st (bufferCellOf stcb.bufferFrame stcb.bufferRights) stcb.ipcBuffer root i kF k =
+          extraCapRefK st stcb.ipcBufferCap stcb.ipcBuffer root i kF k := by
+      intro root i kF k; unfold extraCapRefK senderCapAddrK; rw [hW]
+    unfold rootCellOf at hExtra ⊢
+    simp only [hE] at hExtra ⊢
+    simp only [hExtra]
+    cases stcb.cspaceRootCap with
+    | none => simp only [ite_self]
+    | some root => rfl
+  · rfl
 
 /-- The request a sender's frame makes once it decodes (`senderFrameCapRequest`
 past its decode), for `count` extra capabilities. -/
@@ -460,30 +826,38 @@ theorem ipcUnwrapCaps_eq_run {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) 
     (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId) (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId)
     (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
     (hSize : caps.size = n)
-    (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j)) :
+    (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j))
+    (hRead : ∀ j, j < n → SystemState.lookupSlotCap st ⟨pick3 j a0 a1 a2, pick3 j b0 b1 b2⟩ =
+      some (pick3 j x0 x1 x2)) :
     receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
-        (fun _ => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
-          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
-        (fun dcn dsl => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
-          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st)) =
+        (fun _ => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
+          (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 ep default 0 n false st))
+        (fun dcn dsl => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
+          (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st)) =
       match ipcUnwrapCaps caps (transferEndpoint? unw ep) rt (receiveSlot? st rt) st with
       | .ok (s, st') => K s.capInfo st'
       | .error _ => K 0 st := by
   have hAt' : ∀ j, j < n → caps[0 + j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 (0 + j)) := by
     intro j hj; rw [Nat.zero_add]; exact hAt j hj
+  have hRead' : ∀ j, j < n → SystemState.lookupSlotCap st
+      ⟨pick3 (0 + j) a0 a1 a2, pick3 (0 + j) b0 b1 b2⟩ = some (pick3 (0 + j) x0 x1 x2) := by
+    intro j hj; rw [Nat.zero_add]; exact hRead j hj
+  have hHold : ∀ j, j < n → SlotHolds st
+      ⟨pick3 (0 + j) a0 a1 a2, pick3 (0 + j) b0 b1 b2⟩ (pick3 (0 + j) x0 x1 x2) :=
+    fun j hj => ⟨_, hRead' j hj, rfl, rfl⟩
   rw [receiveSlotK_eq]
   unfold ipcUnwrapCaps
   rw [hSize]
   cases receiveSlot? st rt with
   | none =>
     obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt x0 x1 x2 a0 b0 a1 b1 a2 b2 ep
-      default caps st n 0 false #[] st hAt' (fun h => by cases h)
+      default caps st n 0 false #[] st hAt' hRead' hHold (fun h => by cases h)
     simp only [Bool.false_eq_true, ↓reduceIte] at hs
     simp only [hs, hi]
     rfl
   | some d =>
     obtain ⟨s, hs, hi⟩ := ipcUnwrapCapsLoop_eq_capSteps ep unw rt x0 x1 x2 a0 b0 a1 b1 a2 b2 d.cnode
-      d.slot caps st n 0 true #[] st hAt' (fun _ => LedgerOnly.refl st)
+      d.slot caps st n 0 true #[] st hAt' hRead' hHold (fun _ => LedgerOnly.refl st)
     simp only [↓reduceIte] at hs
     simp only [hs, hi]
     rfl
@@ -533,14 +907,14 @@ theorem receiveTransferCaps_some (root : Capability) (addrs : Array SeLe4n.CPtr)
 its report and state handed to `K`, the receive slot free when the buffer names
 one. -/
 abbrev capRunFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB)
-    (K : Nat → SystemState → α) (n : Nat) (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId)
+    (K : Nat → SystemState → α) (n : Nat) (a0 : SeLe4n.ObjId)
     (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId) (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId)
     (b2 : SeLe4n.Slot) : α :=
   receiveSlotK st rt.ipcBufferCap rt.ipcBuffer rt.cspaceRootCap
-    (fun _ => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
-      (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 ep default 0 n false st))
-    (fun dcn dsl => K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
-      (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st))
+    (fun _ => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 ep default st 0 n false 0 0)
+      (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 ep default 0 n false st))
+    (fun dcn dsl => K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n true 0 0)
+      (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n true st))
 
 /-- The specification's transfer over the capabilities `caps` resolved, to a
 receiver with a buffer, its answer handed to `K`. -/
@@ -552,10 +926,10 @@ noncomputable abbrev capSpecFinish {α : Type} (st : SystemState) (ep : SeLe4n.O
   | .error _ => K 0 st
 
 theorem capRunFinish_zero {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB)
-    (K : Nat → SystemState → α) (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId)
+    (K : Nat → SystemState → α) (a0 : SeLe4n.ObjId)
     (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId) (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId)
     (b2 : SeLe4n.Slot) :
-    capRunFinish st ep unw rt K 0 x0 x1 x2 a0 b0 a1 b1 a2 b2 = capSpecFinish st ep unw rt K #[] := by
+    capRunFinish st ep unw rt K 0 a0 b0 a1 b1 a2 b2 = capSpecFinish st ep unw rt K #[] := by
   unfold capRunFinish
   rw [receiveSlotK_eq]
   cases receiveSlot? st rt <;> rfl
@@ -565,12 +939,14 @@ theorem capRunFinish_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw 
     (x0 x1 x2 : Capability) (a0 : SeLe4n.ObjId) (b0 : SeLe4n.Slot) (a1 : SeLe4n.ObjId)
     (b1 : SeLe4n.Slot) (a2 : SeLe4n.ObjId) (b2 : SeLe4n.Slot)
     (hSize : caps.size = n) (hn : n ≠ 0)
-    (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j)) :
-    capRunFinish st ep unw rt K n x0 x1 x2 a0 b0 a1 b1 a2 b2 = capSpecFinish st ep unw rt K caps := by
+    (hAt : ∀ j, j < n → caps[j]? = some (transferCapAt x0 x1 x2 a0 b0 a1 b1 a2 b2 j))
+    (hRead : ∀ j, j < n → SystemState.lookupSlotCap st ⟨pick3 j a0 a1 a2, pick3 j b0 b1 b2⟩ =
+      some (pick3 j x0 x1 x2)) :
+    capRunFinish st ep unw rt K n a0 b0 a1 b1 a2 b2 = capSpecFinish st ep unw rt K caps := by
   have hE : caps.isEmpty = false := by
     rw [Array.isEmpty_eq_false_iff]; intro h; rw [h] at hSize; exact hn hSize.symm
   unfold capRunFinish capSpecFinish
-  rw [ipcUnwrapCaps_eq_run st ep unw rt K caps n x0 x1 x2 a0 b0 a1 b1 a2 b2 hSize hAt, hE]
+  rw [ipcUnwrapCaps_eq_run st ep unw rt K caps n x0 x1 x2 a0 b0 a1 b1 a2 b2 hSize hAt hRead, hE]
   rfl
 
 section ReadLemmas
@@ -580,73 +956,95 @@ variable {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (rt : T
 
 theorem transferCapsReadK_one :
     transferCapsReadK st 1 a0 b0 a1 b1 a2 b2
-        (fun n x0 x1 x2 => capRunFinish st ep unw rt K n x0 x1 x2 a0 b0 a1 b1 a2 b2) =
+        (fun n => capRunFinish st ep unw rt K n a0 b0 a1 b1 a2 b2) =
       capSpecFinish st ep unw rt K (extraCapsFromSlots st [⟨a0, b0⟩] #[]) := by
   unfold transferCapsReadK
   simp only [extraCapsFromSlots]
-  cases SystemState.lookupSlotCap st ⟨a0, b0⟩ with
-  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  cases h0 : SystemState.lookupSlotCap st ⟨a0, b0⟩ with
+  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _
   | some x0 =>
     simp only [Nat.le_refl, ↓reduceIte]
-    refine capRunFinish_eq _ _ _ _ _ _ 1 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-    intro j hj
-    match j, hj with
-    | 0, _ => rfl
+    refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+    · intro j hj
+      match j, hj with
+      | 0, _ => rfl
+    · intro j hj
+      match j, hj with
+      | 0, _ => exact h0
 
 theorem transferCapsReadK_two :
     transferCapsReadK st 2 a0 b0 a1 b1 a2 b2
-        (fun n x0 x1 x2 => capRunFinish st ep unw rt K n x0 x1 x2 a0 b0 a1 b1 a2 b2) =
+        (fun n => capRunFinish st ep unw rt K n a0 b0 a1 b1 a2 b2) =
       capSpecFinish st ep unw rt K (extraCapsFromSlots st [⟨a0, b0⟩, ⟨a1, b1⟩] #[]) := by
   unfold transferCapsReadK
   simp only [extraCapsFromSlots]
-  cases SystemState.lookupSlotCap st ⟨a0, b0⟩ with
-  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  cases h0 : SystemState.lookupSlotCap st ⟨a0, b0⟩ with
+  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _
   | some x0 =>
     simp only [show ¬(2 ≤ 1) by decide, ↓reduceIte, Nat.le_refl]
-    cases SystemState.lookupSlotCap st ⟨a1, b1⟩ with
+    cases h1 : SystemState.lookupSlotCap st ⟨a1, b1⟩ with
     | none =>
-      refine capRunFinish_eq _ _ _ _ _ _ 1 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-      intro j hj
-      match j, hj with
-      | 0, _ => rfl
+      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      · intro j hj
+        match j, hj with
+        | 0, _ => rfl
+      · intro j hj
+        match j, hj with
+        | 0, _ => exact h0
     | some x1 =>
-      refine capRunFinish_eq _ _ _ _ _ _ 2 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-      intro j hj
-      match j, hj with
-      | 0, _ => rfl
-      | 1, _ => rfl
+      refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      · intro j hj
+        match j, hj with
+        | 0, _ => rfl
+        | 1, _ => rfl
+      · intro j hj
+        match j, hj with
+        | 0, _ => exact h0
+        | 1, _ => exact h1
 
 theorem transferCapsReadK_three (c : Nat) :
     transferCapsReadK st (c + 3) a0 b0 a1 b1 a2 b2
-        (fun n x0 x1 x2 => capRunFinish st ep unw rt K n x0 x1 x2 a0 b0 a1 b1 a2 b2) =
+        (fun n => capRunFinish st ep unw rt K n a0 b0 a1 b1 a2 b2) =
       capSpecFinish st ep unw rt K (extraCapsFromSlots st [⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩] #[]) := by
   unfold transferCapsReadK
   simp only [extraCapsFromSlots]
-  cases SystemState.lookupSlotCap st ⟨a0, b0⟩ with
-  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  cases h0 : SystemState.lookupSlotCap st ⟨a0, b0⟩ with
+  | none => exact capRunFinish_zero _ _ _ _ _ _ _ _ _ _ _
   | some x0 =>
     simp only [show ¬(c + 3 ≤ 1) by omega, show ¬(c + 3 ≤ 2) by omega, ↓reduceIte]
-    cases SystemState.lookupSlotCap st ⟨a1, b1⟩ with
+    cases h1 : SystemState.lookupSlotCap st ⟨a1, b1⟩ with
     | none =>
-      refine capRunFinish_eq _ _ _ _ _ _ 1 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-      intro j hj
-      match j, hj with
-      | 0, _ => rfl
+      refine capRunFinish_eq st ep unw rt K _ 1 x0 x0 x0 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+      · intro j hj
+        match j, hj with
+        | 0, _ => rfl
+      · intro j hj
+        match j, hj with
+        | 0, _ => exact h0
     | some x1 =>
-      cases SystemState.lookupSlotCap st ⟨a2, b2⟩ with
+      cases h2 : SystemState.lookupSlotCap st ⟨a2, b2⟩ with
       | none =>
-        refine capRunFinish_eq _ _ _ _ _ _ 2 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-        intro j hj
-        match j, hj with
-        | 0, _ => rfl
-        | 1, _ => rfl
+        refine capRunFinish_eq st ep unw rt K _ 2 x0 x1 x1 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+        · intro j hj
+          match j, hj with
+          | 0, _ => rfl
+          | 1, _ => rfl
+        · intro j hj
+          match j, hj with
+          | 0, _ => exact h0
+          | 1, _ => exact h1
       | some x2 =>
-        refine capRunFinish_eq _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ rfl (by decide) ?_
-        intro j hj
-        match j, hj with
-        | 0, _ => rfl
-        | 1, _ => rfl
-        | 2, _ => rfl
+        refine capRunFinish_eq st ep unw rt K _ 3 x0 x1 x2 a0 b0 a1 b1 a2 b2 rfl (by decide) ?_ ?_
+        · intro j hj
+          match j, hj with
+          | 0, _ => rfl
+          | 1, _ => rfl
+          | 2, _ => rfl
+        · intro j hj
+          match j, hj with
+          | 0, _ => exact h0
+          | 1, _ => exact h1
+          | 2, _ => exact h2
 
 end ReadLemmas
 
@@ -684,15 +1082,17 @@ summary's report and the state the specification's transfer answers, for a
 message sent on `ep` (`unw`) or on no endpoint. -/
 theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (stcb : TCB)
     (count : Nat) (rt : TCB) (K : Nat → SystemState → α) :
-    capTransferK st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
-        rt.ipcBuffer rt.cspaceRootCap (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-        K (capStepsInfo ep unw x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
-          (capStepsApply ep unw rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free st)) =
+    capTransferK st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer stcb.rootNode
+        stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize (fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+        K (capStepsInfo ep unw a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
+          (capStepsApply ep unw rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (transferEndpoint? unw ep)
           (capTargetOf st rt) st with
       | .ok (s, st') => K s.capInfo st'
       | .error _ => K 0 st := by
-  unfold capTransferK capTargetOf
+  rw [capTransferK_eq_cells]
+  unfold capTransferCellsK capTargetOf
   rw [show hasBufferOf st rt.ipcBufferCap rt.ipcBuffer = receiverHasBuffer st rt from rfl]
   cases hB : receiverHasBuffer st rt with
   | false =>
@@ -784,10 +1184,11 @@ theorem capTransferK_eq_at {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (u
 sent on `ep` (`capTransferK_eq_at`). -/
 theorem capTransferK_eq {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (stcb : TCB)
     (count : Nat) (rt : TCB) (K : Nat → SystemState → α) :
-    capTransferK st ep stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count rt.ipcBufferCap
-        rt.ipcBuffer rt.cspaceRootCap (fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-        K (capStepsInfo ep true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
-          (capStepsApply ep true rt.ipcBufferCap rt.ipcBuffer x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n
+    capTransferK st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer stcb.rootNode
+        stcb.rootGuard stcb.rootGuardSize count rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize (fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+        K (capStepsInfo ep true a0 b0 a1 b1 a2 b2 dcn dsl st 0 n free 0 0)
+          (capStepsApply ep true rt.bufferFrame rt.bufferRights rt.ipcBuffer a0 b0 a1 b1 a2 b2 dcn dsl 0 n
             free st)) =
       match receiveTransferCaps (frameCapRequestOf st stcb count) (some ep)
           (capTargetOf st rt) st with

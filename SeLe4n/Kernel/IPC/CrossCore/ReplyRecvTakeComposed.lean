@@ -780,14 +780,16 @@ reads of them, all read before the reply's writes. -/
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
     (nextCode : UInt64) (core : CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := arm.pop (arm.legReady st c tid rid) c tid scId home
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    arm.takeLegs (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+    arm.takeLegs (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (receiveReturnSchedContextFast true
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
+        (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s epId nextCode core layout rf len badge
 
 /-- The installing take over the arm, its legs (`performReplyRecvArmTakeCapsLegs`)
@@ -798,10 +800,12 @@ and then the server's frame (`writeTakerFrame`). -/
     (nextCode : UInt64) (core : CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
     (w0 w1 w2 w3 w4 w5 : UInt64)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   writeTakerFrame (performReplyRecvArmTakeCapsLegs arm scId home st c tid rid epId s nextCode core
-    layout rf len badge sv sb sroot count rv rb rroot) tid w0 w1 w2 w3 w4 w5
+    layout rf len badge svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz) tid w0 w1 w2 w3 w4 w5
 
 /-- **The reply-receive meeting a waiting sender, its reply leg transferring,
 is the specification's, over every arm**: under the guard of
@@ -848,8 +852,10 @@ theorem replyRecvOnCore_arm_takeCapsDelivered (arm : ReplyRecvArm)
           sTcb.ipcBadgeView).x4
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
-        ct.cspaceRootCap) := by
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer
+        ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     rw [Architecture.regMessageBody_size]; unfold maxMessageRegisters; omega
   obtain ⟨-, hNe, -, -⟩ :=
@@ -1180,14 +1186,16 @@ reads of them, all read before the reply's writes. -/
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
     (nextCode : UInt64) (core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := arm.pop (arm.legReady st c tid rid) c tid scId home
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    arm.takeLegsLong (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
+    arm.takeLegsLong (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (receiveReturnSchedContextFast true
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
+        (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X) tid.word)
       c tid s epId nextCode core rf len badge
 
 /-- The installing take over the arm, its legs (`performReplyRecvArmTakeCapsLegsLong`)
@@ -1198,10 +1206,12 @@ and then the server's frame (`writeTakerFrame`). -/
     (nextCode : UInt64) (core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
     (w0 w1 w2 w3 w4 w5 : UInt64)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   writeTakerFrame (performReplyRecvArmTakeCapsLegsLong arm scId home st c tid rid epId s nextCode core
-    rf len badge sv sb sroot count rv rb rroot) tid w0 w1 w2 w3 w4 w5
+    rf len badge svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz) tid w0 w1 w2 w3 w4 w5
 
 /-- **The reply-receive meeting a waiting sender, its reply leg transferring,
 is the specification's, over every arm**: under the guard of
@@ -1249,8 +1259,10 @@ theorem replyRecvOnCore_arm_takeCapsDeliveredLong (arm : ReplyRecvArm)
           sTcb.ipcBadgeView).x4
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
-        ct.cspaceRootCap) := by
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer
+        ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hSz := hSzL
   obtain ⟨-, hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid

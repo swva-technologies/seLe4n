@@ -189,8 +189,10 @@ theorem replyRecvTail_caps (st : SystemState) (tid c server : SeLe4n.ThreadId)
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
       .ok (r, performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         false true) := by
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
@@ -234,8 +236,10 @@ theorem replyRecvTail_capsUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
       .ok (r, performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         false true) := by
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
@@ -359,7 +363,8 @@ caller's words read before the writes, so its TCB is not held across them. -/
         performReplyPopDelivered st c server rid layout rf len badgeWord badged core false true
       else
         performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged core tid
-          ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap false true
+          ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize false true
     | .blockedOnReply _ none =>
       if ct.faultWords.isFault then
         performFaultReplyPopUnheldAnswer st c rid core ct.faultKind label ct.faultIp ct.faultSp
@@ -369,7 +374,8 @@ caller's words read before the writes, so its TCB is not held across them. -/
         performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core false true
       else
         performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged core tid
-          ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap false true
+          ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize false true
     | _ => st
   | none => st
 
@@ -599,8 +605,10 @@ theorem replyRecvTail_capsLong (st : SystemState) (tid c server : SeLe4n.ThreadI
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
       .ok (r, performReplyPopCapsDeliveredLong st c server rid rf len tid badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (if grant then routedExtraCaps rf else 0) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if grant then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         false true) := by
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
@@ -644,8 +652,10 @@ theorem replyRecvTail_capsLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
       .ok (r, performReplyPopUnheldCapsDeliveredLong st c rid rf len tid badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-        (if grant then routedExtraCaps rf else 0) ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if grant then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         false true) := by
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
@@ -747,7 +757,8 @@ reply-receive's written pop. -/
           ct.faultX6 ct.faultX7 tid rf len false true
       else
         performReplyPopCapsLongOfReplier st c server rid rf len tid badgeWord badged core
-          ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap grant false true
+          ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize grant false true
     | .blockedOnReply _ none =>
       if ct.faultWords.isFault then
         performFaultReplyPopUnheldAnswerLong st c rid core ct.faultKind label ct.faultIp
@@ -755,7 +766,8 @@ reply-receive's written pop. -/
           ct.faultX6 ct.faultX7 tid rf len false true
       else
         performReplyPopUnheldCapsLongOfReplier st c rid rf len tid badgeWord badged core
-          ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap grant false true
+          ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize grant false true
     | _ => st
   | none => st
 

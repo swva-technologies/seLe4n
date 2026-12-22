@@ -1086,7 +1086,7 @@ def faultDeliverCompiled (ctx : SeLe4n.Kernel.LabelingContext) (st : SystemState
   (s, { disposition := disposition, sgi := raisedRemoteSgi (fun s0 => some (run s0)) core st })
 
 /-- **A capability transfer through the kernel's in-place loop**: up to three
-capabilities run through `capStepsApply` and `capStepsInfo`, the compiled loop
+capabilities, read from their source slots, run through `capStepsApply` and `capStepsInfo`, the compiled loop
 `ipcUnwrapCapsLoop_eq_capSteps` proves equal to the specification's
 `ipcUnwrapCaps`.  `ep` is the endpoint the message was sent on (badged
 capabilities to it unwrap); `slot?` is the receive slot, `none` when the receiver
@@ -1095,16 +1095,15 @@ has none.  Returns the state the transfer leaves and its report
 the unwrapped ones). -/
 def capTransferCompiled (caps : Array TransferCap) (ep : SeLe4n.ObjId) (rt : TCB)
     (slot? : Option SeLe4n.Kernel.CSpaceAddr) (st : SystemState) : SystemState × Nat :=
-  let c (j : Nat) : Capability := (caps[j]?.map (·.cap)).getD default
   let rc (j : Nat) : SeLe4n.ObjId := (caps[j]?.map (·.srcSlot.cnode)).getD default
   let rs (j : Nat) : SeLe4n.Slot := (caps[j]?.map (·.srcSlot.slot)).getD default
   let n := min caps.size 3
   let (free, dcn, dsl) := match slot? with
     | some d => (true, d.cnode, d.slot)
     | none => (false, ep, default)
-  (SeLe4n.Kernel.capStepsApply ep true rt.ipcBufferCap rt.ipcBuffer (c 0) (c 1) (c 2)
+  (SeLe4n.Kernel.capStepsApply ep true rt.bufferFrame rt.bufferRights rt.ipcBuffer
       (rc 0) (rs 0) (rc 1) (rs 1) (rc 2) (rs 2) dcn dsl 0 n free st,
-   SeLe4n.Kernel.capStepsInfo ep true (c 0) (c 1) (c 2) (rc 0) (rs 0) (rc 1) (rs 1)
+   SeLe4n.Kernel.capStepsInfo ep true (rc 0) (rs 0) (rc 1) (rs 1)
       (rc 2) (rs 2) dcn dsl st 0 n free 0 0)
 
 /-- **What a receive reported about the capabilities it took**, read where the

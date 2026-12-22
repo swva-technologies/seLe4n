@@ -629,9 +629,10 @@ specification's path (`replyRecvCapsArmR_eq`). -/
                     (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
                     ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
                     (receiveQueueTailCode st epId) layout rf len badge executingCore
-                    stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-                    (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer
-                    ct.cspaceRootCap)
+                    stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+                    stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+                    (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+                    ct.rootNode ct.rootGuard ct.rootGuardSize)
                 else replyRecvRendezvousW epId tid c rid badge grant layout rf len label
                   executingCore st
             | none => replyRecvRendezvousW epId tid c rid badge grant layout rf len label
@@ -717,9 +718,9 @@ ahead of this arm (`replyRecvArmCallTakeR`); otherwise the capability arm
                           (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                           ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
                           epId s sTcb.queueNextCode executingCore layout rf len badge
-                          f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 stcb.ipcBufferCap stcb.ipcBuffer
-                          stcb.cspaceRootCap (routedExtraCaps stcb.registerContext) ct.ipcBufferCap
-                          ct.ipcBuffer ct.cspaceRootCap)
+                          f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+                          stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights
+                          ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize)
                       else replyRecvRendezvousW epId tid c rid badge grant layout rf len label
                         executingCore st
                     | none => replyRecvRendezvousW epId tid c rid badge grant layout rf len label
@@ -861,9 +862,10 @@ when the server's frame is written. -/
                   (determineTargetCore st s) (determineTargetCore st tid) executingCore
                   layout len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                  stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-                  (routedExtraCaps stcb.registerContext) ct.ipcBufferCap ct.ipcBuffer
-                  ct.cspaceRootCap
+                  stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+                  stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+                  (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+                  ct.rootNode ct.rootGuard ct.rootGuardSize
               | none => st
             | none => st
         | _ => st
@@ -1383,8 +1385,10 @@ specification's path (`replyRecvLongTakeArmR_eq`). -/
                       (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid))
                       ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
                       epId s sTcb.queueNextCode executingCore rf len badge f.x0 f.x1 f.x2 f.x3 f.x4 f.x5
-                      stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps rf)
-                      ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap)
+                      stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+                      stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps rf)
+                      ct.bufferFrame ct.bufferRights ct.ipcBuffer
+                      ct.rootNode ct.rootGuard ct.rootGuardSize)
                   | none => replyRecvLongRendezvousW epId tid c rid badge grant rf len label
                       executingCore st
                 | none => replyRecvLongRendezvousW epId tid c rid badge grant rf len label
@@ -1455,9 +1459,10 @@ when the server's frame is written. -/
                   (determineTargetCore st s) (determineTargetCore st tid) executingCore
                   len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                  stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap
-                  count ct.ipcBufferCap ct.ipcBuffer
-                  ct.cspaceRootCap
+                  stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+                  stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+                  count ct.bufferFrame ct.bufferRights ct.ipcBuffer
+                  ct.rootNode ct.rootGuard ct.rootGuardSize
               | none => st
             | none => st
         | _ => st
@@ -1507,9 +1512,10 @@ builds. -/
               .ok ((), performReplyRecvArmCapsDeliveredLong
                 (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
                 ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-                (receiveQueueTailCode st epId) rf len badge executingCore stcb.ipcBufferCap
-                stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps rf) ct.ipcBufferCap ct.ipcBuffer
-                ct.cspaceRootCap)
+                (receiveQueueTailCode st epId) rf len badge executingCore stcb.bufferFrame stcb.bufferRights
+                stcb.ipcBuffer stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps rf)
+                ct.bufferFrame ct.bufferRights ct.ipcBuffer
+                ct.rootNode ct.rootGuard ct.rootGuardSize)
           | none => replyRecvLongRendezvousW epId tid c rid badge grant rf len label executingCore st
       | none => replyRecvLongRendezvousW epId tid c rid badge grant rf len label executingCore st
     else replyRecvLongCallTakeArmR epId tid c rid badge grant rf len label executingCore st

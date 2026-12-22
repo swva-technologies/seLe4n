@@ -41,15 +41,17 @@ reply's writes. -/
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := (PriorityInheritance.propagatePipChainCrossCore
     (storeReplyRendezvousReady st c server rid) server core).1
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 
 /-- **The specification's reply transfer after the in-place dispatch is the
@@ -72,8 +74,10 @@ theorem replyRendezvousCaps_eq_delivered (st : SystemState) (c server : SeLe4n.T
           Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap count ct.ipcBufferCap ct.ipcBuffer
-        ct.cspaceRootCap) := by
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer
+        ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hA := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
     (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
   unfold performReplyCapsDelivered
@@ -158,8 +162,9 @@ theorem replyTransferChecked_caps_inPlace (ctx : LabelingContext) (st : SystemSt
         { registers := Architecture.regMessageBody layout rf len,
           badge := SeLe4n.Badge.opt badgeWord badged } true core st keep =
       .ok ((), performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.ipcBufferCap stcb.ipcBuffer stcb.cspaceRootCap (routedExtraCaps stcb.registerContext)
-        ct.ipcBufferCap ct.ipcBuffer ct.cspaceRootCap) := by
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps stcb.registerContext)
+        ct.bufferFrame ct.bufferRights ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hNF : threadHasPendingFault st c = false := by

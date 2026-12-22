@@ -187,191 +187,138 @@ def resolveAddressBits (nodeCap : Capability) (cptr : SeLe4n.CPtr) (nBits : Nat)
   | _ => .error .invalidRoot
   termination_by nBits
 
-/-- The CNode capability `slot` of `cn` holds, which a walk with bits left
-descends to; none at the last level, for an empty slot and for any other
-capability. -/
-@[noinline] def nextNodeCap? (st : SystemState) (cn : CNode) (slot : SeLe4n.Slot) (last : Bool) :
-    Option Capability :=
-  if last then none
+/-- **The bits a level leaves for the next one**: with `nBits` left, the CNode
+`id` under guard `guard` of `gsz` bits resolves its level and its slot holds a
+CNode capability, so the walk descends with the answered number of bits; `0` at
+the level the walk stops at (a level that fails, that consumes the last bits, or
+whose slot holds anything but a CNode capability). -/
+@[noinline] def nodeDescends (id : SeLe4n.ObjId) (guard : UInt64) (gsz : UInt8)
+    (cptr : SeLe4n.CPtr) (nBits : Nat) (st : SystemState) : Nat :=
+  match st.getCNode? id with
+  | none => 0
+  | some cn =>
+    if gsz.toNat > nBits ∨ cptr.guardWord (nBits - gsz.toNat) gsz.toNat ≠ guard then 0
+    else if gsz.toNat + cn.radixWidth > nBits ∨ gsz.toNat + cn.radixWidth = 0 then 0
+    else
+      let rest := nBits - (gsz.toNat + cn.radixWidth)
+      if rest = 0 then 0
+      else
+        match cn.lookup (cptr.slotAt rest cn.radixWidth) with
+        | some cap => if isCNodeCap st cap then rest else 0
+        | none => 0
+
+/-- **Where `resolveAddressBits`'s walk stops**, handed to `stop` as the CNode it
+stops at, the guard and the guard size of the capability it was reached through,
+and the bits still left there.  `rest` is the level's answer (`nodeDescends`):
+`0` stops, and any other number descends through the slot's CNode capability, as
+`resolveAddressBits` does.  Its recursion is specialised at each `stop`
+(`@[specialize]`); the compiled resolver (`resolveAddressBitsK`) asks it for each
+of the four words, so the recursion returns no result it builds, and it passes a
+capability on as its words, so it builds none. -/
+@[specialize] def resolveNodeWalk {β : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
+    (stop : SeLe4n.ObjId → UInt64 → UInt8 → Nat → β) (rest : Nat) (id : SeLe4n.ObjId)
+    (guard : UInt64) (gsz : UInt8) (nBits : Nat) : β :=
+  if _h : rest = 0 ∨ nBits ≤ rest then stop id guard gsz nBits
   else
-    match cn.lookup slot with
-    | some cap => if isCNodeCap st cap then some cap else none
-    | none => none
-
-/-- `resolveAddressBits` as compiled: the level it stops at is answered at one
-site, so the walk builds its result once. -/
-def resolveAddressBitsImpl (nodeCap : Capability) (cptr : SeLe4n.CPtr) (nBits : Nat)
-    (st : SystemState) : Except LookupFault (SlotRef × Nat) :=
-  match nodeCap.target with
-  | .object id =>
     match st.getCNode? id with
-    | none => .error .invalidRoot
+    | none => stop id guard gsz nBits
     | some cn =>
-      if nodeCap.cnodeGuardSize.toNat > nBits ∨
-          cptr.guardWord (nBits - nodeCap.cnodeGuardSize.toNat) nodeCap.cnodeGuardSize.toNat ≠
-            nodeCap.cnodeGuard then
-        .error (.guardMismatch nBits.toUInt8 nodeCap.cnodeGuard
-          nodeCap.cnodeGuardSize)
-      else if hL : nodeCap.cnodeGuardSize.toNat + cn.radixWidth > nBits ∨
-          nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0 then
-        .error (.depthMismatch nBits.toUInt8 (nodeCap.cnodeGuardSize.toNat + cn.radixWidth).toUInt8)
-      else
-        let rest := nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)
-        let slot := cptr.slotAt rest cn.radixWidth
-        match nextNodeCap? st cn slot (rest = 0) with
-        | some cap =>
-          have : rest < nBits := by omega
-          resolveAddressBitsImpl cap cptr rest st
-        | none => .ok ({ cnode := id, slot := slot }, rest)
-  | _ => .error .invalidRoot
+      match cn.lookup (cptr.slotAt rest cn.radixWidth) with
+      | none => stop id guard gsz nBits
+      | some cap =>
+        resolveNodeWalk cptr st stop
+          (nodeDescends ⟨cap.targetWord⟩ cap.cnodeGuard cap.cnodeGuardSize cptr rest st)
+          ⟨cap.targetWord⟩ cap.cnodeGuard cap.cnodeGuardSize rest
   termination_by nBits
 
-@[csimp] theorem resolveAddressBits_eq_impl : @resolveAddressBits = @resolveAddressBitsImpl := by
-  funext nodeCap cptr nBits st
-  induction nBits using Nat.strongRecOn generalizing nodeCap with
-  | _ n ih =>
-    rw [resolveAddressBits, resolveAddressBitsImpl]
-    cases nodeCap.target with
-    | object id =>
-      simp only
-      cases st.getCNode? id with
-      | none => rfl
-      | some cn =>
-        simp only
-        split
-        · rfl
-        · split
-          · rfl
-          · next hL =>
-            unfold nextNodeCap?
-            by_cases hE : n = nodeCap.cnodeGuardSize.toNat + cn.radixWidth
-            · rw [dif_pos hE]
-              simp only [show n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 by omega,
-                decide_true, ↓reduceIte]
-            · rw [dif_neg hE]
-              simp only [show ¬ n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 by omega,
-                decide_false, Bool.false_eq_true, ↓reduceIte]
-              cases cn.lookup _ with
-              | none => rfl
-              | some cap =>
-                simp only
-                cases isCNodeCap st cap with
-                | true => exact ih _ (by omega) cap
-                | false => rfl
-    | _ => rfl
-
-/-- **Where `resolveAddressBits`'s walk stops**, handed to `stop` as the node
-capability it stops at and the bits still left there: the walk descends through
-each CNode capability its slot holds, as `resolveAddressBits` does, and stops at
-the first level that fails, consumes the last bits or reads anything but a CNode
-capability.  Its recursion is specialised at each `stop` (`@[specialize]`); the
-compiled resolver (`resolveAddressBitsK`) asks it for the capability and for the
-bits, each a value the walk already holds, so the recursion returns no result it
-builds. -/
-@[specialize] def resolveAddressBitsWalk {β : Type} (nodeCap : Capability) (cptr : SeLe4n.CPtr)
-    (nBits : Nat) (st : SystemState) (stop : Capability → Nat → β) : β :=
-  match nodeCap.target with
-  | .object id =>
-    match st.getCNode? id with
-    | none => stop nodeCap nBits
-    | some cn =>
-      if nodeCap.cnodeGuardSize.toNat > nBits ∨
-          cptr.guardWord (nBits - nodeCap.cnodeGuardSize.toNat) nodeCap.cnodeGuardSize.toNat ≠
-            nodeCap.cnodeGuard then
-        stop nodeCap nBits
-      else if hL : nodeCap.cnodeGuardSize.toNat + cn.radixWidth > nBits ∨
-          nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0 then
-        stop nodeCap nBits
-      else
-        match nextNodeCap? st cn (cptr.slotAt (nBits - (nodeCap.cnodeGuardSize.toNat +
-            cn.radixWidth)) cn.radixWidth)
-            (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0) with
-        | some cap =>
-          have : nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) < nBits := by omega
-          resolveAddressBitsWalk cap cptr (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) st
-            stop
-        | none => stop nodeCap nBits
-  | _ => stop nodeCap nBits
-  termination_by nBits
-
-/-- **One level of the walk, answered**: the level `nodeCap` resolves with
-`nBits` left, as `resolveAddressBits` answers it, its fault to `onErr` as its
-four words and its slot to `onOk`.  A CNode capability in the slot is a level the
-walk descends to (`resolveAddressBitsWalk`), never one it stops at, so that
-branch answers the slot itself and is never taken. -/
-@[inline] def resolveAddressBitsLevel {α : Type} (nodeCap : Capability) (cptr : SeLe4n.CPtr)
-    (nBits : Nat) (st : SystemState)
+/-- **One level of the walk, answered**: the level the CNode `id` resolves under
+`guard` with `nBits` left, as `resolveAddressBits` answers it, its fault to
+`onErr` as its four words and its slot to `onOk`.  A CNode capability in the slot
+is a level the walk descends to (`resolveNodeWalk`), never one it stops at, so
+that branch answers the slot itself and is never taken. -/
+@[inline] def resolveNodeLevel {α : Type} (id : SeLe4n.ObjId) (guard : UInt64) (gsz : UInt8)
+    (cptr : SeLe4n.CPtr) (nBits : Nat) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
     (onOk : SeLe4n.ObjId → SeLe4n.Slot → Nat → α) : α :=
-  match nodeCap.target with
-  | .object id =>
-    match st.getCNode? id with
-    | none => onErr 1 0 0 0
-    | some cn =>
-      if nodeCap.cnodeGuardSize.toNat > nBits ∨
-          cptr.guardWord (nBits - nodeCap.cnodeGuardSize.toNat) nodeCap.cnodeGuardSize.toNat ≠
-            nodeCap.cnodeGuard then
-        onErr 4 nBits.toUInt8.toUInt64 nodeCap.cnodeGuard
-          nodeCap.cnodeGuardSize.toUInt64
-      else if nodeCap.cnodeGuardSize.toNat + cn.radixWidth > nBits ∨
-          nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0 then
-        onErr 3 nBits.toUInt8.toUInt64
-          (nodeCap.cnodeGuardSize.toNat + cn.radixWidth).toUInt8.toUInt64 0
-      else
-        if nBits = nodeCap.cnodeGuardSize.toNat + cn.radixWidth then
-          onOk id (cptr.slotAt (nBits - (nodeCap.cnodeGuardSize.toNat +
-            cn.radixWidth)) cn.radixWidth) 0
-        else onOk id (cptr.slotAt (nBits - (nodeCap.cnodeGuardSize.toNat +
-          cn.radixWidth)) cn.radixWidth) (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth))
-  | _ => onErr 1 0 0 0
+  match st.getCNode? id with
+  | none => onErr 1 0 0 0
+  | some cn =>
+    if gsz.toNat > nBits ∨ cptr.guardWord (nBits - gsz.toNat) gsz.toNat ≠ guard then
+      onErr 4 nBits.toUInt8.toUInt64 guard gsz.toUInt64
+    else if gsz.toNat + cn.radixWidth > nBits ∨ gsz.toNat + cn.radixWidth = 0 then
+      onErr 3 nBits.toUInt8.toUInt64 (gsz.toNat + cn.radixWidth).toUInt8.toUInt64 0
+    else
+      if nBits = gsz.toNat + cn.radixWidth then
+        onOk id (cptr.slotAt (nBits - (gsz.toNat + cn.radixWidth)) cn.radixWidth) 0
+      else onOk id (cptr.slotAt (nBits - (gsz.toNat + cn.radixWidth)) cn.radixWidth)
+        (nBits - (gsz.toNat + cn.radixWidth))
 
 /-- `resolveAddressBits` in continuation form (WS-SX SX2): the lookup fault goes
 to `onErr` as its four words (`LookupFault.word`, the type word first) and the
 slot's CNode, index and bits left to `onOk`, so a caller builds neither the
 `Except`, the slot reference nor the fault.  The walk finds the level it stops
-at (`resolveAddressBitsWalk`, asked for its capability and its bits) and that
-level is answered (`resolveAddressBitsLevel`); neither continuation runs inside
-the recursion, so an inlined caller's continuations stay in the caller, where
-their results are taken apart as they are built.  Equal to the specification
+at (`resolveNodeWalk`, asked for its CNode, guard, guard size and bits; at the
+first level, the usual one, each is the capability's own) and that level is
+answered (`resolveNodeLevel`); neither continuation runs inside the recursion,
+so an inlined caller's continuations stay in the caller, where their results are
+taken apart as they are built.  Equal to the specification
 (`resolveAddressBitsK_eq`). -/
 @[inline] def resolveAddressBitsK {α : Type} (nodeCap : Capability) (cptr : SeLe4n.CPtr)
     (nBits : Nat) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
     (onOk : SeLe4n.ObjId → SeLe4n.Slot → Nat → α) : α :=
-  resolveAddressBitsLevel (resolveAddressBitsWalk nodeCap cptr nBits st fun c _ => c) cptr
-    (resolveAddressBitsWalk nodeCap cptr nBits st fun _ n => n) st onErr onOk
+  match nodeCap.target with
+  | .object id =>
+    let rest := nodeDescends id nodeCap.cnodeGuard nodeCap.cnodeGuardSize cptr nBits st
+    resolveNodeLevel
+      (resolveNodeWalk cptr st (fun i _ _ _ => i) rest id nodeCap.cnodeGuard
+        nodeCap.cnodeGuardSize nBits)
+      (resolveNodeWalk cptr st (fun _ g _ _ => g) rest id nodeCap.cnodeGuard
+        nodeCap.cnodeGuardSize nBits)
+      (resolveNodeWalk cptr st (fun _ _ z _ => z) rest id nodeCap.cnodeGuard
+        nodeCap.cnodeGuardSize nBits)
+      cptr
+      (resolveNodeWalk cptr st (fun _ _ _ n => n) rest id nodeCap.cnodeGuard
+        nodeCap.cnodeGuardSize nBits)
+      st onErr onOk
+  | _ => onErr 1 0 0 0
 
-/-- The walk hands `stop` the capability and the bits it is asked for one at a
-time. -/
-theorem resolveAddressBitsWalk_stop {β : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
-    (stop : Capability → Nat → β) :
-    ∀ (nBits : Nat) (nodeCap : Capability),
-      resolveAddressBitsWalk nodeCap cptr nBits st stop =
-        stop (resolveAddressBitsWalk nodeCap cptr nBits st fun c _ => c)
-          (resolveAddressBitsWalk nodeCap cptr nBits st fun _ n => n) := by
+/-- The walk hands `stop` the four words it is asked for one at a time. -/
+theorem resolveNodeWalk_stop {β : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
+    (stop : SeLe4n.ObjId → UInt64 → UInt8 → Nat → β) :
+    ∀ (nBits rest : Nat) (id : SeLe4n.ObjId) (guard : UInt64) (gsz : UInt8),
+      resolveNodeWalk cptr st stop rest id guard gsz nBits =
+        stop (resolveNodeWalk cptr st (fun i _ _ _ => i) rest id guard gsz nBits)
+          (resolveNodeWalk cptr st (fun _ g _ _ => g) rest id guard gsz nBits)
+          (resolveNodeWalk cptr st (fun _ _ z _ => z) rest id guard gsz nBits)
+          (resolveNodeWalk cptr st (fun _ _ _ n => n) rest id guard gsz nBits) := by
   intro nBits
   induction nBits using Nat.strongRecOn with
   | _ n ih =>
-    intro nodeCap
-    rw [resolveAddressBitsWalk.eq_def nodeCap cptr n st stop,
-      resolveAddressBitsWalk.eq_def nodeCap cptr n st (fun c _ => c),
-      resolveAddressBitsWalk.eq_def nodeCap cptr n st (fun _ n => n)]
-    cases nodeCap.target with
-    | object id =>
-      simp only
-      cases st.getCNode? id with
+    intro rest id guard gsz
+    rw [resolveNodeWalk.eq_def cptr st stop,
+      resolveNodeWalk.eq_def cptr st (fun i _ _ _ => i),
+      resolveNodeWalk.eq_def cptr st (fun _ g _ _ => g),
+      resolveNodeWalk.eq_def cptr st (fun _ _ z _ => z),
+      resolveNodeWalk.eq_def cptr st (fun _ _ _ n => n)]
+    split
+    · rfl
+    · cases st.getCNode? id with
       | none => rfl
       | some cn =>
         simp only
-        split
-        · rfl
-        · split
-          · rfl
-          · split
-            · rename_i cap _
-              exact ih _ (by omega) cap
-            · rfl
-    | _ => rfl
+        cases cn.lookup (cptr.slotAt rest cn.radixWidth) with
+        | none => rfl
+        | some cap => exact ih rest (by omega) _ _ _ _
+
+/-- A CNode capability names the object its target word does. -/
+theorem isCNodeCap_target {st : SystemState} {cap : Capability} (h : isCNodeCap st cap = true) :
+    cap.target = .object ⟨cap.targetWord⟩ := by
+  unfold isCNodeCap at h
+  rw [← Capability.target_word cap]
+  split at h
+  · next id hT => rw [hT]; rfl
+  · cases h
 
 theorem resolveAddressBitsK_eq {α : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
@@ -383,44 +330,73 @@ theorem resolveAddressBitsK_eq {α : Type} (cptr : SeLe4n.CPtr) (st : SystemStat
         | .ok (ref, n) => onOk ref.cnode ref.slot n := by
   intro nBits nodeCap
   unfold resolveAddressBitsK
-  rw [← resolveAddressBitsWalk_stop cptr st
-    (fun c n => resolveAddressBitsLevel c cptr n st onErr onOk)]
-  revert nodeCap
-  induction nBits using Nat.strongRecOn with
+  simp only [← resolveNodeWalk_stop cptr st
+    (fun i g z n => resolveNodeLevel i g z cptr n st onErr onOk)]
+  induction nBits using Nat.strongRecOn generalizing nodeCap with
   | _ n ih =>
-    intro nodeCap
-    rw [resolveAddressBitsWalk, resolveAddressBits]
-    unfold resolveAddressBitsLevel
+    rw [resolveAddressBits]
     cases hT : nodeCap.target with
     | object id =>
       simp only
+      rw [resolveNodeWalk]
       cases hC : st.getCNode? id with
-      | none => rfl
+      | none =>
+        simp only [resolveNodeLevel, hC, dite_eq_ite, ite_self]; rfl
       | some cn =>
         simp only
         by_cases hG : nodeCap.cnodeGuardSize.toNat > n ∨
             cptr.guardWord (n - nodeCap.cnodeGuardSize.toNat) nodeCap.cnodeGuardSize.toNat ≠
               nodeCap.cnodeGuard
-        · simp only [hG, ↓reduceIte]; rfl
+        · simp only [nodeDescends, resolveNodeLevel, hC, hG, ↓reduceIte, true_or, ↓reduceDIte]
+          rfl
         · by_cases hL : nodeCap.cnodeGuardSize.toNat + cn.radixWidth > n ∨
               nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0
-          · simp only [hG, hL, ↓reduceIte, ↓reduceDIte]; rfl
+          · simp only [nodeDescends, resolveNodeLevel, hC, hG, hL, ↓reduceIte, true_or,
+              ↓reduceDIte]
+            rfl
           · by_cases hE : n = nodeCap.cnodeGuardSize.toNat + cn.radixWidth
             · have hZ : n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 := by omega
-              simp only [hG, hL, hZ, nextNodeCap?, decide_true, ↓reduceIte, ↓reduceDIte]
-              simp [← hE]
+              simp only [nodeDescends, resolveNodeLevel, hC, hG, hL, hZ, ↓reduceIte, true_or,
+                ↓reduceDIte]
+              simp only [← hE, ↓reduceIte, ↓reduceDIte]
             · have hZ : ¬ n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 := by omega
-              simp only [hG, hL, hE, hZ, nextNodeCap?, decide_false, Bool.false_eq_true,
-                ↓reduceIte, ↓reduceDIte]
               cases hLk : cn.lookup (cptr.slotAt
                   (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth) with
-              | none => rfl
+              | none =>
+                simp only [nodeDescends, resolveNodeLevel, hC, hG, hL, hE, hZ, hLk, ↓reduceIte,
+                  true_or, ↓reduceDIte]
               | some cap =>
-                dsimp only
                 by_cases hN : isCNodeCap st cap = true
-                · simp only [hN, ↓reduceIte]; exact ih _ (by omega) cap
-                · simp only [hN, Bool.false_eq_true, ↓reduceIte]
+                · have hR : ¬ (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 ∨
+                      n ≤ n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) := by omega
+                  have hI := ih _ (show n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) < n by
+                    omega) cap
+                  rw [isCNodeCap_target hN] at hI
+                  have hD : nodeDescends id nodeCap.cnodeGuard nodeCap.cnodeGuardSize cptr n st =
+                      n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) := by
+                    simp only [nodeDescends, hC, hG, hL, hZ, hLk, hN, ↓reduceIte]
+                  rw [hD, dif_neg hR]
+                  simp only [hG, hL, hE, hLk, hN, ↓reduceIte, ↓reduceDIte]
+                  exact hI
+                · simp only [nodeDescends, resolveNodeLevel, hC, hG, hL, hE, hZ, hLk, hN,
+                    ↓reduceIte, true_or, ↓reduceDIte, Bool.false_eq_true]
     | _ => simp only; rfl
+
+/-- `resolveAddressBits` as compiled: the continuation form, its result built at
+the end. -/
+def resolveAddressBitsImpl (nodeCap : Capability) (cptr : SeLe4n.CPtr) (nBits : Nat)
+    (st : SystemState) : Except LookupFault (SlotRef × Nat) :=
+  resolveAddressBitsK nodeCap cptr nBits st
+    (fun t w1 w2 w3 => .error (LookupFault.ofWords t w1 w2 w3))
+    (fun c s n => .ok ({ cnode := c, slot := s }, n))
+
+@[csimp] theorem resolveAddressBits_eq_impl : @resolveAddressBits = @resolveAddressBitsImpl := by
+  funext nodeCap cptr nBits st
+  unfold resolveAddressBitsImpl
+  rw [resolveAddressBitsK_eq]
+  cases resolveAddressBits nodeCap cptr nBits st with
+  | error f => exact congrArg Except.error (LookupFault.ofWords_word f).symm
+  | ok r => rfl
 
 /-- The walk reads only CNodes: two states that read every CNode alike resolve
 every address alike.  A capability transfer resolves the sender's addresses
