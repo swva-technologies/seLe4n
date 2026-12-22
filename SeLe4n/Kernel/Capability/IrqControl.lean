@@ -70,20 +70,21 @@ noncomputable def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (
   cspaceInstallPerform control dst (Capability.irqHandlerOf (UInt64.ofNat line)) .mint
     (Architecture.setIrqLineSignal st line true)
 
-/-- `irqControlGetPerform` as compiled: the handler capability written over the
-destination slot's own record and its target (`CNode.insertIrqHandlerCap`), so
+/-- `irqControlGetPerform` as compiled: the handler capability written into
+the destination slot's own words (`CNode.insertFields`), so
 the issue builds neither a capability nor its target. -/
 @[inline] def irqControlGetPerformImpl (control dst : CSpaceAddr) (line : Nat)
     (st : SystemState) : SystemState :=
   ((Architecture.setIrqLineSignal st line true).storeCNodeWith dst.cnode
-    (·.insertIrqHandlerCap dst.slot (UInt64.ofNat line) (AccessRightSet.ofList [.write]))).cdtAddChild
+    (·.insertFields dst.slot (.irqHandler (UInt64.ofNat line)) (AccessRightSet.ofList [.write])
+      SeLe4n.Badge.zero false 0 0 0)).cdtAddChild
     control dst .mint
 
 @[csimp] theorem irqControlGetPerform_eq_impl :
     @irqControlGetPerform = @irqControlGetPerformImpl := by
   funext control dst line st
   unfold irqControlGetPerform irqControlGetPerformImpl cspaceInstallPerform
-  simp only [CNode.insertIrqHandlerCap_eq_insert]; rfl
+  simp only [CNode.insertFields_eq_insert]; rfl
 
 /-- `irqControlGetAdmitted` on the slots' words, so the live arm builds no
 address record. -/
@@ -484,9 +485,10 @@ theorem irqHandlerSetNotification_deleteCopyAdmitted {line : Nat} {src : CSpaceA
     obtain ⟨cn', hD', hW⟩ := (hAg (irqNodeId line)).cnode_fwd hAt
     have hG' := (SystemState.getCNode?_eq_some_iff _ _ cn').mpr hD'
     have hLk : cn'.lookup irqNodeSlot = none := by
-      rw [CNode.proj_eq_of_withoutLinks_eq (·.lookup irqNodeSlot) hW, CNode.lookup_eq_lookupCells]
-      unfold CNode.lookupCells CNode.remove
-      simp [slotArrayGet_setIfInBounds]
+      rw [CNode.proj_eq_of_withoutLinks_eq (·.lookup irqNodeSlot) hW]
+      show slotArrayGet (cn.remove irqNodeSlot).cells irqNodeSlot = none
+      rw [CNode.cells_remove, slotArrayGet_setIfInBounds]
+      simp
     have hAd : cn'.slotAddressable irqNodeSlot = true := by
       rw [CNode.proj_eq_of_withoutLinks_eq (·.slotAddressable irqNodeSlot) hW]
       exact hSA

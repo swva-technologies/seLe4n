@@ -53,6 +53,81 @@ def capAt (a : WordArray) (i : Nat) : Option Capability :=
   Capability.ofSlotWords (a.get (8 * i)) (a.get (8 * i + 1)) (a.get (8 * i + 2))
     (a.get (8 * i + 3)) (a.get (8 * i + 4)) (a.get (8 * i + 5)) (a.get (8 * i + 6))
 
+/-- The slot a byte list starts with, read word by word. -/
+def capOfBytes (l : List UInt8) : Option Capability :=
+  Capability.ofSlotWords (WordArray.headOf l) (WordArray.headOf (l.drop 8))
+    (WordArray.headOf (l.drop 16)) (WordArray.headOf (l.drop 24)) (WordArray.headOf (l.drop 32))
+    (WordArray.headOf (l.drop 40)) (WordArray.headOf (l.drop 48))
+
+theorem capAt_eq_capOfBytes (a : WordArray) (i : Nat) :
+    capAt a i = capOfBytes (a.bytes.data.toList.drop (64 * i)) := by
+  simp only [capAt, capOfBytes, WordArray.get_eq_headOf, List.drop_drop, Nat.mul_add,
+    ← Nat.mul_assoc, Nat.reduceMul]
+
+/-- The first `n` slots of a byte list, 64 bytes each, in one pass over it: the
+boot configurations' proofs evaluate a CNode's slots through this. -/
+def capsOfBytes : Nat → List UInt8 → List (Option Capability)
+  | 0, _ => []
+  | n + 1, l => capOfBytes l :: capsOfBytes n (l.drop 64)
+
+@[simp] theorem length_capsOfBytes (n : Nat) (l : List UInt8) : (capsOfBytes n l).length = n := by
+  induction n generalizing l with
+  | zero => rfl
+  | succ n ih => simp [capsOfBytes, ih]
+
+theorem getElem_capsOfBytes (n : Nat) (l : List UInt8) (i : Nat)
+    (h : i < (capsOfBytes n l).length) : (capsOfBytes n l)[i] = capOfBytes (l.drop (64 * i)) := by
+  induction n generalizing l i with
+  | zero => simp at h
+  | succ n ih =>
+    cases i with
+    | zero => rfl
+    | succ i =>
+      have h' : i < (capsOfBytes n (l.drop 64)).length := by simpa using h
+      simp only [capsOfBytes, List.getElem_cons_succ]
+      rw [ih _ _ h', List.drop_drop]
+      congr 2; omega
+
+/-- A slot's 64 bytes: its eight words. -/
+def slotBytes (o : Option Capability) : List UInt8 :=
+  WordArray.wordBytes (capSlotWord o 0) ++ (WordArray.wordBytes (capSlotWord o 1) ++
+    (WordArray.wordBytes (capSlotWord o 2) ++ (WordArray.wordBytes (capSlotWord o 3) ++
+      (WordArray.wordBytes (capSlotWord o 4) ++ (WordArray.wordBytes (capSlotWord o 5) ++
+        (WordArray.wordBytes (capSlotWord o 6) ++ WordArray.wordBytes (capSlotWord o 7)))))))
+
+theorem length_slotBytes (o : Option Capability) : (slotBytes o).length = 64 := rfl
+
+/-- The bytes of a list of slots. -/
+def slotsBytes : List (Option Capability) → List UInt8
+  | [] => []
+  | o :: t => slotBytes o ++ slotsBytes t
+
+theorem length_slotsBytes (l : List (Option Capability)) :
+    (slotsBytes l).length = 64 * l.length := by
+  induction l with
+  | nil => rfl
+  | cons o t ih => simp only [slotsBytes, List.length_append, length_slotBytes, ih,
+      List.length_cons]; omega
+
+theorem drop_slotsBytes (l : List (Option Capability)) (i : Nat) (h : i < l.length) :
+    (slotsBytes l).drop (64 * i) = slotBytes l[i] ++ slotsBytes (l.drop (i + 1)) := by
+  induction l generalizing i with
+  | nil => simp at h
+  | cons o t ih =>
+    cases i with
+    | zero => simp [slotsBytes]
+    | succ i =>
+      have e : 64 * (i + 1) = (slotBytes o).length + 64 * i := by rw [length_slotBytes]; omega
+      rw [slotsBytes, e, List.drop_length_add_append, ih i (by simpa using h)]
+      simp
+
+/-- Word `k` of a slot's bytes. -/
+theorem headOf_slotBytes (o : Option Capability) (r : List UInt8) {k : Nat} (hk : k < 8) :
+    WordArray.headOf ((slotBytes o ++ r).drop (8 * k)) = capSlotWord o k := by
+  have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact WordArray.ofBytes_bytes _
+
 /-- **`n` capability slots as words.** -/
 structure CapArray (n : Nat) where
   words : WordArray
@@ -66,12 +141,25 @@ variable {n : Nat}
 
 /-- **The slots, decoded**: the view the theorems read. -/
 noncomputable def view (a : CapArray n) : Array (Option Capability) :=
+  ⟨capsOfBytes n a.words.bytes.data.toList⟩
+
+/-- `view` as compiled, for the boot checks, the frozen image and the suites,
+which walk a whole CNode off the syscall path. -/
+def viewImpl (a : CapArray n) : Array (Option Capability) :=
   Array.ofFn (n := n) fun i => capAt a.words i
 
-@[simp] theorem size_view (a : CapArray n) : a.view.size = n := by simp [view]
+@[simp] theorem size_view (a : CapArray n) : a.view.size = n := length_capsOfBytes _ _
 
 @[simp] theorem getElem_view (a : CapArray n) (i : Nat) (h : i < a.view.size) :
-    a.view[i] = capAt a.words i := by simp [view]
+    a.view[i] = capAt a.words i := by
+  rw [capAt_eq_capOfBytes]
+  exact getElem_capsOfBytes n _ i (by simpa using h)
+
+@[csimp] theorem view_eq_impl : @view = @viewImpl := by
+  funext n a
+  apply Array.ext
+  · simp [viewImpl]
+  · intro i h1 h2; rw [getElem_view]; simp [viewImpl]
 
 /-- **Two capability arrays with the same slots are equal.** -/
 theorem ext_view {a b : CapArray n} (h : a.view = b.view) : a = b := by
@@ -180,7 +268,7 @@ def put (a : CapArray n) (i : Nat) (o : Option Capability) : CapArray n where
     · rw [if_neg hi, if_neg (by omega)]
 
 /-- `n` empty slots. -/
-noncomputable def empty (n : Nat) : CapArray n where
+def empty (n : Nat) : CapArray n where
   words := WordArray.zeros (8 * n)
   size_eq := by simp
   canon := by
@@ -192,6 +280,33 @@ noncomputable def empty (n : Nat) : CapArray n where
   · simp
   · intro j h1 h2
     simp [empty, capAt]
+
+/-- The empty slots over words already known to be zeros: a carve computes its
+byte count as a shift (`WordArray.zerosW`). -/
+def ofZeros (words : WordArray) (h : words = WordArray.zeros (8 * n)) : CapArray n where
+  words := words
+  size_eq := by rw [h]; exact (empty n).size_eq
+  canon := by rw [h]; exact (empty n).canon
+
+theorem ofZeros_eq (words : WordArray) (h : words = WordArray.zeros (8 * n)) :
+    ofZeros words h = empty n := by subst h; rfl
+
+/-- Slot `i` rewritten by `f`; nothing past the end (the specification). -/
+def modify (a : CapArray n) (i : Nat) (f : Option Capability → Option Capability) : CapArray n :=
+  a.put i (f (capAt a.words i))
+
+@[simp] theorem view_modify (a : CapArray n) (i : Nat)
+    (f : Option Capability → Option Capability) : (a.modify i f).view = a.view.modify i f := by
+  unfold modify
+  rw [view_put]
+  apply Array.ext
+  · simp
+  · intro j h1 h2
+    have hj : j < a.view.size := by simpa using h1
+    rw [Array.getElem_setIfInBounds hj, Array.getElem_modify]
+    split
+    · next e => subst e; rw [getElem_view]
+    · rfl
 
 end CapArray
 
@@ -246,9 +361,329 @@ theorem putWordsAt_eq (a : WordArray) (s : Slot) (o : Option Capability) :
       (capSlotWord o 4) (capSlotWord o 5) (capSlotWord o 6) = putCapAt a s.toNat o := by
   simp only [putWordsAt, setSlotWordAt_eq, putCapAt, Nat.add_zero]
 
+/-- The seven words are those of a slot holding `o`. -/
+def SlotWordsOf (o : Option Capability) (w0 w1 w2 w3 w4 w5 w6 : UInt64) : Prop :=
+  w0 = capSlotWord o 0 ∧ w1 = capSlotWord o 1 ∧ w2 = capSlotWord o 2 ∧ w3 = capSlotWord o 3 ∧
+    w4 = capSlotWord o 4 ∧ w5 = capSlotWord o 5 ∧ w6 = capSlotWord o 6
+
+theorem Capability.slotWordsOf (c : Capability) :
+    SlotWordsOf (some c) c.head c.target.word c.badgeWord.word c.mapVaddr.word c.mapEpoch
+      c.freeIndexWord c.cnodeGuard :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem slotWordsOf_none : SlotWordsOf none 0 0 0 0 0 0 0 := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+namespace CapArray
+
+variable {n : Nat}
+
+/-- `put` at a slot in range, compiled: seven word stores in place.  The words
+are some slot's (`hw`), so no capability is built to pass them. -/
+@[inline] def putWords (a : CapArray n) (s : Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
+    (hs : s.toNat < n) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : CapArray n where
+  words := putWordsAt a.words s w0 w1 w2 w3 w4 w5 w6
+  size_eq := by
+    obtain ⟨o, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hw
+    rw [putWordsAt_eq, putCapAt_size, a.size_eq]
+  canon := by
+    obtain ⟨o, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hw
+    have := (a.put s.toNat o).canon
+    simpa only [putWordsAt_eq, put, if_pos hs] using this
+
+theorem putWords_eq (a : CapArray n) (s : Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
+    (hs : s.toNat < n) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) {o : Option Capability}
+    (h : SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) :
+    a.putWords s w0 w1 w2 w3 w4 w5 w6 hs hw = a.put s.toNat o := by
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h
+  simp only [putWords, putWordsAt_eq, put, if_pos hs]
+
+end CapArray
+
 /-- A slot holds no capability exactly when its head word is zero. -/
 theorem capAt_eq_none_iff (a : WordArray) (i : Nat) : capAt a i = none ↔ a.get (8 * i) = 0 := by
   unfold capAt Capability.ofSlotWords
   split <;> simp_all
+
+/-- A word array that holds `o`'s words in slot `i` and `a`'s everywhere else is
+`putCapAt`'s. -/
+theorem eq_putCapAt {a b : WordArray} {n i : Nat} {o : Option Capability}
+    (ha : a.bytes.size = 8 * (8 * n)) (hb : b.bytes.size = a.bytes.size) (hi : i < n)
+    (hSelf : ∀ k, k < 7 → b.get (8 * i + k) = capSlotWord o k)
+    (hOther : ∀ j, (j < 8 * i ∨ 8 * i + 7 ≤ j) → b.get j = a.get j) : b = putCapAt a i o := by
+  apply WordArray.ext_words (n := 8 * n) (hb.trans ha) (by rw [putCapAt_size, ha])
+  intro j _
+  by_cases h : j < 8 * i ∨ 8 * i + 7 ≤ j
+  · rw [hOther j h, putCapAt_get_other _ _ _ h]
+  · have hk : j - 8 * i < 7 := by omega
+    have e : j = 8 * i + (j - 8 * i) := by omega
+    have hSize : 8 * i + 8 ≤ a.size := by unfold WordArray.size; omega
+    rw [e, hSelf _ hk, putCapAt_get_self _ _ _ hSize hk]
+
+/-! ### One slot's record, free index or occupancy in place -/
+
+/-- The head word with its mapping flag and ASID replaced; the other fields as
+they were. -/
+@[inline] def Capability.headWithMapping (h : UInt64) (mapped : Bool) (asid : UInt16) : UInt64 :=
+  headWord (headTag h) (headRights h) (headGuardSize h) (headBadged h) mapped asid
+
+theorem Capability.headWithMapping_head (c : Capability) (mapped : Bool) (asid : UInt16) :
+    headWithMapping c.head mapped asid =
+      headWord c.target.tagWord c.rights.word c.cnodeGuardSize c.badged mapped asid := by
+  have hT : c.target.tagWord.toNat < 9 := by
+    rw [CapTarget.tagWord_toNat]; exact CapTarget.tag_lt _
+  unfold headWithMapping head
+  rw [headTag_headWord hT, headRights_headWord hT, headGuardSize_headWord hT,
+    headBadged_headWord hT]
+
+/-- The slot's capability with its mapping words replaced, an empty slot left. -/
+def capWithMappingWords (mapped : Bool) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
+    (epoch : UInt64) : Option Capability → Option Capability
+  | some c => some { c with mapAsid := asid, mapVaddr := vaddr, mapEpoch := epoch, mapped := mapped }
+  | none => none
+
+/-- The slot's capability with free index word `w`, an empty slot left. -/
+def capWithFreeWord (w : UInt64) : Option Capability → Option Capability
+  | some c => some { c with freeIndexWord := w }
+  | none => none
+
+/-- Slot `s`'s mapping words written in place: the head's flag and ASID, the
+address and the epoch.  An empty slot is left as it is. -/
+@[noinline] def setMappingWordsAt (a : WordArray) (s : Slot) (mapped : Bool) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : WordArray :=
+  let h := slotWordAt a s 0 0 rfl (by decide)
+  if h = 0 then a
+  else
+    let a := setSlotWordAt a s 0 0 rfl (by decide) (Capability.headWithMapping h mapped asid.word)
+    let a := setSlotWordAt a s 3 24 rfl (by decide) vaddr.word
+    setSlotWordAt a s 4 32 rfl (by decide) epoch
+
+/-- Slot `s`'s free index word written in place; an empty slot is left as it
+is. -/
+@[noinline] def setFreeWordAt (a : WordArray) (s : Slot) (w : UInt64) : WordArray :=
+  if slotWordAt a s 0 0 rfl (by decide) = 0 then a
+  else setSlotWordAt a s 5 40 rfl (by decide) w
+
+/-- Whether slot `s` holds a capability: its head word is not zero. -/
+@[inline] def slotOccupiedW (a : WordArray) (s : Slot) : Bool :=
+  slotWordAt a s 0 0 rfl (by decide) != 0
+
+namespace CapArray
+
+variable {n : Nat}
+
+/-- A slot past the array's end holds nothing. -/
+theorem capAt_of_le (a : CapArray n) {i : Nat} (h : n ≤ i) : capAt a.words i = none := by
+  have : a.words.get (8 * i) = 0 := WordArray.get_of_size_le _ (by rw [a.size_eq]; omega)
+  unfold capAt Capability.ofSlotWords; rw [if_pos this]
+
+theorem slotOccupiedW_eq (a : CapArray n) (s : Slot) :
+    slotOccupiedW a.words s = (capAt a.words s.toNat).isSome := by
+  unfold slotOccupiedW
+  rw [slotWordAt_eq, Nat.add_zero]
+  cases h : capAt a.words s.toNat with
+  | none => simp [(capAt_eq_none_iff _ _).1 h]
+  | some c =>
+    have : a.words.get (8 * s.toNat) ≠ 0 := fun e => by
+      rw [(capAt_eq_none_iff _ _).2 e] at h; cases h
+    simp [this]
+
+theorem get_of_capAt (a : CapArray n) {i : Nat} {c : Capability} (h : capAt a.words i = some c) :
+    i < n ∧ ∀ k, k < 8 → a.words.get (8 * i + k) = capSlotWord (some c) k := by
+  have hi : i < n := by
+    by_cases hi : i < n
+    · exact hi
+    · rw [a.capAt_of_le (by omega)] at h; cases h
+  exact ⟨hi, fun k hk => by rw [a.canon i hi k hk, h]⟩
+
+theorem words_modify_of_none (a : CapArray n) {i : Nat} {f : Option Capability → Option Capability}
+    (hf : f none = none) (h : capAt a.words i = none) : (a.modify i f) = a := by
+  apply ext_view
+  rw [view_modify]
+  apply Array.ext (by simp)
+  intro j h1 h2
+  rw [Array.getElem_modify]
+  split
+  · next e => subst e; rw [getElem_view, h, hf]
+  · rfl
+
+theorem setMappingWordsAt_eq (a : CapArray n) (s : Slot) (mapped : Bool) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
+    setMappingWordsAt a.words s mapped asid vaddr epoch =
+      (a.modify s.toNat (capWithMappingWords mapped asid vaddr epoch)).words := by
+  unfold setMappingWordsAt
+  simp only [slotWordAt_eq, setSlotWordAt_eq, Nat.add_zero]
+  cases h : capAt a.words s.toNat with
+  | none => rw [if_pos ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
+  | some c =>
+    have h0 : a.words.get (8 * s.toNat) ≠ 0 := fun e => by
+      rw [(capAt_eq_none_iff _ _).2 e] at h; cases h
+    obtain ⟨hi, hg⟩ := a.get_of_capAt h
+    have hSize : 8 * s.toNat + 8 ≤ a.words.size := by
+      have := a.size_eq; unfold WordArray.size; omega
+    have hHead := hg 0 (by decide)
+    rw [Nat.add_zero] at hHead
+    rw [if_neg h0]
+    simp only [modify, put, if_pos hi, h]
+    refine eq_putCapAt a.size_eq (by simp) hi (fun k hk => ?_) (fun j hj => ?_)
+    · have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · simp (disch := omega) only [Nat.add_zero, WordArray.get_set_ne, WordArray.get_set_self,
+          hHead]
+        exact c.headWithMapping_head mapped asid.word
+      all_goals
+        simp (disch := ((try simp only [WordArray.size_set]); omega)) only
+          [WordArray.get_set_ne, WordArray.get_set_self, hg]
+        rfl
+    · simp (disch := omega) only [WordArray.get_set_ne]
+
+theorem setFreeWordAt_eq (a : CapArray n) (s : Slot) (w : UInt64) :
+    setFreeWordAt a.words s w = (a.modify s.toNat (capWithFreeWord w)).words := by
+  unfold setFreeWordAt
+  simp only [slotWordAt_eq, setSlotWordAt_eq, Nat.add_zero]
+  cases h : capAt a.words s.toNat with
+  | none => rw [if_pos ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
+  | some c =>
+    have h0 : a.words.get (8 * s.toNat) ≠ 0 := fun e => by
+      rw [(capAt_eq_none_iff _ _).2 e] at h; cases h
+    obtain ⟨hi, hg⟩ := a.get_of_capAt h
+    have hSize : 8 * s.toNat + 8 ≤ a.words.size := by
+      have := a.size_eq; unfold WordArray.size; omega
+    have hHead := hg 0 (by decide)
+    rw [Nat.add_zero] at hHead
+    rw [if_neg h0]
+    simp only [modify, put, if_pos hi, h]
+    refine eq_putCapAt a.size_eq (by simp) hi (fun k hk => ?_) (fun j hj => ?_)
+    · have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp (disch := ((try simp only [WordArray.size_set]); omega)) only
+          [Nat.add_zero, WordArray.get_set_ne, WordArray.get_set_self, hg, hHead] <;> rfl
+    · simp (disch := omega) only [WordArray.get_set_ne]
+
+/-- `modify` by the mapping words, compiled: written in place. -/
+@[inline] def setMapping (a : CapArray n) (s : Slot) (mapped : Bool) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CapArray n where
+  words := setMappingWordsAt a.words s mapped asid vaddr epoch
+  size_eq := by rw [setMappingWordsAt_eq]; exact (a.modify _ _).size_eq
+  canon := by rw [setMappingWordsAt_eq]; exact (a.modify _ _).canon
+
+theorem setMapping_eq (a : CapArray n) (s : Slot) (mapped : Bool) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
+    a.setMapping s mapped asid vaddr epoch =
+      a.modify s.toNat (capWithMappingWords mapped asid vaddr epoch) := by
+  simp only [setMapping, setMappingWordsAt_eq]
+
+/-- `modify` by the free index word, compiled: written in place. -/
+@[inline] def setFreeWord (a : CapArray n) (s : Slot) (w : UInt64) : CapArray n where
+  words := setFreeWordAt a.words s w
+  size_eq := by rw [setFreeWordAt_eq]; exact (a.modify _ _).size_eq
+  canon := by rw [setFreeWordAt_eq]; exact (a.modify _ _).canon
+
+theorem setFreeWord_eq (a : CapArray n) (s : Slot) (w : UInt64) :
+    a.setFreeWord s w = a.modify s.toNat (capWithFreeWord w) := by
+  simp only [setFreeWord, setFreeWordAt_eq]
+
+/-- Every slot rewritten by `g` at its index, from `k - 1` down (a whole-CNode
+filter, off the syscall path). -/
+def mapBelow (g : Nat → Option Capability → Option Capability) : Nat → CapArray n → CapArray n
+  | 0, a => a
+  | k + 1, a => mapBelow g k (a.modify k (g k))
+
+theorem view_mapBelow (g : Nat → Option Capability → Option Capability) (k : Nat)
+    (a : CapArray n) (i : Nat) (hi : i < n) :
+    capAt (mapBelow g k a).words i = if i < k then g i (capAt a.words i) else capAt a.words i := by
+  induction k generalizing a with
+  | zero => simp [mapBelow]
+  | succ k ih =>
+    rw [mapBelow, ih]
+    have hm : capAt (a.modify k (g k)).words i =
+        if k = i then g k (capAt a.words i) else capAt a.words i := by
+      have e := congrArg (fun v => v[i]?) (view_modify a k (g k))
+      simp only [Array.getElem?_modify, Array.getElem?_eq_getElem (h := show i < a.view.size by simpa using hi),
+        Array.getElem?_eq_getElem (h := show i < (a.modify k (g k)).view.size by simpa using hi),
+        getElem_view, Option.map_some] at e
+      split at e
+      · next h => rw [if_pos h]; exact Option.some.inj e
+      · next h => rw [if_neg h]; exact Option.some.inj e
+    rw [hm]
+    by_cases h1 : i < k
+    · rw [if_pos h1, if_neg (by omega), if_pos (by omega)]
+    · rw [if_neg h1]
+      by_cases h2 : k = i
+      · subst h2; rw [if_pos rfl, if_pos (by omega)]
+      · rw [if_neg h2, if_neg (by omega)]
+
+/-- Every slot rewritten by `g` at its index. -/
+def mapIdx (a : CapArray n) (g : Nat → Option Capability → Option Capability) : CapArray n :=
+  mapBelow g n a
+
+@[simp] theorem view_mapIdx (a : CapArray n)
+    (g : Nat → Option Capability → Option Capability) : (a.mapIdx g).view = a.view.mapIdx g := by
+  apply Array.ext
+  · simp
+  · intro i h1 h2
+    have hi : i < n := by simpa using h1
+    rw [getElem_view, mapIdx, view_mapBelow _ _ _ _ hi, if_pos hi]
+    simp
+
+theorem get_slotsBytes (l : List (Option Capability)) {i : Nat} (hi : i < l.length) {k : Nat}
+    (hk : k < 8) :
+    WordArray.get ⟨⟨(slotsBytes l).toArray⟩⟩ (8 * i + k) = capSlotWord l[i] k := by
+  rw [WordArray.get_eq_headOf, show 8 * (8 * i + k) = 64 * i + 8 * k by omega, ← List.drop_drop,
+    drop_slotsBytes l i hi]
+  exact headOf_slotBytes _ _ hk
+
+theorem capAt_slotsBytes (l : List (Option Capability)) {i : Nat} (hi : i < l.length) :
+    capAt ⟨⟨(slotsBytes l).toArray⟩⟩ i = l[i] := by
+  have g0 := get_slotsBytes l hi (k := 0) (by decide)
+  rw [Nat.add_zero] at g0
+  unfold capAt
+  rw [g0, get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide),
+    get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide),
+    get_slotsBytes l hi (by decide), get_slotsBytes l hi (by decide)]
+  exact ofSlotWords_capSlotWord _
+
+/-- **The slots holding the capabilities of `cells`**, the bytes written in one
+pass (`slotsBytes`): what a configured CNode is built from. -/
+noncomputable def ofCells (cells : Array (Option Capability)) (h : cells.size = n) :
+    CapArray n where
+  words := ⟨⟨(slotsBytes cells.toList).toArray⟩⟩
+  size_eq := by
+    show (slotsBytes cells.toList).length = _
+    rw [length_slotsBytes, Array.length_toList, h]; omega
+  canon := by
+    intro i hi k hk
+    have hl : i < cells.toList.length := by rw [Array.length_toList, h]; exact hi
+    rw [get_slotsBytes _ hl hk, capAt_slotsBytes _ hl]
+
+@[simp] theorem view_ofCells (cells : Array (Option Capability)) (h : cells.size = n) :
+    (ofCells cells h).view = cells := by
+  apply Array.ext
+  · simp [h]
+  · intro i h1 h2
+    rw [getElem_view]
+    exact capAt_slotsBytes cells.toList h2
+
+/-- `ofCells` as compiled: each slot of empty words written in place. -/
+def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapArray n :=
+  (empty n).mapIdx fun i _ => cells.getD i none
+
+@[csimp] theorem ofCells_eq_impl : @ofCells = @ofCellsImpl := by
+  funext n cells h
+  apply ext_view
+  rw [view_ofCells, ofCellsImpl, view_mapIdx, view_empty]
+  apply Array.ext
+  · simp [h]
+  · intro i h1 h2; simp [h1]
+
+/-- A copy that shares nothing (`WordArray.unshare`). -/
+@[inline] def unshare (a : CapArray n) : CapArray n where
+  words := a.words.unshare
+  size_eq := by rw [WordArray.unshare_eq]; exact a.size_eq
+  canon := by rw [WordArray.unshare_eq]; exact a.canon
+
+@[simp] theorem unshare_eq (a : CapArray n) : a.unshare = a := by
+  cases a; simp only [unshare, WordArray.unshare_eq]
+
+end CapArray
 
 end SeLe4n.Model

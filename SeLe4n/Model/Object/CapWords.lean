@@ -6,7 +6,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n.Model.Object.Types
+import SeLe4n.Model.Object.Capability
 
 /-!
 # A capability as machine words

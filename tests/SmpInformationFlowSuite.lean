@@ -3779,7 +3779,7 @@ private def runCNodeRedactionChecks : IO Unit := do
     (have _h : (projectCNode probeLabeling highObserver probeCNodeValue).lookup lowSlot
         = some lowSlotCap :=
       projectCNode_lookup_monotone probeLabeling lowLabel_flowsTo_highLabel probeCNodeValue
-        lowSlot lowSlotCap (by simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
+        lowSlot lowSlotCap (by simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide +kernel)
      true)
   -- The same story at the observable-state layer, on every core.
   assertBool "the observable CNode IS the filtered CNode, on every core (theorem level)"
@@ -3812,7 +3812,7 @@ private def runCNodeRedactionChecks : IO Unit := do
           (fun cn₁ h => by
             rw [onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode
               probeCNodeValue probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)] at h
-            injection h with h; injection h with h; subst h; simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
+            injection h with h; injection h with h; subst h; simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide +kernel)
       true))
   -- Capability-target observability: all three CapTarget arms.
   assertBool "capTargetObservable gates .object by the target's label"

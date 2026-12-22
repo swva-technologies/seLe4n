@@ -1175,6 +1175,15 @@ derivation links are cleared, as the tree they encode is not projected.) -/
 def projectCNode (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) : CNode :=
   (cn.filterSlots (fun _ cap => capTargetObservable ctx observer cap.target)).withoutLinks
 
+/-- The projection keeps the CNode's radix. -/
+theorem projectCNode_radixWidth (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) :
+    (projectCNode ctx observer cn).radixWidth = cn.radixWidth := rfl
+
+/-- The projection's derivation links are the cleared ones, whoever observes. -/
+theorem projectCNode_links (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) :
+    (projectCNode ctx observer cn).links =
+      WordArray.zeros (slotLinkWords * 2 ^ cn.radixWidth) := rfl
+
 /-- Definition-pinning: `projectKernelObject`'s `.cnode` arm **is**
 `projectCNode`, so the slot lemmas below are statements about the live
 projection rather than about a parallel copy of its filter. -/
@@ -1279,7 +1288,6 @@ theorem eq_of_cnodeVisibilityLe_of_slots_eq {cn₁ cn₂ : CNode}
         rw [hSlots]
       simpa only [CNode.slots_agree, slotArrayGet,
         SeLe4n.Slot.toNat_ofNat (cn₁.lt_word_of_lt_cells hi₁), hi₁, hi₂, dif_pos] using e
-  -- The spare records are no slot's capability (`SpareCells`: logically one value).
   exact CNode.ext_of_fields h.radixWidth hCells h.links
     hOcc hHead
 
@@ -1349,7 +1357,8 @@ theorem projectCNode_visibilityLe_monotone (ctx : LabelingContext) {L₁ L₂ : 
     (hFlow : securityFlowsTo L₁ L₂ = true) (cn : CNode) :
     cnodeVisibilityLe (projectCNode ctx (IfObserver.ofLabel L₁) cn)
       (projectCNode ctx (IfObserver.ofLabel L₂) cn) :=
-  ⟨rfl, rfl,
+  ⟨(projectCNode_radixWidth ctx _ cn).trans (projectCNode_radixWidth ctx _ cn).symm,
+   (projectCNode_links ctx _ cn).trans (projectCNode_links ctx _ cn).symm,
    fun slot cap h => projectCNode_lookup_monotone ctx hFlow cn slot cap h⟩
 
 /-- SM8.A.5: the whole object projection is monotone in the clearance.  This is

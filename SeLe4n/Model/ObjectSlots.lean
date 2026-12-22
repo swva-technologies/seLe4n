@@ -153,7 +153,7 @@ overwrites it in place (`removeSpaceCap_eq_impl`). -/
   let o := spaceCellAt t.spaceCells s
   { t with
     spaceCells := spaceCellsPut t.spaceCells s none
-    spaceSpare := t.spaceSpare.keepSlot s o }
+    spaceSpare := t.spaceSpare.keep s.toNat o }
 
 @[csimp] theorem removeSpaceCap_eq_impl : @removeSpaceCap = @removeSpaceCapImpl := by
   funext t s

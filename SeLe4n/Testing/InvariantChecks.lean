@@ -448,7 +448,7 @@ private def untypedFreeIndexChecks (objectIds : List SeLe4n.ObjId) (st : SystemS
     objectIds.foldr (fun cnId acc =>
       match st.getCNode? cnId with
       | some cn =>
-          cn.cells.toList.foldr (fun cell acc' =>
+          cn.caps.view.toList.foldr (fun cell acc' =>
             match cell with
             | some cap =>
                 match cap.target with

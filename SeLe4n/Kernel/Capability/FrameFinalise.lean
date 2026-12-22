@@ -2363,7 +2363,7 @@ slots stands there (`cspaceDeleteFinalisingAdmitted`); nothing otherwise. -/
 there**: a CNode's slot count, a thread's three. -/
 @[inline] def zombieObjectSlots (st : SystemState) (x : SeLe4n.ObjId) : Nat :=
   match st.getObject? x with
-  | some (.cnode cn) => cn.cells.size
+  | some (.cnode cn) => cn.slotCount
   | some (.tcb _) => 4
   | _ => 0
 

@@ -160,45 +160,49 @@ theorem fresh_entryIs (u : Unit) (j : Nat) : (fresh u).entryIs j 0 0 := by
 
 /-! ## Entries cleared -/
 
-/-- `b` with its bytes below `k` set to zero, from the top down, each in place
-when `b` is not shared. -/
-def zeroBelow (b : ByteArray) : Nat → ByteArray
-  | 0 => b
-  | k + 1 => zeroBelow (b.set! k 0) k
+/-- `n` zero bytes copied over each half of a `2 n`-byte array leave it all
+zeros. -/
+theorem copySlice_zeros_halves (b : ByteArray) {n m : Nat} (h : b.size = m) (hm : m = n + n) :
+    (ByteArray.mk (Array.replicate n 0)).copySlice 0
+      ((ByteArray.mk (Array.replicate n 0)).copySlice 0 b 0 n) n n =
+      ⟨Array.replicate m 0⟩ := by
+  have h' : b.data.size = m := h
+  simp only [ByteArray.copySlice]
+  congr 1
+  apply Array.ext
+  · simp [h']; omega
+  · intro i h1 h2
+    simp only [Array.size_replicate] at h2
+    simp [Array.getElem_append, h']
+    omega
 
-theorem size_zeroBelow (b : ByteArray) (k : Nat) : (zeroBelow b k).size = b.size := by
-  induction k generalizing b with
-  | zero => rfl
-  | succ k ih => rw [zeroBelow, ih, WordArray.size_set!]
+/-- The zero block copied over each half of an 8192-byte array. -/
+theorem zeroBlock_halves {b : ByteArray} (h : b.size = 8192) :
+    WordArray.zeroBlock.copySlice 0 (WordArray.zeroBlock.copySlice 0 b 0 4096) 4096 4096 =
+      ⟨Array.replicate 8192 0⟩ := by
+  have e := copySlice_zeros_halves b h (n := 4096) (by decide)
+  rwa [← WordArray.zeroBlock_eq] at e
 
-theorem get!_zeroBelow (b : ByteArray) (k i : Nat) (hk : k ≤ b.size) :
-    (zeroBelow b k).get! i = if i < k then 0 else b.get! i := by
-  induction k generalizing b with
-  | zero => simp [zeroBelow]
-  | succ k ih =>
-    rw [zeroBelow, ih _ (by rw [WordArray.size_set!]; omega),
-      SeLe4n.Kernel.Architecture.ByteArray.get!_set!]
-    by_cases h1 : i < k
-    · rw [if_pos h1, if_pos (by omega)]
-    · rw [if_neg h1]
-      by_cases h2 : i = k
-      · subst h2; simp [show i < b.size by omega]
-      · rw [if_neg (by omega), if_neg (by omega)]
-
-/-- **Every entry cleared**: all of its bytes zeroed in place when the array is
-not shared, as seL4's `clearMemory` zeroes an unmapped table's page. -/
+/-- **Every entry cleared**: all of its bytes zero, as seL4's `clearMemory`
+zeroes an unmapped table's page.  Two copies of the 4096-byte zero block
+(`WordArray.zeroBlock`) over the table's own array, in place when the array is
+not shared. -/
 def clearAll (t : TableEntries) : TableEntries :=
-  ⟨zeroBelow t.bytes t.bytes.size, by rw [size_zeroBelow]; exact t.size_eq⟩
+  ⟨WordArray.zeroBlock.copySlice 0 (WordArray.zeroBlock.copySlice 0 t.bytes 0 4096) 4096 4096,
+    zeroBlock_halves t.size_eq ▸ Array.size_replicate⟩
 
-theorem clearAll_bytes (t : TableEntries) : t.clearAll.bytes = zeroBelow t.bytes t.bytes.size :=
-  rfl
+theorem clearAll_bytes (t : TableEntries) : t.clearAll.bytes = ⟨Array.replicate 8192 0⟩ := by
+  exact zeroBlock_halves t.size_eq
 
 /-- **Every entry of a cleared array is invalid**: both words zero. -/
 theorem clearAll_entryIs (t : TableEntries) (j : Nat) : t.clearAll.entryIs j 0 0 := by
   have hb := entryOffset_bound j
   have hr : ∀ i, i < 8192 → t.clearAll.bytes.get! i = 0 := by
     intro i hi
-    rw [clearAll_bytes, get!_zeroBelow _ _ _ (Nat.le_refl _), if_pos (by rw [t.size_eq]; exact hi)]
+    rw [clearAll_bytes]
+    simp only [ByteArray.get!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+      Array.getElem?_replicate, if_pos hi]
+    rfl
   unfold entryIs le64At
   simp only [hr _ (show entryOffset j < 8192 by omega),
     hr _ (show entryOffset j + 1 < 8192 by omega), hr _ (show entryOffset j + 2 < 8192 by omega),

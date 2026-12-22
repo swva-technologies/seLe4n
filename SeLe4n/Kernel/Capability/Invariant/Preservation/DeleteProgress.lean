@@ -93,7 +93,7 @@ theorem occupiedSlots_nodup {st : SystemState} (hInv : st.objects.invExt) :
   · have hW : zombieObjectSlots st x ≤ 2 ^ 64 := by
       unfold zombieObjectSlots
       split
-      · next cn _ => rw [cn.cells_size]; exact Nat.pow_le_pow_right (by decide) (Nat.le_trans cn.radixWidth_le (by decide))
+      · next cn _ => exact cn.slots_le_word
       · decide
       · exact Nat.zero_le _
     refine List.Pairwise.map _ (R := fun a b => a ≠ b ∧ a < 2 ^ 64 ∧ b < 2 ^ 64)

@@ -436,7 +436,7 @@ theorem zombieObjectSlots_bound (st : SystemState) (x : SeLe4n.ObjId) :
       dsimp only
       have := (cnode_slotCap_ne_none_iff cn i.val_lt).1
         (by rw [show SeLe4n.Slot.ofNat i.val = i from SeLe4n.Slot.ofNat_val i]; exact hi)
-      exact SlotOccupancy.occupied_lt this
+      exact Nat.lt_of_lt_of_eq (SlotOccupancy.occupied_lt this) cn.cells_size
     | tcb t =>
       dsimp only
       simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hi

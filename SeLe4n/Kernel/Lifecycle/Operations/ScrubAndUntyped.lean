@@ -1044,13 +1044,14 @@ theorem carveOccBytes_toNat (rw : Nat) (h : rw ≤ 57) :
   show 16 * 2 ^ rw % 2 ^ 64 = 8 * (2 * 2 ^ rw)
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- The compiled carve: the empty slots written as one replicated array, so no
+/-- The compiled carve: the empty slots written as one block of zero words, so no
 per-slot function is built or called (`carvedCNode_eq_impl`). -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
   let radixWidth := min radixBits 57
   { radixWidth := radixWidth
-    cells := Array.replicate (2 ^ radixWidth) none
-    cells_size := Array.size_replicate
+    caps := CapArray.ofZeros (WordArray.zerosW (64 * 2 ^ radixWidth)
+        ((64 : UInt64) <<< radixWidth.toUInt64))
+      (WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _)))
     radixWidth_le := Nat.min_le_right _ _
     links := WordArray.zerosW (64 * 2 ^ radixWidth)
       ((64 : UInt64) <<< radixWidth.toUInt64)
@@ -1063,21 +1064,23 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
       exact WordArray.bytes_size_zeros _
     occHead := 0
     occ_agree := by
-      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _)),
+        CapArray.ofZeros_eq, CapArray.view_empty]
       exact ⟨[], SlotOccupancy.encodes_empty _
         (fun i => by
           simp only [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?,
             Array.getElem?_replicate]
-          split <;> simp) _⟩
-    spare := Squash.mk (spareCellsFor radixWidth) }
+          split <;> simp) _⟩ }
 
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
-  simp only [slotArrayOf_nil,
+  simp only [slotArrayOf_nil, CapArray.ofZeros_eq,
     WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
     WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)),
     SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
+  refine CNode.ext_of_fields rfl ?_ rfl rfl rfl
+  exact (CapArray.view_ofCells _ (by simp)).trans (CapArray.view_empty _).symm
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**

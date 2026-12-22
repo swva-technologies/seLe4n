@@ -229,7 +229,7 @@ def rpi5InitialCap (target : SeLe4n.ObjId) (rights : List AccessRight) (guard : 
     in the capability), so one level resolves a whole 64-bit CPtr and a
     capability address is its slot number.  Slot 0 is left empty. -/
 def rpi5InitialCNode (slots : List (SeLe4n.Slot × Capability)) : CNode :=
-  CNode.ofList 4 slots
+  CNode.ofSlots 4 slots
 
 /-- **WS-ZA ZA6.4**: the scheduling-control capabilities the boot hands the root
     task, one per core, core `c`'s at slot `base + c` — seL4-MCS's boot info
@@ -369,7 +369,7 @@ def rpi5RootTaskCNodeSlots (v : BCM2712Config) : List (SeLe4n.Slot × Capability
     the capabilities naming it as a root reach through a 59-bit zero guard, so
     one level still resolves a whole 64-bit CPtr. -/
 def rpi5RootTaskCNodeFor (v : BCM2712Config) : CNode :=
-  CNode.ofList 5 (rpi5RootTaskCNodeSlots v)
+  CNode.ofSlots 5 (rpi5RootTaskCNodeSlots v)
 
 /-- **WS-BP BP4.7**: every capability the root task's CNode is configured with
     sits at a slot the CNode's radix can address, on every admissible
@@ -382,7 +382,7 @@ theorem rpi5RootTaskCNodeFor_slotsAddressable (v : BCM2712Config) (hv : v.Admiss
       (fun p => (rpi5RootTaskCNodeFor v).slotAddressable p.1) = true := by
   unfold rpi5RootTaskCNodeFor rpi5RootTaskCNodeSlots
   rw [rpi5BootRamExtensions_length v hv]
-  split <;> decide
+  split <;> decide +kernel
 
 /-- The untrusted initial thread's CNode: its own TCB, CNode and VSpace, and
     nothing of the boot domain's. -/
@@ -548,7 +548,7 @@ private theorem member_bootSafe :
     (simp only [rpi5BoundPlatformConfigAt, rpi5InitialObjectsFor, withBootAsidPools,
        rpi5ConfiguredObjectsFor, List.cons_append, List.all_cons, vspaceEntry, rpi5InitialVSpace,
        bootSafeObjectCheck_vspaceRoot_of_freshTop]
-     decide)
+     decide +kernel)
 
 set_option maxRecDepth 8192 in
 private theorem member_asidsDistinct :

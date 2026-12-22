@@ -2526,14 +2526,15 @@ theorem finalRetireAdmitted.schedulingRetirable {st : SystemState} {x : SeLe4n.O
 (`CNode.occ_agree`). -/
 theorem CNode.lookup_none_of_occHead_zero {cn : CNode} (h : (cn.occHead == 0) = true)
     (s : SeLe4n.Slot) : cn.lookup s = none := by
-  obtain ⟨L, hE⟩ := cn.occ_agree
+  obtain ⟨L, hE⟩ := cn.occ_links
   have h0 : cn.occHead = 0 := by simpa using h
   rw [h0] at hE
   have hN := (show SlotOccupancy.EncodesBy _ _ 0 L from hE).none_of_head_zero s.toNat
-  rw [CNode.lookup_eq_lookupCells]
-  unfold CNode.lookupCells slotArrayGet
+  show slotArrayGet cn.cells s = none
+  unfold slotArrayGet
   split
   · next hs =>
+    change SlotOccupancy.occupied cn.cells _ = _ at hN
     unfold SlotOccupancy.occupied at hN
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hs] at hN
     simpa using hN

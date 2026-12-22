@@ -153,6 +153,26 @@ theorem get_of_size_le (a : WordArray) {i : Nat} (h : a.bytes.size ≤ 8 * i) : 
   simp (disch := omega) only [get!_of_size_le]
   exact ofBytes_zero
 
+/-! ### Words of a byte list -/
+
+/-- A word's eight bytes, least significant first. -/
+def wordBytes (v : UInt64) : List UInt8 :=
+  [v.toUInt8, (v >>> 8).toUInt8, (v >>> 16).toUInt8, (v >>> 24).toUInt8, (v >>> 32).toUInt8,
+    (v >>> 40).toUInt8, (v >>> 48).toUInt8, (v >>> 56).toUInt8]
+
+/-- The word the first eight bytes of a list make; missing bytes read 0. -/
+def headOf (l : List UInt8) : UInt64 :=
+  ofBytes (l.getD 0 0) (l.getD 1 0) (l.getD 2 0) (l.getD 3 0) (l.getD 4 0) (l.getD 5 0)
+    (l.getD 6 0) (l.getD 7 0)
+
+theorem headOf_wordBytes (v : UInt64) (l : List UInt8) : headOf (wordBytes v ++ l) = v :=
+  ofBytes_bytes v
+
+/-- Word `i` is the head word of the bytes from `8 i` on. -/
+theorem get_eq_headOf (a : WordArray) (i : Nat) :
+    a.get i = headOf (a.bytes.data.toList.drop (8 * i)) := by
+  simp [get, headOf, get!_eq, List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?]
+
 /-! ### Records of `2 ^ lg` words, read and written at a word index -/
 
 /-- Word `k` of record `s`, records being `2 ^ lg` words each (the specification). -/
@@ -338,8 +358,8 @@ noncomputable def zeros (n : Nat) : WordArray := ⟨⟨Array.replicate (8 * n) 0
   simp only [get, hz]; exact ofBytes_zero
 
 /-- Push `n` zero bytes onto `b`, by structural recursion: the form proofs and
-`decide` read, and the fill of the constant block and of a table built outside the kernel's
-entries (`pushZeros` is the kernel's fill, by whole blocks). -/
+`decide` read, and the fill of the constant block every other fill copies
+(`pushZeros`). -/
 def pushZerosN : ByteArray → Nat → ByteArray
   | b, 0 => b
   | b, n + 1 => pushZerosN (b.push 0) n
@@ -364,8 +384,8 @@ theorem zeroBlock_eq : zeroBlock = ⟨Array.replicate 4096 0⟩ := by
   exact h 4096
 
 /-- Copying `m` of `n` zero bytes after `b` appends `m` zeros. -/
-theorem copySlice_zeros (b : ByteArray) {m n : Nat} (h : m ≤ n) :
-    (ByteArray.mk (Array.replicate n 0)).copySlice 0 b b.size m =
+theorem copySlice_zeros (b : ByteArray) {m n : Nat} (h : m ≤ n) (exact : Bool) :
+    (ByteArray.mk (Array.replicate n 0)).copySlice 0 b b.size m exact =
       ⟨b.data ++ Array.replicate m 0⟩ := by
   have hz : (Array.replicate n (0 : UInt8)).extract 0 m = Array.replicate m 0 := by
     rw [Array.extract_replicate]; congr 1; omega
@@ -382,10 +402,10 @@ theorem append_zeros_append_zeros (d : Array UInt8) {m n k : Nat} (h : m + n = k
 array made at its full size (seL4 clears an object's memory on retype).  Each
 step is one copy of up to 4096 bytes of `zeroBlock`, so a fill of `k` bytes makes
 `k / 4096 + 1` copies and, its array being unshared with room for every byte,
-allocates nothing. -/
+allocates nothing.  An array without the room doubles its own, as a push does. -/
 def pushZeros (b : ByteArray) (k : UInt64) : ByteArray :=
   let m := if k < 4096 then k.toUInt16.toNat else 4096
-  let b' := zeroBlock.copySlice 0 b b.size m
+  let b' := zeroBlock.copySlice 0 b b.size m (exact := false)
   if h : k < 4096 then b' else pushZeros b' (k - 4096)
   termination_by k.toNat
   decreasing_by
@@ -405,23 +425,34 @@ theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
       have hm : k.toUInt16.toNat = k.toNat := by
         rw [UInt64.toNat_toUInt16]; exact Nat.mod_eq_of_lt (by omega)
       simp only [h, ↓reduceIte, ↓reduceDIte, hm]
-      rw [zeroBlock_eq]; exact copySlice_zeros b (by omega)
+      rw [zeroBlock_eq]; exact copySlice_zeros b (by omega) _
     · have hk : 4096 ≤ k.toNat := by
         have := mt UInt64.lt_iff_toNat_lt.mpr h; simp at this; omega
       have hs : (k - 4096).toNat = k.toNat - 4096 := by
         rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simpa using hk)]; simp
       simp only [h, ↓reduceIte, ↓reduceDIte]
-      rw [zeroBlock_eq, copySlice_zeros b (Nat.le_refl _), ih _ (by omega) _ _ rfl, hs]
+      rw [zeroBlock_eq, copySlice_zeros b (Nat.le_refl _) _, ih _ (by omega) _ _ rfl, hs]
       exact congrArg ByteArray.mk (append_zeros_append_zeros _ (by omega))
 
-/-- `zeros` as compiled: zero bytes pushed onto a byte array made at its full
-size, so no boxed byte array is made and turned into a packed one. -/
+/-- `zeros` as compiled: the block fill (`pushZeros`) into a byte array made at
+its full size, so no boxed byte array is made and turned into a packed one.  A
+size no word counts, which no memory holds, is filled by pushes. -/
 def zerosImpl (n : Nat) : WordArray :=
-  ⟨pushZerosN (ByteArray.emptyWithCapacity (8 * n)) (8 * n)⟩
+  let b := ByteArray.emptyWithCapacity (8 * n)
+  if 8 * n < 2 ^ 64 then ⟨pushZeros b (8 * n).toUInt64⟩ else ⟨pushZerosN b (8 * n)⟩
 
 @[csimp] theorem zeros_eq_impl : @zeros = @zerosImpl := by
   funext n
-  simp only [zeros, zerosImpl, pushZerosN_eq, ByteArray.emptyWithCapacity]
+  have h : (if 8 * n < 2 ^ 64 then
+      (⟨pushZeros (ByteArray.emptyWithCapacity (8 * n)) (8 * n).toUInt64⟩ : WordArray)
+      else ⟨pushZerosN (ByteArray.emptyWithCapacity (8 * n)) (8 * n)⟩) =
+      ⟨pushZerosN (ByteArray.emptyWithCapacity (8 * n)) (8 * n)⟩ := by
+    split
+    · next hn =>
+      rw [pushZeros_eq, pushZerosN_eq, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hn]
+    · rfl
+  simp only [zerosImpl, h]
+  simp only [zeros, pushZerosN_eq, ByteArray.emptyWithCapacity]
   simp
   rfl
 

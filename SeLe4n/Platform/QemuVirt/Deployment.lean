@@ -176,7 +176,7 @@ def qemuVirtRootTaskCNodeGuardSize : UInt8 := 59
     the first sixteen the boot objects' and the exerciser's, the next four each
     core's scheduling control (`qemuVirtSchedControlSlotBase`). -/
 def qemuVirtRootCNodeOf (slots : List (SeLe4n.Slot × Capability)) : CNode :=
-  CNode.ofList 5 slots
+  CNode.ofSlots 5 slots
 
 /-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
     `c`'s at `16 + c`. -/

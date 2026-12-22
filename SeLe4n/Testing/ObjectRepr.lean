@@ -38,6 +38,8 @@ instance {n : Nat} : Repr (WordVec n) := ⟨fun v _ => repr v.arr⟩
 
 deriving instance Repr for TCB
 
+instance {n : Nat} : Repr (CapArray n) := ⟨fun a _ => repr a.view⟩
+
 deriving instance Repr for CNode
 
 deriving instance Repr for AsidPool

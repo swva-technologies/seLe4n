@@ -101,7 +101,7 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
     -- slot's capability (`SpareCells`: logically one value).  The occupancy
     -- links are not compared: the frozen CNode keeps no order of its slots,
     -- and the links list exactly the slots the slot map fills (`occ_agree`).
-    .cnode (lc@⟨lrw, _lcells, _, _, llinks, _, _locc, _, _lhead, _, _lspare⟩) =>
+    .cnode (lc@⟨lrw, _lcaps, _, llinks, _, _locc, _, _lhead, _⟩) =>
       frw == lrw
         && frozenCNodeSlotsAgree fc lc && flinks == llinks
   -- The translations are the leaf tables, compared as the page-table objects

@@ -930,9 +930,8 @@ def notificationReferencesReservedIdleSlot (notif : Notification) : Bool :=
 def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
   match cn with
   -- The derivation links name slots of CNodes, never an idle object, and so do
-  -- the occupancy links; the spare records are no slot's capability
-  -- (`SpareCells`: logically one value).
-  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
+  -- the occupancy links.
+  | ⟨_radixWidth, _caps, _, _links, _, _occ, _, _occHead, _⟩ =>
     !(cn.allSlots fun _ cap => !SeLe4n.Kernel.capTargetsReservedKernelObject cap)
 
 /-- PR #889 review round 8: every field of a boot **TCB** that can hold an
@@ -1616,7 +1615,7 @@ def bootRootTablesBootError : String :=
     cells and a thread's three space slots.  No other object holds one. -/
 def bootEntryCapabilities (e : ObjectEntry) : List Capability :=
   match e.obj with
-  | .cnode cn => cn.cells.toList.filterMap id
+  | .cnode cn => cn.caps.view.toList.filterMap id
   | .tcb t => t.spaceCells.toList.filterMap id
   | _ => []
 
@@ -1873,7 +1872,7 @@ def rootServerTaskPlaced (config : PlatformConfig) (r : RootServerReservation) :
     t.spaceCells[2].isNone &&
       (match config.configuredObject? t.cspaceRoot with
        | some (.cnode cn) => (List.range rootServerPages).all fun i =>
-           decide ((r.cnodeSlot i).toNat < cn.cells.size) && (cn.lookupCells (r.cnodeSlot i)).isNone
+           decide ((r.cnodeSlot i).toNat < cn.slotCount) && (cn.lookupCells (r.cnodeSlot i)).isNone
        | _ => false) &&
       (match config.configuredObject? t.vspaceRoot with
        | some (.vspaceRoot vs) => vs.tableBase.isSome
@@ -2667,16 +2666,15 @@ def bootSafeCapCheck (cap : Capability) : Bool :=
     `decide` evaluates it on a configured CNode. -/
 def bootSafeCnodeCheck (cn : CNode) : Bool :=
   match cn with
-  -- The spare records are no slot's capability (`SpareCells`: logically one value);
-  -- the occupancy links name slots of this CNode alone.
-  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
-    decide (cn.radixWidth ≤ 64) && decide (cn.cells.size = 2 ^ cn.radixWidth) &&
+  -- The occupancy links name slots of this CNode alone.
+  | ⟨_radixWidth, _caps, _, _links, _, _occ, _, _occHead, _⟩ =>
+    decide (cn.radixWidth ≤ 64) &&
     cn.allSlots (fun _ cap => bootSafeCapCheck cap) &&
     cn.linksClear
 
 @[simp] theorem bootSafeCnodeCheck_def (cn : CNode) :
     bootSafeCnodeCheck cn =
-      (decide (cn.radixWidth ≤ 64) && decide (cn.cells.size = 2 ^ cn.radixWidth) &&
+      (decide (cn.radixWidth ≤ 64) &&
        cn.allSlots (fun _ cap => bootSafeCapCheck cap) &&
        cn.linksClear) := by
   unfold bootSafeCnodeCheck
@@ -3041,7 +3039,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     -- CNodes: structural, and (WS-BP BP3.5) every held capability's badge is
     -- valid and none is a reply capability
     (∀ cn, obj = .cnode cn →
-      cn.radixWidth ≤ 64 ∧ cn.cells.size = 2 ^ cn.radixWidth ∧
+      cn.radixWidth ≤ 64 ∧
       (∀ slot cap badge, cn.lookup slot = some cap →
         cap.badge = some badge → badge.valid) ∧
       (∀ slot cap rid, cn.lookup slot = some cap →
@@ -3101,11 +3099,11 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   | cnode cn =>
     simp only [bootSafeObjectCheck, bootSafeCnodeCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
-    obtain ⟨⟨⟨hDepth, hWf⟩, hCaps⟩, hClear⟩ := h
+    obtain ⟨⟨hDepth, hCaps⟩, hClear⟩ := h
     exact ⟨fun _ he => by injection he, fun _ he => by injection he,
            fun c hc => by
              injection hc; subst_vars
-             exact ⟨hDepth, hWf,
+             exact ⟨hDepth,
                fun _ _ badge hL hB => (bootSafeCnodeCheck_caps hCaps hL).1 badge hB,
                fun _ _ rid hL => (bootSafeCnodeCheck_caps hCaps hL).2.1 rid, hClear⟩,
            fun _ he => by injection he, fun _ he => by injection he,
@@ -3201,7 +3199,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
     (∀ cn, obj = .cnode cn →
-      cn.radixWidth ≤ 64 ∧ cn.cells.size = 2 ^ cn.radixWidth ∧
+      cn.radixWidth ≤ 64 ∧
       (∀ slot cap badge, cn.lookup slot = some cap →
         cap.badge = some badge → badge.valid) ∧
       (∀ slot cap rid, cn.lookup slot = some cap →
@@ -6125,7 +6123,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
   -- `replyCapPointsToValidReply` conjunct of `capabilityInvariantBundle` vacuously true
   -- for the boot state.
   (∀ cn, obj = .cnode cn →
-    cn.radixWidth ≤ 64 ∧ cn.cells.size = 2 ^ cn.radixWidth ∧
+    cn.radixWidth ≤ 64 ∧
     (∀ slot cap badge, cn.lookup slot = some cap →
       cap.badge = some badge → badge.valid) ∧
     (∀ slot cap rid, cn.lookup slot = some cap →
@@ -6218,7 +6216,7 @@ theorem not_bootSafeObject_rpi5BootVSpaceRoot :
 /-- What the proof-layer bundle reads of a boot CNode: bounded depth,
     well-formed bit allocation, valid badges and no reply capability. -/
 def bootCNodeShape (cn : CNode) : Prop :=
-  cn.radixWidth ≤ 64 ∧ cn.cells.size = 2 ^ cn.radixWidth ∧
+  cn.radixWidth ≤ 64 ∧
   (∀ slot cap badge, cn.lookup slot = some cap →
     cap.badge = some badge → badge.valid) ∧
   (∀ slot cap rid, cn.lookup slot = some cap →
@@ -6320,7 +6318,7 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
     (hMappings : ∀ vs, obj = .vspaceRoot vs → vs.mappings.vacant) :
     bootObjectShape obj :=
   ⟨⟨h.1, h.2.1,
-    fun cn hEq => let c := h.2.2.1 cn hEq; ⟨c.1, c.2.1, c.2.2.1, c.2.2.2.1⟩,
+    fun cn hEq => let c := h.2.2.1 cn hEq; ⟨c.1, c.2.1, c.2.2.1⟩,
     fun tcb hEq =>
       let t := h.2.2.2.1 tcb hEq
       let r := t.2.2.2.2.2.2.2.2.2.2.2.2
@@ -6331,7 +6329,7 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
     h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     fun f e => absurd e (h.2.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2.2 p)⟩,
-   fun cn hEq => (h.2.2.1 cn hEq).2.2.2.2,
+   fun cn hEq => (h.2.2.1 cn hEq).2.2.2,
    fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2⟩
 
 /-- **WS-BP BP3.5**: the binding's boot root has the boot shape — every arm
@@ -6762,7 +6760,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       · -- capabilityBadgesWellFormed
         intro oid o slot cap badge hObj hSlotLookup hBadge
         cases o with
-        | cnode cn => exact ((hBS oid _ hObj).2.2.1 cn rfl).2.2.1 slot cap badge hSlotLookup hBadge
+        | cnode cn => exact ((hBS oid _ hObj).2.2.1 cn rfl).2.1 slot cap badge hSlotLookup hBadge
         | tcb t =>
           exact ((hBS oid _ hObj).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
             slot cap badge hSlotLookup hBadge
@@ -8970,8 +8968,10 @@ theorem mem_bootEntryCapabilities_of_slotCap {e : ObjectEntry} {s : SeLe4n.Slot}
   cases ho : e.obj with
   | cnode cn =>
     rw [ho] at hs
-    simp only [KernelObject.slotCap, CNode.lookup_eq_lookupCells, CNode.lookupCells,
-      slotArrayGet] at hs
+    replace hs : slotArrayGet cn.cells s = some c := hs
+    unfold slotArrayGet at hs
+    dsimp only
+    rw [CNode.view_caps]
     split at hs
     · rename_i hl
       exact List.mem_filterMap.mpr ⟨some c, Array.mem_toList_iff.mpr (hs ▸ Array.getElem_mem hl), rfl⟩
@@ -9292,8 +9292,8 @@ private theorem bootEntryCapabilities_cells {e : ObjectEntry} :
   cases ho : e.obj with
   | cnode cn =>
     refine ⟨cn.cells.toList, rfl, fun s c hs => ?_⟩
-    simp only [KernelObject.slotCap, CNode.lookup_eq_lookupCells, CNode.lookupCells,
-      slotArrayGet] at hs
+    replace hs : slotArrayGet cn.cells s = some c := hs
+    unfold slotArrayGet at hs
     split at hs
     · rename_i hl; simp [hl, hs]
     · cases hs

@@ -243,37 +243,24 @@ theorem length_decodeLedger (b : ByteArray) : ∀ n, (decodeLedger b n).length =
   | 0 => rfl
   | n + 1 => by rw [decodeLedger, List.length_append, length_decodeLedger b n]; rfl
 
-/-- `b` with `k` zero bytes appended. -/
-def growZeros (b : ByteArray) : Nat → ByteArray
-  | 0 => b
-  | k + 1 => growZeros (b.push 0) k
+theorem size_pushZeros (b : ByteArray) (k : UInt64) :
+    (SeLe4n.WordArray.pushZeros b k).size = b.size + k.toNat := by
+  rw [SeLe4n.WordArray.pushZeros_eq]
+  show (b.data ++ Array.replicate k.toNat 0).size = b.data.size + k.toNat
+  rw [Array.size_append, Array.size_replicate]
 
-theorem ByteArray.size_push' (b : ByteArray) (x : UInt8) : (b.push x).size = b.size + 1 := by
-  cases b; simp [ByteArray.push, ByteArray.size]
-
-theorem size_growZeros (b : ByteArray) : ∀ k, (growZeros b k).size = b.size + k
-  | 0 => rfl
-  | k + 1 => by
-    rw [growZeros, size_growZeros _ k, ByteArray.size_push']
-    omega
-
-theorem get!_growZeros (b : ByteArray) : ∀ (k i : Nat), i < b.size →
-    (growZeros b k).get! i = b.get! i
-  | 0, _, _ => rfl
-  | k + 1, i, h => by
-    rw [growZeros, get!_growZeros _ k i (by rw [ByteArray.size_push']; omega)]
-    cases b with
-    | mk d =>
-    simp only [ByteArray.push, ByteArray.get!]
-    have h' : i < d.size := h
-    rw [getElem!_pos (d.push 0) i (by simp; omega), getElem!_pos d i h', Array.getElem_push]
-    simp [h']
-
-/-- A word of `b` below its end reads the same once `b` is grown. -/
-theorem le64At_growZeros (b : ByteArray) (k j : Nat) (h : j + 8 ≤ b.size) :
-    le64At (growZeros b k) j = le64At b j := by
+/-- A word of `b` below its end reads the same once zeros are appended. -/
+theorem le64At_pushZeros (b : ByteArray) (k : UInt64) (j : Nat) (h : j + 8 ≤ b.size) :
+    le64At (SeLe4n.WordArray.pushZeros b k) j = le64At b j := by
+  have hg : ∀ i, i < b.size →
+      (SeLe4n.WordArray.pushZeros b k).get! i = b.get! i := by
+    intro i hi
+    have hi' : i < b.data.size := hi
+    rw [SeLe4n.WordArray.pushZeros_eq]
+    simp only [SeLe4n.WordArray.get!_eq, Array.getD_eq_getD_getElem?,
+      Array.getElem?_append_left hi']
   simp only [le64At]
-  repeat (rw [get!_growZeros b k _ (by omega)])
+  repeat (rw [hg _ (by omega)])
 
 /-- Entries below `n` are words below byte `24 n`: a buffer that agrees below
 that byte decodes the same. -/
@@ -308,7 +295,7 @@ noncomputable def toList (l : PhysicalWriteLedger) : List PhysicalWrite := l.gho
 (`empty_bytes_size`). -/
 def empty : PhysicalWriteLedger where
   ghost := SeLe4n.Erased.mk []
-  bytes := growZeros ByteArray.empty 24576
+  bytes := SeLe4n.WordArray.pushZeros (ByteArray.emptyWithCapacity 24576) 24576
   count := 0
   encodes := by simp [decodeLedger]
   room := Nat.zero_le _
@@ -321,27 +308,28 @@ instance : Inhabited PhysicalWriteLedger := ⟨empty⟩
 `ledgerCapacity` entries.** -/
 theorem empty_bytes_size : empty.bytes.size = ledgerCapacityBytes := by
   rw [ledgerCapacityBytes_eq]
-  simp only [empty, size_growZeros]
+  simp only [empty, size_pushZeros]
   rfl
 
-/-- The buffer with room for one more entry. -/
+/-- The buffer with room for one more entry: a full one grown by an entry of
+zeros (`WordArray.pushZeros`), its allocation doubling. -/
 @[inline] def roomFor (b : ByteArray) (n : Nat) : ByteArray :=
   if ledgerEntryBytes * n + ledgerEntryBytes ≤ b.size then b
-  else growZeros b (ledgerEntryBytes * n + ledgerEntryBytes - b.size)
+  else SeLe4n.WordArray.pushZeros b 24
 
-theorem size_roomFor (b : ByteArray) (n : Nat) :
+theorem size_roomFor (b : ByteArray) (n : Nat) (h : ledgerEntryBytes * n ≤ b.size) :
     ledgerEntryBytes * n + ledgerEntryBytes ≤ (roomFor b n).size := by
   unfold roomFor
   split
   · assumption
-  · rw [size_growZeros]; omega
+  · rw [size_pushZeros]; exact Nat.add_le_add_right h _
 
 theorem le64At_roomFor (b : ByteArray) (n j : Nat) (h : j + 8 ≤ b.size) :
     le64At (roomFor b n) j = le64At b j := by
   unfold roomFor
   split
   · rfl
-  · exact le64At_growZeros b _ j h
+  · exact le64At_pushZeros b _ j h
 
 /-- The entry `n` of `b` written with `t`, `a`, `v`. -/
 @[inline] def writeEntry (b : ByteArray) (n : Nat) (t a v : UInt64) : ByteArray :=
@@ -404,7 +392,7 @@ ledger over and the state is written in its cell rather than copied. -/
   bytes := writeEntry (roomFor l.bytes (l.baseCount drained)) (l.baseCount drained) t a v
   count := l.baseCount drained + 1
   encodes := by
-    rw [decodeLedger_writeEntry _ _ _ _ _ (size_roomFor _ _), SeLe4n.Erased.out_mk,
+    rw [decodeLedger_writeEntry _ _ _ _ _ (size_roomFor _ _ (l.room_baseCount drained)), SeLe4n.Erased.out_mk,
       List.map_append, ← decodeLedger_baseCount, List.map_singleton, h]
     congr 1
     apply decodeLedger_congr
@@ -414,7 +402,7 @@ ledger over and the state is written in its cell rather than copied. -/
     omega
   room := by
     simp only [writeEntry, size_setLe64]
-    have := size_roomFor l.bytes (l.baseCount drained)
+    have := size_roomFor l.bytes (l.baseCount drained) (l.room_baseCount drained)
     simp only [ledgerEntryBytes] at this ⊢
     omega
 

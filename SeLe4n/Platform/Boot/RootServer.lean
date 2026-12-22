@@ -162,6 +162,9 @@ def rootServerCNode (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode
     (pageTableCapability (r.objId 1))).insert (r.cnodeSlot 2)
     (pageTableCapability (r.objId 2))).insert (r.cnodeSlot 3) (pageTableCapability (r.objId 3))
 
+-- Its proofs read the CNode through its lemmas, never through four slot writes.
+attribute [local irreducible] rootServerCNode
+
 /-- The root task once the stage has run: the derived frame capability in its
     buffer slot and the buffer address set (seL4's `tcbBuffer`,
     `tcbIPCBuffer`). -/
@@ -178,7 +181,7 @@ def rootServerInstallable (st : SystemState) (r : RootServerReservation) (t : TC
     (vs : VSpaceRoot) : Bool :=
   t.spaceCells[2].isNone &&
     (List.range rootServerPages).all (fun i =>
-      decide ((r.cnodeSlot i).toNat < cn.cells.size) && (cn.lookup (r.cnodeSlot i)).isNone &&
+      decide ((r.cnodeSlot i).toNat < cn.slotCount) && (cn.lookup (r.cnodeSlot i)).isNone &&
         (st.getObject? (r.objId i)).isNone) &&
     vs.tableBase.isSome && vs.tables.isEmpty &&
     decide (t.cspaceRoot ≠ r.thread.toObjId) && decide (t.vspaceRoot ≠ r.thread.toObjId) &&
@@ -326,7 +329,7 @@ theorem createEntries_frame {α : Type} (proj : SystemState → α)
 theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation} {t : TCB}
     {cn : CNode} {vs : VSpaceRoot} (h : rootServerInstallable st r t cn vs = true) :
     t.spaceCells[2] = none ∧
-    (∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size ∧
+    (∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount ∧
       cn.lookup (r.cnodeSlot i) = none ∧ st.objects[r.objId i]? = none) ∧
     vs.tableBase.isSome = true ∧ vs.tables = [] ∧
     t.cspaceRoot ≠ r.thread.toObjId ∧ t.vspaceRoot ≠ r.thread.toObjId ∧
@@ -747,25 +750,25 @@ theorem installRootServer_declaredWitnessesInstalled (config : PlatformConfig)
 -- §4  What the stage writes in the root CNode and the thread
 -- ============================================================================
 
-theorem CNode.insert_cells_size (cn : CNode) (slot : SeLe4n.Slot) (cap : Capability) :
-    (cn.insert slot cap).cells.size = cn.cells.size := by
-  unfold CNode.insert; split <;> simp
+theorem CNode.insert_slotCount (cn : CNode) (slot : SeLe4n.Slot) (cap : Capability) :
+    (cn.insert slot cap).slotCount = cn.slotCount := by
+  simp [CNode.slotCount]
 
 theorem CNode.lookup_insert_of_lt (cn : CNode) (slot s : SeLe4n.Slot) (cap : Capability)
-    (h : slot.toNat < cn.cells.size) :
+    (h : slot.toNat < cn.slotCount) :
     (cn.insert slot cap).lookup s = if s = slot then some cap else cn.lookup s := by
   split
   · next e =>
     subst e
     exact CNode.lookup_insert_eq cn s cap (CNode.slotsUnique_holds cn)
-      ((CNode.slotAddressable_iff_lt_cells cn s).2 h)
+      ((CNode.slotAddressable_iff_lt_cells cn s).2 (cn.cells_size.symm ▸ h))
   · next e => exact CNode.lookup_insert_ne cn slot s cap (fun h' => e h'.symm) (CNode.slotsUnique_holds cn)
 
 /-- **The root CNode's slots after the stage**: the tables' capabilities in the
     reservation's last three slots, the mapped frame's in its first, and the
     CNode's own everywhere else. -/
 theorem rootServerCNode_lookup (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode)
-    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size) (s : SeLe4n.Slot) :
+    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount) (s : SeLe4n.Slot) :
     (rootServerCNode r asid cn).lookup s =
       if s = r.cnodeSlot 3 then some (pageTableCapability (r.objId 3))
       else if s = r.cnodeSlot 2 then some (pageTableCapability (r.objId 2))
@@ -773,18 +776,18 @@ theorem rootServerCNode_lookup (r : RootServerReservation) (asid : SeLe4n.ASID) 
       else if s = r.cnodeSlot 0 then some (rootServerFrameCap r asid)
       else cn.lookup s := by
   unfold rootServerCNode
-  rw [CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_cells_size] using hIn 3 (by decide)),
-    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_cells_size] using hIn 2 (by decide)),
-    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_cells_size] using hIn 1 (by decide)),
+  rw [CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 3 (by decide)),
+    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 2 (by decide)),
+    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 1 (by decide)),
     CNode.lookup_insert_of_lt _ _ _ _ (hIn 0 (by decide))]
 
 @[simp] theorem rootServerCNode_radixWidth (r : RootServerReservation) (asid : SeLe4n.ASID)
     (cn : CNode) : (rootServerCNode r asid cn).radixWidth = cn.radixWidth := by
   simp [rootServerCNode]
 
-@[simp] theorem rootServerCNode_cells_size (r : RootServerReservation) (asid : SeLe4n.ASID)
-    (cn : CNode) : (rootServerCNode r asid cn).cells.size = cn.cells.size := by
-  simp [rootServerCNode, CNode.insert_cells_size]
+@[simp] theorem rootServerCNode_slotCount (r : RootServerReservation) (asid : SeLe4n.ASID)
+    (cn : CNode) : (rootServerCNode r asid cn).slotCount = cn.slotCount := by
+  simp [rootServerCNode, CNode.insert_slotCount]
 
 /-- **The thread's space slots after the stage**: the derived frame capability
     in its buffer slot, its roots where they were. -/
@@ -844,7 +847,7 @@ theorem installRootServer_slotCapAt_cases (config : PlatformConfig) (ist : Inter
         hO, hRefs]
       obtain ⟨hF, hCT, hVT, hVC⟩ := rootServer_ids_ne hT hC hV hI
       obtain ⟨hB, -⟩ := rootServerInstallable_spec hI
-      have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
+      have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount :=
         fun i hi => (hS i hi).1
       by_cases hk : ∃ i, i < rootServerPages ∧ ref.cnode = r.objId i
       · obtain ⟨i, hi, hk⟩ := hk
@@ -970,10 +973,10 @@ theorem rootServerVSpace_mappingsSafe {r : RootServerReservation} {vs : VSpaceRo
     badge and none is a reply capability. -/
 theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4n.ASID} {cn : CNode}
     (h : bootCNodeShape cn)
-    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size) :
+    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount) :
     bootCNodeShape (rootServerCNode r asid cn) := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  refine ⟨by simpa using h1, by simpa using h2, fun slot cap badge hl hb => ?_,
+  obtain ⟨h1, h3, h4⟩ := h
+  refine ⟨by simpa using h1, fun slot cap badge hl hb => ?_,
     fun slot cap rid hl ht => ?_⟩
   · rw [rootServerCNode_lookup r asid cn hIn] at hl
     split at hl
@@ -1102,7 +1105,7 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
   obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
-  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
+  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount :=
     fun i hi => (hS i hi).1
   intro oid obj hObj
   rw [hO] at hObj; unfold rootServerObjects at hObj
@@ -1342,7 +1345,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
   obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
-  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
+  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount :=
     fun i hi => (hS i hi).1
   -- every frame where it was, and every slot's capability where it was
   have hKept : SystemState.mappingRecordsKept ist.state (installRootServer config ist).state :=
@@ -1468,7 +1471,7 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
   obtain ⟨-, hCT, hVT, hVC⟩ := rootServer_ids_ne hT hC hV hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
-  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
+  have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount :=
     fun i hi => (hS i hi).1
   have hsch := installRootServer_scheduler config ist
   refine ⟨fun oid obj hObj => ?_, installRootServer_bootQuiescentFields config ist hFields,
