@@ -111,9 +111,9 @@ theorem replyStackOuterCaller?_of_head (st : SystemState) (scId : SeLe4n.SchedCo
     (hR : st.getReply? hr = some r) (hNext : r.next = some (.head scId))
     (hBelow : ∀ b, r.prev = some b → ∃ bR, st.getReply? b = some bR ∧
       bR.next = some (.frame hr) ∧ bR.callerCode ≠ 0) :
-    donationHeadOf? st scId sc = .ok (some (hr, r)) ∧
+    donationHeadOf? st scId sc = .ok (some ⟨hr, r⟩) ∧
       replyStackOuterCaller? st scId = .ok (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) := by
-  have hD : donationHeadOf? st scId sc = .ok (some (hr, r)) := by
+  have hD : donationHeadOf? st scId sc = .ok (some ⟨hr, r⟩) := by
     unfold donationHeadOf?
     rw [hHead]
     simp only [hR, hNext, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]

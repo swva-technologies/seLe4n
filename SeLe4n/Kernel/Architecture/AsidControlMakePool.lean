@@ -206,7 +206,7 @@ slot (`asidControlDstSlot`, its refusals), and the slot is empty
 free slot (`asidControlPoolSlot`).  WS-SX SX53.2 part 8: then the window's
 checks of the pool's carve (`untypedRetypeWindowRefusal`).  It reads the state
 and writes nothing. -/
-def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
+@[inline] def asidControlMakePoolChecks (parent : CSpaceAddr) (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) :
     Except KernelError (CSpaceAddr × Nat) :=
   if !asidTableHasFreeSlot st then .error .targetSlotOccupied else

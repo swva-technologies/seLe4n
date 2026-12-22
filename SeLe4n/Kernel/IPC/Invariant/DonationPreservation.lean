@@ -939,7 +939,7 @@ theorem donationReadAgreement_of_reHead
 agreement, composed from its two stores.  At `none` it is the identity, which the
 unlink lemma at `none` already states. -/
 theorem donationReadAgreement_of_headPop
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') :
@@ -2473,7 +2473,7 @@ and both are proved against the same store surface
 (`donationHeadPush_preserves_donationChainWellFormed` is the dual). -/
 theorem donationHeadPop_preserves_donationChainWellFormed_of_except
     {st s1 s2 : SystemState} {scId : SeLe4n.SchedContextId} {sc : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     -- **WS-RR RR8 (`v0.35.100`)**: the stored record is a PARAMETER,
     -- constrained by the one field this proof reads (the stored context's
     -- `scReply`).  The hypothesis below IS the read set, which makes the
@@ -2483,7 +2483,7 @@ theorem donationHeadPop_preserves_donationChainWellFormed_of_except
     {scStored : SchedContext}
     (hObjInv : st.objects.invExt)
     (hChainNone : head? = none → donationChainWellFormed st)
-    (hChainHead : ∀ rid r, head? = some (rid, r) → donationChainWellFormedExcept st rid)
+    (hChainHead : ∀ rid r, head? = some ⟨rid, r⟩ → donationChainWellFormedExcept st rid)
     (hSc : st.getSchedContext? scId = some sc)
     (hHead : donationHeadOf? st scId sc = .ok head?)
     (hStoredHead : scStored.scReply = head?.bind (fun p => p.2.prev))
@@ -2521,7 +2521,7 @@ theorem donationHeadPop_preserves_donationChainWellFormed_of_except
     obtain ⟨hRobj, hRnext⟩ := donationHeadOf?_ok_resolves st scId sc rid r hHead
     have hScNz : scId.word ≠ 0 := ReplyStackLink.word_ne_zero_of_ofCodes_head hRnext
     have hScReply : sc.scReply = some rid := by
-      have hKey := donationHeadOf?_ok_key st scId sc (some (rid, r)) hHead
+      have hKey := donationHeadOf?_ok_key st scId sc (some ⟨rid, r⟩) hHead
       simpa using hKey.symm
     -- The two written keys are distinct: `st` holds a Reply at one and a
     -- SchedContext at the other.
@@ -2538,7 +2538,7 @@ theorem donationHeadPop_preserves_donationChainWellFormed_of_except
     -- §6.2  The pop's two stores: the unlink at `rid`, the re-head at `r.prev`.
     rcases storeDonationHeadPop_cases hPop with ⟨hAbs, _⟩ | ⟨rid', r', s1', hEq, hClear, hReHead⟩
     · cases hAbs
-    obtain ⟨hRid', hR'⟩ := Prod.mk.inj (Option.some.inj hEq)
+    obtain ⟨hRid', hR'⟩ := StackFrame.mk.inj (Option.some.inj hEq)
     subst hRid'; subst hR'
     obtain ⟨r0, hR0, hSClear⟩ := storeDonationHeadClear_some_ok hClear
     have hr0 : r0 = r := by
@@ -2931,7 +2931,7 @@ from the **unrelaxed** pre-state — the instance of
 that does not run a reply leg first consumes. -/
 theorem donationHeadPop_preserves_donationChainWellFormed
     {st s1 s2 : SystemState} {scId : SeLe4n.SchedContextId} {sc : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     -- **WS-RR RR8 (`v0.35.100`)**: the stored record is a PARAMETER,
     -- constrained by the one field this proof reads (the stored context's
     -- `scReply`).  The hypothesis below IS the read set, which makes the
@@ -2974,7 +2974,7 @@ theorem returnDonatedSchedContext_preserves_donationChainWellFormed_of_except
     (hChainNone : ∀ sc, st.getSchedContext? scId = some sc →
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid)
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
     donationChainWellFormed st' := by
   obtain ⟨sc, head?, clientTcb, serverTcb, s1, s2, s3, s4,
@@ -3665,7 +3665,7 @@ theorem cancelledMiddleCaller_severs_at_cut
     (hObjInv : st.objects.invExt)
     (hNe : originalOwner ≠ serverTid)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hCut : r.prev = none)
     (hPop : returnDonatedSchedContextResolved st serverTid scId originalOwner = .ok st') :
     cancelledMiddleCallerPolicy = CancelledMiddleCallerPolicy.severAtCut ∧
@@ -3806,7 +3806,7 @@ theorem middleRemoval_atCallDepthThree_severs
     rw [removeCallerReplyFrame_getSchedContext?_eq st st' caller rid hObjInv hRemove scId]
     exact hSc
   have hHead' : donationHeadOf? st' scId sc
-      = .ok (some (top, { t with prevCode := 0 })) := by
+      = .ok (some ⟨top, { t with prevCode := 0 }⟩) := by
     unfold donationHeadOf?
     simp only [hScReply, hTopPost, hTHead, bne_self_eq_false, Bool.false_eq_true, if_false]
   exact ⟨rfl, hTopPost, hBottomPost,

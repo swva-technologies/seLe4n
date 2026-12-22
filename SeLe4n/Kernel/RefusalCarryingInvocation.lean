@@ -1213,11 +1213,10 @@ refusal is read where it is, never rebuilt. -/
     match cap.target with
     | .serviceRegistry _ =>
       resolveServiceEndpointK .serviceQuery tid xc st (fun e => .error (e, st)) fun _ epId =>
-      RefusalCarrying.ofCheckedThen
+      RefusalCarrying.ofCheckedExact
         (serviceEndpointReadAdmitted ctx tid epId && recordedRegistrationPresent st epId)
         (fun st => serviceQueryPerform st tid epId)
-        (lookupServiceChecked ctx tid epId)
-        (fun r => .ok ((), Architecture.writeCallReturnWord r.2 tid r.1.sid.val.toUInt64)) st
+        (fun _ => serviceQueryRefusal ctx tid epId) st
     | _ => .error (.invalidCapability 0, st)
   -- WS-SX SX53.2 part 3: `ARM_ASIDPool_Assign`, the root read as extra
   -- capability 0 and resolved in continuation form, so neither an `Option`
@@ -2202,12 +2201,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       | ok pr =>
         obtain ⟨epCap, epId⟩ := pr
         dsimp only
-        refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
-        · simp only [dispatchInvocationBy, serviceEndpointArm, hR, serviceQueryStaged]
-          split <;> simp_all
-        intro hA
-        simp only [dispatchInvocationBy, serviceEndpointArm, hR,
-          serviceQueryStaged_of_admitted ctx tid epId st hA]
+        apply RefusalCarrying.ofCheckedExact_eq
+        · intro hA
+          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+            serviceQueryStaged_of_admitted ctx tid epId st hA]
+        · intro hN
+          simp only [dispatchInvocationBy, serviceEndpointArm, hR,
+            serviceQueryStaged_of_refused hN]
     all_goals rfl
   case asidPoolAssign =>
     cases target

@@ -105,7 +105,7 @@ theorem storeReplyReHead {st st' : SystemState} {scId : SeLe4n.SchedContextId}
       | ok p => intro h; cases h; exact storeReplyAt hInv hR hS
 
 theorem storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.storeDonationHeadPop scId head? st = .ok st') :
     RecordsFrame st st' := by
   rcases storeDonationHeadPop_cases h with ⟨-, rfl⟩ | ⟨rid, r, s1, -, h1, h2⟩

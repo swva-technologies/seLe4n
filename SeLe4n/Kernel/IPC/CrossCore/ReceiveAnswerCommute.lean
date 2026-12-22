@@ -636,7 +636,7 @@ theorem storeReplyReHead_answer (Z : SystemState) (scId : SeLe4n.SchedContextId)
   · exact replyStore_answer r ρ μ κ Z rid _
 
 theorem storeDonationHeadPop_answer (Z : SystemState) (scId : SeLe4n.SchedContextId)
-    (head? : Option (SeLe4n.ReplyId × Reply)) :
+    (head? : Option StackFrame) :
     storeDonationHeadPop scId head? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
       (storeDonationHeadPop scId head? Z).map (·.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) := by
   rcases head? with _ | ⟨rid, x⟩

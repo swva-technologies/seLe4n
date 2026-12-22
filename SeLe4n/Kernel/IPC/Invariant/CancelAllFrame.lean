@@ -2810,7 +2810,7 @@ theorem unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId)
 /-- **The pop's two reply stores**: the head's links cleared, then the frame
 below re-headed. -/
 theorem storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} (hInv : st.objects.invExt)
+    {head? : Option StackFrame} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.storeDonationHeadPop scId head? st = .ok st') : FinaliseFrameAny st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, hClear, hReHead⟩
   · exact .refl hInv

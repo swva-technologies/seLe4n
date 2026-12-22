@@ -1946,15 +1946,28 @@ def insertImpl (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
 @[csimp] theorem insert_eq_impl : @insert = @insertImpl := by
   funext node slot cap; exact (insertCell_eq_insert node slot cap).symm
 
+/-- `insertFields` for a slot its word does not place, out of line: the fields are
+passed as they are, so the indexed write builds no capability for this one. -/
+@[noinline] def insertFieldsCold (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
+    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
+    (guard : UInt64) (guardSize : UInt8) : CNode :=
+  node.insertCellCold slot
+    ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+
 /-- WS-ZA ZA5.3 part 6: `insert` of the capability with these fields and no
 mapping record, out of line: the caller hands over its CNode, so the CNode is
 written in place, and the fields go straight into the slot's own record (mint,
 copy).  The fields are a literal here, not a match on a record argument, so the
-capability is never built. -/
+capability is never built where the slot's word places it. -/
 def insertFields (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64) (guard : UInt64) (guardSize : UInt8) : CNode :=
-  node.insertCell slot
-    ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+  let i := slot.word.toUSize
+  if h : i.toUInt64 = slot.word ∧ i < node.cells.usize then
+    Quot.lift (node.insertCellFromAt slot
+        ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
+        h.1 (usize_lt_array_size h.2))
+      (fun a b _ => by rw [insertCellFromAt_eq, insertCellFromAt_eq]) node.spare
+  else node.insertFieldsCold slot target rights badgeWord badged freeIndex guard guardSize
 
 theorem insertFields_eq_insert (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
     (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)

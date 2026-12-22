@@ -131,7 +131,7 @@ def returnDonatedRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -214,7 +214,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc originalOwner
-            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         cases hP : r.prev with
         | none =>
           simp only [storeReplyReHead_none]
@@ -302,7 +302,7 @@ def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -367,13 +367,13 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have hRO' : (storedState scId.toObjId (.schedContext
-            (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) st).objects[rid.toObjId]?
+            (donationSeverSchedContext sc ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) st).objects[rid.toObjId]?
             = some (.reply r) := by
           rw [storedState_getElem?, if_neg]; exact hRO
           intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           (o0 := .reply r) hRO' rfl).trans (kindsAgree_storedState (o := .schedContext
-            (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            (donationSeverSchedContext sc ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         have l2 := (lookupTcb_storedState_nonTcb (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           (fun _ h => by cases h) (fun _ h => by cases h) hRO' holder).trans l1
         cases hP : r.prev with
@@ -822,7 +822,7 @@ theorem receiveReadsKept_markKeyChangeFrom (pre st : SystemState) (tid : SeLe4n.
 
 /-- A head pop writes only reply objects. -/
 theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') : receiveReadsKept st' st := by
   cases head? with
   | none => cases h; exact .refl _

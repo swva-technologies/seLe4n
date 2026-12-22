@@ -7119,7 +7119,7 @@ open SeLe4n.Model.SystemState in
 /-- `v0.35.4`: the whole pop frames the reply linkage — its two Reply stores
 composed; the identity at `none`. -/
 theorem storeDonationHeadPop_replyLinkageFrame
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') :

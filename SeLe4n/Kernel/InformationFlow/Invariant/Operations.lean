@@ -1793,7 +1793,7 @@ theorem storeObject_tcbBindingWords_preserves_projection
 unless it is the recipient's, which the return itself rewrote. -/
 private theorem returnDonatedSchedContext_tcb_backward
     {st s1 s2 s3 : SystemState} {scId : SeLe4n.SchedContextId} {sc : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {k owner : SeLe4n.ObjId} {obj : KernelObject} {t : TCB}
+    {head? : Option StackFrame} {k owner : SeLe4n.ObjId} {obj : KernelObject} {t : TCB}
     (hObjInv : st.objects.invExt)
     (hS1 : storeObject scId.toObjId (.schedContext sc) st = .ok ((), s1))
     (hS2 : storeDonationHeadPop scId head? s1 = .ok s2)

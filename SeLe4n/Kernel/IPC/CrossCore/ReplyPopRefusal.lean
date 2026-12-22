@@ -38,7 +38,7 @@ noncomputable def returnUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCo
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -110,7 +110,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc owner
-            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         cases hP : r.prev with
         | none =>
           simp only [storeReplyReHead_none]
@@ -163,7 +163,7 @@ noncomputable def severUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCon
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -213,7 +213,7 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationSeverSchedContext sc
-            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+            ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         cases hP : r.prev with
         | none => simp only [storeReplyReHead_none]; rw [if_neg (by simp)]; rfl
         | some p =>
@@ -559,8 +559,8 @@ theorem donationHead_cases (h : ReplyPopReadsKept s' s c rid) (scId : SeLe4n.Sch
         SeLe4n.Kernel.donationHeadOf? s scId sc = .error e) ∨
     (SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok none ∧
         SeLe4n.Kernel.donationHeadOf? s scId sc = .ok none) ∨
-    (∃ k x y, SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok (some (k, y)) ∧
-        SeLe4n.Kernel.donationHeadOf? s scId sc = .ok (some (k, x)) ∧ y.prev = x.prev) := by
+    (∃ k x y, SeLe4n.Kernel.donationHeadOf? s' scId sc = .ok (some ⟨k, y⟩) ∧
+        SeLe4n.Kernel.donationHeadOf? s scId sc = .ok (some ⟨k, x⟩) ∧ y.prev = x.prev) := by
   have hH := h.donationHeadOf? scId sc
   cases hA : SeLe4n.Kernel.donationHeadOf? s scId sc with
   | error e =>
@@ -608,7 +608,7 @@ noncomputable def returnDonatedRefusalPre? (st : SystemState) (c : SeLe4n.Thread
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -631,7 +631,7 @@ noncomputable def keepDonatedRefusalPre? (st : SystemState) (c : SeLe4n.ThreadId
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound
@@ -656,7 +656,7 @@ noncomputable def returnUnheldRefusalPre? (st : SystemState) (c : SeLe4n.ThreadI
     | .error e => some e
     | .ok head? =>
       if (match head? with
-          | some (_, r) => (match r.prev with
+          | some ⟨_, r⟩ => (match r.prev with
                             | some p => (st.getReply? p).isSome
                             | none => true)
           | none => true) = false then some .objectNotFound

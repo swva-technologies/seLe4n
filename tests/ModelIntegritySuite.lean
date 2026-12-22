@@ -2032,7 +2032,7 @@ def an6c1_untypedObject_parent_field_default : IO Unit := do
   let utChild : UntypedObject :=
     { regionBase := SeLe4n.PAddr.ofNat 0x11000,
       regionSizeWord := 4096,
-      parent := some (SeLe4n.ObjId.ofNat 42) }
+      parentWord := 42 }
   match utChild.parent with
   | none => expect "parent should be set" false
   | some pid => expect "parent roundtrips" (pid.val == 42)
@@ -2069,12 +2069,12 @@ def an6c3_untypedAncestorChain_walks_synthetic_chain : IO Unit := do
   let parentUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000,
     regionSizeWord := 0x2000,
-    parent := none
+    parentWord := 0
   }
   let childUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1100,
     regionSizeWord := 0x100,
-    parent := some parentId
+    parentWord := parentId.word
   }
   let builder0 := SeLe4n.Testing.BootstrapBuilder.empty
   let builder1 := SeLe4n.Testing.BootstrapBuilder.withObject

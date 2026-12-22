@@ -5314,8 +5314,9 @@ structure UntypedObject where
   /-- Whether this untyped covers device memory (MMIO). Device untypeds
       cannot back TCBs, CNodes, or other kernel objects. -/
   isDevice : Bool := false
-  /-- AN6-C.1 (H-09): parent ObjId for transitive ancestor tracking.
-      `none` for top-level (boot-allocated) untypeds; `some parentId` for
+  /-- AN6-C.1 (H-09): the parent untyped's id word, for transitive ancestor
+      tracking, read through the `parent` view.  `0` (no parent: object id 0
+      names nothing) for top-level (boot-allocated) untypeds; the id for
       untypeds carved out by a carve (`untypedRetypeObject`) with `.untyped`
       target. Enables the transitive `untypedAncestorRegionsDisjoint`
       invariant (AN6-C.4 in `CrossSubsystem.lean`) to walk ancestor
@@ -5324,16 +5325,21 @@ structure UntypedObject where
       parent relationship is irrelevant and the field is unused since
       non-untyped objects do not carry an `UntypedObject` record.
 
-      **Default** is `none` to preserve backward compatibility with
+      **Default** is `0` to preserve backward compatibility with
       existing tests + fixtures that construct `UntypedObject` via named
-      field syntax. Existing code that does not set `parent` defaults to
+      field syntax. Existing code that does not set it defaults to
       "top-level" semantics, which is correct for boot-constructed
       untypeds and for any test that does not exercise multi-level
       retype chains. -/
-  parent : Option SeLe4n.ObjId := none
+  parentWord : UInt64 := 0
   deriving Repr, DecidableEq
 
 namespace UntypedObject
+
+/-- **The parent untyped**, the view of its id word: none for a top-level
+untyped. -/
+def parent (ut : UntypedObject) : Option SeLe4n.ObjId :=
+  if ut.parentWord = 0 then none else some ⟨ut.parentWord⟩
 
 /-- **The region's size in bytes**, the `Nat` view of its word. -/
 @[inline] def regionSize (ut : UntypedObject) : Nat := ut.regionSizeWord.toNat
@@ -5347,8 +5353,8 @@ the view of the record it updates. -/
     ut.regionSizeWord.toNat = ut.regionSize := rfl
 
 @[simp] theorem regionSize_mk (b : SeLe4n.PAddr) (w : UInt64) (c : List UntypedChild) (d : Bool)
-    (p : Option SeLe4n.ObjId) :
-    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parent := p } :
+    (p : UInt64) :
+    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parentWord := p } :
       UntypedObject).regionSize = w.toNat := rfl
 
 /-- Check whether an allocation of `size` bytes at free index `idx` fits within
@@ -5423,25 +5429,25 @@ def wellFormed (ut : UntypedObject) : Prop :=
 
 theorem empty_childrenBelow (base : SeLe4n.PAddr) (size : UInt64) (idx : Nat) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenBelow idx := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenBelow idx := by
   intro c hMem
   simp at hMem
 
 theorem empty_childrenNonOverlap (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenNonOverlap := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenNonOverlap := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
 theorem empty_childrenUniqueIds (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).childrenUniqueIds := by
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenUniqueIds := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
 theorem empty_wellFormed (base : SeLe4n.PAddr) (size : UInt64) :
     ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parent := none } : UntypedObject).wellFormed :=
+                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).wellFormed :=
   ⟨empty_childrenBelow base size size.toNat,
    empty_childrenNonOverlap base size, empty_childrenUniqueIds base size⟩
 
@@ -5664,7 +5670,7 @@ namespace UntypedObjectValid
     with `size` capacity, zero children, is well-formed by `empty_wellFormed`. -/
 @[inline] def empty (base : SeLe4n.PAddr) (size : UInt64) : UntypedObjectValid :=
   ⟨({ regionBase := base, regionSizeWord := size,
-      children := [], isDevice := false, parent := none } : UntypedObject),
+      children := [], isDevice := false, parentWord := 0 } : UntypedObject),
    UntypedObject.empty_wellFormed base size⟩
 
 end UntypedObjectValid

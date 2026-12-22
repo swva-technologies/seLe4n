@@ -8050,7 +8050,7 @@ read, the dependent match is confined to this one definition per kind, with one
 equation lemma each; a theorem may still case on a lookup that way. -/
 @[inline] def getTcbWitnessed? (st : SystemState) (tid : SeLe4n.ThreadId) :
     Option { t : TCB // st.getTcb? tid = some t } :=
-  match hx : st.objects[tid.toObjId]? with
+  match hx : st.objectEntry? tid.toObjId with
   | some (.tcb t) => some ⟨t, (getTcb?_eq_some_iff st tid t).mpr hx⟩
   | _ => none
 
@@ -8091,7 +8091,7 @@ theorem getTcbWitnessed?_val (st : SystemState) (tid : SeLe4n.ThreadId) :
 same reason. -/
 @[inline] def getSchedContextWitnessed? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Option { sc : SeLe4n.Kernel.SchedContext // st.getSchedContext? scId = some sc } :=
-  match hx : st.objects[scId.toObjId]? with
+  match hx : st.objectEntry? scId.toObjId with
   | some (.schedContext sc) => some ⟨sc, (getSchedContext?_eq_some_iff st scId sc).mpr hx⟩
   | _ => none
 
@@ -9234,7 +9234,7 @@ endpoint id in this model).  Matched on the store and erased to the value, for
 exactly the reasons `getTcbWitnessed?` records. -/
 @[inline] def getEndpointWitnessed? (st : SystemState) (id : SeLe4n.ObjId) :
     Option { ep : Endpoint // st.getEndpoint? id = some ep } :=
-  match hx : st.objects[id]? with
+  match hx : st.objectEntry? id with
   | some (.endpoint ep) => some ⟨ep, (getEndpoint?_eq_some_iff st id ep).mpr hx⟩
   | _ => none
 
@@ -9260,7 +9260,7 @@ theorem getEndpointWitnessed?_eq_none {st : SystemState} {id : SeLe4n.ObjId}
 /-- `getNotification?` with its own equation — the notification twin. -/
 @[inline] def getNotificationWitnessed? (st : SystemState) (id : SeLe4n.ObjId) :
     Option { n : Notification // st.getNotification? id = some n } :=
-  match hx : st.objects[id]? with
+  match hx : st.objectEntry? id with
   | some (.notification n) => some ⟨n, (getNotification?_eq_some_iff st id n).mpr hx⟩
   | _ => none
 

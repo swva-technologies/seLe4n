@@ -329,8 +329,7 @@ theorem enqueueRunnableOnCore_stateMono (st : SystemState) (c : Concurrency.Core
     SystemState.StateMono st (enqueueRunnableOnCore st c tid) := by
   cases hT : st.getTcb? tid with
   | none =>
-    have hW : st.getTcbWitnessed? tid = none := by
-      unfold SystemState.getTcbWitnessed?; split <;> simp_all [SystemState.getTcb?]
+    have hW : st.getTcbWitnessed? tid = none := SystemState.getTcbWitnessed?_eq_none hT
     simp only [enqueueRunnableOnCore, hW]; exact .refl st
   | some tcb =>
     cases hD : wakeDeclines st c tid

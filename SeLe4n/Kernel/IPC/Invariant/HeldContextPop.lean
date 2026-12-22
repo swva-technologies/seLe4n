@@ -43,7 +43,7 @@ invariant says is `.bound scId` or `.donated scId _`.  So the guard
 invariant holds of, and the held pop is seL4's `reply_pop` there. -/
 theorem keepDonatedSchedContext_holderGuard_of_schedContextBindingConsistent
     (hObjInv : st.objects.invExt) (hCons : schedContextBindingConsistent st)
-    {sc X : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)} {s1 s2 : SystemState}
+    {sc X : SchedContext} {head? : Option StackFrame} {s1 s2 : SystemState}
     {ht : TCB}
     (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (hB : sc.boundThread = some holder)
@@ -71,7 +71,7 @@ taken.  Stated over `schedContextBindingConsistent`, the scheduler bundle's
 binding pair. -/
 theorem keepDonatedSchedContext_ok_of_schedContextBindingConsistent
     (hObjInv : st.objects.invExt) (hCons : schedContextBindingConsistent st)
-    {sc : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)} {s1 s2 : SystemState}
+    {sc : SchedContext} {head? : Option StackFrame} {s1 s2 : SystemState}
     {ht : TCB}
     (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (hB : sc.boundThread = some holder)
@@ -262,7 +262,7 @@ theorem keepDonatedSchedContext_preserves_donationChainWellFormed_of_except
     (hChainNone : ∀ sc, st.getSchedContext? scId = some sc →
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid)
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid)
     (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
     donationChainWellFormed st' := by
   obtain ⟨sc, head?, ht, s1, s2, hSc, -, -, hHead, hS1, hS2, hL, hS3⟩ :=

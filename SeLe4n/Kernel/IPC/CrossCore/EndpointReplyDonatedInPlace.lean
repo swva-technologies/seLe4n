@@ -58,7 +58,7 @@ theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed (st :
     (hChainNone : ∀ sc, st.getSchedContext? scId = some sc →
       donationHeadOf? st scId sc = .ok none → donationChainWellFormed st)
     (hChainHead : ∀ sc rid r, st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (rid, r)) → donationChainWellFormedExcept st rid) :
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) → donationChainWellFormedExcept st rid) :
     donationChainWellFormed (returnDonatedSchedContextInPlace st holder owner scId) := by
   obtain ⟨newOwner?, _, h⟩ := returnDonatedSchedContextResolved_ok_decompose
     (returnDonatedSchedContextResolved_eq_inPlace st holder owner scId sc hr r ot ht hSc hB hHead

@@ -892,7 +892,7 @@ bytes would be.**
 
 The region at free index `idx` — `[regionBase + idx,
 regionBase + idx + 2 ^ sizeBits)` — of the parent's memory kind, with its
-**parent stamped** (`parent := some parentId`) and nothing carved from it yet.
+**parent stamped** (`parentWord := parentId.word`) and nothing carved from it yet.
 The stamp is what the carve's AN6-C.2 contract asks every caller
 carving an `.untyped` child to perform, and what the transitive
 `untypedAncestorRegionsDisjoint` walk reads.  The carve is the only way a
@@ -904,7 +904,7 @@ def untypedNextChild (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
   { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice
-    parent := some parentId }
+    parentWord := parentId.word }
 
 /-- **The child's size is `2 ^ sizeBits`**, below the word's width. -/
 theorem untypedNextChild_regionSize (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
@@ -2178,7 +2178,7 @@ theorem untypedNextChild_of_retype_ok
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % 2 ^ b = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % SeLe4n.pageBytes = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).isDevice = ut.isDevice ∧
-    (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).parent = some untypedId ∧
+    (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).parentWord = untypedId.word ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).children = [] := by
   obtain ⟨ut₀, ut', cap₀, _, _, offset, _, hObj₀, _, hSz, hLk₀, _, hAlloc, _, _, _⟩ :=
     untypedStage_ok_decompose st st' authority untypedId childId _ _ hStep
@@ -2357,7 +2357,7 @@ theorem untypedRetypeObject_ok_untyped
       (untypedNextChild ut idx untypedId b).regionBase.toNat % 2 ^ b = 0 ∧
       (untypedNextChild ut idx untypedId b).regionBase.toNat % SeLe4n.pageBytes = 0 ∧
       (untypedNextChild ut idx untypedId b).isDevice = ut.isDevice ∧
-      (untypedNextChild ut idx untypedId b).parent = some untypedId ∧
+      (untypedNextChild ut idx untypedId b).parentWord = untypedId.word ∧
       ∃ cn cn' : CNode, st'.objects[dst.cnode]? = some (.cnode cn') ∧
         cn'.withoutLinks = (cn.insert dst.slot (untypedCapability childId)).withoutLinks := by
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=

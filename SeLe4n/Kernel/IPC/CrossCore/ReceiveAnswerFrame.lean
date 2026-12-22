@@ -287,7 +287,7 @@ theorem storeReplyReHead_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemSta
   · exact replyStore_answerReadsKept c Z Z' rid _ h
 
 theorem storeDonationHeadPop_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemState)
-    (scId : SeLe4n.SchedContextId) (head? : Option (SeLe4n.ReplyId × Reply))
+    (scId : SeLe4n.SchedContextId) (head? : Option StackFrame)
     (h : storeDonationHeadPop scId head? Z = .ok Z') : answerReadsKept c Z Z' := by
   rcases head? with _ | ⟨rid, x⟩
   · cases h; exact .refl _
@@ -319,7 +319,7 @@ theorem keepDonatedSchedContext_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Sy
           dsimp only at h
           rw [storeObject_eq_of_leaves (storeLeaves_schedContext hS _)] at h
           have hF1 := insert_answerReadsKept c Z _ _
-            (.schedContext (donationSeverSchedContext sc (head?.bind fun p => p.snd.prev)))
+            (.schedContext (donationSeverSchedContext sc (head?.bind fun p => p.reply.prev)))
             (objects_of_getSchedContext? hS) (fun _ => rfl)
           dsimp only at h
           cases hP : storeDonationHeadPop scId head? _ with
@@ -366,7 +366,7 @@ theorem returnDonatedSchedContext_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : 
             dsimp only at h
             rw [storeObject_eq_of_leaves (storeLeaves_schedContext hS _)] at h
             have hF1 := insert_answerReadsKept c Z _ _
-              (.schedContext (donationReturnSchedContext sc owner (head?.bind fun p => p.snd.prev)))
+              (.schedContext (donationReturnSchedContext sc owner (head?.bind fun p => p.reply.prev)))
               (objects_of_getSchedContext? hS) (fun _ => rfl)
             dsimp only at h
             cases hP : storeDonationHeadPop scId head? _ with

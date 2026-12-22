@@ -944,7 +944,7 @@ projection, composed from its two stores.  The re-head reads the index
 completeness at the intermediate state, which the unlink store carries forward. -/
 theorem storeDonationHeadPop_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none → st.objectIndexSet.contains oid = true)
     (hObjInv : st.objects.invExt)

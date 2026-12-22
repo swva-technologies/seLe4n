@@ -142,24 +142,27 @@ theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : UInt64) (tid : SeLe
 
 /-- `queueRemoveInPlace` as compiled: the removal's own checks read off the
 endpoint's end codes (`dualQueueRemovalEnabledCode`) and the thread's link
-codes, so the check builds no queue record and no `some`. -/
+codes, and the back-pointer by its tag, so the check builds no queue record, no
+`some` and no back-pointer. -/
 @[inline] def queueRemoveInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : Bool :=
   !tid.isReserved &&
   storeLeavesIndexAndTypes st endpointId .endpoint && st.objects.findsKey endpointId &&
   storeLeavesIndexAndTypes st tid.toObjId .tcb && st.objects.findsKey tid.toObjId &&
-  (match tcb.queuePPrev with
-   | none => false
-   | some pprev =>
+  (match tcb.queuePPrevTag with
+   | .detached => false
+   | .endpointHead =>
      dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
-       pprev &&
-     match pprev with
-     | .endpointHead => true
-     | .tcbNext p => !p.isReserved && p != tid &&
+       .endpointHead
+   | .tcbNext =>
+     let p : SeLe4n.ThreadId := ⟨tcb.queuePPrevThread⟩
+     dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
+       (.tcbNext p) &&
+       (!p.isReserved && p != tid &&
          storeLeavesIndexAndTypes st p.toObjId .tcb && st.objects.findsKey p.toObjId &&
          match st.getTcb? p with
          | some pt => queuePredecessorNamesSuccessor pt tid
-         | none => false) &&
+         | none => false)) &&
   (match tcb.queueNext with
    | none => true
    | some n => !n.isReserved && n != tid && !SeLe4n.ThreadId.linkIs tcb.queuePrevCode n &&
@@ -180,7 +183,8 @@ codes, so the check builds no queue record and no `some`. -/
     rw [Bool.eq_iff_iff, beq_iff_eq]
     exact ThreadId.ofLinkCode_eq_some_iff _ n
   unfold queueRemoveInPlace queueRemoveInPlaceImpl
-  simp only [hQ, dualQueueRemovalEnabled_ofCodes, hP]
+  simp only [hQ, dualQueueRemovalEnabled_ofCodes, hP, TCB.queuePPrev]
+  cases tcb.queuePPrevTag <;> simp only [QueuePPrev.ofTag, Bool.and_true]
 
 /-- **Whether `t` is blocked on the side of the endpoint `endpointId` a removal
 from its receive queue (`isReceiveQ`) or its send queue acts on**, read from its

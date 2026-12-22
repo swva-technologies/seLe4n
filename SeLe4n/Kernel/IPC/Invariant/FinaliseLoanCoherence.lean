@@ -150,20 +150,20 @@ below (its link to the head kept apart from the head itself) heads the context,
 and the head itself (kept apart from the frame below) is unlinked from the
 stack.  The donation return and the held pop are both such pops. -/
 theorem donationHeadPop_reply_cases {st s1 s2 st' : SystemState} {s : SeLe4n.SchedContextId}
-    {sc sc' : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {sc sc' : SchedContext} {head? : Option StackFrame}
     (hInv : st.objects.invExt) (hSc : st.objects[s.toObjId]? = some (.schedContext sc))
     (hS1 : storeObject s.toObjId (.schedContext sc') st = .ok ((), s1))
     (hClear : storeDonationHeadPop s head? s1 = .ok s2)
     (tail : ∀ (k : SeLe4n.ObjId) (r : Reply), s2.objects[k]? = some (.reply r) →
       st'.objects[k]? = some (.reply r)) :
     (∀ (k : SeLe4n.ObjId) (r : Reply), st.objects[k]? = some (.reply r) →
-        (∀ x rx, head? = some (x, rx) → k ≠ x.toObjId) →
-        (∀ x rx y, head? = some (x, rx) → rx.prev = some y → k ≠ y.toObjId) →
+        (∀ x rx, head? = some ⟨x, rx⟩ → k ≠ x.toObjId) →
+        (∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y → k ≠ y.toObjId) →
         st'.objects[k]? = some (.reply r)) ∧
-      (∀ x rx y b, head? = some (x, rx) → rx.prev = some y →
+      (∀ x rx y b, head? = some ⟨x, rx⟩ → rx.prev = some y →
         st.objects[y.toObjId]? = some (.reply b) → y.toObjId ≠ x.toObjId →
         st'.objects[y.toObjId]? = some (.reply { b with nextFrameCode := 0, headOfCode := s.word })) ∧
-      (∀ x rx, head? = some (x, rx) → st.objects[x.toObjId]? = some (.reply rx) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → st.objects[x.toObjId]? = some (.reply rx) →
         (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
         st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
   have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS1
@@ -221,16 +221,16 @@ theorem donationHeadPop_reply_cases {st s1 s2 st' : SystemState} {s : SeLe4n.Sch
 theorem returnDonatedSchedContext_reply_cases {st st' : SystemState} {h : SeLe4n.ThreadId}
     {s : SeLe4n.SchedContextId} {c : SeLe4n.ThreadId} {n : Option SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hPop : returnDonatedSchedContext st h s c n = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.objects[s.toObjId]? = some (.schedContext sc) ∧ donationHeadOf? st s sc = .ok head? ∧
     (∀ (k : SeLe4n.ObjId) (r : Reply), st.objects[k]? = some (.reply r) →
-        (∀ x rx, head? = some (x, rx) → k ≠ x.toObjId) →
-        (∀ x rx y, head? = some (x, rx) → rx.prev = some y → k ≠ y.toObjId) →
+        (∀ x rx, head? = some ⟨x, rx⟩ → k ≠ x.toObjId) →
+        (∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y → k ≠ y.toObjId) →
         st'.objects[k]? = some (.reply r)) ∧
-      (∀ x rx y b, head? = some (x, rx) → rx.prev = some y →
+      (∀ x rx y b, head? = some ⟨x, rx⟩ → rx.prev = some y →
         st.objects[y.toObjId]? = some (.reply b) → y.toObjId ≠ x.toObjId →
         st'.objects[y.toObjId]? = some (.reply { b with nextFrameCode := 0, headOfCode := s.word })) ∧
-      (∀ x rx, head? = some (x, rx) → st.objects[x.toObjId]? = some (.reply rx) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → st.objects[x.toObjId]? = some (.reply rx) →
         (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
         st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
   obtain ⟨sc, head?, clientTcb, serverTcb, s1, s2, s3, s4, hSc, -, -, hHead, hS1, hClear, hL1,
@@ -256,16 +256,16 @@ its last store is the holder's, which is no reply. -/
 theorem keepDonatedSchedContext_reply_cases {st st' : SystemState} {h : SeLe4n.ThreadId}
     {s : SeLe4n.SchedContextId} {n : Option SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hPop : keepDonatedSchedContext st h s n = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.objects[s.toObjId]? = some (.schedContext sc) ∧ donationHeadOf? st s sc = .ok head? ∧
     (∀ (k : SeLe4n.ObjId) (r : Reply), st.objects[k]? = some (.reply r) →
-        (∀ x rx, head? = some (x, rx) → k ≠ x.toObjId) →
-        (∀ x rx y, head? = some (x, rx) → rx.prev = some y → k ≠ y.toObjId) →
+        (∀ x rx, head? = some ⟨x, rx⟩ → k ≠ x.toObjId) →
+        (∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y → k ≠ y.toObjId) →
         st'.objects[k]? = some (.reply r)) ∧
-      (∀ x rx y b, head? = some (x, rx) → rx.prev = some y →
+      (∀ x rx y b, head? = some ⟨x, rx⟩ → rx.prev = some y →
         st.objects[y.toObjId]? = some (.reply b) → y.toObjId ≠ x.toObjId →
         st'.objects[y.toObjId]? = some (.reply { b with nextFrameCode := 0, headOfCode := s.word })) ∧
-      (∀ x rx, head? = some (x, rx) → st.objects[x.toObjId]? = some (.reply rx) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → st.objects[x.toObjId]? = some (.reply rx) →
         (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
         st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
   obtain ⟨sc, head?, ht, s1, s2, hSc, -, -, hHead, hS1, hClear, hL, hS3⟩ :=
@@ -297,7 +297,7 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   obtain ⟨sc, head?, hSc, hHead, hKeep, hBelow, -⟩ := returnDonatedSchedContext_reply_cases hInv hPop
   have hGetSc : st.getSchedContext? s = some sc := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
   -- What the head validation and the resolver read.
-  have hHeadAt : ∀ x rx, head? = some (x, rx) →
+  have hHeadAt : ∀ x rx, head? = some ⟨x, rx⟩ →
       st.objects[x.toObjId]? = some (.reply rx) ∧ rx.next = some (.head s) := by
     intro x rx e
     subst e
@@ -316,7 +316,7 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
         · rename_i hN
           intro hc; cases hc
           exact ⟨(SystemState.getReply?_eq_some_iff _ _ _).mp hG, by simpa using hN⟩
-  have hBelowAt : ∀ x rx y, head? = some (x, rx) → rx.prev = some y →
+  have hBelowAt : ∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y →
       ∃ b outer, st.objects[y.toObjId]? = some (.reply b) ∧ b.next = some (.frame x) ∧
         b.caller = some outer ∧ n = some outer := by
     intro x rx y e hP
@@ -342,7 +342,7 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
           cases hRes
           exact ⟨b, outer, (SystemState.getReply?_eq_some_iff _ _ _).mp hGb,
             by simpa using hNx, hCl, rfl⟩
-  have hNoneOf : head? = none ∨ (∃ x rx, head? = some (x, rx) ∧ rx.prev = none) → n = none := by
+  have hNoneOf : head? = none ∨ (∃ x rx, head? = some ⟨x, rx⟩ ∧ rx.prev = none) → n = none := by
     intro hc
     unfold replyStackOuterCaller? at hRes
     rw [hGetSc] at hRes
@@ -355,7 +355,7 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   -- other than the popped head is not the frame below.
   have keepHead : ∀ (rid : SeLe4n.ReplyId) (r : Reply) (sc' : SeLe4n.SchedContextId),
       st.objects[rid.toObjId]? = some (.reply r) → r.next = some (.head sc') →
-      (∀ x rx, head? = some (x, rx) → rid.toObjId ≠ x.toObjId) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → rid.toObjId ≠ x.toObjId) →
       st'.objects[rid.toObjId]? = some (.reply r) := by
     intro rid r sc' hR hN hNx
     refine hKeep _ r hR hNx (fun x rx y e hP hy => ?_)
@@ -456,7 +456,7 @@ theorem keepDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   obtain ⟨sc, head?, hSc, hHead, hKeep, hBelow, -⟩ := keepDonatedSchedContext_reply_cases hInv hPop
   have hGetSc : st.getSchedContext? s = some sc := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
   -- What the head validation and the resolver read.
-  have hHeadAt : ∀ x rx, head? = some (x, rx) →
+  have hHeadAt : ∀ x rx, head? = some ⟨x, rx⟩ →
       st.objects[x.toObjId]? = some (.reply rx) ∧ rx.next = some (.head s) := by
     intro x rx e
     subst e
@@ -475,7 +475,7 @@ theorem keepDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
         · rename_i hN
           intro hc; cases hc
           exact ⟨(SystemState.getReply?_eq_some_iff _ _ _).mp hG, by simpa using hN⟩
-  have hBelowAt : ∀ x rx y, head? = some (x, rx) → rx.prev = some y →
+  have hBelowAt : ∀ x rx y, head? = some ⟨x, rx⟩ → rx.prev = some y →
       ∃ b outer, st.objects[y.toObjId]? = some (.reply b) ∧ b.next = some (.frame x) ∧
         b.caller = some outer ∧ n = some outer := by
     intro x rx y e hP
@@ -501,7 +501,7 @@ theorem keepDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
           cases hRes
           exact ⟨b, outer, (SystemState.getReply?_eq_some_iff _ _ _).mp hGb,
             by simpa using hNx, hCl, rfl⟩
-  have hNoneOf : head? = none ∨ (∃ x rx, head? = some (x, rx) ∧ rx.prev = none) → n = none := by
+  have hNoneOf : head? = none ∨ (∃ x rx, head? = some ⟨x, rx⟩ ∧ rx.prev = none) → n = none := by
     intro hc
     unfold replyStackOuterCaller? at hRes
     rw [hGetSc] at hRes
@@ -514,7 +514,7 @@ theorem keepDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   -- other than the popped head is not the frame below.
   have keepHead : ∀ (rid : SeLe4n.ReplyId) (r : Reply) (sc' : SeLe4n.SchedContextId),
       st.objects[rid.toObjId]? = some (.reply r) → r.next = some (.head sc') →
-      (∀ x rx, head? = some (x, rx) → rid.toObjId ≠ x.toObjId) →
+      (∀ x rx, head? = some ⟨x, rx⟩ → rid.toObjId ≠ x.toObjId) →
       st'.objects[rid.toObjId]? = some (.reply r) := by
     intro rid r sc' hR hN hNx
     refine hKeep _ r hR hNx (fun x rx y e hP hy => ?_)
@@ -685,9 +685,9 @@ theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {
     rw [hEq]
     -- Both arms of the pop (seL4's `reply_pop`) unlink the head the same way.
     have hArms : ∃ (n : Option SeLe4n.ThreadId) (sc0 : SchedContext)
-        (head? : Option (SeLe4n.ReplyId × Reply)), replyStackOuterCaller? s sd = .ok n ∧
+        (head? : Option StackFrame), replyStackOuterCaller? s sd = .ok n ∧
         s.objects[sd.toObjId]? = some (.schedContext sc0) ∧ donationHeadOf? s sd sc0 = .ok head? ∧
-        (∀ x rx, head? = some (x, rx) → s.objects[x.toObjId]? = some (.reply rx) →
+        (∀ x rx, head? = some ⟨x, rx⟩ → s.objects[x.toObjId]? = some (.reply rx) →
           (∀ y, rx.prev = some y → y.toObjId ≠ x.toObjId) →
           st'.objects[x.toObjId]? = some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
       rcases popHeldReplyHead_ok_cases hOk with ⟨-, hR⟩ | ⟨-, hK⟩
@@ -701,7 +701,7 @@ theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {
     rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc] at hSc0
     cases hSc0
     have hGetR : s.getReply? ⟨x.word⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hXo
-    have hHd' : head? = some (⟨x.word⟩, r) := by
+    have hHd' : head? = some ⟨⟨x.word⟩, r⟩ := by
       unfold donationHeadOf? at hHead
       rw [hScR] at hHead
       simp only [hGetR, hRN, bne_self_eq_false, Bool.false_eq_true, if_false,

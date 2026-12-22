@@ -1093,6 +1093,7 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnDonatedSchedContextR, .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
   , (`SeLe4n.Kernel.returnUnheldSchedContextR, .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
   , (`SeLe4n.Kernel.severUnheldSchedContextR, .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
+  , (`SeLe4n.Kernel.keepDonatedSchedContextImpl, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
   , (`SeLe4n.Kernel.keepDonatedSchedContextR, .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
     -- ---------------------------------------------------------------------
     -- The tree's own depth-2 chain fixture (WS-OD OD2.4).  It stores a

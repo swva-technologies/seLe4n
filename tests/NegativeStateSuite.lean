@@ -4728,14 +4728,14 @@ private def runUntypedRetireSpliceChecks : IO Unit := do
       |>.withObject u1 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101000)
           regionSizeWord := 0x1000
-          parent := some u0
+          parentWord := u0.word
           children := [{ objId := epId, offset := 0, size := 0x100 },
             { objId := u2, offset := 0x200, size := 0x200 }] })
       |>.withObject epId (.endpoint {})
       |>.withObject u2 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101200)
           regionSizeWord := 0x200
-          parent := some u1 })
+          parentWord := u1.word })
       |>.buildChecked)
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 0 }
   unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.toNat + 1 &&

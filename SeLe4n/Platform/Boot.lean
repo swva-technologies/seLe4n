@@ -1130,9 +1130,9 @@ def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
     both. -/
 def untypedReferencesReservedIdleSlot (ut : UntypedObject) : Bool :=
   match ut with
-  | ⟨_regionBase, _regionSize, children, _isDevice, parent⟩ =>
+  | ⟨_regionBase, _regionSize, children, _isDevice, _parentWord⟩ =>
     children.any (fun child => SeLe4n.Kernel.isIdleObjId child.objId) ||
-    parent.any SeLe4n.Kernel.isIdleObjId
+    ut.parent.any SeLe4n.Kernel.isIdleObjId
 
 /-- PR #889 review round 8: a boot **SchedContext**'s own id (`scId`, which
     `replenishScOnCore` keys the replenishment queue by), its bound thread and
@@ -2854,7 +2854,7 @@ theorem bootSpaceSlotCapsSafe_of_cells_eq {t t' : TCB} (hCells : t'.spaceCells =
     record the check read no field of. -/
 def bootSafeUntypedCheck (ut : UntypedObject) : Bool :=
   match ut with
-  | ⟨_regionBase, _regionSize, _children, _isDevice, _parent⟩ =>
+  | ⟨_regionBase, _regionSize, _children, _isDevice, _parentWord⟩ =>
     ut.children.isEmpty && ut.parent.isNone
 
 @[simp] theorem bootSafeUntypedCheck_def (ut : UntypedObject) :

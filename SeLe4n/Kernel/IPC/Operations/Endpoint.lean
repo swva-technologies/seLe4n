@@ -977,6 +977,25 @@ theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt64}
 def storeTcbIpcState (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => (tcb.setIpcState ipcState))
 
+/-- `storeTcbIpcState` as compiled: the state's three words are read before the
+write, so the write is one record update for every state. -/
+def storeTcbIpcStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) :
+    Except KernelError SystemState :=
+  let tag := ipcState.stateCode
+  let object := ipcState.objectCode
+  let replier := ipcState.replierCode
+  modifyTcb st tid (fun tcb =>
+    { tcb with ipcObjectCode := if tag = 0 then tcb.ipcObjectCode else object
+               ipcStateCode := tag
+               ipcReplierCode := if tag = 6 then replier else tcb.ipcReplierCode })
+
+@[csimp] theorem storeTcbIpcState_eq_impl : @storeTcbIpcState = @storeTcbIpcStateImpl := by
+  funext st tid ipcState
+  unfold storeTcbIpcState storeTcbIpcStateImpl
+  congr 1
+  funext tcb
+  rcases ipcState with _ | _ | _ | _ | ⟨_, _ | _⟩ | _ <;> rfl
+
 /-- WS-L1/L1-C: Variant of `storeTcbIpcState` that accepts a pre-looked-up
 TCB, bypassing the internal `lookupTcb`. Use when the caller has already
 validated the TCB and no intervening operation has modified it. -/
@@ -3359,7 +3378,7 @@ fourth (`outerUnowned`: no thread already names `outer`) is whole-store
 quantified and stays a caller obligation; it reads only `schedContextBinding`,
 which is what lets it travel through the reply path's `ipcState` rewrites on the
 `sameSchedContextBindings` machinery that is already there. -/
-def outerCallerAcceptable (st : SystemState) (serverTid originalOwner : SeLe4n.ThreadId) :
+@[inline] def outerCallerAcceptable (st : SystemState) (serverTid originalOwner : SeLe4n.ThreadId) :
     Option SeLe4n.ThreadId → Bool
   | none => true
   | some outer =>
@@ -3524,10 +3543,15 @@ stack depth. -/
     (donationReturnBinding scId newOwner?).scId? = some scId := by
   cases newOwner? <;> rfl
 
+/-- A frame of a reply stack: a Reply and the id it is stored at. -/
+structure StackFrame where
+  id : SeLe4n.ReplyId
+  reply : Reply
+
 /-- WS-OD OD3.1: **the validated head of a scheduling context's reply stack.**
 
 `.ok none` when the context heads no stack — the shape every state in this tree
-has today, and the depth-1 shape after the push lands.  `.ok (some (rid, r))`
+has today, and the depth-1 shape after the push lands.  `.ok (some ⟨rid, r⟩)`
 when it heads one *and* that reply really is on **this** context's stack.
 
 A head that resolves to no Reply, or to one donating a different context (or
@@ -3538,7 +3562,7 @@ would be the strictly worse failure, since the pop would then leave a Reply
 naming a context that no longer names it, which is the stale-link shape the
 whole chain design exists to refuse. -/
 def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (sc : SchedContext) : Except KernelError (Option (SeLe4n.ReplyId × Reply)) :=
+    (sc : SchedContext) : Except KernelError (Option StackFrame) :=
   match sc.scReply with
   | none => .ok none
   | some rid =>
@@ -3550,7 +3574,7 @@ def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
     match st.getReply? rid with
     | some r =>
       if r.next != some (.head scId) then .error (.invalidArgument 0)
-      else .ok (some (rid, r))
+      else .ok (some ⟨rid, r⟩)
     | none => .error .objectNotFound
 
 /-- `donationHeadOf?` as the compiler runs it: the head's link is tested as its
@@ -3558,7 +3582,7 @@ words (`ReplyStackLink.ofCodes_eq_head_iff`), so no link value is built to compa
 Out of line, as the specification is: its answer is held across writes by the
 pops that read it. -/
 @[noinline] def donationHeadOfImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (sc : SchedContext) : Except KernelError (Option (SeLe4n.ReplyId × Reply)) :=
+    (sc : SchedContext) : Except KernelError (Option StackFrame) :=
   match sc.scReply with
   | none => .ok none
   | some rid =>
@@ -3566,7 +3590,7 @@ pops that read it. -/
     | some r =>
       if !(decide (r.headOfCode = scId.word) && decide (r.headOfCode ≠ 0)) then
         .error (.invalidArgument 0)
-      else .ok (some (rid, r))
+      else .ok (some ⟨rid, r⟩)
     | none => .error .objectNotFound
 
 @[csimp] theorem donationHeadOf?_eq_impl : @donationHeadOf? = @donationHeadOfImpl := by
@@ -3609,9 +3633,9 @@ stated over "whatever the pop cleared" are the same frame.  Without it the head
 key stays existentially bound inside the store chain and every caller has to
 re-derive the identification. -/
 theorem donationHeadOf?_ok_key (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply))
+    (sc : SchedContext) (head? : Option StackFrame)
     (h : donationHeadOf? st scId sc = .ok head?) :
-    head?.map Prod.fst = sc.scReply := by
+    head?.map StackFrame.id = sc.scReply := by
   unfold donationHeadOf? at h
   revert h
   cases hR : sc.scReply with
@@ -3631,7 +3655,7 @@ context — the fact the head clear's write is sound on, and the one OD4's push
 consumes to know the popped frame was its own. -/
 theorem donationHeadOf?_ok_resolves (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
-    (h : donationHeadOf? st scId sc = .ok (some (rid, r))) :
+    (h : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩)) :
     st.objects[rid.toObjId]? = some (.reply r) ∧ r.next = some (.head scId) := by
   unfold donationHeadOf? at h
   revert h
@@ -3649,8 +3673,8 @@ theorem donationHeadOf?_ok_resolves (st : SystemState) (scId : SeLe4n.SchedConte
         simp only [Bool.false_eq_true, if_false]
         intro h
         have hPair := Option.some.inj (Except.ok.inj h)
-        have hRid : rid0 = rid := congrArg Prod.fst hPair
-        have hRep' : r0 = r := congrArg Prod.snd hPair
+        have hRid : rid0 = rid := congrArg StackFrame.id hPair
+        have hRep' : r0 = r := congrArg StackFrame.reply hPair
         subst hRid; subst hRep'
         exact ⟨(SystemState.getReply?_eq_some_iff _ _ _).mp hRep, by simpa using hD⟩
 
@@ -3714,7 +3738,7 @@ def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok none => .ok none
-    | .ok (some (headRid, head)) =>
+    | .ok (some ⟨headRid, head⟩) =>
       match head.prev with
       | none => .ok none
       | some below =>
@@ -3727,35 +3751,48 @@ def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
             | none => .error .illegalState
             | some outer => .ok (some outer)
 
+/-- The outer caller's answer, its thread as a word (`present` false for the
+bottom of the stack). -/
+inductive OuterCallerWord where
+  | refused (e : KernelError)
+  | caller (present : Bool) (thread : UInt64)
+
 /-- `replyStackOuterCaller?` as the compiler runs it: the frame link tested as
-its words (`ReplyStackLink.ofCodes_eq_frame_iff`) and the caller read as its
-word.  Out of line, as the specification is: its answer is held across writes by
-the pops that read it. -/
-@[noinline] def replyStackOuterCallerImpl (st : SystemState) (scId : SeLe4n.SchedContextId) :
-    Except KernelError (Option SeLe4n.ThreadId) :=
+its words (`ReplyStackLink.ofCodes_eq_frame_iff`) and the caller answered as its
+word.  Out of line, as the specification is. -/
+@[noinline] def replyStackOuterCallerWord (st : SystemState) (scId : SeLe4n.SchedContextId) :
+    OuterCallerWord :=
   match st.getSchedContext? scId with
-  | none => .error .objectNotFound
+  | none => .refused .objectNotFound
   | some sc =>
     match donationHeadOf? st scId sc with
-    | .error e => .error e
-    | .ok none => .ok none
-    | .ok (some (headRid, head)) =>
+    | .error e => .refused e
+    | .ok none => .caller false 0
+    | .ok (some ⟨headRid, head⟩) =>
       let pc := head.prevCode
-      if pc = 0 then .ok none
+      if pc = 0 then .caller false 0
       else
         match st.getReply? ⟨pc⟩ with
-        | none => .error .objectNotFound
+        | none => .refused .objectNotFound
         | some b =>
           if !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = headRid.word) &&
-              decide (b.nextFrameCode ≠ 0)) then .error (.invalidArgument 0)
+              decide (b.nextFrameCode ≠ 0)) then .refused (.invalidArgument 0)
           else
             let cc := b.callerCode
-            if cc = 0 then .error .illegalState else .ok (some ⟨cc⟩)
+            if cc = 0 then .refused .illegalState else .caller true cc
+
+/-- `replyStackOuterCaller?` as compiled: the word answer taken apart at the
+caller, so the thread's `Option` is built only where a caller keeps it. -/
+@[inline] def replyStackOuterCallerImpl (st : SystemState) (scId : SeLe4n.SchedContextId) :
+    Except KernelError (Option SeLe4n.ThreadId) :=
+  match replyStackOuterCallerWord st scId with
+  | .refused e => .error e
+  | .caller present t => .ok (if present then some ⟨t⟩ else none)
 
 @[csimp] theorem replyStackOuterCaller?_eq_impl :
     @replyStackOuterCaller? = @replyStackOuterCallerImpl := by
   funext st scId
-  unfold replyStackOuterCaller? replyStackOuterCallerImpl
+  unfold replyStackOuterCaller? replyStackOuterCallerImpl replyStackOuterCallerWord
   cases st.getSchedContext? scId with
   | none => rfl
   | some sc =>
@@ -3839,7 +3876,7 @@ the depth-1 pop still passes `none`. -/
 theorem replyStackOuterCaller?_of_bottom_head (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hBottom : r.prev = none) :
     replyStackOuterCaller? st scId = .ok none := by
   unfold replyStackOuterCaller?
@@ -3859,7 +3896,7 @@ theorem replyStackOuterCaller?_ok_some (st : SystemState)
     (h : replyStackOuterCaller? st scId = .ok (some outer)) :
     ∃ sc rid head below b,
       st.getSchedContext? scId = some sc ∧
-      donationHeadOf? st scId sc = .ok (some (rid, head)) ∧
+      donationHeadOf? st scId sc = .ok (some ⟨rid, head⟩) ∧
       head.prev = some below ∧
       st.getReply? below = some b ∧
       b.next = some (.frame rid) ∧
@@ -3919,7 +3956,7 @@ theorem replyStackOuterCaller?_of_consumed_frame (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
     (below : SeLe4n.ReplyId) (b : Reply)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hPrev : r.prev = some below)
     (hBelow : st.getReply? below = some b)
     (hLink : b.next = some (.frame rid))
@@ -3968,7 +4005,7 @@ def replyStackBelowHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     match donationHeadOf? st scId sc with
     | .error _ => (none, none)
     | .ok none => (none, none)
-    | .ok (some (headRid, head)) =>
+    | .ok (some ⟨headRid, head⟩) =>
       match head.prev with
       | none => (none, none)
       | some below =>
@@ -4007,7 +4044,7 @@ footprint is inert at depth 1 needs the second. -/
 theorem replyStackBelowHead?_of_bottom_head (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hBottom : r.prev = none) :
     replyStackBelowHead? st scId = (none, none) := by
   unfold replyStackBelowHead?
@@ -4733,9 +4770,9 @@ every `prev` link resolves, so that arm is unreachable on a reachable state, and
 a pop that could not re-head its new head would leave `scReply` naming a frame
 that does not point back, which is what every head validator refuses. -/
 def storeDonationHeadPop (scId : SeLe4n.SchedContextId) :
-    Option (SeLe4n.ReplyId × Reply) → SystemState → Except KernelError SystemState
+    Option StackFrame → SystemState → Except KernelError SystemState
   | none, st => .ok st
-  | some (rid, r), st =>
+  | some ⟨rid, r⟩, st =>
     match storeDonationHeadClear (some rid) st with
     | .error e => .error e
     | .ok st1 => storeReplyReHead scId r.prev st1
@@ -4745,7 +4782,7 @@ def storeDonationHeadPop (scId : SeLe4n.SchedContextId) :
 
 theorem storeDonationHeadPop_some (scId : SeLe4n.SchedContextId) (st : SystemState)
     (rid : SeLe4n.ReplyId) (r : Reply) :
-    storeDonationHeadPop scId (some (rid, r)) st =
+    storeDonationHeadPop scId (some ⟨rid, r⟩) st =
       (match storeDonationHeadClear (some rid) st with
        | .error e => .error e
        | .ok st1 => storeReplyReHead scId r.prev st1) := rfl
@@ -4757,9 +4794,9 @@ no `Option` of the frame below is held across the first write (each was
 boxed).  The compiler runs it in the pop's place
 (`storeDonationHeadPop_eq_impl`). -/
 def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
-    Option (SeLe4n.ReplyId × Reply) → SystemState → Except KernelError SystemState
+    Option StackFrame → SystemState → Except KernelError SystemState
   | none, st => .ok st
-  | some (rid, r), st =>
+  | some ⟨rid, r⟩, st =>
     let pc := r.prevCode
     match st.getReply? rid with
     | some r0 =>
@@ -4800,12 +4837,12 @@ def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
 
 /-- The pop's two halves, decomposed. -/
 theorem storeDonationHeadPop_cases
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') :
     (head? = none ∧ st' = st) ∨
     ∃ (rid : SeLe4n.ReplyId) (r : Reply) (s1 : SystemState),
-      head? = some (rid, r) ∧
+      head? = some ⟨rid, r⟩ ∧
       storeDonationHeadClear (some rid) st = .ok s1 ∧
       storeReplyReHead scId r.prev s1 = .ok st' := by
   cases head? with
@@ -4836,7 +4873,7 @@ theorem storeReplyReHead_ghostsKept {scId : SeLe4n.SchedContextId}
   · exact .storeObject_sameKind hS hR rfl
 
 theorem storeDonationHeadPop_ghostsKept {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') : SystemState.ghostsKept st' st := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨_, _, _, _, hClear, hReHead⟩
   · exact .refl _
@@ -4846,17 +4883,17 @@ theorem storeDonationHeadPop_ghostsKept {scId : SeLe4n.SchedContextId}
 is a Reply object of the intermediate state (and so of the pre-state, which the
 unlink store only rewrote at the head's own key). -/
 theorem storeDonationHeadPop_ok_below_resolves
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
     (rid : SeLe4n.ReplyId) (r : Reply) (below : SeLe4n.ReplyId)
-    (hHead : head? = some (rid, r)) (hPrev : r.prev = some below) :
+    (hHead : head? = some ⟨rid, r⟩) (hPrev : r.prev = some below) :
     ∃ b : Reply, st.objects[below.toObjId]? = some (.reply b) := by
   rcases storeDonationHeadPop_cases h with ⟨hAbs, _⟩ | ⟨rid', r', s1, hEq, hClear, hReHead⟩
   · rw [hHead] at hAbs; cases hAbs
   · rw [hHead] at hEq
-    obtain ⟨hRid, hR⟩ := Prod.mk.inj (Option.some.inj hEq)
+    obtain ⟨hRid, hR⟩ := StackFrame.mk.inj (Option.some.inj hEq)
     rw [← hRid] at hClear
     rw [← hR, hPrev] at hReHead
     obtain ⟨b1, hB1, _⟩ := storeReplyReHead_some_ok hReHead
@@ -4875,10 +4912,10 @@ one too — the two objects it writes.  The frame below is read at the
 intermediate state, where only the head's own key was rewritten and that key
 still holds a Reply, so resolution in the pre-state suffices. -/
 theorem storeDonationHeadPop_ok_of_reply (scId : SeLe4n.SchedContextId) (st : SystemState)
-    (head? : Option (SeLe4n.ReplyId × Reply))
+    (head? : Option StackFrame)
     (hObjInv : st.objects.invExt)
-    (hHead : ∀ rid r, head? = some (rid, r) → st.objects[rid.toObjId]? = some (.reply r))
-    (hBelow : ∀ rid r below, head? = some (rid, r) → r.prev = some below →
+    (hHead : ∀ rid r, head? = some ⟨rid, r⟩ → st.objects[rid.toObjId]? = some (.reply r))
+    (hBelow : ∀ rid r below, head? = some ⟨rid, r⟩ → r.prev = some below →
       ∃ b : Reply, st.objects[below.toObjId]? = some (.reply b)) :
     ∃ st', storeDonationHeadPop scId head? st = .ok st' := by
   cases head? with
@@ -4906,7 +4943,7 @@ theorem storeDonationHeadPop_ok_of_reply (scId : SeLe4n.SchedContextId) (st : Sy
     exact hReHead
 
 theorem storeDonationHeadPop_preserves_objects_invExt
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') :
@@ -4917,7 +4954,7 @@ theorem storeDonationHeadPop_preserves_objects_invExt
       (storeDonationHeadClear_preserves_objects_invExt hObjInv hClear) hReHead
 
 theorem storeDonationHeadPop_preserves_objectIndexSetComplete
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (hComplete : ∀ oid, st.objects[oid]? ≠ none → st.objectIndexSet.contains oid = true)
@@ -4931,7 +4968,7 @@ theorem storeDonationHeadPop_preserves_objectIndexSetComplete
       hReHead
 
 theorem storeDonationHeadPop_scheduler_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') :
     st'.scheduler = st.scheduler := by
@@ -4940,7 +4977,7 @@ theorem storeDonationHeadPop_scheduler_eq
   · rw [storeReplyReHead_scheduler_eq hReHead, storeDonationHeadClear_scheduler_eq hClear]
 
 theorem storeDonationHeadPop_tlbShootdown_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') :
     st'.tlbShootdown = st.tlbShootdown := by
@@ -4949,7 +4986,7 @@ theorem storeDonationHeadPop_tlbShootdown_eq
   · rw [storeReplyReHead_tlbShootdown_eq hReHead, storeDonationHeadClear_tlbShootdown_eq hClear]
 
 theorem storeDonationHeadPop_machine_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') :
     st'.machine = st.machine := by
@@ -4958,7 +4995,7 @@ theorem storeDonationHeadPop_machine_eq
   · rw [storeReplyReHead_machine_eq hReHead, storeDonationHeadClear_machine_eq hClear]
 
 theorem storeDonationHeadPop_tcb_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
@@ -4970,7 +5007,7 @@ theorem storeDonationHeadPop_tcb_eq
       hReHead k t0 (storeDonationHeadClear_tcb_eq hObjInv hClear k t0 hk)
 
 theorem storeDonationHeadPop_getTcb?_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') (tid : SeLe4n.ThreadId) :
@@ -4981,7 +5018,7 @@ theorem storeDonationHeadPop_getTcb?_eq
       hReHead tid, storeDonationHeadClear_getTcb?_eq hObjInv hClear tid]
 
 theorem storeDonationHeadPop_getSchedContext?_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') (sc : SeLe4n.SchedContextId) :
@@ -4993,7 +5030,7 @@ theorem storeDonationHeadPop_getSchedContext?_eq
       storeDonationHeadClear_getSchedContext?_eq hObjInv hClear sc]
 
 theorem storeDonationHeadPop_tcb_backward
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
@@ -5008,13 +5045,13 @@ theorem storeDonationHeadPop_tcb_backward
 /-- Every key the pop does not name — neither the head nor the frame below it —
 is untouched. -/
 theorem storeDonationHeadPop_objects_ne
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
     (k : SeLe4n.ObjId)
-    (hkHead : ∀ rid r, head? = some (rid, r) → k ≠ rid.toObjId)
-    (hkBelow : ∀ rid r below, head? = some (rid, r) → r.prev = some below → k ≠ below.toObjId) :
+    (hkHead : ∀ rid r, head? = some ⟨rid, r⟩ → k ≠ rid.toObjId)
+    (hkBelow : ∀ rid r below, head? = some ⟨rid, r⟩ → r.prev = some below → k ≠ below.toObjId) :
     st'.objects[k]? = st.objects[k]? := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, hEq, hClear, hReHead⟩
   · rfl
@@ -5033,7 +5070,7 @@ theorem storeDonationHeadPop_objects_ne
 /-- The pop rewrites Reply objects only, and only their stack links: every Reply
 of the pre-state survives as a Reply agreeing on everything but `prev` / `next`. -/
 theorem storeDonationHeadPop_reply_rewrite
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
@@ -5068,7 +5105,7 @@ theorem storeDonationHeadPop_reply_rewrite
 
 /-- A key holding a non-Reply is untouched by the pop. -/
 theorem storeDonationHeadPop_non_reply_eq
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
@@ -5110,7 +5147,7 @@ theorem storeReplyReHead_cdt_eq {scId : SeLe4n.SchedContextId}
 
 /-- WS-RR RR8.16 (`v0.35.199`): so the pop writes no CDT table either. -/
 theorem storeDonationHeadPop_cdt_eq {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (h : storeDonationHeadPop scId head? st = .ok st') :
     st'.cdt = st.cdt := by
   cases head? with
@@ -5135,7 +5172,7 @@ The shape register row 85's two bundle frames consume, so the donation return's
 whole store chain composes by `.trans` rather than by a pointwise argument per
 step. -/
 theorem storeDonationHeadPop_kindPreservingWrite
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st') :
@@ -5151,7 +5188,7 @@ theorem storeDonationHeadPop_kindPreservingWrite
 
 /-- A non-Reply found after the pop was there before it. -/
 theorem storeDonationHeadPop_non_reply_backward
-    {scId : SeLe4n.SchedContextId} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {head? : Option StackFrame}
     {st st' : SystemState}
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadPop scId head? st = .ok st')
@@ -8048,6 +8085,83 @@ def keepDonatedSchedContext (st : SystemState) (holder : SeLe4n.ThreadId)
             | .ok ((), st3) => .ok st3
   | none => .error .objectNotFound
 
+/-- Whether binding codes `sc`/`owner` are a loan (`SchedContextBinding.isDonated`). -/
+theorem isDonated_ofCodes (sc owner : UInt64) :
+    (SchedContextBinding.ofCodes sc owner).isDonated = (sc != 0 && owner != 0) := by
+  unfold SchedContextBinding.ofCodes
+  by_cases h : sc = 0
+  · simp [h]
+  · by_cases h' : owner = 0 <;> simp [h, h']
+
+/-- `keepDonatedSchedContext` as compiled: the holder's binding is read as its
+two words, so it is not built. -/
+def keepDonatedSchedContextImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) :
+    Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some holder then .error (.invalidArgument 0)
+    else
+    if !outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) then
+      .error (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok head? =>
+      match storeObject scId.toObjId
+          (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
+          st with
+      | .error e => .error e
+      | .ok ((), st1) =>
+        match storeDonationHeadPop scId head? st1 with
+        | .error e => .error e
+        | .ok st2 =>
+          match lookupTcb st2 holder with
+          | none => .error .objectNotFound
+          | some ht =>
+            if !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId then .error (.invalidArgument 0)
+            else
+            let ht' := { ht with
+              scBindingScCode := scId.word,
+              scBindingOwnerCode :=
+                if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
+                  match newOwner? with
+                  | some o => o.word
+                  | none => 0
+                else 0 }
+            match storeObject holder.toObjId (.tcb ht') st2 with
+            | .error e => .error e
+            | .ok ((), st3) => .ok st3
+  | none => .error .objectNotFound
+
+@[csimp] theorem keepDonatedSchedContext_eq_impl :
+    @keepDonatedSchedContext = @keepDonatedSchedContextImpl := by
+  funext st holder scId newOwner?
+  unfold keepDonatedSchedContext keepDonatedSchedContextImpl
+  have hG : ∀ ht : TCB, (ht.schedContextBinding.scId? != some scId) =
+      !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId := by
+    intro ht
+    rw [Bool.eq_iff_iff]
+    simp only [bne_iff_ne, ne_eq, Bool.not_eq_true']
+    unfold TCB.schedContextBinding
+    rw [SchedContextBinding.scId?_ofCodes_eq_some_iff, Bool.not_eq_true]
+  have hS : ∀ o, SchedContextBinding.scCode (donationReturnBinding scId o) = scId.word := by
+    intro o; cases o <;> rfl
+  have hO : ∀ ht : TCB, SchedContextBinding.ownerCode
+      (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)) =
+      if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
+        match newOwner? with
+        | some o => o.word
+        | none => 0
+      else 0 := by
+    intro ht
+    unfold heldPopOwner? TCB.schedContextBinding
+    rw [isDonated_ofCodes]
+    split
+    · cases newOwner? <;> rfl
+    · rfl
+  simp only [hG, hS, hO]
+
 /-- **The held pop, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as the donation pop resolves it. -/
 def keepDonatedSchedContextResolved (st : SystemState) (holder : SeLe4n.ThreadId)
@@ -8172,7 +8286,7 @@ context, the head pop, the holder's binding. -/
 theorem keepDonatedSchedContext_ok_storeChainGuarded {st st' : SystemState}
     {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
     (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (ht : TCB)
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (ht : TCB)
       (s1 s2 : SystemState), ht.schedContextBinding.scId? = some scId ∧
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧
       sc.boundThread = some holder ∧
@@ -8253,7 +8367,7 @@ holder's binding is `keepDonatedSchedContext_ok_storeChainGuarded`'s). -/
 theorem keepDonatedSchedContext_ok_storeChain {st st' : SystemState}
     {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
     (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (ht : TCB)
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (ht : TCB)
       (s1 s2 : SystemState),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧
       sc.boundThread = some holder ∧
@@ -8361,7 +8475,7 @@ key, the holder's new binding at its key (on the thread it read there), and
 every other thread and context as it was. -/
 theorem keepDonatedSchedContext_objects (hObjInv : st.objects.invExt)
     (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (ht : TCB),
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (ht : TCB),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.boundThread = some holder ∧
       outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) = true ∧
       donationHeadOf? st scId sc = .ok head? ∧
@@ -8834,7 +8948,7 @@ theorem storeDonationHeadPop_ok_of {s : SystemState} {scId : SeLe4n.SchedContext
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hR : s.objects[rid.toObjId]? = some (.reply r))
     (hPrev : ∀ p, r.prev = some p → ∃ b, s.objects[p.toObjId]? = some (.reply b)) :
-    ∃ s', storeDonationHeadPop scId (some (rid, r)) s = .ok s' ∧
+    ∃ s', storeDonationHeadPop scId (some ⟨rid, r⟩) s = .ok s' ∧
       ∀ (j : SeLe4n.ObjId) (o : KernelObject), s.objects[j]? = some o → (∀ r, o ≠ KernelObject.reply r) → s'.objects[j]? = some o := by
   have hG : s.getReply? rid = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hR
   obtain ⟨s1, hS1⟩ : ∃ s1, storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s
@@ -8886,7 +9000,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
       -- the resolver validated the head and the frame below it
       have hHead : ∃ head?, donationHeadOf? st scId sc = .ok head? ∧
-          ∀ rid r, head? = some (rid, r) →
+          ∀ rid r, head? = some ⟨rid, r⟩ →
             st.objects[rid.toObjId]? = some (.reply r) ∧
             ∀ p, r.prev = some p → ∃ b, st.objects[p.toObjId]? = some (.reply b) := by
         unfold replyStackOuterCaller? at hRes
@@ -9326,7 +9440,7 @@ theorem returnDonatedSchedContext_ok_storeChain
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
     (newOwner? : Option SeLe4n.ThreadId)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply))
+    ∃ (sc : SchedContext) (head? : Option StackFrame)
       (clientTcb serverTcb : TCB) (s1 s2 s3 s4 : SystemState),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧
       -- WS-OD OD4.4: the outer-caller guard belongs here, not beside here.  This
@@ -9621,7 +9735,7 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
                    .ok (markKeyChangeFrom st (markKeyChangeFrom st
                      st3 originalOwner) serverTid)) := by
   have hSame : donationReturnSchedContext sc originalOwner
-      ((none : Option (SeLe4n.ReplyId × Reply)).bind (fun p => p.2.prev))
+      ((none : Option StackFrame).bind (fun p => p.2.prev))
       = { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) } := by
     show ({ sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
                     scReplyCode := SeLe4n.ReplyId.linkCode (none : Option SeLe4n.ReplyId) } : SchedContext) = _
@@ -10440,7 +10554,7 @@ theorem returnDonatedSchedContext_post_schedContext
     (hObjInv : st.objects.invExt)
     (newOwner? : Option SeLe4n.ThreadId)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧
       st'.objects[scId.toObjId]? =
         some (.schedContext (donationReturnSchedContext sc originalOwner
@@ -10488,7 +10602,7 @@ theorem returnDonatedSchedContext_post_getSchedContext?
     (hObjInv : st.objects.invExt)
     (newOwner? : Option SeLe4n.ThreadId)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc : SchedContext) (head? : Option StackFrame),
       st.getSchedContext? scId = some sc ∧
       st'.getSchedContext? scId =
         some (donationReturnSchedContext sc originalOwner
@@ -10542,7 +10656,7 @@ theorem returnDonatedSchedContext_post_scReply
     (hObjInv : st.objects.invExt)
     (newOwner? : Option SeLe4n.ThreadId)
     (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    ∃ (sc' : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)),
+    ∃ (sc' : SchedContext) (head? : Option StackFrame),
       st'.getSchedContext? scId = some sc' ∧
       sc'.scReply = head?.bind (fun p => p.2.prev) := by
   obtain ⟨sc, head?, _hPre, hPost⟩ :=

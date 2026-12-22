@@ -130,8 +130,8 @@ def cspaceWalkPath (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat)
           root.cnodeGuardSize.toNat + cn.radixWidth = 0 then [id]
       else if nBits = root.cnodeGuardSize.toNat + cn.radixWidth then [id]
       else
-        match cn.lookup (SeLe4n.Slot.ofNat (addr.slotBits
-            (nBits - (root.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth)) with
+        match cn.lookup (addr.slotAt
+            (nBits - (root.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth) with
         | some cap =>
           match cap.target with
           | .object _ =>

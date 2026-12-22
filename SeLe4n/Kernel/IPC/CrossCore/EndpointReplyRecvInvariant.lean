@@ -2174,7 +2174,7 @@ theorem endpointReplyRecvOnCore_observer_atomic
 thread up as the state before them did. -/
 theorem lookupTcb_of_contextStore_headPop {st s1 s2 : SystemState}
     {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext}
-    {head? : Option (SeLe4n.ReplyId × Reply)} (hInv : st.objects.invExt)
+    {head? : Option StackFrame} (hInv : st.objects.invExt)
     (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (h1 : storeObject scId.toObjId (.schedContext sc') st = .ok ((), s1))
     (h2 : storeDonationHeadPop scId head? s1 = .ok s2) (t : SeLe4n.ThreadId) :

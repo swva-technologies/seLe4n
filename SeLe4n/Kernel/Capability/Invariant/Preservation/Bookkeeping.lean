@@ -379,7 +379,7 @@ theorem reparentChildren_preserves_bookkeepingAgrees (recorder : Nat) :
   | c :: rest, st, hInv, hSz, hB => by
     simp only [reparentChildren]
     obtain ⟨hI1, hS1, -⟩ := storeUntypedWith_frame st c.objId
-      (fun U => { U with parent := recorderParent recorder }) hInv hSz
+      (fun U => { U with parentWord := recorderParent recorder }) hInv hSz
     exact reparentChildren_preserves_bookkeepingAgrees recorder rest _ hI1 hS1
       (storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hInv hB)
 

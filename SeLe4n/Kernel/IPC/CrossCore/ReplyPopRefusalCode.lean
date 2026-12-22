@@ -202,7 +202,7 @@ variable {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply} {s : SeLe4n.Sche
 
 theorem donationHeadOf?_at_head (hRp : st.getReply? rid = some rp)
     (hN : rp.next = some (.head s)) (hSR : sc.scReply = some rid) :
-    donationHeadOf? st s sc = .ok (some (rid, rp)) := by
+    donationHeadOf? st s sc = .ok (some ⟨rid, rp⟩) := by
   unfold donationHeadOf?
   rw [hSR]
   simp only [hRp, hN, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]

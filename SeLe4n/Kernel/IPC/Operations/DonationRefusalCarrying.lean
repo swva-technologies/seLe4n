@@ -115,15 +115,15 @@ theorem storeReplyReHeadR_eq (scId : SeLe4n.SchedContextId) (b? : Option SeLe4n.
 /-- `storeDonationHeadPop`: the head cleared, then the frame below re-headed;
 the re-head's refusal carries the cleared state. -/
 noncomputable def storeDonationHeadPopR (scId : SeLe4n.SchedContextId) :
-    Option (SeLe4n.ReplyId × Reply) → RefusalCarryingStep
+    Option StackFrame → RefusalCarryingStep
   | none, st => .ok st
-  | some (rid, r), st =>
+  | some ⟨rid, r⟩, st =>
     match storeDonationHeadClearR (some rid) st with
     | .error es => .error es
     | .ok st1 => storeReplyReHeadR scId r.prev st1
 
 theorem storeDonationHeadPopR_eq (scId : SeLe4n.SchedContextId)
-    (head? : Option (SeLe4n.ReplyId × Reply)) (st : SystemState) :
+    (head? : Option StackFrame) (st : SystemState) :
     (storeDonationHeadPopR scId head? st).mapError Prod.fst = storeDonationHeadPop scId head? st := by
   cases head? with
   | none => rfl

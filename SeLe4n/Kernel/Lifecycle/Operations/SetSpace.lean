@@ -230,6 +230,15 @@ it is no branch of its caller (`TCB.spaceCellFilledWith`). -/
 @[noinline] def spareRecordAt (a : Array (Option Capability)) (i : Nat) : Option Capability :=
   a[i]?.join
 
+/-- A new record of the capability of `target` and `rights` alone, an object
+target built as its own cell (`capabilityCellOver`'s build). -/
+@[noinline] def capabilityOfTarget (target : CapTarget) (rights : AccessRightSet)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64) (guardSize : UInt8) : Capability :=
+  match target with
+  | .object id => Capability.ofObject id rights badgeWord badged guard guardSize
+  | _ => Capability.ofFields target rights badgeWord badged default default 0 false 0
+      guard guardSize
+
 /-- The `some` cell of the capability of `target` and `rights` alone, written
 over the record `o` when there is one, built when there is none.  An object
 target is written over the record's own target cell too
@@ -240,25 +249,27 @@ its caller. -/
 @[noinline] def capabilityCellOver (o : Option Capability) (target : CapTarget)
     (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
     (guardSize : UInt8) : Option Capability :=
-  match target, o with
-  | .object id, some r => some (r.overwriteObject id rights badgeWord badged guard guardSize)
-  | .object id, none => some (Capability.ofObject id rights badgeWord badged guard guardSize)
-  | _, some r => some (r.overwrite target rights badgeWord badged default default 0 false 0
-      guard guardSize)
-  | _, none => some (Capability.ofFields target rights badgeWord badged default default 0 false 0
-      guard guardSize)
+  match o with
+  | some r =>
+    match target with
+    | .object id => some (r.overwriteObject id rights badgeWord badged guard guardSize)
+    | _ => some (r.overwrite target rights badgeWord badged default default 0 false 0
+        guard guardSize)
+  | none => some (capabilityOfTarget target rights badgeWord badged guard guardSize)
 
 theorem capabilityCellOver_eq (o : Option Capability) (target : CapTarget)
     (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
     (guardSize : UInt8) :
     capabilityCellOver o target rights badgeWord badged guard guardSize =
       some ⟨target, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩ := by
-  unfold capabilityCellOver
+  unfold capabilityCellOver capabilityOfTarget
   split
-  · rw [Capability.overwriteObject_eq]
-  · rfl
-  · rw [Capability.overwrite_eq]
-  · rw [Capability.ofFields_eq]
+  · split
+    · rw [Capability.overwriteObject_eq]
+    · rw [Capability.overwrite_eq]
+  · split
+    · rfl
+    · rw [Capability.ofFields_eq]
 
 /-- **Slot `s` of `t` written with the capability of `target` and `rights`
 alone, over the spare record `a` keeps for it** (`TCB.spaceSpare`): the record

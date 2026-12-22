@@ -761,7 +761,7 @@ private theorem witnessChainOuterObject :
 private theorem witnessChainValidatedHead :
     donationHeadOf? donationChainWitness donationChainWitnessContext
         witnessChainSchedContext
-      = .ok (some (donationChainWitnessInner, witnessChainInnerReply)) := by
+      = .ok (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) := by
   have hInner : donationChainWitness.getReply? donationChainWitnessInner
       = some witnessChainInnerReply := by
     rw [SystemState.getReply?_eq_some_iff, donationChainWitness_lookup_cases]
@@ -783,10 +783,10 @@ theorem donationChainWitness_pop_wellFormed
           boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
-      (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
+      (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) s1 = .ok s2) :
     donationChainWellFormed s2 :=
   donationHeadPop_preserves_donationChainWellFormed
-    (head? := some (donationChainWitnessInner, witnessChainInnerReply))
+    (head? := some ⟨donationChainWitnessInner, witnessChainInnerReply⟩)
     donationChainWitness_objects_invExt donationChainWitness_wellFormed
     -- **WS-RR RR8 (`v0.35.100`)**: the read-set hypothesis.  The lemma states the
     -- read set rather than the pop's own record, so it accepts any stored record
@@ -805,7 +805,7 @@ theorem donationChainWitness_pop_chain
           boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
-      (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
+      (some ⟨donationChainWitnessInner, witnessChainInnerReply⟩) s1 = .ok s2) :
     donationChainFrom s2 donationChainWitnessContext 1 (some donationChainWitnessOuter)
       = some [donationChainWitnessOuter] := by
   have hInv1 := SeLe4n.Model.storeObject_preserves_objects_invExt
@@ -816,7 +816,7 @@ theorem donationChainWitness_pop_chain
   -- is about: the walk's first step tests exactly that field.
   rcases storeDonationHeadPop_cases hPop with ⟨hAbs, _⟩ | ⟨rid, r, sMid, hEq, hClear, hReHead⟩
   · cases hAbs
-  obtain ⟨hRid, hR⟩ := Prod.mk.inj (Option.some.inj hEq)
+  obtain ⟨hRid, hR⟩ := StackFrame.mk.inj (Option.some.inj hEq)
   subst hRid; subst hR
   obtain ⟨r0, _, hS2⟩ := storeDonationHeadClear_some_ok hClear
   have hInvMid := SeLe4n.Model.storeObject_preserves_objects_invExt s1 sMid _ _ hInv1 hS2

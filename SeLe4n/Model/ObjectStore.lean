@@ -318,6 +318,25 @@ noncomputable def insertNoResize (s : ObjectStore) (id : SeLe4n.ObjId) (obj : Ke
         s.hHigh.set id.val_lt _ h⟩
   else s
 
+/-- `insertNoResizeImpl`'s write where the id's word is no machine index: through
+the slot number (`slotIndex`).  Out of line, so the indexed write is compiled
+alone. -/
+@[noinline] def insertNoResizeCold (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    ObjectStore :=
+  let n := slotIndex id
+  have hv : n < 2 ^ 64 := id.val_lt
+  if h : n < s.slots.size then
+    let cell := s.slots[n]
+    let slots := s.slots.set n none h
+    match cell with
+    | some _ =>
+      ⟨slots.set n (some obj) (by simp [slots, h]), s.count, s.cap,
+        by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
+    | none =>
+      ⟨slots.set n (some obj) (by simp [slots, h]), s.count + 1, s.cap,
+        by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
+  else s
+
 /-- **`insertNoResize` as compiled**: a present id's cell is taken out of its
 slot (the slot holds `none` meanwhile) and rewritten, so on an exclusively
 owned store the cell is reused; `Array.modify` would build a monadic closure
@@ -337,20 +356,7 @@ around the update (`insertNoResize_eq_impl`). -/
     | none =>
       ⟨slots.uset i (some obj) (by simp [slots, hs]), s.count + 1, s.cap,
         by simp [slots, s.hCap], (s.hHigh.set hv _ hs).set hv _ _⟩
-  else
-    let n := slotIndex id
-    have hv : n < 2 ^ 64 := id.val_lt
-    if h : n < s.slots.size then
-      let cell := s.slots[n]
-      let slots := s.slots.set n none h
-      match cell with
-      | some _ =>
-        ⟨slots.set n (some obj) (by simp [slots, h]), s.count, s.cap,
-          by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
-      | none =>
-        ⟨slots.set n (some obj) (by simp [slots, h]), s.count + 1, s.cap,
-          by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
-    else s
+  else s.insertNoResizeCold id obj
 
 /-- `insertNoResizeImpl`'s write at slot number `n`, for its proof. -/
 private noncomputable def insertNoResizeSlot (s : ObjectStore) (n : Nat) (hv : n < 2 ^ 64)
@@ -459,6 +465,17 @@ def grownCapacity (s : ObjectStore) (id : SeLe4n.ObjId) : Nat :=
   if s.fits id then s.insertNoResize id obj
   else (s.grow (s.grownCapacity id)).insertNoResize id obj
 
+/-- `erase` where the id's word is no machine index: through the slot number
+(`slotIndex`), out of line as `insertNoResizeCold` is. -/
+@[noinline] def eraseCold (s : ObjectStore) (id : SeLe4n.ObjId) : ObjectStore :=
+  let n := slotIndex id
+  have hv : n < 2 ^ 64 := id.val_lt
+  if h : n < s.slots.size then
+    match s.slots[n] with
+    | some _ => ⟨s.slots.set n none, s.count - 1, s.cap, by simp [s.hCap], s.hHigh.set hv _ h⟩
+    | none => s
+  else s
+
 /-- Remove the object at `id`, if one is stored there.  Out of line, as
 `insertNoResize` is. -/
 @[noinline] def erase (s : ObjectStore) (id : SeLe4n.ObjId) : ObjectStore :=
@@ -470,14 +487,7 @@ def grownCapacity (s : ObjectStore) (id : SeLe4n.ObjId) : Nat :=
     | some _ => ⟨s.slots.uset i none hs, s.count - 1, s.cap, by simp [s.hCap],
         s.hHigh.set hv _ hs⟩
     | none => s
-  else
-    let n := slotIndex id
-    have hv : n < 2 ^ 64 := id.val_lt
-    if h : n < s.slots.size then
-      match s.slots[n] with
-      | some _ => ⟨s.slots.set n none, s.count - 1, s.cap, by simp [s.hCap], s.hHigh.set hv _ h⟩
-      | none => s
-    else s
+  else s.eraseCold id
 
 /-- `erase` at slot number `n`, for its proofs. -/
 private noncomputable def eraseSlot (s : ObjectStore) (n : Nat) (hv : n < 2 ^ 64) : ObjectStore :=

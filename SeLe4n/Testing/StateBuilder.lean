@@ -1122,14 +1122,14 @@ def receivedCapInfo (st : SystemState) (tid : SeLe4n.ThreadId) : Nat :=
   ((SeLe4n.Kernel.Architecture.readReturnFrame st tid).x1.toNat >>> 7) % 32
 
 /-- **Seed the object-id ranges so the next carve draws `id`** (WS-SX SX53.1,
-D87): one range `[0, bound)`, which holds every fixture untyped's id, whose
+D87): one range `[0, bound)` (`bound` at most `2 ^ 31`), which holds every fixture untyped's id, whose
 only free id is `id`, when no object holds it.  A retype draws its ids from the
 range its untyped's id lies in, so a fixture that asserts on a child's id names
 it here.  An id an object holds is never free (the store's bookkeeping,
 `SystemState.idPoolsFresh`, which the window's admission takes in place of
 checking its ids), so seeding one leaves the range with no free id. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 bound fun x =>
+  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) fun x =>
       x.toNat != id || (st.getObject? x).isSome] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue

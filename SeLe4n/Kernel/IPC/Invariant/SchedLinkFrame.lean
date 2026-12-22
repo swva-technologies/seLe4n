@@ -1296,7 +1296,7 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
 /-- **The donation-stack head pop writes no scheduling link**: it rewrites at
 most two replies, each over a reply. -/
 theorem SchedLinkFrame.storeDonationHeadPop {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} (hInv : st.objects.invExt)
+    {head? : Option StackFrame} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.storeDonationHeadPop scId head? st = .ok st') : SchedLinkFrame st st' := by
   have key : ∀ {α : Type} (p : Option KernelObject → α),
       (∀ r r' : Reply, p (some (.reply r')) = p (some (.reply r))) →

@@ -3446,7 +3446,7 @@ theorem returnDonatedSchedContextResolved_runQueueStage {st st' : SystemState}
 /-- **The donation-stack head pop is a run-queue stage**: at most two replies
 stored over replies. -/
 theorem storeDonationHeadPop_runQueueStage {st st' : SystemState} {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)}
+    {head? : Option StackFrame}
     (h : storeDonationHeadPop scId head? st = .ok st') : SystemState.RunQueueStage st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, rh, s1, _, hClear, hReHead⟩
   · exact .refl _

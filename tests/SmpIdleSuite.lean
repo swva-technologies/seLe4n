@@ -698,7 +698,7 @@ private def runBootValidationParityChecks : IO Unit := do
     .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000,
                children := (child.map (fun c => ({ objId := c, offset := 0, size := 0x100 } :
                  UntypedChild))).toList,
-               parent := parent }
+               parentWord := parent.elim 0 (·.word) }
   assertBool "NEGATIVE: a boot untyped recording an idle slot as a child references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (untypedWith (some idle0Obj) none) == true)
   assertBool "NEGATIVE: a boot untyped recording an idle slot as its parent references the slot"

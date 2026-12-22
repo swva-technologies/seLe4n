@@ -1774,7 +1774,7 @@ def bootUntypedMustBePristine : IO Unit := do
     (!bootSafeObjectCheck (.untyped
       { pristine with children := [{ objId := ObjId.ofNat 60, offset := 0, size := 0x100 }] }))
   expect "NEGATIVE audit a boot untyped with a parent is refused"
-    (!bootSafeObjectCheck (.untyped { pristine with parent := some (ObjId.ofNat 6) }))
+    (!bootSafeObjectCheck (.untyped { pristine with parentWord := 6 }))
   -- The deployment's own untypeds are pristine, so the clause costs it nothing.
   expect "audit every RPi5 deployment untyped is pristine"
     (rpi5Variants.all fun v =>

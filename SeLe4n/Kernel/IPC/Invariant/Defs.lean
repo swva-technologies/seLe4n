@@ -3401,7 +3401,7 @@ consumer rather than being a name nothing reads. -/
 theorem replyStackOuterCaller?_follows_policy (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply)
     (hSc : st.getSchedContext? scId = some sc)
-    (hHead : donationHeadOf? st scId sc = .ok (some (rid, r)))
+    (hHead : donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩))
     (hCut : r.prev = none) :
     cancelledMiddleCallerPolicy = CancelledMiddleCallerPolicy.severAtCut ∧
       replyStackOuterCaller? st scId = .ok none :=
@@ -4317,7 +4317,7 @@ def donationHeadResolves (st : SystemState) (scId : SeLe4n.SchedContextId) : Pro
   ∀ sc : SchedContext, st.objects[scId.toObjId]? = some (.schedContext sc) →
     ∃ head?, donationHeadOf? st scId sc = .ok head? ∧
       ∀ (rid : SeLe4n.ReplyId) (r : Reply) (below : SeLe4n.ReplyId),
-        head? = some (rid, r) → r.prev = some below →
+        head? = some ⟨rid, r⟩ → r.prev = some below →
         ∃ b : Reply, st.objects[below.toObjId]? = some (.reply b)
 
 /-- The head validation, unfolded on a resolving head. -/
@@ -4326,7 +4326,7 @@ theorem donationHeadOf?_of_reciprocal (st : SystemState) (scId : SeLe4n.SchedCon
     (hHead : sc.scReply = some rid)
     (hR : st.objects[rid.toObjId]? = some (.reply r))
     (hNext : r.next = some (.head scId)) :
-    donationHeadOf? st scId sc = .ok (some (rid, r)) := by
+    donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) := by
   unfold donationHeadOf?
   rw [hHead]
   have hGet : st.getReply? rid = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hR
@@ -4342,9 +4342,9 @@ theorem donationHeadResolves_of_chainWellFormed (st : SystemState)
   | none => exact ⟨none, donationHeadOf?_of_no_stack st scId sc hR, fun _ _ _ h => by cases h⟩
   | some rid =>
     obtain ⟨r, hRObj, hNext⟩ := hChain.headLinkReciprocal scId sc hSc rid hR
-    refine ⟨some (rid, r), donationHeadOf?_of_reciprocal st scId sc rid r hR hRObj hNext, ?_⟩
+    refine ⟨some ⟨rid, r⟩, donationHeadOf?_of_reciprocal st scId sc rid r hR hRObj hNext, ?_⟩
     intro rid' r' below hEq hPrev
-    obtain ⟨hRid, hR'⟩ := Prod.mk.inj (Option.some.inj hEq)
+    obtain ⟨hRid, hR'⟩ := StackFrame.mk.inj (Option.some.inj hEq)
     subst hRid; subst hR'
     obtain ⟨b, hB, _⟩ := hChain.prevLinkReciprocal rid r below hRObj hPrev
     exact ⟨b, hB⟩

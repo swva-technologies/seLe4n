@@ -173,7 +173,7 @@ theorem returnUnheldSchedContext_ok_storeChain
     (st st' : SystemState) (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId)
     (newOwner? : Option SeLe4n.ThreadId)
     (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (ot : TCB)
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (ot : TCB)
       (s1 s2 s3 : SystemState),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
       outerCallerAcceptable st owner owner newOwner? = true ∧
@@ -285,7 +285,7 @@ theorem returnUnheldSchedContextResolved_ok_of_commits {st : SystemState}
         hRcp, Bool.not_true]
       have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
       have hHead : ∃ head?, donationHeadOf? st scId sc = .ok head? ∧
-          ∀ rid r, head? = some (rid, r) →
+          ∀ rid r, head? = some ⟨rid, r⟩ →
             st.objects[rid.toObjId]? = some (.reply r) ∧
             ∀ p, r.prev = some p → ∃ b, st.objects[p.toObjId]? = some (.reply b) := by
         unfold replyStackOuterCaller? at hRes
@@ -372,7 +372,7 @@ the head it validated; and its two stores — the context, then the head pop. -/
 theorem severUnheldSchedContext_ok_storeChain {st st' : SystemState}
     {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
     (h : severUnheldSchedContext st scId newOwner? = .ok st') :
-    ∃ (sc : SchedContext) (head? : Option (SeLe4n.ReplyId × Reply)) (s1 : SystemState),
+    ∃ (sc : SchedContext) (head? : Option StackFrame) (s1 : SystemState),
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
       donationHeadOf? st scId sc = .ok head? ∧
       storeObject scId.toObjId

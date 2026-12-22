@@ -150,7 +150,7 @@ theorem stepCovers_markKeyChangeFrom_pair {e : CoreId} {pre m : SystemState}
 
 /-- The reply-stack pop moves no key input. -/
 theorem storeDonationHeadPop_keyInputsEq {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (hInv : st.objects.invExt) (h : storeDonationHeadPop scId head? st = .ok st') :
     keyInputsEq st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, hC, hR⟩
@@ -165,7 +165,7 @@ theorem storeDonationHeadPop_keyInputsEq {scId : SeLe4n.SchedContextId}
 /-- The return's store chain moves no key but the two rebound threads', and no
 scheduler field. -/
 theorem returnStoreChain_keys {st s1 s2 s3 s4 : SystemState} {scId : SeLe4n.SchedContextId}
-    {sc sc' : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {sc sc' : SchedContext} {head? : Option StackFrame}
     {owner server : SeLe4n.ThreadId} {ct ct' stcb stcb' : TCB}
     (hInv : st.objects.invExt)
     (hObj : st.objects[scId.toObjId]? = some (.schedContext sc))

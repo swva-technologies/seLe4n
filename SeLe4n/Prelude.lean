@@ -2313,18 +2313,19 @@ theorem CPtr.guardBits_lt (addr : CPtr) (s radix guard : Nat) :
     addr.guardBits s radix guard < 2 ^ guard :=
   Nat.mod_lt _ (Nat.two_pow_pos guard)
 
-/-- `CPtr.slotBits` on the word. -/
-def CPtr.slotBitsImpl (addr : CPtr) (s radix : Nat) : Nat :=
-  (lowWord (shiftWord addr.word s) radix).toNat
-
 /-- `CPtr.guardBits` on the word. -/
 def CPtr.guardBitsImpl (addr : CPtr) (s radix guard : Nat) : Nat :=
   (lowWord (shiftWord addr.word (s + radix)) guard).toNat
 
-@[csimp] theorem CPtr.slotBits_eq_impl : @CPtr.slotBits = @CPtr.slotBitsImpl := by
-  funext addr s radix
-  unfold CPtr.slotBits CPtr.slotBitsImpl
-  rw [toNat_lowWord, toNat_shiftWord, CPtr.toNat_mod_machineWordMax]
+/-- **The slot a CNode level of `radix` bits resolves the address to**, above
+its low `s` bits: the address's `slotBits` as a slot, computed on the word. -/
+def CPtr.slotAt (addr : CPtr) (s radix : Nat) : Slot :=
+  ⟨lowWord (shiftWord addr.word s) radix⟩
+
+theorem CPtr.slotAt_eq (addr : CPtr) (s radix : Nat) :
+    addr.slotAt s radix = Slot.ofNat (addr.slotBits s radix) := by
+  unfold CPtr.slotAt CPtr.slotBits Slot.ofNat
+  rw [CPtr.toNat_mod_machineWordMax, ← toNat_shiftWord, ← toNat_lowWord, UInt64.ofNat_toNat]
 
 @[csimp] theorem CPtr.guardBits_eq_impl : @CPtr.guardBits = @CPtr.guardBitsImpl := by
   funext addr s radix guard

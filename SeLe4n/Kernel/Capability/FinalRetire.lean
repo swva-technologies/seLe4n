@@ -991,10 +991,10 @@ none when `x` holds no untyped. -/
   | some X => X.children
   | none => []
 
-/-- The parent an adopted child untyped names: the recorder word's untyped, or
-none. -/
-@[inline] def recorderParent (recorder : Nat) : Option SeLe4n.ObjId :=
-  if recorder = 0 then none else some (SeLe4n.ObjId.ofNat (recorder - 1))
+/-- The parent word an adopted child untyped records: the recorder's untyped,
+or `0` for none. -/
+@[inline] def recorderParent (recorder : Nat) : UInt64 :=
+  if recorder = 0 then 0 else (recorder - 1).toUInt64
 
 /-- **Each untyped a record of `kids` names takes the recorder as its parent**
 (`recorderParent`), written in its slot; a record naming anything else is
@@ -1003,7 +1003,7 @@ def reparentChildren (recorder : Nat) : List UntypedChild → SystemState → Sy
   | [], st => st
   | c :: rest, st =>
     reparentChildren recorder rest
-      (st.storeUntypedWith c.objId fun U => { U with parent := recorderParent recorder })
+      (st.storeUntypedWith c.objId fun U => { U with parentWord := recorderParent recorder })
 
 /-- **The untyped at `w` adopts `kids` in place of its records of `x`**
 (`childListAdopt`), written in its slot. -/
@@ -1113,7 +1113,7 @@ theorem reparentChildren_clearRetiredChildren (recorder : Nat) {x : SeLe4n.ObjId
     simp only [childListRecords, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hK
     simp only [reparentChildren]
     rw [storeUntypedWith_clearRetiredChildren st
-      (fun U => { U with parent := recorderParent recorder }) hK.1]
+      (fun U => { U with parentWord := recorderParent recorder }) hK.1]
     exact reparentChildren_clearRetiredChildren recorder rest _ hK.2
 
 open SeLe4n.Kernel.RobinHood in
@@ -1394,7 +1394,7 @@ theorem reparentChildren_frame (recorder : Nat) (kids : List UntypedChild) (st :
   | nil => exact ⟨hInv, hSz, rfl, rfl, rfl, fun _ => .inl rfl⟩
   | cons c rest ih =>
     obtain ⟨i1, hSz1, s1, m1, c1, w1⟩ := storeUntypedWith_frame st c.objId
-      (fun U => { U with parent := recorderParent recorder }) hInv hSz
+      (fun U => { U with parentWord := recorderParent recorder }) hInv hSz
     obtain ⟨i2, hSz2, s2, m2, c2, w2⟩ := ih _ i1 hSz1
     refine ⟨i2, hSz2, s2.trans s1, m2.trans m1, c2.trans c1, fun oid => ?_⟩
     simp only [reparentChildren]
@@ -1459,7 +1459,7 @@ theorem retireUnrecord_fields (recorder : Nat) (x : SeLe4n.ObjId) (st : SystemSt
       simp only [reparentChildren]
       obtain ⟨a, b, d⟩ := ih (st.storeUntypedWith c.objId _)
       obtain ⟨a', b', d'⟩ := storeUntypedWith_fields st c.objId
-        (fun U => { U with parent := recorderParent recorder })
+        (fun U => { U with parentWord := recorderParent recorder })
       exact ⟨a.trans a', b.trans b', d.trans d'⟩
   unfold retireUnrecord adoptChildren
   dsimp only
@@ -1604,7 +1604,7 @@ theorem retireUnrecord_tables (recorder : Nat) (x : SeLe4n.ObjId) (st : SystemSt
       simp only [reparentChildren]
       obtain ⟨b, d⟩ := ih (st.storeUntypedWith c.objId _) (fun c' hc' => hk c' (List.mem_cons_of_mem _ hc'))
       obtain ⟨b', d'⟩ := storeUntypedWith_tables st c.objId
-        (fun U => { U with parent := recorderParent recorder }) p
+        (fun U => { U with parentWord := recorderParent recorder }) p
       exact ⟨b.trans b', d.trans d'⟩
   unfold retireUnrecord adoptChildren
   dsimp only
@@ -1791,9 +1791,9 @@ theorem retireUnrecord_tlbViews (recorder : Nat) (x : SeLe4n.ObjId) (st : System
       intro s
       simp only [reparentChildren]
       obtain ⟨h1, h2⟩ := ih (s.storeUntypedWith c.objId
-        fun U => { U with parent := recorderParent recorder })
+        fun U => { U with parentWord := recorderParent recorder })
       obtain ⟨h3, h4⟩ := storeUntypedWith_tlbViews s c.objId
-        (fun U => { U with parent := recorderParent recorder })
+        (fun U => { U with parentWord := recorderParent recorder })
       exact ⟨h1.trans h3, h2.trans h4⟩
   unfold retireUnrecord adoptChildren
   dsimp only

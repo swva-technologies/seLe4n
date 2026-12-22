@@ -333,6 +333,37 @@ def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
         else .ok (cap, st)
 
+/-- The capability `syscallResolveCap` resolves, without the state it was read
+from, so its result is the lookup's own cell. -/
+def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+  match gate.lookupSlot st with
+  | .error f => .error (.failedLookup false f)
+  | .ok ref =>
+    match SystemState.lookupSlotCap st ref with
+    | none => .error (.invalidCapability 0)
+    | some cap =>
+      if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
+      else .ok cap
+
+/-- `syscallResolveCap` as compiled: the state is the caller's own, so only the
+capability is returned to it (`syscallResolvedCap`). -/
+@[inline] def syscallResolveCapImpl (gate : SyscallGate) : Kernel Capability :=
+  fun st =>
+    match syscallResolvedCap gate st with
+    | .error e => .error e
+    | .ok cap => .ok (cap, st)
+
+@[csimp] theorem syscallResolveCap_eq_impl : @syscallResolveCap = @syscallResolveCapImpl := by
+  funext gate st
+  unfold syscallResolveCap syscallResolveCapImpl syscallResolvedCap
+  cases gate.lookupSlot st with
+  | error f => rfl
+  | ok ref =>
+    dsimp only
+    cases SystemState.lookupSlotCap st ref with
+    | none => rfl
+    | some cap => dsimp only; split <;> rfl
+
 /-- WS-H15c/A-42: Resolve and validate a capability from a syscall gate.
 
 Performs the full seL4 syscall capability-checking sequence:
@@ -8160,7 +8191,7 @@ after `handleInvocation`.  The theorems are in `SeLe4n.Kernel.ReplyRecvReceiveAf
 `handleRecv`): the receive capability's resolution, its kind, its receive
 right, then the receive's flow gate from the endpoint to the receiver, in
 `syscallInvokeTyped`'s and the arm's order. -/
-def replyRecvReceiveEndpoint (ctx : LabelingContext) (gate : SyscallGate)
+@[inline] def replyRecvReceiveEndpoint (ctx : LabelingContext) (gate : SyscallGate)
     (tid : SeLe4n.ThreadId) (st : SystemState) : Except KernelError SeLe4n.ObjId :=
   match syscallResolveCap gate st with
   | .error e => .error e

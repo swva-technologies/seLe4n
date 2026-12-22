@@ -43,7 +43,7 @@ theorem storeObject_tcb_back {st s : SystemState} {id x : SeLe4n.ObjId} {o : Ker
 /-- The stack pop writes replies alone, so every TCB after it was there
 before it. -/
 theorem storeDonationHeadPop_tcb_back {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st s : SystemState} {x : SeLe4n.ObjId} {t : TCB}
+    {head? : Option StackFrame} {st s : SystemState} {x : SeLe4n.ObjId} {t : TCB}
     (h : storeDonationHeadPop scId head? st = .ok s) (hx : s.objects[x]? = some (.tcb t)) :
     st.objects[x]? = some (.tcb t) := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, hClear, hReHead⟩
@@ -137,7 +137,7 @@ theorem keepDonatedSchedContextResolved_ok_noStack {st s : SystemState}
   dsimp only
   rw [SystemState.updateSchedContext_eq_of_some hSc]
   show _ = SystemState.updateTcb
-    { st with objects := st.objects.insert scId.toObjId (.schedContext (donationSeverSchedContext sc ((none : Option (SeLe4n.ReplyId × Reply)).bind fun p => p.snd.prev))) }
+    { st with objects := st.objects.insert scId.toObjId (.schedContext (donationSeverSchedContext sc ((none : Option StackFrame).bind fun p => p.reply.prev))) }
     holder _
   rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1)]
 
@@ -154,7 +154,7 @@ theorem replyStackOuterCaller?_ok_below {st : SystemState} {scId : SeLe4n.SchedC
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true := by
   intro b hb
-  have hD : donationHeadOf? st scId sc = .ok (some (hr, r)) := by
+  have hD : donationHeadOf? st scId sc = .ok (some ⟨hr, r⟩) := by
     unfold donationHeadOf?
     rw [hH]
     simp only [hR, hNext, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]

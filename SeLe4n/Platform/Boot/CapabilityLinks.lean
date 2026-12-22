@@ -474,13 +474,24 @@ theorem bootMemberInto_eq (st : SystemState) (base : Nat) :
       List.range'_succ]
     simp
 
-/-- **The boot's pool of the range `r`**: its free ids those no boot object or
-reserved id takes (`bootIdTaken`), the lowest on top, and a byte per id of the
-range, each built by a loop into storage the size of the range, so every id
-the range holds can later be returned to the stack in place
-(`ObjIdPool.push`). -/
-def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
-  ObjIdPool.ofRangeWith r.1 r.2 (bootIdTaken st)
+/-- The range `r` when it ends within the object table, as every range a
+well-formed configuration places does (`objIdRangesPlaced`); no id otherwise. -/
+def tabledRange (r : Nat × Nat) : Nat × Nat :=
+  if r.1 + r.2 ≤ maxObjects then r else (0, 0)
+
+theorem tabledRange_fits (r : Nat × Nat) :
+    (tabledRange r).1 + (tabledRange r).2 < 2 ^ 32 := by
+  unfold tabledRange
+  split
+  · next h => exact Nat.lt_of_le_of_lt h (by decide)
+  · decide
+
+theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabledRange r = r :=
+  if_pos h
+
+/-- The pool of the range `r`, which ends below `2 ^ 32` (`bootIdPool`). -/
+def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32) : ObjIdPool :=
+  ObjIdPool.ofRangeWith r.1 r.2 hF (bootIdTaken st)
     (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
     (bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2))
     (by rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
@@ -495,6 +506,22 @@ def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
         rw [show d = (ByteArray.mk d).data from rfl, h]
         show #[] ++ _ = _
         exact Array.empty_append)
+
+/-- **The boot's pool of the range `r`**: its free ids those no boot object or
+reserved id takes (`bootIdTaken`), the lowest on top, and a byte per id of the
+range, each built by a loop into storage the size of the range, so every id
+the range holds can later be returned to the stack in place
+(`ObjIdPool.push`). -/
+def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
+  bootRangePool st (tabledRange r) (tabledRange_fits r)
+
+theorem bootIdPool_base {st : SystemState} {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) :
+    (bootIdPool st r).base = r.1 := by
+  show (tabledRange r).1 = _; rw [tabledRange_of_le h]
+
+theorem bootIdPool_size {st : SystemState} {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) :
+    (bootIdPool st r).size = r.2 := by
+  show (tabledRange r).2 = _; rw [tabledRange_of_le h]
 
 /-- The pools of `ranges` pushed onto `acc`, in order. -/
 def bootIdPoolsInto (st : SystemState) : List (Nat × Nat) → Array ObjIdPool → Array ObjIdPool
@@ -526,7 +553,11 @@ theorem bootIdPools_getElem? (ranges : List (Nat × Nat)) (st : SystemState) (k 
 from** (`bootIdTaken`). -/
 theorem mem_bootIdPool_free {st : SystemState} {r : Nat × Nat} {x : SeLe4n.ObjId}
     (h : x ∈ (bootIdPool st r).free.toList) : st.objects[x]? = none := by
-  have h' : x ∈ (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)).toList := h
+  unfold bootIdPool bootRangePool at h
+  rw [ObjIdPool.ofRangeWith_free] at h
+  revert h
+  generalize tabledRange r = r
+  intro h'
   have hm : x ∈ ObjIdPool.rangeFreeIds r.1 r.2 (bootIdTaken st) := by
     rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
       rangeFreeIds_capped] at h'
@@ -601,22 +632,26 @@ theorem linkBootCapabilities_idPoolsSound (config : PlatformConfig) (ist : Inter
     | some _ => rw [hc] at e; cases e
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     obtain ⟨r', hr', rfl⟩ := get l q hq
+    have h1 := hAll r (List.mem_of_getElem? hr)
+    have h2 := hAll r' (List.mem_of_getElem? hr')
+    simp only [decide_eq_true_eq] at h1 h2
+    rw [bootIdPool_base h1.2, bootIdPool_size h1.2, bootIdPool_base h2.2, bootIdPool_size h2.2]
     exact extentsPairwiseDisjoint_getElem? hDisj hr hr' hkl
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     have h := hAll r (List.mem_of_getElem? hr)
     simp only [decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨h0, -⟩, hIrq⟩, -⟩, -⟩, -⟩ := h
+    obtain ⟨⟨⟨⟨⟨h0, -⟩, hIrq⟩, -⟩, -⟩, hM⟩ := h
     have hIrq' := (extentsDisjoint_iff _ _).mp hIrq
+    rw [bootIdPool_base hM, bootIdPool_size hM]
     refine ⟨h0, fun x h1 h2 => ?_⟩
     simp only [isIrqNodeObjId, Bool.and_eq_false_iff, decide_eq_false_iff_not, Nat.not_le,
       Nat.not_lt]
     show _ ∨ _
-    simp only [bootIdPool, ObjIdPool.ofRangeWith] at h1 h2
     omega
   · obtain ⟨r, hr, rfl⟩ := get k p hp
     have h := hAll r (List.mem_of_getElem? hr)
     simp only [decide_eq_true_eq] at h
-    simp only [bootIdPool, ObjIdPool.ofRangeWith]
+    rw [bootIdPool_base h.2, bootIdPool_size h.2]
     exact h.2
 
 

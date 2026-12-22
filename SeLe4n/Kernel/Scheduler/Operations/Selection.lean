@@ -1997,8 +1997,7 @@ theorem enqueueRunnableOnCore_queuedOn (st : SystemState) (c : CoreId) (tid : Se
       else st.queuedOn c' y := by
   cases hT : st.getTcb? tid with
   | none =>
-    have hW : st.getTcbWitnessed? tid = none := by
-      unfold SystemState.getTcbWitnessed?; split <;> simp_all [SystemState.getTcb?]
+    have hW : st.getTcbWitnessed? tid = none := SystemState.getTcbWitnessed?_eq_none hT
     simp only [enqueueRunnableOnCore, hW, Option.isSome_none, Bool.false_eq_true, false_and,
       and_false, if_false]
   | some tcb =>
@@ -3436,9 +3435,9 @@ theorem handleRescheduleSgiOnCore_eq_state (st : SystemState) (c : CoreId) :
 
 /-- The reschedule as the compiler runs it: its state
 (`handleRescheduleOnCoreState`), which it always reaches
-(`handleRescheduleSgiOnCore_eq_state`), as the one result cell its callers
-take apart.  Out of line, so each caller reuses that cell. -/
-@[noinline] def handleRescheduleSgiOnCoreCompiled (st : SystemState) (c : CoreId) :
+(`handleRescheduleSgiOnCore_eq_state`), so a caller takes the result apart
+without building it. -/
+@[inline] def handleRescheduleSgiOnCoreCompiled (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   .ok (handleRescheduleOnCoreState st c)
 

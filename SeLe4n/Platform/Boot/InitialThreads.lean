@@ -840,8 +840,10 @@ theorem length_filter_add_not {α : Type} (f : α → Bool) :
     cases f a <;> simp <;> omega
 
 /-- A boot pool holds the ids of its range. -/
-theorem bootIdPool_holds (st : SystemState) (r : Nat × Nat) (x : SeLe4n.ObjId) :
-    (bootIdPool st r).holds x = objIdInRange r x.toNat := rfl
+theorem bootIdPool_holds (st : SystemState) {r : Nat × Nat} (hR : r.1 + r.2 ≤ maxObjects)
+    (x : SeLe4n.ObjId) : (bootIdPool st r).holds x = objIdInRange r x.toNat := by
+  unfold ObjIdPool.holds objIdInRange
+  rw [bootIdPool_base hR, bootIdPool_size hR]
 
 /-- The boot's pools are the pools of its ranges, in order. -/
 theorem bootIdPools_toList (ranges : List (Nat × Nat)) (st : SystemState) :
@@ -1005,9 +1007,16 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
     obtain ⟨r, -, rfl⟩ := List.mem_map.mp hp
     exact (S.hLifecycleConsistent.index x).mp hxL (mem_bootIdPool_free hx)
   have hMain := idPools_free_add_held_le _ hL hF
+  have hTabled : ∀ r ∈ config.objIdRanges, r.1 + r.2 ≤ maxObjects := by
+    intro r hr
+    unfold objIdRangesPlaced at hPl
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hPl
+    exact (hPl.1.1.2 r hr).2
   have hSizes : ((config.objIdRanges.map (bootIdPool S.state)).map (·.size)).sum =
       extentsTotalSize config.objIdRanges := by
-    rw [extentsTotalSize_eq_sum, List.map_map]; rfl
+    rw [extentsTotalSize_eq_sum, List.map_map]
+    congr 1
+    exact List.map_congr_left fun r hr => bootIdPool_size (hTabled r hr)
   unfold objIdRangesPlaced at hPl
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.or_eq_true,
     List.isEmpty_iff] at hPl
@@ -1030,8 +1039,12 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
       with hl | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
     · exfalso
       have hA := hLab' _ hl
-      simp only [List.any_map, Function.comp_def, bootIdPool_holds, hA, Bool.not_true,
-        Bool.false_eq_true] at hn
+      obtain ⟨r, hr, hIn⟩ := List.any_eq_true.mp hA
+      have hT : (config.objIdRanges.map (bootIdPool S.state)).any (·.holds x) = true :=
+        List.any_eq_true.mpr ⟨_, List.mem_map_of_mem hr, by
+          rw [bootIdPool_holds _ (hTabled r hr)]; exact hIn⟩
+      rw [hT] at hn
+      exact absurd hn (by decide)
     · exact List.mem_append_left _ (List.mem_append_left _
         (List.mem_map.mpr ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, rfl⟩))
     · obtain ⟨hl, hk⟩ := irqNodeId_of_isIrqNodeObjId hq
@@ -1163,7 +1176,12 @@ theorem bootFromPlatformCheckedStartedFor_untypedsPooled
   · rw [linkBootCapabilities_state]
     show (bootIdPools config.objIdRanges _)[k]? = _
     rw [bootIdPools_getElem?, hk]; rfl
-  · simpa [ObjIdPool.holds, bootIdPool, ObjIdPool.ofRangeWith, objIdInRange] using hIn
+  · have hPl := config.wellFormed_objIdRangesPlaced
+      (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase)
+    unfold objIdRangesPlaced at hPl
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hPl
+    rw [bootIdPool_holds _ (hPl.1.1.2 _ (List.of_mem_zip hrp).1).2]
+    exact hIn
 
 /-- **WS-BP BP7.11**: **the state the started boot installs satisfies the
 proof-layer invariant bundle** — the idle boot's argument, applied to the state

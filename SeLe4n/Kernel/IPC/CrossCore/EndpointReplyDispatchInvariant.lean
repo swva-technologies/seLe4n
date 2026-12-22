@@ -90,7 +90,7 @@ theorem applyReplyDonationOnCore_preserves_donationChainWellFormed_of_except
     (hChainHead : ∀ scId sc hid r,
       replyFrameHeadContext? st rid = some scId →
       st.getSchedContext? scId = some sc →
-      donationHeadOf? st scId sc = .ok (some (hid, r)) → donationChainWellFormedExcept st hid)
+      donationHeadOf? st scId sc = .ok (some ⟨hid, r⟩) → donationChainWellFormedExcept st hid)
     (hChainNoHead : replyFrameHeadContext? st rid = none →
       donationChainWellFormed st)
     {keep : Bool} {executingCore : CoreId}
@@ -873,7 +873,7 @@ theorem answeredFrameHeadContext?_donationHeadOf (st : SystemState)
     ∃ (rid : SeLe4n.ReplyId) (r : Reply) (sc : SchedContext),
       answeredReplyObject? st target = some rid ∧
       st.getSchedContext? scId = some sc ∧
-      donationHeadOf? st scId sc = .ok (some (rid, r)) := by
+      donationHeadOf? st scId sc = .ok (some ⟨rid, r⟩) := by
   obtain ⟨rid, hRid, hHead, _⟩ := answeredFrameHeadContext?_eq_some h
   obtain ⟨r, sc, hR, hN, hSc, hScReply⟩ := replyFrameHeadContext?_eq_some hHead
   refine ⟨rid, r, sc, hRid, hSc, ?_⟩
@@ -1020,7 +1020,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
             obtain rfl : scId' = scId := Option.some.inj (hHead'.symm.trans hHeadCtx)
             rw [hScGet] at hSc'
             obtain rfl : sc' = sc := Option.some.inj hSc'.symm
-            have hKey := donationHeadOf?_ok_key st1 scId' sc' (some (hidX, rX)) hHeadOf
+            have hKey := donationHeadOf?_ok_key st1 scId' sc' (some ⟨hidX, rX⟩) hHeadOf
             rw [hScReply] at hKey
             obtain rfl : hidX = rid := Option.some.inj (by simpa using hKey)
             exact hExc

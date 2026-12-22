@@ -68,7 +68,7 @@ theorem storeReplyReHead_linksShrink {scId : SeLe4n.SchedContextId}
         exact contextStackLinksShrink_storeReply hObjInv hR hS (.inr rfl) (.inr rfl)
 
 theorem storeDonationHeadPop_linksShrink {scId : SeLe4n.SchedContextId}
-    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    {head? : Option StackFrame} {st st' : SystemState}
     (hObjInv : st.objects.invExt) (h : storeDonationHeadPop scId head? st = .ok st') :
     contextStackLinksShrink st st' := by
   rcases storeDonationHeadPop_cases h with ⟨_, rfl⟩ | ⟨rid, r, s1, _, h1, h2⟩
@@ -78,7 +78,7 @@ theorem storeDonationHeadPop_linksShrink {scId : SeLe4n.SchedContextId}
 
 /-- **The frame below a context's head is on its stack.** -/
 theorem onContextStack_headBelow {st : SystemState}
-    {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext} {head? : Option StackFrame}
     (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (hHead : donationHeadOf? st scId sc = .ok head?)
     (hH : sc'.scReply = head?.bind (fun p => p.2.prev)) (x : SeLe4n.ReplyId)
@@ -96,7 +96,7 @@ theorem onContextStack_headBelow {st : SystemState}
 
 /-- **A context's head moved to the frame below its head** (or cleared). -/
 theorem contextStackLinksShrink_storeHeadBelow {st st' : SystemState}
-    {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext} {head? : Option (SeLe4n.ReplyId × Reply)}
+    {scId : SeLe4n.SchedContextId} {sc sc' : SchedContext} {head? : Option StackFrame}
     (hObjInv : st.objects.invExt) (hSc : st.objects[scId.toObjId]? = some (.schedContext sc))
     (hHead : donationHeadOf? st scId sc = .ok head?)
     (hH : sc'.scReply = head?.bind (fun p => p.2.prev))
