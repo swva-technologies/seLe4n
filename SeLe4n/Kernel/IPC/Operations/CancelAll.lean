@@ -532,6 +532,41 @@ def unbindMaybeNotification (notificationId : SeLe4n.ObjId) (st : SystemState) :
 -- §4  A thread's and a scheduling context's finalisation
 -- ============================================================================
 
+/-- **A predecessor the removal makes the queue's tail is blocked on the same
+side**: a thread with no successor whose back-pointer names a thread `p` leaves
+`p` the tail, and `p` must wait on the same queue (`endpointBlockedCancellable`'s
+last test). -/
+def tailPredecessorBlocked (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tcb : TCB) : Bool :=
+  match tcb.queueNext, tcb.queuePPrev with
+  | none, some (.tcbNext p) =>
+    match st.getTcb? p with
+    | some pt => blockedOnQueueSide isReceiveQ endpointId pt
+    | none => false
+  | _, _ => true
+
+/-- `tailPredecessorBlocked` as the compiler runs it: the successor and the
+back-pointer read as their words, so no back-pointer value is built. -/
+@[inline] def tailPredecessorBlockedImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tcb : TCB) : Bool :=
+  if tcb.queueNextCode = 0 then
+    match tcb.queuePPrevTag with
+    | .tcbNext =>
+      match st.getTcb? ⟨tcb.queuePPrevThread⟩ with
+      | some pt => blockedOnQueueSide isReceiveQ endpointId pt
+      | none => false
+    | _ => true
+  else true
+
+@[csimp] theorem tailPredecessorBlocked_eq_impl :
+    @tailPredecessorBlocked = @tailPredecessorBlockedImpl := by
+  funext st endpointId isReceiveQ tcb
+  unfold tailPredecessorBlocked tailPredecessorBlockedImpl TCB.queueNext TCB.queuePPrev
+  by_cases h : tcb.queueNextCode = 0
+  · simp only [h, SeLe4n.ThreadId.ofLinkCode, if_true]
+    cases tcb.queuePPrevTag <;> rfl
+  · simp only [h, SeLe4n.ThreadId.ofLinkCode, if_false]
+
 /-- **Whether the thread `tid` (its TCB `tcb`), blocked on the endpoint `ep` at
 `endpointId`, may be cancelled off that endpoint's receive queue
 (`isReceiveQ`) or its send queue, wherever it waits there**: it is blocked on
@@ -547,12 +582,7 @@ makes the queue's tail is blocked on the same side (the splice's
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : Bool :=
   blockedOnQueueSide isReceiveQ endpointId tcb && tcb.timeoutBudget.isNone &&
     queueRemoveInPlace st endpointId isReceiveQ tid ep tcb &&
-    match tcb.queueNext, tcb.queuePPrev with
-    | none, some (.tcbNext p) =>
-      match st.getTcb? p with
-      | some pt => blockedOnQueueSide isReceiveQ endpointId pt
-      | none => false
-    | _, _ => true
+    tailPredecessorBlocked st endpointId isReceiveQ tcb
 
 /-- **Cancel the thread `tid`, blocked on an endpoint, off its queue** (seL4's
 `cancelIPC` → `blockedCancelIPC` → `tcbEPDequeue`): removed from wherever it waits

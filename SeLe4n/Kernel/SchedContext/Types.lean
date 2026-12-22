@@ -243,6 +243,36 @@ theorem ofCodes_codes (o : Option ReplyStackLink) (h : frameCode o ≠ 0 ∨ hea
     · exact ofCodes_head 0 sc h
     · cases h
 
+/-- A link reads as heading `sc` exactly when its head word is `sc`'s and not
+`0`: the word test a compiled reader makes instead of building the link. -/
+theorem ofCodes_eq_head_iff (f h : UInt64) (sc : SeLe4n.SchedContextId) :
+    ofCodes f h = some (.head sc) ↔ h = sc.word ∧ h ≠ 0 := by
+  unfold ofCodes
+  by_cases hh : h = 0
+  · subst hh
+    by_cases hf : f = 0 <;> simp [hf]
+  · simp only [hh, if_false, Option.some.injEq, ReplyStackLink.head.injEq, ne_eq, not_false_eq_true,
+      and_true]
+    constructor
+    · intro e; rw [← e]
+    · intro e; cases sc; cases e; rfl
+
+/-- A link reads as the frame `r` exactly when its head word is `0` and its
+frame word is `r`'s and not `0` (`ofCodes_eq_head_iff`'s twin). -/
+theorem ofCodes_eq_frame_iff (f h : UInt64) (r : SeLe4n.ReplyId) :
+    ofCodes f h = some (.frame r) ↔ h = 0 ∧ f = r.word ∧ f ≠ 0 := by
+  unfold ofCodes
+  by_cases hh : h = 0
+  · subst hh
+    by_cases hf : f = 0
+    · simp [hf]
+    · simp only [if_true, hf, if_false, Option.some.injEq, ReplyStackLink.frame.injEq, true_and,
+        ne_eq, not_false_eq_true, and_true]
+      constructor
+      · intro e; rw [← e]
+      · intro e; cases r; cases e; rfl
+  · simp [hh]
+
 @[simp] theorem ofCodes_eq_none_iff (f h : UInt64) : ofCodes f h = none ↔ f = 0 ∧ h = 0 := by
   unfold ofCodes
   by_cases hh : h = 0 <;> by_cases hf : f = 0 <;> simp [hh, hf]

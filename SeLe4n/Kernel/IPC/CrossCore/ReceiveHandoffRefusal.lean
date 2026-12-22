@@ -270,11 +270,11 @@ def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId
           | some scId =>
             match st.getSchedContext? scId with
             | some sc =>
-              if !sc.boundThread.isEqSome sender then some (.invalidArgument 0)
+              if !sc.boundThread.isEqSome sender then some .invalidArgumentZero
               else
                 match sc.scReply with
                 | some old =>
-                  if old == rid then some (.invalidArgument 0)
+                  if old == rid then some .invalidArgumentZero
                   else if (st.getReply? old).isNone then some .objectNotFound
                   else none
                 | none => none
@@ -339,7 +339,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
             | some sc =>
               dsimp only
               by_cases hb : (sc.boundThread != some sender) = true
-              · rw [if_pos hb, if_pos hb]
+              · rw [if_pos hb, if_pos hb]; rfl
               · rw [if_neg hb, if_neg hb, hS]
                 dsimp only
                 have hPF : donationPushFrame? sF tS = .ok (rid, r) := by
@@ -359,7 +359,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
                 | some old =>
                   dsimp only
                   by_cases ho : (old == rid) = true
-                  · rw [if_pos ho, if_pos ho]
+                  · rw [if_pos ho, if_pos ho]; rfl
                   · rw [if_neg ho, if_neg ho]
                     have hk := hRk old
                     have hne : (some old == some rid) = false := by simpa using ho

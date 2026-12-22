@@ -3553,6 +3553,49 @@ def donationHeadOf? (st : SystemState) (scId : SeLe4n.SchedContextId)
       else .ok (some (rid, r))
     | none => .error .objectNotFound
 
+/-- `donationHeadOf?` as the compiler runs it: the head's link is tested as its
+words (`ReplyStackLink.ofCodes_eq_head_iff`), so no link value is built to compare.
+Out of line, as the specification is: its answer is held across writes by the
+pops that read it. -/
+@[noinline] def donationHeadOfImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (sc : SchedContext) : Except KernelError (Option (SeLe4n.ReplyId × Reply)) :=
+  match sc.scReply with
+  | none => .ok none
+  | some rid =>
+    match st.getReply? rid with
+    | some r =>
+      if !(decide (r.headOfCode = scId.word) && decide (r.headOfCode ≠ 0)) then
+        .error (.invalidArgument 0)
+      else .ok (some (rid, r))
+    | none => .error .objectNotFound
+
+@[csimp] theorem donationHeadOf?_eq_impl : @donationHeadOf? = @donationHeadOfImpl := by
+  funext st scId sc
+  unfold donationHeadOf? donationHeadOfImpl
+  cases sc.scReply with
+  | none => rfl
+  | some rid =>
+    simp only
+    cases st.getReply? rid with
+    | none => rfl
+    | some r =>
+      simp only
+      have h : (r.next != some (.head scId)) =
+          !(decide (r.headOfCode = scId.word) && decide (r.headOfCode ≠ 0)) := by
+        rw [Reply.next]
+        apply Bool.eq_iff_iff.mpr
+        rw [bne_iff_ne, ne_eq, ReplyStackLink.ofCodes_eq_head_iff, Bool.not_eq_true',
+          Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
+        constructor
+        · intro hn
+          by_cases h1 : r.headOfCode = scId.word
+          · exact .inr fun h2 => hn ⟨h1, h2⟩
+          · exact .inl h1
+        · rintro (h1 | h1) ⟨h2, h3⟩
+          · exact h1 h2
+          · exact h1 h3
+      simp only [h]
+
 @[simp] theorem donationHeadOf?_of_no_stack (st : SystemState)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (h : sc.scReply = none) :
     donationHeadOf? st scId sc = .ok none := by
@@ -3683,6 +3726,79 @@ def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
             match b.caller with
             | none => .error .illegalState
             | some outer => .ok (some outer)
+
+/-- `replyStackOuterCaller?` as the compiler runs it: the frame link tested as
+its words (`ReplyStackLink.ofCodes_eq_frame_iff`) and the caller read as its
+word.  Out of line, as the specification is: its answer is held across writes by
+the pops that read it. -/
+@[noinline] def replyStackOuterCallerImpl (st : SystemState) (scId : SeLe4n.SchedContextId) :
+    Except KernelError (Option SeLe4n.ThreadId) :=
+  match st.getSchedContext? scId with
+  | none => .error .objectNotFound
+  | some sc =>
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok none => .ok none
+    | .ok (some (headRid, head)) =>
+      let pc := head.prevCode
+      if pc = 0 then .ok none
+      else
+        match st.getReply? ⟨pc⟩ with
+        | none => .error .objectNotFound
+        | some b =>
+          if !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = headRid.word) &&
+              decide (b.nextFrameCode ≠ 0)) then .error (.invalidArgument 0)
+          else
+            let cc := b.callerCode
+            if cc = 0 then .error .illegalState else .ok (some ⟨cc⟩)
+
+@[csimp] theorem replyStackOuterCaller?_eq_impl :
+    @replyStackOuterCaller? = @replyStackOuterCallerImpl := by
+  funext st scId
+  unfold replyStackOuterCaller? replyStackOuterCallerImpl
+  cases st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    simp only
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok h? =>
+      rcases h? with _ | ⟨headRid, head⟩
+      · rfl
+      · simp only [Reply.prev, SeLe4n.ReplyId.ofLinkCode]
+        by_cases hp : head.prevCode = 0
+        · simp [hp]
+        · simp only [hp, if_false]
+          cases st.getReply? ⟨head.prevCode⟩ with
+          | none => rfl
+          | some b =>
+            simp only
+            have h : (b.next != some (.frame headRid)) =
+                !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = headRid.word) &&
+                  decide (b.nextFrameCode ≠ 0)) := by
+              rw [Reply.next]
+              apply Bool.eq_iff_iff.mpr
+              rw [bne_iff_ne, ne_eq, ReplyStackLink.ofCodes_eq_frame_iff, Bool.not_eq_true',
+                Bool.and_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+                decide_eq_false_iff_not, decide_eq_false_iff_not]
+              constructor
+              · intro hn
+                by_cases h1 : b.headOfCode = 0
+                · by_cases h2 : b.nextFrameCode = headRid.word
+                  · exact .inr fun h3 => hn ⟨h1, h2, h3⟩
+                  · exact .inl (.inr h2)
+                · exact .inl (.inl h1)
+              · rintro ((h1 | h1) | h1) ⟨h2, h3, h4⟩
+                · exact h1 h2
+                · exact h1 h3
+                · exact h1 h4
+            rw [h]
+            split
+            · rfl
+            · simp only [Reply.caller, SeLe4n.ThreadId.ofLinkCode]
+              by_cases hc : b.callerCode = 0
+              · simp [hc]
+              · simp [hc]
 
 /-- The outer caller the reply stack names is read off a reply's caller word,
 so it never names the reserved thread id 0. -/

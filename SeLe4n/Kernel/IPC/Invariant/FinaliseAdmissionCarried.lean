@@ -234,7 +234,7 @@ theorem queueRemoveInPlace_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId
 theorem endpointBlockedCancellable_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId)
     (ep : Endpoint) (t : TCB) :
     endpointBlockedCancellable s' e q x ep t = endpointBlockedCancellable s e q x ep t := by
-  unfold endpointBlockedCancellable
+  unfold endpointBlockedCancellable tailPredecessorBlocked
   rw [h.queueRemoveInPlace_eq]
   congr 1
   cases t.queueNext with

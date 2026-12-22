@@ -604,7 +604,7 @@ theorem endpointBlockedCancellable_parts {st : SystemState} {e : SeLe4n.ObjId} {
       queueRemoveInPlace st e q t ep tcb = true ∧
       (∀ p, tcb.queueNext = none → tcb.queuePPrev = some (.tcbNext p) →
         ∀ pt, st.getTcb? p = some pt → blockedOnQueueSide q e pt = true) := by
-  simp only [endpointBlockedCancellable, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  simp only [endpointBlockedCancellable, tailPredecessorBlocked, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
   refine ⟨h1, h2, h3, fun p hN hP pt hpt => ?_⟩
   rw [hN, hP] at h4; simp only [hpt] at h4; exact h4
