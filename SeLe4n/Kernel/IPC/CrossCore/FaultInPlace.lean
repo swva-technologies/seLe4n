@@ -724,11 +724,12 @@ its `pendingFault`), then the fault delivered in place (`deliverFaultFrame`,
 handler capability with neither `Grant` nor `GrantReply`, or to a handler that
 stashed no reply object. -/
 @[noinline] def performFaultCallNoReplyDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (cap : Capability)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   deliverFaultFrame (storeCallNoReplyReady st endpointId caller r false nextCode core) r
-    cap.badgeWord cap.badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+    badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The delivered no-reply fault is the specification's delivery** of the
 message the fault and its context encode. -/
@@ -738,7 +739,7 @@ theorem performFaultCallNoReplyDelivered_eq (st : SystemState) (endpointId : SeL
     (hReady : ipcStateHolds (storeCallNoReplyReady st endpointId caller r false
       (ThreadId.linkCode next) core) r (· = .ready))
     (hNext : next ≠ some ⟨0⟩) :
-    performFaultCallNoReplyDelivered st endpointId caller r (ThreadId.linkCode next) cap
+    performFaultCallNoReplyDelivered st endpointId caller r (ThreadId.linkCode next) cap.badgeWord cap.badged
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -763,12 +764,13 @@ message, the priority walk, then the fault delivered in place
 (`deliverFaultFrame`).  Each step reads the words it needs before it writes
 (`performFaultCallDelivered_eq`). -/
 @[noinline] def performFaultCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId) (cap : Capability)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
       (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
-    cap.badgeWord cap.badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+    badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- The context words of a fault's words are its context's, whichever the fault. -/
 theorem ofFault_ip (f : Fault) (ctx : FaultContext) :
@@ -816,7 +818,7 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
     (hReady : ipcStateHolds (storeCallRendezvousReady st endpointId caller r
       (ThreadId.linkCode next) rid core) r (· = .ready))
     (hNext : next ≠ some ⟨0⟩) :
-    performFaultCallDelivered st endpointId caller r (ThreadId.linkCode next) rid cap
+    performFaultCallDelivered st endpointId caller r (ThreadId.linkCode next) rid cap.badgeWord cap.badged
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -869,14 +871,15 @@ the pre-state), the priority walk, then the fault delivered in place
 (`deliverFaultFrame`, `performFaultCallDonatingDelivered_eq`). -/
 @[noinline] def performFaultCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) (cap : Capability)
+    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
       (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid
           core) caller r scId) scId donorHome doneeHome) r core).1 r
-    cap.badgeWord cap.badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+    badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The delivered donating fault is the specification's delivery** of the
 message the fault and its context encode. -/
@@ -889,7 +892,7 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
       (ThreadId.linkCode next) rid core) r (· = .ready))
     (hNext : next ≠ some ⟨0⟩) :
     performFaultCallDonatingDelivered st endpointId caller r (ThreadId.linkCode next) rid scId
-        donorHome doneeHome cap
+        donorHome doneeHome cap.badgeWord cap.badged
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip (ThreadFaultWords.ofFault f ctx).sp (ThreadFaultWords.ofFault f ctx).lr
         (ThreadFaultWords.ofFault f ctx).spsr (ThreadFaultWords.ofFault f ctx).x0 (ThreadFaultWords.ofFault f ctx).x1 (ThreadFaultWords.ofFault f ctx).x2
@@ -923,10 +926,10 @@ handler endpoint's send queue and blocked on the call, descheduled, its
 capability's badge recorded (`recordSendCapWords`); the fault is recorded after,
 as the specification's delivery does. -/
 @[noinline] def performFaultCallBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (tailCode : UInt64) (cap : Capability) (core : CoreId) :
-    SystemState :=
+    (caller : SeLe4n.ThreadId) (tailCode : UInt64)
+    (badgeWord : SeLe4n.Badge) (badged link : Bool) (core : CoreId) : SystemState :=
   recordSendCapWords (removeRunnableOnCore (storeCallBlock st endpointId caller tailCode)
-    caller core) caller cap.badgeWord cap.badged false cap.canLinkReply
+    caller core) caller badgeWord badged false link
 
 /-- The kind code of the fault a syndrome names: `1` for an abort, `4` for an
 alignment fault or an unmodelled class, `0` where `faultOfExceptionContext`

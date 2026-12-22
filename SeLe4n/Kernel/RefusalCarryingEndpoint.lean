@@ -7199,21 +7199,22 @@ Inlined, so its result is matched by the caller rather than built. -/
 
 /-- The checked receive arm once its gate has passed and its busy reply is
 cancelled (`receiveResolvedArm`): the reply object resolved at the CSpace root
-`root?` read before the cancel, the blocking receive written in place when it
+`root?` read before the cancel, handed in as words and put together only where
+it is resolved at, the blocking receive written in place when it
 may be, the rendezvous otherwise, every refusal carrying the state it was
 handed (`endpointReceiveReplyResolvedR_eq`). -/
 @[inline] def endpointReceiveReplyResolvedR (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (canReply : Bool)
     (replyAddr : SeLe4n.CPtr) (executingCore : Concurrency.CoreId) (epId : SeLe4n.ObjId)
-    (root? : Option Capability) : RefusalCarrying Unit :=
+    (root? : Unit → Option Capability) : RefusalCarrying Unit :=
   fun st =>
     let resolved := fun replyCode => endpointReceiveResolvedR ctx epId tid replyCode executingCore st
-    resolveRecvReplyRootK st root? canReply replyAddr (fun e => .error (e, st)) resolved
+    resolveRecvReplyRootK st (root? ()) canReply replyAddr (fun e => .error (e, st)) resolved
 
 theorem endpointReceiveReplyResolvedR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (epId : SeLe4n.ObjId)
     (st : SystemState) (root? : Option Capability) (canReply : Bool) (replyAddr : SeLe4n.CPtr)
     (hRid : resolveRecvReplyIdRootR st tid root? canReply replyAddr = resolveRecvReplyId gate decoded st) :
-    endpointReceiveReplyResolvedR ctx tid canReply replyAddr executingCore epId root? st =
+    endpointReceiveReplyResolvedR ctx tid canReply replyAddr executingCore epId (fun _ => root?) st =
       RefusalCarrying.ofKernel (receiveResolvedArm ctx decoded gate tid epId executingCore) st := by
   simp only [endpointReceiveReplyResolvedR, RefusalCarrying.ofKernel, receiveResolvedArm]
   rw [resolveRecvReplyRootK_eq st tid, hRid]
@@ -7363,7 +7364,7 @@ after it reports the cancelled state (`receiveArmReport`). -/
       let guard := rootGuardOf root?
       let gsz := rootGuardSizeOf root?
       endpointReceiveReplyResolvedR ctx tid canReply replyAddr executingCore epId
-        (rootOfWords held node guard gsz)
+        (fun _ => rootOfWords held node guard gsz)
         (cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore st)
     | _ => .error (.invalidCapability 0, st)
 

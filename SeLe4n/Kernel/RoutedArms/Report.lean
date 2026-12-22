@@ -521,13 +521,18 @@ capability's, to `onLookupAtW` as its address and the resolver's words
       (fun cnode slot =>
         extraCapsLookupK st tcb xc (fun cptr t a b c' => onLookupAtW cptr t a b c' st)
           (fun _ =>
-            let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
-            if slotHeldNone c then
+            -- the slot is told apart first, so its capability stays words
+            match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
+            | none =>
               if syscallReceivesOnCap sid then onLookup (.invalidCapability 0) st
               else kArmErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0 st
-            else
-              let k := fun noCap => noCapRefusalW noCap kArmOk kArmErr onLookup (arm c st)
-              if receiveRefusedAt sid tid st c then k true else k false))
+            | some cap =>
+              if SeLe4n.Kernel.capTargetsReservedKernelObject cap then
+                if syscallReceivesOnCap sid then onLookup (.invalidCapability 0) st
+                else kArmErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0 st
+              else
+                let k := fun noCap => noCapRefusalW noCap kArmOk kArmErr onLookup (arm (some cap) st)
+                if receiveRefusedAt sid tid st (some cap) then k true else k false))
   | some _ => kPre (.error (.illegalState, st))
   | none => kPre (.error (.objectNotFound, st))
 
@@ -559,7 +564,23 @@ theorem dispatchOperandCheckedKW_eq {β : Type} (sid : SyscallId) (capAddr : SeL
     · rfl
   unfold dispatchOperandCheckedKW dispatchOperandCheckedK
   simp only [noCapRefusalW_eq, hN, hW, h0]
-  all_goals rfl
+  split
+  · rfl
+  cases st.getObject? tid.toObjId with
+  | none => rfl
+  | some o =>
+    cases o with
+    | tcb tcb =>
+      simp only [lookupSlotK_eq, extraCapsLookupK_eq]
+      cases lookupSlot tcb capAddr st with
+      | error f => rfl
+      | ok ref =>
+        cases lookupExtraCaps st tcb xc with
+        | error p => rfl
+        | ok refs =>
+          dsimp only
+          cases SystemState.lookupSlotCap st { cnode := ref.cnode, slot := ref.slot } <;> rfl
+    | _ => rfl
 
 theorem entryReportLookupFor_invalidCapability (a : SeLe4n.CPtr) (s : SystemState) :
     entryReportLookup (.invalidCapability 0) s = entryReportLookupFor a (.invalidCapability 0) s :=

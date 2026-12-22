@@ -78,16 +78,16 @@ apart. -/
       (fun cnode slot =>
         extraCapsLookupK st tcb xc (fun cptr t a b c' => onLookupAtW cptr t a b c' st)
           (fun _ =>
-            let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
-            match c with
+            match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
             | none => afterErr (.invalidCapability 0) st
             | some cap =>
               if SeLe4n.Kernel.capTargetsReservedKernelObject cap then
                 afterErr (.invalidCapability 0) st
               else
-                if receiveRefusedAt .replyRecv tid st c then afterErr (.invalidCapability 0) st
-                else if receiveSlotEndpointRefused ctx tid c then afterFlow cap st
-                else armK c st false))
+                if receiveRefusedAt .replyRecv tid st (some cap) then
+                  afterErr (.invalidCapability 0) st
+                else if receiveSlotEndpointRefused ctx tid (some cap) then afterFlow cap st
+                else armK (some cap) st false))
   | some _ => kPre (.error (.illegalState, st))
   | none => kPre (.error (.objectNotFound, st))
 
@@ -266,8 +266,6 @@ theorem replyRecvOperandCheckedKW_eq {β : Type} (ctx : LabelingContext)
     | some cap =>
       rw [hS] at hE0
       dsimp only at hE0 ⊢
-      have hHeld : slotHeldNone (some cap) = SeLe4n.Kernel.capTargetsReservedKernelObject cap := rfl
-      rw [hHeld]
       cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject cap
       · rw [hRes] at hE0
         simp only [Bool.false_eq_true, ↓reduceIte] at hE0 ⊢
