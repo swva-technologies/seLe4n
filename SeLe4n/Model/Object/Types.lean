@@ -70,161 +70,119 @@ access rights maps to a unique bit position (0..4). Membership is a single
 bit test; subset is bitwise AND comparison. Two sets with the same rights in
 any order are structurally equal.
 
-**Constructor Safety Model (AC4-B/F-02):**
-
-- `mk` (raw constructor) is TCB-internal only. Lean 4 cannot enforce private
-  constructors, so `⟨999⟩` is syntactically valid but violates `valid`.
-- **Safe constructors** (each guarantees `valid` by theorem):
-  - `ofNat n`: Masks to 5 bits (`n % 32`). Use for user-supplied input.
-  - `mk_checked bits h`: Carries `bits < 32` witness. Use in proof contexts.
-  - `ofList rs` / `singleton r` / `empty`: Compile-time-known sets.
-- **Operational safety argument**: Even if `bits ≥ 32` (invalid), operations
-  produce correct results for the 5 defined rights:
-  - `mem` uses shift-right and bitwise AND (`(bits >>> r.toBit) &&& 1 != 0`)
-    — only positions 0..4 are meaningful access rights, so high bits are
-    irrelevant to membership queries.
-  - `subset` uses bitwise AND — `a &&& b == a` is correct for any `Nat`.
-  - `inter` returns `⟨a &&& b⟩` — AND naturally clears bits beyond `b`'s range.
-  - `union` returns `⟨a ||| b⟩` — may propagate invalid high bits from either
-    operand; callers requiring validity should apply `ofNat` to the result.
-- **Formal proofs**: `ofNat_valid`, `mk_checked_valid`, `empty_valid`,
-  `singleton_valid`, `union_valid`, `inter_valid`, `ofList_valid` collectively
-  prove that all public constructors produce valid sets. AC5-E operational
-  safety theorems: `inter_valid` strengthened to require only the left
-  operand's validity (AND clears high bits), `subset_sound` (subset implies
-  per-right inclusion via `Nat.testBit_and`), `mem_bit_bounded` (membership
-  tests bounded to bits 0..4). -/
--- AJ2-A (M-10): Constructor is private — external code cannot write
--- `AccessRightSet.mk 999` to bypass the 5-bit valid predicate. All public
--- construction goes through `ofNat` (masked), `ofList`, `singleton`, `empty`,
--- or `mk_checked` (proof-carrying). Pattern established by `CapDerivationTree`
--- (Structures.lean:941).
+A set holds only the five rights bits by construction (`word_mask`): no
+constructor can leave a higher bit set, so no operation needs a validity
+premise and a set is read back from its byte (`ofByte_word`). -/
 structure AccessRightSet where
   private mk ::
   /-- The rights as one byte: bit `r.toBit` is set exactly when right `r` is
   held (`AccessRight.bitWord`). -/
   word : UInt8
-deriving DecidableEq, Repr
+  /-- Only the five rights bits are ever set, so a capability's rights are
+  exactly the byte a slot's head word holds. -/
+  word_mask : word &&& 31 = word
+deriving DecidableEq
 
 namespace AccessRightSet
 
+instance : Repr AccessRightSet where
+  reprPrec s _ := "{ word := " ++ repr s.word ++ " }"
+
+/-- The empty rights set (no permissions). -/
+@[inline] def empty : AccessRightSet := ⟨0, by decide⟩
+
 -- AJ2-A (M-10): Manual Inhabited instance — `deriving Inhabited` requires public
 -- constructor. Uses `empty` (word = 0) as the canonical default.
-instance : Inhabited AccessRightSet := ⟨⟨0⟩⟩
+instance : Inhabited AccessRightSet := ⟨empty⟩
 
-/-- The rights byte read as a number: the view the validity predicate and the
-proofs reason about. -/
+/-- The rights byte read as a number: the view the proofs reason about. -/
 @[inline] def bits (s : AccessRightSet) : Nat := s.word.toNat
 
+/-- Two rights sets with the same byte are equal. -/
+theorem ext_word {a b : AccessRightSet} (h : a.word = b.word) : a = b := by
+  rcases a with ⟨a, _⟩
+  rcases b with ⟨b, _⟩
+  cases h
+  rfl
+
 /-- Two rights sets with the same bits are equal. -/
-theorem ext_bits {a b : AccessRightSet} (h : a.bits = b.bits) : a = b := by
-  rcases a with ⟨a⟩
-  rcases b with ⟨b⟩
-  exact congrArg AccessRightSet.mk (UInt8.toNat_inj.mp h)
+theorem ext_bits {a b : AccessRightSet} (h : a.bits = b.bits) : a = b :=
+  ext_word (UInt8.toNat_inj.mp h)
 
-/-- S1-G: Maximum valid bitmask value — 5 access rights use bits 0..4,
-    so valid values are in `[0, 2^5)`. -/
-private def maxBits : Nat := 2 ^ 5
+private theorem mask_toNat (w : UInt8) : (w &&& 31).toNat = w.toNat % 2 ^ 5 := by
+  rw [UInt8.toNat_and, show (31 : UInt8).toNat = 2 ^ 5 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod]
 
-/-- S1-G: Well-formedness predicate — a rights set is valid when its bitmask
-    fits in the 5-bit rights space (bits 0..4). Values ≥ 32 have spurious
-    upper bits that do not correspond to any access right. -/
-@[inline] def valid (s : AccessRightSet) : Prop := s.bits < maxBits
+private theorem mask_of_lt {w : UInt8} (h : w.toNat < 2 ^ 5) : w &&& 31 = w := by
+  apply UInt8.toNat_inj.mp
+  rw [mask_toNat, Nat.mod_eq_of_lt h]
 
-instance (s : AccessRightSet) : Decidable s.valid :=
-  inferInstanceAs (Decidable (s.bits < maxBits))
+/-- **Every rights set fits the five rights bits.** -/
+theorem bits_lt (s : AccessRightSet) : s.bits < 2 ^ 5 := by
+  have := congrArg UInt8.toNat s.word_mask
+  rw [mask_toNat] at this
+  rw [bits, ← this]
+  exact Nat.mod_lt _ (by decide)
 
-/-- S1-G: Construct a rights set from a raw `Nat`, masking to the valid 5-bit
-    range. This is the safe constructor — it guarantees `valid` by construction. -/
-@[inline] def ofNat (n : Nat) : AccessRightSet := ⟨UInt8.ofNat (n % maxBits)⟩
+/-- The five rights bits of a byte. -/
+@[inline] def ofByte (w : UInt8) : AccessRightSet :=
+  ⟨w &&& 31, by rw [UInt8.and_assoc]; rfl⟩
+
+@[simp] theorem ofByte_word (s : AccessRightSet) : ofByte s.word = s := ext_word s.word_mask
+
+/-- S1-G: Construct a rights set from a raw `Nat`, keeping its five rights
+bits. -/
+@[inline] def ofNat (n : Nat) : AccessRightSet := ofByte (UInt8.ofNat n)
 
 theorem bits_ofNat (n : Nat) : (ofNat n).bits = n % 2 ^ 5 := by
-  simp only [ofNat, bits, maxBits, UInt8.toNat_ofNat']
-  exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt n (by decide)) (by decide))
+  simp only [ofNat, ofByte, bits, mask_toNat, UInt8.toNat_ofNat']
+  omega
 
 /-- The five rights bits of a register word: the decode's constructor, which
 reads the word itself and builds no number. -/
-@[inline] def ofWord (w : UInt64) : AccessRightSet := ⟨(w &&& 31).toUInt8⟩
+@[inline] def ofWord (w : UInt64) : AccessRightSet := ofByte w.toUInt8
 
 /-- `ofWord` keeps the same five bits `ofNat` keeps. -/
 theorem ofWord_eq (w : UInt64) : ofWord w = ofNat w.toNat := by
   apply ext_bits
   rw [bits_ofNat]
-  simp only [ofWord, bits, UInt64.toNat_toUInt8, UInt64.toNat_and]
-  rw [show (31 : UInt64).toNat = 2 ^ 5 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-  exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))
+  simp only [ofWord, ofByte, bits, mask_toNat, UInt64.toNat_toUInt8]
+  omega
 
-/-- S1-G: `ofNat` always produces a valid rights set. -/
-theorem ofNat_valid (n : Nat) : (ofNat n).valid := by
-  simp only [valid, bits_ofNat, maxBits]
-  exact Nat.mod_lt n (by decide)
-
-/-- S1-G: `ofNat` is idempotent on valid inputs. -/
-@[simp] theorem ofNat_idempotent (s : AccessRightSet) (h : s.valid) :
-    ofNat s.bits = s := by
+/-- A rights set is read back from its bits. -/
+@[simp] theorem ofNat_bits (s : AccessRightSet) : ofNat s.bits = s := by
   apply ext_bits
   rw [bits_ofNat]
-  exact Nat.mod_eq_of_lt h
-
-/-- U2-K: Proof-carrying constructor — the caller must supply evidence that
-    `bits < 2^5`. Prefer `ofNat` (auto-masked) or `ofList`/`singleton` for
-    convenience; use `mk_checked` only when a raw literal needs an explicit
-    validity witness. -/
-@[inline] def mk_checked (bits : Nat) (_h : bits < 2 ^ 5 := by decide) : AccessRightSet :=
-  ⟨UInt8.ofNat bits⟩
-
-/-- U2-K: Every `AccessRightSet` created through the public API fits in
-    5 bits. This holds by construction for `mk_checked`, `ofNat`, `singleton`,
-    `empty`, and `ofList`. For `union`/`inter`/`diff` the caller should derive
-    validity from the inputs; this theorem serves as documentation of intent. -/
-theorem mk_checked_valid (bits : Nat) (h : bits < 2 ^ 5) :
-    (mk_checked bits h).valid := by
-  simp only [mk_checked, valid, AccessRightSet.bits, maxBits, UInt8.toNat_ofNat']
-  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) h
-
-/-- The empty rights set (no permissions). -/
-@[inline] def empty : AccessRightSet := ⟨0⟩
+  exact Nat.mod_eq_of_lt s.bits_lt
 
 /-- Every right, the five bits: the mask under which a copy keeps every right
 its source holds (`maskBy_full`). -/
-@[inline] def full : AccessRightSet := ⟨31⟩
+@[inline] def full : AccessRightSet := ⟨31, by decide⟩
 
-/-- **`a` masked by `m`**, seL4's `maskCapRights`: each of the five rights `a`
-holds is kept where `m` holds it too, and a bit of `a` past the five is kept as
-it is, so a mask only ever removes rights. -/
-@[inline] def maskBy (a m : AccessRightSet) : AccessRightSet :=
-  ⟨a.word &&& 0xE0 ||| (a.word &&& m.word &&& 31)⟩
+/-- WS-F5/D2a: Intersection of two rights sets (bitwise AND). -/
+@[inline] def inter (a b : AccessRightSet) : AccessRightSet :=
+  ⟨a.word &&& b.word, by rw [UInt8.and_assoc, b.word_mask]⟩
+
+/-- **`a` masked by `m`**, seL4's `maskCapRights`: each right `a` holds is kept
+where `m` holds it too. -/
+@[inline] def maskBy (a m : AccessRightSet) : AccessRightSet := inter a m
 
 /-- The mask of every right keeps every right (`full`). -/
-theorem maskBy_full (a : AccessRightSet) : a.maskBy full = a := by
-  apply ext_bits
-  have hLt : a.word.toNat < 2 ^ 8 := UInt8.toNat_lt a.word
-  simp only [maskBy, full, bits, UInt8.toNat_or, UInt8.toNat_and]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  simp only [Nat.testBit_or, Nat.testBit_and]
-  by_cases h : i < 8
-  · have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      cases a.word.toNat.testBit _ <;> decide
-  · have hHigh : a.word.toNat.testBit i = false :=
-      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hLt (Nat.pow_le_pow_right (by decide) (by omega)))
-    simp [hHigh]
-
-/-- U2-K: `empty` is valid. -/
-theorem empty_valid : empty.valid := by decide
+theorem maskBy_full (a : AccessRightSet) : a.maskBy full = a := ext_word a.word_mask
 
 /-- Construct a rights set from a single right. -/
-@[inline] def singleton (r : AccessRight) : AccessRightSet := ⟨r.bitWord⟩
+@[inline] def singleton (r : AccessRight) : AccessRightSet :=
+  ⟨r.bitWord, by cases r <;> decide⟩
 
-/-- U2-K: `singleton` is valid for all access rights. -/
-theorem singleton_valid (r : AccessRight) : (singleton r).valid := by
-  cases r <;> decide
+/-- WS-F5/D2a: Union of two rights sets (bitwise OR). -/
+@[inline] def union (a b : AccessRightSet) : AccessRightSet :=
+  ⟨a.word ||| b.word, mask_of_lt (by
+    rw [UInt8.toNat_or]; exact Nat.or_lt_two_pow a.bits_lt b.bits_lt)⟩
 
 /-- WS-F5/D2a: Construct a rights set from a list of rights. Order-independent:
     `ofList [.read, .write] = ofList [.write, .read]`. -/
 @[inline] def ofList (rs : List AccessRight) : AccessRightSet :=
-  ⟨rs.foldl (fun acc r => acc ||| r.bitWord) 0⟩
+  rs.foldl (fun acc r => union acc (singleton r)) empty
 
 /-- WS-F5/D2a: Membership test — O(1) bit check. -/
 @[inline] def mem (s : AccessRightSet) (r : AccessRight) : Bool :=
@@ -241,40 +199,8 @@ instance (r : AccessRight) (s : AccessRightSet) : Decidable (r ∈ s) :=
 @[inline] def subset (a b : AccessRightSet) : Bool :=
   a.word &&& b.word == a.word
 
-/-- WS-F5/D2a: Union of two rights sets (bitwise OR).
-    **AC4-B note**: Returns the raw word without masking. If either operand has
-    invalid high bits (`bits ≥ 32`), they propagate to the result. Callers
-    requiring `valid` should use `ofNat (union a b).bits` or rely on
-    `union_valid` (which requires both operands valid). -/
-@[inline] def union (a b : AccessRightSet) : AccessRightSet := ⟨a.word ||| b.word⟩
-
-/-- WS-F5/D2a: Intersection of two rights sets (bitwise AND).
-    **AC4-B note**: Returns the raw word without masking. However, AND naturally
-    clears any bit not set in both operands, so if the left operand is valid
-    (`bits < 32`), the result is also valid (see `inter_valid`). -/
-@[inline] def inter (a b : AccessRightSet) : AccessRightSet := ⟨a.word &&& b.word⟩
-
-/-- U2-K: Union of two valid rights sets is valid (5-bit closure). -/
-theorem union_valid (a b : AccessRightSet) (ha : a.valid) (hb : b.valid) :
-    (union a b).valid := by
-  simp only [union, valid, bits, maxBits, UInt8.toNat_or] at *
-  exact Nat.or_lt_two_pow ha hb
-
-/-- U2-K/AC5-E: Intersection preserves validity when at least the left operand
-    is valid. Bitwise AND cannot set bits that `a` does not have, so the result
-    fits in the same bit range as `a`. The right operand `b` may have arbitrary
-    (even invalid) high bits — they are cleared by the AND operation.
-
-    This is the key property that makes `subset` (which uses AND internally)
-    safe even when the right operand is an invalid `AccessRightSet`. -/
-theorem inter_valid (a b : AccessRightSet) (ha : a.valid) :
-    (inter a b).valid := by
-  simp only [inter, valid, bits, maxBits, UInt8.toNat_and] at *
-  exact Nat.lt_of_le_of_lt Nat.and_le_left ha
-
 /-- AC5-E: `subset` correctly tests bit-level inclusion for the 5 defined
-    access rights, regardless of whether the operands satisfy `valid`:
-    `a.subset b = true` implies every right in `a` is also in `b`. -/
+    access rights: `a.subset b = true` implies every right in `a` is also in `b`. -/
 theorem subset_sound (a b : AccessRightSet) (r : AccessRight)
     (hSub : a.subset b = true) (hMem : a.mem r = true) :
     b.mem r = true := by
@@ -287,7 +213,7 @@ theorem subset_sound (a b : AccessRightSet) (r : AccessRight)
 /-- AC5-E: Membership checks are bounded by the 5 defined access rights.
     `mem` tests bit `r.toBit` where `r : AccessRight`, and `toBit` returns
     a value in `{0, 1, 2, 3, 4}`. This proves that out-of-range bit positions
-    are never tested, even for invalid sets. -/
+    are never tested. -/
 theorem mem_bit_bounded (r : AccessRight) : r.toBit < 5 := by
   cases r <;> decide
 
@@ -302,25 +228,10 @@ instance : ToString AccessRightSet where
 theorem ofList_comm (a b : AccessRight) (rest : List AccessRight) :
     ofList (a :: b :: rest) = ofList (b :: a :: rest) := by
   simp only [ofList, List.foldl_cons]
+  congr 1
+  apply ext_word
+  simp only [union, singleton]
   rw [UInt8.or_assoc, UInt8.or_comm a.bitWord, ← UInt8.or_assoc]
-
-/-- T2-A (H-1): The fold body preserves `< maxBits` — accumulating one more
-    right via OR stays within the 5-bit range. -/
-private theorem foldl_or_lt_maxBits (rs : List AccessRight) (init : UInt8)
-    (hInit : init.toNat < maxBits) :
-    (rs.foldl (fun acc r => acc ||| r.bitWord) init).toNat < maxBits := by
-  induction rs generalizing init with
-  | nil => exact hInit
-  | cons r rest ih =>
-    simp only [List.foldl_cons]
-    apply ih
-    rw [UInt8.toNat_or]
-    exact Nat.or_lt_two_pow hInit (by cases r <;> decide)
-
-/-- T2-A (H-1): `ofList` always produces a valid rights set: each right's bit
-    is below 32, and OR of values below 32 stays below 32. -/
-theorem ofList_valid (rs : List AccessRight) : (ofList rs).valid :=
-  foldl_or_lt_maxBits rs 0 (by decide)
 
 end AccessRightSet
 

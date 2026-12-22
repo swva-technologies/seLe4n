@@ -156,7 +156,6 @@ SeLe4n.Kernel.PriorityInheritance.perCorePipTheorems_wake_count	a closed stateme
 SeLe4n.Kernel.PriorityInheritance.perCorePipTheorems_witness_count	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.SchedLinkFrame.yieldStep	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.UncoveredLockDomain.all_nodup	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.AccessRightSet.empty_valid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.CNode.empty_slotsUnique	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.CapDerivationTree.empty_acyclic	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.Capability.irqControl_not_null	a closed statement over concrete definitions: elaborating it is a build-time check

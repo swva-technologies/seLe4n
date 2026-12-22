@@ -13025,9 +13025,9 @@ Authentication relies on the CDT tracking which entity performed the mint.
 evidence that `size > 0 ∧ endAddr ≤ 2^physAddrWidth`. A `Decidable` instance
 enables `decide`/`native_decide` and `if`-expressions.
 
-**`AccessRightSet.valid`** (`SeLe4n/Model/Object/Types.lean`): Added in
-WS-S/S1-G. The well-formedness predicate `bits < 2^5` ensures no spurious
-upper bits exist. `AccessRightSet.ofNat` masks inputs to the valid 5-bit range.
+**`AccessRightSet`** (`SeLe4n/Model/Object/Types.lean`): a rights set holds
+only the five rights bits by construction (its `word_mask` field), so every
+constructor masks or proves its byte and no operation needs a validity premise.
 
 ### 11.2 Information Flow and Non-Interference Boundary
 The kernel's non-interference (NI) guarantees cover all kernel-primitive

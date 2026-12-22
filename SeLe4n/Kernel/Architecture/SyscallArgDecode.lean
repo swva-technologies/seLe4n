@@ -894,46 +894,45 @@ private theorem cnodeDepthOfWord_ofNat {d : Nat} (h : d ≤ 64) :
   rw [cnodeDepthOfWord_of_le (by simp only [RegValue.val] at hv; omega)]
   simpa [RegValue.val] using hv
 
-/-- A valid rights mask, encoded as its word, reads back. -/
-private theorem cnodeRightsOfWord_ofNat (r : AccessRightSet) (h : r.valid) :
+/-- A rights mask, encoded as its word, reads back. -/
+private theorem cnodeRightsOfWord_ofNat (r : AccessRightSet) :
     cnodeRightsOfWord (⟨r.word.toUInt64⟩ : RegValue).word = r := by
   unfold cnodeRightsOfWord
   rw [AccessRightSet.ofWord_eq, UInt8.toNat_toUInt64]
-  exact AccessRightSet.ofNat_idempotent r h
+  exact AccessRightSet.ofNat_bits r
 
 /-- Round-trip: encoding then decoding CSpaceCopyArgs recovers the original
-when both depths are at most 64 and the mask is a valid rights set
-(`AccessRightSet.ofNat` keeps five bits). -/
+when both depths are at most 64. -/
 theorem decodeCSpaceCopyArgs_roundtrip (args : CSpaceCopyArgs)
-    (hDest : args.destDepth ≤ 64) (hSrc : args.srcDepth ≤ 64) (hRights : args.rights.valid) :
+    (hDest : args.destDepth ≤ 64) (hSrc : args.srcDepth ≤ 64) :
     decodeCSpaceCopyArgs (stubDecoded (encodeCSpaceCopyArgs args)) = .ok args := by
   rcases args with ⟨⟨di, dd, si, sd⟩, r⟩
-  simp only at hDest hSrc hRights
+  simp only at hDest hSrc
   have hStep : ∀ a b c d e : RegValue, decodeCSpaceCopyArgs (stubDecoded #[a, b, c, d, e]) =
       .ok (CSpaceCopyArgs.mk (cnodeOpArgsOfWords a.word b.word c.word d.word)
         (cnodeRightsOfWord e.word)) := fun _ _ _ _ _ => rfl
   rw [show encodeCSpaceCopyArgs ⟨⟨di, dd, si, sd⟩, r⟩ = #[⟨di.word⟩, RegValue.ofNat dd,
     ⟨si.word⟩, RegValue.ofNat sd, ⟨r.word.toUInt64⟩] from rfl, hStep]
   simp only [cnodeOpArgsOfWords, cnodeDepthOfWord_ofNat hDest, cnodeDepthOfWord_ofNat hSrc,
-    cnodeRightsOfWord_ofNat r hRights]
+    cnodeRightsOfWord_ofNat r]
   rfl
 
 /-- Round-trip: encoding then decoding CSpaceMintArgs recovers the original
     when the copy's operands round-trip. -/
 theorem decodeCSpaceMintArgs_roundtrip (args : CSpaceMintArgs)
-    (hDest : args.destDepth ≤ 64) (hSrc : args.srcDepth ≤ 64) (hRights : args.rights.valid) :
+    (hDest : args.destDepth ≤ 64) (hSrc : args.srcDepth ≤ 64) :
     decodeCSpaceMintArgs (stubDecoded (encodeCSpaceMintArgs args)) = .ok args := by
   -- AN2-A: `Badge.mk` is private cross-module, so the badge is not
   -- destructured.
   rcases args with ⟨⟨⟨di, dd, si, sd⟩, r⟩, b⟩
-  simp only at hDest hSrc hRights
+  simp only at hDest hSrc
   have hStep : ∀ a c d e f g : RegValue, decodeCSpaceMintArgs (stubDecoded #[a, c, d, e, f, g]) =
       .ok (CSpaceMintArgs.mk (CSpaceCopyArgs.mk (cnodeOpArgsOfWords a.word c.word d.word e.word)
         (cnodeRightsOfWord f.word)) (Badge.ofWord g.word)) := fun _ _ _ _ _ _ => rfl
   rw [show encodeCSpaceMintArgs ⟨⟨⟨di, dd, si, sd⟩, r⟩, b⟩ = #[⟨di.word⟩, RegValue.ofNat dd,
     ⟨si.word⟩, RegValue.ofNat sd, ⟨r.word.toUInt64⟩, ⟨b.word⟩] from rfl, hStep]
   simp only [cnodeOpArgsOfWords, cnodeDepthOfWord_ofNat hDest, cnodeDepthOfWord_ofNat hSrc,
-    cnodeRightsOfWord_ofNat r hRights]
+    cnodeRightsOfWord_ofNat r]
   rfl
 
 /-- Round-trip: encoding then decoding CSpaceMoveArgs recovers the original
@@ -1511,16 +1510,13 @@ theorem decodeNotificationWaitArgs_roundtrip (args : NotificationWaitArgs) :
     encode-decode round-trip property. R6-B: CSpaceMintArgs requires badge
     validity for lossless roundtrip through `ofNatMasked` (a signal has no
     argument structure: its badge is the capability's, `Capability.signalBadge`,
-    and it reads no message register). Y1-D:
-    CSpaceMintArgs additionally requires rights validity for lossless roundtrip
-    through `AccessRightSet.ofNat`. Parallel to `decode_components_roundtrip`
+    and it reads no message register). A rights
+    set is its five bits by construction, so it needs no condition. Parallel to `decode_components_roundtrip`
     in `RegisterDecode.lean`. -/
 theorem decode_layer2_roundtrip_all (maxASID : Nat) :
     (∀ args : CSpaceMintArgs, args.destDepth ≤ 64 → args.srcDepth ≤ 64 →
-      args.rights.valid →
       decodeCSpaceMintArgs (stubDecoded (encodeCSpaceMintArgs args)) = .ok args) ∧
     (∀ args : CSpaceCopyArgs, args.destDepth ≤ 64 → args.srcDepth ≤ 64 →
-      args.rights.valid →
       decodeCSpaceCopyArgs (stubDecoded (encodeCSpaceCopyArgs args)) = .ok args) ∧
     (∀ args : CSpaceMoveArgs, args.destDepth ≤ 64 → args.srcDepth ≤ 64 →
       decodeCSpaceMoveArgs (stubDecoded (encodeCSpaceMoveArgs args)) = .ok args) ∧
