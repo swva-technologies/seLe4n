@@ -395,16 +395,33 @@ Every resolution refusal the entry delivers as a fault is one of these two. -/
   | .failedLookup _ f => f
   | _ => .missingCapability 0
 
-/-- **The refusal of a lookup that failed with the words `t w1 w2 w3`**, on an
-invoked capability (seL4's `lookup_fault` under `wasSource = 0`).  Out of line,
-so every compiled resolver builds its refusal in this one place. -/
-@[noinline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=
-  .failedLookup false (LookupFault.ofWords t w1 w2 w3)
+/-- **The refusal of a lookup that failed with the words `t w1 w2 w3`** (seL4's
+`seL4_FailedLookup`), `wasSource` naming the source side of a CNode operation.
+Out of line, so every compiled resolver builds its refusal in this one place. -/
+@[noinline] def KernelError.failedLookupOfWords (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError :=
+  .failedLookup wasSource (LookupFault.ofWords t w1 w2 w3)
+
+@[simp] theorem KernelError.failedLookupOfWords_word (wasSource : Bool) (f : LookupFault) :
+    KernelError.failedLookupOfWords wasSource (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      .failedLookup wasSource f := by
+  rw [KernelError.failedLookupOfWords, LookupFault.ofWords_word]
+
+/-- **The refusal of a retype its region cannot hold** (seL4's
+`seL4_NotEnoughMemory`), carrying the bytes left.  Out of line, so the retype's
+two capacity checks build it in one place. -/
+@[noinline, reducible] def KernelError.regionExhausted (memoryLeft : UInt64) : KernelError :=
+  .untypedRegionExhausted memoryLeft
+
+/-- **The refusal of a lookup on an invoked capability** (seL4's `lookup_fault`
+under `wasSource = 0`), from its four words. -/
+@[inline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=
+  KernelError.failedLookupOfWords false t w1 w2 w3
 
 @[simp] theorem KernelError.lookupRefused_word (f : LookupFault) :
     KernelError.lookupRefused (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
       .failedLookup false f := by
-  rw [KernelError.lookupRefused, LookupFault.ofWords_word]
+  rw [KernelError.lookupRefused, KernelError.failedLookupOfWords_word]
 
 /-- **The refusal continuation of an argument capability's resolution**: every
 refusal the resolution hands on is renumbered for argument capability

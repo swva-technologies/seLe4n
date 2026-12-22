@@ -89,20 +89,6 @@ any address, for a slot that names no object. -/
     Option Capability :=
   some ((Capability.of (.object node) .empty).withCNodeGuard guard gsz)
 
-/-- A capability of the object tag names the object its target word does. -/
-theorem target_of_targetTag_zero {cap : Capability} (h : cap.targetTag = 0) :
-    cap.target = .object ⟨cap.targetWord⟩ := by
-  unfold Capability.target CapTarget.ofTagWords
-  rw [if_pos h]
-
-/-- A capability of any other tag names no object. -/
-theorem target_ne_object {cap : Capability} (h : cap.targetTag ≠ 0) (id : SeLe4n.ObjId) :
-    cap.target ≠ .object id := by
-  intro e
-  have := Capability.target_tagWord cap
-  rw [e] at this
-  exact h this.symm
-
 /-! ### Any CSpace root as four words
 
 A receive and a reply-receive resolve an address at a root they read before a
@@ -466,6 +452,50 @@ def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
           dcn dsl cap st then
         capStepsInfo ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1) m
       else n + 4 * m
+
+/-- `capStepsInfo`'s loop as compiled: the report `info` is kept summed, so each
+exit answers it as it stands. -/
+def capStepsInfoSummed (ep : SeLe4n.ObjId) (unw : Bool)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) : (idx fuel : Nat) → (free : Bool) → (n info : Nat) → Nat
+  | _, 0, _, _, info => info
+  | idx, fuel + 1, free, n, info =>
+    match SystemState.lookupSlotCap st ⟨pick3 idx r0c r1c r2c, pick3 idx r0s r1s r2s⟩ with
+    | none => info
+    | some cap =>
+      if unw && capUnwrapsAt cap (some ep) then
+        capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel free (n + 1)
+          (info + (4 <<< n + 1))
+      else if free && transferInstallAdmitted (pick3 idx r0c r1c r2c) (pick3 idx r0s r1s r2s)
+          dcn dsl cap st then
+        capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st (idx + 1) fuel false (n + 1)
+          (info + 1)
+      else info
+
+@[inline, inherit_doc capStepsInfoSummed] def capStepsInfoImpl (ep : SeLe4n.ObjId) (unw : Bool)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
+    (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
+    (st : SystemState) (idx fuel : Nat) (free : Bool) (n m : Nat) : Nat :=
+  capStepsInfoSummed ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx fuel free n (n + 4 * m)
+
+@[csimp] theorem capStepsInfo_eq_impl : @capStepsInfo = @capStepsInfoImpl := by
+  funext ep unw r0c r0s r1c r1s r2c r2s dcn dsl st idx fuel
+  unfold capStepsInfoImpl
+  induction fuel generalizing idx with
+  | zero => intros; rfl
+  | succ fuel ih =>
+    funext free n m
+    unfold capStepsInfo capStepsInfoSummed
+    split
+    · rfl
+    · split
+      · rw [ih]
+        exact congrArg _ (by rw [Nat.shiftLeft_eq]; omega)
+      · split
+        · rw [ih]
+          exact congrArg _ (by omega)
+        · rfl
 
 /-! ### What the loop's slots hold after its install
 

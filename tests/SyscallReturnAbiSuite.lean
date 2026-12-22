@@ -655,7 +655,8 @@ private def callNoLinkThenReceiveScenario :
 
 /-- 9d: the reply delivery — `.call`'s `.message` frame.  The caller is
 already `.blockedOnReply` linked to the reply object; the peer replies
-`[21, 22]` through the badge-3 reply cap (core 1); the caller's staged
+`[21, 22]` through a reply cap carrying badge 3 by hand, which a reply never delivers (seL4's
+`doReplyTransfer` delivers badge 0; core 1); the caller's staged
 frame is the reply message frame.  Returns (the caller's post ipcState is
 `.ready`, its staged frame). -/
 private def replyDeliveryScenario :
@@ -1206,8 +1207,8 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
   | .error e => assertBool s!"9d dispatches (got .error {reprStr e})" false
   | .ok (ready, frame) => do
       assertBool "9d control: the reply woke the blocked caller (.ready)" ready
-      assertBool "9d: the caller's staged frame is the reply message (x0 = reply-cap badge 3)"
-        (frame.x0 == replyBadgeVal.toUInt64)
+      assertBool "9d: the caller's staged frame is the reply message (x0 = 0, not the cap's badge)"
+        (frame.x0 == 0)
       assertBool "9d: the staged payload is the reply body (x2 = 21, x3 = 22)"
         (frame.x2 == 21 && frame.x3 == 22)
   -- 9d' — a short reply leaves the message registers past its length alone
@@ -1215,7 +1216,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
   | .error e => assertBool s!"9d' dispatches (got .error {reprStr e})" false
   | .ok frame => do
       assertBool "9d': the reply's two words land in x2 and x3"
-        (frame.x0 == replyBadgeVal.toUInt64 && frame.x2 == 21 && frame.x3 == 22)
+        (frame.x0 == 0 && frame.x2 == 21 && frame.x3 == 22)
       assertBool s!"9d': x4 and x5 past the reply's length keep the caller's words (got {reprStr frame})"
         (frame.x4 == 0x44 && frame.x5 == 0x55)
   -- 9e — replyRecv's own staging composition
@@ -1224,8 +1225,8 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
   | .ok (out1, frame) => do
       assertBool "9e: the server's receive leg blocks (empty endpoint)"
         (out1 == .blocks)
-      assertBool "9e: replyRecv staged the previous caller's frame (x2 = 31, x3 = 32, badge 3)"
-        (frame.x0 == replyBadgeVal.toUInt64 && frame.x2 == 31 && frame.x3 == 32)
+      assertBool "9e: replyRecv staged the previous caller's frame (x2 = 31, x3 = 32, badge 0)"
+        (frame.x0 == 0 && frame.x2 == 31 && frame.x3 == 32)
   -- 9f — the `.word` shape end to end (the value shape §9a-§9e do not cover)
   match serviceQueryScenario with
   | .error e => assertBool s!"9f dispatches (got .error {reprStr e})" false

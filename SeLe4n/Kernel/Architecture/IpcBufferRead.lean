@@ -464,6 +464,19 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
 -- WS-BP BP7.8: the slot resolver both directions share, and the RAM sync
 -- ============================================================================
 
+/-- Whether a buffer word's address is eight-byte aligned, so the word lies in
+one page. -/
+@[reducible] def bufferWordAligned (pa : PAddr) : Bool := pa.toNat % 8 == 0
+
+/-- `bufferWordAligned` as compiled: a test of the address's low bits. -/
+@[inline] def bufferWordAlignedW (pa : PAddr) : Bool := pa.word % 8 == 0
+
+@[csimp] theorem bufferWordAligned_eq_w : @bufferWordAligned = @bufferWordAlignedW := by
+  funext pa
+  unfold bufferWordAligned bufferWordAlignedW
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← UInt64.toNat_inj, UInt64.toNat_mod]
+  rfl
+
 /-- **WS-BP BP7.8: where word `idx` of the buffer at `base` lives** — `none`
 unless the word is one of the buffer's (`ipcBufferWords`) and eight-byte
 aligned, so it lies in one page.  Nothing else is asked of it (WS-SX SX6.6):
@@ -475,7 +488,7 @@ outside RAM. -/
 @[inline] def ipcBufferWordIn? (base : PAddr) (idx : Nat) : Option PAddr :=
   if idx < ipcBufferWords then
     let pa := ipcBufferWordAt base idx
-    if pa.toNat % 8 == 0 then some pa else none
+    if bufferWordAligned pa then some pa else none
   else none
 
 /-- **Word `idx` of a buffer `lookupIPCBuffer` answered**: the one resolver

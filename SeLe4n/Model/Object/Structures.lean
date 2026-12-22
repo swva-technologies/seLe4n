@@ -1126,7 +1126,7 @@ def mk' (rw : Nat) : CNode :=
   ofSlots rw []
 
 /-- Number of addressable slots represented by this CNode radix width. -/
-def slotCount (node : CNode) : Nat :=
+@[inline] def slotCount (node : CNode) : Nat :=
   2 ^ node.radixWidth
 
 /-- The slot's capability, read through the slot map.  WS-ZA ZA5.3: compiled

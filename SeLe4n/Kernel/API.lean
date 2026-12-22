@@ -3944,26 +3944,28 @@ def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : S
 
 /-- `retypeDestinationCNode` in continuation form: the walk is
 `lookupSlotForCNodeOpK`'s and the CNode is handed on as words, so no slot
-reference, option or pair is built (`retypeDestinationCNodeK_eq`). -/
+reference, option or pair is built (`retypeDestinationCNodeK_eq`).  The root is
+matched once, before the depth, so it is never held as an option. -/
 @[inline] def retypeDestinationCNodeK {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
     (onOk : SeLe4n.ObjId → Nat → α) : α :=
-  let ofNode : Option Capability → α := fun nodeCap? =>
-    match nodeCap? with
-    | some nodeCap =>
-      match nodeCap.target with
-      | .object cnodeId =>
-        match st.getCNode? cnodeId with
-        | some cn => onOk cnodeId (2 ^ cn.radixWidth)
-        | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-      | _ => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-    | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-  if depth = 0 then ofNode rootCap? else
+  let ofNode : Bool → UInt64 → α := fun isObject word =>
+    if isObject then
+      match st.getCNode? ⟨word⟩ with
+      | some cn => onOk ⟨word⟩ (2 ^ cn.radixWidth)
+      | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
+    else onErr (.failedLookup false (.missingCapability depth.toUInt8))
   match rootCap? with
-  | none => onErr (.failedLookup false .invalidRoot)
+  | none =>
+    if depth = 0 then onErr (.failedLookup false (.missingCapability depth.toUInt8))
+    else onErr (.failedLookup false .invalidRoot)
   | some rootCap =>
+    if depth = 0 then ofNode (rootCap.targetTag = 0) rootCap.targetWord else
     lookupSlotForCNodeOpK false rootCap index depth st onErr
-      (fun cn sl => ofNode (SystemState.lookupSlotCap st { cnode := cn, slot := sl }))
+      (fun cn sl =>
+        match SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
+        | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
+        | some nodeCap => ofNode (nodeCap.targetTag = 0) nodeCap.targetWord)
 
 theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
@@ -3978,9 +3980,13 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     rcases rootCap? with _ | cap
     · rfl
     · simp only
-      cases hT : cap.target <;> simp only
-      rename_i cnodeId
-      cases st.getCNode? cnodeId <;> rfl
+      by_cases hT : cap.targetTag = 0
+      · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
+        cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+      · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
+        cases hc : cap.target with
+        | object id => exact absurd hc (target_ne_object hT id)
+        | _ => rfl
   · simp only [hD, ↓reduceIte]
     rcases rootCap? with _ | rootCap
     · rfl
@@ -3993,9 +3999,13 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
         rcases SystemState.lookupSlotCap st ref with _ | cap
         · rfl
         · simp only
-          cases hT : cap.target <;> simp only
-          rename_i cnodeId
-          cases st.getCNode? cnodeId <;> rfl
+          by_cases hT : cap.targetTag = 0
+          · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
+            cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+          · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
+            cases hc : cap.target with
+            | object id => exact absurd hc (target_ne_object hT id)
+            | _ => rfl
 
 /-- `resolveRetypeSlots` in continuation form: the walks are `lookupSlotK`'s and
 `retypeDestinationCNodeK`'s, each slot handed on as words, so no slot reference

@@ -5368,19 +5368,9 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   holds a boot-sized table.  The bundle's base case is the empty boot
   (`emptyBoot_proofLayerInvariantBundle`, from `emptyBoot_bootLinkedShape`).
 - **A carve owns its cells** (since `v0.37.17`, WS-UC UC4): no cell a carve
-  builds comes to hold another object.  A capability copy writes its target
-  into the destination record's own target cell whatever either names
-  (`CapTarget.copyOver`, through `CapTarget.over`; `copyOver_eq` keeps it equal
-  to `src`).  Every target constructor carries one 64-bit word (an id, a code,
-  a core or an interrupt line; the CNode-slot target kind was deleted in
-  `v0.37.174`, since no kernel path created one and seL4 has none), so every
-  constructor has the same cell and no change
-  of constructor allocates; `CapTarget.over` matches the destination against
-  its own constructor in every branch (an out-of-line constructor test,
-  `CapTarget.tagOf`), because a match whose arms all build the same thing is
-  folded into one arm that matches nothing and so reuses nothing.  So does a capability record built where no
-  spare record is kept (`Capability.ofFields` through `CapTarget.fresh`,
-  `Capability.ofFields_eq`).  The compiled Robin Hood insert moves a displaced
+  builds comes to hold another object.  A capability lives in its slot as
+  words of the slot array (since `v0.37.175`), so a copy writes the
+  destination's own words and shares nothing with the source.    The compiled Robin Hood insert moves a displaced
   entry (`RHEntry.bumpDist`) rather than rebuilding it (`insertCellLoop_eq`).
   The queue unlink and the slot lookup run out-of-line fast forms
   (`queueUnlinkPredecessor_eq_impl`, `queueUnlinkSuccessor_eq_impl`,
@@ -5388,8 +5378,7 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   writes no object's fields into another's cell.  Each of these forms is
   proven equal to its specification; that it builds or reuses its own cell is
   how it is written, not a theorem, and no gate reads the generated C for it.
-  `ModelIntegritySuite` checks `copyOver` in place across every pair of
-  constructors by cell address, and the QEMU heap gate's owned-CNode window (a capability copied into the carved CNode and
+  The QEMU heap gate's owned-CNode window (a capability copied into the carved CNode and
   out of it into the root CNode, where it outlives the CNode's retire) holds
   the cells a CNode's carve-to-retire allocates and frees each to the CNode's
   carve pin.
@@ -6486,10 +6475,9 @@ with and its program counter on the `SVC`, and finish on their third call, and
 every call reads 0 heap cells.
 Exerciser: `populated-cnode-delete`, `space-cnode-cap-delete`,
 `spaced-tcb-delete`, `tcb-set-space` and `set-carved-tcb-space` read 0 heap
-cells: a thread's space-slot delete keeps the slot's cell as its spare record
-(`TCB.spaceSpare`), and a space set writes over it.  A thread's carve reads 24,
-making its space slots' cells as seL4 makes a TCB's CTEs at the retype.  A
-CNode's carve reads 30, its occupancy link array being one cell of its own.  The compiled slot writers
+cells: a thread's four space slots are one word array (`TCB.spaceCaps`), made
+at the retype as seL4 makes a TCB's CTEs, and a set or a delete writes the
+slot's words in place.  The compiled slot writers
 (`insertCellWith`, `removeImpl`) read the slot's occupancy, and the head,
 before they write, through out-of-line reads (`occupiedAt`, `fillOccOf`,
 `emptyHeadOf`), so the slot array and the CNode are still written in place.
@@ -7753,11 +7741,7 @@ Every kernel object has a decidable well-formedness predicate:
   retype's carve at exactly its object's cells (`CLAUDE.md`, *A kernel entry
   allocates nothing*).  A core's run-queue buckets are a fixed array by
   priority, as seL4's `ksReadyQueues` is (`BucketTable`).  A capability copy
-  writes the destination slot's own target cell (`CapTarget.copyOver`).  The
-  audit-trail and interrupt-control targets carry one word
-  (`CapTarget.authorityCode`, read by no check), so every target is a cell its
-  record owns, and a copy or a mint of any rights or badge writes the slot's
-  record and that cell in place.  A
+  writes the destination slot's own words in place, whatever its target.  A
   send of more than four words copies its overflow words from the sender's
   IPC buffer into the receiver's in place (`sendLongRoutedArm`,
   `performSendDeliveredLong`).  A signal, declassified signal or interrupt to
@@ -10118,15 +10102,18 @@ off their links (`bootObjectShapeOffLinks`), and the tree is complete, acyclic,
 spelled by the links and has a preorder (`bootDerivationTreeSound`).  The
 unchecked `bootFromPlatform` and the idle stage keep an empty tree.
 
-**Each slot owns its record** (`v0.36.109`, WS-ZA ZA5.3 part 6).  A CNode keeps
-a capability record for each of its slots for its whole life, as seL4's
-`cte_t` (`CNode.spare`, made with the CNode by `spareCellsFor`).  The records
-are a `Squash`, so logically a single value: no theorem reads them, and a CNode
-is its other fields (`CNode.ext_of_fields`).  Clearing a slot keeps its
-capability as the slot's record (`SpareCells.keep`), and so does a filter that
-drops slots (`CNode.filterSlots`, through `SpareCells.keepFiltered`); writing a slot takes the
-record out and writes the new capability's fields over it
-(`CNode.insertCellWith`, `Capability.overwrite`).
+**A slot is eight machine words** (`v0.37.175`).  A CNode's slots are one byte
+array (`CNode.caps : CapArray n`, `Model/Object/CapWords.lean`), as seL4's
+`cte_t` array is, and a thread's four space slots are another
+(`TCB.spaceCaps`).  Word 0 of a slot is its head: the target's kind plus one (0
+is an empty slot), the rights, the guard's width, the badged and mapped flags
+and the mapping's ASID.  Words 1 to 6 are the target's word, the badge, the
+mapped address, the mapping's epoch, the free index and the guard; word 7 is
+unused.  The encoding is exact: writing a capability and reading the slot back
+gives the same capability, and an array's words determine its slots
+(`CapArray.ext_view`).  `CNode.cells` and `Capability.target` are proof views;
+the compiled kernel reads and writes the words, so a copy, a move, a mint or a
+delete builds nothing and no slot keeps a spare record.
 
 **Ids, slots and links are machine words** (`v0.37.174`).  `ObjId`,
 `ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one `UInt64`
@@ -11167,8 +11154,8 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   over all five fields at once, so a sixth added without extending it is a field
   nothing has checked.  Four arms grew the operands their scheduler footprint
   refuses without, each naming what its own live dispatch arm names (the
-  `.replyRecv` payload is MR0-stripped and badged with the **reply** capability's
-  badge, SM6.D's own distinction, refused in the wrong spelling by a negative);
+  `.replyRecv` payload is MR0-stripped and delivered with badge 0, as seL4's
+  `doReplyTransfer` delivers it);
   eight more are there because the scheduler domain declares for them, with
   `.schedContextBind` naming the thread its TCB-capability operand resolves to
   (`resolveSchedContextBindThread`, `v0.35.204`; the decoded raw `threadId`

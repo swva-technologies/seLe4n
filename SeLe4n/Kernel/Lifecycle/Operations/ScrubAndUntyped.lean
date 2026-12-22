@@ -1658,8 +1658,8 @@ one). -/
             -- The free index read once, for the check and for the bytes left.
             let idx := retypeFreeIndexWord st src utCap
             if !carveFits ty size 1 ut idx then
-              .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
-            else if !heapOk then .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
+              .regionExhausted (untypedMemoryLeftAt ut idx)
+            else if !heapOk then .regionExhausted (untypedMemoryLeftAt ut idx)
             else .illegalState
     | _ => .invalidCapability 0
 

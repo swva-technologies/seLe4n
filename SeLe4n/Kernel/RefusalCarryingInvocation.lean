@@ -54,7 +54,7 @@ and the word resolved in it as `ipcBufferWordIn?` resolves it, read-only. -/
         Architecture.IpcBufferRead.bufferFrameBaseK st false tcb.ipcBufferCap tcb.ipcBuffer kNone
           (fun base =>
             let pa := Architecture.IpcBufferRead.ipcBufferWordAt base idx
-            if pa.toNat % 8 == 0 then
+            if Architecture.IpcBufferRead.bufferWordAligned pa then
               kSome (SeLe4n.CPtr.ofWord (Architecture.IpcBufferRead.userWordAt st.machine pa))
             else kNone ())
       else kNone ()
