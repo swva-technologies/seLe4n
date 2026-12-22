@@ -117,19 +117,12 @@ theorem usize_toNat_of_toUInt64 {id : SeLe4n.ObjId} (h : id.word.toUSize.toUInt6
   have := congrArg UInt64.toNat h
   simpa using this
 
-/-- An index word below an array's size word is below its size. -/
-theorem usize_lt_size {α : Type} {a : Array α} {i : USize} (h : i < a.usize) :
-    i.toNat < a.size := by
-  have := USize.lt_iff_toNat_lt.mp h
-  simp only [Array.usize] at this
-  exact Nat.lt_of_lt_of_le this (Nat.mod_le _ _)
-
 /-- **`get?` as compiled**: the slot is read by the id's machine word
 (`Array.uget`), so a lookup converts no word to a natural number; only an id the
 word does not place goes through `slotIndex` (`get?_eq_impl`). -/
 @[inline] def getImpl (s : ObjectStore) (id : SeLe4n.ObjId) : Option KernelObject :=
   let i := id.word.toUSize
-  if h : i.toUInt64 = id.word ∧ i < s.slots.usize then s.slots.uget i (usize_lt_size h.2)
+  if h : i.toUInt64 = id.word ∧ i < s.slots.usize then s.slots.uget i (usize_lt_array_size h.2)
   else
     let n := slotIndex id
     if h : n < s.slots.size then s.slots[n] else none
@@ -141,7 +134,7 @@ word does not place goes through `slotIndex` (`get?_eq_impl`). -/
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
   · rw [dif_pos h]
     have hv := usize_toNat_of_toUInt64 h.1
-    have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_size h.2
+    have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_array_size h.2
     rw [dif_pos hl]
     simp only [Array.uget, hv]
   · rw [dif_neg h, slotIndex_eq]
@@ -191,7 +184,7 @@ builds no closure (`mapValueAt_eq_impl`). -/
     (f : KernelObject → KernelObject) : ObjectStore :=
   let i := id.word.toUSize
   if h : i.toUInt64 = id.word ∧ i < s.slots.usize then
-    have hs : i.toNat < s.slots.size := usize_lt_size h.2
+    have hs : i.toNat < s.slots.size := usize_lt_array_size h.2
     have hv : i.toNat < 2 ^ 64 := usize_toNat_of_toUInt64 h.1 ▸ id.val_lt
     if (s.slots.uget i hs).isSome then
       let cell := s.slots.uget i hs
@@ -262,7 +255,7 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← mapValueAtSlot_congr s hv (hv ▸ id.val_lt) id.val_lt f]
     unfold mapValueAtSlot
-    rw [dif_pos (usize_lt_size h.2)]
+    rw [dif_pos (usize_lt_array_size h.2)]
     rfl
   · rw [dif_neg h]; rfl
 
@@ -345,7 +338,7 @@ around the update (`insertNoResize_eq_impl`). -/
     ObjectStore :=
   let i := id.word.toUSize
   if h : i.toUInt64 = id.word ∧ i < s.slots.usize then
-    have hs : i.toNat < s.slots.size := usize_lt_size h.2
+    have hs : i.toNat < s.slots.size := usize_lt_array_size h.2
     have hv : i.toNat < 2 ^ 64 := usize_toNat_of_toUInt64 h.1 ▸ id.val_lt
     let cell := s.slots.uget i hs
     let slots := s.slots.uset i none hs
@@ -388,7 +381,7 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← insertNoResizeSlot_congr s hv (hv ▸ id.val_lt) id.val_lt obj]
     unfold insertNoResizeSlot
-    rw [dif_pos (usize_lt_size h.2)]
+    rw [dif_pos (usize_lt_array_size h.2)]
     rfl
   · rw [dif_neg h]; rfl
 
@@ -442,7 +435,7 @@ theorem belowCapacity_eq (s : ObjectStore) (id : SeLe4n.ObjId) :
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
   · rw [if_pos h]
     have hv := usize_toNat_of_toUInt64 h.1
-    have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_size h.2
+    have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_array_size h.2
     simp [hl]
   · rw [if_neg h, slotIndex_eq]
 
@@ -481,7 +474,7 @@ def grownCapacity (s : ObjectStore) (id : SeLe4n.ObjId) : Nat :=
 @[noinline] def erase (s : ObjectStore) (id : SeLe4n.ObjId) : ObjectStore :=
   let i := id.word.toUSize
   if h : i.toUInt64 = id.word ∧ i < s.slots.usize then
-    have hs : i.toNat < s.slots.size := usize_lt_size h.2
+    have hs : i.toNat < s.slots.size := usize_lt_array_size h.2
     have hv : i.toNat < 2 ^ 64 := usize_toNat_of_toUInt64 h.1 ▸ id.val_lt
     match s.slots.uget i hs with
     | some _ => ⟨s.slots.uset i none hs, s.count - 1, s.cap, by simp [s.hCap],
@@ -511,7 +504,7 @@ private theorem erase_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId) :
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← eraseSlot_congr s hv (hv ▸ id.val_lt) id.val_lt]
     unfold eraseSlot
-    rw [dif_pos (usize_lt_size h.2)]
+    rw [dif_pos (usize_lt_array_size h.2)]
     rfl
   · rw [dif_neg h]; rfl
 
@@ -576,10 +569,6 @@ end ObjectStore
 
 namespace ObjectStore
 
-/-- Two ids are equal exactly when their numbers are. -/
-private theorem objId_val_eq_iff {a b : SeLe4n.ObjId} : a.val = b.val ↔ a = b := by
-  cases a; cases b; simp
-
 /-- A lookup reads the id's slot. -/
 private theorem getElem?_slots (s : ObjectStore) (id : SeLe4n.ObjId) :
     s[id]? = if h : id.val < s.slots.size then s.slots[id.val] else none := by
@@ -600,7 +589,7 @@ theorem getElem?_mapValueAt (s : ObjectStore) (id id' : SeLe4n.ObjId)
   simp only [mapValueAt, Array.size_modify]
   by_cases e : id = id'
   · subst e; split <;> simp [Array.getElem_modify]
-  · have hv : id.val ≠ id'.val := fun h => e (objId_val_eq_iff.1 h)
+  · have hv : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
     split <;> simp [Array.getElem_modify, hv, e]
 
 /-- A write to a present id is the in-place update to the written object. -/
@@ -641,7 +630,7 @@ theorem getElem?_insertNoResize (s : ObjectStore) (id : SeLe4n.ObjId) (obj : Ker
     have hl' : id.val < s.slots.size := s.capacity_eq ▸ hl
     by_cases e : id = id'
     · subst e; simp [hl']
-    · have hv : id.val ≠ id'.val := fun h => e (objId_val_eq_iff.1 h)
+    · have hv : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
       simp [Array.getElem_set, hv, e]
 
 end ObjectStore
@@ -1043,7 +1032,7 @@ namespace ObjectStore
 theorem mapValueAt_comm (s : ObjectStore) {id id' : SeLe4n.ObjId}
     (f g : KernelObject → KernelObject) (hNe : id ≠ id') :
     (s.mapValueAt id' g).mapValueAt id f = (s.mapValueAt id f).mapValueAt id' g := by
-  have hv : id.val ≠ id'.val := fun h => hNe (objId_val_eq_iff.1 h)
+  have hv : id.val ≠ id'.val := fun h => hNe (SeLe4n.ObjId.val_inj.1 h)
   refine ext' (by simp [mapValueAt]) ?_ rfl
   intro i h
   simp only [mapValueAt, Array.getElem_modify]
@@ -1289,7 +1278,7 @@ private theorem getElem?_erase (s : ObjectStore) (id id' : SeLe4n.ObjId) :
       simp only [Array.size_set]
       by_cases e : id = id'
       · subst e; simp [hl]
-      · have hv' : id.val ≠ id'.val := fun h => e (objId_val_eq_iff.1 h)
+      · have hv' : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
         simp [Array.getElem_set, hv', e]
     · next hv =>
       by_cases e : id = id'

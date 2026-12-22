@@ -2176,13 +2176,6 @@ theorem requireMsgReg_map_readReg_push (layout : SyscallRegisterLayout) (regs : 
         omega
       simp only [hi, hi', hEq, ↓reduceDIte, ↓reduceIte, Except.map]
 
-/-- A word reads as the number `0` exactly when it is the word `0`: the check
-read on the machine word, so a full-width word is compared without being made a
-`Nat` (a heap number at or above `2^63`). -/
-theorem word_toNat_eq_zero_iff (w : UInt64) : w.toNat = 0 ↔ w = 0 := by
-  rw [← UInt64.toNat_inj]
-  rfl
-
 /-- WS-ZA ZA5.2: `decodeSchedContextConfigureArgsChecked` over a reader, each
 check in the decode's order.  The budget and the period are tested on their
 words (`word_toNat_eq_zero_iff`): a refusal of a full-width word converts

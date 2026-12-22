@@ -111,13 +111,6 @@ name sits at id 0 (`SystemState.nullFree`, seL4's null pointer). -/
 def cdtLinksAgree (st : SystemState) : Prop :=
   LinksAgree st.slotLinkAt st.cdt ∧ st.nullFree
 
-/-- The links agree with the tree. -/
-theorem cdtLinksAgree.agree {st : SystemState} (h : cdtLinksAgree st) :
-    LinksAgree st.slotLinkAt st.cdt := h.1
-
-/-- No slot a link can name sits at id 0. -/
-theorem cdtLinksAgree.nullFree {st : SystemState} (h : cdtLinksAgree st) : st.nullFree := h.2
-
 /-- A step that keeps the tree, every slot's links and which slots exist keeps
 the agreement. -/
 theorem cdtLinksAgree_of_eq {st st' : SystemState} (h : cdtLinksAgree st)

@@ -1457,7 +1457,7 @@ target, so a thread waits on a reply exactly when its tag is at least `5`); the
 object word is the object's id; the replier word is the reply target's id under
 tag `6`.  Marking a thread ready writes the tag alone, as seL4's
 `setThreadState` writes the state type alone.  Every state reads
-back from its words (`ofCodes_codes`), and a tag past `6` reads as a reply with
+back from its words (`ofCodes_codesOr`), and a tag past `6` reads as a reply with
 a target, so every triple of words is some state.  Words a state does not read
 (the object word of `ready`, the replier word below tag `6`) are not
 compared: `codesAre` decides which state a triple stands for. -/
@@ -1510,10 +1510,6 @@ reads it). -/
   else if state = 4 then .blockedOnSend ⟨obj⟩
   else if state = 5 then .blockedOnReply ⟨obj⟩ none
   else .blockedOnReply ⟨obj⟩ (some ⟨replier⟩)
-
-@[simp] theorem ofCodes_codes (s : ThreadIpcState) :
-    ofCodes s.objectCode s.stateCode s.replierCode = s := by
-  rcases s with _ | _ | _ | _ | _ | _ | _ <;> first | rfl | (rename_i r; cases r <;> rfl)
 
 /-- The words `TCB.setIpcState` writes stand for the state it sets, whatever
 words the record held. -/
@@ -1588,11 +1584,6 @@ theorem ofCodes_eq_iff (obj state replier : UInt64) (s : ThreadIpcState) :
     by_cases h0 : state = 0 <;> by_cases h1 : state = 1 <;> by_cases h2 : state = 2 <;>
       by_cases h3 : state = 3 <;> by_cases h4 : state = 4 <;> by_cases h5 : state = 5 <;>
       simp_all [codesAre]
-
-/-- The codes of `s` stand for `s`. -/
-@[simp] theorem codesAre_codes (s : ThreadIpcState) :
-    codesAre s.objectCode s.stateCode s.replierCode s = true :=
-  (ofCodes_eq_iff _ _ _ s).mp (ofCodes_codes s)
 
 /-- Deciding which state three codes stand for compares the words its tag
 reads, so a test of a thread's state (`decide (tcb.ipcState = .ready)`) builds
@@ -2955,14 +2946,6 @@ theorem TCB.ipcStateCode_eq_one_iff (t : TCB) :
      have := (TCB.ipcState_eq_iff_codes t _).mp h
      simp only [ThreadIpcState.codesAre, Bool.and_eq_true, beq_iff_eq] at this
      exact this.1⟩
-
-/-- The object word a blocked record's state names is its object word. -/
-theorem TCB.objectCode_ipcState_of_ne_zero {t : TCB} (h : t.ipcStateCode ≠ 0) :
-    t.ipcState.objectCode = t.ipcObjectCode := by
-  unfold TCB.ipcState ThreadIpcState.ofCodes
-  by_cases h1 : t.ipcStateCode = 1 <;> by_cases h2 : t.ipcStateCode = 2 <;>
-    by_cases h3 : t.ipcStateCode = 3 <;> by_cases h4 : t.ipcStateCode = 4 <;>
-    by_cases h5 : t.ipcStateCode = 5 <;> simp_all [ThreadIpcState.objectCode]
 
 /-- The predecessor link, read from its scalar code (`TCB.queuePrevCode`). -/
 @[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -6652,12 +6635,8 @@ def irqNodeIdBase : Nat := 0x7006
 @[inline] def irqNodeId (line : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (irqNodeIdBase + line)
 
 /-- **Line word `line`'s interrupt node**, by word arithmetic, so a handler
-capability's line names its node without a `Nat` (`irqNodeIdW_eq`). -/
+capability's line names its node without a `Nat`. -/
 @[inline] def irqNodeIdW (line : UInt64) : SeLe4n.ObjId := ⟨0x7006 + line⟩
-
-theorem irqNodeIdW_eq (line : UInt64) : irqNodeIdW line = irqNodeId line.toNat := by
-  simp only [irqNodeIdW, irqNodeId, SeLe4n.ObjId.ofNat, irqNodeIdBase]
-  congr 1
 
 /-- **Whether `oid` is an interrupt node's id**, on a board of `count` lines:
 the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/

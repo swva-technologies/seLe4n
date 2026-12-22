@@ -369,11 +369,6 @@ Stated over the slots links can name, so every step that keeps which slots
 exist (`slotInObject`) keeps it. -/
 def nullFree (st : SystemState) : Prop := ∀ r : SlotRef, st.slotInObject r → r.cnode.word ≠ 0
 
-/-- A state whose bookkeeping agrees is null-free: every object's id is above
-`0` (`bookkeepingAgrees.word_ne_zero`). -/
-theorem bookkeepingAgrees.nullFree {st : SystemState} (h : st.bookkeepingAgrees) : st.nullFree :=
-  fun _ ⟨_, ho, _⟩ => h.word_ne_zero ho
-
 /-- A state whose object index agrees with the store and holds only ids
 above `0` is null-free. -/
 theorem nullFree_of_indexed {st : SystemState} (hU : st.bookkeepingAgreesUnbounded)
@@ -569,12 +564,6 @@ theorem slotLinkAt_setSlotLinkWords_ref {st : SystemState} (hInv : st.objects.in
     {r : SlotRef} (h : st.slotInObject r) (f : LinkField) (c w : UInt64) :
     (st.setSlotLinkWords r.cnode r.slot f c w).slotLinkAt = st.slotLinkAt.set r f (decodeLink c w) :=
   slotLinkAt_setSlotLinkWords hInv h f c w
-
-/-- A link write keeps the state null-free. -/
-theorem nullFree_setSlotLinkWords {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
-    (st.setSlotLinkWords o s f c w).nullFree :=
-  nullFree_of_slotInObject_iff hZ (slotInObject_setSlotLinkWords hInv o s f c w)
 
 /-- **Link `c` as the new first child of `p`**, in words: the state form of
 `LinkView.addChild` (`slotLinkAt_linkAddChild`). -/

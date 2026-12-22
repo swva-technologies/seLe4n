@@ -584,10 +584,6 @@ def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.
     (v.map f).get i = f (v.get i) := by
   simp [map, Vector.get]
 
-@[simp] theorem getElem_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Nat) (h : i < n) :
-    (v.map f)[i] = f (v.get ⟨i, h⟩) := by
-  simp [map]
-
 /-- `n` zero words. -/
 def zero (n : Nat) (h : n ≤ 2 ^ 64) : WordVec n := ⟨WordArray.zeros n, WordArray.bytes_size_zeros n, h⟩
 

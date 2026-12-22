@@ -227,10 +227,6 @@ reaches them. -/
   let o1 := if p = 0 then occ else occ.setIfInBounds (2 * (p - 1)) n
   if n = 0 then o1 else o1.setIfInBounds (2 * (n - 1) + 1) p
 
-theorem size_unlinkWords (occ : Array Nat) (i : Nat) :
-    (unlinkWords occ i).size = occ.size := by
-  unfold unlinkWords; dsimp only; split <;> split <;> simp
-
 theorem nextWord_set (a : Array Nat) (j v k : Nat) :
     nextWord (a.setIfInBounds j v) k = if j = 2 * k ∧ j < a.size then v else nextWord a k :=
   getD_setIfInBounds a j v (2 * k)
@@ -447,15 +443,6 @@ noncomputable def buildWords {α : Type} (cells : Array (Option α)) : Nat → A
 noncomputable def buildHead {α : Type} (cells : Array (Option α)) : Nat → Nat → Nat
   | 0, head => head
   | k + 1, head => if occupied cells k then buildHead cells k (k + 1) else buildHead cells k head
-
-theorem size_buildWords {α : Type} (cells : Array (Option α)) :
-    ∀ (k : Nat) (occ : Array Nat) (head : Nat), (buildWords cells k occ head).size = occ.size
-  | 0, _, _ => rfl
-  | k + 1, occ, head => by
-    unfold buildWords
-    split
-    · rw [size_buildWords cells k, size_linkWords]
-    · exact size_buildWords cells k occ head
 
 theorem buildWords_encodes {α : Type} (cells : Array (Option α)) :
     ∀ (k : Nat) (occ : Array Nat) (head : Nat) (L : List Nat),

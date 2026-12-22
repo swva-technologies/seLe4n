@@ -195,7 +195,7 @@ theorem withObjectErased_preserves_bookkeepingAgrees (st : SystemState) (id : Se
   · -- The index loses the erased id, which the return frees at most once more.
     have hMem : id ∈ st.objectIndex := (h.index id).mpr hPres
     have hLen : (st.objectIndex.filter (· != id)).length + 1 ≤ st.objectIndex.length := by
-      have := List.length_le_of_nodup_subset (l := id :: st.objectIndex.filter (· != id))
+      have := SeLe4n.Model.length_le_of_nodup_mem (l := id :: st.objectIndex.filter (· != id))
         (m := st.objectIndex)
         (List.nodup_cons.mpr ⟨by simp, h.nodup.filter _⟩)
         (fun a ha => by

@@ -229,20 +229,6 @@ else a `.frame` link when the frame word is not `0`, else none. -/
     ofCodes f sc.word = some (.head sc) := by
   simp [ofCodes, h]
 
-/-- A link that names no reserved id reads back from its two words. -/
-theorem ofCodes_codes (o : Option ReplyStackLink) (h : frameCode o ≠ 0 ∨ headCode o ≠ 0 ∨ o = none) :
-    ofCodes (frameCode o) (headCode o) = o := by
-  rcases o with _ | (r | sc)
-  · rfl
-  · rcases h with h | h | h
-    · exact ofCodes_frame r h
-    · exact absurd rfl h
-    · cases h
-  · rcases h with h | h | h
-    · exact absurd rfl h
-    · exact ofCodes_head 0 sc h
-    · cases h
-
 /-- A link reads as heading `sc` exactly when its head word is `sc`'s and not
 `0`: the word test a compiled reader makes instead of building the link. -/
 theorem ofCodes_eq_head_iff (f h : UInt64) (sc : SeLe4n.SchedContextId) :
@@ -286,18 +272,6 @@ theorem word_ne_zero_of_ofCodes_head {f h : UInt64} {sc : SeLe4n.SchedContextId}
   by_cases hh : h = 0
   · rw [if_pos hh] at e; split at e <;> cases e
   · rw [if_neg hh] at e; cases e; exact hh
-
-/-- A frame a link reads as is never the reserved id (`word_ne_zero_of_ofCodes_head`'s
-twin). -/
-theorem word_ne_zero_of_ofCodes_frame {f h : UInt64} {r : SeLe4n.ReplyId}
-    (e : ofCodes f h = some (.frame r)) : r.word ≠ 0 := by
-  unfold ofCodes at e
-  by_cases hh : h = 0
-  · rw [if_pos hh] at e
-    by_cases hf : f = 0
-    · rw [if_pos hf] at e; cases e
-    · rw [if_neg hf] at e; cases e; exact hf
-  · rw [if_neg hh] at e; cases e
 
 end ReplyStackLink
 

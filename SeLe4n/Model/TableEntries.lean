@@ -8,6 +8,7 @@
 -/
 import SeLe4n.Prelude
 import SeLe4n.Kernel.Architecture.LittleEndianWords
+import SeLe4n.Model.WordArray
 
 /-!
 # A translation table's entries
@@ -184,14 +185,14 @@ def zeroBelow (b : ByteArray) : Nat → ByteArray
 theorem size_zeroBelow (b : ByteArray) (k : Nat) : (zeroBelow b k).size = b.size := by
   induction k generalizing b with
   | zero => rfl
-  | succ k ih => rw [zeroBelow, ih, SeLe4n.Kernel.Architecture.ByteArray.size_set!]
+  | succ k ih => rw [zeroBelow, ih, WordArray.size_set!]
 
 theorem get!_zeroBelow (b : ByteArray) (k i : Nat) (hk : k ≤ b.size) :
     (zeroBelow b k).get! i = if i < k then 0 else b.get! i := by
   induction k generalizing b with
   | zero => simp [zeroBelow]
   | succ k ih =>
-    rw [zeroBelow, ih _ (by rw [SeLe4n.Kernel.Architecture.ByteArray.size_set!]; omega),
+    rw [zeroBelow, ih _ (by rw [WordArray.size_set!]; omega),
       SeLe4n.Kernel.Architecture.ByteArray.get!_set!]
     by_cases h1 : i < k
     · rw [if_pos h1, if_pos (by omega)]
@@ -254,13 +255,6 @@ theorem usize_toNat_le_of_lt {b : USize} (h : b < 8185) : b.toNat ≤ 8184 := by
     rcases System.Platform.numBits_eq with h | h <;> simp only [USize.toNat_ofNat, h, Nat.reducePow]
   omega
 
-theorem uget_eq_get! (b : ByteArray) (i : USize) (h : i.toNat < b.size) :
-    b.uget i h = b.get! i.toNat := by
-  cases b with
-  | mk d =>
-  simp only [ByteArray.uget, ByteArray.get!]
-  rw [getElem!_pos d i.toNat h]; rfl
-
 /-- The little-endian word at byte `base` of the table, the offset a machine
 word: the eight bytes are read in bounds (`ByteArray.uget`), so no offset is a
 `Nat`.  `base` past the last word reads 0, which no entry offset is. -/
@@ -286,7 +280,7 @@ theorem wordAtU_eq (t : TableEntries) (base : USize) (hb : base.toNat ≤ 8184) 
       simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
   unfold wordAtU le64At
   rw [dif_pos hb']
-  simp only [uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
+  simp only [WordArray.uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
     usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
     usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),
     usize_add_toNat _ hb (by omega : (6:Nat) < 16), usize_add_toNat _ hb (by omega : (7:Nat) < 16)]
@@ -324,22 +318,14 @@ is a `Nat` sum; compiled, it is `writeEntryImpl`, which computes the entry's
 offset in a `USize` and writes each byte in bounds (`ByteArray.uset`), in place
 when the array is not shared (`writeEntry_eq_impl`). -/
 
-theorem uset_eq_set! (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
-    b.uset i v h = b.set! i.toNat v := by
-  cases b with
-  | mk d =>
-  simp only [ByteArray.uset, ByteArray.set!, Array.uset, Array.set!_eq_setIfInBounds,
-    Array.setIfInBounds]
-  rw [dif_pos (show i.toNat < d.size from h)]
-
 /-- Byte `i` of the entries set to `v`, in bounds and in place. -/
 @[inline] def setByteU (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
     TableEntries :=
   ⟨t.bytes.uset i v (by rw [t.size_eq]; exact hi),
-    by rw [uset_eq_set!, SeLe4n.Kernel.Architecture.ByteArray.size_set!]; exact t.size_eq⟩
+    by rw [WordArray.uset_eq_set!, WordArray.size_set!]; exact t.size_eq⟩
 
 theorem setByteU_bytes (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
-    (t.setByteU i hi v).bytes = t.bytes.set! i.toNat v := uset_eq_set! _ _ _ _
+    (t.setByteU i hi v).bytes = t.bytes.set! i.toNat v := WordArray.uset_eq_set! _ _ _ _
 
 /-- `setLe64` on the entries with the offset a machine word, each byte written
 in bounds; an offset past the last word writes nothing, which no entry offset

@@ -673,7 +673,7 @@ theorem bootFromPlatformCheckedStartedFor_objectIndex_length_le
     ist.state.objectIndex.length ≤ maxObjects := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hCores : cores.length ≤ SeLe4n.Kernel.Concurrency.numCores := by
-    have := SeLe4n.Kernel.RobinHood.List.length_le_of_nodup_subset hNodup
+    have := SeLe4n.Model.length_le_of_nodup_mem hNodup
       (m := SeLe4n.Kernel.Concurrency.allCores)
       (fun a _ => SeLe4n.Kernel.Concurrency.mem_allCores a)
     rwa [SeLe4n.Kernel.Concurrency.allCores_length] at this
@@ -807,7 +807,7 @@ theorem ObjIdPool.free_add_held_le (p : ObjIdPool) {L : List SeLe4n.ObjId} (hL :
       · have := (List.mem_filter.mp h).2
         simpa only [ObjIdPool.holds, Bool.and_eq_true, decide_eq_true_eq] using this
     exact List.mem_map.mpr ⟨a.toNat, List.mem_range'_1.mpr hR, SeLe4n.ObjId.ofNat_toNat a⟩
-  have := SeLe4n.Kernel.RobinHood.List.length_le_of_nodup_subset hN hS
+  have := SeLe4n.Model.length_le_of_nodup_mem hN hS
   simpa using this
 
 /-- **Pools' free ids and the listed ids their ranges hold fit the ranges**,
@@ -1051,7 +1051,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
       exact List.mem_append_left _ (List.mem_append_right _
         (List.mem_map.mpr ⟨_, List.mem_range.mpr hl, hk⟩))
     · exact List.mem_append_right _ (by simp [hv])
-  have hOutLen := SeLe4n.Kernel.RobinHood.List.length_le_of_nodup_subset (hL.filter _) hOut
+  have hOutLen := SeLe4n.Model.length_le_of_nodup_mem (hL.filter _) hOut
   have hO : (SeLe4n.Kernel.Concurrency.allCores.map (fun c => (idleThreadId c).toObjId) ++
       (List.range InterruptLineSet.capacity).map irqNodeId ++
       (config.bootVSpaceRoot.map (·.id)).toList).length ≤

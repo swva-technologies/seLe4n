@@ -173,14 +173,6 @@ theorem free_getElem? (p : ObjIdPool) (i : Nat) :
 /-- The free ids are distinct. -/
 theorem nodup_free (p : ObjIdPool) : p.free.toList.Nodup := p.nodup
 
-/-- The range has room for its free ids. -/
-theorem count_le (p : ObjIdPool) : p.count ≤ p.size := by
-  have hS : ∀ a ∈ (stackIds p.stack p.count).toList,
-      a ∈ (List.range' p.base p.size).map SeLe4n.ObjId.ofNat := fun a ha =>
-    List.mem_map.mpr ⟨a.toNat, List.mem_range'_1.mpr (p.inRange a ha), SeLe4n.ObjId.ofNat_toNat a⟩
-  have := length_le_of_nodup_mem p.nodup hS
-  simpa using this
-
 /-- With an id of the range not free, the stack has room for it. -/
 theorem count_lt_of_not_mem (p : ObjIdPool) {x : SeLe4n.ObjId} (h1 : p.base ≤ x.toNat)
     (h2 : x.toNat < p.base + p.size) (hx : x ∉ (stackIds p.stack p.count).toList) :
@@ -258,17 +250,6 @@ theorem mem_dropLast_iff {l : List SeLe4n.ObjId} (hne : l ≠ []) (hnd : l.Nodup
     rcases List.mem_append.mp hx with h | h
     · exact h
     · exact absurd (List.mem_singleton.mp h) hne'
-
-/-- The top of a non-empty stack is its list's last entry. -/
-theorem back!_eq_getLast {a : Array SeLe4n.ObjId} (hne : a.toList ≠ []) :
-    a.back! = a.toList.getLast hne := by
-  have hs : 0 < a.size := by
-    rcases a with ⟨l⟩; cases l with
-    | nil => exact absurd rfl hne
-    | cons _ _ => simp
-  rw [List.getLast_eq_getElem, Array.back!, Array.getElem!_eq_getD, Array.getD,
-    dif_pos (by omega)]
-  simp
 
 theorem data_set! (m : ByteArray) (i : Nat) (v : UInt8) :
     (m.set! i v).data = m.data.setIfInBounds i v := by cases m; rfl

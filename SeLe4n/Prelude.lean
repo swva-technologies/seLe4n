@@ -207,16 +207,12 @@ namespace ThreadId
 
 @[simp] theorem val_mk (w : UInt64) : (ThreadId.mk w).val = w.toNat := rfl
 
-theorem val_lt (id : ThreadId) : id.val < 2 ^ 64 := id.word.toNat_lt_size
-
 @[simp] theorem val_eq_zero_iff (id : ThreadId) : id.val = 0 ↔ id.word = 0 :=
   word_toNat_eq_zero_iff
 
 /-- WS-H12b: Extensionality theorem for ThreadId. -/
 theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
-
-theorem val_inj {a b : ThreadId} : a.val = b.val ↔ a = b := ⟨ext, fun h => h ▸ rfl⟩
 
 end ThreadId
 
@@ -265,9 +261,6 @@ theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
 @[inline] def ofOptCode : Nat → Option ThreadId
   | 0 => none
   | k + 1 => some (ofNat k)
-
-@[simp] theorem ofOptCode_optCode (o : Option ThreadId) : ofOptCode (optCode o) = o := by
-  cases o <;> simp [optCode, ofOptCode]
 
 @[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
 
@@ -730,13 +723,8 @@ namespace SchedContextId
 
 @[simp] theorem val_mk (w : UInt64) : (SchedContextId.mk w).val = w.toNat := rfl
 
-theorem val_lt (id : SchedContextId) : id.val < 2 ^ 64 := id.word.toNat_lt_size
-
 @[simp] theorem val_eq_zero_iff (id : SchedContextId) : id.val = 0 ↔ id.word = 0 :=
   word_toNat_eq_zero_iff
-
-theorem ext {a b : SchedContextId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
 
 @[simp] theorem ofNat_val (id : SchedContextId) : ofNat id.val = id := by
   cases id; simp [ofNat, val]
@@ -886,13 +874,8 @@ namespace ReplyId
 
 @[simp] theorem val_mk (w : UInt64) : (ReplyId.mk w).val = w.toNat := rfl
 
-theorem val_lt (id : ReplyId) : id.val < 2 ^ 64 := id.word.toNat_lt_size
-
 @[simp] theorem val_eq_zero_iff (id : ReplyId) : id.val = 0 ↔ id.word = 0 :=
   word_toNat_eq_zero_iff
-
-theorem ext {a b : ReplyId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
 
 @[simp] theorem ofNat_val (id : ReplyId) : ofNat id.val = id := by
   cases id; simp [ofNat, val]
@@ -994,10 +977,6 @@ instance : ToString ReplyId where
 /-- Reply id 0 is the reserved sentinel: no link names it, and no reply
 capability or reply link resolves to it. -/
 @[inline] def isReserved (id : ReplyId) : Bool := id.word == 0
-
-/-- An unreserved reply id has a nonzero value. -/
-theorem val_ne_zero {r : ReplyId} (h : r ≠ ⟨0⟩) : r.val ≠ 0 :=
-  fun e => h (ext (by simpa using e))
 
 theorem word_ne_zero {r : ReplyId} (h : r ≠ ⟨0⟩) : r.word ≠ 0 :=
   fun e => h (by cases r; simp_all)
@@ -1191,16 +1170,8 @@ theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
 theorem ext {a b : Slot} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
 
-theorem val_inj {a b : Slot} : a.val = b.val ↔ a = b := ⟨ext, fun h => h ▸ rfl⟩
-
-/-- The slot `i` past `slot`, added on the word (`offset_eq`). -/
+/-- The slot `i` past `slot`, added on the word. -/
 @[inline] def offset (slot : Slot) (i : Nat) : Slot := ⟨slot.word + UInt64.ofNat i⟩
-
-/-- The slot `i` past `slot` is the slot of number `slot + i`, reduced to the
-word. -/
-theorem offset_eq (slot : Slot) (i : Nat) : slot.offset i = ofNat (slot.val + i) := by
-  apply ext
-  simp [offset, ofNat, val, UInt64.toNat_add, UInt64.toNat_ofNat', Nat.add_mod]
 
 @[simp] theorem offset_zero (slot : Slot) : slot.offset 0 = slot := by
   simp [offset]
@@ -2114,13 +2085,6 @@ theorem ObjId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n
 theorem ThreadId.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ThreadId.ofNat n).toNat = n :=
   ThreadId.val_ofNat h
 
-/-- WS-H14d: ThreadId roundtrip — project then reconstruct. -/
-theorem ThreadId.ofNat_toNat (id : ThreadId) : ThreadId.ofNat id.toNat = id := ThreadId.ofNat_val id
-/-- WS-H14d: ThreadId injectivity below the word's width. -/
-theorem ThreadId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
-    (h : ThreadId.ofNat n₁ = ThreadId.ofNat n₂) : n₁ = n₂ := by
-  rw [← ThreadId.val_ofNat h₁, ← ThreadId.val_ofNat h₂, h]
-
 /-- WS-H14d: DomainId roundtrip — construct then project. -/
 theorem DomainId.toNat_ofNat (n : Nat) : (DomainId.ofNat n).toNat = n := rfl
 
@@ -2338,10 +2302,6 @@ theorem Slot.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (Slot.ofNat n).toNat = n :
   Slot.val_ofNat h
 /-- WS-H14d: Slot roundtrip — project then reconstruct. -/
 theorem Slot.ofNat_toNat (slot : Slot) : Slot.ofNat slot.toNat = slot := Slot.ofNat_val slot
-/-- WS-H14d: Slot injectivity below the word's width. -/
-theorem Slot.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
-    (h : Slot.ofNat n₁ = Slot.ofNat n₂) : n₁ = n₂ := by
-  rw [← Slot.val_ofNat h₁, ← Slot.val_ofNat h₂, h]
 
 /-- R6-B: Badge.ofNatMasked roundtrip — construct then project (mod). -/
 theorem Badge.toNat_ofNatMasked (n : Nat) :
