@@ -34,11 +34,6 @@ open SeLe4n.Model
 
 /-! ## Writes of a call rendezvous that keep every read -/
 
-theorem ipcBufferReadsAgree_mapTcbInPlace_of (X : SystemState) (r : SeLe4n.ThreadId)
-    (g : TCB → TCB) (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
-    ipcBufferReadsAgree (X.mapTcbInPlace r g) X :=
-  ipcBufferReadsAgree_mapTcbInPlace X r g hg
-
 theorem ipcBufferReadsAgree_updateTcbAtLink (X : SystemState) (k : UInt64) (g : TCB → TCB)
     (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
     ipcBufferReadsAgree (X.updateTcbAtLink k g) X := by

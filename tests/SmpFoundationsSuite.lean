@@ -1026,16 +1026,6 @@ private def runCSpaceWalkFootprintChecks : IO Unit := do
   assertBool "the walk footprint declares read locks only"
     ((SeLe4n.Kernel.cspaceWalkLockSet root addr 32 st).pairs.all
       (fun p => decide (p.2 = SeLe4n.Kernel.Concurrency.AccessMode.read)))
-  -- 6. The bracket over it is a `BracketSpec` (WS-LS LS2.4): its declared
-  --    footprint is the walk's, sorted into the SM0.I ladder by the domain
-  --    (which a hand-over-hand coupling walk would have abandoned), and its
-  --    executed path is the resolution and nothing else.
-  let bracket := SeLe4n.Kernel.cspaceWalkBracket root addr 32
-  assertBool "the walk bracket declares the walk's own footprint"
-    (decide (bracket.declared st = SeLe4n.Kernel.declaredLockSetForCSpaceWalk root addr 32 st))
-  assertBool "the bracketed resolution returns the resolution's own verdict"
-    (decide ((bracket.run st).1.toOption
-      = (SeLe4n.Kernel.resolveAddressBits root addr 32 st).toOption))
 
 private def runSchedLockDomainChecks : IO Unit := do
   -- **WS-RR RR7.39**: the scheduler lock domain, and the bracket the three

@@ -494,7 +494,7 @@ structure MappedPage where
   /-- The mapping epoch the capability's record names (`FrameMapping.epoch`),
       read only when `byEpoch`. -/
   epoch : UInt64 := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-F5/D2b: Capability with order-independent rights set.
     `rights` is an `AccessRightSet` (bitmask), replacing the prior `List AccessRight`.
@@ -509,7 +509,7 @@ structure MappedPage where
     (`Capability.head` and the words after it), so a capability read from a slot
     is read word by word and no target cell is built.  The target is the pair
     `targetTag`, `targetWord`, read through the `target` view and written
-    through `Capability.of` and `withTarget`. -/
+    through `Capability.of`. -/
 structure Capability where
   /-- The target's constructor (`CapTarget.tagWord`). -/
   targetTag : UInt64
@@ -576,25 +576,13 @@ mapping record, a zero free index and no guard. -/
   { targetTag := target.tagWord, targetWord := target.word, rights,
     targetTag_lt := target.tagWord_lt }
 
-/-- The capability naming `target` instead, every other field kept. -/
-@[inline] def withTarget (cap : Capability) (target : CapTarget) : Capability :=
-  { cap with targetTag := target.tagWord, targetWord := target.word,
-             targetTag_lt := target.tagWord_lt }
-
-instance : Inhabited Capability := ⟨of default default⟩
+@[inline] instance : Inhabited Capability := ⟨of default default⟩
 
 theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :=
   CapTarget.tagWord_ofTagWords cap.targetTag_lt _
 
 @[simp] theorem target_word (cap : Capability) : cap.target.word = cap.targetWord :=
   CapTarget.word_ofTagWords _ _
-
-/-- A capability holding a target's two words names that target. -/
-@[simp] theorem target_mk (t : CapTarget) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
-    (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
-    (h : t.tagWord < 9) :
-    (Capability.mk t.tagWord t.word r bw b a v e m f g gs h).target = t :=
-  CapTarget.ofTagWords_tagWord_word t
 
 /-- A capability holding another's two target words names the other's target. -/
 @[simp] theorem target_mk_words (c : Capability) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
@@ -613,10 +601,6 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
 
 @[simp] theorem of_rights (t : CapTarget) (r : AccessRightSet) : (of t r).rights = r := rfl
 
-@[simp] theorem withTarget_target (cap : Capability) (t : CapTarget) :
-    (cap.withTarget t).target = t :=
-  CapTarget.ofTagWords_tagWord_word t
-
 /-- **Two capabilities are equal exactly when their fields are**, the two target
 words read as one target. -/
 theorem ext_target {a b : Capability} (hT : a.target = b.target) (hR : a.rights = b.rights)
@@ -628,15 +612,14 @@ theorem ext_target {a b : Capability} (hT : a.target = b.target) (hR : a.rights 
   have h2 := (target_word a).symm.trans ((congrArg CapTarget.word hT).trans (target_word b))
   cases a; cases b; simp_all
 
-/-- Writing back the target a capability names leaves it as it is. -/
-@[simp] theorem withTarget_self (cap : Capability) : cap.withTarget cap.target = cap := by
-  apply ext_target <;> first | exact withTarget_target _ _ | rfl
-
 end Capability
 
-instance : Repr Capability := ⟨fun c p => reprPrec
-  (c.target, c.rights, c.badgeWord, c.badged, c.mapAsid, c.mapVaddr, c.mapEpoch, c.mapped,
-    c.freeIndexWord, c.cnodeGuard, c.cnodeGuardSize) p⟩
+instance : Repr Capability := ⟨fun c _ =>
+  "{ target := " ++ repr c.target ++ ", rights := " ++ repr c.rights ++ ", badge := " ++
+    repr c.badgeWord ++ ", badged := " ++ repr c.badged ++ ", asid := " ++ repr c.mapAsid ++
+    ", vaddr := " ++ repr c.mapVaddr ++ ", epoch := " ++ repr c.mapEpoch ++ ", mapped := " ++
+    repr c.mapped ++ ", freeIndex := " ++ repr c.freeIndexWord ++ ", guard := " ++
+    repr c.cnodeGuard ++ ", guardSize := " ++ repr c.cnodeGuardSize ++ " }"⟩
 
 namespace Capability
 
@@ -951,11 +934,6 @@ theorem ofParts_inj {t t' : CapTarget} {r r' : AccessRightSet} {b b' : Option Se
     simp only [ofParts_target, ofParts_rights, ofParts_badge, ofParts_mapping] at h1 h2 h3 h4
     exact ⟨h1, h2, h3, h4⟩
   · rintro ⟨rfl, rfl, rfl, rfl⟩; rfl
-
-/-- A capability of no badge has the `none` badge. -/
-@[simp] theorem badge_of_unbadged (cap : Capability) (h : cap.badged = false) :
-    cap.badge = none := by
-  simp [badge, h]
 
 /-- WS-F5/D2b: Check if a capability has a specific right. O(1) bit test. -/
 @[inline] def hasRight (cap : Capability) (right : AccessRight) : Bool :=

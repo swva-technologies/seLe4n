@@ -160,9 +160,9 @@ run_check "INVARIANT" rg -n '^structure ServiceId($|[ ({:\[\]])' SeLe4n/Prelude.
 # WS-B5 closure anchors, re-pointed by WS-SX SX2: CSpace guard/radix path
 # resolution is seL4's `resolveAddressBits` from a CNode capability.
 run_check "INVARIANT" rg -n '^inductive LookupFault($|[ ({:\[\]])' SeLe4n/Model/KernelError.lean
-run_check "INVARIANT" rg -n '^def resolveAddressBits($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
-run_check "INVARIANT" rg -n '^def lookupSlotFrom($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
-run_check "INVARIANT" rg -n '^def lookupSlotForCNodeOp($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
+run_check "INVARIANT" rg -n '^noncomputable def resolveAddressBits($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
+run_check "INVARIANT" rg -n '^noncomputable def lookupSlotFrom($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
+run_check "INVARIANT" rg -n '^noncomputable def lookupSlotForCNodeOp($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
 
 # WS-B6 closure anchors: notification IPC object model and transition surface.
 run_check "INVARIANT" rg -n '^inductive NotificationState($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
@@ -4574,7 +4574,6 @@ run_negative_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.IPC\.CrossCore\.Re
 run_check "INVARIANT" rg -n '^@\[noinline\] def performReplyRecvArmCall(Fault)?Take(Caps)?Legs(Long)?($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvCallTakeComposed.lean
 run_check "INVARIANT" rg -n -U '          replyRecvBlockArmCode st epId tid c rid != 0 && replyRecvReplyInertW st tid c grant then\n        \.ok \(\(\), performReplyRecvArmDelivered\n          \(ReplyRecvArm\.ofCode \(replyRecvBlockArmCode st epId tid c rid\)\)' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '                    replyRecvBlockArmCode st epId tid c rid != 0 then\n                  \.ok \(\(\), performReplyRecvArmCapsDelivered\n                    \(ReplyRecvArm\.ofCode \(replyRecvBlockArmCode st epId tid c rid\)\)' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
-run_check "INVARIANT" rg -n '^theorem replyRecvCapsArmR_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingReplyRecvEquations.lean
 run_check "INVARIANT" rg -n -U '        if replyRecvBlockArmCode st epId tid c rid != 0 then\n          \.ok \(\(\), performReplyRecvArmFaultAnswer\n            \(ReplyRecvArm\.ofCode \(replyRecvBlockArmCode st epId tid c rid\)\)' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '        if replyRecvBlockArmCode st epId tid c rid != 0 then\n          \.ok \(\(\), performReplyRecvArmFaultAnswerLong\n            \(ReplyRecvArm\.ofCode \(replyRecvBlockArmCode st epId tid c rid\)\)' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '      else if replyRecvBlockArmCode st epId tid c rid != 0 && replyRecvReplyInertW st tid c grant\n          then\n        \.ok \(\(\), performReplyRecvArmDeliveredLong\n          \(ReplyRecvArm\.ofCode \(replyRecvBlockArmCode st epId tid c rid\)\)' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
@@ -6587,7 +6586,7 @@ run_check "INVARIANT" rg -n '^def cspaceWalkLockSet($|[ ({:\[\]])' SeLe4n/Kernel
 # by a private coupling walk: coupling would abandon the SM0.I total order.  The
 # relation: the record's `declared` field IS the walk's resolver, and its
 # executed path is the resolution (`_run`, by `rfl`).
-run_check "INVARIANT" rg -n '^def cspaceWalkBracket($|[ ({:\[\]])' SeLe4n/Kernel/Capability/CSpaceWalkFootprint.lean
+run_check "INVARIANT" rg -n '^noncomputable def cspaceWalkBracket($|[ ({:\[\]])' SeLe4n/Kernel/Capability/CSpaceWalkFootprint.lean
 run_check "INVARIANT" rg -n '^  declared := declaredLockSetForCSpaceWalk root addr nBits$' SeLe4n/Kernel/Capability/CSpaceWalkFootprint.lean
 run_negative_check "INVARIANT" rg -n 'runUnderDeclaredLockSet|LockBracketOutcome' SeLe4n/Kernel/Capability/CSpaceWalkFootprint.lean
 # The live seam's root-only footprints are **complete**, not approximate:

@@ -529,7 +529,7 @@ def resolveAddressBits_wrong_variant_is_invalidRoot : IO Bool := do
   let tcb : TCB := mkTcb 300
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert cnodeAddr (.tcb tcb) }
-  match SeLe4n.Kernel.resolveAddressBits rootCap (SeLe4n.CPtr.ofNat 0) 4 st with
+  match SeLe4n.Testing.resolveAddressBitsCompiled rootCap (SeLe4n.CPtr.ofNat 0) 4 st with
   | Except.error .invalidRoot => return true
   | _ => return false
 
@@ -541,7 +541,7 @@ def resolveAddressBits_missing_root_is_invalidRoot : IO Bool := do
   let rootCap : Capability := (Capability.of (.object (ObjId.ofNat 999)) (AccessRightSet.ofList [.read]))
   let addr : SeLe4n.CPtr := SeLe4n.CPtr.ofNat 0
   let st : SystemState := default
-  match SeLe4n.Kernel.resolveAddressBits rootCap addr 16 st with
+  match SeLe4n.Testing.resolveAddressBitsCompiled rootCap addr 16 st with
   | Except.error .invalidRoot => return true
   | _ => return false
 

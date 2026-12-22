@@ -251,7 +251,7 @@ invocation: the first `count` addresses of the caller's IPC buffer
 buffer does not resolve, as seL4's null buffer names none), each looked up in
 the caller's CSpace (`lookupExtraCapsOf`).  IPC transfers still look their
 capabilities up at the rendezvous (`resolveExtraCaps`, seL4's `thread.c`). -/
-def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
+@[inline] def lookupExtraCaps (st : SystemState) (tcb : TCB) (count : Nat) :
     Except (SeLe4n.CPtr × LookupFault) (List (SlotRef × Option Capability)) :=
   lookupExtraCapsOf st tcb (senderExtraCapAddrs st tcb count).toList
 
@@ -456,7 +456,7 @@ theorem extraCapsLookupK_eq {α : Type} (st : SystemState) (tcb : TCB) (count : 
 (seL4's `lookupExtraCaps` setting `current_fault` to `CapFault(cptr, false)`):
 the first extra capability address that does not resolve, and its lookup
 fault; `none` when every one resolves. -/
-def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
+@[inline] def extraCapsLookupFault? (st : SystemState) (tcb : TCB) (count : Nat) :
     Option (SeLe4n.CPtr × LookupFault) :=
   match lookupExtraCaps st tcb count with
   | .error e => some e

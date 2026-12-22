@@ -2878,26 +2878,9 @@ private theorem linkCode_ne_zero_iff (o : Option SeLe4n.ThreadId) :
 
 /-- WS-ZA ZA5.3: the capability a CNode's slot array holds at `s`; `none` past
 its end. -/
-def slotArrayGet (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+noncomputable def slotArrayGet (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
     Option Capability :=
   if h : s.toNat < cells.size then cells[s.toNat] else none
-
-/-- A slot's cell index as a natural number, out of line.  The compiled slot
-array reads and writes index the array by the slot's machine word
-(`slotArrayGet_eq_impl`, `slotArraySet_eq_impl`, `slotArrayModify_eq_impl`) and
-come here only for a slot that word does not place: one past the array's end,
-or one wider than the platform's index word.  The conversion of a 64-bit word to
-a natural number is written once, here. -/
-@[noinline] def slotCellIndex (s : SeLe4n.Slot) : Nat := s.toNat
-
-theorem slotCellIndex_eq (s : SeLe4n.Slot) : slotCellIndex s = s.toNat := rfl
-
-/-- A slot word that converts to the platform's index word and back unchanged
-names the same index. -/
-theorem slot_usize_toNat {s : SeLe4n.Slot} (h : s.word.toUSize.toUInt64 = s.word) :
-    s.word.toUSize.toNat = s.toNat := by
-  have := congrArg UInt64.toNat h
-  simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this
 
 /-- An index word below an array's size word is below its size. -/
 theorem usize_lt_array_size {α : Type} {a : Array α} {i : USize} (h : i < a.usize) :

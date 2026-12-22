@@ -1234,7 +1234,7 @@ deriving DecidableEq, Repr
 
 /-- AN2-A / H-13: Manual `Inhabited` instance — `deriving Inhabited` requires
     a public constructor. The default value is the zero badge. -/
-instance : Inhabited Badge := ⟨⟨0⟩⟩
+noncomputable instance : Inhabited Badge := ⟨⟨0⟩⟩
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying: the word itself, which is
     `hash` of the badge's value (`Nat`'s hash is the value as a word).

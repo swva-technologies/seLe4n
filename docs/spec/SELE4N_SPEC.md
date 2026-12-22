@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.174` (`lakefile.toml`) |
+| **Package version** | `0.37.175` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
 | **Production LoC** | 772,917 across 803 Lean files |
 | **Test LoC** | 96,349 across 74 Lean test suites |

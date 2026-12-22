@@ -543,7 +543,6 @@
   "SeLe4n.Kernel.CarveRequest.ofWords",
   "SeLe4n.Kernel.CarveRequest.pageTable.elim",
   "SeLe4n.Kernel.CarveRequest.reply.elim",
-  "SeLe4n.Kernel.CarveRequest.rights",
   "SeLe4n.Kernel.CarveRequest.schedContext.elim",
   "SeLe4n.Kernel.CarveRequest.target",
   "SeLe4n.Kernel.CarveRequest.tcb.elim",
@@ -955,7 +954,6 @@
   "SeLe4n.Kernel.ReleaseChain.walk",
   "SeLe4n.Kernel.ReplenishQueue.popDue",
   "SeLe4n.Kernel.ReplenishQueue.splitDue",
-  "SeLe4n.Kernel.Reply.capTarget_eq._autoParam",
   "SeLe4n.Kernel.Reply.instInhabited",
   "SeLe4n.Kernel.ReplyRecvArm.ctorElim",
   "SeLe4n.Kernel.ReplyRecvArm.ctorIdx",
@@ -1514,10 +1512,8 @@
   "SeLe4n.Model.AccessRight.toCtorIdx",
   "SeLe4n.Model.AccessRight.write.elim",
   "SeLe4n.Model.AccessRightSet.instDecidableMemAccessRight",
-  "SeLe4n.Model.AccessRightSet.instDecidableValid",
   "SeLe4n.Model.AccessRightSet.instMembershipAccessRight",
   "SeLe4n.Model.AccessRightSet.instToString",
-  "SeLe4n.Model.AccessRightSet.mk_checked._auto_1",
   "SeLe4n.Model.CNode.clearMapping",
   "SeLe4n.Model.CNode.proj_eq_of_withoutLinks_eq._auto_1",
   "SeLe4n.Model.CNode.recordMapping",
@@ -2147,7 +2143,6 @@
   "SeLe4n.Model.instReprIpcTimeoutResult.repr",
   "SeLe4n.Model.instReprLinkField",
   "SeLe4n.Model.instReprLinkField.repr",
-  "SeLe4n.Model.instReprMappedPage",
   "SeLe4n.Model.instReprMessageInfo",
   "SeLe4n.Model.instReprMessageInfo.repr",
   "SeLe4n.Model.instReprPagePermissions",
@@ -2532,6 +2527,7 @@
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicCpuRegion",
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicDistRegion",
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.uartRegion",
+  "instReprVector.repr",
   "tacticAsid_bindings_kept"
  ],
  "classTwoOnly": [
@@ -4972,6 +4968,10 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
+   "constant": "SeLe4n.Kernel.callerExtraCapsFault?",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.cancelArmSpliceNeighbors?",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -5648,6 +5648,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.lookupExtraCapsOf",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.lookupServiceByRecordedRegistration",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
@@ -6256,6 +6260,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.senderExtraCapAddrs",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.senderFrameCapRequest",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
@@ -6548,6 +6556,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.AccessRightSet.instRepr",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Model.AccessRightSet.toList",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6568,7 +6580,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.CNode.foldCellsGo",
+   "constant": "SeLe4n.Model.CNode.foldCellsGoW",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6588,11 +6600,11 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.CNode.slotCount",
+   "constant": "SeLe4n.Model.CNode.withoutLinks",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.CNode.withoutLinks",
+   "constant": "SeLe4n.Model.CapArray.mapIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6602,10 +6614,6 @@
   {
    "constant": "SeLe4n.Model.Capability.auditTrailRead",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.Capability.irqHandlerOf",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Model.Capability.null",
@@ -6777,10 +6785,6 @@
   },
   {
    "constant": "SeLe4n.Model.SchedulerState.lastTimeoutErrorsOnCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.SpareCells.keepFiltered",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7132,15 +7136,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.instReprAccessRightSet.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.instReprCapTarget.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instReprCapability.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7186,10 +7182,6 @@
   {
    "constant": "SeLe4n.Model.instReprLookupFault.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instReprMappedPage.repr",
-   "reason": "Repr of a model record that only a suite reaches; image slimming removes it"
   },
   {
    "constant": "SeLe4n.Model.instReprNotification.repr",

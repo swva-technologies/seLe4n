@@ -510,7 +510,7 @@ writer (`cspaceWalk_conflicts_with_delete`, §3), not for a write of its own.
 This is the mechanism a CPtr-resolving footprint adopts to cover its interior; it
 is not yet what `lockSetForSyscall`'s arms run, which still name the root alone
 and whose ABI seam refuses a multi-level walk outright. -/
-def cspaceWalkBracket (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat) :
+noncomputable def cspaceWalkBracket (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat) :
     Concurrency.BracketSpec (Except LookupFault (SlotRef × Nat)) where
   declared := declaredLockSetForCSpaceWalk root addr nBits
   step := fun s => (resolveAddressBits root addr nBits s, s)

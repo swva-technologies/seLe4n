@@ -786,10 +786,6 @@ theorem rootServerCNode_lookup (r : RootServerReservation) (asid : SeLe4n.ASID) 
     (cn : CNode) : (rootServerCNode r asid cn).radixWidth = cn.radixWidth := by
   simp [rootServerCNode]
 
-@[simp] theorem rootServerCNode_slotCount (r : RootServerReservation) (asid : SeLe4n.ASID)
-    (cn : CNode) : (rootServerCNode r asid cn).slotCount = cn.slotCount := by
-  simp [rootServerCNode, CNode.insert_slotCount]
-
 /-- **The thread's space slots after the stage**: the derived frame capability
     in its buffer slot, its roots where they were. -/
 theorem rootServerThread_spaceSlotCap (r : RootServerReservation) (t : TCB) (s : SeLe4n.Slot) :

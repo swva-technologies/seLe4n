@@ -156,17 +156,14 @@ theorem get_of_size_le (a : WordArray) {i : Nat} (h : a.bytes.size ≤ 8 * i) : 
 /-! ### Words of a byte list -/
 
 /-- A word's eight bytes, least significant first. -/
-def wordBytes (v : UInt64) : List UInt8 :=
+noncomputable def wordBytes (v : UInt64) : List UInt8 :=
   [v.toUInt8, (v >>> 8).toUInt8, (v >>> 16).toUInt8, (v >>> 24).toUInt8, (v >>> 32).toUInt8,
     (v >>> 40).toUInt8, (v >>> 48).toUInt8, (v >>> 56).toUInt8]
 
 /-- The word the first eight bytes of a list make; missing bytes read 0. -/
-def headOf (l : List UInt8) : UInt64 :=
+noncomputable def headOf (l : List UInt8) : UInt64 :=
   ofBytes (l.getD 0 0) (l.getD 1 0) (l.getD 2 0) (l.getD 3 0) (l.getD 4 0) (l.getD 5 0)
     (l.getD 6 0) (l.getD 7 0)
-
-theorem headOf_wordBytes (v : UInt64) (l : List UInt8) : headOf (wordBytes v ++ l) = v :=
-  ofBytes_bytes v
 
 /-- Word `i` is the head word of the bytes from `8 i` on. -/
 theorem get_eq_headOf (a : WordArray) (i : Nat) :

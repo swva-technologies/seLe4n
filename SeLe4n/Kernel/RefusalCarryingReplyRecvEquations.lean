@@ -561,34 +561,6 @@ theorem replyRecvCapsArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
         · rfl
     all_goals rfl
 
-/-- **The installing reply-receive does not reach the general path when its
-checks pass**: on a replier whose frame routes as a reply-receive under the
-default layout, with the grant right, a reply of at most four words and a reply
-arm whose receive blocks in place -- every check read on the pre-state, before
-any write -- the arm's performer runs.  The general path
-(`replyRecvRendezvousR`) is reached only when one of those checks fails, on the
-state the arm was handed. -/
-theorem replyRecvCapsArmR_inPlace (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
-    (executingCore : Concurrency.CoreId) (st : SystemState) (stcb ct : TCB)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (hS : st.getTcb? tid = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.replyRecv.toNat
-      SeLe4n.arm64DefaultLayout stcb.registerContext = .replyRecv capAddr mi)
-    (hC : st.getTcb? c = some ct)
-    (hAdm : (grant && decide (Architecture.regMessageLength layout len ≤ 4) &&
-      replyRecvBlockArmCode st epId tid c rid != 0) = true) :
-    replyRecvCapsArmR epId tid c rid badge grant layout rf len label executingCore st =
-      .ok ((), performReplyRecvArmCapsDelivered
-        (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
-        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
-        (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.bufferFrame stcb.bufferRights
-        stcb.ipcBuffer stcb.rootNode stcb.rootGuard stcb.rootGuardSize (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights
-        ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize) := by
-  unfold replyRecvCapsArmR
-  simp only [hS, hR, hC, hAdm, if_true]
-
 /-- **A nonzero take code admits its arm's reply leg**, at the context the
 reply heads and the caller's home, with the sender the take reads. -/
 theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}

@@ -3164,10 +3164,12 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
       (SeLe4n.Slot.ofNat 0, cap), (SeLe4n.Slot.ofNat 1, cap), (SeLe4n.Slot.ofNat 2, cap), (SeLe4n.Slot.ofNat 3, cap)
     ]
 
+  let epCap : Capability :=
+    { Capability.of (.object endpointObj) (AccessRightSet.ofList [.write]) with badgeWord := SeLe4n.Badge.ofNatMasked 7, badged := true }
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject receiverRoot (.cnode fullCNode)
-      |>.withObject senderRoot (.cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, cap)]))
+      |>.withObject senderRoot (.cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, cap), (SeLe4n.Slot.ofNat 1, epCap)]))
       |>.withObject targetObj (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject endpointObj (.endpoint {})
       |>.buildChecked)
@@ -3199,11 +3201,10 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
 
   -- seL4's unwrap: a badged capability to the endpoint the message was sent on
   -- delivers its badge and installs nothing, even with no receive slot; the
-  -- transfer then stops at the next capability, which it cannot install.
-  let epCap : Capability :=
-    { Capability.of (.object endpointObj) (AccessRightSet.ofList [.write]) with badgeWord := SeLe4n.Badge.ofNatMasked 7, badged := true }
+  -- transfer then stops at the next capability, which it cannot install. The
+  -- transfer reads each capability from its slot.
   let unwrapCaps : Array TransferCap :=
-    #[({ cap := epCap, srcSlot := srcSlot } : TransferCap), ({ cap := cap, srcSlot := srcSlot } : TransferCap)]
+    #[({ cap := epCap, srcSlot := { srcSlot with slot := SeLe4n.Slot.ofNat 1 } } : TransferCap), ({ cap := cap, srcSlot := srcSlot } : TransferCap)]
   let (st', capInfo) := capTransferCompiled unwrapCaps endpointObj rtcb none st0
   if capInfo != 1 + 4 * 1 then
     throw <| IO.userError s!"expected capInfo 5 (one processed, bit 0 unwrapped), got {capInfo}"
@@ -3319,11 +3320,11 @@ private def runWSM4GuardOnlyChecks : IO Unit := do
       |>.buildChecked)
   let cap := cnodeCapOf guardOnlyRoot 0xA 4
   expectResolve "guard-only CNode resolves to slot 0"
-    (SeLe4n.Kernel.resolveAddressBits cap (SeLe4n.CPtr.ofNat 0xA) 4 stGuardOnly)
+    (SeLe4n.Testing.resolveAddressBitsCompiled cap (SeLe4n.CPtr.ofNat 0xA) 4 stGuardOnly)
     (.ok ({ cnode := guardOnlyRoot, slot := SeLe4n.Slot.ofNat 0 }, 0))
   -- seL4's guard mismatch: the bits left, the capability's guard, its width
   expectResolve "guard-only CNode rejects wrong guard"
-    (SeLe4n.Kernel.resolveAddressBits cap (SeLe4n.CPtr.ofNat 0xB) 4 stGuardOnly)
+    (SeLe4n.Testing.resolveAddressBitsCompiled cap (SeLe4n.CPtr.ofNat 0xB) 4 stGuardOnly)
     (.error (.guardMismatch 4 0xA 4))
 
 /-- M4-A4 + M4-A5: single-level leaf, partial bits, zero bits. -/
@@ -3338,7 +3339,7 @@ private def runWSM4SmallBitsChecks : IO Unit := do
       |>.withObject leafTarget (.endpoint {})
       |>.buildChecked)
   expectResolve "single-level leaf resolves to slot 5"
-    (SeLe4n.Kernel.resolveAddressBits (cnodeCapOf leafRoot) (SeLe4n.CPtr.ofNat 5) 4 stLeaf)
+    (SeLe4n.Testing.resolveAddressBitsCompiled (cnodeCapOf leafRoot) (SeLe4n.CPtr.ofNat 5) 4 stLeaf)
     (.ok ({ cnode := leafRoot, slot := SeLe4n.Slot.ofNat 5 }, 0))
   -- M4-A4: the capability's 2-bit guard and the 4-bit radix need 6 bits; 4 given
   let partialRoot : SeLe4n.ObjId := ⟨6020⟩
@@ -3348,11 +3349,11 @@ private def runWSM4SmallBitsChecks : IO Unit := do
       |>.buildChecked)
   let partialCap := cnodeCapOf partialRoot 0 2
   expectResolve "partial bits is seL4's depth mismatch"
-    (SeLe4n.Kernel.resolveAddressBits partialCap (SeLe4n.CPtr.ofNat 0) 4 stPartial)
+    (SeLe4n.Testing.resolveAddressBitsCompiled partialCap (SeLe4n.CPtr.ofNat 0) 4 stPartial)
     (.error (.depthMismatch 4 6))
   -- zero bits: the guard does not fit, seL4's guard mismatch
   expectResolve "zero bits is seL4's guard mismatch"
-    (SeLe4n.Kernel.resolveAddressBits partialCap (SeLe4n.CPtr.ofNat 0) 0 stPartial)
+    (SeLe4n.Testing.resolveAddressBitsCompiled partialCap (SeLe4n.CPtr.ofNat 0) 0 stPartial)
     (.error (.guardMismatch 0 0 2))
 
 /-- M4-A3: guard mismatch at an intermediate level; each level's guard is the
@@ -3381,10 +3382,10 @@ private def runWSM4GuardMismatchChecks : IO Unit := do
       |>.buildChecked)
   let rootCap := cnodeCapOf lvl0 3 2
   expectResolve "correct guards resolve through 3 levels"
-    (SeLe4n.Kernel.resolveAddressBits rootCap (SeLe4n.CPtr.ofNat 0xC47) 12 stMidGuard)
+    (SeLe4n.Testing.resolveAddressBitsCompiled rootCap (SeLe4n.CPtr.ofNat 0xC47) 12 stMidGuard)
     (.ok ({ cnode := lvl2, slot := SeLe4n.Slot.ofNat 7 }, 0))
   expectResolve "guard mismatch at intermediate level"
-    (SeLe4n.Kernel.resolveAddressBits rootCap (SeLe4n.CPtr.ofNat 0xC87) 12 stMidGuard)
+    (SeLe4n.Testing.resolveAddressBitsCompiled rootCap (SeLe4n.CPtr.ofNat 0xC87) 12 stMidGuard)
     (.error (.guardMismatch 8 1 2))
 
 /-- M4-A2: maximum depth (8 CNodes × 8 bits each = 64-bit address chain).
@@ -3408,13 +3409,13 @@ private def runWSM4MaxDepthLoopChecks : IO Unit := do
   let stMaxDepth := builder.buildChecked
   let addr64 : SeLe4n.CPtr := SeLe4n.CPtr.ofNat 0x0101010101010101
   expectResolve "64-bit resolution across 8 CNodes"
-    (SeLe4n.Kernel.resolveAddressBits (cnodeCapOf maxDepthIds[0]!) addr64 64 stMaxDepth)
+    (SeLe4n.Testing.resolveAddressBitsCompiled (cnodeCapOf maxDepthIds[0]!) addr64 64 stMaxDepth)
     (.ok ({ cnode := maxDepthIds[7]!, slot := SeLe4n.Slot.ofNat 1 }, 0))
   -- 65 bits: the first level reads one bit higher, slot 0, which is empty, so
   -- the walk stops there with 57 bits left (seL4 leaves a missing capability
   -- to the caller)
   expectResolve "65 bits stops at an empty slot"
-    (SeLe4n.Kernel.resolveAddressBits (cnodeCapOf maxDepthIds[0]!) addr64 65 stMaxDepth)
+    (SeLe4n.Testing.resolveAddressBitsCompiled (cnodeCapOf maxDepthIds[0]!) addr64 65 stMaxDepth)
     (.ok ({ cnode := maxDepthIds[0]!, slot := SeLe4n.Slot.ofNat 0 }, 57))
 
 /-- M4-A6 + M4-A7: empty intermediate slot + non-CNode at intermediate level. -/
@@ -3431,7 +3432,7 @@ private def runWSM4SlotEdgeChecks : IO Unit := do
       |>.withObject emptyMidChild (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
       |>.buildChecked)
   expectResolve "empty slot at intermediate level stops the walk"
-    (SeLe4n.Kernel.resolveAddressBits (cnodeCapOf emptyMidRoot) (SeLe4n.CPtr.ofNat 0xC0) 10 stEmptyMid)
+    (SeLe4n.Testing.resolveAddressBitsCompiled (cnodeCapOf emptyMidRoot) (SeLe4n.CPtr.ofNat 0xC0) 10 stEmptyMid)
     (.ok ({ cnode := emptyMidChild, slot := SeLe4n.Slot.ofNat 0 }, 2))
   -- seL4's CNode operation refuses the bits left as a depth mismatch
   expectErr "CNode operation on an unresolved remainder"
@@ -3448,7 +3449,7 @@ private def runWSM4SlotEdgeChecks : IO Unit := do
       |>.withObject nonCnodeMidEp (.endpoint {})
       |>.buildChecked)
   expectResolve "non-CNode capability at intermediate level stops the walk"
-    (SeLe4n.Kernel.resolveAddressBits (cnodeCapOf nonCnodeMidRoot) (SeLe4n.CPtr.ofNat 0x15) 8 stNonCnodeMid)
+    (SeLe4n.Testing.resolveAddressBitsCompiled (cnodeCapOf nonCnodeMidRoot) (SeLe4n.CPtr.ofNat 0x15) 8 stNonCnodeMid)
     (.ok ({ cnode := nonCnodeMidRoot, slot := SeLe4n.Slot.ofNat 1 }, 4))
 
 /-- M4-A8: the CNode-operation lookup (`lookupSlotForCNodeOp`) end to end. -/

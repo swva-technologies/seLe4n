@@ -1085,6 +1085,15 @@ def faultDeliverCompiled (ctx : SeLe4n.Kernel.LabelingContext) (st : SystemState
     | none => .suspended
   (s, { disposition := disposition, sgi := raisedRemoteSgi (fun s0 => some (run s0)) core st })
 
+/-- **An address resolved through the kernel's own walk** (`resolveAddressBitsK`,
+equal to the specification's `resolveAddressBits` by `resolveAddressBitsK_eq`):
+the slot and the bits left, or the lookup fault. -/
+@[noinline] def resolveAddressBitsCompiled (cap : Capability) (cptr : SeLe4n.CPtr)
+    (nBits : UInt8) (st : SystemState) : Except LookupFault (SlotRef × Nat) :=
+  SeLe4n.Kernel.resolveAddressBitsK cap cptr nBits st
+    (fun t a b c => .error (LookupFault.ofWords t a b c))
+    (fun cnode slot n => .ok ({ cnode, slot }, n.toNat))
+
 /-- **A capability transfer through the kernel's in-place loop**: up to three
 capabilities, read from their source slots, run through `capStepsApply` and `capStepsInfo`, the compiled loop
 `ipcUnwrapCapsLoop_eq_capSteps` proves equal to the specification's

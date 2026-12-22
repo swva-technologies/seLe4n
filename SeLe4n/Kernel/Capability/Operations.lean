@@ -157,7 +157,7 @@ the walk stopped at and the bits it left unresolved, or seL4's lookup fault.
 
 The guard and the radix are the capability's guard and the CNode's radix, so a
 CNode resolves through each capability to it with that capability's guard. -/
-def resolveAddressBits (nodeCap : Capability) (cptr : SeLe4n.CPtr) (nBits : Nat)
+noncomputable def resolveAddressBits (nodeCap : Capability) (cptr : SeLe4n.CPtr) (nBits : Nat)
     (st : SystemState) : Except LookupFault (SlotRef × Nat) :=
   match nodeCap.target with
   | .object id =>
@@ -712,7 +712,7 @@ theorem resolvedCnodeStillValid_singleCore
 word's 64 bits (`resolveAddressBits`): the walk may stop early, at a slot that
 holds no CNode capability, with bits left, and that slot is the answer, as
 seL4's `lookupSlot` answers it. -/
-def lookupSlotFrom (root : Capability) (cptr : SeLe4n.CPtr) (st : SystemState) :
+noncomputable def lookupSlotFrom (root : Capability) (cptr : SeLe4n.CPtr) (st : SystemState) :
     Except LookupFault SlotRef :=
   match resolveAddressBits root cptr 64 st with
   | .error f => .error f
@@ -774,7 +774,7 @@ address names, resolved at the word's 64 bits from the thread's CSpace root
 capability (`TCB.spaceCells` slot 0, seL4's `tcbCTable`; `lookupSlotFrom`).
 A thread with no root capability has no CNode capability to start from:
 `invalidRoot`. -/
-def lookupSlot (tcb : TCB) (cptr : SeLe4n.CPtr) (st : SystemState) :
+@[inline] def lookupSlot (tcb : TCB) (cptr : SeLe4n.CPtr) (st : SystemState) :
     Except LookupFault SlotRef :=
   match tcb.cspaceRootCap with
   | some root => lookupSlotFrom root cptr st
@@ -878,7 +878,7 @@ CNode operation names by an index and a depth from the CNode capability
 `seL4_FailedLookup`; and a walk that stopped with bits left is
 `seL4_FailedLookup` with `depthMismatch bitsLeft 0`.  `isSource` is the
 error's `wasSource`. -/
-def lookupSlotForCNodeOp (isSource : Bool) (root : Capability) (cptr : SeLe4n.CPtr)
+noncomputable def lookupSlotForCNodeOp (isSource : Bool) (root : Capability) (cptr : SeLe4n.CPtr)
     (depth : Nat) (st : SystemState) : Except KernelError SlotRef :=
   if !isCNodeCap st root then .error (.failedLookup isSource .invalidRoot)
   else if depth < 1 ∨ 64 < depth then .error (.rangeError 1 64)

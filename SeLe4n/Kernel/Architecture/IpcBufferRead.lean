@@ -466,7 +466,7 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
 
 /-- Whether a buffer word's address is eight-byte aligned, so the word lies in
 one page. -/
-@[reducible] def bufferWordAligned (pa : PAddr) : Bool := pa.toNat % 8 == 0
+@[reducible] noncomputable def bufferWordAligned (pa : PAddr) : Bool := pa.toNat % 8 == 0
 
 /-- `bufferWordAligned` as compiled: a test of the address's low bits. -/
 @[inline] def bufferWordAlignedW (pa : PAddr) : Bool := pa.word % 8 == 0

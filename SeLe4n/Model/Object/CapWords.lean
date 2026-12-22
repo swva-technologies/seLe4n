@@ -25,9 +25,6 @@ The codec is exact: every capability is read back from its words
 
 namespace SeLe4n.Model
 
-/-- The base-two logarithm of a slot's word count. -/
-def capSlotLog : Nat := 3
-
 namespace Capability
 
 /-- One bit for a flag. -/

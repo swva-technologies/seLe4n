@@ -436,7 +436,7 @@ def capStepsApply (ep : SeLe4n.ObjId) (unw : Bool) (bf : SeLe4n.ObjId) (br : Acc
 capabilities it processes plus four times the mask of those it unwraps
 (`CapTransferSummary.capInfo`), from the counts `n` and `m` so far.  The
 install's checks read objects only, which the badge writes before it keep. -/
-def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
+noncomputable def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot)
     (st : SystemState) : (idx fuel : Nat) → (free : Bool) → (n m : Nat) → Nat

@@ -248,18 +248,12 @@ caller's CSpace root CNode, read by the lock footprints. -/
 /-- The slot the gate's address names, resolved at 64 bits from its root
 capability (`lookupSlotFrom`); a gate with no root capability is
 `invalidRoot`.  For the gate a thread's syscall builds this is `lookupSlot`
-of that thread (`SyscallGate.lookupSlot_eq`). -/
-def SyscallGate.lookupSlot (gate : SyscallGate) (st : SystemState) :
+of that thread. -/
+@[inline] def SyscallGate.lookupSlot (gate : SyscallGate) (st : SystemState) :
     Except LookupFault SlotRef :=
   match gate.cspaceRootCap with
   | some root => lookupSlotFrom root gate.capAddr st
   | none => .error .invalidRoot
-
-theorem SyscallGate.lookupSlot_eq (gate : SyscallGate) (tcb : TCB) (st : SystemState)
-    (h : gate.cspaceRootCap = tcb.cspaceRootCap) :
-    gate.lookupSlot st = SeLe4n.Kernel.lookupSlot tcb gate.capAddr st := by
-  unfold SyscallGate.lookupSlot SeLe4n.Kernel.lookupSlot; rw [h]
-  cases tcb.cspaceRootCap <;> rfl
 
 /-- `SyscallGate.lookupSlot` reads only CNodes. -/
 theorem SyscallGate.lookupSlot_congr_getCNode? (gate : SyscallGate)
@@ -346,7 +340,7 @@ def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
 
 /-- The capability `syscallResolveCap` resolves, without the state it was read
 from, so its result is the lookup's own cell. -/
-def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+@[inline] def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
   match gate.lookupSlot st with
   | .error f => .error (.failedLookup false f)
   | .ok ref =>
@@ -397,7 +391,7 @@ noncomputable def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
 
 /-- The capability `syscallLookupCap` resolves, without the state it was read
 from, so its result is the resolution's own cell. -/
-def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+@[inline] def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
   match syscallResolvedCap gate st with
   | .error e => .error e
   | .ok cap => if cap.admitsRight gate.requiredRight then .ok cap else .error .illegalAuthority
@@ -1855,7 +1849,7 @@ does not look up (`lookupReplyCap`) through the caller's gate.  The arms refuse
 that receive `failedLookup` with the same fault (`resolveRecvReplyId`,
 `resolveReplyRecvReply`), and the entry raises the fault rather than return the
 error. -/
-def receiveReplyFault? (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def receiveReplyFault? (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : Option (SeLe4n.CPtr × LookupFault) :=
   match receiveReplyAddr? decoded with
   | none => none
@@ -4334,7 +4328,7 @@ prologue's `lookupExtraCaps` looks it up — a failed walk is `seL4_FailedLookup
 the *root* is the capability in the slot the caller names as extra capability 1
 (`rootAddr`), `none` for an empty slot, which seL4's `lookupTargetSlot` refuses
 in its turn, after the untyped's checks (`Architecture.asidControlDstSlot`). -/
-def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
+noncomputable def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (st : SystemState) : Except KernelError (CSpaceAddr × Option Capability) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
