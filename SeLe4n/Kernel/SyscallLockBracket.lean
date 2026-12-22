@@ -608,7 +608,7 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
                    { registers :=
                        Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
                          decoded.msgInfo,
-                     badge := cap.badge },
+                     badge := none },
                  replyMessageInfo := some decoded.msgInfo,
                  replyRegisters := some decoded.msgRegs }
       -- **Cut C4b**: `.replyRecv` carries the reply *payload* — the whole

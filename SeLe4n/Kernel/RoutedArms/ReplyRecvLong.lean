@@ -138,12 +138,12 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
           (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
           true length extraCaps label) _
               _ _
-        (fun rid c b g => replyRecvAfterReplyRoute ctx executingCore tid capWord
+        (fun rid c _ g => replyRecvAfterReplyRoute ctx executingCore tid capWord
           tcb.registerContext
           (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
           (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
           true length
-              extraCaps label rid c b g st)
+              extraCaps label rid c g st)
         tcb ?hK rfl hT rfl
         (fun cap hRes hG => replyRecvLongOperandArmThenTaintR_gateRefused ctx _ _ _ _ _ _ cap st
           hRes hG)

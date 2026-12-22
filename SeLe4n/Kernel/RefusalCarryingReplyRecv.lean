@@ -58,7 +58,7 @@ def resolveReplyRecvReplyR (st : SystemState) (tid : SeLe4n.ThreadId) (replyAddr
   | .error lf => .error (.failedLookup false lf)
   | .ok (rcap, rid) =>
       match replyAnsweredCaller? st rid with
-      | some prevCaller => .ok (some (rid, prevCaller, rcap.badge, rcap.rights.mem .grant))
+      | some prevCaller => .ok (some (rid, prevCaller, none, rcap.rights.mem .grant))
       | none => .ok none
 
 /-- The caller a reply-receive's reply resolves to is never the reserved id
@@ -260,7 +260,7 @@ itself, as the slot holds it, so an arm that answers the caller through the
             -- `lookupReplyCap` refuses the reserved reply id `0`.
             if rid.word = 0 then onErr (.failedLookup false (.missingCapability 0)) else
             match replyRecvAnsweredCaller? st rid answers with
-            | some c => onOk cap rid c cap.badge (cap.rights.mem .grant)
+            | some c => onOk cap rid c none (cap.rights.mem .grant)
             | none => onNone ()
         | _ => onErr (.failedLookup false (.missingCapability 0))
 

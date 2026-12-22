@@ -79,13 +79,13 @@ apart. -/
         extraCapsLookupK st tcb xc (fun cptr t a b c' => onLookupAtW cptr t a b c' st)
           (fun _ =>
             match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
-            | none => afterErr (.invalidCapability 0) st
+            | none => afterErr .invalidCapabilityZero st
             | some cap =>
               if SeLe4n.Kernel.capTargetsReservedKernelObject cap then
-                afterErr (.invalidCapability 0) st
+                afterErr .invalidCapabilityZero st
               else
                 if receiveRefusedAt .replyRecv tid st (some cap) then
-                  afterErr (.invalidCapability 0) st
+                  afterErr .invalidCapabilityZero st
                 else if receiveSlotEndpointRefused ctx tid (some cap) then afterFlow cap st
                 else armK (some cap) st false))
   | some _ => kPre (.error (.illegalState, st))

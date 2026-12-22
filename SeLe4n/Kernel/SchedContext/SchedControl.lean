@@ -600,7 +600,7 @@ moves, the move's (`setAffinityAdmitted`), all read off the state handed in. -/
 
 /-- **...and its writes**: the move, when the thread moves, and then the
 configure's writes on the moved state. -/
-@[inline] def schedControlConfigurePerform (st : SystemState) (core : Concurrency.CoreId)
+noncomputable def schedControlConfigurePerform (st : SystemState) (core : Concurrency.CoreId)
     (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
   match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | some sc =>
@@ -609,6 +609,25 @@ configure's writes on the moved state. -/
         period extraRefills badge flags
     | none => schedContextConfigurePerform st vScId budget period extraRefills badge flags
   | none => st
+
+/-- `schedControlConfigurePerform` as compiled: the moved thread's new home is
+the core's cell of `allCoresSome`, so no `some` is built. -/
+@[inline] def schedControlConfigurePerformImpl (st : SystemState) (core : Concurrency.CoreId)
+    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
+  match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
+  | some sc =>
+    match schedControlMovedThread? st core sc with
+    | some t => schedContextConfigurePerform
+        (setAffinityPerform st t (nthCoreSome core.val allCoresSome)) vScId budget
+        period extraRefills badge flags
+    | none => schedContextConfigurePerform st vScId budget period extraRefills badge flags
+  | none => st
+
+@[csimp] theorem schedControlConfigurePerform_eq_impl :
+    @schedControlConfigurePerform = @schedControlConfigurePerformImpl := by
+  funext st core vScId budget period extraRefills badge flags
+  unfold schedControlConfigurePerform schedControlConfigurePerformImpl
+  rw [nthCoreSome_allCoresSome core.val core.isLt]
 
 /-- **An admitted configure through a control succeeds, and its state is the
 perform's.** -/

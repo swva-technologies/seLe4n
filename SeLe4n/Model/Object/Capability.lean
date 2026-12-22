@@ -1133,7 +1133,7 @@ def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
 require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/
-def irqHandlerOf (irq : UInt64) : Capability :=
+@[inline] def irqHandlerOf (irq : UInt64) : Capability :=
   (Capability.of (.irqHandler irq) (AccessRightSet.ofList [.write]))
 
 /-- WS-ZA ZA6.32: an interrupt-handler capability is non-null. -/

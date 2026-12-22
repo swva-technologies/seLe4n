@@ -3186,7 +3186,7 @@ with the very error the entry returned.  Only a number that names a syscall
 looks anything up (one that names none is seL4's `UnknownSyscall`, which the
 HAL raises before the entry), and only under a labelling context the entry
 accepts. -/
-def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
+noncomputable def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (e ke : KernelError) :
     Option Fault :=
   match e with
@@ -3337,7 +3337,7 @@ def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState
           match receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4 with
           | some (replyAddr, lf) => some (.capFault replyAddr.word true lf)
           | none => none
-        match syscallOperandLookup decoded.syscallId gate
+        match syscallOperandLookupAt decoded.syscallId tid tcb decoded.capAddr
             (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
         | .error (a, e) =>
             if e.matchesWords d w0 w1 w2 w3 w4 then
@@ -3360,6 +3360,11 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
     have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
     simp only [KernelError.matchesWords_iff, receiveReplyFaultsW_eq, hRoot]
+    split
+    · rfl
+    · next decoded _ =>
+      rw [syscallOperandLookupAt_eq decoded.syscallId tid tcb decoded.capAddr
+        (syscallRequiredRight decoded.syscallId) _ st hObj]
 
 /-- An operand lookup refuses only with a failed lookup or an invalid
 capability, never an internal code. -/

@@ -546,18 +546,18 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
     (∀ (s : SeLe4n.ThreadId) (sTcb : TCB) (sc : SeLe4n.SchedContextId),
       (endpointReplyOnCore tid callerTid
           { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-            badge := cap.badge }
+            badge := none }
           executingCore st).1.objects[s.toObjId]? = some (.tcb sTcb) →
       sTcb.schedContextBinding = .donated sc callerTid →
       ∃ hid : SeLe4n.ReplyId, answeredReplyObject? st callerTid = some hid ∧
         replyFrameHeadHolder? (endpointReplyOnCore tid callerTid
             { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-              badge := cap.badge }
+              badge := none }
             executingCore st).1 hid = some (sc, s)) ∧
     (∀ hid : SeLe4n.ReplyId, answeredReplyObject? st callerTid = some hid →
       replyFrameHeadHolderDonation (endpointReplyOnCore tid callerTid
           { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-            badge := cap.badge }
+            badge := none }
           executingCore st).1 hid callerTid) ∧
     -- **WS-OD OD4.4**: the arm's donation return resolves its new owner off the
     -- context's own reply stack, at the state the reply leg committed; this is
@@ -565,14 +565,14 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
     (∀ scId serverTid originalOwner,
       replyStackOuterCallerValid (endpointReplyOnCore tid callerTid
           { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-            badge := cap.badge } executingCore st).1
+            badge := none } executingCore st).1
         scId serverTid originalOwner) ∧
     -- **WS-ZA ZA6.34**: the pop at a head no thread holds donates the context to
     -- the answered caller; no thread binds that context as its own.
     (∀ hid : SeLe4n.ReplyId, answeredReplyObject? st callerTid = some hid →
       unheldReplyHeadBoundByNone (endpointReplyOnCore tid callerTid
           { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-            badge := cap.badge } executingCore st).1 hid)
+            badge := none } executingCore st).1 hid)
   /-- seL4's `sendSignal` to a bound notification whose receiver waits on an
       endpoint splices that receiver off the endpoint's receive queue; the
       bundle survives the splice when the receiver's queue predecessor is
