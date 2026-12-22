@@ -65,8 +65,9 @@ the specification's). -/
           match st.getTcb? holder with
           | none => st
           | some ht =>
-            let rprev := r.prev
-            let rnext := r.next
+            let pc := r.prevCode
+            let nf := r.nextFrameCode
+            let ho := r.headOfCode
             let outer := popOuterCode st r
             let op := ot.boostedPriority
             let od := ot.deadline
@@ -77,13 +78,13 @@ the specification's). -/
             let hdom := ht.domain
             let he := hasSufficientBudget st ht
             let s1 := st.updateSchedContext scId fun s =>
-              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
+              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode r.prev }
             let s2 := s1.modifyObject hr.toObjId
               (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
-            let s3 := match rprev with
+            let s3 := match SeLe4n.ReplyId.ofLinkCode pc with
               | none => s2
               | some b => s2.modifyObject b.toObjId
-                  (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
+                  (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (ReplyStackLink.ofCodes nf ho), headOfCode := ReplyStackLink.headCode (ReplyStackLink.ofCodes nf ho) })
             let s4 := s3.updateTcb owner fun t =>
               { t with scBindingScCode := scId.word, scBindingOwnerCode := outer }
             let s5 := s4.updateTcb holder fun t =>
@@ -183,6 +184,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   rw [hRes]
   simp only []
   unfold returnDonatedSchedContext returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   rw [hSc]
   simp only [hBNe, hOuter, hRecip, hD, hHead, hR, hOT, hHT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]
@@ -272,7 +274,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
           ((hK2 _).trans hFo)
       · exact storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFb2 (by simpa only [KernelObject.objectType] using hL2 hLb) (hL2 hLo)
       · exact storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFb2 (by simpa only [KernelObject.objectType] using hL2 hLb) (hL2 hLh)
-  rw [hReHead, hEq3]
+  rw [hReHead]; erw [hEq3]
   simp only []
   have hTOt : T.getTcb? owner = some ot := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTO
   rw [hLkO T hTOt]

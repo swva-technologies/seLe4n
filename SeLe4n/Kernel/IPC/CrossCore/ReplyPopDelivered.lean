@@ -179,6 +179,7 @@ theorem severUnheldSchedContextInPlace_msg (st : SystemState) (scId : SeLe4n.Sch
     severUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) scId =
       (severUnheldSchedContextInPlace st scId).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   unfold severUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace]
   cases st.getSchedContext? scId with
   | none => rfl

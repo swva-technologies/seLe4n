@@ -97,6 +97,15 @@ two words.  Reducible, as `prev`.  Written as `nextFrameCode` and `headOfCode`
 @[reducible, inline] def next (r : Reply) : Option ReplyStackLink :=
   ReplyStackLink.ofCodes r.nextFrameCode r.headOfCode
 
+/-- The frame-below link decoded from the word, folded back to its view: a
+writer that reads the word before its writes decodes it where it is matched. -/
+theorem ofLinkCode_prevCode (r : Reply) : SeLe4n.ReplyId.ofLinkCode r.prevCode = r.prev := rfl
+
+/-- The stack link decoded from the two words, folded back to its view
+(`ofLinkCode_prevCode`'s twin). -/
+theorem ofCodes_nextCodes (r : Reply) :
+    ReplyStackLink.ofCodes r.nextFrameCode r.headOfCode = r.next := rfl
+
 /-- Default Reply: the given id, no caller, no stack links, lock unheld.  Used by
 the carve (`untypedRetypeObject`) when creating a new Reply object. -/
 def empty (rid : SeLe4n.ReplyId) : Reply := { replyId := rid }

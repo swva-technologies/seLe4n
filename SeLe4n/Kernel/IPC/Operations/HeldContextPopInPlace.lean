@@ -51,18 +51,19 @@ which it is the specification's). -/
         match st.getTcb? holder with
         | none => st
         | some ht =>
-          let rprev := r.prev
-          let rnext := r.next
+          let pc := r.prevCode
+          let nf := r.nextFrameCode
+          let ho := r.headOfCode
           let outer := popOuterCode st r
           let kept := heldPopOwnerCode ht.scBindingOwnerCode outer
           let s1 := st.updateSchedContext scId fun s =>
-            { s with scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
+            { s with scReplyCode := SeLe4n.ReplyId.linkCode r.prev }
           let s2 := s1.modifyObject hr.toObjId
             (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
-          let s3 := match rprev with
+          let s3 := match SeLe4n.ReplyId.ofLinkCode pc with
             | none => s2
             | some b => s2.modifyObject b.toObjId
-                (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
+                (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (ReplyStackLink.ofCodes nf ho), headOfCode := ReplyStackLink.headCode (ReplyStackLink.ofCodes nf ho) })
           s3.updateTcb holder fun t =>
             { t with scBindingScCode := scId.word, scBindingOwnerCode := kept }
 
@@ -127,6 +128,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   rw [hRes]
   simp only []
   unfold keepDonatedSchedContext keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   rw [hSc]
   simp only [hBNe, hOuter, hD, hHead, hR, hHT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]

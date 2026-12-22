@@ -44,7 +44,6 @@ specification's). -/
           | none => st
           | some srv =>
             let rid : SeLe4n.ReplyId := ⟨k⟩
-            let below := sc.scReply
             let cp := donor.boostedPriority
             let cd := donor.deadline
             let cdom := donor.domain
@@ -58,7 +57,9 @@ specification's). -/
             let s2 := s1.modifyObject rid.toObjId
               (SystemState.mapReplyObject fun r =>
                 { r with prevCode := sc.scReplyCode, nextFrameCode := 0, headOfCode := scId.word })
-            let s3 := match below with
+            -- The frame below is decoded where it is matched: an `Option`
+            -- held across the writes would be boxed.
+            let s3 := match sc.scReply with
               | none => s2
               | some old => s2.modifyObject old.toObjId
                   (SystemState.mapReplyObject fun r => { r with nextFrameCode := k, headOfCode := 0 })

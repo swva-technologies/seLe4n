@@ -239,6 +239,7 @@ theorem returnDonatedSchedContextInPlace_popFrame (st : SystemState)
     (holder owner : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
     popFrame (returnDonatedSchedContextInPlace st holder owner scId) st := by
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact popFrame.refl st
   · split
@@ -249,8 +250,7 @@ theorem returnDonatedSchedContextInPlace_popFrame (st : SystemState)
         · exact popFrame.refl st
         · split
           · exact popFrame.refl st
-          · dsimp only
-            refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
+          · refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
               ((markCandidacyGainFor_popFrame _ _ _).trans
               ((markKeyChangeParts_popFrame _ _ _ _ _).trans
               ((markCandidacyGainFor_popFrame _ _ _).trans ?_)))
@@ -432,6 +432,7 @@ theorem returnDonatedSchedContextInPlace_exact (S : SystemState) (holder owner :
   have hHR : holder.toObjId ≠ hr.toObjId := fun e => by rw [e, hRo] at hHo; cases hHo
   have hSR : hr.toObjId ≠ scId.toObjId := fun e => by rw [e, hScO] at hRo; cases hRo
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [hSc, hH, hR, hO, hHt]
   rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
     markCandidacyGainFor_objects]

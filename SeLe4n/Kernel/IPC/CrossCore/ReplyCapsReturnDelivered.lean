@@ -92,6 +92,7 @@ theorem ipcBufferReadsAgree_returnDonatedSchedContextInPlace (st : SystemState)
     (holder owner : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
     ipcBufferReadsAgree (returnDonatedSchedContextInPlace st holder owner scId) st := by
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact .refl st
   split
@@ -104,7 +105,6 @@ theorem ipcBufferReadsAgree_returnDonatedSchedContextInPlace (st : SystemState)
   · exact .refl st
   split
   · exact .refl st
-  dsimp only
   refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
@@ -120,6 +120,7 @@ theorem ipcBufferReadsAgree_returnUnheldSchedContextInPlace (st : SystemState)
     (owner : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
     ipcBufferReadsAgree (returnUnheldSchedContextInPlace st owner scId) st := by
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact .refl st
   split
@@ -130,7 +131,6 @@ theorem ipcBufferReadsAgree_returnUnheldSchedContextInPlace (st : SystemState)
   rename_i r _
   split
   · exact .refl st
-  dsimp only
   refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
   refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_
@@ -254,6 +254,7 @@ theorem ipcBufferReadsAgree_keepDonatedSchedContextInPlace (st : SystemState)
     (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
     ipcBufferReadsAgree (keepDonatedSchedContextInPlace st holder scId) st := by
   unfold keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact .refl st
   split
@@ -264,7 +265,6 @@ theorem ipcBufferReadsAgree_keepDonatedSchedContextInPlace (st : SystemState)
   rename_i r _
   split
   · exact .refl st
-  dsimp only
   refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_
   · exact fun _ => ⟨rfl, rfl⟩
   · exact ipcBufferReadsAgree_popLinks st scId _ hr r.prev _ _
@@ -274,6 +274,7 @@ theorem ipcBufferReadsAgree_severUnheldSchedContextInPlace (st : SystemState)
     (scId : SeLe4n.SchedContextId) :
     ipcBufferReadsAgree (severUnheldSchedContextInPlace st scId) st := by
   unfold severUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact .refl st
   split

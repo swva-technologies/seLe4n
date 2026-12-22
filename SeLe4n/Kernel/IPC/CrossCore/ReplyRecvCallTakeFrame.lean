@@ -89,6 +89,7 @@ theorem returnDonatedSchedContextInPlace_keepsAt (S : SystemState)
     | reply r => exact absurd rfl (hR r)
     | _ => rfl
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact hx
   split
@@ -99,7 +100,6 @@ theorem returnDonatedSchedContextInPlace_keepsAt (S : SystemState)
   · exact hx
   split
   · exact hx
-  dsimp only
   rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
     markCandidacyGainFor_objects]
   apply updateTcb_keepsAt _ _ _ ?_ (fun u e => (hT u e).2)

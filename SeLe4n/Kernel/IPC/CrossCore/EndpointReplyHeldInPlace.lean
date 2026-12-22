@@ -40,6 +40,7 @@ theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
   unfold keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
     hPop]
   cases st.getSchedContext? scId with
@@ -84,6 +85,7 @@ theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeL
     (scId : SeLe4n.SchedContextId) :
     popFrame (keepDonatedSchedContextInPlace st holder scId) st := by
   unfold keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact popFrame.refl st
   · split
@@ -92,8 +94,7 @@ theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeL
       · exact popFrame.refl st
       · split
         · exact popFrame.refl st
-        · dsimp only
-          split
+        · split
           · refine (popFrame_updateTcb _ _ _ ?_).trans
               ((popFrame_modifyObject _ _ _ ?_).trans
               (popFrame_updateSchedContext _ _ _))
@@ -154,6 +155,7 @@ theorem keepDonatedSchedContextInPlace_exact (S : SystemState) (holder : SeLe4n.
       ∀ o, popFieldsView (SystemState.mapReplyObject g o) = popFieldsView o := by
     intro g hg o; cases o <;> simp only [SystemState.mapReplyObject, popFieldsView, hg]
   unfold keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [hSc, hH, hR, hHt]
   generalize popOuterCode S r = k
   generalize (fun s : SchedContext => ({ s with scReplyCode := SeLe4n.ReplyId.linkCode (r.prev) } : SchedContext)) = f

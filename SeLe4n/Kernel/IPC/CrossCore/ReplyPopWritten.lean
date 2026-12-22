@@ -94,15 +94,16 @@ the states on which it is the specification's). -/
       match st.getReply? hr with
       | none => st
       | some r =>
-        let rprev := r.prev
-        let rnext := r.next
-        let s1 := st.updateSchedContext scId fun s => { s with scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
+        let pc := r.prevCode
+        let nf := r.nextFrameCode
+        let ho := r.headOfCode
+        let s1 := st.updateSchedContext scId fun s => { s with scReplyCode := SeLe4n.ReplyId.linkCode r.prev }
         let s2 := s1.modifyObject hr.toObjId
           (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
-        match rprev with
+        match SeLe4n.ReplyId.ofLinkCode pc with
         | none => s2
         | some b => s2.modifyObject b.toObjId
-            (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
+            (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (ReplyStackLink.ofCodes nf ho), headOfCode := ReplyStackLink.headCode (ReplyStackLink.ofCodes nf ho) })
 
 /-- **The sever, in place, is the specification's**: on a state whose checks
 pass (the context unheld and heading a stack at `hr`, the frame below linked up
@@ -132,6 +133,7 @@ theorem severUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   rw [hRes]
   simp only []
   unfold severUnheldSchedContext severUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   rw [hSc]
   simp only [hBT, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hD, hHead, hR,
     Option.bind_some]

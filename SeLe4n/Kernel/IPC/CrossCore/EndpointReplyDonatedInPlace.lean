@@ -168,6 +168,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
     hasSufficientBudget_msg, hPop]
   cases st.getSchedContext? scId with

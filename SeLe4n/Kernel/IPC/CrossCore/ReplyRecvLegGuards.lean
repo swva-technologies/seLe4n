@@ -44,6 +44,7 @@ theorem returnDonatedSchedContextInPlace_tcbAt (st : SystemState)
     (hX : st.objects[x]? = some (.tcb t)) :
     (returnDonatedSchedContextInPlace st holder owner scId).objects[x]? = some (.tcb t) := by
   unfold returnDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact hX
   · split
@@ -54,8 +55,7 @@ theorem returnDonatedSchedContextInPlace_tcbAt (st : SystemState)
         · exact hX
         · split
           · exact hX
-          · dsimp only
-            rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
+          · rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
               markCandidacyGainFor_objects]
             rw [objects_updateTcb_ne _ _ _ _ hxh,
               objects_updateTcb_ne _ _ _ _ hxo]
@@ -71,6 +71,7 @@ theorem keepDonatedSchedContextInPlace_tcbAt (st : SystemState)
     (hX : st.objects[x]? = some (.tcb t)) :
     (keepDonatedSchedContextInPlace st holder scId).objects[x]? = some (.tcb t) := by
   unfold keepDonatedSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact hX
   · split
@@ -79,8 +80,7 @@ theorem keepDonatedSchedContextInPlace_tcbAt (st : SystemState)
       · exact hX
       · split
         · exact hX
-        · dsimp only
-          rw [objects_updateTcb_ne _ _ _ _ hxh]
+        · rw [objects_updateTcb_ne _ _ _ _ hxh]
           split <;> repeat (first
               | assumption
               | apply modifyReply_tcbAt
@@ -172,6 +172,7 @@ theorem returnUnheldSchedContextInPlace_keepsAt (S : SystemState)
     | reply r => exact absurd rfl (hR r)
     | _ => rfl
   unfold returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   split
   · exact hx
   split
@@ -180,7 +181,6 @@ theorem returnUnheldSchedContextInPlace_keepsAt (S : SystemState)
   · exact hx
   split
   · exact hx
-  dsimp only
   rw [markKeyChangeParts_objects, markCandidacyGainFor_objects]
   apply updateTcb_keepsAt _ _ _ ?_ hT
   split

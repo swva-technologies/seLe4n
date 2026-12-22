@@ -45,21 +45,22 @@ states the states on which it is the specification's). -/
         match st.getTcb? owner with
         | none => st
         | some ot =>
-          let rprev := r.prev
-          let rnext := r.next
+          let pc := r.prevCode
+          let nf := r.nextFrameCode
+          let ho := r.headOfCode
           let outer := popOuterCode st r
           let op := ot.boostedPriority
           let od := ot.deadline
           let odom := ot.domain
           let oe := hasSufficientBudget st ot
           let s1 := st.updateSchedContext scId fun s =>
-            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
+            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode r.prev }
           let s2 := s1.modifyObject hr.toObjId
             (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
-          let s3 := match rprev with
+          let s3 := match SeLe4n.ReplyId.ofLinkCode pc with
             | none => s2
             | some b => s2.modifyObject b.toObjId
-                (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
+                (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (ReplyStackLink.ofCodes nf ho), headOfCode := ReplyStackLink.headCode (ReplyStackLink.ofCodes nf ho) })
           let s4 := s3.updateTcb owner fun t =>
             { t with scBindingScCode := scId.word, scBindingOwnerCode := outer }
           markKeyChangeParts (markCandidacyGainFor s4 owner oe) owner op od odom
@@ -111,6 +112,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   rw [hRes]
   simp only []
   unfold returnUnheldSchedContext returnUnheldSchedContextInPlace
+  simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   rw [hSc]
   simp only [hBNe, hZNe, hOuter, hRecip, hD, hHead, hR, hOT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]
