@@ -668,7 +668,7 @@ the caller's and the notification's taint words as scalars
 refusal carrying the state it was handed (`signalOperandArmThenTaintR_eq`). -/
 @[inline] def signalResolvedArmThenTaintR (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
-    (taintCode : Nat) (sink : SeLe4n.ObjId) (cap : Capability) : RefusalCarrying Unit :=
+    (taintTag : UInt8) (taintThread : UInt64) (sink : SeLe4n.ObjId) (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
     if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
     else if !syscallTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
@@ -678,7 +678,7 @@ refusal carrying the state it was handed (`signalOperandArmThenTaintR_eq`). -/
       match notificationSignalCheckedArmR ctx tid executingCore cap st with
       | .error refusal => .error refusal
       | .ok ((), stPost) =>
-          .ok ((), signalTaintStep (SignalTaintCase.ofCode taintCode) sink
+          .ok ((), signalTaintStep (SignalTaintCase.ofCode taintTag taintThread) sink
             ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             stPost)
     else .error (syscallMissingRightError .notificationSignal, st)
@@ -692,8 +692,9 @@ capability found.  Inlined, so the slot read builds no `some`. -/
     match operand with
     | none => .error (.invalidCapability 0, st)
     | some cap =>
-        signalResolvedArmThenTaintR ctx tid executingCore requiredRight
-          (signalTaintCaseOfCap st cap).code (capObjectId cap) cap st
+        (signalTaintCaseOfCap st cap).withCode fun tag thread =>
+          signalResolvedArmThenTaintR ctx tid executingCore requiredRight tag thread
+            (capObjectId cap) cap st
 
 theorem signalOperandArmThenTaintR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
@@ -716,8 +717,22 @@ theorem signalOperandArmThenTaintR_eq (ctx : LabelingContext)
     (decode_taintWordsAt st tid.toObjId) (decode_taintWordsAt st (operandObjectId operand))]
   rcases operand with _ | cap
   · rfl
-  · simp only [signalResolvedArmThenTaintR, signalTaintCaseOf, operandObjectId,
-      SignalTaintCase.ofCode_code]
+  · dsimp only
+    refine (SignalTaintCase.withCode_ofCode _ (fun tc =>
+      (if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
+      else if !syscallTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
+      else if cap.admitsRight gate.requiredRight then
+        withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+        withTaintWordsAt st (capObjectId cap) fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
+        match notificationSignalCheckedArmR ctx tid executingCore cap st with
+        | .error refusal => .error refusal
+        | .ok ((), stPost) =>
+            .ok ((), signalTaintStep tc (capObjectId cap)
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+              stPost)
+      else .error (syscallMissingRightError .notificationSignal, st) :
+        Except (KernelError × SystemState) (Unit × SystemState)))).trans ?_
+    simp only [signalTaintCaseOf, operandObjectId]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
     · by_cases hType : syscallTargetAccepted .notificationSignal st cap = false

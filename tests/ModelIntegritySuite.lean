@@ -710,8 +710,8 @@ def reply_stashed_survives_final_retire : IO Unit := do
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stasher)
       |>.withObject rid.toObjId reply |>.build)
   let core := SeLe4n.Kernel.Concurrency.bootCoreId
-  -- The final delete's retire of the reply (target word = id + 1, no recorder).
-  let kept := SeLe4n.Kernel.retireFinalObject core (rid.toObjId.val + 1) 0 stStashed
+  -- The final delete's retire of the reply (target word = the id, no recorder).
+  let kept := SeLe4n.Kernel.retireFinalObject core rid.toObjId.word 0 stStashed
   expect "a stashed reply whose stasher is live survives its final delete's retire"
     (kept.objects[rid.toObjId]?.isSome)
   expect "the reply's own record answers that it is stashed"
@@ -724,7 +724,7 @@ def reply_stashed_survives_final_retire : IO Unit := do
   let stCleared : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb left)
       |>.withObject rid.toObjId reply |>.build)
-  let retired := SeLe4n.Kernel.retireFinalObject core (rid.toObjId.val + 1) 0 stCleared
+  let retired := SeLe4n.Kernel.retireFinalObject core rid.toObjId.word 0 stCleared
   expect "the same reply is retired once the stash clears"
     (retired.objects[rid.toObjId]?.isNone)
 
@@ -747,7 +747,7 @@ def schedContext_retired_on_own_links : IO Unit := do
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨521⟩ (.tcb t)
       |>.withObject scId.toObjId (.schedContext sc) |>.build)
   let retire (st : SystemState) :=
-    SeLe4n.Kernel.retireFinalObject core (scId.toObjId.val + 1) 0 st
+    SeLe4n.Kernel.retireFinalObject core scId.toObjId.word 0 st
   let bound := { fresh with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨521⟩) }
   expect "a context naming its bound thread survives its final delete's retire"
     ((retire (stOf holder bound)).objects[scId.toObjId]?.isSome)

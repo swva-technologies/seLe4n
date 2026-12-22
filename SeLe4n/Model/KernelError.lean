@@ -355,6 +355,13 @@ this value instead allocates nothing (`invalidArgumentZero_eq`). -/
 @[simp] theorem KernelError.invalidArgumentZero_eq :
     KernelError.invalidArgumentZero = .invalidArgument 0 := rfl
 
+/-- `invalidCapability 0` as one value built out of line, for the same reason
+(`invalidArgumentZero`). -/
+@[noinline] def KernelError.invalidCapabilityZero : KernelError := .invalidCapability 0
+
+@[simp] theorem KernelError.invalidCapabilityZero_eq :
+    KernelError.invalidCapabilityZero = .invalidCapability 0 := rfl
+
 /-- The error's code with its payload cleared: every field `0`, `false` or
 `invalidRoot`.  Two errors share a code exactly when their payload-cleared
 forms are equal; the error label carries the code alone

@@ -485,17 +485,17 @@ def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.
   | some ntfn =>
       match ntfn.pendingBadge with
       | some badge =>
-          if waitConsumesInPlace st notificationId waiter then
-            (storeWaitConsumed st notificationId waiter, .ok (some badge))
-          else
-          let ntfn' : Notification :=
-            { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }
-          match storeObject notificationId (.notification ntfn') st with
+          let consumed : Except KernelError SystemState :=
+            if waitConsumesInPlace st notificationId waiter then
+              .ok (storeWaitConsumed st notificationId waiter)
+            else
+              match storeObject notificationId (.notification
+                  { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }) st with
+              | .error e => .error e
+              | .ok ((), st') => storeTcbIpcState st' waiter .ready
+          match consumed with
           | .error e => (st, .error e)
-          | .ok ((), st') =>
-              match storeTcbIpcState st' waiter .ready with
-              | .error e => (st, .error e)
-              | .ok st'' => (st'', .ok (some badge))
+          | .ok st' => (st', .ok (some badge))
       | none =>
           match lookupTcb st waiter with
           | none => (st, .error .objectNotFound)
@@ -717,8 +717,8 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
   · next ntfn hN =>
     split
     · next badge hB =>
-      split
-      · next hG =>
+      by_cases hG : waitConsumesInPlace st notificationId waiter = true
+      · simp only [hG, ↓reduceIte]
         have h := notificationWaitOnCore_consume_eq notificationId waiter st ntfn hN hG
         revert h
         split
@@ -728,8 +728,12 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
           · intro h; cases h
           · next st'' h2 =>
             intro h; cases h
-            simp only [h1, h2]
-      · rfl
+            rfl
+      · simp only [hG, Bool.false_eq_true, ↓reduceIte]
+        cases storeObject notificationId _ st with
+        | error e => rfl
+        | ok p =>
+          cases hW : storeTcbIpcState p.2 waiter .ready <;> simp only [hW]
     · next hB =>
       split
       · rfl

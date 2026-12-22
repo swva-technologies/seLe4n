@@ -8372,6 +8372,23 @@ def keepDonatedSchedContextResolved (st : SystemState) (holder : SeLe4n.ThreadId
   | .error e => .error e
   | .ok newOwner? => keepDonatedSchedContext st holder scId newOwner?
 
+/-- `keepDonatedSchedContextResolved` as compiled: the outer caller stays the
+word the reply stack holds. -/
+def keepDonatedSchedContextResolvedWord (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
+  match replyStackOuterRefusal? st scId with
+  | some e => .error e
+  | none => keepDonatedSchedContextWord st holder scId (replyStackOuterCode st scId)
+
+@[csimp] theorem keepDonatedSchedContextResolved_eq_word :
+    @keepDonatedSchedContextResolved = @keepDonatedSchedContextResolvedWord := by
+  funext st holder scId
+  unfold keepDonatedSchedContextResolved keepDonatedSchedContextResolvedWord
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none => exact (keepDonatedSchedContextWord_eq ..).symm
+
 /-- **What a successful resolved held pop decomposes into**: the resolver's
 answer and the held pop at it. -/
 theorem keepDonatedSchedContextResolved_ok_decompose {st st' : SystemState}

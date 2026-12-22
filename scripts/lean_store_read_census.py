@@ -1685,8 +1685,6 @@ ACCESSOR_BODIES = {
     for d in ("getObject?", "getObjectType?", "getTcb?", "getEndpoint?",
               "getNotification?", "getCNode?", "getVSpaceRoot?", "getUntyped?",
               "getSchedContext?", "getReply?", "getFrame?", "getPageTable?",
-              "getTcbWitnessed?", "getSchedContextWitnessed?",
-              "getEndpointWitnessed?", "getNotificationWitnessed?",
               "lookupCNode",
               # The stored-entry lookup every accessor above is compiled
               # through (`@[csimp]`); kind-agnostic, as `getObject?` is.
@@ -2206,8 +2204,10 @@ INDIRECT_PRIMITIVES = {
     # each keying into the store it is handed.
     ("SeLe4n/Model/ObjectStore.lean", "entries"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "entryAt"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "erase"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "findsKey"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modifyInPlace"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,

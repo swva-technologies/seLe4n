@@ -43,36 +43,29 @@ inductive SignalTaintCase where
   | toWaiter (w : SeLe4n.ThreadId)
   | toBound (t : SeLe4n.ThreadId)
 
-/-- WS-ZA ZA4.7: a taint case as one word, so the entry carries it across the
-signal as a scalar: `0` no object, `1` stored, `2w+2` to waiter `w`, `2t+3` to
-bound TCB `t`. -/
-@[inline] def SignalTaintCase.code : SignalTaintCase → Nat
-  | .noObject => 0
-  | .stored => 1
-  | .toWaiter w => 2 * w.val + 2
-  | .toBound t => 2 * t.val + 3
+/-- WS-ZA ZA4.7: a taint case handed to `k` as a tag and a thread word, so the
+entry carries it across the signal as scalars: `0` no object, `1` stored, `2` to
+the waiter, `3` to the bound TCB; the word is `0` where no thread is named. -/
+@[inline] def SignalTaintCase.withCode {α : Type} (tc : SignalTaintCase)
+    (k : UInt8 → UInt64 → α) : α :=
+  match tc with
+  | .noObject => k 0 0
+  | .stored => k 1 0
+  | .toWaiter w => k 2 w.word
+  | .toBound t => k 3 t.word
 
-/-- The taint case a word stands for; inverse of `SignalTaintCase.code`. -/
-@[inline] def SignalTaintCase.ofCode : Nat → SignalTaintCase
-  | 0 => .noObject
-  | 1 => .stored
-  | n + 2 => if n % 2 = 0 then .toWaiter (SeLe4n.ThreadId.ofNat (n / 2))
-      else .toBound (SeLe4n.ThreadId.ofNat (n / 2))
+/-- The taint case a tag and a thread word stand for
+(`SignalTaintCase.withCode_ofCode`). -/
+@[inline] def SignalTaintCase.ofCode (tag : UInt8) (thread : UInt64) : SignalTaintCase :=
+  if tag = 0 then .noObject
+  else if tag = 1 then .stored
+  else if tag = 2 then .toWaiter ⟨thread⟩
+  else .toBound ⟨thread⟩
 
-@[simp] theorem SignalTaintCase.ofCode_code (tc : SignalTaintCase) :
-    SignalTaintCase.ofCode tc.code = tc := by
-  cases tc with
-  | noObject => rfl
-  | stored => rfl
-  | toWaiter w =>
-    show (if (2 * w.val) % 2 = 0 then _ else _) = _
-    simp only [Nat.mul_mod_right, ↓reduceIte, SignalTaintCase.toWaiter.injEq]
-    rw [Nat.mul_div_cancel_left _ (by decide)]; exact SeLe4n.ThreadId.ofNat_val w
-  | toBound t =>
-    show (if (2 * t.val + 1) % 2 = 0 then _ else _) = _
-    simp only [Nat.mul_add_mod, Nat.one_mod, Nat.one_ne_zero, ↓reduceIte,
-      SignalTaintCase.toBound.injEq]
-    rw [show (2 * t.val + 1) / 2 = t.val by omega]; exact SeLe4n.ThreadId.ofNat_val t
+theorem SignalTaintCase.withCode_ofCode {α : Type} (tc : SignalTaintCase)
+    (f : SignalTaintCase → α) :
+    tc.withCode (fun tag thread => f (SignalTaintCase.ofCode tag thread)) = f tc := by
+  cases tc <;> rfl
 
 /-- WS-ZA ZA2.4: the signal's taint case, from the capability it resolved. -/
 @[inline] def signalTaintCaseOfCap (st : SystemState) (cap : Capability) : SignalTaintCase :=

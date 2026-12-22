@@ -99,6 +99,29 @@ theorem priorityRescheduleOnCore_eq_state (st : SystemState) (running? : Option 
   · simp only [hP, Bool.false_eq_true, ↓reduceIte]
     exact ⟨none, rfl⟩
 
+/-- `priorityRescheduleOnCore` as compiled: the state (`priorityRescheduleOnCoreState`)
+and the interrupt are each chosen once and the answer is built once. -/
+def priorityRescheduleOnCoreImpl (st : SystemState) (running? : Option CoreId)
+    (executingCore : CoreId) (shouldPreempt : Bool) :
+    Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
+  .ok (priorityRescheduleOnCoreState st running? executingCore shouldPreempt,
+    if shouldPreempt then
+      match running? with
+      | some rc => if rc == executingCore then none else some (rc, SgiKind.reschedule)
+      | none => none
+    else none)
+
+@[csimp] theorem priorityRescheduleOnCore_eq_impl :
+    @priorityRescheduleOnCore = @priorityRescheduleOnCoreImpl := by
+  funext st running? executingCore shouldPreempt
+  unfold priorityRescheduleOnCore priorityRescheduleOnCoreImpl priorityRescheduleOnCoreState
+  rw [handleRescheduleSgiOnCore_eq_state]
+  cases shouldPreempt
+  · rfl
+  · cases running? with
+    | none => rfl
+    | some rc => dsimp only; cases rc == executingCore <;> rfl
+
 -- WS-BP BP7.6 (v0.36.19): `priorityRescheduleEnqueueOnly` and
 -- `priorityRescheduleOnCoreLive` are retired.  They gated the local preemption on
 -- the context-restore seam; the restore is live, so the priority arms run

@@ -430,40 +430,35 @@ def keptPopCommitsImpl (st : SystemState) (holder : SeLe4n.ThreadId)
 /-- **The resolved held pop, as compiled**: in place where `keptPopsInPlace`
 admits it, every check read as a code before the first write; otherwise the
 held pop with the outer caller as the word the reply stack holds
-(`keepDonatedSchedContextWord`). -/
+(`keepDonatedSchedContextResolvedWord`). -/
 def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   if keptPopsInPlace st holder scId then .ok (keepDonatedSchedContextInPlace st holder scId)
-  else
-    match replyStackOuterRefusal? st scId with
-    | some e => .error e
-    | none => keepDonatedSchedContextWord st holder scId (replyStackOuterCode st scId)
+  else keepDonatedSchedContextResolvedWord st holder scId
 
-@[csimp] theorem keepDonatedSchedContextResolved_eq_impl :
+theorem keepDonatedSchedContextResolved_eq_impl :
     @keepDonatedSchedContextResolved = @keepDonatedSchedContextResolvedImpl := by
   funext st holder scId
   unfold keepDonatedSchedContextResolvedImpl
   cases hG : keptPopsInPlace st holder scId with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, keepDonatedSchedContextWord_eq]
-    unfold keepDonatedSchedContextResolved
-    rw [replyStackOuterCaller?_eq_codes]
-    cases replyStackOuterRefusal? st scId <;> rfl
+    simp only [Bool.false_eq_true, ↓reduceIte, keepDonatedSchedContextResolved_eq_word]
   | true => simp only [(keptPopsInPlace_pop st holder scId hG).2, ↓reduceIte]
 
-/-- **The held-head pop, as compiled**: the router as specified, compiled after
-`keepDonatedSchedContextResolved_eq_impl`, so its held arm is the held pop in
+/-- **The held-head pop, as compiled**: the router as specified, its held arm
+`keepDonatedSchedContextResolvedImpl`, so it is the held pop in
 place where `keptPopsInPlace` admits it. -/
 def popHeldReplyHeadImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   if donationRecipientAcceptable st recipient then
     returnDonatedSchedContextResolved st holder scId recipient
-  else keepDonatedSchedContextResolved st holder scId
+  else keepDonatedSchedContextResolvedImpl st holder scId
 
 @[csimp] theorem popHeldReplyHead_eq_impl : @popHeldReplyHead = @popHeldReplyHeadImpl := by
   funext st holder scId recipient
-  rfl
+  unfold popHeldReplyHead popHeldReplyHeadImpl
+  rw [keepDonatedSchedContextResolved_eq_impl]
 
 /-- **The held-head pop's commit test, as compiled**: the router's own test
 picks the arm, compiled after `keptPopCommits_eq_impl` and

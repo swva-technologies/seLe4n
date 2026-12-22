@@ -2035,13 +2035,13 @@ private def finalise_clears_notification_link : IO Unit := do
     ((s.getSchedContext? scId).map (·.notificationCode.toNat)).getD 999
   let ntCode (s : SystemState) (n : SeLe4n.ObjId) : Nat :=
     ((s.getNotification? n).map (·.schedContextCode.toNat)).getD 999
-  let stN := SeLe4n.Kernel.finaliseFinalObject (nA.val + 1) st
+  let stN := SeLe4n.Kernel.finaliseFinalObject nA.word st
   expect "finalise_notification_unbinds_its_context" (scCode stN == 0 && ntCode stN nA == 0)
     "a notification's final delete clears its context's link and its own"
-  let stS := SeLe4n.Kernel.finaliseFinalObject (scObj.val + 1) st
+  let stS := SeLe4n.Kernel.finaliseFinalObject scObj.word st
   expect "finalise_context_unbinds_its_notification" (scCode stS == 0 && ntCode stS nA == 0)
     "a context's final delete clears its notification's link and its own"
-  let stB := SeLe4n.Kernel.finaliseFinalObject (nB.val + 1) st
+  let stB := SeLe4n.Kernel.finaliseFinalObject nB.word st
   expect "finalise_unnamed_notification_keeps_the_context_link" (scCode stB == nA.val)
     "a notification its context does not name back leaves the context's link"
 

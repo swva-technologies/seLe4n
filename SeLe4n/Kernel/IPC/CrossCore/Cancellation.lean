@@ -3220,6 +3220,24 @@ def suspendRescheduleOnCore (st : SystemState) (runningCore executingCore : Core
     else
       .ok (st, none)
 
+/-- `suspendRescheduleOnCore` as compiled: the local reschedule never refuses
+(`handleRescheduleSgiOnCore_eq_state`), so the state and the interrupt are each
+chosen once and the answer is built once. -/
+def suspendRescheduleOnCoreImpl (st : SystemState) (runningCore executingCore : CoreId)
+    (wasCurrent localDeboosted : Bool)
+    : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
+  let remote := wasCurrent && !(runningCore == executingCore)
+  let st' := if localDeboosted || (wasCurrent && !remote) then
+      handleRescheduleOnCoreState st executingCore else st
+  .ok (st', if remote then some (runningCore, SgiKind.reschedule) else none)
+
+@[csimp] theorem suspendRescheduleOnCore_eq_impl :
+    @suspendRescheduleOnCore = @suspendRescheduleOnCoreImpl := by
+  funext st runningCore executingCore wasCurrent localDeboosted
+  unfold suspendRescheduleOnCore suspendRescheduleOnCoreImpl
+  rw [handleRescheduleSgiOnCore_eq_state]
+  cases wasCurrent <;> cases localDeboosted <;> cases runningCore == executingCore <;> rfl
+
 /-- WS-SM SM6.E (SGI discipline, G7-dispatch level): every SGI the dispatch
 surfaces is a `.reschedule` targeting the running core, and only when that core
 is remote. -/

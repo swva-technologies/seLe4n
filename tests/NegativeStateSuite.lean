@@ -4738,8 +4738,8 @@ private def runUntypedRetireSpliceChecks : IO Unit := do
           parentWord := u1.word })
       |>.buildChecked)
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 0 }
-  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.toNat + 1 &&
-      SeLe4n.Kernel.slotRetireRecorder st cnId addr.slot == u0.toNat + 1 do
+  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.word &&
+      SeLe4n.Kernel.slotRetireRecorder st cnId addr.slot == u0.word do
     throw <| IO.userError "the final capability to untyped 31 must retire it, recorded by 30"
   match SeLe4n.Kernel.cspaceDeleteSlotFinalising bootCoreId addr st with
   | .error e => throw <| IO.userError s!"the final delete of untyped 31 must succeed, got {repr e}"

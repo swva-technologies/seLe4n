@@ -384,6 +384,30 @@ def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
       then .ok (cap, st')
       else .error .illegalAuthority
 
+/-- The capability `syscallLookupCap` resolves, without the state it was read
+from, so its result is the resolution's own cell. -/
+def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+  match syscallResolvedCap gate st with
+  | .error e => .error e
+  | .ok cap => if cap.admitsRight gate.requiredRight then .ok cap else .error .illegalAuthority
+
+/-- `syscallLookupCap` as compiled: the state is the caller's own, so only the
+capability is returned to it (`syscallLookedUpCap`). -/
+@[inline] def syscallLookupCapImpl (gate : SyscallGate) : Kernel Capability :=
+  fun st =>
+    match syscallLookedUpCap gate st with
+    | .error e => .error e
+    | .ok cap => .ok (cap, st)
+
+@[csimp] theorem syscallLookupCap_eq_impl : @syscallLookupCap = @syscallLookupCapImpl := by
+  funext gate st
+  unfold syscallLookupCap syscallLookupCapImpl syscallLookedUpCap
+  rw [syscallResolveCap_eq_impl]
+  unfold syscallResolveCapImpl
+  cases syscallResolvedCap gate st with
+  | error e => rfl
+  | ok cap => dsimp only; split <;> rfl
+
 /-- **The one resolution of an argument capability**: `syscallLookupCap` on the
 argument's gate, its refusals renumbered for argument capability `capNumber`
 (`KernelError.forArgumentCap`; `i + 1` for argument capability `i`, seL4's
@@ -2053,6 +2077,39 @@ def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
       | none =>
         if receiveGateRefuses sid gate.callerId st cap then .error (gate.capAddr, .invalidCapability 0)
         else .ok ()
+
+/-- Whether the operand's resolution failed the lookup itself, which the gate
+answers before the extra capabilities are looked up. -/
+@[inline] def operandLookupFailed (r : Except KernelError Capability) : Bool :=
+  match r with
+  | .error (.failedLookup _ _) => true
+  | _ => false
+
+/-- `syscallOperandLookup` as compiled: whether the extra capabilities are
+looked up is decided first, so each refusal is built at one place. -/
+def syscallOperandLookupImpl (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
+    (st : SystemState) : Except (SeLe4n.CPtr × KernelError) Unit :=
+  let r := syscallResolvedCap gate st
+  let failed := operandLookupFailed r
+  match if failed then none else callerExtraCapsFault? st gate.callerId xc with
+  | some (a, f) => .error (a, .failedLookup false f)
+  | none =>
+    match r with
+    | .error e => if failed || syscallReceivesOnCap sid then .error (gate.capAddr, e) else .ok ()
+    | .ok cap =>
+      if receiveGateRefuses sid gate.callerId st cap then
+        .error (gate.capAddr, .invalidCapabilityZero)
+      else .ok ()
+
+@[csimp] theorem syscallOperandLookup_eq_impl :
+    @syscallOperandLookup = @syscallOperandLookupImpl := by
+  funext sid gate xc st
+  unfold syscallOperandLookup syscallOperandLookupImpl
+  rw [syscallResolveCap_eq_impl]
+  unfold syscallResolveCapImpl
+  cases syscallResolvedCap gate st with
+  | ok cap => rfl
+  | error e => cases e <;> rfl
 
 /-- Every failure the lookup answers is either the resolution's or the
 receive gate's, at the gate's address, or an extra capability's failed lookup
@@ -8196,7 +8253,7 @@ right, then the receive's flow gate from the endpoint to the receiver, in
   match syscallResolveCap gate st with
   | .error e => .error e
   | .ok (cap, _) =>
-    if !syscallTargetAccepted .replyRecv st cap then .error (.invalidCapability 0)
+    if !syscallTargetAccepted .replyRecv st cap then .error .invalidCapabilityZero
     else if !cap.admitsRight gate.requiredRight then .error (syscallMissingRightError .replyRecv)
     else
       match cap.target with
@@ -8204,7 +8261,7 @@ right, then the receive's flow gate from the endpoint to the receiver, in
         if endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) then
           .ok epId
         else .error .flowDenied
-      | _ => .error (.invalidCapability 0)
+      | _ => .error .invalidCapabilityZero
 
 /-- **The reply-receive composite, its receive's endpoint read after the
 reply**: `endpointReplyRecvAnsweringBody` with the endpoint the receive runs on
@@ -9915,14 +9972,14 @@ and the audit epoch and trail length read before the arm. -/
     | .ok ((), stPost) => .ok ((), declassifyTaintStep nrB nrId preEpoch preLength stPost)
 
 /-- WS-ZA ZA5.12: a `.declassifySignal`'s arm, then its fused taint step
-(`declassifySignalTaintStep`), given its taint case as a word, the notification
+(`declassifySignalTaintStep`), given its taint case, the notification
 its operand names, the caller's and the notification's taint words as scalars,
 and the audit epoch and trail length — all read before the arm. -/
 @[noinline] noncomputable def dispatchCheckedArmThenDeclassifySignalTaint (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
-    (taintCode : Nat) (nid : SeLe4n.ObjId)
+    (taintCase : SignalTaintCase) (nid : SeLe4n.ObjId)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
     (preEpoch preLength : Nat) : Kernel Unit :=
@@ -9930,7 +9987,7 @@ and the audit epoch and trail length — all read before the arm. -/
     match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
     | .error e => .error e
     | .ok ((), stPost) =>
-        .ok ((), declassifySignalTaintStep (SignalTaintCase.ofCode taintCode) nid tid
+        .ok ((), declassifySignalTaintStep taintCase nid tid
           ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
           preEpoch preLength stPost)
 
@@ -9969,7 +10026,7 @@ step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
         withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
         dispatchCheckedArmThenDeclassifySignalTaint ctx decoded tid executingCore gate
           (decodedExtraCapsFault? st tid decoded)
-          (signalTaintCaseOf st operand).code nid a0 a1 a2 a3 a4 a5 a6 a7 ac as
+          (signalTaintCaseOf st operand) nid a0 a1 a2 a3 a4 a5 a6 a7 ac as
           b0 b1 b2 b3 b4 b5 b6 b7 bc bs
           st.declassificationAuditEpoch st.declassificationAudit.length st
     | .auditRead | .auditDrain =>
@@ -10098,7 +10155,7 @@ theorem dispatchCheckedArmThenTaintFused_eq (ctx : LabelingContext)
     · rw [declassifySignalTaintStep_eq st tid decoded h _ _ st.declassificationTaint
         (st.taintWordsAt tid.toObjId)
         (st.taintWordsAt (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)))
-        (decode_taintWordsAt st _) (decode_taintWordsAt st _), SignalTaintCase.ofCode_code]
+        (decode_taintWordsAt st _) (decode_taintWordsAt st _)]
   next h =>
     unfold dispatchCheckedArmOnly dispatchCheckedArmThenTaint
     split
