@@ -6,7 +6,8 @@ words in the compiled kernel, with 0 as the null link, as in seL4. The
 no-allocation census falls: bignum 4155 to 2904, fresh 477 to 402,
 boxedWord 61 to 50, arrayGrowth 24 to 22 (indirect 1 unchanged). The
 state-hold pin falls from 325 holds in 240 entries to 288 in 224, and the reach
-gate's unreached pin from 2552 to 2533 (class-two list 1304 to 1290).
+gate's unreached pin from 2552 to 2533 (class-two list 1304 to 1290). The linked
+image keeps 2028 functions no kernel entry runs, from 2053.
 
 - **Ids and slots.** `ObjId`, `ThreadId`, `SchedContextId`, `ReplyId`,
   `ServiceId` and `Slot` hold `word : UInt64`; `val` and `toNat` are the proof
