@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel25",
-      "commit_sha": "ea8324c16e8a3d0354cb6badba1c47c3be73fa63",
-      "tree_sha": "431c104988e00b287edc43a6111ea67264343f33",
-      "committed_at_utc": "2026-12-22T12:19:15+00:00"
+      "commit_sha": "7c200374c2be41f575d155687021059068f29e04",
+      "tree_sha": "2825f0015c7077008b3be33567e504dc4b1973eb",
+      "committed_at_utc": "2026-12-22T12:55:25+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "d79d9d28975d31fa4962638c52a0fe2b9abd0d603c992e5ef33aaeefaedc3a4c"
+    "source_digest": "c098a8ac2535cf3b1d7dff80edb00274c0c5bb7a91d70f92fc84b151ac6d5d94"
   },
   "summary": {
     "module_count": 877,
@@ -27,7 +27,7 @@
     "version": "0.37.174",
     "lean_toolchain": "v4.28.0",
     "production_files": 803,
-    "production_loc": 772909,
+    "production_loc": 772917,
     "test_files": 74,
     "test_loc": 96349,
     "proved_theorem_lemma_decls": 29219,
@@ -409204,7 +409204,7 @@
           "kind": "def",
           "name": "declassifySignalBoundWrites",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundWrites",
-          "line": 2990,
+          "line": 2992,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409212,12 +409212,11 @@
             "SeLe4n.Kernel.TCB.signalBoundWoken",
             "SeLe4n.Kernel.declassifySignalRecord",
             "SeLe4n.Kernel.maybeDonateSchedContextFast",
-            "SeLe4n.Kernel.storeQueueRemove",
+            "SeLe4n.Kernel.storeQueueRemoveWords",
             "SeLe4n.Kernel.wakeThread",
-            "SeLe4n.Model.Endpoint",
+            "SeLe4n.Model.QueuePPrevTag",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.updateTcb",
-            "SeLe4n.Model.TCB",
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
           ]
@@ -409226,16 +409225,15 @@
           "kind": "def",
           "name": "declassifySignalBoundPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundPerform",
-          "line": 3002,
+          "line": 3005,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.declassifySignalBoundWrites",
             "SeLe4n.Kernel.declassifySignalTaintStep",
-            "SeLe4n.Model.Endpoint",
+            "SeLe4n.Model.QueuePPrevTag",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.TCB",
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
           ]
@@ -409244,7 +409242,7 @@
           "kind": "theorem",
           "name": "notificationSignalWaiter?_of_boundDeliveryTarget",
           "full_name": "SeLe4n.Kernel.notificationSignalWaiter?_of_boundDeliveryTarget",
-          "line": 3015,
+          "line": 3019,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalWaiter?",
@@ -409258,7 +409256,7 @@
           "kind": "def",
           "name": "declassifySignalHopRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalHopRefused",
-          "line": 3032,
+          "line": 3036,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.declassifiesLabels",
@@ -409270,7 +409268,7 @@
           "kind": "def",
           "name": "declassifySignalPresentRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused",
-          "line": 3043,
+          "line": 3047,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.objectLabelOf",
@@ -409286,7 +409284,7 @@
           "kind": "theorem",
           "name": "declassifySignalPresentRefused_true",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused_true",
-          "line": 3049,
+          "line": 3053,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.objectLabelOf",
@@ -409303,7 +409301,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusal",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal",
-          "line": 3065,
+          "line": 3069,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?",
@@ -409315,7 +409313,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusalError",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusalError",
-          "line": 3071,
+          "line": 3075,
           "called": [
             "SeLe4n.Model.KernelError"
           ]
@@ -409324,7 +409322,7 @@
           "kind": "theorem",
           "name": "declassifySignalAbsentRefusal_ne_zero",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal_ne_zero",
-          "line": 3074,
+          "line": 3078,
           "called": [
             "SeLe4n.Kernel.declassifySignalAbsentRefusal",
             "SeLe4n.Model.SystemState",
@@ -409336,7 +409334,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_planRefused",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_planRefused",
-          "line": 3083,
+          "line": 3087,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409367,7 +409365,7 @@
           "kind": "def",
           "name": "declassifySignalGeneralR",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR",
-          "line": 3108,
+          "line": 3112,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409385,7 +409383,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_absent",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_absent",
-          "line": 3120,
+          "line": 3124,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409407,7 +409405,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_authorized",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_authorized",
-          "line": 3137,
+          "line": 3141,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length_toList",
@@ -409458,7 +409456,7 @@
           "kind": "def",
           "name": "declassifySignalAuditFull",
           "full_name": "SeLe4n.Kernel.declassifySignalAuditFull",
-          "line": 3203,
+          "line": 3207,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.LabelingContext",
@@ -409475,7 +409473,7 @@
           "kind": "theorem",
           "name": "declassifySignalGeneralR_of_signal",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR_of_signal",
-          "line": 3211,
+          "line": 3215,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409513,7 +409511,7 @@
           "kind": "theorem",
           "name": "declassifySignalGeneralR_of_signal_error",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR_of_signal_error",
-          "line": 3240,
+          "line": 3244,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409538,7 +409536,7 @@
           "kind": "def",
           "name": "declassifySignalTargetArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR",
-          "line": 3266,
+          "line": 3270,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409556,6 +409554,7 @@
             "SeLe4n.Kernel.ntfnSuccessorCode",
             "SeLe4n.Kernel.queueRemoveRefusal",
             "SeLe4n.Kernel.queueRemoveRefusalError",
+            "SeLe4n.Kernel.removedEndCode",
             "SeLe4n.Kernel.securityFlowsTo",
             "SeLe4n.Kernel.signalWakesInPlace",
             "SeLe4n.Kernel.withTaintWordsAt",
@@ -409570,7 +409569,7 @@
           "kind": "theorem",
           "name": "declassifySignalTargetArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR_eq",
-          "line": 3341,
+          "line": 3348,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409614,6 +409613,7 @@
             "SeLe4n.Kernel.signalTaintCaseOf",
             "SeLe4n.Kernel.signalTaintCaseOfCap",
             "SeLe4n.Kernel.signalWokenThread?",
+            "SeLe4n.Kernel.storeQueueRemove_eq_words",
             "SeLe4n.Kernel.storeSignalPending",
             "SeLe4n.Kernel.storeSignalWoken",
             "SeLe4n.Kernel.wakeThread",
@@ -409632,7 +409632,7 @@
           "kind": "def",
           "name": "declassifySignalOperandArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR",
-          "line": 3510,
+          "line": 3518,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -409652,7 +409652,7 @@
           "kind": "theorem",
           "name": "resolveDeclassifySignalTarget_ok",
           "full_name": "SeLe4n.Kernel.resolveDeclassifySignalTarget_ok",
-          "line": 3526,
+          "line": 3534,
           "called": [
             "SeLe4n.Kernel.callerExtraCapAddr?",
             "SeLe4n.Kernel.resolveDeclassifySignalTarget",
@@ -409669,7 +409669,7 @@
           "kind": "theorem",
           "name": "declassifySignalOperandArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR_eq",
-          "line": 3546,
+          "line": 3554,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",
             "SeLe4n.Kernel.AuditRing",
@@ -409720,7 +409720,7 @@
           "kind": "def",
           "name": "auditedOperandArmR",
           "full_name": "SeLe4n.Kernel.auditedOperandArmR",
-          "line": 3599,
+          "line": 3607,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409740,7 +409740,7 @@
           "kind": "def",
           "name": "dispatchAuditedCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR",
-          "line": 3615,
+          "line": 3623,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409757,7 +409757,7 @@
           "kind": "theorem",
           "name": "dispatchAuditedCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR_eq",
-          "line": 3621,
+          "line": 3629,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.routedAudited",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",

@@ -2986,30 +2986,34 @@ the caller's and the notification's words captured before the signal. -/
 the receive queue of the endpoint `epId` it is blocked on, made ready with the
 badge in its badge register (`TCB.signalBoundWoken`), woken, then the record
 the caller's hop owes written over the trail.  The wake drops the thread's reply
-stash itself (`TCB.signalBoundWoken`). -/
+stash itself (`TCB.signalBoundWoken`).  The removal is given the words it reads
+(`storeQueueRemoveWords`), so no caller keeps the endpoint's or the thread's
+record across the writes. -/
 @[inline] def declassifySignalBoundWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-        (TCB.signalBoundWoken badge)) t c).1) nid.word t.word
+      (wakeThread ((storeQueueRemoveWords st epId true t headCode tailCode tag pprev next
+        prev).updateTcb t (TCB.signalBoundWoken badge)) t c).1) nid.word t.word
 
 /-- **A bound `.declassifySignal`'s writes**: the bound delivery with the
 actor's record (`declassifySignalBoundWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64)
     (badge : SeLe4n.Badge) (hop : Bool) (epoch len : Nat)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep (.toBound t) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId ep tcb badge
-      hop st)
+    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId headCode
+      tailCode tag pprev next prev badge hop st)
 
 /-- A notification with a bound-delivery target has no waiter. -/
 theorem notificationSignalWaiter?_of_boundDeliveryTarget (st : SystemState) (nid : SeLe4n.ObjId)
@@ -3308,8 +3312,11 @@ specification (`declassifySignalTargetArmR_eq`). -/
                       withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
                       .ok ((), declassifySignalBoundPerform executingCore tid signaler
                         (embedLegacyLabel (ctx.threadLabelOf signaler))
-                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId ep tcb
-                        cap.signalBadge
+                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId
+                        (removedEndCode (ep.headCodeOf true) t tcb.queueNextCode)
+                        (removedEndCode (ep.tailCodeOf true) t tcb.queuePrevCode)
+                        tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode
+                        tcb.queuePrevCode cap.signalBadge
                         (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                         st.declassificationAudit.epoch st.declassificationAudit.length
                         a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
@@ -3432,7 +3439,8 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                         simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT]
                       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
                       simp only [donateToSignalled, hWk, declassifySignalBoundPerform,
-                        declassifySignalBoundWrites, maybeDonateSchedContextFast_eq,
+                        declassifySignalBoundWrites, storeQueueRemove_eq_words,
+                        maybeDonateSchedContextFast_eq,
                         TaintWords.mk_fields]
                   · next h0 =>
                     rw [if_neg h0] at hS
