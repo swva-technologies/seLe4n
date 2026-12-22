@@ -1162,9 +1162,9 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
       have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2 hS
       have hK1 : keyInputsEq s s1 := keyInputsEq_storeObject h.2 hS (by
         rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hR]; rfl)
-      have hK2 : keyInputsEq s1 (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) :=
+      have hK2 : keyInputsEq s1 (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) :=
         keyInputsEq_updateSchedContext hI1
-      have hSch : (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }).scheduler =
+      have hSch : (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }).scheduler =
           s.scheduler := by
         rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq s s1 _ _ hS]
       exact ⟨stepCovers_trans h.1 (stepCovers_of_keys_sched (keyInputsEq_trans hK1 hK2) hSch),

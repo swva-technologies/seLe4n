@@ -2220,7 +2220,7 @@ def storeDonationFramePush (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.Repl
   -- distinctness hypothesis and a malformed store cannot close a one-frame cycle.
   if oldHead? == some pushRid then .error (.invalidArgument 0) else
   match storeObject pushRid.toObjId
-      (.reply { pushReply with prev := oldHead?, next := some (.head scId) }) st with
+      (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word }) st with
   | .error e => .error e
   | .ok ((), st1) =>
     match oldHead? with
@@ -2229,7 +2229,7 @@ def storeDonationFramePush (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.Repl
       match st1.getReply? old with
       | none => .error .objectNotFound
       | some oldR =>
-        match storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) st1 with
+        match storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) st1 with
         | .error e => .error e
         | .ok ((), st2) => .ok st2
 
@@ -2241,12 +2241,12 @@ theorem storeDonationFramePush_cases
     (h : storeDonationFramePush scId pushRid pushReply oldHead? st = .ok st') :
     oldHead? ≠ some pushRid ∧
     ∃ s1, storeObject pushRid.toObjId
-        (.reply { pushReply with prev := oldHead?, next := some (.head scId) }) st
+        (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word }) st
           = .ok ((), s1) ∧
       ((oldHead? = none ∧ st' = s1) ∨
        ∃ (old : SeLe4n.ReplyId) (oldR : Reply),
          oldHead? = some old ∧ s1.getReply? old = some oldR ∧
-         storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) s1
+         storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) s1
            = .ok ((), st')) := by
   unfold storeDonationFramePush at h
   revert h
@@ -2257,7 +2257,7 @@ theorem storeDonationFramePush_cases
   have hNeSelf : oldHead? ≠ some pushRid := by
     intro hEq; rw [hEq] at hSelf; simp at hSelf
   cases hS1 : storeObject pushRid.toObjId
-      (.reply { pushReply with prev := oldHead?, next := some (.head scId) }) st with
+      (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word }) st with
   | error _ => intro h; cases h
   | ok p1 =>
     obtain ⟨u1, s1⟩ := p1; cases u1
@@ -2275,7 +2275,7 @@ theorem storeDonationFramePush_cases
       | none => intro h; cases h
       | some oldR =>
         simp only []
-        cases hS2 : storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) s1 with
+        cases hS2 : storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) s1 with
         | error _ => intro h; cases h
         | ok p2 =>
           obtain ⟨u2, s2⟩ := p2; cases u2
@@ -2360,10 +2360,10 @@ theorem storeDonationFramePush_getReply?_pushed
     (hObjInv : st.objects.invExt)
     (h : storeDonationFramePush scId pushRid pushReply oldHead? st = .ok st') :
     st'.getReply? pushRid
-      = some { pushReply with prev := oldHead?, next := some (.head scId) } := by
+      = some { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word } := by
   obtain ⟨hNeSelf, s1, hS1, hRest⟩ := storeDonationFramePush_cases h
   have h1 : s1.getReply? pushRid
-      = some { pushReply with prev := oldHead?, next := some (.head scId) } := by
+      = some { pushReply with prevCode := SeLe4n.ReplyId.linkCode (oldHead?), nextFrameCode := 0, headOfCode := scId.word } := by
     rw [SystemState.getReply?_eq_some_iff, storeObject_objects_eq st s1 _ _ hObjInv hS1]
   rcases hRest with ⟨_, rfl⟩ | ⟨old, oldR, hOld, _, hS2⟩
   · exact h1
@@ -2383,7 +2383,7 @@ theorem storeDonationFramePush_getReply?_old
     (hObjInv : st.objects.invExt)
     (hOldR : st.getReply? old = some oldR)
     (h : storeDonationFramePush scId pushRid pushReply (some old) st = .ok st') :
-    st'.getReply? old = some { oldR with next := some (.frame pushRid) } := by
+    st'.getReply? old = some { oldR with nextFrameCode := pushRid.word, headOfCode := 0 } := by
   obtain ⟨hNeSelf, s1, hS1, hRest⟩ := storeDonationFramePush_cases h
   rcases hRest with ⟨hAbs, _⟩ | ⟨old', oldR', hOld, hR1, hS2⟩
   · cases hAbs
@@ -2937,7 +2937,7 @@ def donateSchedContext
         -- `schedContext_donate` records none: the pop gives the context to the
         -- caller its frame answers.
         let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                             scReply := some pushRid }
+                             scReplyCode := pushRid.word }
         match storeObject clientScId.toObjId (.schedContext sc') st with
         | .error e => .error e
         | .ok ((), st1) =>
@@ -3011,7 +3011,7 @@ theorem donateSchedContext_ok_storeChain
       donationPushFrame? st donorTcb = .ok (pushRid, pushReply) ∧
       storeObject clientScId.toObjId
         (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                                 scReply := some pushRid }) st
+                                 scReplyCode := pushRid.word }) st
         = .ok ((), s1) ∧
       storeDonationFramePush clientScId pushRid pushReply sc.scReply s1 = .ok s2 ∧
       lookupTcb s2 clientTid = some clientTcb ∧
@@ -3048,7 +3048,7 @@ theorem donateSchedContext_ok_storeChain
             simp only []
             cases hS1 : storeObject clientScId.toObjId
                 (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                                         scReply := some pushRid }) st with
+                                         scReplyCode := pushRid.word }) st with
             | error _ => intro h; cases h
             | ok p1 =>
               simp only []
@@ -3192,9 +3192,9 @@ theorem donateSchedContext_ok_pushedHead
       -- `_ok_storeChain` and inherits its standard, that a component the
       -- description does not mention is a write no consumer can reason about.
       st'.getSchedContext? clientScId =
-        some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } ∧
+        some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReplyCode := pushRid.word } ∧
       st'.getReply? pushRid =
-        some { pushReply with prev := sc.scReply, next := some (.head clientScId) } := by
+        some { pushReply with prevCode := SeLe4n.ReplyId.linkCode (sc.scReply), nextFrameCode := 0, headOfCode := clientScId.word } := by
   obtain ⟨sc, donorTcb, clientTcb, serverTcb, pushRid, pushReply, s1, s2, s3, s4,
       hObj, _, hDonor, hFrame, hS1, hS2, hLC, hS3, hLS, hS4, hEq⟩ :=
     donateSchedContext_ok_storeChain st st' clientTid serverTid clientScId h
@@ -3212,7 +3212,7 @@ theorem donateSchedContext_ok_pushedHead
     exact (SystemState.getReply?_eq_some_iff st pushRid pushReply).mp hRepPre
   -- Both readings are written by their own store and framed by the other three.
   have hSc1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReplyCode := pushRid.word } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have hSc2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -3223,7 +3223,7 @@ theorem donateSchedContext_ok_pushedHead
     ((SystemState.getTcb?_eq_some_iff s3 serverTid serverTcb).mpr
       (lookupTcb_some_objects s3 serverTid serverTcb hLS)) hInv3 hS4 clientScId
   have hRep2 : s2.getReply? pushRid
-      = some { pushReply with prev := sc.scReply, next := some (.head clientScId) } :=
+      = some { pushReply with prevCode := SeLe4n.ReplyId.linkCode (sc.scReply), nextFrameCode := 0, headOfCode := clientScId.word } :=
     storeDonationFramePush_getReply?_pushed hInv1 hS2
   have hRep3 := storeObject_tcbAt_getReply?_eq_donation s2 s3 clientTid clientTcb _
     ((SystemState.getTcb?_eq_some_iff s2 clientTid clientTcb).mpr
@@ -3319,12 +3319,13 @@ partition with nothing to reconcile. -/
     (originalOwner : SeLe4n.ThreadId) (nextHead? : Option SeLe4n.ReplyId) : SchedContext :=
   { sc with
       boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
-      scReply := nextHead? }
+      scReplyCode := SeLe4n.ReplyId.linkCode (nextHead?) }
 
 @[simp] theorem donationReturnSchedContext_scReply (sc : SchedContext)
-    (originalOwner : SeLe4n.ThreadId) (nextHead? : Option SeLe4n.ReplyId) :
+    (originalOwner : SeLe4n.ThreadId) (nextHead? : Option SeLe4n.ReplyId)
+    (h : nextHead? ≠ some ⟨0⟩) :
     (donationReturnSchedContext sc originalOwner nextHead?).scReply
-      = nextHead? := rfl
+      = nextHead? := SeLe4n.ReplyId.ofLinkCode_linkCode _ h
 
 /-- **The context record `reply_pop` stores when it hands nothing back**: the
 head moves to the frame below, the holder is left as it is (none where the
@@ -3334,7 +3335,12 @@ recipient as holder). -/
 @[inline] def donationSeverSchedContext (sc : SchedContext) (nextHead? : Option SeLe4n.ReplyId) :
     SchedContext :=
   { sc with
-      scReply := nextHead? }
+      scReplyCode := SeLe4n.ReplyId.linkCode (nextHead?) }
+
+@[simp] theorem donationSeverSchedContext_scReply (sc : SchedContext)
+    (nextHead? : Option SeLe4n.ReplyId) (h : nextHead? ≠ some ⟨0⟩) :
+    (donationSeverSchedContext sc nextHead?).scReply = nextHead? :=
+  SeLe4n.ReplyId.ofLinkCode_linkCode _ h
 
 /-- WS-OD OD4.4: **the donor shape the pop requires of an outer caller.**
 
@@ -4076,7 +4082,7 @@ def storeDonationHeadClear :
   | some rid, st =>
     match st.getReply? rid with
     | some r =>
-      match storeObject rid.toObjId (.reply { r with prev := none, next := none }) st with
+      match storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
       | .error e => .error e
       | .ok ((), st') => .ok st'
     | none => .error .objectNotFound
@@ -4089,7 +4095,7 @@ theorem storeDonationHeadClear_some (st : SystemState) (rid : SeLe4n.ReplyId) :
       (match st.getReply? rid with
        | some r =>
          (match storeObject rid.toObjId
-             (.reply { r with prev := none, next := none }) st with
+             (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
           | .error e => .error e
           | .ok ((), st') => .ok st')
        | none => .error .objectNotFound) := rfl
@@ -4107,7 +4113,7 @@ theorem storeDonationHeadClear_cases
     st' = st ∨ ∃ (rid : SeLe4n.ReplyId) (r : Reply),
       head? = some rid ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧
-      storeObject rid.toObjId (.reply { r with prev := none, next := none }) st
+      storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st
         = .ok ((), st') := by
   cases head? with
   | none => exact Or.inl (Except.ok.inj h).symm
@@ -4119,7 +4125,7 @@ theorem storeDonationHeadClear_cases
     | some r =>
       simp only []
       cases hS : storeObject rid.toObjId
-          (.reply { r with prev := none, next := none }) st with
+          (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
       | error e => intro h; cases h
       | ok pr =>
         simp only []
@@ -4144,7 +4150,7 @@ theorem storeDonationHeadClear_some_ok
     {rid : SeLe4n.ReplyId} {st st' : SystemState}
     (h : storeDonationHeadClear (some rid) st = .ok st') :
     ∃ r : Reply, st.getReply? rid = some r ∧
-      storeObject rid.toObjId (.reply { r with prev := none, next := none }) st
+      storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st
         = .ok ((), st') := by
   rw [storeDonationHeadClear_some] at h
   revert h
@@ -4153,7 +4159,7 @@ theorem storeDonationHeadClear_some_ok
   | some r =>
     simp only []
     cases hS : storeObject rid.toObjId
-        (.reply { r with prev := none, next := none }) st with
+        (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
     | error e => intro h; cases h
     | ok pr =>
       simp only []
@@ -4176,7 +4182,7 @@ theorem storeDonationHeadClear_ok_of_reply (st : SystemState)
     have hRep : st.getReply? rid = some r := (SystemState.getReply?_eq_some_iff st rid r).mpr hR
     -- `storeObject` is unconditionally `.ok`, so the step reduces outright.
     obtain ⟨p, hP⟩ : ∃ p, storeObject rid.toObjId
-        (.reply { r with prev := none, next := none }) st = .ok p := ⟨_, rfl⟩
+        (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st = .ok p := ⟨_, rfl⟩
     obtain ⟨u, st'⟩ := p
     cases u
     refine ⟨st', ?_⟩
@@ -4321,32 +4327,33 @@ added to `Reply` is framed by construction.
 The Reply counterpart of `tcbBindingRewrite`.  Before the pop existed the
 donation return wrote no Reply at all and the invariant surface asserted exact
 preservation; the head clear makes that false at exactly one key, and this is the
-honest replacement — every field a conjunct reads other than `prev` and
-`prev` still agrees by `rfl`. -/
+honest replacement — every field a conjunct reads other than the three link
+words (`prevCode`, `nextFrameCode`, `headOfCode`) still agrees by `rfl`. -/
 def replyStackRewrite (a b : Reply) : Prop :=
-  ∃ p n, a = { b with prev := p, next := n }
+  ∃ pc fc hc, a = { b with prevCode := pc, nextFrameCode := fc, headOfCode := hc }
 
-theorem replyStackRewrite.refl (r : Reply) : replyStackRewrite r r := ⟨r.prev, r.next, rfl⟩
+theorem replyStackRewrite.refl (r : Reply) : replyStackRewrite r r :=
+  ⟨r.prevCode, r.nextFrameCode, r.headOfCode, rfl⟩
 
 theorem replyStackRewrite.trans {a b c : Reply}
     (h1 : replyStackRewrite a b) (h2 : replyStackRewrite b c) : replyStackRewrite a c := by
-  obtain ⟨d1, p1, rfl⟩ := h1
-  obtain ⟨d2, p2, rfl⟩ := h2
-  exact ⟨d1, p1, rfl⟩
+  obtain ⟨p1, f1, h1, rfl⟩ := h1
+  obtain ⟨p2, f2, h2, rfl⟩ := h2
+  exact ⟨p1, f1, h1, rfl⟩
 
 /-- WS-OD OD3.2: a rewritten Reply keeps its caller — the projection the
 reply-freshness and stash invariants read. -/
 theorem replyStackRewrite.caller_eq {a b : Reply} (h : replyStackRewrite a b) :
-    a.caller = b.caller := by obtain ⟨_, _, rfl⟩ := h; rfl
+    a.caller = b.caller := by obtain ⟨_, _, _, rfl⟩ := h; rfl
 
 /-- A rewritten Reply keeps its stasher record, which the stash clause of
 `pendingReceiveReplyWellFormed` reads. -/
 theorem replyStackRewrite.stasherCode_eq {a b : Reply} (h : replyStackRewrite a b) :
-    a.stasherCode = b.stasherCode := by obtain ⟨_, _, rfl⟩ := h; rfl
+    a.stasherCode = b.stasherCode := by obtain ⟨_, _, _, rfl⟩ := h; rfl
 
 /-- WS-OD OD3.2: a rewritten Reply keeps its identity. -/
 theorem replyStackRewrite.replyId_eq {a b : Reply} (h : replyStackRewrite a b) :
-    a.replyId = b.replyId := by obtain ⟨_, _, rfl⟩ := h; rfl
+    a.replyId = b.replyId := by obtain ⟨_, _, _, rfl⟩ := h; rfl
 
 
 -- ----------------------------------------------------------------------------
@@ -4372,7 +4379,7 @@ def storeReplyReHead (scId : SeLe4n.SchedContextId) :
   | some rid, st =>
     match st.getReply? rid with
     | some r =>
-      match storeObject rid.toObjId (.reply { r with next := some (.head scId) }) st with
+      match storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
       | .error e => .error e
       | .ok ((), st') => .ok st'
     | none => .error .objectNotFound
@@ -4385,7 +4392,7 @@ theorem storeReplyReHead_some (scId : SeLe4n.SchedContextId) (st : SystemState) 
       (match st.getReply? rid with
        | some r =>
          (match storeObject rid.toObjId
-             (.reply { r with next := some (.head scId) }) st with
+             (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
           | .error e => .error e
           | .ok ((), st') => .ok st')
        | none => .error .objectNotFound) := rfl
@@ -4403,7 +4410,7 @@ theorem storeReplyReHead_cases
     st' = st ∨ ∃ (rid : SeLe4n.ReplyId) (r : Reply),
       head? = some rid ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧
-      storeObject rid.toObjId (.reply { r with next := some (.head scId) }) st
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st
         = .ok ((), st') := by
   cases head? with
   | none => exact Or.inl (Except.ok.inj h).symm
@@ -4415,7 +4422,7 @@ theorem storeReplyReHead_cases
     | some r =>
       simp only []
       cases hS : storeObject rid.toObjId
-          (.reply { r with next := some (.head scId) }) st with
+          (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
       | error e => intro h; cases h
       | ok pr =>
         simp only []
@@ -4440,7 +4447,7 @@ theorem storeReplyReHead_some_ok
     {scId : SeLe4n.SchedContextId} {rid : SeLe4n.ReplyId} {st st' : SystemState}
     (h : storeReplyReHead scId (some rid) st = .ok st') :
     ∃ r : Reply, st.getReply? rid = some r ∧
-      storeObject rid.toObjId (.reply { r with next := some (.head scId) }) st
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st
         = .ok ((), st') := by
   rw [storeReplyReHead_some] at h
   revert h
@@ -4449,7 +4456,7 @@ theorem storeReplyReHead_some_ok
   | some r =>
     simp only []
     cases hS : storeObject rid.toObjId
-        (.reply { r with next := some (.head scId) }) st with
+        (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
     | error e => intro h; cases h
     | ok pr =>
       simp only []
@@ -4472,7 +4479,7 @@ theorem storeReplyReHead_ok_of_reply (scId : SeLe4n.SchedContextId) (st : System
     have hRep : st.getReply? rid = some r := (SystemState.getReply?_eq_some_iff st rid r).mpr hR
     -- `storeObject` is unconditionally `.ok`, so the step reduces outright.
     obtain ⟨p, hP⟩ : ∃ p, storeObject rid.toObjId
-        (.reply { r with next := some (.head scId) }) st = .ok p := ⟨_, rfl⟩
+        (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st = .ok p := ⟨_, rfl⟩
     obtain ⟨u, st'⟩ := p
     cases u
     refine ⟨st', ?_⟩
@@ -4721,7 +4728,7 @@ theorem storeDonationHeadPop_ok_of_reply (scId : SeLe4n.SchedContextId) (st : Sy
       · have hRid0' : rid0 = rid := (Option.some.inj hRid0).symm
         rw [hRid0'] at hS0
         by_cases hk : below.toObjId = rid.toObjId
-        · refine ⟨{ r0 with prev := none, next := none }, ?_⟩
+        · refine ⟨{ r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }, ?_⟩
           rw [hk, storeObject_objects_eq' st rid.toObjId _ _ hObjInv hS0]
         · refine ⟨b, ?_⟩
           rw [storeObject_objects_ne st s1 rid.toObjId below.toObjId _ hk hObjInv hS0]
@@ -4875,7 +4882,7 @@ theorem storeDonationHeadPop_reply_rewrite
           have hReadAt : st.objects[oid]? = some (.reply r0) := by rw [hk]; exact hRead
           have hr0 : r0 = r := KernelObject.reply.inj (Option.some.inj (hReadAt.symm.trans hReply))
           subst hr0
-          exact ⟨_, by rw [hk]; exact hStored, ⟨none, none, rfl⟩⟩
+          exact ⟨_, by rw [hk]; exact hStored, ⟨_, _, _, rfl⟩⟩
         · exact ⟨r, (storeObject_objects_ne st s1 rid0.toObjId oid _ hk hObjInv hS0).trans hReply,
             replyStackRewrite.refl r⟩
     obtain ⟨r2, h2, hR2⟩ : ∃ r2, st'.objects[oid]? = some (.reply r2) ∧ replyStackRewrite r2 r1 := by
@@ -4886,7 +4893,7 @@ theorem storeDonationHeadPop_reply_rewrite
           have hReadAt : s1.objects[oid]? = some (.reply b) := by rw [hk]; exact hReadB
           have hb : b = r1 := KernelObject.reply.inj (Option.some.inj (hReadAt.symm.trans h1))
           subst hb
-          exact ⟨_, by rw [hk]; exact hStored, ⟨b.prev, some (.head scId), rfl⟩⟩
+          exact ⟨_, by rw [hk]; exact hStored, ⟨_, _, _, rfl⟩⟩
         · exact ⟨r1, (storeObject_objects_ne s1 st' below.toObjId oid _ hk hInv1 hS2).trans h1,
             replyStackRewrite.refl r1⟩
     exact ⟨r2, h2, hR2.trans hR1⟩
@@ -5162,17 +5169,17 @@ noncomputable def cutReplyFrameStores (st : SystemState) (rid above : SeLe4n.Rep
     match storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st with
     | .error e => .error e
     | .ok ((), s1) =>
-      match storeObject rid.toObjId (.reply { r with prev := none, next := none }) s1 with
+      match storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s1 with
       | .error e => .error e
       | .ok ((), st') => .ok st'
   | some (below, b) =>
     match storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st with
     | .error e => .error e
     | .ok ((), s1) =>
-      match storeObject below.toObjId (.reply { b with next := none }) s1 with
+      match storeObject below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) s1 with
       | .error e => .error e
       | .ok ((), s2) =>
-        match storeObject rid.toObjId (.reply { r with prev := none, next := none }) s2 with
+        match storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s2 with
         | .error e => .error e
         | .ok ((), st') => .ok st'
 
@@ -5185,14 +5192,14 @@ theorem cutReplyFrameStores_cases {st st' : SystemState} {rid above : SeLe4n.Rep
     {r a : Reply} (h : cutReplyFrameStores st rid above r a = .ok st') :
     (∃ s1 : SystemState, cutFrameBelow? st rid r above = none ∧
         storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st = .ok ((), s1) ∧
-        storeObject rid.toObjId (.reply { r with prev := none, next := none }) s1
+        storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s1
           = .ok ((), st')) ∨
       ∃ (below : SeLe4n.ReplyId) (b : Reply) (s1 s2 : SystemState),
         cutFrameBelow? st rid r above = some (below, b) ∧
         storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st = .ok ((), s1) ∧
-        storeObject below.toObjId (.reply { b with next := none }) s1
+        storeObject below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) s1
           = .ok ((), s2) ∧
-        storeObject rid.toObjId (.reply { r with prev := none, next := none }) s2
+        storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s2
           = .ok ((), st') := by
   unfold cutReplyFrameStores at h
   revert h
@@ -5204,7 +5211,7 @@ theorem cutReplyFrameStores_cases {st st' : SystemState} {rid above : SeLe4n.Rep
     | ok pr =>
       obtain ⟨u, s1⟩ := pr; cases u
       simp only []
-      cases hS2 : storeObject rid.toObjId (.reply { r with prev := none, next := none }) s1 with
+      cases hS2 : storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s1 with
       | error _ => intro h; cases h
       | ok pr2 =>
         obtain ⟨u2, s2⟩ := pr2; cases u2
@@ -5219,13 +5226,13 @@ theorem cutReplyFrameStores_cases {st st' : SystemState} {rid above : SeLe4n.Rep
       obtain ⟨u1, s1⟩ := pr1; cases u1
       simp only []
       cases hS2 : storeObject below.toObjId
-          (.reply { b with next := none }) s1 with
+          (.reply { b with nextFrameCode := 0, headOfCode := 0 }) s1 with
       | error _ => intro h; cases h
       | ok pr2 =>
         obtain ⟨u2, s2⟩ := pr2; cases u2
         simp only []
         cases hS3 : storeObject rid.toObjId
-            (.reply { r with prev := none, next := none }) s2 with
+            (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s2 with
         | error _ => intro h; cases h
         | ok pr3 =>
           obtain ⟨u3, s3⟩ := pr3; cases u3
@@ -5251,11 +5258,11 @@ noncomputable def cutReplyFrameStoresState (st : SystemState) (rid above : SeLe4
   match cutFrameBelow? st rid r above with
   | none =>
     (st.withObjectStored above.toObjId (.reply (a.unlinkedFrom rid))).withObjectStored
-      rid.toObjId (.reply { r with prev := none, next := none })
+      rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
   | some (below, b) =>
     ((st.withObjectStored above.toObjId (.reply (a.unlinkedFrom rid))).withObjectStored
-      below.toObjId (.reply { b with next := none })).withObjectStored
-      rid.toObjId (.reply { r with prev := none, next := none })
+      below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 })).withObjectStored
+      rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
 
 /-- The composed store step is `.ok` at its state, with no assumption. -/
 theorem cutReplyFrameStores_eq_state (st : SystemState) (rid above : SeLe4n.ReplyId)
@@ -5292,8 +5299,8 @@ theorem cutReplyFrameStores_break_values {st st' : SystemState}
     (hBelow : cutFrameBelow? st rid r above = some (below, b))
     (h : cutReplyFrameStores st rid above r a = .ok st') :
     st'.getReply? above = some (a.unlinkedFrom rid) ∧
-      st'.getReply? below = some { b with next := none } ∧
-      st'.getReply? rid = some { r with prev := none, next := none } ∧
+      st'.getReply? below = some { b with nextFrameCode := 0, headOfCode := 0 } ∧
+      st'.getReply? rid = some { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } ∧
       ∀ k : SeLe4n.ObjId, k ≠ above.toObjId → k ≠ below.toObjId → k ≠ rid.toObjId →
         st'.objects[k]? = st.objects[k]? := by
   rcases cutReplyFrameStores_cases h with ⟨_, hNone, _⟩ | ⟨below', b', s1, s2, hB', hS1, hS2, hS3⟩
@@ -5335,7 +5342,7 @@ theorem cutReplyFrameStores_sever_values {st st' : SystemState}
     {rid above : SeLe4n.ReplyId} {r a : Reply} (hObjInv : st.objects.invExt)
     (hBelow : cutFrameBelow? st rid r above = none)
     (h : cutReplyFrameStores st rid above r a = .ok st') :
-    st'.getReply? rid = some { r with prev := none, next := none } ∧
+    st'.getReply? rid = some { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } ∧
       (above ≠ rid → st'.getReply? above = some (a.unlinkedFrom rid)) ∧
       ∀ k : SeLe4n.ObjId, k ≠ above.toObjId → k ≠ rid.toObjId →
         st'.objects[k]? = st.objects[k]? := by
@@ -5392,15 +5399,15 @@ theorem cutReplyFrameStores_objects_rewrite {st st' : SystemState}
     obtain ⟨hCut, hAbove, hFrame⟩ := cutReplyFrameStores_sever_values hObjInv hBelow h
     by_cases hkR : k = rid.toObjId
     · subst hkR
-      exact Or.inr ⟨r, { r with prev := none, next := none },
+      exact Or.inr ⟨r, { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 },
         (SystemState.getReply?_eq_some_iff _ _ _).mp hR,
-        (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, ⟨none, none, rfl⟩⟩
+        (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, ⟨_, _, _, rfl⟩⟩
     · by_cases hkA : k = above.toObjId
       · subst hkA
         have hNe : above ≠ rid := fun e => hkR (by rw [e])
         exact Or.inr ⟨a, a.unlinkedFrom rid,
           (SystemState.getReply?_eq_some_iff _ _ _).mp hA,
-          (SystemState.getReply?_eq_some_iff _ _ _).mp (hAbove hNe), ⟨none, _, Reply.unlinkedFrom_eq a rid⟩⟩
+          (SystemState.getReply?_eq_some_iff _ _ _).mp (hAbove hNe), ⟨_, _, _, Reply.unlinkedFrom_eq a rid⟩⟩
       · exact Or.inl (hFrame k hkA hkR)
   | some pair =>
     obtain ⟨below, b⟩ := pair
@@ -5411,18 +5418,18 @@ theorem cutReplyFrameStores_objects_rewrite {st st' : SystemState}
     · subst hkA
       exact Or.inr ⟨a, (a.unlinkedFrom rid),
         (SystemState.getReply?_eq_some_iff _ _ _).mp hA,
-        (SystemState.getReply?_eq_some_iff _ _ _).mp hAbove, ⟨none, _, Reply.unlinkedFrom_eq a rid⟩⟩
+        (SystemState.getReply?_eq_some_iff _ _ _).mp hAbove, ⟨_, _, _, Reply.unlinkedFrom_eq a rid⟩⟩
     · by_cases hkB : k = below.toObjId
       · subst hkB
-        exact Or.inr ⟨b, { b with next := none },
+        exact Or.inr ⟨b, { b with nextFrameCode := 0, headOfCode := 0 },
           (SystemState.getReply?_eq_some_iff _ _ _).mp hB,
           (SystemState.getReply?_eq_some_iff _ _ _).mp hBelowVal,
-          ⟨b.prev, none, rfl⟩⟩
+          ⟨_, _, _, rfl⟩⟩
       · by_cases hkR : k = rid.toObjId
         · subst hkR
-          exact Or.inr ⟨r, { r with prev := none, next := none },
+          exact Or.inr ⟨r, { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 },
             (SystemState.getReply?_eq_some_iff _ _ _).mp hR,
-            (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, ⟨none, none, rfl⟩⟩
+            (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, ⟨_, _, _, rfl⟩⟩
         · exact Or.inl (hFrame k hkA hkB hkR)
 
 /-- The composed step preserves the object table's extension invariant — one
@@ -5534,7 +5541,7 @@ theorem cutReplyFrameStores_getReply?_below {st st' : SystemState}
     (hA : st.getReply? above = some a) (hP : a.prev = some rid)
     (hBelow : cutFrameBelow? st rid r above = some (below, b))
     (h : cutReplyFrameStores st rid above r a = .ok st') :
-    st'.getReply? below = some { b with next := none } :=
+    st'.getReply? below = some { b with nextFrameCode := 0, headOfCode := 0 } :=
   (cutReplyFrameStores_break_values hObjInv hR hN hA hP hBelow h).2.1
 
 /-- **And the cut frame loses both links** — seL4's `reply_remove`, which is what
@@ -5545,7 +5552,7 @@ theorem cutReplyFrameStores_getReply?_cut {st st' : SystemState}
     (hR : st.getReply? rid = some r) (hN : r.next = some (.frame above))
     (hA : st.getReply? above = some a) (hP : a.prev = some rid)
     (h : cutReplyFrameStores st rid above r a = .ok st') :
-    st'.getReply? rid = some { r with prev := none, next := none } := by
+    st'.getReply? rid = some { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } := by
   cases hBelow : cutFrameBelow? st rid r above with
   | none => exact (cutReplyFrameStores_sever_values hObjInv hBelow h).1
   | some pair =>
@@ -5625,10 +5632,10 @@ upward link, then the top's own `prev`, so nothing names the removed frame.
 `rid` and `r` links up to nothing. -/
 noncomputable def severReplyFrameBelowStores (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : Except KernelError SystemState :=
-  match storeObject below.toObjId (.reply { b with next := none }) st with
+  match storeObject below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) st with
   | .error e => .error e
   | .ok ((), s1) =>
-    match storeObject rid.toObjId (.reply { r with prev := none }) s1 with
+    match storeObject rid.toObjId (.reply { r with prevCode := 0 }) s1 with
     | .error e => .error e
     | .ok ((), st') => .ok st'
 
@@ -5642,8 +5649,8 @@ theorem severReplyFrameBelowStores_isOk (st : SystemState) (rid below : SeLe4n.R
 so a step that runs it reads its state here (`severReplyFrameBelowStores_eq_state`). -/
 noncomputable def severReplyFrameBelowStoresState (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : SystemState :=
-  (st.withObjectStored below.toObjId (.reply { b with next := none })).withObjectStored
-    rid.toObjId (.reply { r with prev := none })
+  (st.withObjectStored below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 })).withObjectStored
+    rid.toObjId (.reply { r with prevCode := 0 })
 
 /-- The cut from the frame below is `.ok` at its state, with no assumption. -/
 theorem severReplyFrameBelowStores_eq_state (st : SystemState) (rid below : SeLe4n.ReplyId)
@@ -5656,16 +5663,16 @@ theorem severReplyFrameBelowStores_eq_state (st : SystemState) (rid below : SeLe
 /-- The cut from the frame below, decomposed: its two stores, in order. -/
 theorem severReplyFrameBelowStores_cases {st st' : SystemState} {rid below : SeLe4n.ReplyId}
     {r b : Reply} (h : severReplyFrameBelowStores st rid below r b = .ok st') :
-    ∃ s1, storeObject below.toObjId (.reply { b with next := none }) st = .ok ((), s1) ∧
-      storeObject rid.toObjId (.reply { r with prev := none }) s1 = .ok ((), st') := by
+    ∃ s1, storeObject below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) st = .ok ((), s1) ∧
+      storeObject rid.toObjId (.reply { r with prevCode := 0 }) s1 = .ok ((), st') := by
   unfold severReplyFrameBelowStores at h
   revert h
-  cases h1 : storeObject below.toObjId (.reply { b with next := none }) st with
+  cases h1 : storeObject below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) st with
   | error e => intro h; cases h
   | ok p1 =>
     obtain ⟨u, s1⟩ := p1; cases u
     simp only []
-    cases h2 : storeObject rid.toObjId (.reply { r with prev := none }) s1 with
+    cases h2 : storeObject rid.toObjId (.reply { r with prevCode := 0 }) s1 with
     | error e => intro h; cases h
     | ok p2 =>
       obtain ⟨u, s2⟩ := p2; cases u
@@ -5691,8 +5698,8 @@ theorem severReplyFrameBelowStores_values {st st' : SystemState} {rid below : Se
     (hR : st.getReply? rid = some r) (hN : r.next = none)
     (hB : st.getReply? below = some b) (hBn : b.next = some (.frame rid))
     (h : severReplyFrameBelowStores st rid below r b = .ok st') :
-    st'.getReply? below = some { b with next := none } ∧
-      st'.getReply? rid = some { r with prev := none } ∧
+    st'.getReply? below = some { b with nextFrameCode := 0, headOfCode := 0 } ∧
+      st'.getReply? rid = some { r with prevCode := 0 } ∧
       ∀ k : SeLe4n.ObjId, k ≠ below.toObjId → k ≠ rid.toObjId →
         st'.objects[k]? = st.objects[k]? := by
   obtain ⟨s1, hS1, hS2⟩ := severReplyFrameBelowStores_cases h
@@ -5721,12 +5728,12 @@ theorem severReplyFrameBelowStores_objects_rewrite {st st' : SystemState}
   obtain ⟨hBv, hRv, hFrame⟩ := severReplyFrameBelowStores_values hObjInv hR hN hB hBn h
   by_cases hkB : k = below.toObjId
   · subst hkB
-    exact Or.inr ⟨b, { b with next := none }, (SystemState.getReply?_eq_some_iff _ _ _).mp hB,
-      (SystemState.getReply?_eq_some_iff _ _ _).mp hBv, ⟨b.prev, none, rfl⟩⟩
+    exact Or.inr ⟨b, { b with nextFrameCode := 0, headOfCode := 0 }, (SystemState.getReply?_eq_some_iff _ _ _).mp hB,
+      (SystemState.getReply?_eq_some_iff _ _ _).mp hBv, ⟨_, _, _, rfl⟩⟩
   · by_cases hkR : k = rid.toObjId
     · subst hkR
-      exact Or.inr ⟨r, { r with prev := none }, (SystemState.getReply?_eq_some_iff _ _ _).mp hR,
-        (SystemState.getReply?_eq_some_iff _ _ _).mp hRv, ⟨none, r.next, rfl⟩⟩
+      exact Or.inr ⟨r, { r with prevCode := 0 }, (SystemState.getReply?_eq_some_iff _ _ _).mp hR,
+        (SystemState.getReply?_eq_some_iff _ _ _).mp hRv, ⟨_, _, _, rfl⟩⟩
     · exact Or.inl (hFrame k hkB hkR)
 
 theorem severReplyFrameBelowStores_preserves_objects_invExt {st st' : SystemState}
@@ -5781,13 +5788,13 @@ theorem severReplyFrameBelowStores_transport {P : SystemState → Prop}
     (hB : st.getReply? below = some b) (hBn : b.next = some (.frame rid))
     (h : severReplyFrameBelowStores st rid below r b = .ok st') : P st' := by
   obtain ⟨s1, hS1, hS2⟩ := severReplyFrameBelowStores_cases h
-  have hP1 := hStore (x' := { b with next := none }) hObjInv hP hB rfl rfl hS1
+  have hP1 := hStore (x' := { b with nextFrameCode := 0, headOfCode := 0 }) hObjInv hP hB rfl rfl hS1
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hR1 : s1.getReply? rid = some r := by
     rw [SystemState.getReply?_eq_some_iff, storeObject_objects_ne st s1 below.toObjId rid.toObjId _
       (fun e => severReplyFrameBelow_ne hR hN hB hBn e.symm) hObjInv hS1]
     exact (SystemState.getReply?_eq_some_iff _ _ _).mp hR
-  exact hStore (x' := { r with prev := none }) hI1 hP1 hR1 rfl rfl hS2
+  exact hStore (x' := { r with prevCode := 0 }) hI1 hP1 hR1 rfl rfl hS2
 
 /-- **Take a frame that is not a head off its stack, in `O(1)`** — seL4's
 `reply_remove`, non-head branch.
@@ -5938,7 +5945,7 @@ theorem cutReplyFrameOut_eq_sever_of_no_frame_below {st st' : SystemState}
     (hBelow : cutFrameBelow? st rid r above = none) :
     cutReplyFrameOut st rid = .ok st' ↔
       ∃ s1, storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st = .ok ((), s1) ∧
-        storeObject rid.toObjId (.reply { r with prev := none, next := none }) s1
+        storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s1
           = .ok ((), st') := by
   unfold cutReplyFrameOut cutReplyFrameStores
   rw [hR]
@@ -5947,7 +5954,7 @@ theorem cutReplyFrameOut_eq_sever_of_no_frame_below {st st' : SystemState}
   | error e => simp
   | ok pr =>
     obtain ⟨u, s1⟩ := pr; cases u
-    cases hS2 : storeObject rid.toObjId (.reply { r with prev := none, next := none }) s1 with
+    cases hS2 : storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s1 with
     | error e => simp [hS2]
     | ok pr2 =>
       obtain ⟨u2, s2⟩ := pr2; cases u2
@@ -6842,7 +6849,7 @@ theorem cutReplyFrameOutOrSelf_store_cases (st : SystemState) (rid : SeLe4n.Repl
         exact ⟨t1, cutReplyFrameOutOrSelf st rid,
           Or.inr ⟨above, a, (a.unlinkedFrom rid),
             (SystemState.getReply?_eq_some_iff _ _ _).mp hA, hT1⟩,
-          Or.inr ⟨rid, o1, { r with prev := none, next := none }, hO1, hT2⟩, Or.inl rfl⟩
+          Or.inr ⟨rid, o1, { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }, hO1, hT2⟩, Or.inl rfl⟩
       · obtain ⟨_, hNe, hB, _⟩ := cutFrameBelow?_eq_some hBelow
         have hNeBR : below ≠ rid := cutFrameBelow?_ne_cut hR hN hBelow
         have hNeAR : above ≠ rid := cutFrameBelow?_above_ne_cut hR hA hP hBelow
@@ -6863,17 +6870,17 @@ theorem cutReplyFrameOutOrSelf_store_cases (st : SystemState) (rid : SeLe4n.Repl
         exact ⟨s1, s2,
           Or.inr ⟨above, a, (a.unlinkedFrom rid),
             (SystemState.getReply?_eq_some_iff _ _ _).mp hA, hS1⟩,
-          Or.inr ⟨below, b, { b with next := none }, hB1, hS2⟩,
-          Or.inr ⟨rid, r, { r with prev := none, next := none }, hR2, hS3⟩⟩
+          Or.inr ⟨below, b, { b with nextFrameCode := 0, headOfCode := 0 }, hB1, hS2⟩,
+          Or.inr ⟨rid, r, { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }, hR2, hS3⟩⟩
     · obtain ⟨s1, hS1, hS2⟩ := severReplyFrameBelowStores_cases hS
       have hBR := severReplyFrameBelow_ne hR hN hB hBn
       have hR1 : s1.objects[rid.toObjId]? = some (.reply r) := by
         rw [storeObject_objects_ne st s1 below.toObjId rid.toObjId _ (Ne.symm hBR) hInv hS1]
         exact (SystemState.getReply?_eq_some_iff _ _ _).mp hR
       exact ⟨s1, cutReplyFrameOutOrSelf st rid,
-        Or.inr ⟨below, b, { b with next := none },
+        Or.inr ⟨below, b, { b with nextFrameCode := 0, headOfCode := 0 },
           (SystemState.getReply?_eq_some_iff _ _ _).mp hB, hS1⟩,
-        Or.inr ⟨rid, r, { r with prev := none }, hR1, hS2⟩, Or.inl rfl⟩
+        Or.inr ⟨rid, r, { r with prevCode := 0 }, hR1, hS2⟩, Or.inl rfl⟩
 /-- **The fold moves no Reply's `caller`, and no frame onto or off a stack
 head** — sharper than `replyStackRewrite`, which permits `next` to become a
 `.head` and so cannot answer "does this frame still head a stack?".
@@ -8662,7 +8669,7 @@ theorem storeDonationHeadPop_ok_of {s : SystemState} {scId : SeLe4n.SchedContext
     ∃ s', storeDonationHeadPop scId (some (rid, r)) s = .ok s' ∧
       ∀ (j : SeLe4n.ObjId) (o : KernelObject), s.objects[j]? = some o → (∀ r, o ≠ KernelObject.reply r) → s'.objects[j]? = some o := by
   have hG : s.getReply? rid = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hR
-  obtain ⟨s1, hS1⟩ : ∃ s1, storeObject rid.toObjId (.reply { r with prev := none, next := none }) s
+  obtain ⟨s1, hS1⟩ : ∃ s1, storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) s
       = .ok ((), s1) := ⟨_, rfl⟩
   have hInv1 := storeObject_preserves_objects_invExt s s1 _ _ hInv hS1
   have hC : storeDonationHeadClear (some rid) s = .ok s1 := by
@@ -8675,7 +8682,7 @@ theorem storeDonationHeadPop_ok_of {s : SystemState} {scId : SeLe4n.SchedContext
     obtain ⟨b, hB⟩ := hPrev p hP
     obtain ⟨b1, hB1⟩ := storeReply_keeps_reply hInv hS1 hB
     have hG1 : s1.getReply? p = some b1 := (SystemState.getReply?_eq_some_iff _ _ _).mpr hB1
-    obtain ⟨s2, hS2⟩ : ∃ s2, storeObject p.toObjId (.reply { b1 with next := some (.head scId) }) s1
+    obtain ⟨s2, hS2⟩ : ∃ s2, storeObject p.toObjId (.reply { b1 with nextFrameCode := 0, headOfCode := scId.word }) s1
         = .ok ((), s2) := ⟨_, rfl⟩
     refine ⟨s2, ?_, fun j o hJ hO => storeReply_keeps_nonReply hInv1 hB1 hS2
       (storeReply_keeps_nonReply hInv hR hS1 hJ hO) hO⟩
@@ -9449,8 +9456,9 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
       ((none : Option (SeLe4n.ReplyId × Reply)).bind (fun p => p.2.prev))
       = { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) } := by
     show ({ sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
-                    scReply := (none : Option SeLe4n.ReplyId) } : SchedContext) = _
-    rw [← hNoHead]
+                    scReplyCode := SeLe4n.ReplyId.linkCode (none : Option SeLe4n.ReplyId) } : SchedContext) = _
+    have hz : sc.scReplyCode = 0 := (SeLe4n.ReplyId.ofLinkCode_eq_none_iff _).mp hNoHead
+    rw [SeLe4n.ReplyId.linkCode_none, ← hz]
   unfold returnDonatedSchedContext SystemState.getSchedContext?
   rw [hSc]
   -- WS-OD OD4.4: at the bottom of the reply stack the outer-caller guard demands
@@ -10372,7 +10380,8 @@ theorem returnDonatedSchedContext_post_scReply
   obtain ⟨sc, head?, _hPre, hPost⟩ :=
     returnDonatedSchedContext_post_getSchedContext? st st' serverTid scId originalOwner hObjInv
       newOwner? h
-  exact ⟨_, head?, hPost, rfl⟩
+  refine ⟨_, head?, hPost, donationReturnSchedContext_scReply _ _ _ ?_⟩
+  cases head? <;> simp
 
 /-- Z7-C: returnDonatedSchedContext only modifies objects — the scheduler is preserved
 except for the reschedule flags its key hooks raise (KSC-1). -/

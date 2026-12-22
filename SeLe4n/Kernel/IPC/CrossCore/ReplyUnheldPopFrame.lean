@@ -104,7 +104,7 @@ theorem returnUnheldSchedContextInPlace_reply (st : SystemState)
     (hR : st.getReply? hr = some r) (hO : st.getTcb? owner = some ot)
     (hb : ∀ b, r.prev = some b → b ≠ hr) :
     (returnUnheldSchedContextInPlace st owner scId).objects[hr.toObjId]? =
-      some (.reply { r with prev := none, next := none }) := by
+      some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   have hRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hOo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hO
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc

@@ -253,7 +253,7 @@ theorem finaliseSchedContext_releases (x : SeLe4n.ObjId) (st : SystemState)
   rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hRo2]
   dsimp only
   rw [if_pos hRep]
-  obtain ⟨s3, hS3⟩ : ∃ s3, storeObject rid.toObjId (.reply { r with next := none }) s2 = .ok ((), s3) :=
+  obtain ⟨s3, hS3⟩ : ∃ s3, storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s2 = .ok ((), s3) :=
     ⟨_, rfl⟩
   rw [hS3]
   dsimp only
@@ -263,7 +263,7 @@ theorem finaliseSchedContext_releases (x : SeLe4n.ObjId) (st : SystemState)
   have hInv3 := storeObject_preserves_objects_invExt s2 s3 rid.toObjId _ hInv2 hS3
   have hG3 : s3.getSchedContext? ⟨x.word⟩ = some sc2 := by
     rw [SystemState.getSchedContext?_eq_some_iff]; exact hO3
-  refine ⟨{ sc2 with scReply := none }, ?_, hB2, rfl⟩
+  refine ⟨{ sc2 with scReplyCode := 0 }, ?_, hB2, rfl⟩
   rw [SystemState.updateSchedContext_eq_of_some hG3]
   dsimp only
   rw [show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x from rfl,

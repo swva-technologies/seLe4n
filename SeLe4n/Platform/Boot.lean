@@ -1138,8 +1138,7 @@ def untypedReferencesReservedIdleSlot (ut : UntypedObject) : Bool :=
     `replenishScOnCore` keys the replenishment queue by), its bound thread and
     — since WS-OD OD2.1 — its reply-stack head (`scReply`, a Reply object id).
     Budgets, periods, the badge, replenishment entries and the consumed time hold no id.
-    The head-link cell names the context's own id (`SchedContext.headLinkCell_eq`),
-    so the id check covers it. -/
+    The head is a word (`scReplyCode`, `0` for none) read through its view. -/
 def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
   match sc with
   | ⟨scId, _budget, _period, _badge, _sporadic, _refillMax, _budgetRemaining, _periodStart,
@@ -1148,15 +1147,15 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
      _refillSlot3Amount, _refillSlot3EligibleAt, _refillSlot4Amount, _refillSlot4EligibleAt,
      _refillSlot5Amount, _refillSlot5EligibleAt, _refillSlot6Amount, _refillSlot6EligibleAt,
      _refillSlot7Amount, _refillSlot7EligibleAt,
-     boundThreadCode, scReply, _isActive,
+     boundThreadCode, scReplyCode, _isActive,
      releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
-     _notificationCode, _headLinkCell, _hHeadLinkCell⟩ =>
+     _notificationCode⟩ =>
     SeLe4n.Kernel.isIdleObjId scId.toObjId ||
     -- **WS-ZA ZA6.3**: and its release-queue successor, which names a scheduling
     -- context by its id (`0` is none).
     (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releaseNextCode⟩) ||
     (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
-    scReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
+    (SeLe4n.ReplyId.ofLinkCode scReplyCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
 
 /-- PR #889 review round 8: a boot **Reply**'s own id, its blocked caller and its
     two reply-stack links — `prev` (a reply object id the round-6 arm did not
@@ -1167,14 +1166,13 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
     check covers it. -/
 def replyReferencesReservedIdleSlot (r : Reply) : Bool :=
   match r with
-  | ⟨replyId, callerCode, prev, next, stasherCode, _capTarget, _hCapTarget,
-     -- The id and frame-link cells name the reply's own id (`Reply.idCell_eq`).
-     _idCell, _frameLinkCell, _hIdCell, _hFrameLinkCell⟩ =>
+  | ⟨replyId, callerCode, prevCode, nextFrameCode, headOfCode, stasherCode, _capTarget,
+     _hCapTarget⟩ =>
     SeLe4n.Kernel.isIdleObjId replyId.toObjId ||
     (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
-    prev.any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
-    next.any (fun
+    (SeLe4n.ReplyId.ofLinkCode prevCode).any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
+    (ReplyStackLink.ofCodes nextFrameCode headOfCode).any (fun
       | .frame above => SeLe4n.Kernel.isIdleObjId above.toObjId
       | .head sc => SeLe4n.Kernel.isIdleObjId sc.toObjId)
 
@@ -2886,7 +2884,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
      _refillSlot7Amount, _refillSlot7EligibleAt,
      _boundThread, _scReply, _isActive,
      _releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
-     _notificationCode, _headLinkCell, _hHeadLinkCell⟩ =>
+     _notificationCode⟩ =>
     sc.period.isPositive &&
     decide (sc.budget.val ≤ sc.period.val) &&
     decide (sc.budgetRemaining.val ≤ sc.budget.val) &&
@@ -2938,9 +2936,8 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
     `PlatformConfig.wellFormed`. -/
 def bootSafeReplyCheck (r : Reply) : Bool :=
   match r with
-  | ⟨_replyId, _caller, _prev, _next, _stasher, _capTarget, _hCapTarget,
-     -- The id and frame-link cells name the reply's own id (`Reply.idCell_eq`).
-     _idCell, _frameLinkCell, _hIdCell, _hFrameLinkCell⟩ => r.isFree
+  | ⟨_replyId, _caller, _prevCode, _nextFrameCode, _headOfCode, _stasher, _capTarget,
+     _hCapTarget⟩ => r.isFree
 
 @[simp] theorem bootSafeReplyCheck_def (r : Reply) :
     bootSafeReplyCheck r = (r.caller.isNone && r.prev.isNone && r.next.isNone) := rfl

@@ -195,42 +195,79 @@ namespace ReplyStackLink
 @[simp] theorem head?_head (sc : SeLe4n.SchedContextId) :
     (ReplyStackLink.head sc).head? = some sc := rfl
 
-/-- WS-ZA ZA6.33: `some (.head sc)`, as the cell `c` when it already holds it
-(`SchedContext.headLinkCell`), read without building the link it is compared
-with. -/
-@[inline] def reuseHead (c : Option ReplyStackLink) (sc : SeLe4n.SchedContextId) :
-    Option ReplyStackLink :=
-  match c with
-  | some (.head s) => if s = sc then c else some (.head sc)
-  | _ => some (.head sc)
+/-- A stack link as two words, seL4's `call_stack_t` split by its `isHead`
+bit: `frameCode` is the id of the frame above (`0` unless a `.frame` link) and
+`headCode` the id of the context this frame heads (`0` unless a `.head` link),
+so no link is both words `0`. -/
+@[inline] def frameCode : Option ReplyStackLink → UInt64
+  | some (.frame r) => r.word
+  | _ => 0
 
-@[simp] theorem reuseHead_eq (c : Option ReplyStackLink) (sc : SeLe4n.SchedContextId) :
-    reuseHead c sc = some (.head sc) := by
-  unfold reuseHead
-  split
-  · next s =>
-    by_cases h : s = sc
-    · simp only [h, ↓reduceIte]
-    · simp only [h, ↓reduceIte]
+/-- The head word of a stack link (`frameCode`'s twin). -/
+@[inline] def headCode : Option ReplyStackLink → UInt64
+  | some (.head sc) => sc.word
+  | _ => 0
+
+/-- The link two words stand for: a `.head` link when the head word is not `0`,
+else a `.frame` link when the frame word is not `0`, else none. -/
+@[inline] def ofCodes (f h : UInt64) : Option ReplyStackLink :=
+  if h = 0 then (if f = 0 then none else some (.frame ⟨f⟩)) else some (.head ⟨h⟩)
+
+@[simp] theorem ofCodes_zero : ofCodes 0 0 = none := rfl
+@[simp] theorem frameCode_none : frameCode none = 0 := rfl
+@[simp] theorem frameCode_frame (r : SeLe4n.ReplyId) : frameCode (some (.frame r)) = r.word := rfl
+@[simp] theorem frameCode_head (sc : SeLe4n.SchedContextId) : frameCode (some (.head sc)) = 0 := rfl
+@[simp] theorem headCode_none : headCode none = 0 := rfl
+@[simp] theorem headCode_frame (r : SeLe4n.ReplyId) : headCode (some (.frame r)) = 0 := rfl
+@[simp] theorem headCode_head (sc : SeLe4n.SchedContextId) : headCode (some (.head sc)) = sc.word := rfl
+
+@[simp] theorem ofCodes_frame (r : SeLe4n.ReplyId) (h : r.word ≠ 0) :
+    ofCodes r.word 0 = some (.frame r) := by
+  simp [ofCodes, h]
+
+@[simp] theorem ofCodes_head (f : UInt64) (sc : SeLe4n.SchedContextId) (h : sc.word ≠ 0) :
+    ofCodes f sc.word = some (.head sc) := by
+  simp [ofCodes, h]
+
+/-- A link that names no reserved id reads back from its two words. -/
+theorem ofCodes_codes (o : Option ReplyStackLink) (h : frameCode o ≠ 0 ∨ headCode o ≠ 0 ∨ o = none) :
+    ofCodes (frameCode o) (headCode o) = o := by
+  rcases o with _ | (r | sc)
   · rfl
+  · rcases h with h | h | h
+    · exact ofCodes_frame r h
+    · exact absurd rfl h
+    · cases h
+  · rcases h with h | h | h
+    · exact absurd rfl h
+    · exact ofCodes_head 0 sc h
+    · cases h
 
-/-- WS-ZA ZA6.33: `some (.frame r)`, as the cell `c` when it already holds it
-(`Reply.frameLinkCell`), read without building the link it is compared with. -/
-@[inline] def reuseFrame (c : Option ReplyStackLink) (r : SeLe4n.ReplyId) :
-    Option ReplyStackLink :=
-  match c with
-  | some (.frame x) => if x = r then c else some (.frame r)
-  | _ => some (.frame r)
+@[simp] theorem ofCodes_eq_none_iff (f h : UInt64) : ofCodes f h = none ↔ f = 0 ∧ h = 0 := by
+  unfold ofCodes
+  by_cases hh : h = 0 <;> by_cases hf : f = 0 <;> simp [hh, hf]
 
-@[simp] theorem reuseFrame_eq (c : Option ReplyStackLink) (r : SeLe4n.ReplyId) :
-    reuseFrame c r = some (.frame r) := by
-  unfold reuseFrame
-  split
-  · next x =>
-    by_cases h : x = r
-    · simp only [h, ↓reduceIte]
-    · simp only [h, ↓reduceIte]
-  · rfl
+/-- A context a link reads as heading is never the reserved id: the view reads a
+head only off a nonzero word, so a head read off a stored link can be written
+back as the same word (`ofCodes_head`). -/
+theorem word_ne_zero_of_ofCodes_head {f h : UInt64} {sc : SeLe4n.SchedContextId}
+    (e : ofCodes f h = some (.head sc)) : sc.word ≠ 0 := by
+  unfold ofCodes at e
+  by_cases hh : h = 0
+  · rw [if_pos hh] at e; split at e <;> cases e
+  · rw [if_neg hh] at e; cases e; exact hh
+
+/-- A frame a link reads as is never the reserved id (`word_ne_zero_of_ofCodes_head`'s
+twin). -/
+theorem word_ne_zero_of_ofCodes_frame {f h : UInt64} {r : SeLe4n.ReplyId}
+    (e : ofCodes f h = some (.frame r)) : r.word ≠ 0 := by
+  unfold ofCodes at e
+  by_cases hh : h = 0
+  · rw [if_pos hh] at e
+    by_cases hf : f = 0
+    · rw [if_pos hf] at e; cases e
+    · rw [if_neg hf] at e; cases e; exact hf
+  · rw [if_neg hh] at e; cases e
 
 end ReplyStackLink
 
@@ -323,8 +360,11 @@ structure SchedContext where
 
       The chain this field heads is constrained by `donationChainWellFormed`
       (`SeLe4n/Kernel/IPC/Invariant/Defs.lean`) and erased by
-      `projectKernelObject`, in the same class as `boundThread`. -/
-  scReply : Option SeLe4n.ReplyId := none
+      `projectKernelObject`, in the same class as `boundThread`.  Held as one
+      word, seL4's pointer: the head reply's id, `0` for none; read through
+      `SchedContext.scReply`, so a donation push or pop writes a word and
+      builds nothing. -/
+  scReplyCode : UInt64 := 0
   isActive : Bool := false
   /-- WS-ZA ZA6.3: the context's place in a core's release queue, which links
       through the scheduling contexts as seL4-MCS's links through the TCBs
@@ -363,13 +403,6 @@ structure SchedContext where
       `ntfnSchedContext`).  A plain number in the context's own slot, as
       `yieldFromCode` holds the yield link.  Outside the refill view. -/
   notificationCode : UInt64 := 0
-  /-- WS-ZA ZA6.33: **the head link a donation push writes** into the frame it
-      pushes, `some (.head scId)`, built once with the context so the push
-      shares it (`SeLe4n.reuseSome`) rather than building two cells on every
-      donating call.  Read by the compiled push alone; no specification reads
-      it. -/
-  headLinkCell : Option ReplyStackLink := some (.head scId)
-  headLinkCell_eq : headLinkCell = some (.head scId) := by rfl
 deriving Repr
 
 /-- WS-ZA ZA5.2: the thread this context is bound to, read from its code.
@@ -378,6 +411,13 @@ Reducible, so a record update that leaves the code alone reads the old value by
 @[reducible, inline] def SchedContext.boundThread (sc : SchedContext) :
     Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode
+
+/-- The head of this context's reply stack, read from its word.  Reducible, so
+a record update that leaves the word alone reads the old head by `rfl`.  Written
+as `scReplyCode := r.word` (`0` for none). -/
+@[reducible, inline] def SchedContext.scReply (sc : SchedContext) :
+    Option SeLe4n.ReplyId :=
+  SeLe4n.ReplyId.ofLinkCode sc.scReplyCode
 
 /-- The notification this context is bound to, read from its code.  Reducible,
 so a record update that leaves the code alone reads the old value by `rfl`.
@@ -503,11 +543,11 @@ list. -/
     (scId : SeLe4n.SchedContextId) (budget : Budget) (period : Period)
     (badge : UInt64) (sporadic : Bool) (refillMax : Nat)
     (budgetRemaining : Budget) (periodStart : Nat) (boundThreadCode : UInt64)
-    (scReply : Option SeLe4n.ReplyId)
+    (scReplyCode : UInt64)
     (isActive : Bool) (releaseNextCode : UInt64)
     (releaseCoreCode : Nat) (releaseAt : Nat) (consumed : Nat) (yieldFromCode : UInt64)
-    (notificationCode : UInt64) (headLinkCell : Option ReplyStackLink) (hHead : headLinkCell = some (.head scId)) :
-    (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReply isActive releaseNextCode releaseCoreCode releaseAt consumed yieldFromCode notificationCode headLinkCell hHead).replenishments = sc.replenishments := rfl
+    (notificationCode : UInt64) :
+    (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReplyCode isActive releaseNextCode releaseCoreCode releaseAt consumed yieldFromCode notificationCode).replenishments = sc.replenishments := rfl
 
 /-- WS-ZA ZA6.3: a context with a first entry reads it first. -/
 @[simp] theorem SchedContext.replenishments_of_present {sc : SchedContext}
@@ -573,9 +613,13 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
     (sc.setTailSlot i e).boundThreadCode = sc.boundThreadCode := by
   unfold SchedContext.setTailSlot; split <;> rfl
 
+@[simp] theorem SchedContext.setTailSlot_scReplyCode (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
+    (sc.setTailSlot i e).scReplyCode = sc.scReplyCode := by
+  unfold SchedContext.setTailSlot; split <;> rfl
+
 @[simp] theorem SchedContext.setTailSlot_scReply (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
     (sc.setTailSlot i e).scReply = sc.scReply := by
-  unfold SchedContext.setTailSlot; split <;> rfl
+  simp only [SchedContext.scReply, SchedContext.setTailSlot_scReplyCode]
 
 @[simp] theorem SchedContext.setTailSlot_isActive (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
     (sc.setTailSlot i e).isActive = sc.isActive := by
@@ -657,11 +701,15 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
   | nil => rfl
   | cons e l ih => simp only [SchedContext.writeTail, ih, SchedContext.setTailSlot_boundThreadCode]
 
-@[simp] theorem SchedContext.writeTail_scReply (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
-    (sc.writeTail i l).scReply = sc.scReply := by
+@[simp] theorem SchedContext.writeTail_scReplyCode (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
+    (sc.writeTail i l).scReplyCode = sc.scReplyCode := by
   induction l generalizing sc i with
   | nil => rfl
-  | cons e l ih => simp only [SchedContext.writeTail, ih, SchedContext.setTailSlot_scReply]
+  | cons e l ih => simp only [SchedContext.writeTail, ih, SchedContext.setTailSlot_scReplyCode]
+
+@[simp] theorem SchedContext.writeTail_scReply (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
+    (sc.writeTail i l).scReply = sc.scReply := by
+  simp only [SchedContext.scReply, SchedContext.writeTail_scReplyCode]
 
 @[simp] theorem SchedContext.writeTail_isActive (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
     (sc.writeTail i l).isActive = sc.isActive := by
@@ -743,9 +791,13 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
     (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).boundThreadCode = sc.boundThreadCode := by
   simp [SchedContext.withReplenishments]
 
+@[simp] theorem SchedContext.withReplenishments_scReplyCode (sc : SchedContext)
+    (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).scReplyCode = sc.scReplyCode := by
+  simp [SchedContext.withReplenishments]
+
 @[simp] theorem SchedContext.withReplenishments_scReply (sc : SchedContext)
     (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).scReply = sc.scReply := by
-  simp [SchedContext.withReplenishments]
+  simp only [SchedContext.scReply, SchedContext.withReplenishments_scReplyCode]
 
 @[simp] theorem SchedContext.withReplenishments_isActive (sc : SchedContext)
     (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).isActive = sc.isActive := by

@@ -281,7 +281,7 @@ theorem cutCancelledCallerHead_holdersNameTheirContexts (st : SystemState) (tcb 
         (by rw [hRo]; rfl)
       have hI1 := storeObject_preserves_objects_invExt s0 s1 _ _ h0.1 hS
       have F2 := SchedLinkFrame.updateSchedContext s1 scId
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
       exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
         holdersNameTheirContexts.of_binding (F1.trans F2).binding h0.2⟩)
     (fun s0 _ holder ht _ h0 _ hT _ => by

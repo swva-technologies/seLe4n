@@ -45,8 +45,8 @@ noncomputable def schedContextUnbindReply (st : SystemState) (x : SeLe4n.ObjId) 
       match st.getReply? rid with
       | some r =>
         if replyStackLinkHeads x r.next then
-          match storeObject rid.toObjId (.reply { r with next := none }) st with
-          | .ok ((), st1) => st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }
+          match storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
+          | .ok ((), st1) => st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }
           | .error _ => st
         else st
       | none => st
@@ -65,8 +65,8 @@ object cell and no store result is built (`schedContextUnbindReply_eq_impl`). -/
       match st.getReply? rid with
       | some r =>
         if replyStackLinkHeads x r.next then
-          (st.storeReplyWith rid.toObjId fun r => { r with next := none }).updateSchedContext
-            ⟨x.word⟩ fun sc => { sc with scReply := none }
+          (st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }).updateSchedContext
+            ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }
         else st
       | none => st
     | none => st
@@ -90,7 +90,7 @@ object cell and no store result is built (`schedContextUnbindReply_eq_impl`). -/
         dsimp only
         split
         · rw [SystemState.storeObject_reply_eq_storeReplyWith
-            ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with next := none })]
+            ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with nextFrameCode := 0, headOfCode := 0 })]
         · rfl
 
 theorem replyStackLinkHeads_spec {x : SeLe4n.ObjId} {n : Option ReplyStackLink}
@@ -110,9 +110,9 @@ theorem schedContextUnbindReply_cases (st : SystemState) (x : SeLe4n.ObjId) :
       ∃ (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply) (st1 : SystemState),
         st.getSchedContext? ⟨x.word⟩ = some sc ∧ sc.scReply = some rid ∧
         st.getReply? rid = some r ∧ r.next = some (.head ⟨x.word⟩) ∧
-        storeObject rid.toObjId (.reply { r with next := none }) st = .ok ((), st1) ∧
+        storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st = .ok ((), st1) ∧
         schedContextUnbindReply st x =
-          st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none } := by
+          st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 } := by
   unfold schedContextUnbindReply
   split
   · rename_i sc hSc
@@ -137,8 +137,8 @@ theorem schedContextUnbindReply_induct (P : SystemState → SystemState → Prop
     (hW : ∀ (sc : SchedContext) (rid : SeLe4n.ReplyId) (r : Reply) (st1 : SystemState),
       st.getSchedContext? ⟨x.word⟩ = some sc → sc.scReply = some rid →
       st.getReply? rid = some r → r.next = some (.head ⟨x.word⟩) →
-      storeObject rid.toObjId (.reply { r with next := none }) st = .ok ((), st1) →
-      P st (st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none })) :
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st = .ok ((), st1) →
+      P st (st1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 })) :
     P st (schedContextUnbindReply st x) := by
   rcases schedContextUnbindReply_cases st x with h | ⟨sc, rid, r, st1, h1, h2, h3, h4, h5, h⟩
   · rw [h]; exact hId

@@ -90,7 +90,7 @@ where a read the specification refuses on finds nothing. -/
     | none => st
     | some ht =>
       let kept := heldPopOwnerCode ht.scBindingOwnerCode 0
-      (st.updateSchedContext scId fun s => { s with scReply := none }).updateTcb holder
+      (st.updateSchedContext scId fun s => { s with scReplyCode := 0 }).updateTcb holder
         fun t => { t with scBindingScCode := scId.word, scBindingOwnerCode := kept }
 
 /-- **A held pop of a context heading no stack that succeeds is the written
@@ -263,7 +263,7 @@ nothing. -/
         let hdom := ht.domain
         let he := hasSufficientBudget st ht
         let s1 := st.updateSchedContext scId fun s =>
-          { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := none }
+          { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := 0 }
         let s4 := s1.updateTcb owner fun t =>
           { t with scBindingScCode := scId.word, scBindingOwnerCode := 0 }
         let s5 := s4.updateTcb holder fun t =>
@@ -325,9 +325,9 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using
         storeLeavesIndexAndTypes_of_getElem? hScO (by simp [KernelObject.objectType])),
       SystemState.updateSchedContext_eq_of_some hSc]
-    simp only [storeDonationHeadPop_none]
+    simp only [storeDonationHeadPop_none, SeLe4n.ReplyId.linkCode_none]
     generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-      { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := none }) } :
+      { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := 0 }) } :
         SystemState) = S1
     have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
       rw [← hS1, ObjectStore.getElem?_insert', if_neg (fun e => hx (eq_of_beq e))]

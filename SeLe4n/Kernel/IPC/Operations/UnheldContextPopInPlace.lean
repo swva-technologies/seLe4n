@@ -53,13 +53,13 @@ states the states on which it is the specification's). -/
           let odom := ot.domain
           let oe := hasSufficientBudget st ot
           let s1 := st.updateSchedContext scId fun s =>
-            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := rprev }
+            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
           let s2 := s1.modifyObject hr.toObjId
-            (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
+            (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           let s3 := match rprev with
             | none => s2
             | some b => s2.modifyObject b.toObjId
-                (SystemState.mapReplyObject fun x => { x with next := rnext })
+                (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
           let s4 := s3.updateTcb owner fun t =>
             { t with scBindingScCode := scId.word, scBindingOwnerCode := outer }
           markKeyChangeParts (markCandidacyGainFor s4 owner oe) owner op od odom
@@ -121,7 +121,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := r.prev }) } :
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := SeLe4n.ReplyId.linkCode (r.prev) }) } :
       SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx
@@ -138,15 +138,15 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL1 hLr)]
   simp only []
   have hM2 : S1.modifyObject hr.toObjId (SystemState.mapReplyObject fun x =>
-        { x with prev := none, next := none }) =
-      { S1 with objects := S1.objects.insert hr.toObjId (.reply { r with prev := none, next := none }) } := by
+        { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) =
+      { S1 with objects := S1.objects.insert hr.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hR1)]
     rfl
   rw [hM2]
   have hFr1 := (hK1 _).trans hFr
   generalize hS2 : ({ S1 with objects := S1.objects.insert hr.toObjId (.reply
-    { r with prev := none, next := none }) } : SystemState) = S2
+    { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) } : SystemState) = S2
   have hO2 : ∀ x, hr.toObjId ≠ x → S2.objects[x]? = S1.objects[x]? := fun x hx => by
     rw [← hS2]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFr1 hx
   have hK2 : ∀ x, S2.objects.findsKey x = st.objects.findsKey x := fun x => by
@@ -162,7 +162,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
       (match r.prev with
         | none => S2
         | some b => S2.modifyObject b.toObjId
-            (SystemState.mapReplyObject fun x => { x with next := r.next })) = T ∧
+            (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (r.next), headOfCode := ReplyStackLink.headCode (r.next) })) = T ∧
       T.objects[owner.toObjId]? = some (.tcb ot) ∧
       storeLeavesIndexAndTypes T owner.toObjId .tcb = true := by
     cases hP : r.prev with
@@ -178,12 +178,12 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
       have hB2 : S2.objects[b.toObjId]? = some (.reply bR) :=
         ((hO2 _ hRB).trans (hO1 _ hScB)).trans hBO
       have hFb2 := (hK2 _).trans hFb
-      refine ⟨{ S2 with objects := S2.objects.insert b.toObjId (.reply { bR with next := some (.head scId) }) }, ?_, ?_, ?_, ?_⟩
+      refine ⟨{ S2 with objects := S2.objects.insert b.toObjId (.reply { bR with nextFrameCode := 0, headOfCode := scId.word }) }, ?_, ?_, ?_, ?_⟩
       · rw [storeReplyReHead_some, (SystemState.getReply?_eq_some_iff _ _ _).mpr hB2]
         simp only []
         rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL2 hLb)]
       · show S2.modifyObject b.toObjId (SystemState.mapReplyObject fun x =>
-            { x with next := r.next }) = _
+            { x with nextFrameCode := ReplyStackLink.frameCode (r.next), headOfCode := ReplyStackLink.headCode (r.next) }) = _
         unfold SystemState.modifyObject
         rw [ObjectStore.modify_of_getElem? (by exact hB2), hNext]
         rfl

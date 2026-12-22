@@ -275,7 +275,7 @@ theorem keepDonatedSchedContext_preserves_donationChainWellFormed_of_except
     donationHeadPop_preserves_donationChainWellFormed_of_except hObjInv
       (fun hNone => hChainNone sc hScGet (hNone ▸ hHead))
       (fun rid r hSome => hChainHead sc rid r hScGet (hSome ▸ hHead))
-      hScGet hHead rfl hS1 hS2
+      hScGet hHead (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)) hS1 hS2
   exact donationChainWellFormed_of_frame
     (donationChainFrame_of_tcb_rewrite hInv2 (lookupTcb_some_objects s2 holder ht hL) hS3) hChain2
 

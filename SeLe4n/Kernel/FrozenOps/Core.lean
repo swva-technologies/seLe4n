@@ -889,26 +889,26 @@ def frozenCutReplyFrameStores (st : FrozenSystemState) (rid above : SeLe4n.Reply
     match frozenWithObjectStored st above.toObjId (.reply (a.unlinkedFrom rid)) with
     | .error e => .error e
     | .ok st1 =>
-      frozenWithObjectStored st1 rid.toObjId (.reply { r with prev := none, next := none })
+      frozenWithObjectStored st1 rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
   | some (below, b) =>
     match frozenWithObjectStored st above.toObjId
         (.reply (a.unlinkedFrom rid)) with
     | .error e => .error e
     | .ok st1 =>
       match frozenWithObjectStored st1 below.toObjId
-          (.reply { b with next := none }) with
+          (.reply { b with nextFrameCode := 0, headOfCode := 0 }) with
       | .error e => .error e
       | .ok st2 =>
-        frozenWithObjectStored st2 rid.toObjId (.reply { r with prev := none, next := none })
+        frozenWithObjectStored st2 rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
 
 /-- **Frozen mirror of `severReplyFrameBelowStores`**: the cut of a contextless
 stack top from the frame below -- that frame's `next` cleared, then the cut
 frame's `prev` -- in the order the live cut writes them. -/
 def frozenSeverReplyFrameBelowStores (st : FrozenSystemState) (rid below : SeLe4n.ReplyId)
     (r b : SeLe4n.Kernel.Reply) : Except KernelError FrozenSystemState :=
-  match frozenWithObjectStored st below.toObjId (.reply { b with next := none }) with
+  match frozenWithObjectStored st below.toObjId (.reply { b with nextFrameCode := 0, headOfCode := 0 }) with
   | .error e => .error e
-  | .ok st1 => frozenWithObjectStored st1 rid.toObjId (.reply { r with prev := none })
+  | .ok st1 => frozenWithObjectStored st1 rid.toObjId (.reply { r with prevCode := 0 })
 
 /-- **WS-HP HP8, frozen mirror**: cut the frame `rid` out of its reply stack.
 
@@ -984,7 +984,7 @@ theorem frozenCutReplyFrameStores_eq_sever_of_no_frame_below
       match frozenWithObjectStored st above.toObjId (.reply (a.unlinkedFrom rid)) with
       | .error e => .error e
       | .ok st1 =>
-        frozenWithObjectStored st1 rid.toObjId (.reply { r with prev := none, next := none }) := by
+        frozenWithObjectStored st1 rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   unfold frozenCutReplyFrameStores
   rw [h]
 
@@ -1164,7 +1164,7 @@ def frozenStoreDonationHeadPop (st : FrozenSystemState) (scId : SeLe4n.SchedCont
     | none => .error .objectNotFound
     | some h =>
       match frozenWithObjectStored st rid.toObjId
-          (.reply { h with prev := none, next := none }) with
+          (.reply { h with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) with
       | .error e => .error e
       | .ok st1 =>
         match r.prev with
@@ -1174,7 +1174,7 @@ def frozenStoreDonationHeadPop (st : FrozenSystemState) (scId : SeLe4n.SchedCont
           | none => .error .objectNotFound
           | some b =>
             frozenWithObjectStored st1 below.toObjId
-              (.reply { b with next := some (.head scId) })
+              (.reply { b with nextFrameCode := 0, headOfCode := scId.word })
 
 /-- **WS-RM, frozen mirror**: hand a donated scheduling context back.
 

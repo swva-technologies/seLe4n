@@ -5156,7 +5156,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
     (hBelow : cutFrameBelow? st rid r above = some (below, b))
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
     st'.getReply? above = some (a.unlinkedFrom rid) ∧
-      st'.getReply? below = some { b with next := none } := by
+      st'.getReply? below = some { b with nextFrameCode := 0, headOfCode := 0 } := by
   -- The splice ran: `rid` resolves, names a frame above, and that frame links back.
   have hStores : cutReplyFrameStores st rid above r a
       = .ok (cutReplyFrameOutOrSelf st rid) := by
@@ -5199,7 +5199,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
       rw [hFrame1 above.toObjId (fun hx => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hAboveVal
     have hBelow1 : st1.objects[below.toObjId]?
-        = some (.reply { b with next := none }) := by
+        = some (.reply { b with nextFrameCode := 0, headOfCode := 0 }) := by
       rw [hFrame1 below.toObjId (fun hx => hNeBR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hBelowVal
     cases hT : st1.getTcb? caller with
@@ -5258,7 +5258,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
     (hA : st.getReply? above = some a) (hP : a.prev = some rid)
     (hAN : a.next ≠ some (.frame rid))
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
-    st'.getReply? above = some { a with prev := none } := by
+    st'.getReply? above = some { a with prevCode := 0 } := by
   -- Nothing below a bottom frame.
   have hBelow : cutFrameBelow? st rid r above = none := by
     unfold cutFrameBelow?; rw [hBottom]
@@ -5306,7 +5306,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
       | some r0 =>
         rw [hGetR] at hCons
         exact storeObject_objects_ne _ st1 rid.toObjId x _ hx hInvSp hCons
-    have hAbove1 : st1.objects[above.toObjId]? = some (.reply { a with prev := none }) := by
+    have hAbove1 : st1.objects[above.toObjId]? = some (.reply { a with prevCode := 0 }) := by
       rw [hFrame1 above.toObjId (fun hx => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hx))]
       exact (getReply?_eq_some_iff _ _ _).mp hAboveVal
     cases hT : st1.getTcb? caller with
@@ -15500,8 +15500,8 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
       have hObjInv1 : s1.objects.invExt :=
         SeLe4n.Model.storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
       rcases cutReplyFrameStores_sever_cut_read hObjInv hR hA hS1 with hR1 | hR1
-      · exact hStore (x' := { r with prev := none, next := none }) hObjInv1 hP1 hR1 rfl rfl hS2
-      · exact hStore (x' := { r with prev := none, next := none }) hObjInv1 hP1 hR1
+      · exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hR1 rfl rfl hS2
+      · exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hR1
           (Reply.unlinkedFrom_caller r rid).symm (Reply.unlinkedFrom_stasherCode r rid).symm hS2
     · obtain ⟨_, hNe, hB, _⟩ := cutFrameBelow?_eq_some hBelow
       have hNeBR : below ≠ rid := cutFrameBelow?_ne_cut hR hN hBelow
@@ -15516,7 +15516,7 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
           (fun hEq => hNe (SeLe4n.ReplyId.toObjId_injective _ _ hEq)) hObjInv hS1]
         exact (getReply?_eq_some_iff _ _ _).mp hB
       have hP2 : P s2 :=
-        hStore (x' := { b with next := none }) hObjInv1 hP1 hB1 rfl rfl hS2
+        hStore (x' := { b with nextFrameCode := 0, headOfCode := 0 }) hObjInv1 hP1 hB1 rfl rfl hS2
       have hObjInv2 : s2.objects.invExt :=
         SeLe4n.Model.storeObject_preserves_objects_invExt s1 s2 _ _ hObjInv1 hS2
       have hR2 : s2.getReply? rid = some r := by
@@ -15526,7 +15526,7 @@ theorem cutReplyFrameOut_transport {P : SystemState → Prop}
           storeObject_objects_ne st s1 above.toObjId rid.toObjId _
             (fun hEq => hNeAR (SeLe4n.ReplyId.toObjId_injective _ _ hEq).symm) hObjInv hS1]
         exact (getReply?_eq_some_iff _ _ _).mp hR
-      exact hStore (x' := { r with prev := none, next := none }) hObjInv2 hP2 hR2 rfl rfl hS3
+      exact hStore (x' := { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) hObjInv2 hP2 hR2 rfl rfl hS3
 
 /-- WS-RR RR8.16: the fold inherits the transport. -/
 theorem cutReplyFrameOutOrSelf_transport {P : SystemState → Prop}

@@ -1231,11 +1231,11 @@ noncomputable def cutHeadFrameKeepingContext (st : SystemState) (rid : SeLe4n.Re
     match st.getReply? rid with
     | none => st
     | some r =>
-      match storeObject rid.toObjId (.reply { r with next := none }) st with
+      match storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
       | .error _ => st
       | .ok ((), st1) =>
         let st2 := st1.updateSchedContext scId fun sc =>
-          { sc with scReply := none }
+          { sc with scReplyCode := 0 }
         match (st2.getSchedContext? scId).bind (·.boundThread) with
         | none => st2
         | some holder =>
@@ -1269,9 +1269,9 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
         match sc0.scReply with
         | some x =>
           if x == rid then
-            let st1 := st.storeReplyWith rid.toObjId fun r => { r with next := none }
+            let st1 := st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }
             let st2 := st1.updateSchedContext s0 fun sc =>
-              { sc with scReply := none }
+              { sc with scReplyCode := 0 }
             match st2.getSchedContext? s0 with
             | none => st2
             | some sc =>
@@ -1323,12 +1323,12 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
             by_cases hx : x = rid
             · simp only [hx, beq_self_eq_true, ↓reduceIte]
               have hS := SystemState.storeObject_reply_eq_storeReplyWith
-                ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with next := none })
+                ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with nextFrameCode := 0, headOfCode := 0 })
               simp only [] at hS
               rw [hS]
               dsimp only
-              generalize (st.storeReplyWith rid.toObjId fun r => { r with next := none }).updateSchedContext
-                s0 (fun sc => { sc with scReply := none }) = st2
+              generalize (st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }).updateSchedContext
+                s0 (fun sc => { sc with scReplyCode := 0 }) = st2
               cases st2.getSchedContext? s0 with
               | none => rfl
               | some sc =>
@@ -1393,21 +1393,21 @@ theorem cutHeadFrameKeepingContext_cases (st : SystemState) (rid : SeLe4n.ReplyI
     cutHeadFrameKeepingContext st rid = st ∨
     ∃ (scId : SeLe4n.SchedContextId) (r : Reply) (st1 : SystemState),
       replyFrameHeadContext? st rid = some scId ∧ st.getReply? rid = some r ∧
-      storeObject rid.toObjId (.reply { r with next := none }) st = .ok ((), st1) ∧
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st = .ok ((), st1) ∧
       (cutHeadFrameKeepingContext st rid = st1.updateSchedContext scId (fun sc =>
-          { sc with scReply := none }) ∨
+          { sc with scReplyCode := 0 }) ∨
        ∃ (holder : SeLe4n.ThreadId) (ht : TCB) (o : SeLe4n.ThreadId),
          ((st1.updateSchedContext scId fun sc =>
-            { sc with scReply := none }).getSchedContext? scId).bind
+            { sc with scReplyCode := 0 }).getSchedContext? scId).bind
               (·.boundThread) = some holder ∧
          (st1.updateSchedContext scId fun sc =>
-            { sc with scReply := none }).getTcb? holder = some ht ∧
+            { sc with scReplyCode := 0 }).getTcb? holder = some ht ∧
          ht.schedContextBinding = .donated scId o ∧
          cutHeadFrameKeepingContext st rid =
            markKeyChangeFrom (st1.updateSchedContext scId fun sc =>
-               { sc with scReply := none })
+               { sc with scReplyCode := 0 })
              ((st1.updateSchedContext scId fun sc =>
-               { sc with scReply := none }).updateTcb holder
+               { sc with scReplyCode := 0 }).updateTcb holder
                  fun t => { t with scBindingOwnerCode := 0 }) holder) := by
   unfold cutHeadFrameKeepingContext
   cases hH : replyFrameHeadContext? st rid with
@@ -1417,14 +1417,14 @@ theorem cutHeadFrameKeepingContext_cases (st : SystemState) (rid : SeLe4n.ReplyI
     | none => exact .inl rfl
     | some r =>
       dsimp only
-      cases hS : storeObject rid.toObjId (.reply { r with next := none }) st with
+      cases hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st with
       | error => exact .inl rfl
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
         refine .inr ⟨scId, r, st1, rfl, rfl, hS, ?_⟩
         dsimp only
         generalize st1.updateSchedContext scId (fun sc =>
-          { sc with scReply := none }) = st2
+          { sc with scReplyCode := 0 }) = st2
         cases hB : (st2.getSchedContext? scId).bind (·.boundThread) with
         | none => exact .inl rfl
         | some holder =>
@@ -1451,8 +1451,8 @@ theorem cutHeadFrameKeepingContext_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1471,8 +1471,8 @@ theorem cutThreadHeadFrameKeepingContext_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1492,8 +1492,8 @@ theorem cutCancelledCallerHead_closed (P : SystemState → Prop)
     (hStore : ∀ (s s1 : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
       (scId : SeLe4n.SchedContextId), P s → replyFrameHeadContext? s rid = some scId →
       s.getReply? rid = some r →
-      storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
-      P (s1.updateSchedContext scId fun sc => { sc with scReply := none }))
+      storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
+      P (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }))
     (hHolder : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
       (ht : TCB) (o : SeLe4n.ThreadId), P s →
       (s.getSchedContext? scId).bind (·.boundThread) = some holder →
@@ -1570,19 +1570,19 @@ theorem cutHeadFrameKeepingContext_getReply? (st : SystemState) (rid : SeLe4n.Re
     (hInv : st.objects.invExt) {scId : SeLe4n.SchedContextId}
     (hH : replyFrameHeadContext? st rid = some scId) :
     ∃ r, st.getReply? rid = some r ∧
-      (cutHeadFrameKeepingContext st rid).getReply? rid = some { r with next := none } := by
+      (cutHeadFrameKeepingContext st rid).getReply? rid = some { r with nextFrameCode := 0, headOfCode := 0 } := by
   obtain ⟨r, _, hR, _, _, _⟩ := replyFrameHeadContext?_eq_some hH
   refine ⟨r, hR, ?_⟩
   rw [SystemState.getReply?_eq_some_iff]
-  have hS : storeObject rid.toObjId (.reply { r with next := none }) st =
+  have hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) st =
       .ok ((), _) := rfl
   have hI1 := storeObject_preserves_objects_invExt st _ _ _ hInv hS
   have h1 := storeObject_objects_eq st _ _ _ hInv hS
   have h2 := updateSchedContext_objects_of_not_sc _ scId
-    (fun sc => { sc with scReply := none }) hI1 _ _ h1
+    (fun sc => { sc with scReplyCode := 0 }) hI1 _ _ h1
     (fun _ h => by cases h)
   have hI2 := SystemState.updateSchedContext_preserves_objects_invExt _ scId
-    (fun sc => { sc with scReply := none }) hI1
+    (fun sc => { sc with scReplyCode := 0 }) hI1
   unfold cutHeadFrameKeepingContext
   rw [hH, hR]
   simp only [hS]
@@ -1611,6 +1611,7 @@ theorem replyFrameHeadContext?_cutHeadFrameKeepingContext (st : SystemState)
     obtain ⟨r, _, hR'⟩ := cutHeadFrameKeepingContext_getReply? st rid hInv hH
     unfold replyFrameHeadContext?
     rw [hR']
+    rfl
 
 /-- WS-ZA ZA6.33: **so the cancelled caller is owed nothing back** once its head
 is cut: the reclaim's trigger reads the frame's head. -/

@@ -339,7 +339,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hPt' : P.objects[tid.toObjId]? = some (.tcb t) :=
     releaseAgreeAt_of_not_sc hAgS hPt (fun _ e => by cases e)
   have hPr' : P.objects[rid.toObjId]? =
-      some (.reply { rp.consumed with prev := none, next := none }) :=
+      some (.reply { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
     releaseAgreeAt_of_not_sc hAgS hPr (fun _ e => by cases e)
   have hsP : P.objects[s.toObjId]? = some (.tcb sTcb1) :=
     releaseAgreeAt_of_not_sc hAgS hsR (fun _ e => by cases e)
@@ -409,12 +409,13 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     dsimp only
     rw [ha]
   refine ⟨popAgreeAt_endpoint (hComb _ hEc hEr) hE, sTcb1, hsP, hKept, hBind, hDs, hDt, ?_⟩
-  have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+  have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
     have h := Reply.consumed_caller rp
     simp only [Reply.caller] at h
-    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
+    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+          SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
   have hPtG : P.getTcb? tid = some t := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt'
-  have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
+  have hPrG : P.getReply? rid = some { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
   have hkPG : P.getSchedContext? ⟨k⟩ = some scP :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hkP

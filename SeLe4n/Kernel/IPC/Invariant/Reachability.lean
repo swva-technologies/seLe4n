@@ -474,15 +474,15 @@ and re-proves the chain invariant of the result, which is what keeps the pop's
 preservation theorem from being exercised only on the `head? = none` arm. -/
 def witnessChainSchedContext : SchedContext :=
   { SchedContext.empty donationChainWitnessContext with
-      scReply := some donationChainWitnessInner }
+      scReplyCode := donationChainWitnessInner.word }
 
 /-- The witness's inner (head) reply: heads the context (`next := .head`), links
 down to the outer one.  Public for the same reason as `witnessChainSchedContext`. -/
 def witnessChainInnerReply : Reply :=
   { replyId := donationChainWitnessInner,
     callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessInnerCaller),
-    prev := some donationChainWitnessOuter,
-    next := some (.head donationChainWitnessContext) }
+    prevCode := donationChainWitnessOuter.word,
+    nextFrameCode := 0, headOfCode := donationChainWitnessContext.word }
 
 /-- The witness's outer reply: answers the head above it (`next := .frame`) and
 is the bottom of the stack.  Public for the same reason as
@@ -490,7 +490,7 @@ is the bottom of the stack.  Public for the same reason as
 def witnessChainOuterReply : Reply :=
   { replyId := donationChainWitnessOuter,
     callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessOuterCaller),
-    next := some (.frame donationChainWitnessInner) }
+    nextFrameCode := donationChainWitnessInner.word, headOfCode := 0 }
 
 -- The three stores are the pure store (`withObjectStored`, `v0.35.73`): each
 -- key held nothing in the boot state, and the witness the pop is run on now
@@ -577,14 +577,16 @@ theorem donationChainWitness_chain :
       = some (some donationChainWitnessOuter, some (.head donationChainWitnessContext)) := by
     unfold replyStackLinksAt? SystemState.getObject?
     rw [donationChainWitness_lookup_cases]
-    simp [replyStackLinks?, witnessChainInnerReply]
+    simp [replyStackLinks?, Reply.next, Reply.prev, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, donationChainWitnessContext, witnessChainInnerReply]
   have hOuter : replyStackLinksAt? donationChainWitness donationChainWitnessOuter
       = some (none, some (.frame donationChainWitnessInner)) := by
     unfold replyStackLinksAt? SystemState.getObject?
     rw [donationChainWitness_lookup_cases]
-    simp [replyStackLinks?, witnessChainOuterReply,
+    simp [replyStackLinks?, Reply.next, Reply.prev, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode,
+      witnessChainOuterReply,
       show (donationChainWitnessInner.toObjId == donationChainWitnessOuter.toObjId) = false from
-        by decide]
+        by decide,
+      show donationChainWitnessInner.word ≠ 0 from by decide]
   have hTail : donationChainWalk donationChainWitness (.frame donationChainWitnessInner) 1
       (some donationChainWitnessOuter) = some [donationChainWitnessOuter] := by
     rw [donationChainWalk_succ, hOuter]; simp
@@ -637,7 +639,7 @@ theorem donationChainWitness_wellFormed :
     intro scId sc hSc rid hRid
     obtain ⟨rfl, rfl⟩ := hScCases scId sc hSc
     have hRid' : rid = donationChainWitnessInner := by
-      simpa [witnessChainSchedContext] using hRid.symm
+      simpa [Reply.next, Reply.prev, SchedContext.scReply, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, donationChainWitnessContext, witnessChainSchedContext] using hRid.symm
     subst hRid'
     refine ⟨witnessChainInnerReply, ?_, rfl⟩
     rw [donationChainWitness_lookup_cases]
@@ -652,13 +654,13 @@ theorem donationChainWitness_wellFormed :
         (SeLe4n.ReplyId.toObjId_injective _ _ (eq_of_beq hKey)).symm
       subst hRid
       have hScId : scId = donationChainWitnessContext := by
-        simpa [witnessChainInnerReply] using hNext.symm
+        simpa [Reply.next, Reply.prev, SchedContext.scReply, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, donationChainWitnessContext, witnessChainInnerReply] using hNext.symm
       subst hScId
       refine ⟨witnessChainSchedContext, ?_, rfl⟩
       rw [donationChainWitness_lookup_cases]
       simp [hInnerNe, hOuterNe]
     · split at hR
-      · cases hR; simp [witnessChainOuterReply] at hNext
+      · cases hR; simp [Reply.next, ReplyStackLink.ofCodes, witnessChainOuterReply] at hNext
       · split at hR
         · cases hR
         · cases hR
@@ -672,13 +674,13 @@ theorem donationChainWitness_wellFormed :
         (SeLe4n.ReplyId.toObjId_injective _ _ (eq_of_beq hKey)).symm
       subst hRid
       have hBelow : below = donationChainWitnessOuter := by
-        simpa [witnessChainInnerReply] using hPrev.symm
+        simpa [Reply.next, Reply.prev, SchedContext.scReply, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, donationChainWitnessContext, witnessChainInnerReply] using hPrev.symm
       subst hBelow
       refine ⟨witnessChainOuterReply, ?_, rfl⟩
       rw [donationChainWitness_lookup_cases]
       simp [hInnerNeOuter]
     · split at hR
-      · cases hR; simp [witnessChainOuterReply] at hPrev
+      · cases hR; simp [Reply.prev, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, witnessChainOuterReply] at hPrev
       · split at hR
         · cases hR
         · cases hR
@@ -690,7 +692,7 @@ theorem donationChainWitness_wellFormed :
     intro rid r above hR hNext
     rw [donationChainWitness_lookup_cases] at hR
     split at hR
-    · cases hR; simp [witnessChainInnerReply] at hNext
+    · cases hR; simp [Reply.next, ReplyStackLink.ofCodes, witnessChainInnerReply] at hNext
     · split at hR
       · next hKey =>
         cases hR
@@ -698,7 +700,7 @@ theorem donationChainWitness_wellFormed :
           (SeLe4n.ReplyId.toObjId_injective _ _ (eq_of_beq hKey)).symm
         subst hRid
         have hAbove : above = donationChainWitnessInner := by
-          simpa [witnessChainOuterReply] using hNext.symm
+          simpa [Reply.next, Reply.prev, SchedContext.scReply, ReplyStackLink.ofCodes, SeLe4n.ReplyId.ofLinkCode, donationChainWitnessOuter, donationChainWitnessInner, donationChainWitnessContext, witnessChainOuterReply] using hNext.symm
         subst hAbove
         refine ⟨witnessChainInnerReply, ?_, rfl⟩
         rw [donationChainWitness_lookup_cases]

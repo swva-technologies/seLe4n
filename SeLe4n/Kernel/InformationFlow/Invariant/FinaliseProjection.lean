@@ -945,15 +945,15 @@ theorem cutCancelledCallerHead_hidden (ctx : LabelingContext) (observer : IfObse
     have hRo' := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
     have hI1 := SeLe4n.Model.storeObject_preserves_objects_invExt s s1 _ _ hInv hSt
     have hP1 := storeObject_projectionStable_preserves_projection ctx observer s s1
-      rid.toObjId _ (.reply r) hRo' (projectKernelObject_reply_next_invariant ctx observer r _) hInv hSt
+      rid.toObjId _ (.reply r) hRo' (projectKernelObject_reply_next_invariant ctx observer r _ _) hInv hSt
     have hW := projectedObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) s1
-      scId (fun sc => { sc with scReply := none }) hI1
+      scId (fun sc => { sc with scReplyCode := 0 }) hI1
       (fun _ => by simp [projectKernelObject])
     rcases hRest with e | ⟨holder, ht, o, hB, hT, hb, e⟩ <;> rw [e]
     · exact hW.projection.trans hP1
     · have hX := hHead rid scId hRo hH
       have hI2 := SystemState.updateSchedContext_preserves_objects_invExt s1 scId
-        (fun sc => { sc with scReply := none }) hI1
+        (fun sc => { sc with scReplyCode := 0 }) hI1
       have hW2 := projectedObjectsWrite.updateTcbAt (ctx := ctx) (observer := observer) _ holder
         (fun t => { t with scBindingOwnerCode := 0 }) hI2
         (fun x hx => by
@@ -1799,7 +1799,7 @@ theorem schedContextUnbindReply_hidden (ctx : LabelingContext) (observer : IfObs
             rw [(hiddenObjectsWrite.updateSchedContext s1 ⟨x.word⟩ _ hI1 hX).projection]
             exact storeObject_projectionStable_preserves_projection ctx observer s s1 _ _ (.reply r)
               ((SystemState.getReply?_eq_some_iff _ _ _).mp hR)
-              (projectKernelObject_reply_next_invariant ctx observer r none) hInv hS
+              (projectKernelObject_reply_next_invariant ctx observer r _ _) hInv hS
           · rfl
         · rfl
       · rfl
@@ -1994,7 +1994,7 @@ theorem finaliseReplyUnheldPop_hidden (ctx : LabelingContext) (observer : IfObse
       SeLe4n.Model.objectIndexSetComplete (finaliseReplyUnheldPop st r c) ∧
       (finaliseReplyUnheldPop st r c = st ∨
         ∃ rx : Reply, (finaliseReplyUnheldPop st r c).getObject? x =
-          some (.reply { rx with prev := none, next := none })) := by
+          some (.reply { rx with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })) := by
   -- The head the context names is this reply.
   have hHeadIsX : ∀ s, r.next = some (.head s) → ∃ sc rid, st.getSchedContext? s = some sc ∧
       sc.scReply = some rid ∧ rid.toObjId = x := by

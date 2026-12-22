@@ -2616,7 +2616,9 @@ theorem removeCallerReplyFrame_head_backward {st st' : SystemState} {caller : Se
       cases l with
       | frame _ => rw [hx] at hN1; cases hN1
       | head s' =>
-        rw [hx] at hN1; simp only [] at hN1; cases hN1
+        rw [hx] at hN1
+        have hN1' : x.next = _ := hN1
+        rw [hx] at hN1'; cases hN1'
         rcases hXn with e | e
         · rw [← e, hx]
         · rw [hx] at e; cases e

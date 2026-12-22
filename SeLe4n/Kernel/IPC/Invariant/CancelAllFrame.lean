@@ -188,10 +188,10 @@ def FinaliseUnstackStep (P : SystemState → Prop) : Prop :=
     (r : Reply), P s →
     s.getSchedContext? ⟨x.word⟩ = some sc → sc.scReply = some rid → s.getReply? rid = some r →
     r.next = some (.head ⟨x.word⟩) →
-    storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
+    storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1) →
     ∀ s₀ : SystemState, P s₀ → schedContextFinaliseAdmitted s₀ x = true →
       s = finaliseSchedContextUnbind (finaliseSchedContextDeschedule s₀ x) x →
-    P (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none })
+    P (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 })
 
 /-- **The cancel step a reply's finalisation takes**: the reply's waiting caller,
 admitted by `replyCallerFinalisable`, cancelled with the reservation it lent
@@ -880,7 +880,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
             rw [if_pos hNB]
           obtain ⟨r', hR', hCut⟩ := Lifecycle.Suspend.cutHeadFrameKeepingContext_getReply? s _ hInv hH
           rw [hGR] at hR'; cases hR'
-          exact ⟨{ r with next := none },
+          exact ⟨{ r with nextFrameCode := 0, headOfCode := 0 },
             (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, rfl, rfl⟩
       | frame a =>
         have hH : replyFrameHeadContext? s ⟨x.word⟩ = none := by
@@ -2960,8 +2960,8 @@ head. -/
 theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId}
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hR : s.getReply? rid = some r)
-    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
-    FinaliseFrameAny s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
+    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
+    FinaliseFrameAny s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) := by
   have f1 := storeObject hInv ((SystemState.getReply?_eq_some_iff _ _ _).mp hR)
     (finaliseWritableAny_reply r) hS rfl rfl
   refine f1.trans ?_
@@ -2971,13 +2971,13 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId}
     rw [SystemState.updateSchedContext_eq_of_some hG]
     have hI := f1.invExt
     exact ⟨rfl, rfl, ObjectStore.invExt_insert _ _ _ hI,
-      finaliseWriteAny.of_insert (o' := .schedContext { y with scReply := none })
+      finaliseWriteAny.of_insert (o' := .schedContext { y with scReplyCode := 0 })
         ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
         (Or.inl (finaliseWritable_schedContext y)) rfl rfl
         (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
         (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, rfl, rfl,
           fun _ => ⟨ObjectStore.invExt_insert _ _ _ hI,
-            SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReply := none })
+            SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReplyCode := 0 })
               ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
               (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
               (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI)⟩⟩⟩
@@ -2996,9 +2996,9 @@ link cleared, then the context's head. -/
 theorem cutUnstack {s s1 : SystemState} {scId : SeLe4n.SchedContextId}
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hR : s.getReply? rid = some r)
-    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
+    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
     FinaliseFrameAny s (s1.updateSchedContext scId fun sc =>
-      { sc with scReply := none }) := by
+      { sc with scReplyCode := 0 }) := by
   have f1 := storeObject hInv ((SystemState.getReply?_eq_some_iff _ _ _).mp hR)
     (finaliseWritableAny_reply r) hS rfl rfl
   refine f1.trans ?_
@@ -3009,13 +3009,13 @@ theorem cutUnstack {s s1 : SystemState} {scId : SeLe4n.SchedContextId}
     have hI := f1.invExt
     exact ⟨rfl, rfl, ObjectStore.invExt_insert _ _ _ hI,
       finaliseWriteAny.of_insert
-        (o' := .schedContext { y with scReply := none })
+        (o' := .schedContext { y with scReplyCode := 0 })
         ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
         (Or.inl (finaliseWritable_schedContext y)) rfl rfl
         (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
         (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, rfl, rfl,
           fun _ => ⟨ObjectStore.invExt_insert _ _ _ hI,
-            SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReply := none })
+            SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReplyCode := 0 })
               ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
               (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
               (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI)⟩⟩⟩
@@ -3234,8 +3234,8 @@ theorem releaseStep (st : SystemState) : FinaliseReleaseStep (FinaliseBindingShr
 word written. -/
 theorem unstackWrite {s s1 : SystemState} {rid : SeLe4n.ReplyId} {r : Reply}
     (scId : SeLe4n.SchedContextId) (hInv : s.objects.invExt) (hR : s.getReply? rid = some r)
-    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
-    bindingWordsKeptOrCleared s (s1.updateSchedContext scId fun sc => { sc with scReply := none }) :=
+    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
+    bindingWordsKeptOrCleared s (s1.updateSchedContext scId fun sc => { sc with scReplyCode := 0 }) :=
   have hO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   (bindingWordsKeptOrCleared.storeObject hInv hO hS (.inl rfl)).trans
     (bindingWordsKeptOrCleared.updateSchedContext _ _ _
@@ -3377,7 +3377,7 @@ theorem finaliseFinalObject_cdt (target : Nat) (st : SystemState) :
       Lifecycle.Suspend.cutCancelledCallerHead_closed (fun s => s.cdt = st.cdt)
         (fun s0 s1 _ _ scId h0 _ _ hS => by
           have e : (s1.updateSchedContext scId fun sc =>
-              { sc with scReply := none }).cdt = s1.cdt := by
+              { sc with scReplyCode := 0 }).cdt = s1.cdt := by
             unfold SystemState.updateSchedContext; split <;> rfl
           exact e.trans ((hSt hS).trans h0))
         (fun s0 _ holder _ _ h0 _ _ _ => by

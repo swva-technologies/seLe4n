@@ -373,7 +373,7 @@ head is content the bundle does not read
 theorem finaliseUnstackStep_keepsIpcInvariantFull :
     FinaliseUnstackStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
   intro s s1 x _ rid r h _ _ hR _ hS _ _ _ _
-  have h1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull (a' := { r with next := none }) h.2 h.1 hR
+  have h1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull (a' := { r with nextFrameCode := 0, headOfCode := 0 }) h.2 h.1 hR
     rfl rfl hS
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2 hS
   cases hG : s1.getSchedContext? ⟨x.word⟩ with
@@ -961,7 +961,7 @@ theorem cutHeadFrameKeepingContext_preserves_finaliseLoanBundle (s : SystemState
   | some r =>
   rw [hR0] at hR; cases hR
   dsimp only
-  cases hS : storeObject rid.toObjId (.reply { r0 with next := none }) s with
+  cases hS : storeObject rid.toObjId (.reply { r0 with nextFrameCode := 0, headOfCode := 0 }) s with
   | error => exact ⟨hFull, hInv, hW⟩
   | ok p =>
   obtain ⟨⟨⟩, s1⟩ := p
@@ -969,12 +969,12 @@ theorem cutHeadFrameKeepingContext_preserves_finaliseLoanBundle (s : SystemState
   have hRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hR0
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ hInv hS
   have hFull1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull
-    (a' := { r0 with next := none }) hInv hFull hR0 rfl rfl hS
+    (a' := { r0 with nextFrameCode := 0, headOfCode := 0 }) hInv hFull hR0 rfl rfl hS
   have hSco := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc0
   have hSk : scId.toObjId ≠ rid.toObjId := by intro e; rw [e, hRo] at hSco; cases hSco
   have hSc1 : s1.objects[scId.toObjId]? = some (.schedContext sc0) := by
     rw [storeObject_objects_ne s s1 _ _ _ hSk hInv hS]; exact hSco
-  let f : SchedContext → SchedContext := fun sc => { sc with scReply := none }
+  let f : SchedContext → SchedContext := fun sc => { sc with scReplyCode := 0 }
   have hSc1' : s1.getSchedContext? scId = some sc0 := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc1
   have e2 : s1.updateSchedContext scId f =
       { s1 with objects := s1.objects.insert scId.toObjId (.schedContext (f sc0)) } :=
@@ -995,7 +995,7 @@ theorem cutHeadFrameKeepingContext_preserves_finaliseLoanBundle (s : SystemState
     rw [e2, SystemState.getSchedContext?_eq_some_iff]
     exact insertObjects_getElem_self s1 _ _ hI1
   have hRid2 : (s1.updateSchedContext scId f).objects[rid.toObjId]? =
-      some (.reply { r0 with next := none }) := by
+      some (.reply { r0 with nextFrameCode := 0, headOfCode := 0 }) := by
     rw [e2, insertObjects_getElem_ne s1 _ _ _ (Ne.symm hSk) hI1]
     exact storeObject_objects_eq s s1 _ _ hInv hS
   have hN : ∀ r, s.objects[rid.toObjId]? = some (.reply r) → r.next = some (.head scId) := by

@@ -604,7 +604,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
   have hPt' : P.objects[tid.toObjId]? = some (.tcb t) :=
     releaseAgreeAt_of_not_sc hAgS hPt (fun _ e => by cases e)
   have hPr' : P.objects[rid.toObjId]? =
-      some (.reply { rp.consumed with prev := none, next := none }) :=
+      some (.reply { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
     releaseAgreeAt_of_not_sc hAgS hPr (fun _ e => by cases e)
   have hComb : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (P.objects[x]?).map popFieldsView = (st.objects[x]?).map popFieldsView :=
@@ -646,11 +646,12 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
           have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
           rw [hpr, hRp] at this; cases this
         · exact getTcb?_isSome_of_popAgree (hComb _ hpc hpr) hp
-    · have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+    · have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
         have h := Reply.consumed_caller rp
         simp only [Reply.caller] at h
-        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
-      have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
+        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+          SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
+      have hSt : P.replyStashedAt rid { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (if rp.consumed.stasherCode = 0 then false
@@ -1002,11 +1003,12 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
           have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
           rw [hpr, hRp] at this; cases this
         · exact getTcb?_isSome_of_popAgree (hComb _ hpc hpr) hp
-    · have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+    · have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
         have h := Reply.consumed_caller rp
         simp only [Reply.caller] at h
-        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
-      have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
+        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+          SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
+      have hSt : P.replyStashedAt rid { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (if rp.consumed.stasherCode = 0 then false
@@ -1231,7 +1233,7 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
   have hPt' : P.objects[tid.toObjId]? = some (.tcb rtT) :=
     releaseAgreeAt_of_not_sc hAgS hPt (fun _ e => by cases e)
   have hPr' : P.objects[rid.toObjId]? =
-      some (.reply { rp.consumed with prev := none, next := none }) :=
+      some (.reply { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
     releaseAgreeAt_of_not_sc hAgS hPr (fun _ e => by cases e)
   have hComb : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (P.objects[x]?).map popFieldsView = (st.objects[x]?).map popFieldsView :=
@@ -1262,11 +1264,12 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
           have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
           rw [hpr, hRp] at this; cases this
         · exact getTcb?_isSome_of_popAgree (hComb _ hpc hpr) hp
-    · have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+    · have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
         have h := Reply.consumed_caller rp
         simp only [Reply.caller] at h
-        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
-      have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
+        simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+          SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
+      have hSt : P.replyStashedAt rid { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (if rp.consumed.stasherCode = 0 then false
@@ -1599,6 +1602,7 @@ theorem replyRecvAnsweringOnCore_unlinked_inPlace
     unfold replyFrameHeadContext?
     rw [hR5]
     simp only [Reply.consumed, hNext]
+    rfl
   obtain ⟨hE0, ⟨rt0, hR0, hA0, -⟩, hG0⟩ := storeReplyLeg_receiveGuard st c tid rid msg ct rp
     epId ep rt hT hFC hRp (replyFrameUncut_of_unlinked hRp hNext hPrev) hNe hE hR hA hEnq hFree hStash hRec hRid
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

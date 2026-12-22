@@ -383,7 +383,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                                 if threadWordShown ctx observer sc.boundThreadCode then
                                   sc.boundThreadCode
                                 else 0,
-                              scReply := none,
+                              scReplyCode := 0,
                               releaseNextCode := 0,
                               -- The notification link (seL4-MCS's
                               -- `scNotification`) names a notification of any
@@ -420,11 +420,8 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- a stash records it only on its own write, so no wake or clear on the
       -- thread's side changes this projection.
       .reply { r with replyId := SeLe4n.ReplyId.sentinel,
-                      callerCode := 0, prev := none, next := none, stasherCode := 0,
-                      capTarget := .replyCap SeLe4n.ReplyId.sentinel, capTarget_eq := rfl,
-                      idCell := some SeLe4n.ReplyId.sentinel, idCell_eq := rfl,
-                      frameLinkCell := some (.frame SeLe4n.ReplyId.sentinel),
-                      frameLinkCell_eq := rfl }
+                      callerCode := 0, prevCode := 0, nextFrameCode := 0, headOfCode := 0, stasherCode := 0,
+                      capTarget := .replyCap SeLe4n.ReplyId.sentinel, capTarget_eq := rfl }
   -- WS-SM SM8.B.4 stripped the per-object lock word here, because `RwLockState`
   -- carries core identities (`writerHeld`, `readers`, `waiters`) and an
   -- observer that could see an object would otherwise see the cores operating
@@ -627,8 +624,9 @@ arm had erased every link field from the day it was written while only `caller`
 had a statement. -/
 theorem projectKernelObject_reply_next_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (n : Option SeLe4n.Kernel.ReplyStackLink) :
-    projectKernelObject ctx observer (.reply { r with next := n })
+    (nextFrame headOf : UInt64) :
+    projectKernelObject ctx observer
+      (.reply { r with nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -637,8 +635,8 @@ reply below it on the stack — the third of the three fields the `.reply` arm
 erases, and the one the donation pop rewrites. -/
 theorem projectKernelObject_reply_prev_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (p : Option SeLe4n.ReplyId) :
-    projectKernelObject ctx observer (.reply { r with prev := p })
+    (p : UInt64) :
+    projectKernelObject ctx observer (.reply { r with prevCode := p })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -647,8 +645,9 @@ frame — the two links the donation return's head clear resets together.  State
 one lemma so a projection hop over that write is one rewrite rather than two. -/
 theorem projectKernelObject_reply_stackLinks_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
-    (prev : Option SeLe4n.ReplyId) (next : Option SeLe4n.Kernel.ReplyStackLink) :
-    projectKernelObject ctx observer (.reply { r with prev := prev, next := next })
+    (prev nextFrame headOf : UInt64) :
+    projectKernelObject ctx observer
+      (.reply { r with prevCode := prev, nextFrameCode := nextFrame, headOfCode := headOf })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 
@@ -709,7 +708,7 @@ interval. -/
 theorem projectKernelObject_schedContext_scReply_invariant
     (ctx : LabelingContext) (observer : IfObserver) (sc : SchedContext)
     (rid : Option SeLe4n.ReplyId) :
-    projectKernelObject ctx observer (.schedContext { sc with scReply := rid })
+    projectKernelObject ctx observer (.schedContext { sc with scReplyCode := SeLe4n.ReplyId.linkCode (rid) })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject]
 
@@ -725,7 +724,7 @@ theorem projectKernelObject_schedContext_donationWrite_invariant
     (hB : threadWordShown ctx observer (SeLe4n.ThreadId.linkCode bt) = false)
     (hS : threadWordShown ctx observer sc.boundThreadCode = false) :
     projectKernelObject ctx observer
-        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt), scReply := rid })
+        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt), scReplyCode := SeLe4n.ReplyId.linkCode (rid) })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject, hB, hS]
 

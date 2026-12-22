@@ -310,7 +310,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hPt' : P.objects[tid.toObjId]? = some (.tcb rtT) :=
     releaseAgreeAt_of_not_sc hAgS hPt (fun _ e => by cases e)
   have hPr' : P.objects[rid.toObjId]? =
-      some (.reply { rp.consumed with prev := none, next := none }) :=
+      some (.reply { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
     releaseAgreeAt_of_not_sc hAgS hPr (fun _ e => by cases e)
   have hsP : P.objects[s.toObjId]? = some (.tcb sTcb1) :=
     releaseAgreeAt_of_not_sc hAgS hsR (fun _ e => by cases e)
@@ -379,12 +379,13 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
     dsimp only
     rw [ha]
   refine ⟨popAgreeAt_endpoint (hComb _ hEc hEr) hE, sTcb1, hsP, hKept, hBind, hDs, hDt, ?_⟩
-  have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+  have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
     have h := Reply.consumed_caller rp
     simp only [Reply.caller] at h
-    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
+    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+      SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
   have hPtG : P.getTcb? tid = some rtT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt'
-  have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
+  have hPrG : P.getReply? rid = some { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
   have hkPG : P.getSchedContext? ⟨k⟩ = some scP :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hkP
@@ -519,7 +520,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   have hPt' : P.objects[tid.toObjId]? = some (.tcb rtT) :=
     releaseAgreeAt_of_not_sc hAgS hPt (fun _ e => by cases e)
   have hPr' : P.objects[rid.toObjId]? =
-      some (.reply { rp.consumed with prev := none, next := none }) :=
+      some (.reply { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) :=
     releaseAgreeAt_of_not_sc hAgS hPr (fun _ e => by cases e)
   have hsP : P.objects[s.toObjId]? = some (.tcb sTcb1) :=
     releaseAgreeAt_of_not_sc hAgS hsR (fun _ e => by cases e)
@@ -576,12 +577,13 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt', hRtT]
     dsimp only
     rw [ha]
-  have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+  have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
     have h := Reply.consumed_caller rp
     simp only [Reply.caller] at h
-    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
+    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+      SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
   have hPtG : P.getTcb? tid = some rtT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt'
-  have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
+  have hPrG : P.getReply? rid = some { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
   have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
@@ -750,12 +752,13 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     exact ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr h', by
       have := congrArg TCB.boundNotificationCode e'; exact this⟩
   refine ⟨popAgreeAt_endpoint (hComb _ hEc hEr) hE, sTcb1, hsP, hKept, hBind, hDs, hDt, ?_, hBN⟩
-  have hFree : ({ rp.consumed with prev := none, next := none } : Reply).isFree = true := by
+  have hFree : ({ rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply).isFree = true := by
     have h := Reply.consumed_caller rp
     simp only [Reply.caller] at h
-    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Bool.and_self]
+    simp only [Reply.isFree, Reply.caller, h, Option.isNone_none, Reply.prev, Reply.next,
+      SeLe4n.ReplyId.ofLinkCode_zero, ReplyStackLink.ofCodes_zero, Bool.and_self]
   have hPtG : P.getTcb? tid = some t := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt
-  have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
+  have hPrG : P.getReply? rid = some { rp.consumed with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr
   have hNothing : callDonatesNothing sTcb1 t = true := by
     unfold callDonatesNothing TCB.schedContextBinding SchedContextBinding.ofCodes

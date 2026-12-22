@@ -1110,9 +1110,9 @@ theorem untypedRetypeObject_linksShrink {src dst : CSpaceAddr} {childId : SeLe4n
   have L2 : contextStackLinksShrink stUt stCh := by
     refine contextStackLinksShrink_storeObject hI1 hStCh (fun _ r _ hr => ?_) (fun x hx => ?_)
       (fun l hl => ?_) (.of_free (by cases req <;> rfl))
-    · cases req <;> simp [CarveRequest.object, objStackHead,
+    · cases req <;> simp [CarveRequest.object, objStackHead, SchedContext.scReply,
         SeLe4n.Kernel.SchedContext.empty] at hr
-    · cases req <;> simp [CarveRequest.object, objStackPrev, SeLe4n.Kernel.Reply.empty] at hx
+    · cases req <;> simp [CarveRequest.object, objStackPrev, Reply.prev, SeLe4n.Kernel.Reply.empty] at hx
     · cases req <;> simp [CarveRequest.object, objStackCaller, SeLe4n.Kernel.Reply.empty] at hl
   have L3 := (chainObjectsKept.storeObject_other hI2 hStIdx (fun _ e => by cases e)
     (fun _ e => by cases e)).linksShrink

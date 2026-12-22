@@ -94,7 +94,7 @@ theorem shownWord_eq {P : UInt64 → Bool} {w₁ w₂ : UInt64}
 /-- A context with the fields the projection erases or decides on its own
 (the thread word) zeroed: two contexts projecting the same agree here. -/
 def schedContextLinksErased (x : SchedContext) : SchedContext :=
-  { x with boundThreadCode := 0, scReply := none, releaseNextCode := 0,
+  { x with boundThreadCode := 0, scReplyCode := 0, releaseNextCode := 0,
            notificationCode := 0, yieldFromCode := 0 }
 
 /-- The release reads and writes the refill fields only. -/

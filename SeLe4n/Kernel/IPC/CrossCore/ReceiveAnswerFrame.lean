@@ -857,7 +857,7 @@ theorem storeDonationFramePush_answer (Z : SystemState) (scId : SeLe4n.SchedCont
         · rename_i oldR hO
           rw [storeObject_answer r ρ μ κ _ _ _ _ ((SystemState.getReply?_eq_some_iff _ _ _).mp hO)
               (storeLeaves_reply hO _) (.inr ⟨rfl, rfl⟩)]
-          cases storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) _ with
+          cases storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) _ with
           | error e => rfl
           | ok p => obtain ⟨⟨⟩, Zb⟩ := p; rfl
 
@@ -1148,7 +1148,7 @@ theorem storeDonationFramePush_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Sys
         split at h
         · cases h
         · rename_i oldR hO
-          cases hS : storeObject old.toObjId (.reply { oldR with next := some (.frame pushRid) }) _ with
+          cases hS : storeObject old.toObjId (.reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 }) _ with
           | error e => rw [hS] at h; cases h
           | ok p =>
             obtain ⟨⟨⟩, Zb⟩ := p

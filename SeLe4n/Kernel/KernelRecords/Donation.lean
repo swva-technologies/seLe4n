@@ -83,7 +83,7 @@ theorem storeDonationHeadClear {st st' : SystemState} {rid? : Option SeLe4n.Repl
     | none => intro h; cases h
     | some r =>
       dsimp only
-      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with prev := none, next := none }) st with
+      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
       | error e => intro h; cases h
       | ok p => intro h; cases h; exact storeReplyAt hInv hR hS
 
@@ -100,7 +100,7 @@ theorem storeReplyReHead {st st' : SystemState} {scId : SeLe4n.SchedContextId}
     | none => intro h; cases h
     | some r =>
       dsimp only
-      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := some (.head scId) }) st with
+      cases hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := scId.word }) st with
       | error e => intro h; cases h
       | ok p => intro h; cases h; exact storeReplyAt hInv hR hS
 

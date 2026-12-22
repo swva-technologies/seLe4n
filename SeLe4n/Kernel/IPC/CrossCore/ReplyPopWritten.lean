@@ -96,13 +96,13 @@ the states on which it is the specification's). -/
       | some r =>
         let rprev := r.prev
         let rnext := r.next
-        let s1 := st.updateSchedContext scId fun s => { s with scReply := rprev }
+        let s1 := st.updateSchedContext scId fun s => { s with scReplyCode := SeLe4n.ReplyId.linkCode (rprev) }
         let s2 := s1.modifyObject hr.toObjId
-          (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
+          (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
         match rprev with
         | none => s2
         | some b => s2.modifyObject b.toObjId
-            (SystemState.mapReplyObject fun x => { x with next := rnext })
+            (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (rnext), headOfCode := ReplyStackLink.headCode (rnext) })
 
 /-- **The sever, in place, is the specification's**: on a state whose checks
 pass (the context unheld and heading a stack at `hr`, the frame below linked up
@@ -140,7 +140,7 @@ theorem severUnheldSchedContextResolved_eq_inPlace (st : SystemState)
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with scReply := r.prev }) } : SystemState) = S1
+    { sc with scReplyCode := SeLe4n.ReplyId.linkCode (r.prev) }) } : SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx
   have hK1 : ∀ x, S1.objects.findsKey x = st.objects.findsKey x := fun x => by
@@ -155,15 +155,15 @@ theorem severUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL1 hLr)]
   simp only []
   have hM2 : S1.modifyObject hr.toObjId (SystemState.mapReplyObject fun x =>
-        { x with prev := none, next := none }) =
-      { S1 with objects := S1.objects.insert hr.toObjId (.reply { r with prev := none, next := none }) } := by
+        { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) =
+      { S1 with objects := S1.objects.insert hr.toObjId (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hR1)]
     rfl
   rw [hM2]
   have hFr1 := (hK1 _).trans hFr
   generalize hS2 : ({ S1 with objects := S1.objects.insert hr.toObjId (.reply
-    { r with prev := none, next := none }) } : SystemState) = S2
+    { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) } : SystemState) = S2
   have hO2 : ∀ x, hr.toObjId ≠ x → S2.objects[x]? = S1.objects[x]? := fun x hx => by
     rw [← hS2]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFr1 hx
   have hK2 : ∀ x, S2.objects.findsKey x = st.objects.findsKey x := fun x => by
@@ -186,7 +186,7 @@ theorem severUnheldSchedContextResolved_eq_inPlace (st : SystemState)
     simp only []
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL2 hLb)]
     show _ = Except.ok (S2.modifyObject b.toObjId (SystemState.mapReplyObject fun x =>
-      { x with next := r.next }))
+      { x with nextFrameCode := ReplyStackLink.frameCode (r.next), headOfCode := ReplyStackLink.headCode (r.next) }))
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hB2), hNext]
     rfl

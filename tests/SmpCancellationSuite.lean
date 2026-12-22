@@ -2622,10 +2622,7 @@ and computes the RETIRED queued-only reading beside the live one. -/
 holder's domain (`0`, `mkTcb`'s), and heading no reply stack. -/
 private def spareSc : SchedContext :=
   { mkSc none true with
-    scId := scIdOther
-    headLinkCell := some (.head scIdOther)
-    headLinkCell_eq := rfl
-    }
+    scId := scIdOther }
 
 /-- **The RETIRED bind, computed here and nowhere else**: the queued-only
 re-bucket — `if the thread is already on its home core's run queue then move it,
@@ -2730,7 +2727,7 @@ refill it is owed recorded in its own list: what the live tick's exhaustion arm
 leaves behind. -/
 private def exhaustedSc : SchedContext :=
   { mkSc (some auxTid) false with
-    scId := scIdOther, headLinkCell := some (.head scIdOther), headLinkCell_eq := rfl,
+    scId := scIdOther,
     budgetRemaining := ⟨0⟩,
     refillHeadPresent := true, refillHeadAmount := 1000, refillHeadEligibleAt := 5000 }
 

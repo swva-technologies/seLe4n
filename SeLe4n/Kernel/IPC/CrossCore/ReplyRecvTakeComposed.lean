@@ -260,6 +260,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       unfold replyFrameHeadContext?
       rw [hR5]
       simp only [Reply.consumed, hNext]
+      rfl
     have hW : replyWakesInPlace st c ct rid = true := hG
     refine ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_none], hNe,
       hFC, _, _, hEq, ?_⟩

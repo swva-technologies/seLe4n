@@ -105,7 +105,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
@@ -139,7 +139,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
             rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
             rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
-            have kX := (kindsAgree_storedState (o := .reply { rp with next := some (.head scId) }) (o0 := .reply rp)
+            have kX := (kindsAgree_storedState (o := .reply { rp with nextFrameCode := 0, headOfCode := scId.word }) (o0 := .reply rp)
               (getReply?_some_objects hPs) rfl).trans kA
             split
             · next hL =>
@@ -208,7 +208,7 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans

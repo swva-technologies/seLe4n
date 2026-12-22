@@ -1438,12 +1438,12 @@ upward link cleared, every other object as it was. -/
 theorem finaliseUnstack_objects {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hR : s.getReply? rid = some r)
-    (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1))
+    (hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1))
     (k : SeLe4n.ObjId) :
-    (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }).objects[k]? =
+    (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }).objects[k]? =
       if k = (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId then
-        some (.schedContext { sc with scReply := none })
-      else if k = rid.toObjId then some (.reply { r with next := none }) else s.objects[k]? := by
+        some (.schedContext { sc with scReplyCode := 0 })
+      else if k = rid.toObjId then some (.reply { r with nextFrameCode := 0, headOfCode := 0 }) else s.objects[k]? := by
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
   have hRO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hNe : rid.toObjId ≠ (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId := fun h => by
@@ -1472,9 +1472,9 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
     (hInv : s.objects.invExt) (hC : donationChainWellFormed s)
     (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hR : s.getReply? rid = some r)
     (hNext : r.next = some (.head ⟨x.word⟩))
-    (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
+    (hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
     donationChainWellFormed
-      (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
+      (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) := by
   have hO := finaliseUnstack_objects hInv hSc hR hS
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
   have hRO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
@@ -1534,7 +1534,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
   · -- prevLinkReciprocal
     have hKeep : ∀ {b : Reply}, s.objects[below.toObjId]? = some (.reply b) →
         b.next = some (.frame q) →
-        (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }).objects[
+        (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }).objects[
           below.toObjId]? = some (.reply b) := fun hb hbn => by
       rw [hO, if_neg (hRX hb), if_neg (fun e => hNotRid hb hbn (by intro h; cases h)
         (SeLe4n.ReplyId.toObjId_injective _ _ e))]
@@ -1553,13 +1553,13 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
   · -- headTerminates
     rw [hO] at hsc
     split at hsc
-    · cases hsc; exact ⟨0, [], by simp⟩
+    · cases hsc; exact ⟨0, [], by simp [SchedContext.scReply]⟩
     · split at hsc
       · cases hsc
       · next e1 _ =>
         obtain ⟨fuel, chain, hW⟩ := hC.headTerminates scId sc2 hsc
         have hAg : ∀ q ∈ chain, replyStackLinksAt?
-            (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) q =
+            (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) q =
             replyStackLinksAt? s q := by
           intro q hq
           obtain ⟨rq, hrq, hnx⟩ := donationChainWalk_mem_next s fuel _ _ chain hW q hq
@@ -1578,10 +1578,10 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
     split at hq
     · cases hq
     · split at hq
-      · cases hq; simp at hn
+      · cases hq; simp [Reply.next] at hn
       · obtain ⟨a, ha, hap⟩ := hC.nextLinkReciprocal q rq above hq hn
         by_cases e3 : above.toObjId = rid.toObjId
-        · refine ⟨{ r with next := none }, ?_, ?_⟩
+        · refine ⟨{ r with nextFrameCode := 0, headOfCode := 0 }, ?_, ?_⟩
           · rw [hO, if_neg (hRX ha), if_pos e3]
           · rw [e3, hRO] at ha; cases ha; exact hap
         · exact ⟨a, by rw [hO, if_neg (hRX ha), if_neg e3]; exact ha, hap⟩
@@ -1647,8 +1647,8 @@ theorem cutHeadFrameKeepingContext_preserves_donationChainWellFormed (st : Syste
       h hCs hSc hR hNext hS
     exact donationChainWellFormed_of_frame
       (donationChainFrame_updateSchedContext_sameHead s1 ⟨scId.toObjId.word⟩
-        (fun sc => { sc with scReply := none })
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)) hU
+        (fun sc => { sc with scReplyCode := 0 })
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)) hU
   · intro s _ holder ht _ ⟨h, hCs⟩ _ hT _
     have hI := SystemState.updateTcb_preserves_objects_invExt s holder
       (fun t => { t with scBindingOwnerCode := 0 }) h
@@ -1894,11 +1894,11 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
     {rid : SeLe4n.ReplyId} {r : Reply} (h : finaliseStepInvariant s)
     (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hRep : sc.scReply = some rid)
     (hR : s.getReply? rid = some r) (hN : r.next = some (.head ⟨x.word⟩))
-    (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1))
+    (hS : storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1))
     {s₀ : SystemState} (h₀ : finaliseStepInvariant s₀) (hA : schedContextFinaliseAdmitted s₀ x = true)
     (hS₀ : s = finaliseSchedContextUnbind (finaliseSchedContextDeschedule s₀ x) x) :
-    finaliseStepInvariant (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) ∧
-      timeoutBudgetFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) :=
+    finaliseStepInvariant (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) ∧
+      timeoutBudgetFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) :=
   have hI := finaliseUnstackStep_keepsIpcInvariantFull s s1 x sc rid r ⟨h.1, h.2.1⟩ hSc hRep hR hN
     hS s₀ ⟨h₀.1, h₀.2.1⟩ hA hS₀
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2.1 hS

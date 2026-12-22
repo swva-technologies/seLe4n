@@ -382,9 +382,10 @@ theorem donateSchedContextInPlace_preserves_donationChainWellFormed (st : System
     (hLc : storeLeavesIndexAndTypes st client.toObjId .tcb = true)
     (hFc : st.objects.findsKey client.toObjId = true)
     (hLs : storeLeavesIndexAndTypes st server.toObjId .tcb = true)
-    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st) :
+    (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st)
+    (hScNz : scId.word ≠ 0) :
     donationChainWellFormed (donateSchedContextInPlace st client server scId) :=
-  donateSchedContext_preserves_donationChainWellFormed st _ client server scId hObjInv hChain
+  donateSchedContext_preserves_donationChainWellFormed st _ client server scId hObjInv hChain hScNz
     (donateSchedContext_eq_inPlace st client server scId sc donor srv rid pr hSc hB hC hRO hR
       hPrev hNext hCaller hNe hOld hS hSRes hLsc hFsc hLr hFr hLc hFc hLs)
 

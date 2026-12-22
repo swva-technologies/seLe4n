@@ -209,7 +209,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
             rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
@@ -255,7 +255,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
             rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
-            have kX := (kindsAgree_storedState (o := .reply { rp with next := some (.head scId) }) (o0 := .reply rp)
+            have kX := (kindsAgree_storedState (o := .reply { rp with nextFrameCode := 0, headOfCode := scId.word }) (o0 := .reply rp)
               (getReply?_some_objects hPs) rfl).trans kA
             split
             · next hL =>
@@ -371,10 +371,10 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
             = some (.reply r) := by
           rw [storedState_getElem?, if_neg]; exact hRO
           intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO
-        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none })
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           (o0 := .reply r) hRO' rfl).trans (kindsAgree_storedState (o := .schedContext
             (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
-        have l2 := (lookupTcb_storedState_nonTcb (o := .reply { r with prev := none, next := none })
+        have l2 := (lookupTcb_storedState_nonTcb (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           (fun _ h => by cases h) (fun _ h => by cases h) hRO' holder).trans l1
         cases hP : r.prev with
         | none =>
@@ -537,16 +537,16 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
           rw [if_neg h2, if_neg h2, (storeObject_eq_storedState _ _ _)]; dsimp only
           have hPO' : (storedState clientScId.toObjId (.schedContext
               { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                        scReply := some pushRid }) st).objects[pushRid.toObjId]?
+                        scReplyCode := pushRid.word }) st).objects[pushRid.toObjId]?
               = some (.reply pushReply) := by
             rw [storedState_getElem?, if_neg]; exact getReply?_some_objects hPR
             intro hE; have := eq_of_beq hE
             have h3 := getReply?_some_objects hPR; rw [← this, hO] at h3; cases h3
           have kA : kindsAgree _ st := (kindsAgree_storedState
-            (o := .reply { pushReply with prev := sc.scReply, next := some (.head clientScId) })
+            (o := .reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (sc.scReply), nextFrameCode := 0, headOfCode := clientScId.word })
             (o0 := .reply pushReply) hPO' rfl).trans (kindsAgree_storedState (o := .schedContext
               { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                        scReply := some pushRid }) hO rfl)
+                        scReplyCode := pushRid.word }) hO rfl)
           cases hS : sc.scReply with
           | none =>
             rw [if_neg (by simp)]
@@ -585,7 +585,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
             rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have := kA.getReply? old; rw [hOs] at this
             rw [if_neg (by cases hq : st.getReply? old <;> simp_all)]
-            have kX := (kindsAgree_storedState (o := .reply { oldR with next := some (.frame pushRid) })
+            have kX := (kindsAgree_storedState (o := .reply { oldR with nextFrameCode := pushRid.word, headOfCode := 0 })
               (o0 := .reply oldR) (getReply?_some_objects hOs) rfl).trans kA
             split
             · next hL =>
@@ -833,7 +833,7 @@ theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
     | none => rw [hR1] at h; cases h
     | some r1 =>
       rw [hR1] at h; dsimp only at h; rw [(storeObject_eq_storedState _ _ _)] at h; dsimp only at h
-      have k1 := receiveReadsKept_storedState (o := .reply { r1 with prev := none, next := none })
+      have k1 := receiveReadsKept_storedState (o := .reply { r1 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
         (getReply?_some_objects hR1) rfl
       cases hP : r.prev with
       | none => rw [hP] at h; cases h; exact k1
@@ -843,7 +843,7 @@ theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
         split at h
         · next r2 hR2 =>
           rw [(storeObject_eq_storedState _ _ _)] at h; cases h
-          exact (receiveReadsKept_storedState (o := .reply { r2 with next := some (.head scId) })
+          exact (receiveReadsKept_storedState (o := .reply { r2 with nextFrameCode := 0, headOfCode := scId.word })
             (getReply?_some_objects hR2) rfl).trans k1
         · cases h
 

@@ -108,7 +108,7 @@ theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeL
 holder's binding codes rewritten, the popped head untouched. -/
 theorem heldPopTail_exact (S s3 : SystemState) (holder : SeLe4n.ThreadId) (hr : SeLe4n.ReplyId)
     (r : Reply) (ht : TCB) (sc own : UInt64) (hF3 : popFrame s3 S)
-    (hS3R : s3.objects[hr.toObjId]? = some (.reply { r with prev := none, next := none }))
+    (hS3R : s3.objects[hr.toObjId]? = some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }))
     (hHR : holder.toObjId ≠ hr.toObjId)
     (hHo : S.objects[holder.toObjId]? = some (.tcb ht)) :
     (∃ t, (s3.updateTcb holder fun t =>
@@ -118,7 +118,7 @@ theorem heldPopTail_exact (S s3 : SystemState) (holder : SeLe4n.ThreadId) (hr : 
           { ht.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 }) ∧
       (s3.updateTcb holder fun t =>
           { t with scBindingScCode := sc, scBindingOwnerCode := own }).objects[hr.toObjId]? =
-        some (.reply { r with prev := none, next := none }) := by
+        some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   obtain ⟨x, hx, ex⟩ := popAgreeAt_tcb (hF3.2.2.2 holder.toObjId) hHo
   refine ⟨⟨{ x with scBindingScCode := sc, scBindingOwnerCode := own }, ?_, rfl, rfl, ?_⟩, ?_⟩
   · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
@@ -143,20 +143,20 @@ theorem keepDonatedSchedContextInPlace_exact (S : SystemState) (holder : SeLe4n.
         ({ t.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 } : TCB) =
           { ht.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 }) ∧
       (keepDonatedSchedContextInPlace S holder scId).objects[hr.toObjId]? =
-        some (.reply { r with prev := none, next := none }) := by
+        some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
   have hRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hHo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hHt
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
   have hHR : holder.toObjId ≠ hr.toObjId := fun e => by rw [e, hRo] at hHo; cases hHo
   have hSR : hr.toObjId ≠ scId.toObjId := fun e => by rw [e, hScO] at hRo; cases hRo
-  have hRp : ∀ (g : Reply → Reply), (∀ r, ({ g r with prev := none, next := none } : Reply) =
-      { r with prev := none, next := none }) →
+  have hRp : ∀ (g : Reply → Reply), (∀ r, ({ g r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 } : Reply) =
+      { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) →
       ∀ o, popFieldsView (SystemState.mapReplyObject g o) = popFieldsView o := by
     intro g hg o; cases o <;> simp only [SystemState.mapReplyObject, popFieldsView, hg]
   unfold keepDonatedSchedContextInPlace
   simp only [hSc, hH, hR, hHt]
   generalize popOuterCode S r = k
-  generalize (fun s : SchedContext => ({ s with scReply := r.prev } : SchedContext)) = f
+  generalize (fun s : SchedContext => ({ s with scReplyCode := SeLe4n.ReplyId.linkCode (r.prev) } : SchedContext)) = f
   have hF1 := popFrame_updateSchedContext S scId f
   have hS1R : (S.updateSchedContext scId f).objects[hr.toObjId]? = S.objects[hr.toObjId]? := by
     rw [SystemState.updateSchedContext_eq_impl]
@@ -166,19 +166,19 @@ theorem keepDonatedSchedContextInPlace_exact (S : SystemState) (holder : SeLe4n.
     · rfl
   generalize S.updateSchedContext scId f = s1 at hF1 hS1R
   have hF2 := (popFrame_modifyObject s1 hr.toObjId _
-    (hRp (fun x => { x with prev := none, next := none }) (fun _ => rfl))).trans hF1
+    (hRp (fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (fun _ => rfl))).trans hF1
   have hS2R : (s1.modifyObject hr.toObjId
-      (SystemState.mapReplyObject fun x => { x with prev := none, next := none })).objects[hr.toObjId]? =
-      some (.reply { r with prev := none, next := none }) := by
+      (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })).objects[hr.toObjId]? =
+      some (.reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) := by
     rw [objects_modifyObject_self _ _ _, hS1R, hRo]; rfl
   generalize s1.modifyObject hr.toObjId
-    (SystemState.mapReplyObject fun x => { x with prev := none, next := none }) = s2 at hF2 hS2R
+    (SystemState.mapReplyObject fun x => { x with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) = s2 at hF2 hS2R
   cases hp : r.prev with
   | none => exact heldPopTail_exact S s2 holder hr r ht _ _ hF2 hS2R hHR hHo
   | some b =>
     refine heldPopTail_exact S _ holder hr r ht _ _
       ((popFrame_modifyObject _ _ _
-        (hRp (fun x => { x with next := r.next }) (fun _ => rfl))).trans hF2) ?_ hHR hHo
+        (hRp (fun x => { x with nextFrameCode := ReplyStackLink.frameCode (r.next), headOfCode := ReplyStackLink.headCode (r.next) }) (fun _ => rfl))).trans hF2) ?_ hHR hHo
     rw [objects_modifyObject_ne _ _ _ _
       (fun e => hb b hp (SeLe4n.ReplyId.toObjId_injective _ _ e).symm), hS2R]
 

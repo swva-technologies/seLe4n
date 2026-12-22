@@ -842,8 +842,8 @@ theorem storeUnbindNotification (st : SystemState) (t : SeLe4n.ThreadId) (n : Se
 /-- The unstack: the head reply's upward link cleared, then the context's head. -/
 theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {rid : SeLe4n.ReplyId} {r : Reply}
     (hInv : s.objects.invExt) (hR : s.getReply? rid = some r)
-    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
-    SchedLinkFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
+    (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s = .ok ((), s1)) :
+    SchedLinkFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }) := by
   have hPre := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   exact (storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)).trans
     (updateSchedContext _ _ _ (storeObject_preserves_objects_invExt s s1 _ _ hInv hS) (fun _ => rfl))
@@ -1703,7 +1703,7 @@ theorem cutCancelledCallerHead_preserves_schedContextLinkInvariant (s : SystemSt
         (by rw [hRo]; rfl)
       have hI1 := storeObject_preserves_objects_invExt s0 s1 _ _ h0.1 hS
       have F2 := SchedLinkFrame.updateSchedContext s1 scId
-        (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)
+        (fun sc => { sc with scReplyCode := 0 }) hI1 (fun _ => rfl)
       exact ⟨SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hI1,
         (F1.trans F2).preserves h0.2⟩)
     (fun s0 scId holder ht o h0 hBt hT hb => by

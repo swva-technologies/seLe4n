@@ -51,7 +51,7 @@ theorem cutCancelledCallerHead_preserves_ipcInvariantFull (st : SystemState) (tc
     (fun s s1 rid r scId ⟨hI, hO⟩ _ hR hS => by
       have hO1 := storeObject_preserves_objects_invExt s _ _ _ hO hS
       have hI1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull
-        (a' := { r with next := none }) hO hI hR rfl rfl hS
+        (a' := { r with nextFrameCode := 0, headOfCode := 0 }) hO hI hR rfl rfl hS
       refine ⟨?_, SystemState.updateSchedContext_preserves_objects_invExt _ scId _ hO1⟩
       cases hSc : s1.getSchedContext? scId with
       | none => rw [SystemState.updateSchedContext_eq_self_of_none hSc]; exact hI1

@@ -1702,9 +1702,9 @@ def frozenSchedContextUnbindReply (st : FrozenSystemState) (scId : SeLe4n.ObjId)
       match st.getObject? rid.toObjId with
       | some (.reply r) =>
         if replyStackLinkHeads scId r.next then
-          match frozenWithObjectStored st rid.toObjId (.reply { r with next := none }) with
+          match frozenWithObjectStored st rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) with
           | .error e => .error e
-          | .ok st1 => frozenWithObjectStored st1 scId (.schedContext { sc with scReply := none })
+          | .ok st1 => frozenWithObjectStored st1 scId (.schedContext { sc with scReplyCode := 0 })
         else .ok st
       | _ => .ok st
     | none => .ok st
@@ -1916,10 +1916,10 @@ def frozenCutHeadFrameKeepingContext (st : FrozenSystemState) (rid : SeLe4n.Repl
     match st.getReply? rid with
     | none => st
     | some r =>
-      let st1 := frozenRewriteObject st rid.toObjId (.reply { r with next := none })
+      let st1 := frozenRewriteObject st rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 })
       let st2 := match st1.getSchedContext? scId with
         | some sc => frozenRewriteObject st1 scId.toObjId
-            (.schedContext { sc with scReply := none })
+            (.schedContext { sc with scReplyCode := 0 })
         | none => st1
       match (st2.getSchedContext? scId).bind (·.boundThread) with
       | none => st2

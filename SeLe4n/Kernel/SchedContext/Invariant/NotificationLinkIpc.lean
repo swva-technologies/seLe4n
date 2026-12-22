@@ -93,7 +93,7 @@ theorem schedContextUnbindReply_preserves_ipcInvariantFull (st : SystemState)
     (fun _ s' => ipcInvariantFull s' ∧ s'.objects.invExt) st x ⟨hInv, hObjInv⟩ ?_
   intro _ rid r s1 _ _ hR _ hS
   have h1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull
-    (a' := { r with next := none }) hObjInv hInv hR rfl rfl hS
+    (a' := { r with nextFrameCode := 0, headOfCode := 0 }) hObjInv hInv hR rfl rfl hS
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS
   cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact ⟨h1, hI1⟩

@@ -126,7 +126,8 @@ theorem returnDonatedSchedContext_stacksShrink {st st' : SystemState}
   have hI2 := storeDonationHeadPop_preserves_objects_invExt hI1 hS2
   have hI3 := storeObject_preserves_objects_invExt s2 s3 _ _ hI2 hS3
   exact ((((contextStacksShrink_storeSchedContext hObjInv hS1
-      (onContextStack_headBelow hSc hHead rfl)).trans
+      (onContextStack_headBelow hSc hHead
+        (SeLe4n.ReplyId.ofLinkCode_linkCode _ (by cases head? <;> simp)))).trans
     (contextStacksShrink_of_linksShrink (storeDonationHeadPop_linksShrink hI1 hS2))).trans
     (contextStacksShrink_storeObject_other hI2 hS3 (fun _ e => by cases e)
       (fun _ e => by cases e))).trans
@@ -232,8 +233,10 @@ theorem replyStackOuterCaller?_labelEq {ctx : LabelingContext} {st : SystemState
             | none => rw [hC] at h; cases h
             | some outer =>
               rw [hC] at h; cases h
-              refine hL scId below o (onContextStack_headBelow (sc' := { sc with scReply := head.prev })
-                ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hH rfl below hP) ?_
+              refine hL scId below o (onContextStack_headBelow (sc' := { sc with scReplyCode := SeLe4n.ReplyId.linkCode (head.prev) })
+                ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hH
+                (SeLe4n.ReplyId.ofLinkCode_linkCode _ (SeLe4n.ReplyId.ofLinkCode_ne_reserved _)) below
+                ((SeLe4n.ReplyId.ofLinkCode_linkCode _ (SeLe4n.ReplyId.ofLinkCode_ne_reserved _)).trans hP)) ?_
               simp only [replyStackCaller, hB, Option.bind_some, hC]
 
 /-- **The resolved donation return carries equal lending labels** given the
@@ -262,10 +265,10 @@ theorem donationHeadPush_slots {st s1 s2 : SystemState} {scId : SeLe4n.SchedCont
     ∀ k : SeLe4n.ObjId,
       (k = scId.toObjId ∧ s2.objects[k]? = some (.schedContext scStored)) ∨
       (k = pushRid.toObjId ∧ s2.objects[k]? =
-        some (.reply { pushReply with prev := sc.scReply, next := some (.head scId) })) ∨
+        some (.reply { pushReply with prevCode := SeLe4n.ReplyId.linkCode (sc.scReply), nextFrameCode := 0, headOfCode := scId.word })) ∨
       (k ≠ scId.toObjId ∧ k ≠ pushRid.toObjId ∧
         (s2.objects[k]? = st.objects[k]? ∨ ∃ o : Reply, st.objects[k]? = some (.reply o) ∧
-          s2.objects[k]? = some (.reply { o with next := some (.frame pushRid) }))) := by
+          s2.objects[k]? = some (.reply { o with nextFrameCode := pushRid.word, headOfCode := 0 }))) := by
   have hKey := getReply?_getSchedContext?_key_ne st pushRid scId pushReply sc hRep hSc
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   obtain ⟨hNotSelf, s1', hSP, hRest⟩ := storeDonationFramePush_cases hS2
@@ -277,7 +280,7 @@ theorem donationHeadPush_slots {st s1 s2 : SystemState} {scId : SeLe4n.SchedCont
   -- the last store, read at every key
   have hLast : ∀ k, k ≠ pushRid.toObjId →
       (s2.objects[k]? = s1'.objects[k]? ∨ ∃ o : Reply, s1'.objects[k]? = some (.reply o) ∧
-        s2.objects[k]? = some (.reply { o with next := some (.frame pushRid) })) ∧
+        s2.objects[k]? = some (.reply { o with nextFrameCode := pushRid.word, headOfCode := 0 })) ∧
       s2.objects[pushRid.toObjId]? = s1'.objects[pushRid.toObjId]? := by
     intro k hk
     rcases hRest with ⟨_, rfl⟩ | ⟨old, oldR, hOld, hOR, hSO⟩
@@ -343,7 +346,7 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
       (fun x hP => ?_) (fun r x hr hP => ?_) (fun r l hC => ?_) (fun l hC => ?_)
     · rw [contextStackHead_eq_obj] at hH
       rcases hK clientScId.toObjId with ⟨-, h2⟩ | ⟨e, -⟩ | ⟨e, -⟩
-      · rw [h2] at hH; simp only [objStackHead, Option.some.injEq] at hH; exact hH.symm
+      · rw [h2] at hH; simp only [objStackHead] at hH; exact (congrArg SeLe4n.ReplyId.mk ((SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp hH).2).symm
       · exact absurd e.symm (getReply?_getSchedContext?_key_ne st pushRid clientScId _ sc hRep hSc)
       · exact absurd rfl e
     · rw [contextStackHead_eq_obj] at hH ⊢
@@ -356,7 +359,8 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
       rw [contextStackHead_eq_obj, hScObj]
       rcases hK pushRid.toObjId with ⟨e, -⟩ | ⟨-, h2⟩ | ⟨-, e, -⟩
       · exact absurd e (getReply?_getSchedContext?_key_ne st pushRid clientScId _ sc hRep hSc)
-      · rw [h2] at hP; exact hP
+      · rw [h2] at hP
+        exact (SeLe4n.ReplyId.ofLinkCode_linkCode _ (SeLe4n.ReplyId.ofLinkCode_ne_reserved _)).symm.trans hP
       · exact absurd rfl e
     · rw [replyStackPrev_eq_obj] at hP ⊢
       rcases hK r.toObjId with ⟨-, h2⟩ | ⟨e, -⟩ | ⟨-, -, h2 | ⟨o, ho, h2⟩⟩
@@ -377,7 +381,7 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
       s = clientScId := fun _ e => SeLe4n.SchedContextId.eq_of_linkIs_word e
   have g2 : bindingViewsGrow ctx st s2 := by
     refine bindingViewsGrow_of_schedContextSlot (s0 := clientScId)
-      (sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid })
+      (sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReplyCode := pushRid.word })
       (fun x hx => ?_) ?_ (fun t ht => ?_)
     · rcases hK x with ⟨e, -⟩ | ⟨e, h2⟩ | ⟨-, -, h2 | ⟨o, ho, h2⟩⟩
       · exact absurd e hx

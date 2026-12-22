@@ -62,8 +62,8 @@ where the first left it, its pre-state record: the frame below resolved, so its
 key is found in place (`severReplyFrameBelowStoresInPlace_eq`). -/
 @[inline] def severReplyFrameBelowStoresInPlace (st : SystemState) (rid below : SeLe4n.ReplyId)
     (_r _b : Reply) : SystemState :=
-  (st.storeReplyWith below.toObjId fun b => { b with next := none }).storeReplyWith
-    rid.toObjId fun r => { r with prev := none }
+  (st.storeReplyWith below.toObjId fun b => { b with nextFrameCode := 0, headOfCode := 0 }).storeReplyWith
+    rid.toObjId fun r => { r with prevCode := 0 }
 
 theorem severReplyFrameBelowStoresInPlace_eq {st : SystemState} {rid below : SeLe4n.ReplyId}
     {r b : Reply} (hR : st.objects[rid.toObjId]? = some (.reply r))
@@ -71,11 +71,11 @@ theorem severReplyFrameBelowStoresInPlace_eq {st : SystemState} {rid below : SeL
     severReplyFrameBelowStores st rid below r b = .ok (severReplyFrameBelowStoresInPlace st rid below r b) := by
   unfold severReplyFrameBelowStoresInPlace
   have hF : st.objects.findsKey below.toObjId = true := ObjectStore.findsKey_of_getElem? hB
-  have h1 := SystemState.storeObject_reply_eq_storeReplyWith hB (fun b => { b with next := none })
-  have hR1 : (st.storeReplyWith below.toObjId fun b => { b with next := none }).objects[rid.toObjId]? =
+  have h1 := SystemState.storeObject_reply_eq_storeReplyWith hB (fun b => { b with nextFrameCode := 0, headOfCode := 0 })
+  have hR1 : (st.storeReplyWith below.toObjId fun b => { b with nextFrameCode := 0, headOfCode := 0 }).objects[rid.toObjId]? =
       some (.reply r) := by
     rw [storeObject_objects_ne_of_findsKey hF hNe h1]; exact hR
-  have h2 := SystemState.storeObject_reply_eq_storeReplyWith hR1 (fun r => { r with prev := none })
+  have h2 := SystemState.storeObject_reply_eq_storeReplyWith hR1 (fun r => { r with prevCode := 0 })
   unfold severReplyFrameBelowStores
   rw [h1]; dsimp only; rw [h2]
 
@@ -89,11 +89,11 @@ place (`cutReplyFrameStoresInPlace_eq`). -/
   match cutFrameBelow? st rid r above with
   | none =>
     (st.storeReplyWith above.toObjId fun a => a.unlinkedFrom rid).storeReplyWith
-      rid.toObjId fun r => { r with prev := none, next := none }
+      rid.toObjId fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
   | some (below, _) =>
     ((st.storeReplyWith above.toObjId fun a => a.unlinkedFrom rid).storeReplyWith
-      below.toObjId fun b => { b with next := none }).storeReplyWith
-      rid.toObjId fun r => { r with prev := none, next := none }
+      below.toObjId fun b => { b with nextFrameCode := 0, headOfCode := 0 }).storeReplyWith
+      rid.toObjId fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
 
 theorem cutReplyFrameStoresInPlace_eq {st : SystemState} {rid above : SeLe4n.ReplyId}
     {r a : Reply} (hR : st.getReply? rid = some r) (hN : r.next = some (.frame above))
@@ -123,9 +123,9 @@ theorem cutReplyFrameStoresInPlace_eq {st : SystemState} {rid above : SeLe4n.Rep
       rw [h1]; dsimp only
       rcases hR1 with hR1 | hR1
       · rw [← Reply.unlinkedFrom_clear r rid, SystemState.storeObject_reply_eq_storeReplyWith hR1
-          (fun r => { r with prev := none, next := none })]
+          (fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })]
       · rw [SystemState.storeObject_reply_eq_storeReplyWith hR1
-          (fun r => { r with prev := none, next := none })]
+          (fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })]
   | some p =>
     obtain ⟨below, b⟩ := p
     dsimp only
@@ -148,13 +148,13 @@ theorem cutReplyFrameStoresInPlace_eq {st : SystemState} {rid above : SeLe4n.Rep
       have hFB1 : s1.objects.findsKey below.toObjId = true := by
         rw [storeObject_findsKey_of_findsKey hFA h1]; exact hFB
       have h2 := SystemState.storeObject_reply_eq_storeReplyWith hB1
-        (fun b => { b with next := none })
+        (fun b => { b with nextFrameCode := 0, headOfCode := 0 })
       generalize hS2 : s1.storeReplyWith below.toObjId
-        (fun b => { b with next := none }) = s2 at h2
+        (fun b => { b with nextFrameCode := 0, headOfCode := 0 }) = s2 at h2
       have hR2 : s2.objects[rid.toObjId]? = some (.reply r) := by
         rw [storeObject_objects_ne_of_findsKey hFB1 (hk hNeBR) h2]; exact hR1
       have h3 := SystemState.storeObject_reply_eq_storeReplyWith hR2
-        (fun r => { r with prev := none, next := none })
+        (fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
       unfold cutReplyFrameStores
       rw [hBelow]; dsimp only
       rw [h1]; dsimp only; rw [h2]; dsimp only; rw [h3]
@@ -249,14 +249,14 @@ with the frame link nor the resolved pair builds a cell. -/
   | some below =>
     if cutFrameBelowLinks st rid below above then
       ((st.storeReplyWith above.toObjId fun a => a.unlinkedFrom rid).storeReplyWith
-        below.toObjId fun b => { b with next := none }).storeReplyWith
-        rid.toObjId fun r => { r with prev := none, next := none }
+        below.toObjId fun b => { b with nextFrameCode := 0, headOfCode := 0 }).storeReplyWith
+        rid.toObjId fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
     else
       (st.storeReplyWith above.toObjId fun a => a.unlinkedFrom rid).storeReplyWith
-        rid.toObjId fun r => { r with prev := none, next := none }
+        rid.toObjId fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
   | none =>
     (st.storeReplyWith above.toObjId fun a => a.unlinkedFrom rid).storeReplyWith
-      rid.toObjId fun r => { r with prev := none, next := none }
+      rid.toObjId fun r => { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
 
 @[csimp] theorem cutReplyFrameStoresInPlace_eq_impl :
     @cutReplyFrameStoresInPlace = @cutReplyFrameStoresInPlaceImpl := by
