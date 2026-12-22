@@ -260,7 +260,7 @@ This fold is the specification.  The kernel runs `lookupServiceByRecordedRegistr
 which reads the registration the endpoint records instead (WS-ZA ZA5.4 part 31, ZA5.8); the two
 agree wherever the object store is well formed
 (`lookupServiceByRecordedRegistration_eq_lookupServiceByCap`). -/
-def lookupServiceByCap (epId : SeLe4n.ObjId) : Kernel ServiceRegistration :=
+noncomputable def lookupServiceByCap (epId : SeLe4n.ObjId) : Kernel ServiceRegistration :=
   fun st =>
     match st.objects.fold (init := none) (lookupServiceStep epId) with
     | some reg => .ok (reg, st)

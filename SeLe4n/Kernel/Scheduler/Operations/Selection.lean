@@ -731,6 +731,7 @@ theorem chooseThread_eq_chooseThreadOnCore_bootCore (st : SystemState) :
        | .error e => .error e
        | .ok result => .ok (result, st)) := rfl
 
+set_option compiler.extract_closed false in
 /-- WS-SM SM5.A (budget-aware companion to `chooseThreadOnCore`): per-core
 SchedContext-aware thread selection.
 
@@ -1554,6 +1555,7 @@ theorem preemptCurrentOnCore_queuedOn_ne (st : SystemState) (c : CoreId)
         · rwa [(SystemState.RunCoresAgree.rewriteObject_tcb (tcb' := { prevTcb with registerContext := st.machine.regsOnCore c }) hT _ hInv rfl).queuedOn] at hq
       · exact hq
 
+set_option compiler.extract_closed false in
 /-- WS-SM SM5.B.1 (plan §3.2): per-core context switch to `tid` on core `c`.
 
 Performs, in order:

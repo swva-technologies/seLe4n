@@ -195,6 +195,7 @@ capability that is no CNode's. -/
   | none => .error (.failedLookup false .invalidRoot)
   | some rootCap => lookupSlotForCNodeOp false rootCap index depth st
 
+set_option compiler.extract_closed false in
 /-- **seL4's checks of a MakePool, in its order** (`decodeARMMMUInvocation`'s
 `ARMASIDControlMakePool` case), answering the destination slot and the
 pool-table slot: the table has a free slot (`targetSlotOccupied`, seL4's

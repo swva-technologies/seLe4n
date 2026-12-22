@@ -1618,7 +1618,7 @@ theorem MachineState.modifyRegsOnCore_eq (ms : MachineState) (c : CoreId)
 
 /-- Every core's FP/SIMD owner, decoded: the view the proofs read whole; the
 kernel reads one core's slot (`fpOwnerOnCore`). -/
-def MachineState.fpOwner (ms : MachineState) : _root_.Vector (Option ThreadId) numCores :=
+noncomputable def MachineState.fpOwner (ms : MachineState) : _root_.Vector (Option ThreadId) numCores :=
   ms.fpOwnerCode.map ThreadId.ofLinkCode
 
 /-- **WS-BP BP7.9**: record `t?` as the owner of core `c`'s FP/SIMD registers. -/

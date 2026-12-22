@@ -2234,6 +2234,7 @@ compiled code builds with no closed term. -/
     (replyAddr : SeLe4n.CPtr) : SyscallGate :=
   { callerId := tid, cspaceRootCap := root, capAddr := replyAddr, requiredRight := none }
 
+set_option compiler.extract_closed false in
 /-- **A receive's arm result, its reply capability's failed lookup told
 apart** (seL4-MCS's `lookupReply`, `syscall.c`): on a receive that names a reply
 capability (`names`), a `failedLookup` refusal that the reply capability's own

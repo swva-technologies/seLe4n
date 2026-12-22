@@ -3795,6 +3795,7 @@ each link read as its word (`ReplyStackLink.ofCodes_eq_head_iff`,
           | none => 0
           | some b => b.callerCode
 
+set_option compiler.extract_closed false in
 /-- `replyStackOuterCaller?` as compiled: the refusal, then the caller's word. -/
 @[inline] def replyStackOuterCallerImpl (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Except KernelError (Option SeLe4n.ThreadId) :=

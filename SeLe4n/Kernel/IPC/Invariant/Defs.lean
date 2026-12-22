@@ -3517,7 +3517,7 @@ def replyStackLinks? :
 
 /-- WS-OD OD2.4: the reply-stack data an object carries **as a SchedContext** —
 the head of its stack.  `none` for every other object and for an absent key. -/
-def schedContextStackHead? : Option KernelObject → Option (Option SeLe4n.ReplyId)
+noncomputable def schedContextStackHead? : Option KernelObject → Option (Option SeLe4n.ReplyId)
   | some (.schedContext sc) => some sc.scReply
   | _ => none
 

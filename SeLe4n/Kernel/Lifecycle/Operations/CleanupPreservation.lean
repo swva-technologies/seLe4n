@@ -1782,6 +1782,7 @@ theorem spliceOccupiedSlot_shape (st : SystemState) (ref : SlotRef) :
   · exact ⟨_, spliceDeletedCdtNode_reach st ref⟩
   · exact ⟨st.cdt, .refl _⟩
 
+set_option compiler.extract_closed false in
 /-- **Splice all four of a thread's slots out of the derivation tree**
 (`spliceOccupiedSlot`, the delete's own tree step on a slot that holds a
 capability), as `detachCNodeSlots` does a CNode's: run on a thread being

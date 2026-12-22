@@ -323,6 +323,7 @@ theorem empty_wellFormed (rid : SeLe4n.ReplyId) : (empty rid).wellFormed :=
 /-- An inert Reply is free. -/
 @[simp] theorem empty_isFree (rid : SeLe4n.ReplyId) : (empty rid).isFree = true := rfl
 
+set_option compiler.extract_closed false in
 /-- WS-OD OD2.3: well-formedness is decidable, so a Boolean checker can mirror
 it without a second reading of the property. -/
 instance (r : Reply) : Decidable r.wellFormed := by

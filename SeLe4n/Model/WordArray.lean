@@ -449,6 +449,7 @@ theorem zerosW_eq {n : Nat} (cap : Nat) {count : UInt64} (h : count.toNat = 8 * 
 /-- **Every word is 0** (the boot check that a fresh object holds no link). -/
 noncomputable def allZero (a : WordArray) : Bool := a.bytes.data.toList.all (· == 0)
 
+set_option compiler.extract_closed false in
 /-- The compiled zero test walks the byte array in place (`allZero_eq_impl`);
 `allZero` reads the bytes as a list, which the kernel can evaluate. -/
 @[inline] def allZeroImpl (a : WordArray) : Bool := a.bytes.data.all (· == 0)
@@ -476,7 +477,6 @@ theorem get_of_allZero {a : WordArray} (h : a.allZero = true) (i : Nat) : a.get 
   simp [Array.mem_replicate] at hx
   simp [hx.2]
 
-instance : Repr WordArray := ⟨fun a _ => repr a.bytes.toList⟩
 instance : Inhabited WordArray := ⟨⟨ByteArray.empty⟩⟩
 
 /-- A thread's default link words read zero. -/
@@ -653,6 +653,7 @@ theorem zero_arr (n : Nat) (h : n ≤ 2 ^ 60) : (zero n h).arr = WordArray.zeros
 @[simp] theorem unshare_eq (v : WordVec n) : v.unshare = v := by
   cases v; simp [unshare, WordArray.unshare_eq]
 
+set_option compiler.extract_closed false in
 instance : GetElem (WordVec n) Nat UInt64 (fun _ i => i < n) where
   getElem v i h := v.get ⟨i, h⟩
 
@@ -702,7 +703,6 @@ private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
     (ofFn f h).get i = f i := by
   unfold ofFn; rw [get_foldl_set, if_pos (List.mem_finRange i)]
 
-instance : Repr (WordVec n) := ⟨fun v _ => repr v.arr⟩
 instance : DecidableEq (WordVec n) := fun a b =>
   if h : a.arr = b.arr then isTrue (by cases a; cases b; simp only at h; subst h; rfl)
   else isFalse (fun e => h (e ▸ rfl))

@@ -1049,7 +1049,7 @@ shifted by `asidLowBits`.  The array is built only through
 structure AsidPool where
   slot : Nat
   entries : AsidPoolEntries
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace PageTableObject
 
@@ -4285,6 +4285,7 @@ inductive KernelObject where
   /-- **WS-SX SX53.2 part 8**: an ASID pool; see `AsidPool`. -/
   | asidPool (p : AsidPool)
 
+set_option compiler.extract_closed false in
 /-- WS-G5: Manual `BEq` for `KernelObject` dispatching to constituent `BEq`
 instances. CNode comparison uses the entry-wise `BEq CNode` instance above.
 
@@ -4531,6 +4532,7 @@ def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
   | .pageTable _ => true
   | .asidPool _ => true
 
+set_option compiler.extract_closed false in
 /-- T5-C: `wellFormed` is decidable for all object kinds, enabling runtime validation. -/
 instance (obj : KernelObject)
     (objects : SeLe4n.ObjId → Option KernelObject) :

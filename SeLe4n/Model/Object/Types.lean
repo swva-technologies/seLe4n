@@ -2407,7 +2407,6 @@ structure TCB where
       (`ThreadIpcState.replierCode`): the reply target's id, read only under
       state word `6` (seL4's `thread_state` reply object). -/
   ipcReplierCode : UInt64 := 0
-  deriving Repr
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
@@ -5188,7 +5187,6 @@ structure CNode where
   occ_agree  : ∃ L, SlotOccupancy.Encodes cells (SlotOccupancy.view occ) occHead.toNat L
   /-- WS-ZA ZA5.3 part 6: the records the slots keep while empty. -/
   spare      : SpareCells
-  deriving Repr
 
 /-- Every slot below a CNode's width is a slot word. -/
 theorem CNode.lt_word_of_lt_slots (cn : CNode) {i : Nat} (h : i < 2 ^ cn.radixWidth) :

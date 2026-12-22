@@ -66,6 +66,7 @@ boot for every line the board has; no capability names one
 the state (`SeLe4n.Model.irqNodeId`), so the information-flow projection reads
 them. -/
 
+set_option compiler.extract_closed false in
 /-- **The binding line `line` signals**, seL4's `handleInterrupt` on a line at
 `IRQSignal`: the notification its node slot's capability names and that
 capability's badge, when the capability is a notification capability with the

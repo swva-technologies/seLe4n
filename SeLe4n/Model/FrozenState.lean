@@ -472,7 +472,6 @@ structure FrozenCNode where
       live CNode's `links` words forwarded verbatim by `freezeCNode`, so the
       frozen state keeps the tree's executable reading beside `cdt`. -/
   links      : WordArray := default
-  deriving Repr
 
 /-- Q5-B: Frozen VSpaceRoot — the runtime root's fields forwarded.  WS-SX
 words row: the translations live in the leaf tables, frozen verbatim as page

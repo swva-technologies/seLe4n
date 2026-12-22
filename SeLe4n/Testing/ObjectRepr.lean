@@ -32,6 +32,16 @@ instance : Repr TableSlotCell := ⟨fun _ _ => "spare table slot cell"⟩
 
 instance : Repr TableEntries := ⟨fun t n => reprPrec t.bytes.size n⟩
 
+instance : Repr WordArray := ⟨fun a _ => repr a.bytes.toList⟩
+
+instance {n : Nat} : Repr (WordVec n) := ⟨fun v _ => repr v.arr⟩
+
+deriving instance Repr for TCB
+
+deriving instance Repr for CNode
+
+deriving instance Repr for AsidPool
+
 deriving instance Repr for VSpaceRoot
 
 deriving instance Repr for PageTableObject

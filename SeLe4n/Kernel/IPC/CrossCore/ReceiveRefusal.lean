@@ -401,6 +401,7 @@ cleanup refuses nothing. -/
               | none => if st.replyStashValid replyId then none else some .replyCapInvalid
   | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
 
+set_option compiler.extract_closed false in
 /-- `dualReceiveRefusal?` with the reply object as its code (`0` for none), so no
 `some` cell is built for it. -/
 @[inline] def dualReceiveRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)

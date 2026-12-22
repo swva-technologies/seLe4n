@@ -427,6 +427,7 @@ handler) or holds a capability to an endpoint with send and a grant right
       | .object id => (st.getEndpoint? id).isSome
       | _ => false
 
+set_option compiler.extract_closed false in
 /-- **The writes of a space change**, on the source slots' words: the CSpace
 root slot set from its source under the root data word `cnData`, then the VSpace
 root slot from its, then the fault-handler slot from the fault endpoint's
@@ -897,7 +898,7 @@ theorem copyThreadSpaces_ok_steps {ec : Concurrency.CoreId} {st st' : SystemStat
 `cnData`, its VSpace root slot the copy of `vrCap`, and its fault-handler slot
 the copy of the fault source's capability `fh`, or empty when the source held
 none. -/
-def spaceChangedTcb (t : TCB) (cnCap vrCap : Capability) (cnData : UInt64)
+noncomputable def spaceChangedTcb (t : TCB) (cnCap vrCap : Capability) (cnData : UInt64)
     (fh : Option Capability) : TCB :=
   let t2 := (((t.removeSpaceCap TCB.cspaceRootSlot).insertSpaceCap TCB.cspaceRootSlot
     (TCB.spaceCopyOf cnCap TCB.cspaceRootRights cnData)).removeSpaceCap TCB.vspaceRootSlot

@@ -304,6 +304,7 @@ theorem SyscallGate.lookupSlot_congr_objects (gate : SyscallGate)
   gate.lookupSlot_congr_getCNode? st₁ st₂
     (fun id => by simp only [SystemState.getCNode?, hObjects])
 
+set_option compiler.extract_closed false in
 /-- WS-SM SM9.A.9 (PR #870 round 5): **capability resolution without the
 rights gate** — steps 1–2 of the syscall capability-checking sequence.
 
@@ -441,6 +442,7 @@ theorem syscallLookupArgumentCap_error (capNumber : UInt64) (gate : SyscallGate)
     syscallLookupArgumentCap capNumber gate st = .error (e.forArgumentCap capNumber) := by
   unfold syscallLookupArgumentCap; rw [h]
 
+set_option compiler.extract_closed false in
 /-- **seL4-MCS's `lookupReply`** (`syscall.c`): the reply capability a receive
 names, looked up through `gate` (its `capAddr` the reply capability's address).
 A lookup that fails answers its own lookup fault; a slot that holds no reply
@@ -8244,6 +8246,7 @@ noncomputable def dispatchYield (executingCore : Concurrency.CoreId) : Kernel Un
 Its receive capability is looked up after the reply, as seL4's `handleRecv` runs
 after `handleInvocation`.  The theorems are in `SeLe4n.Kernel.ReplyRecvReceiveAfterReply`. -/
 
+set_option compiler.extract_closed false in
 /-- **The receive's endpoint, read on the state it is handed** (seL4's
 `handleRecv`): the receive capability's resolution, its kind, its receive
 right, then the receive's flow gate from the endpoint to the receiver, in

@@ -724,6 +724,7 @@ theorem registerServiceChecked_of_admitted (ctx : LabelingContext)
   rw [if_pos h.1]
   exact registerService_of_admitted st reg h.2
 
+set_option compiler.extract_closed false in
 /-- Policy-checked service query: the endpoint's label must flow to the caller's
 (`serviceEndpointReadAdmitted`) before the registration it records is read.
 The check reads labels only and precedes the lookup, so a refusal says nothing

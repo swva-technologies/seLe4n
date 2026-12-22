@@ -590,7 +590,7 @@ theorem copyThreadSpaces_confinedToCores (ec : CoreId) (st st' : SystemState)
 its old CSpace root names nothing holding a capability, so it is the plain
 space change; otherwise every core, since the zombie loop's finalisations wake
 the waiters they cancel on their own cores, as the zombie delete does. -/
-def copyThreadSpacesZombieCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) : List CoreId :=
+noncomputable def copyThreadSpacesZombieCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) : List CoreId :=
   if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot vtid.val.toObjId TCB.cspaceRootSlot = 0
   then [] else Concurrency.allCores
 

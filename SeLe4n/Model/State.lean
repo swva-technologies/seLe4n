@@ -235,7 +235,7 @@ namespace SchedulerState
   SeLe4n.ThreadId.ofLinkCode (s.currentCode.get c)
 /-- Every core's current thread, decoded: the view the proofs read whole
 (WS-ZA ZA4.7); the kernel reads one core's slot (`currentOnCore`). -/
-def current (s : SchedulerState) : Vector (Option SeLe4n.ThreadId) numCores :=
+noncomputable def current (s : SchedulerState) : Vector (Option SeLe4n.ThreadId) numCores :=
   s.currentCode.map SeLe4n.ThreadId.ofLinkCode
 
 /-- Core `c` runs thread `t` exactly when its link word names `t`: the compiled

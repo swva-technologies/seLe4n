@@ -217,6 +217,7 @@ noncomputable def holds (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
 /-- The number of free ids. -/
 @[inline] def available (p : ObjIdPool) : Nat := p.count
 
+set_option compiler.extract_closed false in
 /-- **The `i`-th id a window draws**: the stack's entry `i` below its top, or
 `none` past the bottom. -/
 @[inline] def peek (p : ObjIdPool) (i : Nat) : Option SeLe4n.ObjId :=
@@ -420,6 +421,7 @@ def popN (p : ObjIdPool) : Nat → ObjIdPool
   | 0 => p
   | n + 1 => (p.pop).popN n
 
+set_option compiler.extract_closed false in
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
 first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
 stops below `2 ^ 64`. -/
