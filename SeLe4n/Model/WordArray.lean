@@ -323,8 +323,8 @@ theorem setRecW_eq (a : WordArray) (lg : Nat) (sh kw : UInt64) (k : Nat)
 
 /-! ### Zero words -/
 
-/-- `n` zero words (the specification). -/
-def zeros (n : Nat) : WordArray := ⟨⟨Array.replicate (8 * n) 0⟩⟩
+/-- `n` zero words (the specification; compiled as `zerosImpl`). -/
+noncomputable def zeros (n : Nat) : WordArray := ⟨⟨Array.replicate (8 * n) 0⟩⟩
 
 @[simp] theorem bytes_size_zeros (n : Nat) : (zeros n).bytes.size = 8 * n := by
   simp [zeros, ByteArray.size]
@@ -364,8 +364,9 @@ theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
         Array.replicate_succ']
 
 /-- Push `n` zero bytes onto `b`, by structural recursion: the form proofs and
-`decide` read (`pushZeros` is the compiled loop on a word count). -/
-noncomputable def pushZerosN : ByteArray → Nat → ByteArray
+`decide` read, and the fill of a table built outside the kernel's entries
+(`pushZeros` is the kernel's loop, on a word count). -/
+def pushZerosN : ByteArray → Nat → ByteArray
   | b, 0 => b
   | b, n + 1 => pushZerosN (b.push 0) n
 
@@ -378,6 +379,17 @@ theorem pushZerosN_eq (b : ByteArray) (n : Nat) :
     cases b with
     | mk d =>
       simp only [ByteArray.push, Array.push_eq_append, Array.append_assoc, Array.replicate_succ']
+
+/-- `zeros` as compiled: zero bytes pushed onto a byte array made at its full
+size, so no boxed byte array is made and turned into a packed one. -/
+def zerosImpl (n : Nat) : WordArray :=
+  ⟨pushZerosN (ByteArray.emptyWithCapacity (8 * n)) (8 * n)⟩
+
+@[csimp] theorem zeros_eq_impl : @zeros = @zerosImpl := by
+  funext n
+  simp only [zeros, zerosImpl, pushZerosN_eq, ByteArray.emptyWithCapacity]
+  simp
+  rfl
 
 /-- **The zero words**: `count` zero bytes pushed onto a byte array made with
 capacity `cap` (the caller passes the size twice, as a number and as a word:
@@ -523,8 +535,8 @@ are boxed objects (a write boxes the word), a write here stores eight bytes. -/
 structure WordVec (n : Nat) where
   arr : WordArray
   size_eq : arr.bytes.size = 8 * n
-  /-- Every index is a word. -/
-  bound : n ≤ 2 ^ 64
+  /-- Every index, and the size in bytes, is a word. -/
+  bound : n ≤ 2 ^ 60
 
 namespace WordVec
 
@@ -584,11 +596,21 @@ def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.
     (v.map f).get i = f (v.get i) := by
   simp [map, Vector.get]
 
-/-- `n` zero words. -/
-def zero (n : Nat) (h : n ≤ 2 ^ 64) : WordVec n := ⟨WordArray.zeros n, WordArray.bytes_size_zeros n, h⟩
+theorem byteCount_toNat {n : Nat} (h : n ≤ 2 ^ 60) : ((8 : UInt64) * n.toUInt64).toNat = 8 * n := by
+  rw [UInt64.toNat_mul, toUInt64_toNat_of_lt (by omega)]
+  exact Nat.mod_eq_of_lt (by show 8 * n < 2 ^ 64; omega)
 
-@[simp] theorem get_zero (m : Nat) (h : m ≤ 2 ^ 64) (i : Fin m) : (zero m h).get i = 0 := by
-  rw [get_eq]; exact WordArray.get_zeros _ _
+/-- `n` zero words, filled as the carve fills a new object's words
+(`WordArray.zerosW`), so no boxed byte array is made on the way. -/
+def zero (n : Nat) (h : n ≤ 2 ^ 60) : WordVec n :=
+  ⟨WordArray.zerosW (8 * n) (8 * n.toUInt64), by
+    rw [WordArray.zerosW_eq _ (byteCount_toNat h)]; exact WordArray.bytes_size_zeros n, h⟩
+
+theorem zero_arr (n : Nat) (h : n ≤ 2 ^ 60) : (zero n h).arr = WordArray.zeros n :=
+  WordArray.zerosW_eq _ (byteCount_toNat h)
+
+@[simp] theorem get_zero (m : Nat) (h : m ≤ 2 ^ 60) (i : Fin m) : (zero m h).get i = 0 := by
+  rw [get_eq, zero_arr]; exact WordArray.get_zeros _ _
 
 /-- A fresh copy that shares nothing (`WordArray.unshare`). -/
 @[inline] def unshare (v : WordVec n) : WordVec n :=
@@ -619,7 +641,7 @@ theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
 
 /-- The words `f` names, written one by one over zeros (boot and test tables).
 Inline, so each table's fill is its own loop and applies no closure. -/
-@[inline] def ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) : WordVec n :=
+@[inline] def ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 60) : WordVec n :=
   (List.finRange n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
 
 private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
@@ -642,7 +664,7 @@ private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
           · exact hx e
         rw [if_neg hn]; exact get_set_ne v x i (f x) hix
 
-@[simp] theorem get_ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) (i : Fin n) :
+@[simp] theorem get_ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 60) (i : Fin n) :
     (ofFn f h).get i = f i := by
   unfold ofFn; rw [get_foldl_set, if_pos (List.mem_finRange i)]
 

@@ -97,9 +97,9 @@ syscall.  The size is a parameter, so the body is not closed, and
 every pool owns its array (`ObjectStore.emptyFresh`'s shape).  Every pool object is
 built through it: the boot's and MakePool's carve. -/
 @[noinline, never_extract]
-def freshPool (size : Nat) (h : size ≤ 2 ^ 64) : SeLe4n.WordVec size := SeLe4n.WordVec.zero size h
+def freshPool (size : Nat) (h : size ≤ 2 ^ 60) : SeLe4n.WordVec size := SeLe4n.WordVec.zero size h
 
-@[simp] theorem freshPool_eq (size : Nat) (h : size ≤ 2 ^ 64) :
+@[simp] theorem freshPool_eq (size : Nat) (h : size ≤ 2 ^ 60) :
     freshPool size h = SeLe4n.WordVec.zero size h := rfl
 
 /-- **The word in slot `k`**: `0` for a slot that holds no pool and for a slot

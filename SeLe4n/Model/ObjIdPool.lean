@@ -92,10 +92,10 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
     · rw [if_neg (by omega), if_neg hc, if_neg hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
-def stackOf (n : Nat) (h : n ≤ 2 ^ 64) (a : Array SeLe4n.ObjId) : WordVec n :=
+def stackOf (n : Nat) (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) : WordVec n :=
   WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word) h
 
-theorem stackIds_stackOf {n : Nat} (h : n ≤ 2 ^ 64) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
+theorem stackIds_stackOf {n : Nat} (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
     stackIds (stackOf n h a) a.size = a := by
   apply Array.ext_getElem?
   intro i
