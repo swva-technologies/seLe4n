@@ -5,7 +5,7 @@ kernel follows, CNode occupancy and a capability's target payload are `UInt64`
 words in the compiled kernel, with 0 as the null link, as in seL4. The
 no-allocation census falls: bignum 4155 to 2904, fresh 477 to 402,
 boxedWord 61 to 50, arrayGrowth 24 to 22 (indirect 1 unchanged). The
-state-hold pin falls from 325 holds in 240 entries to 288 in 224, and the reach
+state-hold pin falls from 325 holds in 240 entries to 286 in 222, and the reach
 gate's unreached pin from 2552 to 2533 (class-two list 1304 to 1290). The linked
 image keeps 2028 functions no kernel entry runs, from 2053.
 
@@ -33,6 +33,15 @@ image keeps 2028 functions no kernel entry runs, from 2053.
   4 KiB block of zeros (`WordArray.pushZeros`), not byte by byte. The fill is
   proved equal to appending that many zeros (`pushZeros_eq`), and an array with
   room for every byte is filled in place.
+- **No record held across its own rewrite.** A step that reads only words of a
+  record is compiled to borrow it, so its caller kept a thread or scheduling
+  context alive across the write that replaces it, and the write copied it. The
+  cancels, the bound signal's wake, the queue removal and the donation steps now
+  take the words they read (`waitWords`, the `*Words` forms), each joined to its
+  specification by a `@[csimp]` proof.
+- **Object sizes.** A retyped reply takes 168 bytes in 6 cells (from 224 in 9),
+  a scheduling context 360 (from 400), an untyped 136 (from 152) and a thread
+  2256 (from 2248).
 - **Reads by machine index.** The object store, CNode cells and label tables
   index by the id's word where it fits `USize`. An index that does not fit
   takes one out-of-line `Nat` path (`ObjectStore.slotIndex`, `slotCellIndex`,

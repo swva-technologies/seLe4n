@@ -81,6 +81,36 @@ and the thread is unlinked. -/
   (s2.modifyObject endpointId (endsSetEndpoint isReceiveQ headCode tailCode)).updateTcb tid
     tcbOffQueue
 
+/-- **`storeQueueRemove` on words**: the two end codes the queue is left with, and
+the removed thread's back link (tag and thread), next and previous codes.  A
+removal handed the words holds neither the endpoint's nor the thread's record
+when it writes them. -/
+@[inline] def storeQueueRemoveWords (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64) : SystemState :=
+  let s1 := match tag with
+    | .endpointHead => st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ next)
+    | .tcbNext => st.updateTcb ⟨pprev⟩ fun p => p.withQueueNextCode next
+    | .detached => st
+  let s2 := if next = 0 then s1
+    else s1.updateTcb ⟨next⟩ fun n => n.withQueuePrevCodes prev tag pprev
+  (s2.modifyObject endpointId (endsSetEndpoint isReceiveQ headCode tailCode)).updateTcb tid
+    tcbOffQueue
+
+theorem storeQueueRemove_eq_words (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) :
+    storeQueueRemove st endpointId isReceiveQ tid ep tcb =
+      storeQueueRemoveWords st endpointId isReceiveQ tid
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)
+        tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode tcb.queuePrevCode := by
+  unfold storeQueueRemove storeQueueRemoveWords
+  rw [queueUnlinkPredecessor_eq_impl, queueUnlinkSuccessor_eq_impl]
+  unfold queueUnlinkPredecessorImpl queueUnlinkSuccessorImpl TCB.queuePPrev TCB.queueNext
+    SeLe4n.ThreadId.ofLinkCode
+  by_cases hn : tcb.queueNextCode = 0 <;> cases tcb.queuePPrevTag <;>
+    simp only [hn, ↓reduceIte] <;> rfl
+
 /-- **Whether the removal of `tid` writes only its slots**: the specification's
 own checks pass (`dualQueueRemovalEnabled`, and a predecessor names the thread,
 `queuePredecessorNamesSuccessor`), and the endpoint, the thread, its predecessor

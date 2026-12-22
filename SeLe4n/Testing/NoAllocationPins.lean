@@ -75,7 +75,7 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.currentDeboostedFrom", 1),
   ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.currentDeboostedFromCode", 1),
   ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.currentEffectivePrio?", 1),
-  ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext", 1),
+  ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameOfCode", 1),
   ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.resumePerform", 1),
   ("bignum", "SeLe4n.Kernel.Lifecycle.Suspend.suspendPerform", 1),
   ("bignum", "SeLe4n.Kernel.PriorityInheritance.maxWaiterCode", 3),

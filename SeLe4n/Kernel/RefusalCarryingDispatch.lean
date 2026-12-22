@@ -199,11 +199,36 @@ receive): the bound thread `t` taken off the receive queue of the endpoint
   (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
     (TCB.signalBoundWoken badge)) t c).1
 
-/-- **An admitted bound signal's writes** (`signalBoundWrites`), out of line. -/
-@[noinline] def performSignalBoundDelivered (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
+/-- **An admitted bound signal's writes** (`signalBoundWrites`). -/
+noncomputable def performSignalBoundDelivered (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB) (badge : SeLe4n.Badge)
     (st : SystemState) : SystemState :=
   signalBoundWrites c t epId ep tcb badge st
+
+/-- `performSignalBoundDelivered` on the words the removal reads
+(`storeQueueRemoveWords`), out of line, so a caller keeps neither the endpoint's
+nor the thread's record across the writes. -/
+@[noinline] def performSignalBoundDeliveredWords (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (headCode tailCode : UInt64) (tag : QueuePPrevTag)
+    (pprev next prev : UInt64) (badge : SeLe4n.Badge) (st : SystemState) : SystemState :=
+  (wakeThread ((storeQueueRemoveWords st epId true t headCode tailCode tag pprev next prev
+    ).updateTcb t (TCB.signalBoundWoken badge)) t c).1
+
+/-- `performSignalBoundDelivered` as compiled. -/
+@[inline] def performSignalBoundDeliveredImpl (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB) (badge : SeLe4n.Badge)
+    (st : SystemState) : SystemState :=
+  performSignalBoundDeliveredWords c t epId
+    (removedEndCode (ep.headCodeOf true) t tcb.queueNextCode)
+    (removedEndCode (ep.tailCodeOf true) t tcb.queuePrevCode)
+    tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode tcb.queuePrevCode badge st
+
+@[csimp] theorem performSignalBoundDelivered_eq_impl :
+    @performSignalBoundDelivered = @performSignalBoundDeliveredImpl := by
+  funext c t epId ep tcb badge st
+  unfold performSignalBoundDelivered performSignalBoundDeliveredImpl
+    performSignalBoundDeliveredWords signalBoundWrites
+  rw [storeQueueRemove_eq_words]
 
 /-- A notification no thread waits on, whose bound thread is blocked receiving
 on the endpoint its state names, delivers to that thread. -/

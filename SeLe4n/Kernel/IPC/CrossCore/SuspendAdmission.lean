@@ -47,13 +47,37 @@ dequeued from the one endpoint the thread state names, a reply wait ended by
 `reply_remove_tcb` — and, for a thread that waited on a reply, the
 priority-inheritance walk from the server it waited on, read off its TCB before
 the cancel clears the edge. -/
-def suspendCancelRevert (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def suspendCancelRevert (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (executingCore : CoreId) : SystemState :=
   let server? := tcb.blockingServer?
   let st1 := cancelIpcKeepingContexts st tid tcb
   match server? with
   | some s => (PriorityInheritance.propagatePipChainCrossCore st1 s executingCore).1
   | none => st1
+
+/-- `suspendCancelRevert` on the thread's four words (`waitWords`), out of line,
+so a caller keeps no thread record across it. -/
+@[noinline] def suspendCancelRevertWords (st : SystemState) (tid : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) (executingCore : CoreId) : SystemState :=
+  -- The server is matched before the cancel: an `Option` held across it would
+  -- be boxed.
+  match (waitWords state object replier reply).blockingServer? with
+  | some s => (PriorityInheritance.propagatePipChainCrossCore
+      (cancelIpcKeepingContextsWords st tid state object replier reply) s executingCore).1
+  | none => cancelIpcKeepingContextsWords st tid state object replier reply
+
+/-- `suspendCancelRevert` as compiled. -/
+@[inline] def suspendCancelRevertImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (executingCore : CoreId) : SystemState :=
+  suspendCancelRevertWords st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode executingCore
+
+@[csimp] theorem suspendCancelRevert_eq_impl :
+    @suspendCancelRevert = @suspendCancelRevertImpl := by
+  funext st tid tcb executingCore
+  unfold suspendCancelRevert suspendCancelRevertImpl suspendCancelRevertWords
+  rw [cancelIpcKeepingContexts_eq_impl]
+  rfl
 
 /-- **The IPC teardown of an admitted suspend, as its writes** (seL4's
 `cancelIPC`): a thread blocked on a notification the store holds leaves that

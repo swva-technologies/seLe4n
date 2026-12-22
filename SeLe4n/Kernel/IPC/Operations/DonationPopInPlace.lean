@@ -683,8 +683,12 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
       Lifecycle.Suspend.cancelReplyArmInPlace (returnDonatedSchedContextInPlace st (SeLe4n.ThreadId.ofNat s) c scId) c
         t.replyObjectCode (s + 1) := by
     rw [Lifecycle.Suspend.cancelIpcBlocking_eq_impl]
-    unfold Lifecycle.Suspend.cancelIpcBlockingImpl
-    rw [hIpc]
+    unfold Lifecycle.Suspend.cancelIpcBlockingOfWords Lifecycle.Suspend.cancelIpcBlockingImpl
+    rw [show (Lifecycle.Suspend.waitWords t.ipcStateCode t.ipcObjectCode t.ipcReplierCode
+      t.replyObjectCode).ipcState = t.ipcState from rfl, hIpc]
+    change Lifecycle.Suspend.cancelReplyArmInPlace
+      (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) c t.replyObjectCode
+      (replyCallerServerCode t) = _
     simp only [hRet, hS]
   unfold cancelIpcBlockingReclaimed descheduleUnboundHolder cancelIpcBlockingMigrated
     cancelUnboundHolder? cancelHeadReplyCallerInPlace

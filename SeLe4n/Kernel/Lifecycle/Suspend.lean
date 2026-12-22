@@ -1039,7 +1039,7 @@ division rather than an omission: `applyCallDonation` rebinds and
 locks before the transition runs.  `cancelIpcBlockingOnCore` does the same for
 this return, which is also what keeps `cancelIpcBlocking_scheduler_eq` true —
 this step writes `objects` and nothing else. -/
-def returnDonationToCancelledCaller (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def returnDonationToCancelledCaller (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) : SystemState :=
   match cancelledCallerDonation? st tid tcb, st.getTcb? tid with
   -- WS-OD OD1.4: the caller's own TCB is now part of the guard rather than
@@ -1180,27 +1180,46 @@ theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : T
   · simp only [hk, ↓reduceIte]
   · simp only [hk, ↓reduceIte, cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
 
-/-- **`cancelIpcBlocking`, as compiled**: the reply arm reads the caller's
-reply and server codes before its first write and writes each object in its
-slot (`cancelReplyArmInPlace`), so the caller's thread record is held by its
-slot alone when the restore and the consume write it; the endpoint arms dequeue
-in place through `removeFromBlockingEndpoint`'s compiled form. -/
-def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
-    SystemState :=
-  match tcb.ipcState with
+/-- **A waiting thread's record seen through the four words a cancel reads**: its
+IPC state's tag, object and replier, and its reply object.  A cancel handed the
+words reads no thread record, so no record outlives the read and the thread's
+slot alone holds it when the cancel writes it.  Inline: no such record is ever
+built. -/
+@[inline] def waitWords (state object replier reply : UInt64) : TCB :=
+  { tid := ⟨0⟩, priority := ⟨0⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    ipcStateCode := state, ipcObjectCode := object, ipcReplierCode := replier,
+    replyObjectCode := reply }
+
+/-- **`cancelIpcBlocking` on the waiting thread's words**: the reply arm reads
+the caller's reply and server codes before its first write and writes each
+object in its slot (`cancelReplyArmInPlace`); the endpoint arms dequeue in place
+through `removeFromBlockingEndpoint`'s compiled form.  Out of line, and handed
+words, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) : SystemState :=
+  match (waitWords state object replier reply).ipcState with
   | .ready => st
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep =>
     restoreToReadyCancelled (removeFromBlockingEndpoint st tid ep) tid
   | .blockedOnReply _ _ =>
-    let code := tcb.replyObjectCode
-    let serverCode := replyCallerServerCode tcb
-    cancelReplyArmInPlace (returnDonationToCancelledCaller st tid tcb) tid code serverCode
+    let serverCode := replyCallerServerCode (waitWords state object replier reply)
+    cancelReplyArmInPlace (returnDonationToCancelledCaller st tid
+      (waitWords state object replier reply)) tid reply serverCode
   | .blockedOnNotification _ =>
     restoreToReadyCancelled (removeFromNotificationWaitQueue st tid) tid
 
-@[csimp] theorem cancelIpcBlocking_eq_impl : @cancelIpcBlocking = @cancelIpcBlockingImpl := by
+/-- `cancelIpcBlocking` as compiled: the thread's four words, read first
+(`cancelIpcBlockingImpl`). -/
+@[inline] def cancelIpcBlockingOfWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    SystemState :=
+  cancelIpcBlockingImpl st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode
+
+@[csimp] theorem cancelIpcBlocking_eq_impl : @cancelIpcBlocking = @cancelIpcBlockingOfWords := by
   funext st tid tcb
-  unfold cancelIpcBlocking cancelIpcBlockingImpl
+  unfold cancelIpcBlocking cancelIpcBlockingOfWords cancelIpcBlockingImpl
+  rw [show (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode).ipcState = tcb.ipcState from rfl]
   split
   · rfl
   · rfl
@@ -1358,15 +1377,31 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
 
 
 /-- WS-ZA ZA6.33: the head cut keyed on a thread's own reply object. -/
-def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB) : SystemState :=
+noncomputable def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.replyObject with
   | none => st
   | some rid => cutHeadFrameKeepingContext st rid
 
+/-- The head cut of the reply the word `reply` names, `0` for none.  Out of line,
+and handed the word, so a caller keeps no thread record across it. -/
+@[noinline] def cutHeadFrameOfCode (st : SystemState) (reply : UInt64) : SystemState :=
+  if reply = 0 then st else cutHeadFrameKeepingContext st ⟨reply⟩
+
+/-- `cutThreadHeadFrameKeepingContext` as compiled (`cutHeadFrameOfCode`). -/
+@[inline] def cutThreadHeadFrameImpl (st : SystemState) (tcb : TCB) : SystemState :=
+  cutHeadFrameOfCode st tcb.replyObjectCode
+
+@[csimp] theorem cutThreadHeadFrameKeepingContext_eq_impl :
+    @cutThreadHeadFrameKeepingContext = @cutThreadHeadFrameImpl := by
+  funext st tcb
+  unfold cutThreadHeadFrameKeepingContext cutThreadHeadFrameImpl cutHeadFrameOfCode
+    TCB.replyObject SeLe4n.ReplyId.ofLinkCode
+  by_cases hk : tcb.replyObjectCode = 0 <;> simp only [hk, ↓reduceIte]
+
 /-- WS-ZA ZA6.33: the head cut a cancelled caller's IPC cancel makes first: on a
 thread blocked on a reply, its frame cut off the context it heads
 (`cutThreadHeadFrameKeepingContext`); on any other thread, nothing. -/
-def cutCancelledCallerHead (st : SystemState) (tcb : TCB) : SystemState :=
+@[inline] def cutCancelledCallerHead (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.ipcState with
   | .blockedOnReply _ _ => cutThreadHeadFrameKeepingContext st tcb
   | _ => st
@@ -1381,9 +1416,32 @@ and below (seL4's "break the chain"), `reply_unlink` and the caller's exit from
 its server's reply-waiter queue.  seL4's `cancelIPC` donates nothing; the
 return `cancelIpcBlocking` makes at a head is the reply object's own
 finalisation (`reply_remove`, whose head branch is `reply_pop`). -/
-def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SystemState :=
   cancelIpcBlocking (cutCancelledCallerHead st tcb) tid tcb
+
+theorem cancelIpcBlocking_waitWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    cancelIpcBlocking st tid (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+      tcb.replyObjectCode) = cancelIpcBlocking st tid tcb := by
+  rw [cancelIpcBlocking_eq_impl]; rfl
+
+/-- `cancelIpcKeepingContexts` on the thread's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcKeepingContextsWords (st : SystemState) (tid : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) : SystemState :=
+  cancelIpcBlocking (cutCancelledCallerHead st (waitWords state object replier reply)) tid
+    (waitWords state object replier reply)
+
+/-- `cancelIpcKeepingContexts` as compiled. -/
+@[inline] def cancelIpcKeepingContextsImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    SystemState :=
+  cancelIpcKeepingContextsWords st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode
+
+@[csimp] theorem cancelIpcKeepingContexts_eq_impl :
+    @cancelIpcKeepingContexts = @cancelIpcKeepingContextsImpl := by
+  funext st tid tcb
+  exact (cancelIpcBlocking_waitWords _ _ _).symm
 
 /-- WS-ZA ZA6.33: **the head cut, decomposed**: the identity, or the frame's
 upward link cleared (`storeObject` of the reply over itself), then the
@@ -1828,7 +1886,7 @@ queue is touched.  The settle runs on the arm that hands the context back
 same pre-state), and the held arm is the teardown alone.  The lock cores
 (`cancelIpcBlockingReplenishCores`) still name the settle's pair on the held
 arm: a proven superset, since that arm writes no replenish queue. -/
-def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : SystemState) :
+noncomputable def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : SystemState) :
     SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim tcb with
   | some (scId, holder) =>
@@ -1839,6 +1897,33 @@ def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TCB) (st : Syste
           (replenishHomeOfSchedContext torn scId fromCore) scId
       else torn
   | none => cancelIpcBlocking st victim tcb
+
+/-- `cancelIpcBlockingMigrated` on the victim's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+  match Lifecycle.Suspend.cancelledCallerDonation? st victim
+      (waitWords state object replier reply) with
+  | some (scId, holder) =>
+      let torn := cancelIpcBlocking st victim (waitWords state object replier reply)
+      if donationRecipientAcceptable st victim then
+        let fromCore := determineTargetCore st holder
+        SchedContextOps.settleReturnedContext torn
+          (replenishHomeOfSchedContext torn scId fromCore) scId
+      else torn
+  | none => cancelIpcBlocking st victim (waitWords state object replier reply)
+
+/-- `cancelIpcBlockingMigrated` as compiled. -/
+@[inline] def cancelIpcBlockingMigratedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
+    (st : SystemState) : SystemState :=
+  cancelIpcBlockingMigratedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode st
+
+@[csimp] theorem cancelIpcBlockingMigrated_eq_impl :
+    @cancelIpcBlockingMigrated = @cancelIpcBlockingMigratedImpl := by
+  funext victim tcb st
+  unfold cancelIpcBlockingMigrated cancelIpcBlockingMigratedImpl cancelIpcBlockingMigratedWords
+  rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **`v0.35.170`: the cores the reclaim's teardown writes a replenish queue
 on** (WS-ZA ZA6.33: the settle's) — the core the returned context's own release
@@ -2082,7 +2167,7 @@ cross-core pokes from the committed pre/post **diff**
 pokes every remote core whose `current` slot changed — so a holder taken off a
 remote core's current slot is poked by the seam that observes the change, exactly
 as the victim's own remote deschedule is. -/
-def descheduleUnboundHolder (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+@[inline] def descheduleUnboundHolder (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : SystemState :=
   match cancelUnboundHolder? stPre stPost victim tcb with
   | none => stPost
@@ -2363,9 +2448,29 @@ the post-*teardown* state to check that the reclaim actually unbound it; both
 halves are load-bearing (see `cancelUnboundHolder?`).  Handing it a state further
 down a pipeline would be a different predicate, and every theorem stated about
 this pair would stop applying to it. -/
-def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : TCB)
     (st : SystemState) : SystemState :=
   descheduleUnboundHolder st (cancelIpcBlockingMigrated victim tcb st) victim tcb
+
+/-- `cancelIpcBlockingReclaimed` on the victim's four words (`waitWords`), out of
+line, so a caller keeps no thread record across it. -/
+@[noinline] def cancelIpcBlockingReclaimedWords (victim : SeLe4n.ThreadId)
+    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+  descheduleUnboundHolder st (cancelIpcBlockingMigrated victim
+    (waitWords state object replier reply) st) victim (waitWords state object replier reply)
+
+/-- `cancelIpcBlockingReclaimed` as compiled. -/
+@[inline] def cancelIpcBlockingReclaimedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
+    (st : SystemState) : SystemState :=
+  cancelIpcBlockingReclaimedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    tcb.replyObjectCode st
+
+@[csimp] theorem cancelIpcBlockingReclaimed_eq_impl :
+    @cancelIpcBlockingReclaimed = @cancelIpcBlockingReclaimedImpl := by
+  funext victim tcb st
+  unfold cancelIpcBlockingReclaimed cancelIpcBlockingReclaimedImpl cancelIpcBlockingReclaimedWords
+    cancelIpcBlockingMigrated
+  rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **WS-RR RR8.12**: with nothing donated the reclaim-complete teardown is the
 bare teardown — the arm every cancellation but a reply arm whose caller had

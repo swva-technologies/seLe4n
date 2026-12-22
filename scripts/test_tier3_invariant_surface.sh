@@ -1394,7 +1394,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "abortPendingIpcOnEndpoint_preserves_ip
 # SchedContext goes back — seL4-MCS's `reply_remove` — with the fact that makes
 # the return well defined stated rather than assumed.
 run_check "INVARIANT" rg -n '^@\[inline\] def cancelledCallerDonation\?' SeLe4n/Kernel/Lifecycle/Suspend.lean
-run_check "INVARIANT" rg -n '^def returnDonationToCancelledCaller($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def returnDonationToCancelledCaller($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # WS-HP HP5.2: the coherence fact is re-keyed with the resolver -- the head
 # reading's, not the recorded reply target's -- and the retired one is deleted
 # rather than left beside it, since a stated fact with no consumer is the shape
@@ -1472,7 +1472,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cutReplyFrameOut[^\
 # the cross-core layer where the home cores are resolved.
 run_check "INVARIANT" rg -n '^theorem lockSet_cancelIpcBlocking_returned_donation_sc_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_cancelIpcBlocking_donation_holder_tcb_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
-run_check "INVARIANT" rg -n '^def cancelIpcBlockingMigrated($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
+run_check "INVARIANT" rg -n '^noncomputable def cancelIpcBlockingMigrated($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # One derivation, not three copies: the donation return's field frames read the
 # store chain rather than re-running its case analysis.
 run_check "INVARIANT" rg -n '^theorem returnDonatedSchedContext_ok_storeChain($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
@@ -1531,7 +1531,7 @@ run_prose_check "TRACE" rg -n 'SCO-020d. reclaim blocked_holder_parked=true hold
 run_prose_check "TRACE" rg -n 'SCO-020e. reclaim queued_holder queued_before=true queued_after=false holder_unplaced=true holder_core_named=true' tests/fixtures/main_trace_smoke.expected
 run_check "INVARIANT" rg -n '^noncomputable def cancelUnboundHolder\?' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^def cancelUnboundHolderCore\?' SeLe4n/Kernel/Lifecycle/Suspend.lean
-run_check "INVARIANT" rg -n '^def descheduleUnboundHolder($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def descheduleUnboundHolder($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^theorem descheduleUnboundHolder_holder_unplaced($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # Relation, not presence: the reclaim-complete teardown must *contain* the
 # deschedule, over the migrated teardown.  Keeping the step defined while the
@@ -5437,7 +5437,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseThread_hidden($|[ ({:\[\]])' SeLe4
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def storeQueueRemove($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/RemoveInPlace.lean
 run_check "INVARIANT" rg -n '^theorem queueRemove_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/RemoveInPlace.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def endpointBlockedCancellable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def storeEndpointBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^noncomputable def storeEndpointBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^@\[(inline|noinline)\] def storeNotificationBlockedCancelledW($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def threadIpcCancelAdmitted($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U '    \| \.blockedOnReceive e => cancelEndpointBlocked st e true tid t\n    \| \.blockedOnSend e => cancelEndpointBlocked st e false tid t\n    \| \.blockedOnCall e => cancelEndpointBlocked st e false tid t' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
@@ -13992,7 +13992,7 @@ run_check "INVARIANT" rg -n '^theorem keepDonatedSchedContext_stepCovers \(' SeL
 # The cancelled caller's reclaim is seL4's reply_remove -> reply_pop on a head frame:
 # it runs the held-head router at the caller, and its consumers cross both pops
 # through the reclaim's own eliminators.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def returnDonationToCancelledCaller \([^\n]*(\n([ \t][^\n]*)?)*\n    match popHeldReplyHead st holder scId tid with\n    \| \.ok st. => st.\n    \| \.error _ => st$" SeLe4n/Kernel/Lifecycle/Suspend.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def returnDonationToCancelledCaller \([^\n]*(\n([ \t][^\n]*)?)*\n    match popHeldReplyHead st holder scId tid with\n    \| \.ok st. => st.\n    \| \.error _ => st$" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 run_check "INVARIANT" rg -n '^theorem returnDonationToCancelledCaller_elim(Pops|Frame)? \{' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^theorem keepDonatedSchedContext_ok_of_holderBinding \{' SeLe4n/Kernel/IPC/Invariant/Defs.lean
 # The held pop's holder guard is redundant: the binding pair gives it, so its
@@ -16767,8 +16767,8 @@ run_check "INVARIANT" rg -n '^private def retiredVictimHomeMigration($|[ ({:\[\]
 # core, and the reclaimed reservation's replenishment stayed on the holder's home
 # while the `.bound` arm purged the victim's.  The prefix both consumers need is
 # named, so the shared answer is reachable from each.
-run_check "INVARIANT" rg -n '^def cancelIpcBlockingReclaimed ' SeLe4n/Kernel/Lifecycle/Suspend.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^def cancelIpcBlockingReclaimed [^\n]*(\n([ \t][^\n]*)?)*descheduleUnboundHolder st \(cancelIpcBlockingMigrated victim tcb st\) victim tcb" SeLe4n/Kernel/Lifecycle/Suspend.lean'
+run_check "INVARIANT" rg -n '^noncomputable def cancelIpcBlockingReclaimed ' SeLe4n/Kernel/Lifecycle/Suspend.lean
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingReclaimed [^\n]*(\n([ \t][^\n]*)?)*descheduleUnboundHolder st \(cancelIpcBlockingMigrated victim tcb st\) victim tcb" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 # Relation, not presence: the composite IS the prefix plus the deschedule.
 # WS-ZA ZA6.33: the live pipeline's G2 is no longer the prefix: seL4's
 # `suspend` runs `cancelIPC`, which hands no context back (`reply_remove_tcb`
@@ -17762,7 +17762,7 @@ run_check "INVARIANT" bash -lc 'rg -n "the .! rg. wrapper stopped being read as 
 # presence check standing in for "this script invokes the shell builtin", and it
 # fails CLOSED -- it refuses rather than reading raw text -- so it is a usability
 # defect rather than a hole.  Registered; the rename is an improvement either way.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def cancelIpcBlockingMigrated[^\n]*(\n([ \t][^\n]*)?)*      let torn := cancelIpcBlocking st victim tcb\n      if donationRecipientAcceptable st victim then\n        let fromCore := determineTargetCore st holder\n        SchedContextOps\.settleReturnedContext torn\n          \(replenishHomeOfSchedContext torn scId fromCore\) scId\n      else torn\n" SeLe4n/Kernel/Lifecycle/Suspend.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def cancelIpcBlockingMigrated[^\n]*(\n([ \t][^\n]*)?)*      let torn := cancelIpcBlocking st victim tcb\n      if donationRecipientAcceptable st victim then\n        let fromCore := determineTargetCore st holder\n        SchedContextOps\.settleReturnedContext torn\n          \(replenishHomeOfSchedContext torn scId fromCore\) scId\n      else torn\n" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 # ...and the inline spelling must not come back.  DECLARATION-SCOPED, because
 # `CancellationBundle.lean` states the same composition in a `have` where it is the
 # subject of the proof rather than a duplicated evaluation -- a tree-wide negative

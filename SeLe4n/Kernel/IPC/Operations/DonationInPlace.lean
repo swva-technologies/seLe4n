@@ -44,6 +44,9 @@ specification's). -/
           | none => st
           | some srv =>
             let rid : SeLe4n.ReplyId := ⟨k⟩
+            -- The old head is read here, so nothing holds the context when it is
+            -- written.
+            let below := sc.scReplyCode
             let cp := donor.boostedPriority
             let cd := donor.deadline
             let cdom := donor.domain
@@ -56,10 +59,10 @@ specification's). -/
               { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReplyCode := k }
             let s2 := s1.modifyObject rid.toObjId
               (SystemState.mapReplyObject fun r =>
-                { r with prevCode := sc.scReplyCode, nextFrameCode := 0, headOfCode := scId.word })
+                { r with prevCode := below, nextFrameCode := 0, headOfCode := scId.word })
             -- The frame below is decoded where it is matched: an `Option`
             -- held across the writes would be boxed.
-            let s3 := match sc.scReply with
+            let s3 := match SeLe4n.ReplyId.ofLinkCode below with
               | none => s2
               | some old => s2.modifyObject old.toObjId
                   (SystemState.mapReplyObject fun r => { r with nextFrameCode := k, headOfCode := 0 })
@@ -166,6 +169,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   dsimp only
   rw [show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, hR, hS]
   dsimp only
+  rw [show SeLe4n.ReplyId.ofLinkCode sc.scReplyCode = sc.scReply from rfl]
   -- The context's store.
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLsc),
     SystemState.updateSchedContext_eq_of_some hSc]

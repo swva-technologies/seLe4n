@@ -590,11 +590,34 @@ makes the queue's tail is blocked on the same side (the splice's
 `queueRemove_inPlace`), its IPC ended as a cancelled waiter's is
 (`cancelledEndpointWaiterTcb`: `.ready`, no message, no stashed reply, the
 thread set to restart), each write in its slot.  It wakes nothing: the
-thread is being finalised, and the suspend after it takes it off the scheduler.
-Out of line, so each update is specialised in. -/
-@[noinline] def storeEndpointBlockedCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
+thread is being finalised, and the suspend after it takes it off the scheduler. -/
+noncomputable def storeEndpointBlockedCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : SystemState :=
   (storeQueueRemove st endpointId isReceiveQ tid ep tcb).updateTcb tid cancelledEndpointWaiterTcb
+
+/-- `storeEndpointBlockedCancelled` on the words the removal reads
+(`storeQueueRemoveWords`), out of line, so each update is specialised in and a
+caller keeps neither record across it. -/
+@[noinline] def storeEndpointBlockedCancelledWords (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (headCode tailCode : UInt64)
+    (tag : QueuePPrevTag) (pprev next prev : UInt64) : SystemState :=
+  (storeQueueRemoveWords st endpointId isReceiveQ tid headCode tailCode tag pprev next prev
+    ).updateTcb tid cancelledEndpointWaiterTcb
+
+/-- `storeEndpointBlockedCancelled` as compiled. -/
+@[inline] def storeEndpointBlockedCancelledImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : SystemState :=
+  storeEndpointBlockedCancelledWords st endpointId isReceiveQ tid
+    (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+    (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)
+    tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode tcb.queuePrevCode
+
+@[csimp] theorem storeEndpointBlockedCancelled_eq_impl :
+    @storeEndpointBlockedCancelled = @storeEndpointBlockedCancelledImpl := by
+  funext st endpointId isReceiveQ tid ep tcb
+  unfold storeEndpointBlockedCancelled storeEndpointBlockedCancelledImpl
+    storeEndpointBlockedCancelledWords
+  rw [storeQueueRemove_eq_words]
 
 /-- **The cancel of a thread blocked on the endpoint at `endpointId`**: when the
 endpoint is present and `endpointBlockedCancellable` admits the thread,
@@ -763,7 +786,7 @@ is written.  It runs on a thread whose own final delete finalises it
 (`finaliseThreadCancel`).  The reply object's own finalisation is seL4's
 `reply_remove`, whose head branch is `reply_pop`, and keeps the give-back
 (`finaliseReplyCancel`). -/
-def finaliseReplyCallerCancel (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
+@[inline] def finaliseReplyCallerCancel (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     SystemState :=
   match st.getObject? ⟨t.replyObjectCode⟩ with
   | some (.reply r) =>

@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 288 holds in 224 entries. -/
+/-- 286 holds in 222 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -62,14 +62,10 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucketOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
       callee := "SeLe4n.Kernel.markKeyChangeParts", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
-      callee := "SeLe4n.Kernel.descheduleUnboundHolder", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.completeShootdownRounds",
       callee := "SeLe4n.Kernel.Architecture.shootdownCatchUpStashingOps", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.deliverReplyRecvCapsFrameW",
       callee := "Array.push", count := 3 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.descheduleUnboundHolder",
-      callee := "SeLe4n.Kernel.descheduleAtPlacement", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
       callee := "SeLe4n.Kernel.Architecture.clearIcacheMaintenanceCells", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
@@ -364,10 +360,10 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "ST.Prim.Ref.set", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore",
       callee := "ST.Prim.Ref.take", count := 2 }
+  , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl",
+      callee := "SeLe4n.Kernel.popHeldReplyHead", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
       callee := "SeLe4n.Kernel.Lifecycle.Suspend.resumeReadyMidStateImpl", count := 3 }
-  , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.returnDonationToCancelledCaller",
-      callee := "SeLe4n.Kernel.popHeldReplyHead", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.PriorityInheritance.pipBoostWithWake",
       callee := "SeLe4n.Kernel.PriorityInheritance.updatePipBoostOnCoreImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
@@ -376,10 +372,10 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.PriorityInheritance.updatePipBoost", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore.spec_0", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigrated",
+  , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords",
       callee := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
-      callee := "SeLe4n.Kernel.cancelIpcBlockingMigrated", count := 1 }
+  , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimedWords",
+      callee := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.completeShootdownRounds",
       callee := "ST.Prim.Ref.set", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.completeShootdownRounds",

@@ -103,6 +103,7 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
         | none => rfl
         | some pr =>
           try dsimp only
+          rw [show SeLe4n.ReplyId.ofLinkCode sc.scReplyCode = sc.scReply from rfl]
           cases sc.scReply with
           | none =>
             rcases getTcb?_msg_cases r ρ μ π st server with h | ⟨_, h⟩ <;> rw [h] <;>
