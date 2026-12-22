@@ -4274,9 +4274,12 @@ inductive KernelObject where
   | asidPool (p : AsidPool)
 
 /-- WS-G5: Manual `BEq` for `KernelObject` dispatching to constituent `BEq`
-instances. CNode comparison uses the entry-wise `BEq CNode` instance above. -/
-instance : BEq KernelObject where
-  beq
+instances. CNode comparison uses the entry-wise `BEq CNode` instance above.
+
+Out of line: the instance's own body would be expanded, with every variant's
+field comparisons, at each `==` on objects (a test suite compares objects
+hundreds of times, and its functions outgrew the C size budget). -/
+@[noinline] protected def KernelObject.beq : KernelObject → KernelObject → Bool
     | .tcb a, .tcb b => a == b
     | .endpoint a, .endpoint b => a == b
     | .notification a, .notification b => a == b
@@ -4289,6 +4292,8 @@ instance : BEq KernelObject where
     | .pageTable a, .pageTable b => a == b
     | .asidPool a, .asidPool b => decide (a = b)
     | _, _ => false
+
+instance : BEq KernelObject := ⟨KernelObject.beq⟩
 
 inductive KernelObjectType where
   | tcb

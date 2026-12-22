@@ -480,8 +480,7 @@ node is retirable. -/
 /-- **The object the capability in slot `slot` of `cnode` takes with it**, as a
 word (`x + 1`, or `0` for none), read before the slot is emptied: the
 capability names `x` (`Capability.namedObject`: by `.object`, a reply
-capability's reply, a CNode-slot capability's CNode, an ASID pool capability's
-pool object), `x` is retirable, and
+capability's reply, an ASID pool capability's pool object), `x` is retirable, and
 the capability is final (`SystemState.capIsFinal`).
 
 As seL4's `finaliseCap` dispatches on the capability's type, each type retires

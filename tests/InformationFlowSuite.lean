@@ -1076,28 +1076,6 @@ def runInformationFlowChecks : IO Unit := do
   | _ =>
     throw <| IO.userError "endpoint at oid 1 should be visible to public observer"
 
-  -- CNode slot filtering for .cnodeSlot target variant
-  let cnodeSlotState :=
-    (BootstrapBuilder.empty
-      |>.withObject ⟨1⟩ (.endpoint {})  -- public target
-      |>.withObject ⟨2⟩ (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })  -- secret target
-      |>.withObject ⟨60⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 8 (([ ((SeLe4n.Slot.ofNat 0), { target := .cnodeSlot ⟨1⟩ (SeLe4n.Slot.ofNat 0), rights := AccessRightSet.ofList [.read] })
-          , ((SeLe4n.Slot.ofNat 1), { target := .cnodeSlot ⟨2⟩ (SeLe4n.Slot.ofNat 0), rights := AccessRightSet.ofList [.read] })
-          ]))))
-      |>.buildChecked)
-
-  let cnodeSlotProj := SeLe4n.Kernel.projectStateByLinks cnodeLabeling reviewer cnodeSlotState
-  match cnodeSlotProj.objects ⟨60⟩ with
-  | some (.cnode cn) =>
-    expect "cnodeSlot target to public CNode is visible"
-      ((cn.lookup (SeLe4n.Slot.ofNat 0)).isSome)
-    expect "cnodeSlot target to secret CNode is filtered"
-      (!(cn.lookup (SeLe4n.Slot.ofNat 1)).isSome)
-    expect "cnodeSlot variant: exactly 1 of 2 slots visible"
-      (cn.occupiedCount = 1)
-  | _ =>
-    throw <| IO.userError "CNode at oid 60 should be visible for cnodeSlot test"
-
   IO.println "CNode slot filtering checks passed"
 
   -- ---------- Six-field low-equivalence ----------

@@ -213,7 +213,7 @@ Delivered (WS-F3 closeout):
 
 **F-22 — CNode slot filtering** (`Projection.lean`):
 
-- `capTargetObservable` — observability gate for `.object`, `.cnodeSlot`, `.replyCap` targets,
+- `capTargetObservable` — observability gate for every capability target (`.object`, `.replyCap`, `.asidPool`, …),
 - `projectKernelObject` — redacts high-domain capability slot contents from CNodes,
 - `projectKernelObject_idempotent` — safety: double-filtering is idempotent,
 - `projectKernelObject_objectType` — safety: filtering preserves object type.

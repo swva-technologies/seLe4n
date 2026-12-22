@@ -530,10 +530,10 @@ private def stLinkedWithFrameAbove : SystemState :=
         (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
     |>.withObject replyId707.toObjId
         (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                  next := some (.frame replyId708) })
+                  nextFrameCode := replyId708.word, headOfCode := 0 })
     |>.withObject replyId708.toObjId
         (.reply { replyId := replyId708, callerCode := SeLe4n.ThreadId.linkCode (some clientRemoteTid),
-                  prev := some replyId707 })
+                  prevCode := replyId707.word })
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -565,7 +565,7 @@ private def runFrameSpliceChecks : IO Unit := do
      | none => false)
   assertBool "...and the splice touches nothing else on that frame"
     (match postDetached.getReply? replyId708, stLinkedWithFrameAbove.getReply? replyId708 with
-     | some r, some r0 => r == { r0 with prev := none }
+     | some r, some r0 => r == { r0 with prevCode := 0 }
      | _, _ => false)
   assertBool "the answered frame is consumed and off the stack (`Reply.isFree`)"
     (match postDetached.getReply? replyId707 with
@@ -729,11 +729,11 @@ private def runDonationChecks : IO Unit := do
                     replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
       |>.withObject replyId707.toObjId
           (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                    next := some (.head scId) })
+                    nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
                             boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                            scReply := some replyId707 })
+                            scReplyCode := replyId707.word })
       |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
       |>.withRunnable [serverTid]
       |>.build)
@@ -786,11 +786,11 @@ private def runDonationChecks : IO Unit := do
                     replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709) })
       |>.withObject replyId709.toObjId
           (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                    next := some (.head scId) })
+                    nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
                             boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolderTid),
-                            scReply := some replyId709 })
+                            scReplyCode := replyId709.word })
       |>.withRunnable [serverTid]
       |>.build)
   -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
@@ -842,11 +842,11 @@ private def runDonationChecks : IO Unit := do
                       replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
         |>.withObject replyId707.toObjId
             (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                      next := some (.head scId) })
+                      nextFrameCode := 0, headOfCode := scId.word })
         |>.withObject scId.toObjId
             (.schedContext { SchedContext.empty scId with
                               boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                              scReply := some replyId707 })
+                              scReplyCode := replyId707.word })
         |>.withRunnable []
         |>.build)
       core2 serverTid
@@ -908,9 +908,9 @@ private def stUnheldOrphan : SystemState :=
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709) })
     |>.withObject replyId709.toObjId
         (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                  next := some (.head scId) })
+                  nextFrameCode := 0, headOfCode := scId.word })
     |>.withObject scId.toObjId
-        (.schedContext { SchedContext.empty scId with scReply := some replyId709 })
+        (.schedContext { SchedContext.empty scId with scReplyCode := replyId709.word })
     |>.withRunnable [wrongTid]
     |>.build
 
@@ -951,9 +951,9 @@ private def stUnheldOrphanHoldsOwn : SystemState :=
                     (.bound ownScId) })
     |>.withObject replyId709.toObjId
         (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                  next := some (.head scId) })
+                  nextFrameCode := 0, headOfCode := scId.word })
     |>.withObject scId.toObjId
-        (.schedContext { SchedContext.empty scId with scReply := some replyId709 })
+        (.schedContext { SchedContext.empty scId with scReplyCode := replyId709.word })
     |>.withObject ownScId.toObjId
         (.schedContext { SchedContext.empty ownScId with
                            boundThreadCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })

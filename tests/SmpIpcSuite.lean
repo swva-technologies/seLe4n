@@ -1843,12 +1843,12 @@ private def chainStore (headPrev : Option SeLe4n.ReplyId)
     (outerUp : Option ReplyStackLink) : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject chainSc.toObjId
-        (.schedContext { SchedContext.empty chainSc with scReply := some chainHeadReply })
+        (.schedContext { SchedContext.empty chainSc with scReplyCode := chainHeadReply.word })
     |>.withObject chainOtherSc.toObjId (.schedContext (SchedContext.empty chainOtherSc))
     |>.withObject chainHeadReply.toObjId
-        (.reply { replyId := chainHeadReply, next := some (.head chainSc), prev := headPrev })
+        (.reply { replyId := chainHeadReply, nextFrameCode := 0, headOfCode := chainSc.word, prevCode := SeLe4n.ReplyId.linkCode (headPrev) })
     |>.withObject chainOuterReply.toObjId
-        (.reply { replyId := chainOuterReply, next := outerUp })
+        (.reply { replyId := chainOuterReply, nextFrameCode := ReplyStackLink.frameCode (outerUp), headOfCode := ReplyStackLink.headCode (outerUp) })
     |>.build)
 
 /-- The well-formed depth-2 chain. -/
@@ -1862,19 +1862,19 @@ private def runDonationChainStructureChecks : IO Unit := do
     (decide (Reply.empty chainHeadReply).wellFormed)
   assertBool "a Reply with a caller may carry both stack links"
     (decide ({ replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some chainCaller),
-               next := some (.head chainSc),
-               prev := some chainOuterReply } : Reply).wellFormed)
+               nextFrameCode := 0, headOfCode := chainSc.word,
+               prevCode := chainOuterReply.word } : Reply).wellFormed)
   assertBool "NEGATIVE: a Reply off every stack may not carry a prev link"
-    (!decide ({ replyId := chainHeadReply, prev := some chainOuterReply } : Reply).wellFormed)
+    (!decide ({ replyId := chainHeadReply, prevCode := chainOuterReply.word } : Reply).wellFormed)
   -- The `next` half of the same predicate: the doubly-linked stack made the
   -- upward link a second way to pin an object, so it is refused on the same
   -- terms.  Without this check the head link could be left behind by a pop and
   -- `Reply.wellFormed` would still pass.
   assertBool "NEGATIVE: a Reply off every stack may not head a context either"
-    (!decide ({ replyId := chainHeadReply, next := some (.head chainSc) } : Reply).wellFormed)
+    (!decide ({ replyId := chainHeadReply, nextFrameCode := 0, headOfCode := chainSc.word } : Reply).wellFormed)
   assertBool "NEGATIVE: a Reply off every stack may not carry an upward frame link"
     (!decide ({ replyId := chainHeadReply,
-                next := some (.frame chainOuterReply) } : Reply).wellFormed)
+                nextFrameCode := chainOuterReply.word, headOfCode := 0 } : Reply).wellFormed)
   -- The walk: the head's chain is the two replies, innermost first.
   assertBool "the context's head walks the whole depth-2 chain"
     (donationChainFrom stChain chainSc 2 (some chainHeadReply)
@@ -1923,10 +1923,10 @@ private def runDonationChainStructureChecks : IO Unit := do
   let obs : IfObserver := { clearance := lowLabel }
   assertBool "the reply-stack head is erased by the NI projection"
     (projectKernelObject allPublicCtx obs
-        (.schedContext { SchedContext.empty chainSc with scReply := some chainHeadReply })
+        (.schedContext { SchedContext.empty chainSc with scReplyCode := chainHeadReply.word })
       == projectKernelObject allPublicCtx obs (.schedContext (SchedContext.empty chainSc)))
   assertBool "...and the structural comparator does distinguish the head"
-    (!(KernelObject.schedContext { SchedContext.empty chainSc with scReply := some chainHeadReply }
+    (!(KernelObject.schedContext { SchedContext.empty chainSc with scReplyCode := chainHeadReply.word }
         == KernelObject.schedContext (SchedContext.empty chainSc)))
 
 
@@ -1963,10 +1963,10 @@ private def popStoreShaped (outerTcb : TCB) (head? : Option SeLe4n.ReplyId)
   (BootstrapBuilder.empty
     |>.withObject chainSc.toObjId
         (.schedContext { SchedContext.empty chainSc with
-                           boundThreadCode := SeLe4n.ThreadId.linkCode (some popServer), scReply := head? })
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some popServer), scReplyCode := SeLe4n.ReplyId.linkCode (head?) })
     |>.withObject chainHeadReply.toObjId
         (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some popClient),
-                  next := some (.head chainSc), prev := prev? })
+                  nextFrameCode := 0, headOfCode := chainSc.word, prevCode := SeLe4n.ReplyId.linkCode (prev?) })
     |>.withObject chainOuterReply.toObjId (.reply outerReply)
     |>.withObject popServer.toObjId
         (.tcb { mkTcb 81 50 none with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated chainSc popClient), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated chainSc popClient) })
@@ -1983,7 +1983,7 @@ to the head, with the outer caller still waiting on it.  It names no context —
 only the head does — which is what makes the pop's lookahead one frame deep. -/
 private def popOuterFrame : Reply :=
   { replyId := chainOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some popOuter),
-    next := some (.frame chainHeadReply) }
+    nextFrameCode := chainHeadReply.word, headOfCode := 0 }
 
 /-- The pre-state with the outer caller's TCB varied and the frame below the
 head well formed. -/
@@ -2003,7 +2003,7 @@ the frame that named it, and that is the reciprocity the resolver refuses to
 read past. -/
 private def popStoreOuterLinkedTo (up : Option ReplyStackLink) : SystemState :=
   popStoreShaped popWaitingDonor (some chainHeadReply) (some chainOuterReply)
-    { popOuterFrame with next := up }
+    { popOuterFrame with nextFrameCode := ReplyStackLink.frameCode (up), headOfCode := ReplyStackLink.headCode (up) }
 
 /-- ...and the store with the *head* itself carrying some other upward link.
 The context still points at it, so the mutation keeps the head and breaks the
@@ -2014,9 +2014,9 @@ private def popHeadLinkedTo (up : Option ReplyStackLink) : SystemState :=
     |>.withObject chainSc.toObjId
         (.schedContext { SchedContext.empty chainSc with
                            boundThreadCode := SeLe4n.ThreadId.linkCode (some popServer),
-                           scReply := some chainHeadReply })
+                           scReplyCode := chainHeadReply.word })
     |>.withObject chainHeadReply.toObjId
-        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some popClient), next := up })
+        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some popClient), nextFrameCode := ReplyStackLink.frameCode (up), headOfCode := ReplyStackLink.headCode (up) })
     |>.withObject chainOuterReply.toObjId (.reply popOuterFrame)
     |>.withObject popServer.toObjId
         (.tcb { mkTcb 81 50 none with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated chainSc popClient), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated chainSc popClient) })
@@ -2245,10 +2245,10 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
   (BootstrapBuilder.empty
     |>.withObject pushSc.toObjId
         (.schedContext { SchedContext.empty pushSc with
-                           boundThreadCode := SeLe4n.ThreadId.linkCode (some pushDonor), scReply := some pushOuterReply })
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some pushDonor), scReplyCode := pushOuterReply.word })
     |>.withObject pushOuterReply.toObjId
         (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some pushOuter),
-                  next := some (.head pushSc) })
+                  nextFrameCode := 0, headOfCode := pushSc.word })
     |>.withObject pushDonorReply.toObjId (.reply headReply)
     |>.withObject pushDonor.toObjId
         (.tcb { mkTcb 91 40 none with
@@ -2373,14 +2373,14 @@ private def runDonationPushChecks : IO Unit := do
   assertBool "NEGATIVE: a donor whose reply already heads a stack cannot push"
     (match donateSchedContext
         (pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-          { pushFreshHead with next := some (.head pushSc) })
+          { pushFreshHead with nextFrameCode := 0, headOfCode := pushSc.word })
         pushDonor pushServer pushSc with
      | .error e => e == (KernelError.invalidArgument 0)
      | .ok _ => false)
   assertBool "NEGATIVE: a donor whose reply already sits on a stack cannot push"
     (match donateSchedContext
         (pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-          { pushFreshHead with prev := some pushOuterReply })
+          { pushFreshHead with prevCode := pushOuterReply.word })
         pushDonor pushServer pushSc with
      | .error e => e == (KernelError.invalidArgument 0)
      | .ok _ => false)
@@ -2407,13 +2407,13 @@ private def runDonationPushChecks : IO Unit := do
   assertBool "OD5.1 NEGATIVE: a caller-free Reply that still heads a stack is refused"
     (match SystemState.linkReply pushDonorReply pushServer
         (pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-          { pushFreshHead with callerCode := 0, next := some (.head pushSc) }) with
+          { pushFreshHead with callerCode := 0, nextFrameCode := 0, headOfCode := pushSc.word }) with
      | .error e => e == KernelError.replyCapInvalid
      | .ok _ => false)
   assertBool "OD5.1 NEGATIVE: ...and one that still links down to a frame below"
     (match SystemState.linkReply pushDonorReply pushServer
         (pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-          { pushFreshHead with callerCode := 0, prev := some pushOuterReply }) with
+          { pushFreshHead with callerCode := 0, prevCode := pushOuterReply.word }) with
      | .error e => e == KernelError.replyCapInvalid
      | .ok _ => false)
   assertBool "OD5.1: ...and the link never CLEARS the stack links instead"
@@ -2428,19 +2428,19 @@ private def runDonationPushChecks : IO Unit := do
   -- stash alone would pass both.
   assertBool "OD5.4 NEGATIVE: a Reply that still heads a stack cannot be retyped"
     (match lifecyclePreRetypeCleanup pushStore pushOuterReply.toObjId
-        (.reply { replyId := pushOuterReply, next := some (.head pushSc) })
+        (.reply { replyId := pushOuterReply, nextFrameCode := 0, headOfCode := pushSc.word })
         (.reply (Reply.empty pushOuterReply)) with
      | .error e => e == KernelError.revocationRequired
      | .ok _ => false)
   assertBool "OD5.4 NEGATIVE: ...and one linked only downward, the top of a cut-off part"
     (match lifecyclePreRetypeCleanup pushStore pushOuterReply.toObjId
-        (.reply { replyId := pushOuterReply, prev := some pushDonorReply })
+        (.reply { replyId := pushOuterReply, prevCode := pushDonorReply.word })
         (.reply (Reply.empty pushOuterReply)) with
      | .error e => e == KernelError.revocationRequired
      | .ok _ => false)
   assertBool "OD5.4 NEGATIVE: a context heading a reply stack cannot be retyped"
     (match lifecyclePreRetypeCleanup pushStore pushSc.toObjId
-        (.schedContext { SchedContext.empty pushSc with scReply := some pushOuterReply })
+        (.schedContext { SchedContext.empty pushSc with scReplyCode := pushOuterReply.word })
         (.schedContext (SchedContext.empty pushSc)) with
      | .error e => e == KernelError.revocationRequired
      | .ok _ => false)
@@ -2596,7 +2596,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
     let danglingAbove : SystemState :=
       match detached.getReply? pushOuterReply with
       | some r =>
-        let restored : Reply := { r with next := some (.frame pushDonorReply) }
+        let restored : Reply := { r with nextFrameCode := pushDonorReply.word, headOfCode := 0 }
         { detached with
             objects := detached.objects.insert pushOuterReply.toObjId (.reply restored) }
       | none => detached
@@ -2618,7 +2618,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
     -- so the two fail-closed arms are told apart rather than merged.
     assertBool "the splice refuses a frame above that resolves to no Reply"
       (let stNoAbove := pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-            { pushFreshHead with next := some (.frame ⟨98⟩) }
+            { pushFreshHead with nextFrameCode := 98, headOfCode := 0 }
        pushStackShape (cutReplyFrameOutOrSelfInPlaceImpl stNoAbove pushDonorReply)
          == pushStackShape stNoAbove)
     assertBool "the splice is the identity for a frame with nothing above it"
@@ -3677,7 +3677,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
         (Endpoint.ofQueues ({ head := some orphanSender, tail := some orphanSender } : IntrusiveQueue) {}))
     |>.withObject orphanReply.toObjId (.reply
         { replyId := orphanReply, callerCode := SeLe4n.ThreadId.linkCode (some orphanClient),
-          next := some (.head orphanSc) })
+          nextFrameCode := 0, headOfCode := orphanSc.word })
     |>.withObject orphanClient.toObjId (.tcb (TCB.setIpcState { mkTcb 862 30 (some c1) with
         threadState := .BlockedReply,
         replyObjectCode := SeLe4n.ReplyId.linkCode (some orphanReply),
@@ -3693,7 +3693,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withObject orphanDelegate.toObjId (.tcb { mkTcb 865 25 (some c0) with
         scBindingScCode := 0, scBindingOwnerCode := 0 })
     |>.withObject orphanSc.toObjId (.schedContext { SchedContext.empty orphanSc with
-        boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolder), scReply := some orphanReply })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolder), scReplyCode := orphanReply.word })
     |>.withObject orphanS1Sc.toObjId (.schedContext { SchedContext.empty orphanS1Sc with
         boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanS1) })
     |>.withRunnable [orphanS1, orphanHolder, orphanDelegate]

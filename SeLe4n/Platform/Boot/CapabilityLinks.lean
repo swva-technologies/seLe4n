@@ -22,8 +22,8 @@ slot naming an object (`Capability.namedObject`, seL4's `sameObjectAs`) joins
 the end of the root chain, and a later slot naming the same object becomes that
 root's first child, a copy of it.  The slots naming one object are therefore one
 contiguous preorder run, a root followed by its copies (`sameObjectContiguous`).
-Until `v0.36.131` slots were grouped by their whole target, so a CNode's own
-capability and a CNode-slot capability into it were two runs of one object.
+Until `v0.36.131` slots were grouped by their whole target, so two capabilities
+naming one object through different target kinds were two runs of one object.
 
 `BootLinks.Sound` is what each step keeps: link writes and a tree alone moved,
 the links agree with the tree, the tree names exactly the linked slots and each
@@ -58,8 +58,7 @@ earlier root names (`Capability.namedObject`, seL4's `sameObjectAs`) becomes
 that root's first child, a copy of it, as seL4's `create_initial_thread` derives
 a thread's slots from the root CNode's.  Grouping by object rather than by
 target is what keeps the slots naming one object one contiguous preorder run
-(WS-ZA ZA5.4 part 20): a CNode-slot capability names its CNode as the CNode's
-own capability does.  A slot that holds nothing, or that is already linked, is
+(WS-ZA ZA5.4 part 20): a capability names its object whatever its target kind.  A slot that holds nothing, or that is already linked, is
 left alone. -/
 def bootLinkSlot (a : BootLinks) (r : SlotRef) : BootLinks :=
   match a.st.slotCapAt r with

@@ -1790,7 +1790,7 @@ private def sd059_cspaceRevokeThroughTheSyscallGate : IO Unit := do
   let cnodeCapNoWrite : Capability :=
     { target := .object cnA, rights := AccessRightSet.ofList [.read] }
   let wrongKindCap : Capability :=
-    { target := .cnodeSlot cnA (SeLe4n.Slot.ofNat 1),
+    { target := .schedControl 0,
       rights := AccessRightSet.ofList [.read, .write] }
   let src : SeLe4n.Kernel.CSpaceAddr := { cnode := cnA, slot := SeLe4n.Slot.ofNat 1 }
   -- The derived capability lands in the OTHER CNode, which is the only place the
@@ -1883,12 +1883,14 @@ private def sd059_cspaceRevokeThroughTheSyscallGate : IO Unit := do
      | .error .illegalAuthority => true
      | _ => false)
     "a primary capability lacking write must be refused with illegalAuthority"
-  -- 4. A primary capability of the wrong target kind: the arm's fail-closed arm.
+  -- 4. A primary capability of the wrong kind: the capability's type selects the
+  -- operation (seL4's `decodeInvocation`), and a scheduling-control capability
+  -- has no revoke, so the label selects nothing and the call is refused.
   expect "sd059_wrong_primary_kind_refused"
     (match dispatchSyscallAsCurrent (decoded 1) caller bootCoreId (mkSt wrongKindCap) with
-     | .error (.invalidCapability _) => true
+     | .error .invalidSyscallNumber => true
      | _ => false)
-    "a primary capability that is not an `.object` must be refused"
+    "a primary capability that is not a CNode's selects no revoke and must be refused"
 
 /-- **`.schedContextBind` on a notification capability binds the context to
 the notification** — seL4-MCS's `decodeSchedContext_Bind` switches on extra
@@ -2162,7 +2164,7 @@ private def notificationDonation_lendsContext : IO Unit := do
       (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.word }),
       (lender.toObjId, .tcb (mkTcb 5)),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        notificationCode := nA.word, scReply := head }),
+        notificationCode := nA.word, scReplyCode := SeLe4n.ReplyId.linkCode (head) }),
       (rid.toObjId,
         .reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
       (nA, .notification ntfn)] none
@@ -2810,10 +2812,10 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
       -- missing here, which was invisible while the pop read the recorded
       -- server's binding and is what the head-driven trigger reads.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), nextFrameCode := 0, headOfCode := scA.word })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReplyCode := rid.word })
       |>.withObject scB.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scB with boundThreadCode := SeLe4n.ThreadId.linkCode (some clientB) })
       |>.withRunnable [server]
@@ -2882,10 +2884,10 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
       -- binding with no frame is unreachable, and the head-driven pop reads the
       -- frame rather than the binding.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), nextFrameCode := 0, headOfCode := scA.word })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReplyCode := rid.word })
       |>.withRunnable [server, delegate]
       |>.build)
   let msg : IpcMessage :=

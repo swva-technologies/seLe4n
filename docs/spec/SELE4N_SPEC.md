@@ -5371,9 +5371,10 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   builds comes to hold another object.  A capability copy writes its target
   into the destination record's own target cell whatever either names
   (`CapTarget.copyOver`, through `CapTarget.over`; `copyOver_eq` keeps it equal
-  to `src`).  Every target constructor carries one word, a CNode slot its CNode
-  and slot paired into one (`CapTarget.cnodeSlotWord`, `SeLe4n.pairWords`,
-  `unpairWord_pairWords`), so every constructor has the same cell and no change
+  to `src`).  Every target constructor carries one 64-bit word (an id, a code,
+  a core or an interrupt line; the CNode-slot target kind was deleted in
+  `v0.37.174`, since no kernel path created one and seL4 has none), so every
+  constructor has the same cell and no change
   of constructor allocates; `CapTarget.over` matches the destination against
   its own constructor in every branch (an out-of-line constructor test,
   `CapTarget.tagOf`), because a match whose arms all build the same thing is
@@ -5681,8 +5682,7 @@ no hypothesis.  The `.untypedRetype` arm keeps the bundle
 another** (`v0.36.129`).  The bundle's tree shape (`TreeShapeOver`,
 `Model/SlotTreeShape.lean`) reads the object a capability names
 (`Capability.namedObject`, seL4's `sameObjectAs` by object id: an object
-capability names its object, a CNode-slot capability its CNode, a reply
-capability its reply, an audit capability nothing) through a presence reader.
+capability names its object, a reply capability its reply, an audit capability nothing) through a presence reader.
 Two conjuncts join the slot and tree facts: `live`, every capability names an
 object in the store (seL4's `valid_cap`); and `below`, a child naming another
 object than its occupied parent lies, with every slot naming that object,
@@ -5707,7 +5707,7 @@ capability `cap` held in any slot with `cap.target = .object x` has
 conjunct; `capabilityInvariantBundle.namedObjectPresent` is the general form
 over every target `Capability.namedObject` reads.  The bundle's sixth conjunct,
 `capTargetKindBacked`, says the target of a kind-typed capability is of that
-kind: a `.replyCap` names a Reply and a `.cnodeSlot` names a CNode.  It
+kind: a `.replyCap` names a Reply.  It
 generalises the reply-only `replyCapPointsToValidReply`, which is now its
 derived reply half (`capTargetKindBacked.reply`).  Every slot write, the IPC
 transfer (whose capability's target is read from its source slot, so the
@@ -8341,8 +8341,8 @@ Every kernel object has a decidable well-formedness predicate:
   finalising delete take it as a premise.
 - **A final delete retires only the kind its capability names** (`v0.37.118`).
   The retire target (`slotRetireTarget`) follows seL4's `finaliseCap`, which
-  dispatches on the capability's type: a reply capability retires a reply, a
-  CNode-slot capability a CNode, an ASID pool capability an ASID pool, and an
+  dispatches on the capability's type: a reply capability retires a reply, an
+  ASID pool capability an ASID pool, and an
   interrupt handler capability only its node in the reserved range, whose
   retire clears the handler and writes no object (`slotRetireTarget_kind`).  A
   page table is retired only through its own final capability

@@ -770,7 +770,7 @@ private theorem witnessChainValidatedHead :
   rw [show witnessChainSchedContext.scReply = some donationChainWitnessInner from rfl]
   simp only []
   rw [hInner]
-  simp [witnessChainInnerReply]
+  simp [witnessChainInnerReply, Reply.next, ReplyStackLink.ofCodes, donationChainWitnessContext]
 
 /-- WS-OD OD3.8: **the pop preserves the chain on a stack that is actually two
 frames deep.**  The head the operation clears is the inner call's reply, and the
@@ -780,7 +780,7 @@ theorem donationChainWitness_pop_wellFormed
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
       (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
@@ -802,7 +802,7 @@ theorem donationChainWitness_pop_chain
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := donationChainWitnessOuter.word })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
       (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
@@ -843,13 +843,14 @@ theorem donationChainWitness_pop_chain
   subst hR'
   have hOuter2 : s2.objects[donationChainWitnessOuter.toObjId]?
       = some (.reply { witnessChainOuterReply with
-                next := some (.head donationChainWitnessContext) }) :=
+                nextFrameCode := 0, headOfCode := donationChainWitnessContext.word }) :=
     SeLe4n.Model.storeObject_objects_eq sMid s2 _ _ hInvMid hS3
   have hLinks : replyStackLinksAt? s2 donationChainWitnessOuter
       = some (none, some (.head donationChainWitnessContext)) := by
     unfold replyStackLinksAt? SystemState.getObject?
     rw [hOuter2]
-    simp [replyStackLinks?, witnessChainOuterReply]
+    simp [replyStackLinks?, witnessChainOuterReply, Reply.next, ReplyStackLink.ofCodes,
+      donationChainWitnessContext]
   rw [donationChainFrom_succ, hLinks]
   simp
 

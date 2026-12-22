@@ -387,8 +387,7 @@ theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (ta
 
 /-- **What a nonzero retire word names**: the slot's capability names the
 target (`Capability.namedObject`: by `.object`, as a reply capability's reply,
-as a CNode-slot capability's CNode or as an ASID pool capability's pool
-object), and the capability is final as the
+or as an ASID pool capability's pool object), and the capability is final as the
 store reads it (`SystemState.capIsFinal`). -/
 theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hT : slotRetireTarget st cnode slot ≠ 0) :

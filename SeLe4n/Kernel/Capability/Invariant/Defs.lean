@@ -498,8 +498,7 @@ the CNode's slot map carried slot uniqueness structurally; since SX53.3 part
 bundle now has **7** conjuncts: the R4.A.6 close-out retired `cspaceSlotUnique`
 (7 → 6), PR #822 Phase H #1.a added `replyCapPointsToValidReply` (the 7th,
 6 → 7) so the step-preserved bundle rules out dangling `.replyCap` slots (since
-generalised to `capTargetKindBacked`, which also rules out a `.cnodeSlot` capability
-naming anything but a CNode), and
+generalised to `capTargetKindBacked`), and
 WS-ZA ZA5.3 part 4 added `cdtLinksAgree` (the 8th): the derivation links the
 slots hold agree with the tree, so the executable children and descendant reads
 that walk them read the tree.  WS-ZA ZA5.3 part 5 retired the slot-count
@@ -601,7 +600,7 @@ structure CapabilityInvariantBundle (st : SystemState) : Prop where
       stored objects). -/
   objectsInvExt : st.objects.invExt
   /-- Every capability names an object of the kind its target claims: a reply
-      capability a Reply, a CNode-slot capability a CNode. -/
+      capability a Reply. -/
   targetKindBacked : capTargetKindBacked st
   /-- WS-ZA ZA5.3: the slot links encode the derivation tree. -/
   linksAgree : cdtLinksAgree st

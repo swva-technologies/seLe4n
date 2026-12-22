@@ -1633,7 +1633,7 @@ def bootEntryCapabilities (e : ObjectEntry) : List Capability :=
     capability per untyped; this refuses a configuration that does otherwise.
     Since part 20 the count is of the capabilities naming the untyped
     (`Capability.namedObject`, seL4's `sameObjectAs`), and the one there is must
-    be an untyped capability: a CNode-slot capability aliasing an untyped's id
+    be an untyped capability: a reply capability aliasing an untyped's id
     would sit in its run of the derivation preorder without being a carver, so
     a carve's new child would split the run (`TreeShapeOver.untypedNamed`).
     Not attacker-reachable — the configuration is the integrator's. -/
@@ -1702,8 +1702,7 @@ def bootCapabilityDanglingBootError : String :=
     "(WS-ZA ZA5.4 part 18)"
 
 /-- **Whether a boot capability's target names a configured object of the kind
-    it claims**: a CNode-slot capability a configured CNode, a reply capability a
-    configured Reply; every other target claims no kind. -/
+    it claims**: a reply capability a configured Reply; every other target claims no kind. -/
 @[inline] def bootCapTargetKindInstalled (objs : List ObjectEntry) (c : Capability) : Bool :=
   match c.target with
   | .replyCap r => objs.any fun e => decide (e.id = r.toObjId) && e.obj.objectType == .reply
@@ -1713,12 +1712,10 @@ def bootCapabilityDanglingBootError : String :=
     the kind its target claims.**
 
     The capability invariant holds every capability's target to its kind
-    (`capTargetKindBacked`): a CNode-slot capability names a CNode and a reply
-    capability a Reply.  The presence check above cannot say it — a CNode-slot
-    capability into a configured endpoint names an object the boot installs —
-    so the boot reads the configuration's objects for the kind.  The boot root
-    and the interrupt nodes are no capability's CNode at boot: the root is an
-    address space, and a node is reserved (`irqNodeIdsReserved`).  Not
+    (`capTargetKindBacked`): a reply capability names a Reply.  The presence
+    check above cannot say it — a reply capability naming a configured endpoint
+    names an object the boot installs —
+    so the boot reads the configuration's objects for the kind.  Not
     attacker-reachable — the configuration is the integrator's. -/
 def bootCapabilitiesNameObjectsOfTheirKind (config : PlatformConfig) : Bool :=
   (config.initialObjects.flatMap bootEntryCapabilities).all

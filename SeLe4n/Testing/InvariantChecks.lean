@@ -290,30 +290,23 @@ space slot — whose capability targets an object has that
 object present in the object store — and, where the capability names the object's
 *kind*, an object of that kind.
 
-Three arms, and the difference between them is what each capability form claims.
+Two arms, and the difference between them is what each capability form claims.
 An `.object` target claims only that something is there, so the kind-agnostic
-`getObject?` is the reader that says it.  A `.cnodeSlot` names the CNode it
-descends and a `.replyCap` names a Reply, so those read the typed accessor: a
-capability pointing at an object of the wrong kind is not backed *for the purpose
-this check states*, and reporting it as backed would be the check agreeing with a
-dangling descent.  No fixture in the tree installs a `.cnodeSlot` capability whose
-target is a non-CNode, so the discriminating case is unexercised; the arm is
-stated this way because it is what the claim means, not because a test drove it.
+`getObject?` is the reader that says it.  A `.replyCap` names a Reply, so it reads
+the typed accessor: a reply capability pointing at an object of another kind is
+not backed *for the purpose this check states*.
 
-Every arm is a theorem of any state the capability bundle holds in: the `.object`
+Both arms are theorems of any state the capability bundle holds in: the `.object`
 arm is `capabilityInvariantBundle_objectCapsBacked` (the tree shape's `live`), and
-the `.cnodeSlot` and `.replyCap` arms are `capTargetKindBacked`, the bundle's 6th
-conjunct (`capTargetKindBacked.cnodeSlot`, `capTargetKindBacked.reply`).  The check
-stays because it runs on hand-built fixture states, which no theorem reaches. -/
+the `.replyCap` arm is `capTargetKindBacked`, the bundle's 6th conjunct
+(`capTargetKindBacked.reply`).  The check stays because it runs on hand-built
+fixture states, which no theorem reaches. -/
 private def slotTargetBacked (st : SystemState) (cap : Capability) : Bool :=
   match cap.target with
   -- Kind-agnostic by intent: the claim is that *some* object backs
   -- the target, whatever its variant, so `getObject?` is the reader
   -- that says it.
   | .object targetId => (st.getObject? targetId).isSome
-  -- A `.cnodeSlot` names the CNode it descends, so the typed read is
-  -- the stronger and the honest one: a capability pointing at a
-  -- non-CNode is not backed for this purpose.
   -- WS-SM SM6.D: a reply cap must target an actual `.reply` object, not
   -- merely *some* object sharing that ObjId namespace — `getReply?`
   -- returns `some` only for a `.reply` at `rid.toObjId`.

@@ -1482,12 +1482,12 @@ private def runReplyNextLinkReciprocalChecks : IO Unit := do
           upper.toObjId (.reply u) }
   let check (st : SystemState) : Bool := (replyNextLinkReciprocalChecks ids st).all (·.2)
   -- (1) the reciprocal pair.
-  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), next := some (.frame upper) }
-  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prev := some lower }
+  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), nextFrameCode := upper.word, headOfCode := 0 }
+  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prevCode := lower.word }
   let stPair := withReplies lowerR upperR
   expectBool "a reciprocal two-frame stack satisfies the check" (check stPair) true
   -- (2) the counterexample: the upper frame no longer names the lower one.
-  let stDangling := withReplies lowerR { upperR with prev := none }
+  let stDangling := withReplies lowerR { upperR with prevCode := 0 }
   expectBool "NEGATIVE: a frame naming a frame above that does not name it back fails the check"
     (check stDangling) false
   let failing := ((replyNextLinkReciprocalChecks ids stDangling).filter (fun c => !c.2)).map (·.1)

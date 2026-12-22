@@ -3819,10 +3819,6 @@ private def runCNodeRedactionChecks : IO Unit := do
     (decide (capTargetObservable probeLabeling lowObserver (.object lowEndpoint) = true ∧
              capTargetObservable probeLabeling lowObserver (.object highEndpoint) = false ∧
              capTargetObservable probeLabeling highObserver (.object highEndpoint) = true))
-  assertBool "capTargetObservable gates .cnodeSlot by the CONTAINING CNode's label"
-    (decide (capTargetObservable probeLabeling lowObserver (.cnodeSlot probeCNode highSlot)
-        = true ∧
-      capTargetObservable probeLabeling lowObserver (.cnodeSlot highEndpoint lowSlot) = false))
   assertBool "capTargetObservable gates .replyCap by the reply object's label"
     (decide (capTargetObservable probeLabeling lowObserver
         (.replyCap (.ofNat lowEndpoint.toNat)) = true ∧
@@ -3872,9 +3868,6 @@ private def runCNodeRedactionChecks : IO Unit := do
     (objView lowObserver lowBound 0 != objView lowObserver poolState 0)
   assertBool "capTargetObservable_monotone applies on all three arms"
     (have _a : capTargetObservable probeLabeling highObserver (.object lowEndpoint) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
-     have _b : capTargetObservable probeLabeling highObserver
-         (.cnodeSlot probeCNode highSlot) = true :=
       capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      have _c : capTargetObservable probeLabeling highObserver
          (.replyCap (.ofNat lowEndpoint.toNat)) = true :=

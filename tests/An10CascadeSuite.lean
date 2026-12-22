@@ -703,13 +703,13 @@ def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 30
   let ownerReplyId : SeLe4n.ReplyId := ⟨40⟩
   let sc : Kernel.SchedContext := { mkEmptySchedContext 30 with
-    boundThreadCode := SeLe4n.ThreadId.linkCode (some replierTid), scReply := some ownerReplyId }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some replierTid), scReplyCode := ownerReplyId.word }
   let replierTcb : TCB := { mkTcb 10 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId originalOwnerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId originalOwnerTid) }
   let ownerTcb : TCB := { mkTcb 20 with replyObjectCode := SeLe4n.ReplyId.linkCode (some ownerReplyId) }
   let ownerReply : Kernel.Reply :=
     { Kernel.Reply.empty ownerReplyId with
-        callerCode := SeLe4n.ThreadId.linkCode (some originalOwnerTid), next := some (.head scId) }
+        callerCode := SeLe4n.ThreadId.linkCode (some originalOwnerTid), nextFrameCode := 0, headOfCode := scId.word }
   let st : SystemState := { (default : SystemState) with
     objects := ((default : SystemState).objects
       |>.insert scId.toObjId (.schedContext sc)

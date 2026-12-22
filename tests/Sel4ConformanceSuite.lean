@@ -312,7 +312,7 @@ private def bScAt (obj : Nat) (bound : Option SeLe4n.ThreadId) (head : Option Se
     SeLe4n.ObjId × KernelObject :=
   let scId := SeLe4n.SchedContextId.ofObjId (.ofNat obj)
   ((.ofNat obj), .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-    boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReply := head, isActive := true })
+    boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReplyCode := SeLe4n.ReplyId.linkCode (head), isActive := true })
 
 private def bBinding (st : SystemState) (t : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   (st.getTcb? t).bind (fun x => x.schedContextBinding.scId?)
@@ -341,7 +341,7 @@ private def bCheckReplyPopHeld : Bool :=
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 8 with
       scBindingScCode := lentBinding.scCode, scBindingOwnerCode := lentBinding.ownerCode }),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     bScAt 64 (some server) (some rid), bScAt 65 (some caller) none]
   let msg : IpcMessage := { registers := #[SeLe4n.RegValue.ofNat 7], badge := none }
@@ -367,7 +367,7 @@ private def bCheckUnbindDonated : Bool :=
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 6 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some holder)))),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head scId),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := scId.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 62 (some holder) (some rid)]
   match scId.toObjId.toValid? with
@@ -435,7 +435,7 @@ private def bCheckBindLender : Bool :=
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 4 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
-    (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
+    (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 61 (some server) (some rid),
     (⟨67⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty fresh with
