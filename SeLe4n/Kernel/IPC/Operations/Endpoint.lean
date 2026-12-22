@@ -3751,91 +3751,212 @@ def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
             | none => .error .illegalState
             | some outer => .ok (some outer)
 
-/-- The outer caller's answer, its thread as a word (`present` false for the
-bottom of the stack). -/
-inductive OuterCallerWord where
-  | refused (e : KernelError)
-  | caller (present : Bool) (thread : UInt64)
-
-/-- `replyStackOuterCaller?` as the compiler runs it: the frame link tested as
-its words (`ReplyStackLink.ofCodes_eq_frame_iff`) and the caller answered as its
-word.  Out of line, as the specification is. -/
-@[noinline] def replyStackOuterCallerWord (st : SystemState) (scId : SeLe4n.SchedContextId) :
-    OuterCallerWord :=
+/-- The refusal `replyStackOuterCaller?` answers, or none where it resolves:
+each link read as its word (`ReplyStackLink.ofCodes_eq_head_iff`,
+`ReplyStackLink.ofCodes_eq_frame_iff`), so nothing is built. -/
+@[noinline] def replyStackOuterRefusal? (st : SystemState) (scId : SeLe4n.SchedContextId) :
+    Option KernelError :=
   match st.getSchedContext? scId with
-  | none => .refused .objectNotFound
+  | none => some .objectNotFound
   | some sc =>
-    match donationHeadOf? st scId sc with
-    | .error e => .refused e
-    | .ok none => .caller false 0
-    | .ok (some ⟨headRid, head⟩) =>
-      let pc := head.prevCode
-      if pc = 0 then .caller false 0
-      else
-        match st.getReply? ⟨pc⟩ with
-        | none => .refused .objectNotFound
-        | some b =>
-          if !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = headRid.word) &&
-              decide (b.nextFrameCode ≠ 0)) then .refused (.invalidArgument 0)
+    let hc := sc.scReplyCode
+    if hc = 0 then none
+    else
+      match st.getReply? ⟨hc⟩ with
+      | none => some .objectNotFound
+      | some head =>
+        if !(decide (head.headOfCode = scId.word) && decide (head.headOfCode ≠ 0)) then
+          some (.invalidArgument 0)
+        else
+          let pc := head.prevCode
+          if pc = 0 then none
           else
-            let cc := b.callerCode
-            if cc = 0 then .refused .illegalState else .caller true cc
+            match st.getReply? ⟨pc⟩ with
+            | none => some .objectNotFound
+            | some b =>
+              if !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = hc) &&
+                  decide (b.nextFrameCode ≠ 0)) then some (.invalidArgument 0)
+              else if b.callerCode = 0 then some .illegalState else none
 
-/-- `replyStackOuterCaller?` as compiled: the word answer taken apart at the
-caller, so the thread's `Option` is built only where a caller keeps it. -/
+/-- The outer caller's word: the caller of the frame below the context's head,
+`0` where there is none.  Read where `replyStackOuterRefusal?` refuses nothing. -/
+@[noinline] def replyStackOuterCode (st : SystemState) (scId : SeLe4n.SchedContextId) : UInt64 :=
+  match st.getSchedContext? scId with
+  | none => 0
+  | some sc =>
+    if sc.scReplyCode = 0 then 0
+    else
+      match st.getReply? ⟨sc.scReplyCode⟩ with
+      | none => 0
+      | some head =>
+        if head.prevCode = 0 then 0
+        else
+          match st.getReply? ⟨head.prevCode⟩ with
+          | none => 0
+          | some b => b.callerCode
+
+/-- `replyStackOuterCaller?` as compiled: the refusal, then the caller's word. -/
 @[inline] def replyStackOuterCallerImpl (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
-  match replyStackOuterCallerWord st scId with
-  | .refused e => .error e
-  | .caller present t => .ok (if present then some ⟨t⟩ else none)
+  match replyStackOuterRefusal? st scId with
+  | some e => .error e
+  | none => .ok (SeLe4n.ThreadId.ofLinkCode (replyStackOuterCode st scId))
 
 @[csimp] theorem replyStackOuterCaller?_eq_impl :
     @replyStackOuterCaller? = @replyStackOuterCallerImpl := by
   funext st scId
-  unfold replyStackOuterCaller? replyStackOuterCallerImpl replyStackOuterCallerWord
+  rw [replyStackOuterCaller?, donationHeadOf?_eq_impl]
+  unfold donationHeadOfImpl replyStackOuterCallerImpl replyStackOuterRefusal? replyStackOuterCode
   cases st.getSchedContext? scId with
   | none => rfl
   | some sc =>
-    simp only
-    cases donationHeadOf? st scId sc with
-    | error e => rfl
-    | ok h? =>
-      rcases h? with _ | ⟨headRid, head⟩
-      · rfl
-      · simp only [Reply.prev, SeLe4n.ReplyId.ofLinkCode]
-        by_cases hp : head.prevCode = 0
-        · simp [hp]
-        · simp only [hp, if_false]
-          cases st.getReply? ⟨head.prevCode⟩ with
-          | none => rfl
-          | some b =>
-            simp only
-            have h : (b.next != some (.frame headRid)) =
-                !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = headRid.word) &&
-                  decide (b.nextFrameCode ≠ 0)) := by
-              rw [Reply.next]
-              apply Bool.eq_iff_iff.mpr
-              rw [bne_iff_ne, ne_eq, ReplyStackLink.ofCodes_eq_frame_iff, Bool.not_eq_true',
-                Bool.and_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not,
-                decide_eq_false_iff_not, decide_eq_false_iff_not]
-              constructor
-              · intro hn
-                by_cases h1 : b.headOfCode = 0
-                · by_cases h2 : b.nextFrameCode = headRid.word
-                  · exact .inr fun h3 => hn ⟨h1, h2, h3⟩
-                  · exact .inl (.inr h2)
-                · exact .inl (.inl h1)
-              · rintro ((h1 | h1) | h1) ⟨h2, h3, h4⟩
-                · exact h1 h2
-                · exact h1 h3
-                · exact h1 h4
-            rw [h]
-            split
-            · rfl
-            · simp only [Reply.caller, SeLe4n.ThreadId.ofLinkCode]
-              by_cases hc : b.callerCode = 0
-              · simp [hc]
-              · simp [hc]
+    simp only [SchedContext.scReply, SeLe4n.ReplyId.ofLinkCode]
+    by_cases hz : sc.scReplyCode = 0
+    · simp [hz]
+    · simp only [hz, if_false]
+      cases st.getReply? ⟨sc.scReplyCode⟩ with
+      | none => rfl
+      | some head =>
+        simp only
+        by_cases hh : (!(decide (head.headOfCode = scId.word) &&
+            decide (head.headOfCode ≠ 0))) = true
+        · simp only [hh, if_true]
+        · simp only [hh, Bool.false_eq_true, if_false]
+          by_cases hp : head.prevCode = 0
+          · simp [hp]
+          · simp only [hp, if_false]
+            cases st.getReply? ⟨head.prevCode⟩ with
+            | none => rfl
+            | some b =>
+              simp only
+              have h : (b.next != some (.frame ⟨sc.scReplyCode⟩)) =
+                  !(decide (b.headOfCode = 0) && decide (b.nextFrameCode = sc.scReplyCode) &&
+                    decide (b.nextFrameCode ≠ 0)) := by
+                rw [Reply.next]
+                apply Bool.eq_iff_iff.mpr
+                rw [bne_iff_ne, ne_eq, ReplyStackLink.ofCodes_eq_frame_iff, Bool.not_eq_true',
+                  Bool.and_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+                  decide_eq_false_iff_not, decide_eq_false_iff_not]
+                constructor
+                · intro hn
+                  by_cases h1 : b.headOfCode = 0
+                  · by_cases h2 : b.nextFrameCode = sc.scReplyCode
+                    · exact .inr fun h3 => hn ⟨h1, h2, h3⟩
+                    · exact .inl (.inr h2)
+                  · exact .inl (.inl h1)
+                · rintro ((h1 | h1) | h1) ⟨h2, h3, h4⟩
+                  · exact h1 h2
+                  · exact h1 h3
+                  · exact h1 h4
+              rw [h]
+              split
+              · rfl
+              · simp only [Reply.caller, SeLe4n.ThreadId.ofLinkCode]
+                by_cases hc : b.callerCode = 0
+                · simp [hc]
+                · simp [hc]
+
+/-- A step on the resolved outer caller, taken apart at its two word reads. -/
+theorem replyStackOuterCaller?_eq_codes (st : SystemState) (scId : SeLe4n.SchedContextId) :
+    replyStackOuterCaller? st scId =
+      match replyStackOuterRefusal? st scId with
+      | some e => .error e
+      | none => .ok (SeLe4n.ThreadId.ofLinkCode (replyStackOuterCode st scId)) := by
+  rw [replyStackOuterCaller?_eq_impl]; rfl
+
+/-- Whether binding codes `sc`/`owner` are a loan (`SchedContextBinding.isDonated`). -/
+theorem isDonated_ofCodes (sc owner : UInt64) :
+    (SchedContextBinding.ofCodes sc owner).isDonated = (sc != 0 && owner != 0) := by
+  unfold SchedContextBinding.ofCodes
+  by_cases h : sc = 0
+  · simp [h]
+  · by_cases h' : owner = 0 <;> simp [h, h']
+
+/-- A return's binding names its context. -/
+theorem donationReturnBinding_scCode (scId : SeLe4n.SchedContextId)
+    (o : Option SeLe4n.ThreadId) :
+    SchedContextBinding.scCode (donationReturnBinding scId o) = scId.word := by
+  cases o <;> rfl
+
+/-- A return's binding holds the outer caller's word. -/
+theorem donationReturnBinding_ownerCode (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    SchedContextBinding.ownerCode
+      (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode outer)) = outer := by
+  unfold SeLe4n.ThreadId.ofLinkCode
+  split
+  · rename_i h; subst h; rfl
+  · rfl
+
+/-- Both words of the binding a pop gives its recipient: the context, owed to the
+caller `k` frames up (`0` at the bottom). -/
+theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : UInt64) :
+    SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) =
+        scId.word ∧
+      SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) = k :=
+  ⟨donationReturnBinding_scCode .., donationReturnBinding_ownerCode ..⟩
+
+/-- Whether a thread's binding is not a donation, read off its codes: no
+context, or a context with no owner word. -/
+theorem TCB.schedContextBinding_not_isDonated (t : TCB) :
+    (!t.schedContextBinding.isDonated) =
+      (t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) := by
+  unfold TCB.schedContextBinding SchedContextBinding.ofCodes
+  by_cases h : t.scBindingScCode = 0 <;> by_cases h' : t.scBindingOwnerCode = 0 <;>
+    simp [h, h', SchedContextBinding.isDonated]
+
+/-- Whether a thread is blocked on a reply, read off its state code: the
+reply tags are those from `5` up. -/
+theorem TCB.blockedOnReply_test_eq (t : TCB) :
+    (match t.ipcState with
+     | .blockedOnReply _ _ => true
+     | _ => false) = decide (5 ≤ t.ipcStateCode) := by
+  unfold TCB.ipcState ThreadIpcState.ofCodes
+  by_cases h0 : t.ipcStateCode = 0
+  · simp [h0]
+  by_cases h1 : t.ipcStateCode = 1
+  · simp [h1]
+  by_cases h2 : t.ipcStateCode = 2
+  · simp [h2]
+  by_cases h3 : t.ipcStateCode = 3
+  · simp [h3]
+  by_cases h4 : t.ipcStateCode = 4
+  · simp [h4]
+  have h5 : 5 ≤ t.ipcStateCode := ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4
+  by_cases h5' : t.ipcStateCode = 5 <;> simp [h0, h1, h2, h3, h4, h5, h5']
+
+/-- The outer caller's own state, as the pop reads it: holding no donated
+context and blocked on a reply, off its codes. -/
+@[inline] def outerTestAt (st : SystemState) (x : SeLe4n.ThreadId) : Bool :=
+  match st.getTcb? x with
+  | some t => (t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) && decide (5 ≤ t.ipcStateCode)
+  | none => false
+
+/-- The checks the pop makes of the outer caller (code `k`, `0` at the bottom of
+the stack), read off codes so the test builds nothing. -/
+@[inline] def outerCallerAcceptableCode (st : SystemState) (server c : SeLe4n.ThreadId)
+    (o : UInt64) : Bool :=
+  if o = 0 then true
+  else o != c.word && o != server.word && outerTestAt st ⟨o⟩
+
+theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.ThreadId) (k : UInt64) :
+    outerCallerAcceptableCode st server c k =
+      outerCallerAcceptable st server c (SeLe4n.ThreadId.ofLinkCode k) := by
+  unfold outerCallerAcceptableCode SeLe4n.ThreadId.ofLinkCode
+  by_cases hoNz : k = 0
+  · simp only [hoNz, ↓reduceIte]; rfl
+  · have h1 : ((⟨k⟩ : SeLe4n.ThreadId) != c) = (k != c.word) := by
+      apply Bool.eq_iff_iff.mpr; cases c; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
+    have h2 : ((⟨k⟩ : SeLe4n.ThreadId) != server) = (k != server.word) := by
+      apply Bool.eq_iff_iff.mpr; cases server; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
+    simp only [outerCallerAcceptable, hoNz, ↓reduceIte, h1, h2, outerTestAt]
+    cases st.getTcb? ⟨k⟩ with
+    | none => rfl
+    | some t =>
+      dsimp only
+      rw [TCB.schedContextBinding_not_isDonated]
+      exact congrArg (fun x => (k != c.word && k != server.word &&
+        ((t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) && x)))
+        (TCB.blockedOnReply_test_eq t).symm
 
 /-- The outer caller the reply stack names is read off a reply's caller word,
 so it never names the reserved thread id 0. -/
@@ -7907,6 +8028,83 @@ def returnDonatedSchedContextResolved (st : SystemState)
   | .error e => .error e
   | .ok newOwner? => returnDonatedSchedContext st serverTid scId originalOwner newOwner?
 
+/-- `returnDonatedSchedContext` with the outer caller as its word (`0`: none), so
+no `Option` of it is built. -/
+def returnDonatedSchedContextWord
+    (st : SystemState)
+    (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId)
+    (originalOwner : SeLe4n.ThreadId)
+    (outer : UInt64) : Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some serverTid then .error (.invalidArgument 0)
+    else
+    if !outerCallerAcceptableCode st serverTid originalOwner outer then
+      .error (.invalidArgument 0)
+    else
+    if !donationRecipientAcceptable st originalOwner then
+      .error (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok head? =>
+      let sc' := donationReturnSchedContext sc originalOwner
+        (head?.bind (fun p => p.2.prev))
+      match storeObject scId.toObjId (.schedContext sc') st with
+      | .error e => .error e
+      | .ok ((), st1) =>
+        match storeDonationHeadPop scId head? st1 with
+        | .error e => .error e
+        | .ok st2 =>
+          match lookupTcb st2 originalOwner with
+          | none => .error .objectNotFound
+          | some clientTcb =>
+            let clientTcb' := { clientTcb with
+              scBindingScCode := scId.word, scBindingOwnerCode := outer }
+            match storeObject originalOwner.toObjId (.tcb clientTcb') st2 with
+            | .error e => .error e
+            | .ok ((), st3) =>
+              match lookupTcb st3 serverTid with
+              | none => .error .objectNotFound
+              | some serverTcb =>
+                let serverTcb' := { serverTcb with
+                  scBindingScCode := 0, scBindingOwnerCode := 0 }
+                match storeObject serverTid.toObjId (.tcb serverTcb') st3 with
+                | .error e => .error e
+                | .ok ((), st4) =>
+                  .ok (markKeyChangeFrom st (markKeyChangeFrom st
+                    st4 originalOwner) serverTid)
+  | none => .error .objectNotFound
+
+theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64) :
+    returnDonatedSchedContextWord st serverTid scId originalOwner outer =
+      returnDonatedSchedContext st serverTid scId originalOwner
+        (SeLe4n.ThreadId.ofLinkCode outer) := by
+  unfold returnDonatedSchedContextWord returnDonatedSchedContext
+  simp only [← outerCallerAcceptableCode_eq, donationReturnBinding_scCode,
+    donationReturnBinding_ownerCode]
+
+/-- `returnDonatedSchedContextResolved` as compiled: the outer caller stays the
+word the reply stack holds. -/
+def returnDonatedSchedContextResolvedImpl (st : SystemState)
+    (serverTid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+    (originalOwner : SeLe4n.ThreadId) : Except KernelError SystemState :=
+  match replyStackOuterRefusal? st scId with
+  | some e => .error e
+  | none =>
+    returnDonatedSchedContextWord st serverTid scId originalOwner (replyStackOuterCode st scId)
+
+@[csimp] theorem returnDonatedSchedContextResolved_eq_impl :
+    @returnDonatedSchedContextResolved = @returnDonatedSchedContextResolvedImpl := by
+  funext st serverTid scId originalOwner
+  unfold returnDonatedSchedContextResolved returnDonatedSchedContextResolvedImpl
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none => exact (returnDonatedSchedContextWord_eq ..).symm
+
 /-- WS-OD OD4.4: **what a successful resolved return decomposes into** — the
 resolver's answer, and the pop at that answer.  Every frame, field reading and
 preservation theorem about the six call sites crosses this one hop. -/
@@ -8085,24 +8283,34 @@ def keepDonatedSchedContext (st : SystemState) (holder : SeLe4n.ThreadId)
             | .ok ((), st3) => .ok st3
   | none => .error .objectNotFound
 
-/-- Whether binding codes `sc`/`owner` are a loan (`SchedContextBinding.isDonated`). -/
-theorem isDonated_ofCodes (sc owner : UInt64) :
-    (SchedContextBinding.ofCodes sc owner).isDonated = (sc != 0 && owner != 0) := by
-  unfold SchedContextBinding.ofCodes
-  by_cases h : sc = 0
-  · simp [h]
-  · by_cases h' : owner = 0 <;> simp [h, h']
+/-- `heldPopOuter?`, the outer caller given and answered as its code. -/
+@[inline] def heldPopOuterCode (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) : UInt64 :=
+  match st.getTcb? holder with
+  | some ht => if ht.scBindingScCode == 0 || ht.scBindingOwnerCode == 0 then 0 else o
+  | none => o
 
-/-- `keepDonatedSchedContext` as compiled: the holder's binding is read as its
-two words, so it is not built. -/
-def keepDonatedSchedContextImpl (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) :
+theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) :
+    SeLe4n.ThreadId.ofLinkCode (heldPopOuterCode st holder o) =
+      heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode o) := by
+  unfold heldPopOuterCode heldPopOuter? heldPopOwner?
+  cases st.getTcb? holder with
+  | none => rfl
+  | some ht =>
+    dsimp only
+    have := TCB.schedContextBinding_not_isDonated ht
+    cases hd : ht.schedContextBinding.isDonated <;> rw [hd] at this <;>
+      simp only [Bool.not_false, Bool.not_true] at this <;> rw [← this] <;> rfl
+
+/-- `keepDonatedSchedContext` with the outer caller as its word (`0`: none), the
+holder's binding read as its two words, so neither is built. -/
+def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
     Except KernelError SystemState :=
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThread != some holder then .error (.invalidArgument 0)
     else
-    if !outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) then
+    if !outerCallerAcceptableCode st holder holder (heldPopOuterCode st holder outer) then
       .error (.invalidArgument 0)
     else
     match donationHeadOf? st scId sc with
@@ -8125,19 +8333,18 @@ def keepDonatedSchedContextImpl (st : SystemState) (holder : SeLe4n.ThreadId)
               scBindingScCode := scId.word,
               scBindingOwnerCode :=
                 if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
-                  match newOwner? with
-                  | some o => o.word
-                  | none => 0
+                  outer
                 else 0 }
             match storeObject holder.toObjId (.tcb ht') st2 with
             | .error e => .error e
             | .ok ((), st3) => .ok st3
   | none => .error .objectNotFound
 
-@[csimp] theorem keepDonatedSchedContext_eq_impl :
-    @keepDonatedSchedContext = @keepDonatedSchedContextImpl := by
-  funext st holder scId newOwner?
-  unfold keepDonatedSchedContext keepDonatedSchedContextImpl
+theorem keepDonatedSchedContextWord_eq (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    keepDonatedSchedContextWord st holder scId outer =
+      keepDonatedSchedContext st holder scId (SeLe4n.ThreadId.ofLinkCode outer) := by
+  unfold keepDonatedSchedContext keepDonatedSchedContextWord
   have hG : ∀ ht : TCB, (ht.schedContextBinding.scId? != some scId) =
       !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId := by
     intro ht
@@ -8145,22 +8352,17 @@ def keepDonatedSchedContextImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     simp only [bne_iff_ne, ne_eq, Bool.not_eq_true']
     unfold TCB.schedContextBinding
     rw [SchedContextBinding.scId?_ofCodes_eq_some_iff, Bool.not_eq_true]
-  have hS : ∀ o, SchedContextBinding.scCode (donationReturnBinding scId o) = scId.word := by
-    intro o; cases o <;> rfl
-  have hO : ∀ ht : TCB, SchedContextBinding.ownerCode
-      (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)) =
-      if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
-        match newOwner? with
-        | some o => o.word
-        | none => 0
-      else 0 := by
+  have hO : ∀ ht : TCB, SchedContextBinding.ownerCode (donationReturnBinding scId
+      (heldPopOwner? ht.schedContextBinding (SeLe4n.ThreadId.ofLinkCode outer))) =
+      if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then outer else 0 := by
     intro ht
     unfold heldPopOwner? TCB.schedContextBinding
     rw [isDonated_ofCodes]
     split
-    · cases newOwner? <;> rfl
+    · exact donationReturnBinding_ownerCode scId outer
     · rfl
-  simp only [hG, hS, hO]
+  simp only [hG, hO, donationReturnBinding_scCode, ← heldPopOuterCode_eq,
+    ← outerCallerAcceptableCode_eq]
 
 /-- **The held pop, its outer caller resolved off the reply stack**
 (`replyStackOuterCaller?`), as the donation pop resolves it. -/
@@ -8859,6 +9061,33 @@ def donatedReturnCommits (st : SystemState) (serverTid : SeLe4n.ThreadId)
         donationRecipientAcceptable st originalOwner &&
         (lookupTcb st originalOwner).isSome && (lookupTcb st serverTid).isSome
 
+/-- `donatedReturnCommits` with the outer caller left as the word the reply stack holds. -/
+def donatedReturnCommitsWord (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) : Bool :=
+  match replyStackOuterRefusal? st scId with
+  | some _ => false
+  | none =>
+    let outer := replyStackOuterCode st scId
+    match st.getSchedContext? scId with
+    | none => false
+    | some sc =>
+      sc.boundThread == some serverTid &&
+        outerCallerAcceptableCode st serverTid originalOwner outer &&
+        donationRecipientAcceptable st originalOwner &&
+        (lookupTcb st originalOwner).isSome && (lookupTcb st serverTid).isSome
+
+theorem donatedReturnCommitsWord_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) :
+    donatedReturnCommitsWord st serverTid scId originalOwner = donatedReturnCommits st serverTid scId originalOwner := by
+  unfold donatedReturnCommitsWord donatedReturnCommits
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none =>
+    cases st.getSchedContext? scId with
+    | none => rfl
+    | some sc => simp only [← outerCallerAcceptableCode_eq]
+
 /-- **A return that commits goes to a recipient that holds no context**: the
 check reads the held-head pop's routing test, so the router takes the return. -/
 theorem donatedReturnCommits_recipientAcceptable {st : SystemState}
@@ -8893,6 +9122,32 @@ def keptPopCommits (st : SystemState) (holder : SeLe4n.ThreadId)
       sc.boundThread == some holder &&
         outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) &&
         ((lookupTcb st holder).bind (fun ht => ht.schedContextBinding.scId?) == some scId)
+
+/-- `keptPopCommits` with the outer caller left as the word the reply stack holds. -/
+def keptPopCommitsWord (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) : Bool :=
+  match replyStackOuterRefusal? st scId with
+  | some _ => false
+  | none =>
+    let outer := replyStackOuterCode st scId
+    match st.getSchedContext? scId with
+    | none => false
+    | some sc =>
+      sc.boundThread == some holder &&
+        outerCallerAcceptableCode st holder holder (heldPopOuterCode st holder outer) &&
+        ((lookupTcb st holder).bind (fun ht => ht.schedContextBinding.scId?) == some scId)
+
+theorem keptPopCommitsWord_eq (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    keptPopCommitsWord st holder scId = keptPopCommits st holder scId := by
+  unfold keptPopCommitsWord keptPopCommits
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none =>
+    cases st.getSchedContext? scId with
+    | none => rfl
+    | some sc => simp only [← heldPopOuterCode_eq, ← outerCallerAcceptableCode_eq]
 
 /-- **Whether the held-head pop commits, read on the state it runs on**: the
 router's own test picks the arm (`popHeldReplyHead`), and the arm's commit check

@@ -85,6 +85,68 @@ def returnUnheldSchedContextResolved (st : SystemState) (scId : SeLe4n.SchedCont
   | .error e => .error e
   | .ok newOwner? => returnUnheldSchedContext st scId owner newOwner?
 
+/-- `returnUnheldSchedContext` with the outer caller as its word (`0`: none), so
+no `Option` of it is built. -/
+def returnUnheldSchedContextWord (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) (outer : UInt64) :
+    Except KernelError SystemState :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThreadCode != 0 then .error .illegalState
+    else
+    if scId.word == 0 then .error .illegalState
+    else
+    if !outerCallerAcceptableCode st owner owner outer then .error (.invalidArgument 0)
+    else
+    if !donationRecipientAcceptable st owner then .error (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => .error e
+    | .ok head? =>
+      let sc' := donationReturnSchedContext sc owner (head?.bind (fun p => p.2.prev))
+      match storeObject scId.toObjId (.schedContext sc') st with
+      | .error e => .error e
+      | .ok ((), st1) =>
+        match storeDonationHeadPop scId head? st1 with
+        | .error e => .error e
+        | .ok st2 =>
+          match lookupTcb st2 owner with
+          | none => .error .objectNotFound
+          | some ot =>
+            let ot' := { ot with
+              scBindingScCode := scId.word,
+              scBindingOwnerCode := outer }
+            match storeObject owner.toObjId (.tcb ot') st2 with
+            | .error e => .error e
+            | .ok ((), st3) =>
+              .ok (markKeyChangeFrom st st3 owner)
+  | none => .error .objectNotFound
+
+theorem returnUnheldSchedContextWord_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) (outer : UInt64) :
+    returnUnheldSchedContextWord st scId owner outer =
+      returnUnheldSchedContext st scId owner (SeLe4n.ThreadId.ofLinkCode outer) := by
+  unfold returnUnheldSchedContextWord returnUnheldSchedContext
+  simp only [← outerCallerAcceptableCode_eq, donationReturnBinding_scCode,
+    donationReturnBinding_ownerCode]
+
+/-- `returnUnheldSchedContextResolved` as compiled: the outer caller stays the
+word the reply stack holds. -/
+def returnUnheldSchedContextResolvedImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) : Except KernelError SystemState :=
+  match replyStackOuterRefusal? st scId with
+  | some e => .error e
+  | none => returnUnheldSchedContextWord st scId owner (replyStackOuterCode st scId)
+
+@[csimp] theorem returnUnheldSchedContextResolved_eq_impl :
+    @returnUnheldSchedContextResolved = @returnUnheldSchedContextResolvedImpl := by
+  funext st scId owner
+  unfold returnUnheldSchedContextResolved returnUnheldSchedContextResolvedImpl
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none => exact (returnUnheldSchedContextWord_eq ..).symm
+
 /-- **seL4-MCS's `reply_pop` at an unheld head whose caller holds a context of
 its own**: `reply_pop` donates the context back only when the caller holds none
 (`if (tcb->tcbSchedContext == NULL) schedContext_donate(sc, tcb)`), so here it
@@ -144,6 +206,33 @@ def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
         outerCallerAcceptable st owner owner newOwner? &&
         donationRecipientAcceptable st owner &&
         (lookupTcb st owner).isSome
+
+/-- `unheldReturnCommits` with the outer caller left as the word the reply stack holds. -/
+def unheldReturnCommitsWord (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) : Bool :=
+  match replyStackOuterRefusal? st scId with
+  | some _ => false
+  | none =>
+    let outer := replyStackOuterCode st scId
+    match st.getSchedContext? scId with
+    | none => false
+    | some sc =>
+      scId.word != 0 && sc.boundThreadCode == 0 &&
+        outerCallerAcceptableCode st owner owner outer &&
+        donationRecipientAcceptable st owner &&
+        (lookupTcb st owner).isSome
+
+theorem unheldReturnCommitsWord_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (owner : SeLe4n.ThreadId) :
+    unheldReturnCommitsWord st scId owner = unheldReturnCommits st scId owner := by
+  unfold unheldReturnCommitsWord unheldReturnCommits
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none =>
+    cases st.getSchedContext? scId with
+    | none => rfl
+    | some sc => simp only [← outerCallerAcceptableCode_eq]
 
 /-- The donation pop's admission reads the recipient as holding no context. -/
 theorem donationRecipientAcceptable_of_unheldReturnCommits {st : SystemState}

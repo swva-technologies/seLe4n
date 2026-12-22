@@ -424,6 +424,88 @@ def popHeldReplyHeadRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
     if donationRecipientAcceptable st recipient then returnDonatedRefusal? st holder scId recipient n
     else keepDonatedRefusal? st holder scId n
 
+/-- `returnDonatedRefusal?` of the outer caller's word. -/
+def returnDonatedRefusalWord? (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
+    (outer : UInt64) : Option KernelError :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some serverTid then some (.invalidArgument 0)
+    else if !outerCallerAcceptableCode st serverTid originalOwner outer then
+      some (.invalidArgument 0)
+    else if !donationRecipientAcceptable st originalOwner then some (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => some e
+    | .ok head? =>
+      if (match head? with
+          | some ⟨_, r⟩ => (match r.prev with
+                            | some p => (st.getReply? p).isSome
+                            | none => true)
+          | none => true) = false then some .objectNotFound
+      else if (lookupTcb st originalOwner).isNone then some .objectNotFound
+      else if (lookupTcb st serverTid).isNone then some .objectNotFound
+      else none
+  | none => some .objectNotFound
+
+theorem returnDonatedRefusalWord?_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
+    (outer : UInt64) :
+    returnDonatedRefusalWord? st serverTid scId originalOwner outer =
+      returnDonatedRefusal? st serverTid scId originalOwner (SeLe4n.ThreadId.ofLinkCode outer) := by
+  unfold returnDonatedRefusalWord? returnDonatedRefusal?
+  simp only [← outerCallerAcceptableCode_eq]
+
+/-- `keepDonatedRefusal?` of the outer caller's word. -/
+def keepDonatedRefusalWord? (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) : Option KernelError :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if !sc.boundThread.isEqSome holder then some (.invalidArgument 0)
+    else if !outerCallerAcceptableCode st holder holder (heldPopOuterCode st holder outer) then
+      some (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => some e
+    | .ok head? =>
+      if (match head? with
+          | some ⟨_, r⟩ => (match r.prev with
+                            | some p => (st.getReply? p).isSome
+                            | none => true)
+          | none => true) = false then some .objectNotFound
+      else
+      match lookupTcb st holder with
+      | none => some .objectNotFound
+      | some ht => if !ht.schedContextBinding.scId?.isEqSome scId then some (.invalidArgument 0) else none
+  | none => some .objectNotFound
+
+theorem keepDonatedRefusalWord?_eq (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    keepDonatedRefusalWord? st holder scId outer =
+      keepDonatedRefusal? st holder scId (SeLe4n.ThreadId.ofLinkCode outer) := by
+  unfold keepDonatedRefusalWord? keepDonatedRefusal?
+  simp only [← heldPopOuterCode_eq, ← outerCallerAcceptableCode_eq]
+
+/-- `popHeldReplyHeadRefusal?` as compiled: the outer caller stays the word the
+reply stack holds. -/
+def popHeldReplyHeadRefusalImpl? (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) : Option KernelError :=
+  match replyStackOuterRefusal? st scId with
+  | some e => some e
+  | none =>
+    if donationRecipientAcceptable st recipient then
+      returnDonatedRefusalWord? st holder scId recipient (replyStackOuterCode st scId)
+    else keepDonatedRefusalWord? st holder scId (replyStackOuterCode st scId)
+
+@[csimp] theorem popHeldReplyHeadRefusal?_eq_impl :
+    @popHeldReplyHeadRefusal? = @popHeldReplyHeadRefusalImpl? := by
+  funext st holder scId recipient
+  unfold popHeldReplyHeadRefusal? popHeldReplyHeadRefusalImpl?
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none => simp only [returnDonatedRefusalWord?_eq, keepDonatedRefusalWord?_eq]
+
 theorem popHeldReplyHead_refusal (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) :
     refusalOf (popHeldReplyHead st holder scId recipient) =

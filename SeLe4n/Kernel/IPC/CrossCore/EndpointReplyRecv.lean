@@ -271,6 +271,26 @@ def keptPopOuterIsNot (st : SystemState) (holder : SeLe4n.ThreadId)
   | .ok n => heldPopOuter? st holder n != some c
   | .error _ => true
 
+/-- `keptPopOuterIsNot` as compiled: the outer caller compared as its word. -/
+def keptPopOuterIsNotImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (c : SeLe4n.ThreadId) : Bool :=
+  match replyStackOuterRefusal? st scId with
+  | some _ => true
+  | none =>
+    !SeLe4n.ThreadId.linkIs (heldPopOuterCode st holder (replyStackOuterCode st scId)) c
+
+@[csimp] theorem keptPopOuterIsNot_eq_impl : @keptPopOuterIsNot = @keptPopOuterIsNotImpl := by
+  funext st holder scId c
+  unfold keptPopOuterIsNot keptPopOuterIsNotImpl
+  rw [replyStackOuterCaller?_eq_codes]
+  cases replyStackOuterRefusal? st scId with
+  | some e => rfl
+  | none =>
+    simp only [← heldPopOuterCode_eq]
+    rw [Bool.eq_iff_iff, bne_iff_ne, ne_eq, SeLe4n.ThreadId.ofLinkCode_eq_some_iff,
+      Bool.not_eq_true']
+    exact iff_of_eq (Bool.not_eq_true _)
+
 /-- **The pop's commit test, read before the reply leg that precedes it.**
 The reply leg writes no context, no other frame and no binding, keeps a head
 frame's links, and makes the answered caller `c` ready; so every read of

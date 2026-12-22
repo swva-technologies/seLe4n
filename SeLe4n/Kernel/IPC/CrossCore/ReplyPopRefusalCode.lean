@@ -152,24 +152,6 @@ theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.
       simp only [hc, if_false, hne]
       rw [outerCallerAcceptableCode_eq, hS]
 
-/-- `heldPopOuter?`, the outer caller given and answered as its code. -/
-@[inline] def heldPopOuterCode (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) : UInt64 :=
-  match st.getTcb? holder with
-  | some ht => if ht.scBindingScCode == 0 || ht.scBindingOwnerCode == 0 then 0 else o
-  | none => o
-
-theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) :
-    SeLe4n.ThreadId.ofLinkCode (heldPopOuterCode st holder o) =
-      heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode o) := by
-  unfold heldPopOuterCode heldPopOuter? heldPopOwner?
-  cases st.getTcb? holder with
-  | none => rfl
-  | some ht =>
-    dsimp only
-    have := TCB.schedContextBinding_not_isDonated ht
-    cases hd : ht.schedContextBinding.isDonated <;> rw [hd] at this <;>
-      simp only [Bool.not_false, Bool.not_true] at this <;> rw [← this] <;> rfl
-
 /-- **The pop's checks after its outer caller**, read off codes: the context
 `s` the answered reply heads, its holder's code `h` (`0`: no holder) and the
 outer caller's code `o`, answered as `popRefusalOfCode`'s word. -/

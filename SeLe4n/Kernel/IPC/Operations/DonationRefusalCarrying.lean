@@ -272,10 +272,13 @@ theorem keepDonatedSchedContextResolvedR_eq (holder : SeLe4n.ThreadId)
   unfold keepDonatedSchedContextResolvedR keepDonatedSchedContextResolvedImpl
   split
   · rfl
-  · unfold keepDonatedSchedContextResolved
-    cases replyStackOuterCaller? st scId with
-    | error e => rfl
-    | ok n => exact keepDonatedSchedContextR_eq holder scId n st
+  · rw [replyStackOuterCaller?_eq_codes]
+    cases replyStackOuterRefusal? st scId with
+    | some e => rfl
+    | none =>
+      dsimp only
+      rw [keepDonatedSchedContextWord_eq]
+      exact keepDonatedSchedContextR_eq holder scId _ st
 
 /-- `returnUnheldSchedContext` (seL4-MCS's `reply_pop` at a head no thread
 holds, the context handed to `owner`): its checks refuse on the state handed

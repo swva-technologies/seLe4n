@@ -92,17 +92,6 @@ the specification's). -/
             markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
               (markCandidacyGainFor s5 owner oe) owner op od odom) holder he) holder hp hd hdom
 
-/-- The binding the pop gives `owner`, as codes: its context, owed to the caller
-`k` frames up (`0` at the bottom). -/
-theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : UInt64) :
-    SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) =
-        scId.word ∧
-      SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) = k := by
-  unfold SeLe4n.ThreadId.ofLinkCode
-  split
-  · next h => exact ⟨rfl, h.symm⟩
-  · exact ⟨rfl, rfl⟩
-
 /-- The resolver of the outer caller answers the caller one frame below the
 head, whose code `popOuterCode` reads. -/
 theorem replyStackOuterCaller?_of_head (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -355,69 +344,6 @@ theorem TCB.schedContextBinding_beq_unbound (t : TCB) :
   · have hb : (t.scBindingScCode == 0) = false := by simpa using h
     by_cases h' : t.scBindingOwnerCode = 0 <;> simp only [h, h', hb, ↓reduceIte] <;> rfl
 
-/-- Whether a thread's binding is not a donation, read off its codes: no
-context, or a context with no owner word. -/
-theorem TCB.schedContextBinding_not_isDonated (t : TCB) :
-    (!t.schedContextBinding.isDonated) =
-      (t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) := by
-  unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-  by_cases h : t.scBindingScCode = 0 <;> by_cases h' : t.scBindingOwnerCode = 0 <;>
-    simp [h, h', SchedContextBinding.isDonated]
-
-/-- Whether a thread is blocked on a reply, read off its state code: the
-reply tags are those from `5` up. -/
-theorem TCB.blockedOnReply_test_eq (t : TCB) :
-    (match t.ipcState with
-     | .blockedOnReply _ _ => true
-     | _ => false) = decide (5 ≤ t.ipcStateCode) := by
-  unfold TCB.ipcState ThreadIpcState.ofCodes
-  by_cases h0 : t.ipcStateCode = 0
-  · simp [h0]
-  by_cases h1 : t.ipcStateCode = 1
-  · simp [h1]
-  by_cases h2 : t.ipcStateCode = 2
-  · simp [h2]
-  by_cases h3 : t.ipcStateCode = 3
-  · simp [h3]
-  by_cases h4 : t.ipcStateCode = 4
-  · simp [h4]
-  have h5 : 5 ≤ t.ipcStateCode := ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4
-  by_cases h5' : t.ipcStateCode = 5 <;> simp [h0, h1, h2, h3, h4, h5, h5']
-
-/-- The outer caller's own state, as the pop reads it: holding no donated
-context and blocked on a reply, off its codes. -/
-@[inline] def outerTestAt (st : SystemState) (x : SeLe4n.ThreadId) : Bool :=
-  match st.getTcb? x with
-  | some t => (t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) && decide (5 ≤ t.ipcStateCode)
-  | none => false
-
-/-- The checks the pop makes of the outer caller (code `k`, `0` at the bottom of
-the stack), read off codes so the test builds nothing. -/
-@[inline] def outerCallerAcceptableCode (st : SystemState) (server c : SeLe4n.ThreadId)
-    (o : UInt64) : Bool :=
-  if o = 0 then true
-  else o != c.word && o != server.word && outerTestAt st ⟨o⟩
-
-theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.ThreadId) (k : UInt64) :
-    outerCallerAcceptableCode st server c k =
-      outerCallerAcceptable st server c (SeLe4n.ThreadId.ofLinkCode k) := by
-  unfold outerCallerAcceptableCode SeLe4n.ThreadId.ofLinkCode
-  by_cases hoNz : k = 0
-  · simp only [hoNz, ↓reduceIte]; rfl
-  · have h1 : ((⟨k⟩ : SeLe4n.ThreadId) != c) = (k != c.word) := by
-      apply Bool.eq_iff_iff.mpr; cases c; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
-    have h2 : ((⟨k⟩ : SeLe4n.ThreadId) != server) = (k != server.word) := by
-      apply Bool.eq_iff_iff.mpr; cases server; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
-    simp only [outerCallerAcceptable, hoNz, ↓reduceIte, h1, h2, outerTestAt]
-    cases st.getTcb? ⟨k⟩ with
-    | none => rfl
-    | some t =>
-      dsimp only
-      rw [TCB.schedContextBinding_not_isDonated]
-      exact congrArg (fun x => (k != c.word && k != server.word &&
-        ((t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) && x)))
-        (TCB.blockedOnReply_test_eq t).symm
-
 /-- The id of the context a reply heads, `0` where it heads none. Context 0
 also reads `0`, so callers test the word with `SchedContextId.linkIs`, which
 never admits it. -/
@@ -626,12 +552,13 @@ the specification's (`replyPopsInPlace_pop`); the specification's reads
 otherwise. -/
 def donatedReturnCommitsImpl (st : SystemState) (server : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (c : SeLe4n.ThreadId) : Bool :=
-  donatedReturnPopsInPlace st server scId c || donatedReturnCommits st server scId c
+  donatedReturnPopsInPlace st server scId c || donatedReturnCommitsWord st server scId c
 
 @[csimp] theorem donatedReturnCommits_eq_impl :
     @donatedReturnCommits = @donatedReturnCommitsImpl := by
   funext st server scId c
   unfold donatedReturnCommitsImpl
+  rw [donatedReturnCommitsWord_eq]
   cases h : donatedReturnPopsInPlace st server scId c with
   | false => rfl
   | true =>

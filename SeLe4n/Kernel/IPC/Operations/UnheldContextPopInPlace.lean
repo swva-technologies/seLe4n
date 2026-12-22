@@ -358,12 +358,13 @@ pop's code checks pass (`unheldPopsInPlace`, which imply the specification's,
 `unheldPopsInPlace_pop`); the specification's reads otherwise. -/
 def unheldReturnCommitsImpl (st : SystemState) (scId : SeLe4n.SchedContextId)
     (owner : SeLe4n.ThreadId) : Bool :=
-  unheldPopsInPlace st scId owner || unheldReturnCommits st scId owner
+  unheldPopsInPlace st scId owner || unheldReturnCommitsWord st scId owner
 
 @[csimp] theorem unheldReturnCommits_eq_impl :
     @unheldReturnCommits = @unheldReturnCommitsImpl := by
   funext st scId owner
   unfold unheldReturnCommitsImpl
+  rw [unheldReturnCommitsWord_eq]
   cases hG : unheldPopsInPlace st scId owner with
   | false => rfl
   | true => rw [(unheldPopsInPlace_pop st scId owner hG).1]; rfl
