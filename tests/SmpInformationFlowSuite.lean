@@ -3747,6 +3747,19 @@ private def runCrossCoreInvisibilityChecks : IO Unit := do
     (decide (ObservableState.sliceOnCoreByLinks probeLabeling c0 highLabel stHighReshuffle
       = ObservableState.sliceOnCoreByLinks probeLabeling c0 highLabel probeState))
 
+/-- The low slot stands in the low observer's projection of the probe CNode. -/
+private theorem probeCNode_lowSlot_visible :
+    (projectCNode probeLabeling (IfObserver.ofLabel lowLabel) probeCNodeValue).lookup lowSlot =
+      some lowSlotCap := by
+  simp only [projectCNode, CNode.lookup, CNode.slots_withoutLinks, CNode.slots_filterSlots,
+    SeLe4n.GhostMap.get?_filter, Option.filter_eq_some_iff]
+  refine ⟨?_, ?_⟩
+  · show probeCNodeValue.lookup lowSlot = _
+    rw [CNode.lookup_eq_lookupCells]
+    decide +kernel
+  · simp only [capTargetObservable, lowSlotCap, objectObservable, probeLabeling_objectLabelOf]
+    decide
+
 /-- §3.8  CNode slot redaction — the one observer-dependent part of object
 projection, and the only place where a wider clearance reveals *more of an
 object it can already see*.
@@ -3779,7 +3792,7 @@ private def runCNodeRedactionChecks : IO Unit := do
     (have _h : (projectCNode probeLabeling highObserver probeCNodeValue).lookup lowSlot
         = some lowSlotCap :=
       projectCNode_lookup_monotone probeLabeling lowLabel_flowsTo_highLabel probeCNodeValue
-        lowSlot lowSlotCap (by simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide +kernel)
+        lowSlot lowSlotCap probeCNode_lowSlot_visible
      true)
   -- The same story at the observable-state layer, on every core.
   assertBool "the observable CNode IS the filtered CNode, on every core (theorem level)"
@@ -3812,7 +3825,8 @@ private def runCNodeRedactionChecks : IO Unit := do
           (fun cn₁ h => by
             rw [onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode
               probeCNodeValue probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)] at h
-            injection h with h; injection h with h; subst h; simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide +kernel)
+            injection h with h; injection h with h; subst h
+            exact probeCNode_lowSlot_visible)
       true))
   -- Capability-target observability: all three CapTarget arms.
   assertBool "capTargetObservable gates .object by the target's label"
