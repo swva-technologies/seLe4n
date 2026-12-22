@@ -935,13 +935,13 @@ theorem replyRecvReceiveLegCode_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
   rcases ret with _ | ⟨sc, h⟩
   · have h0 : code = 0 := by simpa using h1
     subst h0
-    simp only [replyRecvNothingReceivedCode, replyRecvNothingReceived, replyRecvReturnedHolder,
+    simp only [replyRecvNothingReceivedCode, replyRecvNothingReceivedW, replyRecvReturnedHolder,
       ↓reduceIte, Option.isSome_none, bne_self_eq_false]
     cases replyRecvReceiveLegRefusal? epId tid rid stA <;> rfl
   · have h0 : code ≠ 0 := by simpa using h1
     simp only [Option.map_some, Option.getD_some, h0, ↓reduceIte] at h2
     subst h2
-    simp only [replyRecvNothingReceivedCode, replyRecvNothingReceived, replyRecvReturnedHolder,
+    simp only [replyRecvNothingReceivedCode, replyRecvNothingReceivedW, replyRecvReturnedHolder,
       h0, ↓reduceIte, Option.isSome_some]
     have hb : (code != 0) = true := by simpa using h0
     rw [hb]

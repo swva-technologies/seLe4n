@@ -2042,6 +2042,27 @@ def cancelUnboundHolder? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
       then some holder else none
     | _, _ => none
 
+/-- `cancelUnboundHolder?` reading each thread's binding by its context word
+(`SchedContextBinding.ofCodes_eq_unbound_iff`), so no binding is built to be
+compared; inlined, so a caller's match on the holder builds no `Option`.  The
+compiler runs it in `cancelUnboundHolder?`'s place
+(`cancelUnboundHolder?_eq_impl`). -/
+@[inline] def cancelUnboundHolderImpl (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+    (tcb : TCB) : Option SeLe4n.ThreadId :=
+  match Lifecycle.Suspend.cancelledCallerDonation? stPre victim tcb with
+  | none => none
+  | some (_, holder) =>
+    match stPost.getTcb? holder, stPost.getTcb? victim with
+    | some h, some v =>
+      if h.scBindingScCode = 0 ∧ v.scBindingScCode ≠ 0 then some holder else none
+    | _, _ => none
+
+@[csimp] theorem cancelUnboundHolder?_eq_impl :
+    @cancelUnboundHolder? = @cancelUnboundHolderImpl := by
+  funext stPre stPost victim tcb
+  unfold cancelUnboundHolder? cancelUnboundHolderImpl
+  simp only [TCB.schedContextBinding, ne_eq, SchedContextBinding.ofCodes_eq_unbound_iff]
+
 /-- **`v0.35.158`**: the reclaim's deschedule step — the holder the pop unbound,
 taken off the scheduler slot the post-teardown state places it on.
 

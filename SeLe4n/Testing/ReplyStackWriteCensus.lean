@@ -1028,6 +1028,10 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.storeDonationHeadClear, .halfStep `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.storeReplyReHead, .halfStep `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.storeDonationHeadPop, .halfStep `SeLe4n.Kernel.returnDonatedSchedContext)
+    -- The compiled form of the pop (`storeDonationHeadPop_eq_impl`, `@[csimp]`):
+    -- the same two stores written out, the frame below read as its word.
+  , (`SeLe4n.Kernel.storeDonationHeadPopImpl,
+      .mirrors `SeLe4n.Kernel.storeDonationHeadPop)
   , (`SeLe4n.Kernel.returnDonatedSchedContext,
       .states [`SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed,
                `SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed_of_except]

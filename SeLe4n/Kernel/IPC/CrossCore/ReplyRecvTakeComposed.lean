@@ -108,6 +108,12 @@ nothing. -/
   | .donated, scId, tid => some (scId, tid)
   | _, _, _ => none
 
+/-- Whether the arm's pop hands a context back (`returned` is `some`), as a
+word the compiled receive leg reads instead of the `Option`. -/
+@[inline] def donates : ReplyRecvArm → Bool
+  | .donated => true
+  | _ => false
+
 /-- **What the arm's reply leg and pop ask of the pre-state**: the caller
 blocked on the reply naming the server or none, the arm's pop guard, and the
 popped context and the caller's home as the specification reads them.  The

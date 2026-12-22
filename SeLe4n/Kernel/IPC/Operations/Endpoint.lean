@@ -1130,8 +1130,11 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
 /-- WS-ZA ZA4.4: a thread's two notification-queue links, written together. -/
 @[inline] def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
     (prev next : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
-  modifyTcb st tid (fun tcb => { tcb with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode prev, ntfnNextCode := SeLe4n.ThreadId.linkCode next })
+  -- The links are encoded before the update, so the update captures words
+  -- rather than the `Option`s (a captured `Option` of a thread is built).
+  let pc := SeLe4n.ThreadId.linkCode prev
+  let nc := SeLe4n.ThreadId.linkCode next
+  modifyTcb st tid (fun tcb => { tcb with ntfnPrevCode := pc, ntfnNextCode := nc })
 
 /-- WS-ZA ZA4.4: `modifyTcb` at an optional thread; no thread, no write. -/
 @[inline] def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
@@ -1144,7 +1147,8 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
 neighbour, no write: an empty notification queue has no tail to link from. -/
 @[inline] def relinkNtfnNext (st : SystemState) (target? next : Option SeLe4n.ThreadId) :
     Except KernelError SystemState :=
-  modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := SeLe4n.ThreadId.linkCode next })
+  let nc := SeLe4n.ThreadId.linkCode next
+  modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := nc })
 
 /-- WS-ZA ZA4.4: the thread behind `tid` in its notification queue, read from
 `tid`'s own link; none when `tid` resolves to no TCB. -/
@@ -4629,6 +4633,54 @@ theorem storeDonationHeadPop_some (scId : SeLe4n.SchedContextId) (st : SystemSta
       (match storeDonationHeadClear (some rid) st with
        | .error e => .error e
        | .ok st1 => storeReplyReHead scId r.prev st1) := rfl
+
+/-- `storeDonationHeadPop` with its two writes written out and the popped
+frame's frame-below link read as its word before them, decoded where it is
+matched: the head's id is not wrapped in an `Option` to hand to the clear, and
+no `Option` of the frame below is held across the first write (each was
+boxed).  The compiler runs it in the pop's place
+(`storeDonationHeadPop_eq_impl`). -/
+def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
+    Option (SeLe4n.ReplyId × Reply) → SystemState → Except KernelError SystemState
+  | none, st => .ok st
+  | some (rid, r), st =>
+    let pc := r.prevCode
+    match st.getReply? rid with
+    | some r0 =>
+      match storeObject rid.toObjId
+          (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
+      | .error e => .error e
+      | .ok ((), st1) =>
+        match SeLe4n.ReplyId.ofLinkCode pc with
+        | none => .ok st1
+        | some b =>
+          match st1.getReply? b with
+          | some rb =>
+            match storeObject b.toObjId
+                (.reply { rb with nextFrameCode := 0, headOfCode := scId.word }) st1 with
+            | .error e => .error e
+            | .ok ((), st') => .ok st'
+          | none => .error .objectNotFound
+    | none => .error .objectNotFound
+
+@[csimp] theorem storeDonationHeadPop_eq_impl :
+    @storeDonationHeadPop = @storeDonationHeadPopImpl := by
+  funext scId head st
+  rcases head with _ | ⟨rid, r⟩
+  · rfl
+  · rw [storeDonationHeadPop_some]
+    simp only [storeDonationHeadPopImpl, storeDonationHeadClear]
+    cases st.getReply? rid with
+    | none => rfl
+    | some r0 =>
+      simp only
+      cases storeObject rid.toObjId
+          (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
+      | error e => rfl
+      | ok p =>
+        obtain ⟨⟨⟩, st1⟩ := p
+        simp only [Reply.ofLinkCode_prevCode]
+        cases r.prev <;> rfl
 
 /-- The pop's two halves, decomposed. -/
 theorem storeDonationHeadPop_cases
@@ -10616,6 +10668,28 @@ is the queue's head, which the park already recorded in the notification. -/
   match storeTcbNtfnLinks st waiter tail none with
   | .error e => .error e
   | .ok st3 => relinkNtfnNext st3 tail (some waiter)
+
+/-- `linkNtfnWaiter` with the old tail given as its link word, so nothing holds
+an `Option` of it across the first write (`linkNtfnWaiter_ofLinkCode`). -/
+@[inline] def linkNtfnWaiterCode (st : SystemState) (waiter : SeLe4n.ThreadId)
+    (tailCode : UInt64) : Except KernelError SystemState :=
+  match modifyTcb st waiter (fun tcb => { tcb with ntfnPrevCode := tailCode, ntfnNextCode := 0 }) with
+  | .error e => .error e
+  | .ok st3 =>
+    if tailCode = 0 then .ok st3
+    else modifyTcb st3 ⟨tailCode⟩ (fun tcb => { tcb with ntfnNextCode := waiter.word })
+
+theorem linkNtfnWaiter_ofLinkCode (st : SystemState) (waiter : SeLe4n.ThreadId) (c : UInt64) :
+    linkNtfnWaiter st waiter (SeLe4n.ThreadId.ofLinkCode c) = linkNtfnWaiterCode st waiter c := by
+  unfold linkNtfnWaiter linkNtfnWaiterCode storeTcbNtfnLinks relinkNtfnNext modifyTcbOpt
+  simp only [SeLe4n.ThreadId.linkCode_ofLinkCode]
+  simp only [SeLe4n.ThreadId.linkCode]
+  cases modifyTcb st waiter (fun tcb => { tcb with ntfnPrevCode := c, ntfnNextCode := 0 }) with
+  | error e => rfl
+  | ok st3 =>
+    by_cases h : c = 0
+    · subst h; rfl
+    · simp only [SeLe4n.ThreadId.ofLinkCode, h, if_false]
 
 /-- WS-ZA ZA4.4: the TCB a blocking wait relinks besides the caller — the queue's
 old tail, whose successor link it points at the caller.  None when the wait

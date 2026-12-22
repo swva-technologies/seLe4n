@@ -524,6 +524,16 @@ def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Co
       (PriorityInheritance.propagatePipChainCrossCore
         (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
 
+/-- `replyRecvNothingReceived` over the words it reads of the context handed
+back: whether one came back and the thread it came from.  The compiled leg
+calls this, so no `Option` of the pair is built to pass. -/
+def replyRecvNothingReceivedW (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (returned : Bool) (holder : SeLe4n.ThreadId) (st : SystemState) : SystemState :=
+  if returned then
+    (PriorityInheritance.propagatePipChainCrossCore
+      (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
+  else (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1
+
 /-- On a pop that handed nothing back, a post-receive donation the resolver
 declines (`callDonationSchedContext?` answering `none`: the receiver already holds
 a context, the dequeued caller holds none, or the two are one thread) is the chain

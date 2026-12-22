@@ -522,7 +522,7 @@ def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.
                     | .ok st2 =>
                         -- WS-ZA ZA4.4: linked in behind the old tail, after the
                         -- state write so the pre-read record cannot clobber it.
-                        match linkNtfnWaiter st2 waiter ntfn.waitTail with
+                        match linkNtfnWaiterCode st2 waiter ntfn.waitTailCode with
                         | .error e => (st, .error e)
                         | .ok st'' => (removeRunnableOnCore st'' waiter executingCore, .ok none)
   | none =>
@@ -753,7 +753,7 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
                 · next st'' h3 =>
                   intro h; cases h
                   rfl
-          · rw [if_neg hG]
+          · rw [if_neg hG, Notification.waitTail]; simp only [linkNtfnWaiter_ofLinkCode]
   · rfl
 
 -- ============================================================================

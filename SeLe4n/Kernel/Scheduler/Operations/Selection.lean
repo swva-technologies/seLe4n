@@ -966,6 +966,20 @@ def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : UInt64
     SystemState.runMaxBucketWalk SystemState.runQueueWalk
   simp only [chooseOnLinksCode_eq, Bool.false_eq_true, if_true, if_false]
 
+/-- Core `c`'s selection as the compiler runs it: the code read straight off
+the run-queue links (`chooseThreadEffectiveOnCoreCode`, run as its walk), so no
+thread list is built.  Inlined, so a caller's match on the result builds
+neither the `Except` nor the `Option`. -/
+@[inline] def chooseThreadEffectiveOnCoreCompiled (st : SystemState) (c : CoreId) :
+    Except KernelError (Option SeLe4n.ThreadId) :=
+  let k := chooseThreadEffectiveOnCoreCode st c
+  if k = 0 then .ok none else .ok (some ⟨k⟩)
+
+@[csimp] theorem chooseThreadEffectiveOnCore_eq_compiled :
+    @chooseThreadEffectiveOnCore = @chooseThreadEffectiveOnCoreCompiled := by
+  funext st c
+  exact chooseThreadEffectiveOnCore_eq_code st c
+
 /-- Z4-D/E: SchedContext-aware thread selection.
 
 Uses `chooseBestInBucketEffective` which filters by budget eligibility and
@@ -3419,6 +3433,19 @@ theorem handleRescheduleSgiOnCore_eq_state (st : SystemState) (c : CoreId) :
         · simp only [hA, Bool.false_eq_true, ↓reduceIte]
           by_cases hO : currentOutsideActiveDomainOnCore st c = true <;> simp only [hO] <;> rfl
     · simp only [hG, Bool.false_eq_true, ↓reduceIte]
+
+/-- The reschedule as the compiler runs it: its state
+(`handleRescheduleOnCoreState`), which it always reaches
+(`handleRescheduleSgiOnCore_eq_state`), as the one result cell its callers
+take apart.  Out of line, so each caller reuses that cell. -/
+@[noinline] def handleRescheduleSgiOnCoreCompiled (st : SystemState) (c : CoreId) :
+    Except KernelError SystemState :=
+  .ok (handleRescheduleOnCoreState st c)
+
+@[csimp] theorem handleRescheduleSgiOnCore_eq_compiled :
+    @handleRescheduleSgiOnCore = @handleRescheduleSgiOnCoreCompiled := by
+  funext st c
+  exact handleRescheduleSgiOnCore_eq_state st c
 
 /-- WS-SM SM5.C.8 (plan §3.3, §4.1): set a thread's CPU affinity.
 

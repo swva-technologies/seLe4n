@@ -614,6 +614,63 @@ def timeoutThread
         (woken.1.unlinkReplyWaiter tid serverId) serverId, woken.2)
     | none => .ok woken
 
+/-- Whether `tid` waits on a reply from a named server, read off its state tag
+(`timeoutBlockingServerOf?_eq_words`): a word, so the timeout reads it before
+its writes without holding an `Option` across them. -/
+@[inline] def timeoutServerNamed (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+  match lookupTcb st tid with
+  | some tcb => decide (5 < tcb.ipcStateCode)
+  | none => false
+
+/-- The server `tid` waits on a reply from, as its word, read where
+`timeoutServerNamed` holds (`timeoutBlockingServerOf?_eq_words`). -/
+@[inline] def timeoutServerWord (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+  match lookupTcb st tid with
+  | some tcb => tcb.ipcReplierCode
+  | none => 0
+
+/-- The blocking server read as its two words. -/
+theorem timeoutBlockingServerOf?_eq_words (st : SystemState) (tid : SeLe4n.ThreadId) :
+    timeoutBlockingServerOf? st tid =
+      if timeoutServerNamed st tid then some ⟨timeoutServerWord st tid⟩ else none := by
+  unfold timeoutBlockingServerOf? timeoutServerNamed timeoutServerWord
+  cases lookupTcb st tid with
+  | none => rfl
+  | some tcb =>
+    dsimp only
+    unfold timeoutBlockingServer? TCB.ipcState ThreadIpcState.ofCodes
+    generalize tcb.ipcStateCode = s
+    by_cases h0 : s = 0
+    · subst h0; rfl
+    by_cases h1 : s = 1
+    · subst h1; rfl
+    by_cases h2 : s = 2
+    · subst h2; rfl
+    by_cases h3 : s = 3
+    · subst h3; rfl
+    by_cases h4 : s = 4
+    · subst h4; rfl
+    by_cases h5 : s = 5
+    · subst h5; rfl
+    have h6 : 5 < s := by
+      have hle := UInt64.le_iff_toNat_le.mp (ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4)
+      have hn5 : s.toNat ≠ 5 := fun e => h5 (UInt64.toNat_inj.mp (by simp [e]))
+      exact UInt64.lt_iff_toNat_lt.mpr (by simp only [UInt64.reduceToNat] at hle ⊢; omega)
+    rw [if_neg h0, if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5,
+      decide_eq_true h6, if_pos rfl]
+
+/-- `timeoutBlockingServerOf?` as the compiler runs it: the two words read and
+the answer built where it is matched.  Inlined, so `timeoutThread`'s match on
+it builds no `Option` (`timeoutBlockingServerOf?_eq_words`). -/
+@[inline] def timeoutBlockingServerOfImpl (st : SystemState) (tid : SeLe4n.ThreadId) :
+    Option SeLe4n.ThreadId :=
+  if timeoutServerNamed st tid then some ⟨timeoutServerWord st tid⟩ else none
+
+@[csimp] theorem timeoutBlockingServerOf?_eq_impl :
+    @timeoutBlockingServerOf? = @timeoutBlockingServerOfImpl := by
+  funext st tid
+  exact timeoutBlockingServerOf?_eq_words st tid
+
 /-- AK1-H (I-M06): Composition — `timeoutThread` succeeds whenever the
     caller has witnessed that (i) an endpoint exists at `endpointId`, and
     (ii) a TCB exists at `tid.toObjId` (non-reserved `tid`). These

@@ -845,26 +845,25 @@ theorem notificationWaitOnCore_block_refused (nid : SeLe4n.ObjId) (waiter : SeLe
       | some tt =>
         rw [hTt, storeLeavesIndexAndTypes_of_getTcb? hTt] at hG
         left; simpa using hG
-    rw [hTl]
     have hNW : nid ≠ waiter.toObjId := by intro h; rw [h, hTo] at hO; cases hO
     rcases hBad with hR | hNone
-    · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
-        storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hR,
+    · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiterCode, hk0,
+        modifyTcb, lookupTcb, hRes, hR,
         SystemState.getTcb?, storedState_getElem?]
     · have hWT : waiter ≠ ⟨k⟩ := by intro h; rw [← h, hT] at hNone; cases hNone
       have hWT' : waiter.toObjId ≠ (⟨k⟩ : SeLe4n.ThreadId).toObjId := fun h =>
         hWT (SeLe4n.ThreadId.toObjId_injective _ _ h)
       by_cases hRk : (⟨k⟩ : SeLe4n.ThreadId).isReserved = true
-      · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
-          storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+      · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiterCode, hk0,
+          modifyTcb, lookupTcb, hRes, hRk,
           SystemState.getTcb?, storedState_getElem?]
       · unfold SystemState.getTcb? at hNone
         by_cases hNK : nid = (⟨k⟩ : SeLe4n.ThreadId).toObjId
-        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
-            storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiterCode, hk0,
+            modifyTcb, lookupTcb, hRes, hRk,
             SystemState.getTcb?, storedState_getElem?, hWT', hNK]
-        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
-            storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiterCode, hk0,
+            modifyTcb, lookupTcb, hRes, hRk,
             SystemState.getTcb?, storedState_getElem?, hNK]
           split at hNone <;> simp_all
 /-- **The checked wait past its non-blocking test** (`completeSignalArm`), refusing

@@ -6950,6 +6950,15 @@ theorem replyRecvReturnedHolder_eq (ret? : Option (SeLe4n.SchedContextId × SeLe
     (tid : SeLe4n.ThreadId) : replyRecvReturnedHolder ret? tid = (ret?.map Prod.snd).getD tid := by
   rcases ret? with _ | ⟨_, _⟩ <;> rfl
 
+/-- The nothing-received outcome read over the handed-back context's words. -/
+theorem replyRecvNothingReceived_eq_words (recordedServer : SeLe4n.ThreadId)
+    (serverCore : Concurrency.CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+    (st : SystemState) (tid : SeLe4n.ThreadId) :
+    replyRecvNothingReceived recordedServer serverCore ret? st =
+      replyRecvNothingReceivedW recordedServer serverCore ret?.isSome
+        (replyRecvReturnedHolder ret? tid) st := by
+  rcases ret? with _ | ⟨_, _⟩ <;> rfl
+
 /-- **The reply-receive's receive leg refusal**, read on the state the leg is
 handed, before seL4's `maybeReturnSchedContext` (`receiveLegRefusal?_returned`).
 Out of line: it reads, and writes nothing.  It reads the reply by its word
@@ -7000,11 +7009,33 @@ part of the receive's specification (`replyRecvReceiveLegC_eq`). -/
   fun stA =>
     match replyRecvReceiveLegRefusal? epId tid rid stA with
     | some e =>
-        .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
-          (receiveReturnSchedContextFast true stA tid.word))
+        .error (e, replyRecvNothingReceivedW recordedServer executingCore returnedSc?.isSome
+          (replyRecvReturnedHolder returnedSc? tid) (receiveReturnSchedContextFast true stA tid.word))
     | none =>
         .ok ((), replyRecvReceiveLegPerform epId tid rid.word executingCore returnedSc?.isSome
           (replyRecvReturnedHolder returnedSc? tid) recordedServer stA)
+
+/-- `replyRecvReceiveLegC` over the words it reads of the handed-back context:
+whether one came back and the thread holding it, so a caller that knows both
+builds no `Option` of the pair (`replyRecvReceiveLegC_eq_words`). -/
+@[inline] def replyRecvReceiveLegW (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (returned : Bool) (holder : SeLe4n.ThreadId) : RefusalCarrying Unit :=
+  fun stA =>
+    match replyRecvReceiveLegRefusal? epId tid rid stA with
+    | some e =>
+        .error (e, replyRecvNothingReceivedW recordedServer executingCore returned holder
+          (receiveReturnSchedContextFast true stA tid.word))
+    | none =>
+        .ok ((), replyRecvReceiveLegPerform epId tid rid.word executingCore returned holder
+          recordedServer stA)
+
+theorem replyRecvReceiveLegC_eq_words (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
+    replyRecvReceiveLegC epId tid rid executingCore recordedServer returnedSc? =
+      replyRecvReceiveLegW epId tid rid executingCore recordedServer returnedSc?.isSome
+        (replyRecvReturnedHolder returnedSc? tid) := rfl
 
 /-- **The compiled reply-receive leg is the specification's leg, staged**, on
 any state. -/
@@ -7017,7 +7048,7 @@ theorem replyRecvReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
       | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
       | .error es => .error es := by
   unfold replyRecvReceiveLegC replyRecvReceiveLegPerform replyRecvAnsweringReceiveLegR
-  rw [replyRecvReceiveLegRefusal?_eq]
+  rw [← replyRecvNothingReceived_eq_words _ _ _ _ tid, replyRecvReceiveLegRefusal?_eq]
   rw [receiveReturnSchedContextFast_eq, ← receiveLegRefusal?_returned, replyRecvReturnedHolder_eq]
   have hG := receiveLegG_refusal true returnedSc?.isSome ((returnedSc?.map Prod.snd).getD tid)
     recordedServer epId tid (some rid) executingCore (receiveReturnSchedContext true stA tid)

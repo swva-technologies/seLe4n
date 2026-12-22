@@ -880,6 +880,16 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (gate : SyscallGate)
       rfl
 
 
+/-- The receive leg handed the arm's returned context is the word-reading leg
+over whether the arm donates: the holder it names is the server either way. -/
+theorem replyRecvAnsweringReceiveLegS_returned (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : CoreId) (arm : ReplyRecvArm)
+    (scId : SeLe4n.SchedContextId) :
+    replyRecvAnsweringReceiveLegS epId tid rid executingCore tid (arm.returned scId tid) =
+      replyRecvReceiveLegW epId tid rid executingCore tid arm.donates tid := by
+  rw [replyRecvAnsweringReceiveLegS_eq_legC, replyRecvReceiveLegC_eq_words]
+  cases arm <;> rfl
+
 /-- **The after-reply route, compiled** (WS-SX SX38): `replyRecvAfterReplyRunR`
 reported (`replyRecvAfterReplyRoute_eq`).  An unfaulted caller answered by a
 reply of at most four words that transfers no capability, on a reply arm whose
@@ -919,8 +929,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvAnsweringReceiveLegS epId tid rid executingCore tid (arm.returned scId tid)
-            stA with
+        match replyRecvReceiveLegW epId tid rid executingCore tid arm.donates tid stA with
         | .error (e, s) =>
           replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk e.toDiscriminant
             (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
@@ -1022,9 +1031,9 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     | ok epId =>
       dsimp only
       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq]
-      cases replyRecvAnsweringReceiveLegS epId tid rid executingCore tid
-          ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).returned
-            ⟨replyHeadContextCode st rid⟩ tid) stA with
+      rw [replyRecvAnsweringReceiveLegS_returned]
+      cases replyRecvReceiveLegW epId tid rid executingCore tid
+          (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).donates tid stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
       | ok r => obtain ⟨u, s⟩ := r; rfl
   · rw [if_neg hG, replyRecvAfterReplyRunW_eq ctx _ _ tid executingCore rid c badge grant rf long len

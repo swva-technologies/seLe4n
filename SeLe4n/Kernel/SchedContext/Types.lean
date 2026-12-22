@@ -1143,6 +1143,14 @@ and read with no arithmetic. -/
 @[inline] def ofCodes (sc owner : UInt64) : SchedContextBinding :=
   if sc = 0 then .unbound else if owner = 0 then .bound ⟨sc⟩ else .donated ⟨sc⟩ ⟨owner⟩
 
+/-- A binding read from codes is unbound exactly when its context word is `0`:
+the question a compiled reader asks of the word, with no binding built. -/
+theorem ofCodes_eq_unbound_iff (sc owner : UInt64) : ofCodes sc owner = .unbound ↔ sc = 0 := by
+  unfold ofCodes
+  by_cases h : sc = 0
+  · simp [h]
+  · by_cases h2 : owner = 0 <;> simp [h, h2]
+
 /-- Whether the binding's codes read back as it: every binding that names no
 reserved id `⟨0⟩`, which no context and no thread is (`ofCodes_codes`). -/
 @[inline] def codesNamed : SchedContextBinding → Prop

@@ -2845,16 +2845,16 @@ theorem declassifySignalRecord_objects (c : Concurrency.CoreId) (tid : SeLe4n.Th
   · rfl
 
 /-- **A declassified signal's wake**: the head waiter woken with the badge in
-its badge register (`storeSignalWoken`), then the record the caller's hop owes
-written over the trail (`declassifySignalWoken_eq_writes`). -/
+its badge register (`performSignalWoken`, the successor given as its code), then
+the record the caller's hop owes written over the trail
+(`declassifySignalWoken_eq_writes`). -/
 @[inline] def declassifySignalWokenWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
     (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (wakeThread (storeSignalWoken st nid waiter (SeLe4n.ThreadId.ofLinkCode nextCode) badge)
-        waiter c).1) nid.word waiter.word
+      (performSignalWoken st nid waiter nextCode badge c)) nid.word waiter.word
 
 /-- The specification's woken signal and its records is the written form. -/
 theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
@@ -2867,7 +2867,7 @@ theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.T
       declassifySignalWokenWrites c tid actorDomain notifDomain nid waiter
         (SeLe4n.ThreadId.linkCode next) badge hop st := by
   unfold declassifySignalWokenWrites
-  rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext, maybeDonateSchedContextFast_eq]
+  rw [signalWoken_eq_perform _ _ _ _ _ _ hNext, maybeDonateSchedContextFast_eq]
 
 /-- **A woken `.declassifySignal`'s writes**: the wake delivered with the
 actor's record (`declassifySignalWokenWrites`), then the fused taint step over
