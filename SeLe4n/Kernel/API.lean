@@ -1140,6 +1140,8 @@ def replyRecvReplyAnswers (ctx : LabelingContext) (st : SystemState)
   securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) &&
     replyRecvCallerAwaitsReply st prevCaller
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **Whether a reply-receive skips its reply half**: its message names an
 extra capability that does not look up, its reply capability answers no
 caller, or the caller it answers is not waiting for the reply
@@ -2454,6 +2456,8 @@ theorem resolvePriorityAuthority_ok_tcb {st : SystemState} {callerTid : SeLe4n.T
       rw [hV, hT]; rfl
   · cases h
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-AL AL7-A (cascades AK7-E): lift a raw `SchedContextId` to
 `ValidSchedContextId` at the dispatch boundary. Mirrors
 `validateThreadIdArg`; rejects `SchedContextId.sentinel`. -/
@@ -2463,6 +2467,8 @@ theorem resolvePriorityAuthority_ok_tcb {st : SystemState} {callerTid : SeLe4n.T
   | none => .error (.invalidArgument 0)
   | some v => .ok v
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-AL AL8 (cascades AK7-E): lift a raw `ObjId` to `ValidObjId`.
 Used by dispatch arms whose handlers operate on `ObjId` directly (e.g.,
 `schedContextConfigure` which does `st.objects[scId]?` rather than
@@ -2677,6 +2683,8 @@ extra capability 0** — seL4's `decodeIRQHandlerInvocation` reads
   | none => .error .truncatedMessage
   | some cptr => .ok { notificationCPtr := cptr }
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`v0.35.204`: the thread a `.schedContextBind` binds is a CAPABILITY the
 caller holds, resolved through the caller's own CSpace — never a raw thread id.**
 
@@ -2814,6 +2822,8 @@ theorem resolveSchedContextBindThread_ok_authorised
                    SeLe4n.ObjId.val])
         all_goals (rw [hTgt] at h; cases h)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **seL4-MCS's `decodeSchedContext_Bind` on a notification capability**: the
 notification a `.schedContextBind` binds when its extra capability 0 is a
 notification capability, as a code — `0` when it is not one, the
@@ -2871,6 +2881,8 @@ theorem resolveSchedContextBindNotificationCode_eq_zero_of_thread
   unfold resolveSchedContextBindNotificationCode syscallLookupArgumentCap
   simp only [hA, hC, hLk, hT, hN]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-ZA ZA6.4**: the scheduling context a configure through core `core`'s
 scheduling control names: seL4-MCS's `decodeSchedControl_ConfigureFlags` takes the
 context as extra capability 0 (WS-SX SX6.4), the address `scCPtr` the arm reads
@@ -4186,6 +4198,8 @@ theorem carveRequestOf?_ok (st : SystemState) (executingCore : Concurrency.CoreI
     | (right; right; right; right; right; right; right; right; right;
         exact ⟨rfl, (by assumption : _ ∧ _).1, (by assumption : _ ∧ _).2, rfl⟩)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.35: **`carveRequestOf?` as words, handed to a continuation** —
 the kind's code, the size, and the thread's domain and core
 (`CarveRequest.ofWords`), so the decode builds neither a request nor an

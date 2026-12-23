@@ -781,6 +781,8 @@ def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop : Nat) :
       | none => pure idx
     else pure idx
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.8: the sender's message registers past the fourth, read from
 RAM.**  The decode reads a syscall's overflow message registers out of the
 caller's IPC buffer (`RegisterDecode.decodeSyscallArgsFromState` →
