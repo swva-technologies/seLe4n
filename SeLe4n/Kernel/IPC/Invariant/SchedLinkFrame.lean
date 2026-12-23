@@ -75,7 +75,7 @@ def schedBindingLinksOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕
 
 /-- **What the release-queue agreement reads of an object**: a context's three
 release fields; nothing of any other kind. -/
-def schedReleaseOf : Option KernelObject → Option (UInt64 × Nat × Nat)
+def schedReleaseOf : Option KernelObject → Option (UInt64 × UInt64 × UInt64)
   | some (.schedContext sc) => some (sc.releaseNextCode, sc.releaseCoreCode, sc.releaseAt)
   | _ => none
 
@@ -83,7 +83,7 @@ def schedReleaseOf : Option KernelObject → Option (UInt64 × Nat × Nat)
 theorem objReleaseLinkOn_eq_schedReleaseOf (o : Option KernelObject) (c : CoreId) :
     SystemState.objReleaseLinkOn o c =
       match schedReleaseOf o with
-      | some (n, cc, a) => if cc = c.val then some (n, a) else none
+      | some (n, cc, a) => if cc = coreWord c then some (n, a) else none
       | none => none := by
   cases o with
   | none => rfl

@@ -811,7 +811,7 @@ theorem acceptedCovertChannel_scheduling_is_model_visible (ctx : LabelingContext
 `modelVisible := false`, and `onCore_machineTimer` is why — advancing the
 counter moves no per-core observer's view at all. -/
 theorem acceptedCovertChannel_machineTimer_excluded_from_view (ctx : LabelingContext)
-    (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : Nat) :
+    (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : UInt64) :
     acceptedCovertChannel_machineTimer.modelVisible = false ∧
       ObservableState.onCore ctx c L { s with machine := { s.machine with timer := t } }
         = ObservableState.onCore ctx c L s :=
@@ -1470,7 +1470,7 @@ def CovertChannelId.evidenceProp : CovertChannelId → Prop
         (covertChannelEntry .schedulingState).modelVisible = true ∧
           (ObservableState.onCore ctx c L s).activeDomain = s.scheduler.activeDomainOnCore c
   | .machineTimer =>
-      ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : Nat),
+      ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : UInt64),
         (covertChannelEntry .machineTimer).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with machine := { s.machine with timer := t } }
             = ObservableState.onCore ctx c L s

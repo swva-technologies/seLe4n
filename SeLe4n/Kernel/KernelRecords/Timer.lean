@@ -128,7 +128,7 @@ theorem sliceExpireOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId
 
 theorem spendBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hInv : st.objects.invExt) :
+    (start ticks : UInt64) (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   unfold _root_.SeLe4n.Kernel.spendBudgetOnCore replenishOnCore
   exact ((rewriteObject_schedContext hSc _ _ hInv).andThen fun h => releasePlace _ c scId h).andThen
@@ -193,7 +193,7 @@ theorem yieldOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invEx
 /-- One due replenishment: the refill and the wake of a runnable bound thread,
 under the refill's key hook (flags only). -/
 theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.processOneReplenishmentOnCore st c scId now) := by
   have hRefill : RecordsFrame st (refillSchedContext st scId now) := by
     unfold refillSchedContext; exact updateSchedContext _ _ _ hInv
@@ -222,7 +222,7 @@ theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
   · exact hRefill
 
 /-- The replenishment drain: a fold of refills and placements. -/
-theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.processReplenishmentsDueOnCore st c now) := by
   unfold _root_.SeLe4n.Kernel.processReplenishmentsDueOnCore
@@ -291,7 +291,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : Nat) :
+    (ticks : UInt64) :
     RecordsStage st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
   ((of_frameK (RecordsFrame.chain (RecordsFrame.spendBudgetOnCore st c tid scId sc hSc _ ticks)
     (RecordsFrame.markKeyChangeFor _ tid k))).trans (timeoutBlockedThreads _ scId c)).trans

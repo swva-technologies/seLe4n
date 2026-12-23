@@ -181,7 +181,7 @@ example (st : SystemState) (c : CoreId)
 /-- SM5.D.4 / plan §6.1 (WS-ZA ZA6.2): a CBS replenish that wakes a thread not
 running on any core raises the reschedule flag of the thread's target core; the
 step reads the SGI it owes off that flag. -/
-example (st : SystemState) (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+example (st : SystemState) (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTarget : replenishWakeTarget st (refillSchedContext st scId now) scId = some tid)
     (hTcb : (refillSchedContext st scId now).getTcb? tid = some tcb)
@@ -308,7 +308,7 @@ private def budgetTickKeepsTimer (st : SystemState) (c : CoreId) (tid : SeLe4n.T
     (timerTickBudgetOnCore st c tid tcb hTcb).1.machine.timer == st.machine.timer
   | none => false
 
-private def tickMachineTimer (st : SystemState) (c : CoreId) : Nat :=
+private def tickMachineTimer (st : SystemState) (c : CoreId) : UInt64 :=
   (timerTickOnCore st c).machine.timer
 
 private def assertBool (name : String) (b : Bool) : IO Unit := do
@@ -486,7 +486,7 @@ private def runRunLoopStepChecks : IO Unit := do
   -- the CBS/timeout clock ticks on the live path, matching the single-core
   -- `timerTick` which advanced it on every committed path.
   assertBool "step on boot core 0 advances machine.timer by exactly 1"
-    ((perCoreTimerTickStep st 0).1.machine.timer == st.machine.timer + 1)
+    ((perCoreTimerTickStep st 0).1.machine.timer == timeAdd st.machine.timer 1)
   -- ... and a non-boot core's step reads the shared clock without advancing it
   -- (only the boot core is the clock authority; four cores ticking must not run
   -- the clock at 4x).
@@ -626,7 +626,7 @@ private def runClockAdvanceFlagChecks : IO Unit := do
   -- ... and the flag agrees with the committed state it was computed against.
   assertBool "flag-true step committed machine.timer + 1 (report matches commit)"
     ((perCoreTimerTickStepWithClockAdvance stIdle 0).2.machine.timer
-      == stIdle.machine.timer + 1)
+      == timeAdd stIdle.machine.timer 1)
   -- A non-boot core's committed step reads the shared clock without advancing
   -- it, and reports exactly that.
   assertBool "non-boot committed step reports no clock advance (flag false)"
@@ -668,7 +668,7 @@ private def runClockAdvanceReplenishChecks : IO Unit := do
     { (default : SchedContext) with
         budget := ⟨5⟩, period := ⟨10⟩, budgetRemaining := ⟨0⟩,
         refillHeadPresent := true, refillHeadAmount := 5,
-        refillHeadEligibleAt := stIdle.machine.timer + 1 }
+        refillHeadEligibleAt := timeAdd stIdle.machine.timer 1 }
   let stSeeded := replenishOnCore
     ((BootstrapBuilder.empty.withObject scId.toObjId (.schedContext scSeed)).build) core1 scId
   assertBool "seeded: core 1 holds one future replenishment (strict form)"
@@ -679,7 +679,7 @@ private def runClockAdvanceReplenishChecks : IO Unit := do
   -- and now due at exactly the new clock — the documented window.
   let stAfterBoot := (perCoreTimerTickStep stSeeded 0).1
   assertBool "boot step advances the clock and leaves the remote entry queued"
-    (stAfterBoot.machine.timer == stSeeded.machine.timer + 1
+    (stAfterBoot.machine.timer == timeAdd stSeeded.machine.timer 1
       && ((stAfterBoot.releaseEntriesOn core1).length == 1))
   assertBool "remote entry is due-now, never strictly overdue (weak form holds)"
     (decide (∀ p ∈ (stAfterBoot.releaseEntriesOn core1),

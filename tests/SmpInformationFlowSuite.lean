@@ -2285,7 +2285,7 @@ example (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c c' : Co
   onCore_setRegsOnCore_ne ctx L s hne v
 
 -- SM8.A.4: the machine timer is invisible on every core (the excluded channel).
-example (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : Nat) :
+example (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId) (t : UInt64) :
     ObservableState.onCore ctx c L { s with machine := { s.machine with timer := t } }
       = ObservableState.onCore ctx c L s :=
   onCore_machineTimer ctx L s c t
@@ -3358,7 +3358,7 @@ private def runObserverChecks : IO Unit := do
 view from its two fragments.  Stated over any state and instantiated at the
 fixture, because the kernel cannot reduce the fixture's object array. -/
 private theorem onCore_timer_irrelevant (ctx : LabelingContext) (c : CoreId)
-    (L : SecurityLabel) (st : SystemState) (t : Nat) :
+    (L : SecurityLabel) (st : SystemState) (t : UInt64) :
     ObservableState.onCore ctx c L { st with machine := { st.machine with timer := t } }
       = ObservableState.onCore ctx c L st :=
   ObservableState.ext_fragments rfl rfl

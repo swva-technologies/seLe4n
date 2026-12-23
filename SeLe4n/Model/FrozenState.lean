@@ -570,7 +570,7 @@ theorem FrozenKernelObject.objectType_frame (f : FrameObject) :
 (SchedContextId × eligibleAt) pairs mirroring the runtime `ReplenishQueue`.
 Entries are ordered by eligibility time (ascending). -/
 structure FrozenReplenishQueue where
-  entries : List (SeLe4n.SchedContextId × Nat)
+  entries : List (SeLe4n.SchedContextId × UInt64)
   size    : Nat
 
 /-- Q5-B: Frozen scheduler state — mirrors `SchedulerState` with frozen

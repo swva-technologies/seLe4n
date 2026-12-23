@@ -435,7 +435,7 @@ theorem project_leaveRelease (x : SchedContext) :
       SystemState.mapSchedContextObject SchedContext.leaveRelease
         (projectKernelObject ctx observer (.schedContext x)) := rfl
 
-theorem project_joinRelease (c : CoreId) (n : UInt64) (t : Nat) (x : SchedContext) :
+theorem project_joinRelease (c : CoreId) (n : UInt64) (t : UInt64) (x : SchedContext) :
     projectKernelObject ctx observer (.schedContext (x.joinRelease c n t)) =
       SystemState.mapSchedContextObject (SchedContext.joinRelease c 0 t)
         (projectKernelObject ctx observer (.schedContext x)) := rfl
@@ -454,7 +454,7 @@ theorem releaseUnlinkOn_slot (a : SystemState) (c : CoreId) (hq : a.releaseQueue
 
 /-- The link-in writes the context on the queue at its place before a
 successor, and a successor link the projection erases. -/
-theorem releaseLinkIn_slot (a : SystemState) (c : CoreId) (t : Nat) :
+theorem releaseLinkIn_slot (a : SystemState) (c : CoreId) (t : UInt64) :
     ∃ n, releaseSlotAgrees ctx observer s (a.releaseLinkIn c s t)
       (a.mapSchedContextInPlace s (SchedContext.joinRelease c n t)) := by
   unfold SystemState.releaseLinkIn
@@ -490,7 +490,7 @@ theorem releaseRemoveOn_pair {a b : SystemState} (c : CoreId)
     releaseSlotAgrees ctx observer s (a.releaseRemoveOn c s) (b.releaseRemoveOn c s) :=
   releaseUnlinkOn_pair c h
 
-theorem releaseInsertOn_pair {a b : SystemState} (c : CoreId) (t : Nat)
+theorem releaseInsertOn_pair {a b : SystemState} (c : CoreId) (t : UInt64)
     (h : releaseSlotAgrees ctx observer s a b) :
     releaseSlotAgrees ctx observer s (a.releaseInsertOn c s t) (b.releaseInsertOn c s t) := by
   obtain ⟨-, -, -, hAny, hNone⟩ := h.reads c

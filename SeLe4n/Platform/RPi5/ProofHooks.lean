@@ -71,7 +71,7 @@ theorem. Since the restrictive contract rejects register writes, only
 timer and memory-read paths can succeed; the theorem is substantive for
 timer advancement. -/
 theorem rpi5Restrictive_adapterAdvanceTimer_preserves
-    (st st' : SystemState) (ticks : Nat)
+    (st st' : SystemState) (ticks : UInt64)
     (hInv : proofLayerInvariantBundle st)
     (hOk : adapterAdvanceTimer rpi5RuntimeContractRestrictive ticks st = .ok ((), st')) :
     proofLayerInvariantBundle st' :=
@@ -244,7 +244,7 @@ theorem rpi5Production_adapterContextSwitch_preserves
 
 /-- AG7-D: End-to-end timer preservation for RPi5 production contract. -/
 theorem rpi5Production_adapterAdvanceTimer_preserves
-    (st st' : SystemState) (ticks : Nat)
+    (st st' : SystemState) (ticks : UInt64)
     (hInv : proofLayerInvariantBundle st)
     (hOk : adapterAdvanceTimer rpi5RuntimeContract ticks st = .ok ((), st')) :
     proofLayerInvariantBundle st' :=

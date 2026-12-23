@@ -69,9 +69,9 @@ private def mkLinkedReply (rid : Nat) (caller : ThreadId) : Kernel.Reply :=
 /-- Helper: construct a minimal test SchedContext. -/
 private def mkEmptySchedContext (id : Nat := 200) : Kernel.SchedContext :=
   { scId := SchedContextId.ofNat id
-    budget := { val := 100 }
-    period := { val := 1000 }
-    budgetRemaining := { val := 100 }
+    budget := { word := 100 }
+    period := { word := 1000 }
+    budgetRemaining := { word := 100 }
     boundThreadCode := 0
     isActive := false
     refillTailCount := 0 }
@@ -358,7 +358,7 @@ positive remaining budget. -/
 def an10_d_hasSufficientBudget_positive : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 400
   let sc : Kernel.SchedContext :=
-    { mkEmptySchedContext 400 with budgetRemaining := { val := 50 } }
+    { mkEmptySchedContext 400 with budgetRemaining := { word := 50 } }
   let tcb : TCB :=
     { mkTcb 54 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let st : SystemState := { (default : SystemState) with
@@ -370,7 +370,7 @@ SchedContext has zero remaining budget. -/
 def an10_d_hasSufficientBudget_zero : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 401
   let sc : Kernel.SchedContext :=
-    { mkEmptySchedContext 401 with budgetRemaining := { val := 0 } }
+    { mkEmptySchedContext 401 with budgetRemaining := { word := 0 } }
   let tcb : TCB :=
     { mkTcb 55 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let st : SystemState := { (default : SystemState) with

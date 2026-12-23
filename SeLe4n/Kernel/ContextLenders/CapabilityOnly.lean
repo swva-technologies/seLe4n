@@ -542,8 +542,8 @@ theorem schedContextUnbindNotificationObject {vScId : SeLe4n.ValidObjId}
 
 end LendersFrame
 
-theorem configuredSchedContext_scReply (budget period : Nat) (extraRefills badge flags : UInt64)
-    (timer : Nat) (keep : Bool) (sc : SchedContext) :
+theorem configuredSchedContext_scReply (budget period : UInt64) (extraRefills badge flags : UInt64)
+    (timer : UInt64) (keep : Bool) (sc : SchedContext) :
     (SchedContextOps.configuredSchedContext budget period extraRefills badge flags timer keep sc).scReply =
       sc.scReply := by
   unfold SchedContextOps.configuredSchedContext
@@ -568,7 +568,7 @@ theorem storeSchedContext_keepHead {st st' : SystemState} {s : SeLe4n.SchedConte
 context (its head kept) over the old one, and runs the placement, the candidacy
 hook and the resume tail. -/
 theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (hInv : st.objects.invExt)
     (h : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st =
       .ok ((), st')) : LendersFrame st st' := by
@@ -684,7 +684,7 @@ theorem setThreadCpuAffinityOnCore {st st' : SystemState} {vTarget : SeLe4n.Vali
   setThreadCpuAffinityWithMigration hInv h
 
 theorem schedControlConfigure {core : CoreId} {vScId : SeLe4n.ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (hInv : st.objects.invExt)
     (h : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
       st = .ok ((), st')) : LendersFrame st st' := by

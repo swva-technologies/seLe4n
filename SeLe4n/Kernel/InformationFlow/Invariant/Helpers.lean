@@ -266,7 +266,7 @@ theorem releaseRemoveOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId
     releaseWriteAt s (st.releaseRemoveOn c s) st :=
   congr rfl (releaseUnlinkOn st c s)
 
-theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : Nat) :
+theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     releaseWriteAt s (st.releaseLinkIn c s t) st := by
   unfold SystemState.releaseLinkIn
   dsimp only
@@ -274,7 +274,7 @@ theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) 
   · exact congr rfl (mapSelf st s _)
   · exact congr rfl ((mapNext _ s _ _).trans (mapSelf st s _))
 
-theorem releaseInsertOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : Nat) :
+theorem releaseInsertOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     releaseWriteAt s (st.releaseInsertOn c s t) st := by
   unfold SystemState.releaseInsertOn
   split

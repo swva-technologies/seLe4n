@@ -398,7 +398,7 @@ private def fo006_timerTickIdle : IO Unit := do
   let fst := { emptyFrozenState with scheduler := { emptyFrozenState.scheduler with current := none } }
   match frozenTimerTick fst with
   | .ok ((), fst') =>
-      expect "timer advanced" (fst'.machine.timer == fst.machine.timer + 1)
+      expect "timer advanced" (fst'.machine.timer == timeAdd fst.machine.timer 1)
       expect "still idle" ((fst'.scheduler.current) == none)
   | .error _ => throw <| IO.userError "timer tick should succeed"
 
@@ -430,7 +430,7 @@ private def frozenBudgetTickPlacesExhaustedContext : IO Unit := do
       (frozenReleaseHeadOn fst' bootCoreId == SeLe4n.Kernel.ReleaseChain.code scId
         && frozenReleaseCountOn fst' bootCoreId == 1)
     expect "...linked on that core by its own record"
-      ((fst'.getSchedContext? scId).any (fun sc => sc.releaseCoreCode == bootCoreId.val))
+      ((fst'.getSchedContext? scId).any (fun sc => sc.releaseCoreCode == SeLe4n.Kernel.coreWord bootCoreId))
     expect "...and clears the current thread"
       (fst'.scheduler.current == none)
   let funded : SeLe4n.Kernel.SchedContext :=
@@ -3065,7 +3065,7 @@ SchedContext scenarios compare.**  `none` is "did not run" -- an unpromotable id
 or a refusal -- so every consumer pairs its assertion with a control asserting
 `isSome`, as the bind and unbind drivers above do. -/
 private def liveSchedContextConfigureState (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (budget period : Nat) (extraRefills badge flags : UInt64) :
+    (scId : SeLe4n.SchedContextId) (budget period : UInt64) (extraRefills badge flags : UInt64) :
     Option SystemState := do
   let vSc ← scId.toObjId.toValid?
   match SeLe4n.Kernel.SchedContextOps.schedContextConfigure vSc budget period extraRefills badge

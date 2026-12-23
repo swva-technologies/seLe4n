@@ -1,3 +1,34 @@
+## v0.37.177 — Budgets, periods and times as machine words (WS-SX SX53.3)
+
+Every time the scheduler keeps or computes is a machine word: the clock, a
+refill's release, a budget, a period, the consumed time and the release queue's
+keys. The no-allocation census's bignum total falls 949 to 825 and its fresh total
+350 to 322; one bignum row is renamed (the admission sum, 6 to 1) and none
+grows.
+
+- **Time arithmetic.** `SeLe4n/TimeWord.lean` adds, subtracts and takes the
+  lesser of two times. A sum past the word is held at the word's greatest
+  value, so every order between times holds with no bound assumed; a sum that
+  fits is exact. The compiled forms choose with a mask, not a branch.
+- **Budgets and refills.** `Budget` and `Period` hold a `UInt64`, and so do the
+  context's refill record, its clock reads and its release keys. A context's
+  refill total stays its budget, which fits a word
+  (`schedContextWellFormed_refillTotal_lt`), so no charge loses time to the
+  held sum.
+- **Admission.** The utilisation check multiplied a budget by 1000, which for a
+  large budget needed a number wider than a word. `utilizationWord` computes the
+  same per-mille value one binary digit at a time in words
+  (`SchedContext/AdmissionWord.lean`), proven equal to the specification's
+  (`admissionAdmits_eq_impl`).
+- **The consumed-time read.** The count is a word that holds at its greatest
+  value, as the read already reported it, so the read converts nothing.
+- **One write per charge.** A budget charge and a configure's refill update each
+  write the context once, in place (`refillBudgetCheckImpl`,
+  `refillUpdateImpl`), proven equal to the seL4-MCS steps they follow. Neither
+  copies the context on any path.
+- **A smaller image.** The budget types' unused default values and their
+  start-up code are no longer compiled into the linked image.
+
 ## v0.37.176 — Information-flow labels, stamps and the audit read as machine words (WS-SX SX53.3)
 
 The information-flow state and the audit syscalls hold and compute machine

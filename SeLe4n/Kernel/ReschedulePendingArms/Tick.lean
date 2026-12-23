@@ -105,7 +105,7 @@ theorem markReschedulePendingOnCoreIf_stepCovers (e : CoreId) (W : SystemState) 
 
 /-- The refill keeps every thread's queue placement. -/
 theorem refillSchedContext_queuedOn (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) (c : CoreId) (t : SeLe4n.ThreadId) :
+    (now : UInt64) (hInv : st.objects.invExt) (c : CoreId) (t : SeLe4n.ThreadId) :
     (refillSchedContext st scId now).queuedOn c t = st.queuedOn c t :=
   (show SystemState.RunCoresAgree (refillSchedContext st scId now) st from fun y => by
     rw [refillSchedContext_getTcb?_eq st scId now hInv y]).queuedOn c t
@@ -113,7 +113,7 @@ theorem refillSchedContext_queuedOn (st : SystemState) (scId : SeLe4n.SchedConte
 /-- The refill writes its context's slot alone, a context on both sides, so it
 keeps the key and the budget eligibility of every thread not bound to it. -/
 theorem refillSchedContext_views_of_unbound (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) {t : SeLe4n.ThreadId}
+    (now : UInt64) (hInv : st.objects.invExt) {t : SeLe4n.ThreadId}
     (hNo : ∀ tcb, st.getTcb? t = some tcb → tcb.schedContextBinding.scId? ≠ some scId) :
     schedKeyView (refillSchedContext st scId now) t = schedKeyView st t ∧
       budgetEligibleView (refillSchedContext st scId now) t = budgetEligibleView st t := by
@@ -139,7 +139,7 @@ theorem refillSchedContext_views_of_unbound (st : SystemState) (scId : SeLe4n.Sc
 binding and bound thread, the store invariant, and coverage — the wake flags
 the core it places on, and the target-core mark only raises a flag. -/
 theorem refillWakeOnCore_facts (st : SystemState) (e : CoreId) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) :
+    (now : UInt64) (hInv : st.objects.invExt) :
     let R := refillSchedContext st scId now
     let M := refillWakeOnCore st e scId now
     (∀ t, schedKeyView M t = schedKeyView R t ∧ budgetEligibleView M t = budgetEligibleView R t) ∧
@@ -180,7 +180,7 @@ view (the binding pair), the wake flags the core it places on, and the key hook
 flags every core whose decision the bound thread's moved key or regained
 candidacy staled. -/
 theorem processOneReplenishmentOnCore_stepCovers (st : SystemState) (e : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (hBi : schedContextBindingBidirectional st) :
     stepCovers e st (processOneReplenishmentOnCore st e scId now) := by
   obtain ⟨hV, hC, -, -⟩ := refillWakeOnCore_facts st e scId now hInv
@@ -235,7 +235,7 @@ theorem processOneReplenishmentOnCore_stepCovers (st : SystemState) (e : CoreId)
 /-- One due replenishment keeps the binding pair: no binding moves and no
 context's bound thread. -/
 theorem processOneReplenishmentOnCore_preserves_bidirectional (st : SystemState) (e : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (hBi : schedContextBindingBidirectional st) :
     schedContextBindingBidirectional (processOneReplenishmentOnCore st e scId now) := by
   obtain ⟨-, -, hBa, hBt⟩ := refillWakeOnCore_facts st e scId now hInv
@@ -248,7 +248,7 @@ theorem processOneReplenishmentOnCore_preserves_bidirectional (st : SystemState)
 /-- **The drain covers**: the replenish-queue write-back moves no view, queue,
 current slot or flag, and each due replenishment covers under the store
 invariant and the binding pair, which each one keeps. -/
-theorem processReplenishmentsDueOnCore_stepCovers (st : SystemState) (c : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore_stepCovers (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
     stepCovers c st (processReplenishmentsDueOnCore st c now) := by
   simp only [processReplenishmentsDueOnCore]
@@ -392,7 +392,7 @@ theorem setLastTimeoutErrorsOnCore_stepCovers (e : CoreId) (st : SystemState) (c
 
 /-- The drain keeps the binding pair. -/
 theorem processReplenishmentsDueOnCore_preserves_bidirectional (st : SystemState) (c : CoreId)
-    (now : Nat) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
+    (now : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
     schedContextBindingBidirectional (processReplenishmentsDueOnCore st c now) := by
   simp only [processReplenishmentsDueOnCore]
   exact (drainDueOnCore_induction
@@ -471,7 +471,7 @@ theorem yieldCharge_requeue_releaseFreeFor {st : SystemState} {c : CoreId}
     (hc : st.scheduler.currentOnCore c = some tid)
     (hT : st.getTcb? tid = some tcb) (hb : tcb.schedContextBinding.scId? = some scId)
     (hSc : st.getSchedContext? scId = some sc) :
-    (st.rewriteObject scId.toObjId (.schedContext (sc.chargeBudget st.machine.timer sc.budget.val st.machine.timer))
+    (st.rewriteObject scId.toObjId (.schedContext (sc.chargeBudget st.machine.timer sc.budget.word st.machine.timer))
       (SystemState.rewriteAdmissible_schedContext hSc _)).releaseFreeFor c scId = true :=
   spendBudget_requeue_releaseFreeFor _ _ hInv hRef hAff
     (currentBoundHomedOnCore_of_placement st c hD hBi) hc hT hb hSc
@@ -482,7 +482,7 @@ frame every view and slot and only raise flags. -/
 theorem budgetExhaustOnCore_stepCovers (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : Nat) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
+    (ticks : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hBindId : tcb.schedContextBinding.scId? = some scId)
     (hAway : ∀ c', c' ≠ c → st.scheduler.reschedulePendingOnCore c' = false →
       st.queuedOn c' tid = false) :
@@ -524,7 +524,7 @@ theorem timerTickBudgetOnCore_stepCovers (st : SystemState) (c : CoreId)
           (by rw [hBind]; rfl) hAway
       · rename_i hBudget
         have hScRaw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
-        have hEx : sc.tickExhausts (st.machine.timer - 1) = false := by simpa using hBudget
+        have hEx : sc.tickExhausts (timeSub st.machine.timer 1) = false := by simpa using hBudget
         have hP1 := sc.chargeBudget_tick_pos _ st.machine.timer hEx
         have hP0 := sc.tickExhausts_false_pos _ hEx
         exact stepCovers_of_scheduler_eq
@@ -532,7 +532,8 @@ theorem timerTickBudgetOnCore_stepCovers (st : SystemState) (c : CoreId)
             rw [hScRaw]
             simp only [keyInputsOf, Budget.isPositive, Option.some.injEq, Sum.inr.injEq,
               decide_eq_decide]
-            omega))
+            rw [UInt64.lt_iff_toNat_lt, UInt64.lt_iff_toNat_lt]
+            exact iff_of_true hP1 hP0))
           rfl
     · exact stepCovers_refl c st
 

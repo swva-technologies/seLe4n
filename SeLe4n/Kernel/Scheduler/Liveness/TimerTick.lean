@@ -58,9 +58,10 @@ theorem timerTickBudget_donated_succeeds
 /-- D5-D: the tick's charge holds the refills' total (WS-ZA ZA6.4,
 `SchedContext.chargeBudget_refillTotal`): what the head loses is scheduled again,
 so the context's budget is neither lost nor gained by a tick. -/
-theorem chargeBudget_tick_refillTotal (sc : SchedContext) (start now : Nat) :
+theorem chargeBudget_tick_refillTotal (sc : SchedContext) (start now : UInt64)
+    (hT : sc.refillTotal < 2 ^ 64) :
     (sc.chargeBudget start 1 now).refillTotal = sc.refillTotal :=
-  sc.chargeBudget_refillTotal start 1 now
+  sc.chargeBudget_refillTotal start 1 now hT
 
 -- ============================================================================
 -- D5-F: Time-slice preemption bound

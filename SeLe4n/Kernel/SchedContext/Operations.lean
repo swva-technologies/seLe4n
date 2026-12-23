@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Kernel.SchedContext.AdmissionWord
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.ReplenishQueue
 import SeLe4n.Kernel.Scheduler.Operations
@@ -141,13 +142,13 @@ theorem purgeReplenishment_entries {st : SystemState} (hRef : st.releaseQueueRef
 /-- An entry naming the purged context survives only on a core its own link did
 not name. -/
 theorem purgeReplenishment_entries_self (st : SystemState)
-    (scId : SchedContextId) (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SchedContextId × Nat)
+    (scId : SchedContextId) (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SchedContextId × UInt64)
     (he : e ∈ ((purgeReplenishment st scId).scheduler.replenishQueueOnCore c).entries)
     (hs : e.1 = scId) : st.releaseCoreOf scId ≠ some c :=
   SystemState.releaseRemoveAnywhere_entries_self st scId c e he hs
 
 theorem purgeReplenishment_entries_subset (st : SystemState)
-    (scId : SchedContextId) (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SchedContextId × Nat)
+    (scId : SchedContextId) (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SchedContextId × UInt64)
     (he : e ∈ ((purgeReplenishment st scId).scheduler.replenishQueueOnCore c).entries) :
     e ∈ (st.scheduler.replenishQueueOnCore c).entries :=
   SystemState.releaseRemoveAnywhere_entries_subset st scId c e he
@@ -399,13 +400,13 @@ answers these refusals first, in this order
 priority, deadline or domain (seL4-MCS's `seL4_SchedControl_ConfigureFlags`
 words are budget, period, extra refills, badge and flags), so none is
 validated here. -/
-@[inline] def validateSchedContextParams (budget period : Nat)
+@[inline] def validateSchedContextParams (budget period : UInt64)
     : Except KernelError Unit :=
-  if period == 0 || configureMaxPeriod.toNat < period then
+  if period == 0 || configureMaxPeriod < period then
     .error (.rangeError configureMinBudget configureMaxPeriod)
-  else if budget == 0 || configureMaxPeriod.toNat < budget then
+  else if budget == 0 || configureMaxPeriod < budget then
     .error (.rangeError configureMinBudget configureMaxPeriod)
-  else if budget > period then .error (.rangeError configureMinBudget (UInt64.ofNat period))
+  else if budget > period then .error (.rangeError configureMinBudget period)
   else .ok ()
 
 -- ============================================================================
@@ -441,7 +442,7 @@ noncomputable def checkAdmission (st : SystemState) (candidate : SchedContext)
 stored at `oid` added to `acc`, unless it is the left-out context `ex` (when
 `hasEx`) or no context.  The exclusion is two plain arguments, so no `Option`
 is built to carry it. -/
-@[inline] def admissionStep (hasEx : Bool) (ex : ObjId) (acc : Nat) (oid : ObjId)
+noncomputable def admissionStep (hasEx : Bool) (ex : ObjId) (acc : Nat) (oid : ObjId)
     (o : KernelObject) : Nat :=
   if hasEx && ex == oid then acc
   else match o with
@@ -451,11 +452,11 @@ is built to carry it. -/
 /-- **WS-ZA ZA5.2**: the utilization admission sum, walking the object table
 itself: no list of contexts is collected and no closure is built.  WS-UC UC2:
 the walk is the table's (the object index it walked is a ghost). -/
-def admissionUtilizationFrom (st : SystemState) (hasEx : Bool) (ex : ObjId) : Nat :=
+noncomputable def admissionUtilizationFrom (st : SystemState) (hasEx : Bool) (ex : ObjId) : Nat :=
   st.objects.fold 0 (admissionStep hasEx ex)
 
 /-- `admissionUtilizationFrom`'s two plain arguments for an optional exclusion. -/
-@[inline] def admissionUtilizationOf (st : SystemState) (excludeId : Option ObjId) : Nat :=
+noncomputable def admissionUtilizationOf (st : SystemState) (excludeId : Option ObjId) : Nat :=
   match excludeId with
   | some e => admissionUtilizationFrom st true e
   | none => admissionUtilizationFrom st false ⟨0⟩
@@ -568,16 +569,79 @@ theorem admissionUtilizationOf_eq_index (st : SystemState) (excludeId : Option O
         else st.getSchedContext? (SchedContextId.ofObjId y)) <;>
       simp only [] <;> omega
 
+/-- **The admission question**: whether the stored contexts' utilizations, but
+for the left-out context `ex` (when `hasEx`), and that of a budget `b` a period
+`p` come to at most 1000 per-mille. -/
+noncomputable def admissionAdmits (st : SystemState) (hasEx : Bool) (ex : ObjId)
+    (b p : UInt64) : Bool :=
+  decide (admissionUtilizationFrom st hasEx ex +
+    (Bandwidth.mk b.toNat p.toNat).utilization ≤ 1000)
+
+/-- `admissionStep` in words, the sum held at 1001. -/
+@[inline] def admissionStepWord (hasEx : Bool) (ex : ObjId) (acc : UInt64) (oid : ObjId)
+    (o : KernelObject) : UInt64 :=
+  if hasEx && ex == oid then acc
+  else match o with
+    | .schedContext sc => cappedAdd acc (utilizationWord sc.budget.word sc.period.word)
+    | _ => acc
+
+/-- `admissionUtilizationFrom` in words, held at 1001. -/
+def admissionUtilizationWordFrom (st : SystemState) (hasEx : Bool) (ex : ObjId) : UInt64 :=
+  st.objects.fold 0 (admissionStepWord hasEx ex)
+
+theorem admissionUtilizationWordFrom_toNat (st : SystemState) (hasEx : Bool) (ex : ObjId) :
+    (admissionUtilizationWordFrom st hasEx ex).toNat =
+      min (admissionUtilizationFrom st hasEx ex) 1001 := by
+  unfold admissionUtilizationWordFrom admissionUtilizationFrom
+  rw [ObjectStore.fold_eq_toList_reverse_foldl, ObjectStore.fold_eq_toList_reverse_foldl]
+  have h : ∀ (l : List (ObjId × KernelObject)) (a : UInt64) (n : Nat), a.toNat = min n 1001 →
+      (l.foldl (fun acc p => admissionStepWord hasEx ex acc p.1 p.2) a).toNat =
+        min (l.foldl (fun acc p => admissionStep hasEx ex acc p.1 p.2) n) 1001 := by
+    intro l
+    induction l with
+    | nil => intro a n h; exact h
+    | cons p l ih =>
+      intro a n h
+      refine ih _ _ ?_
+      obtain ⟨oid, o⟩ := p
+      dsimp only
+      unfold admissionStepWord admissionStep
+      by_cases hx : (hasEx && ex == oid) = true
+      · rw [if_pos hx, if_pos hx]; exact h
+      · rw [if_neg hx, if_neg hx]
+        cases o <;> first | exact h | exact cappedAdd_toNat h (utilizationWord_toNat _ _)
+  exact h _ 0 0 rfl
+
+/-- The compiled `admissionAdmits`: the sum taken over the object table in place
+and in words, so admitting a configure builds nothing whatever the parameters. -/
+def admissionAdmitsImpl (st : SystemState) (hasEx : Bool) (ex : ObjId) (b p : UInt64) : Bool :=
+  cappedAdd (admissionUtilizationWordFrom st hasEx ex) (utilizationWord b p) != 1001
+
+@[csimp] theorem admissionAdmits_eq_impl : @admissionAdmits = @admissionAdmitsImpl := by
+  funext st hasEx ex b p
+  unfold admissionAdmits admissionAdmitsImpl
+  have h := cappedAdd_toNat (admissionUtilizationWordFrom_toNat st hasEx ex)
+    (utilizationWord_toNat b p)
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq, bne_iff_ne, Ne, ← UInt64.toNat_inj, h]
+  show _ ↔ ¬ _ = 1001
+  omega
+
 /-- **WS-ZA ZA5.2**: the compiled `checkAdmission` — the sum taken over the
-object table in place (`admissionUtilizationFrom`), so admitting a
-reconfiguration builds nothing. -/
+object table in place (`admissionAdmits`), so admitting a reconfiguration builds
+nothing. -/
 @[inline] def checkAdmissionImpl (st : SystemState) (candidate : SchedContext)
     (excludeId : Option ObjId := none) : Bool :=
-  admissionUtilizationOf st excludeId + candidate.utilizationPerMille ≤ 1000
+  match excludeId with
+  | some e => admissionAdmits st true e candidate.budget.word candidate.period.word
+  | none => admissionAdmits st false ⟨0⟩ candidate.budget.word candidate.period.word
 
 @[csimp] theorem checkAdmission_eq_impl : @checkAdmission = @checkAdmissionImpl := by
   funext st candidate excludeId
-  simp only [checkAdmission, checkAdmissionImpl, admissionCheck, admissionUtilizationOf_eq]
+  unfold checkAdmission checkAdmissionImpl admissionCheck
+  dsimp only
+  rw [← admissionUtilizationOf_eq]
+  cases excludeId <;> rfl
 
 -- ============================================================================
 -- Z5-F3: schedContextConfigure
@@ -590,9 +654,9 @@ bound thread runnable — and the new parameters are not round robin (budget equ
 to period), as `invokeSchedControl_ConfigureFlags` chooses.  A context in use is
 spending its head, so a configure that refilled it would hand it budget it has
 already used. -/
-@[inline] def configureKeepsHead (st : SystemState) (sc : SchedContext) (budget period : Nat) :
+@[inline] def configureKeepsHead (st : SystemState) (sc : SchedContext) (budget period : UInt64) :
     Bool :=
-  budget != period && sc.budget.val != 0 &&
+  budget != period && sc.budget.word != 0 &&
     match sc.boundThread with
     | some t => (st.getTcb? t).any TCB.isRunnable
     | none => false
@@ -609,8 +673,8 @@ MIN_REFILLS, budget, 0)`), otherwise `extra_refills + MIN_REFILLS`, the limit
 both `refill_new` and `refill_update` install.  The decode admits `extra_refills`
 up to `configureMaxExtraRefills`, so the limit is at most the capacity the object
 holds; `SchedContext.refillLimit` bounds any other. -/
-@[inline] def configuredRefillMax (budget period : Nat) (extraRefills : UInt64) : Nat :=
-  if budget = period then configureMinRefills else extraRefills.toNat + configureMinRefills
+@[inline] def configuredRefillMax (budget period : UInt64) (extraRefills : UInt64) : UInt64 :=
+  if budget = period then minRefillsWord else timeAdd extraRefills minRefillsWord
 
 /-- **WS-ZA ZA5.2**: the context `schedContextConfigure` stores, as a function of
 the stored one, so the store can rewrite it in its slot.  WS-ZA ZA6.4: its refills
@@ -620,7 +684,7 @@ budget one new period on (`SchedContext.refillUpdate`), when `keep`
 `timer` (`SchedContext.refillNew`).  Either way the refills hold the new budget
 exactly once (`refillUpdate_refillTotal`, `refillNew_refillTotal`).  The context
 is left off every release queue; the configure then places it. -/
-@[inline] def configuredSchedContext (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+@[inline] def configuredSchedContext (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) : SchedContext :=
   let base : SchedContext :=
     { sc with
@@ -630,7 +694,7 @@ is left off every release queue; the configure then places it. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
+      releaseCoreCode := noReleaseCoreWord
       releaseAt := 0 }
   if keep then base.refillUpdate budget period timer else base.refillNew budget timer
 
@@ -638,7 +702,7 @@ is left off every release queue; the configure then places it. -/
 updates then reuse the context's cell when the store holds the only reference,
 where inlined into the branch on `keep` they sit in a join point that drops the
 reuse and allocates the context and its object on every configure. -/
-@[noinline] def configuredSchedContextFresh (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+@[noinline] def configuredSchedContextFresh (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (sc : SchedContext) : SchedContext :=
   let base : SchedContext :=
     { sc with
@@ -648,12 +712,12 @@ reuse and allocates the context and its object on every configure. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
+      releaseCoreCode := noReleaseCoreWord
       releaseAt := 0 }
   base.refillNew budget timer
 
 /-- `configuredSchedContext`'s kept-head branch (`refill_update`), out of line. -/
-@[noinline] def configuredSchedContextKept (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+@[noinline] def configuredSchedContextKept (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (sc : SchedContext) : SchedContext :=
   let base : SchedContext :=
     { sc with
@@ -663,13 +727,13 @@ reuse and allocates the context and its object on every configure. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
+      releaseCoreCode := noReleaseCoreWord
       releaseAt := 0 }
   base.refillUpdate budget period timer
 
 /-- The compiled `configuredSchedContext`: the branch on `keep` first, each
 branch's updates out of line. -/
-@[inline] def configuredSchedContextImpl (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+@[inline] def configuredSchedContextImpl (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) : SchedContext :=
   if keep then configuredSchedContextKept budget period extraRefills badge flags timer sc
   else configuredSchedContextFresh budget period extraRefills badge flags timer sc
@@ -683,28 +747,28 @@ branch's updates out of line. -/
   cases keep <;> rfl
 
 /-- WS-ZA ZA6.6: the configure keeps the context's end of the yield link. -/
-@[simp] theorem configuredSchedContext_yieldFromCode (budget period : Nat)
-    (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool) (sc : SchedContext) :
+@[simp] theorem configuredSchedContext_yieldFromCode (budget period : UInt64)
+    (extraRefills badge flags : UInt64) (timer : UInt64) (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).yieldFromCode =
       sc.yieldFromCode := by
   unfold configuredSchedContext; cases keep <;> simp
 
 /-- WS-SX SX8.3: the configure keeps the context's end of the notification
 link. -/
-@[simp] theorem configuredSchedContext_notificationCode (budget period : Nat)
-    (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool) (sc : SchedContext) :
+@[simp] theorem configuredSchedContext_notificationCode (budget period : UInt64)
+    (extraRefills badge flags : UInt64) (timer : UInt64) (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).notificationCode =
       sc.notificationCode := by
   unfold configuredSchedContext; cases keep <;> simp
 
 /-- The configured context reads nothing of the stored one's release fields. -/
-theorem configuredSchedContext_withoutRelease (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+theorem configuredSchedContext_withoutRelease (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) :
     configuredSchedContext budget period extraRefills badge flags timer keep sc.withoutRelease =
       configuredSchedContext budget period extraRefills badge flags timer keep sc := rfl
 
 /-- The configured context holds the new budget and period. -/
-theorem configuredSchedContext_budget_period (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+theorem configuredSchedContext_budget_period (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).budget =
         ⟨budget⟩ ∧
@@ -719,7 +783,7 @@ theorem configuredSchedContext_budget_period (budget period : Nat) (extraRefills
 
 /-- The configured context keeps the stored one's binding and reply stack: a
 configure writes parameters and refills only. -/
-theorem configuredSchedContext_binding (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+theorem configuredSchedContext_binding (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).boundThreadCode =
         sc.boundThreadCode ∧
@@ -735,16 +799,16 @@ theorem configuredSchedContext_binding (budget period : Nat) (extraRefills badge
 /-- The configured context is linked on no release queue: the configure then
 places it. -/
 @[simp] theorem configuredSchedContext_releaseCoreCode
-    (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool) (sc : SchedContext) :
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64) (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).releaseCoreCode =
-      SeLe4n.Kernel.Concurrency.numCores := by
+      noReleaseCoreWord := by
   unfold configuredSchedContext
   split
   · exact (SchedContext.fields_of_refillsErased
       (SchedContext.refillUpdate_refillsErased _ budget period timer)).2.2.2.2.2.2.2.2.2.1
   · rfl
 
-theorem configuredSchedContext_boundThread (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat)
+theorem configuredSchedContext_boundThread (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
     (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).boundThread =
       sc.boundThread := by
@@ -913,7 +977,7 @@ call is idempotent and preserves sort order.
 **WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
 `scId` parameter has type `ValidObjId`. The Lean type system forbids any
 caller from feeding `ObjId.sentinel` into this handler. -/
-def schedContextConfigure (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+def schedContextConfigure (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     : Kernel Unit :=
   fun st =>
     match validateSchedContextParams budget period with
@@ -982,15 +1046,14 @@ context, which reads only its budget and period) and a store that changes only
 the object table.  When they pass the configure's state is
 `schedContextConfigurePerform` (`schedContextConfigure_of_admitted`). -/
 @[inline] def schedContextConfigureAdmitted (st : SystemState) (vScId : ValidObjId)
-    (budget period : Nat) (_extraRefills _badge _flags : UInt64) : Bool :=
+    (budget period : UInt64) (_extraRefills _badge _flags : UInt64) : Bool :=
   match validateSchedContextParams budget period with
   | .error _ => false
   | .ok () =>
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => false
     | some _ =>
-      decide (admissionUtilizationFrom st true vScId.val +
-          (Bandwidth.mk budget period).utilization ≤ 1000) &&
+      admissionAdmits st true vScId.val budget period &&
         storeLeavesIndexAndTypes st vScId.val .schedContext
 
 /-- **WS-ZA ZA5.2**: `schedContextConfigure`'s writes: the replenishment purge,
@@ -998,7 +1061,7 @@ the context rewritten in its slot (`updateSchedContext`), and, for a bound
 context, its placement on its thread's home core's release queue (WS-ZA ZA6.4)
 and the resume tail. -/
 @[inline] def schedContextConfigurePerform (st : SystemState) (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
+    (budget period : UInt64) (extraRefills badge flags : UInt64) : SystemState :=
   match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | none => st
   | some sc =>
@@ -1025,7 +1088,7 @@ store writes the object table and the context in their slots instead of
 copying both (the specification's later `match` keeps `st` and `sc` alive
 across it). -/
 @[inline] def schedContextConfigurePerformImpl (st : SystemState) (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
+    (budget period : UInt64) (extraRefills badge flags : UInt64) : SystemState :=
   match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | none => st
   | some sc =>
@@ -1070,7 +1133,7 @@ across it). -/
 /-- **WS-ZA ZA5.2**: an admitted configure succeeds, and its state is the
 perform's. -/
 theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64)
+    (budget period : UInt64) (extraRefills badge flags : UInt64)
     (h : schedContextConfigureAdmitted st vScId budget period extraRefills badge flags = true) :
     schedContextConfigure vScId budget period extraRefills badge flags st =
       .ok ((), schedContextConfigurePerform st vScId budget period extraRefills badge flags) := by
@@ -1083,7 +1146,7 @@ theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId
     cases hS : st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => simp [hV, hS] at h
     | some sc =>
-      simp only [hV, hS, Bool.and_eq_true, decide_eq_true_eq] at h
+      simp only [hV, hS, Bool.and_eq_true] at h
       obtain ⟨hAdm, hLeaves⟩ := h
       have hCheck : checkAdmission st
           (configuredSchedContext budget period extraRefills badge flags st.machine.timer
@@ -1092,9 +1155,8 @@ theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId
         rw [checkAdmission_eq_impl]
         have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
           st.machine.timer (configureKeepsHead st sc budget period) sc
-        simp only [checkAdmissionImpl, admissionUtilizationOf, SchedContext.utilizationPerMille,
-          SchedContext.bandwidth, hb.1, hb.2, decide_eq_true_eq]
-        simpa using hAdm
+        simp only [checkAdmissionImpl, hb.1, hb.2]
+        exact hAdm
       dsimp only
       rw [if_pos hCheck]
       have hW := purgeReplenishment_releaseOnlyWrite st ⟨vScId.val.word⟩

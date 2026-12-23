@@ -30,7 +30,7 @@ open SeLe4n.Model.SystemState (RunQueueStage)
 scheduling context, the wake writes run-queue links, and the key hook writes
 flags. -/
 theorem processOneReplenishmentOnCore_savedRegs (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (processOneReplenishmentOnCore st c scId now).savedRegs t = st.savedRegs t := by
   have hR : (refillSchedContext st scId now).savedRegs t = st.savedRegs t := by
     unfold SystemState.savedRegs; rw [refillSchedContext_getTcb?_eq st scId now hInv]
@@ -51,7 +51,7 @@ theorem processOneReplenishmentOnCore_savedRegs (st : SystemState) (c : CoreId)
   · exact hR
 
 /-- **The drain writes no saved register.** -/
-theorem processReplenishmentsDueOnCore_savedRegs (st : SystemState) (c : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore_savedRegs (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (processReplenishmentsDueOnCore st c now).savedRegs t = st.savedRegs t := by
   simp only [processReplenishmentsDueOnCore]
@@ -203,7 +203,7 @@ theorem timeoutBlockedThreads_currentOnCore (st : SystemState) (scId : SeLe4n.Sc
 place and the run queue's links. -/
 theorem spendBudgetOnCore_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
     (c : CoreId) (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : Nat) (hInv : st.objects.invExt) :
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64) (hInv : st.objects.invExt) :
     savedRegsKeptExcept W st (spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   unfold spendBudgetOnCore
   dsimp only
@@ -217,7 +217,7 @@ theorem spendBudgetOnCore_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st
 /-- The spend keeps the charged context's bound thread. -/
 theorem spendBudgetOnCore_boundThread (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hInv : st.objects.invExt) :
+    (start ticks : UInt64) (hInv : st.objects.invExt) :
     ∃ sc', (spendBudgetOnCore st c tid scId sc hSc start ticks).getSchedContext? scId = some sc' ∧
       sc'.boundThread = sc.boundThread := by
   unfold spendBudgetOnCore
@@ -245,7 +245,7 @@ theorem budgetExhaustOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : Nat) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
+    (ticks : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hBindId : tcb.schedContextBinding.scId? = some scId) :
     savedRegsKeptExcept (· = tid) st (budgetExhaustOnCore st c tid preKey scId sc hSc ticks) := by
   have hBound : sc.boundThread = some tid := by
@@ -254,13 +254,13 @@ theorem budgetExhaustOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     have h0 := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hS0
     rw [hSc] at h0; cases h0; exact hB0
   have hSp := spendBudgetOnCore_savedRegsKeptExcept (W := (· = tid)) st c tid scId sc hSc
-    (st.machine.timer - ticks) ticks hInv
-  have hSpI := spendBudgetOnCore_objects_invExt st c tid _ sc hSc (st.machine.timer - ticks) ticks hInv
+    (timeSub st.machine.timer ticks) ticks hInv
+  have hSpI := spendBudgetOnCore_objects_invExt st c tid _ sc hSc (timeSub st.machine.timer ticks) ticks hInv
   obtain ⟨sc', hs', hb'⟩ := spendBudgetOnCore_boundThread st c tid scId sc hSc
-    (st.machine.timer - ticks) ticks hInv
+    (timeSub st.machine.timer ticks) ticks hInv
   unfold budgetExhaustOnCore
   dsimp only
-  generalize spendBudgetOnCore st c tid scId sc hSc (st.machine.timer - ticks) ticks = S at hSp hSpI hs'
+  generalize spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks = S at hSp hSpI hs'
   refine (hSp.trans (.of_objects_eq (markKeyChangeFor_objects S tid preKey))).trans ?_
   refine savedRegsKeptExcept.trans ?_ (.of_objects_eq rfl)
   refine (timeoutBlockedThreads_savedRegsKeptExcept _ scId c

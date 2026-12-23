@@ -58,11 +58,11 @@ context (`RegisterFile.withConsumed`).  A context that does not exist is read
 as no consumed time and writes no register, as `setConsumed` writes none for
 it.  Out of line, so the entries' common path, which never links, stays the
 two reads of `activateThreadOnCoreImpl`. -/
-@[noinline] def completeCurrentYield (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+noncomputable def completeCurrentYield (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (s : SeLe4n.SchedContextId) : SystemState :=
   match st.getSchedContext? s with
   | some sc =>
-    let w := sc.consumedReading.toUInt64
+    let w := sc.consumed
     let s1 := completeYieldTo st tid
     { s1 with machine := s1.machine.modifyRegsOnCore c (·.withConsumed w) }
   | none => completeYieldTo st tid
@@ -80,7 +80,7 @@ and the file was copied on every write. -/
 (`RegisterFile.withConsumed`), in its slot (`modifyRegsOnCore`).  Out of line,
 so the state arrives owned and its record and the machine's are rewritten in
 place: written inside `completeCurrentYield`, the bank's bounds test and the
-consumed reading's clamp met in a join point that rebuilt both records. -/
+consumed reading met in a join point that rebuilt both records. -/
 @[noinline] def writeConsumedToBank (st : SystemState) (c : CoreId) (w : UInt64) : SystemState :=
   let m := st.machine.modifyRegsOnCore c (SeLe4n.RegisterFile.withConsumedOwned w)
   { st with machine := m }
@@ -93,7 +93,7 @@ def completeCurrentYieldImpl (st : SystemState) (c : CoreId) (tid : SeLe4n.Threa
     (s : SeLe4n.SchedContextId) : SystemState :=
   match st.getSchedContext? s with
   | some sc =>
-    let w := sc.consumedReading.toUInt64
+    let w := sc.consumed
     writeConsumedToBank (completeYieldTo st tid) c w
   | none => completeYieldTo st tid
 
@@ -406,7 +406,7 @@ theorem activateThreadOnCore_confinedToCores (st : SystemState) (c : CoreId) :
 
 /-- **The activation completes the current thread's yield**: on core `c`'s
 current thread `tid`, linked to context `⟨k⟩` with consumed time
-`sc.consumedReading`, the thread holds that time in `x2` (with the one-register
+`sc.consumed`, the thread holds that time in `x2` (with the one-register
 message info in `x1`) and no link, the context has the time taken off and no
 yielder, and the core's register bank, the thread's live context, holds the same
 two registers — seL4-MCS's `schedContext_completeYieldTo(ksCurThread)` at
@@ -416,11 +416,11 @@ theorem activateThreadOnCore_completes (st : SystemState) (c : CoreId) (tid : Se
     (hC : st.scheduler.currentOnCore c = some tid) (hT : st.getTcb? tid = some t)
     (hY : t.yieldToCode = k) (hk : k ≠ 0) (hS : st.getSchedContext? ⟨k⟩ = some sc) :
     (activateThreadOnCore st c).getTcb? tid =
-        some (t.withConsumed sc.consumedReading.toUInt64).yieldCleared ∧
+        some (t.withConsumed sc.consumed).yieldCleared ∧
       (activateThreadOnCore st c).getSchedContext? ⟨k⟩ =
         some sc.updateConsumed.yieldCleared ∧
       (activateThreadOnCore st c).machine.regsOnCore c =
-        (st.machine.regsOnCore c).withConsumed sc.consumedReading.toUInt64 := by
+        (st.machine.regsOnCore c).withConsumed sc.consumed := by
   rw [activateThreadOnCore_of_linked st c tid t k hC hT hY hk]
   have hM : (completeYieldTo st tid).machine = st.machine := by
     rw [SystemState.completeYieldTo_eq_objects st tid]
@@ -428,26 +428,26 @@ theorem activateThreadOnCore_completes (st : SystemState) (c : CoreId) (tid : Se
     unfold completeYieldTo; rw [hT]; dsimp only; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
   have h2 : setConsumed st ⟨k⟩ tid =
       (st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
-        (TCB.withConsumed · sc.consumedReading.toUInt64) := by
+        (TCB.withConsumed · sc.consumed) := by
     unfold setConsumed; rw [hS]; rfl
   have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k⟩
     SchedContext.updateConsumed hInv
   have hI0 := SystemState.setConsumed_preserves_objects_invExt (callOnly := false) st ⟨k⟩ tid hInv
   rw [h2] at hI0
   have hT0 : ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
-      (TCB.withConsumed · sc.consumedReading.toUInt64)).getTcb? tid =
-      some (t.withConsumed sc.consumedReading.toUInt64) := by
+      (TCB.withConsumed · sc.consumed)).getTcb? tid =
+      some (t.withConsumed sc.consumed) := by
     rw [SystemState.updateTcb_getTcb?_self _ _ _ hI1,
       SystemState.updateSchedContext_getTcb? _ _ _ hInv, hT]; rfl
   have hS0 : ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
-      (TCB.withConsumed · sc.consumedReading.toUInt64)).getSchedContext? ⟨k⟩ =
+      (TCB.withConsumed · sc.consumed)).getSchedContext? ⟨k⟩ =
       some sc.updateConsumed := by
     rw [SystemState.updateTcb_getSchedContext? _ _ _ hI1,
       SystemState.updateSchedContext_getSchedContext?_self _ _ _ hInv, hS]; rfl
   have h3 : cancelYieldTo ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
-      (TCB.withConsumed · sc.consumedReading.toUInt64)) tid =
+      (TCB.withConsumed · sc.consumed)) tid =
       (((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
-        (TCB.withConsumed · sc.consumedReading.toUInt64)).updateSchedContext ⟨k⟩
+        (TCB.withConsumed · sc.consumed)).updateSchedContext ⟨k⟩
         SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
     unfold cancelYieldTo; rw [hT0]; dsimp only [TCB.withConsumed]; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
   have hI2 := SystemState.updateSchedContext_preserves_objects_invExt _ ⟨k⟩

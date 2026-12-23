@@ -48,7 +48,7 @@ The restrictive contract rejects all timer operations, so the theorem is
 vacuously true — no successful path exists. Structurally witnesses the
 composition of proof hooks with the generic adapter preservation theorem. -/
 theorem simRestrictive_adapterAdvanceTimer_preserves
-    (st st' : SystemState) (ticks : Nat)
+    (st st' : SystemState) (ticks : UInt64)
     (hInv : proofLayerInvariantBundle st)
     (hOk : adapterAdvanceTimer simRuntimeContractRestrictive ticks st = .ok ((), st')) :
     proofLayerInvariantBundle st' :=
@@ -101,7 +101,7 @@ The substantive contract accepts timer operations when timer is monotonically
 non-decreasing — the proof is non-vacuous and delegates to the generic
 adapter preservation theorem. -/
 theorem simSubstantive_adapterAdvanceTimer_preserves
-    (st st' : SystemState) (ticks : Nat)
+    (st st' : SystemState) (ticks : UInt64)
     (hInv : proofLayerInvariantBundle st)
     (hOk : adapterAdvanceTimer simRuntimeContractSubstantive ticks st = .ok ((), st')) :
     proofLayerInvariantBundle st' :=

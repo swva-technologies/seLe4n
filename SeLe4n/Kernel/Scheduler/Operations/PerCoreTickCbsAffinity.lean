@@ -141,7 +141,7 @@ theorem enqueueRunnableOnCore_boundThread (st : SystemState) (c : CoreId)
 /-- WS-SM SM5.I: `refillSchedContext` (a budget/replenishment SchedContext write)
 preserves every thread's home core. -/
 theorem refillSchedContext_determineTargetCore (st : SystemState) (scId0 : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    (now : UInt64) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     determineTargetCore (refillSchedContext st scId0 now) t = determineTargetCore st t := by
   -- The refill is a typed update: its two equations replace the split.
   unfold refillSchedContext
@@ -156,7 +156,7 @@ theorem refillSchedContext_determineTargetCore (st : SystemState) (scId0 : SeLe4
 projection (`SchedContext.releaseReadyHead` writes the refills alone, never
 `boundThread`). -/
 theorem refillSchedContext_boundThread (st : SystemState) (scId0 : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
+    (now : UInt64) (hInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
     ((refillSchedContext st scId0 now).getSchedContext? scId).map (·.boundThread)
       = (st.getSchedContext? scId).map (·.boundThread) := by
   unfold refillSchedContext
@@ -236,7 +236,7 @@ theorem scheduleEffectiveOnCore_boundThread (st : SystemState) (c : CoreId)
 /-- WS-SM SM5.I: one replenishment step (`refillSchedContext` + an optional cross-core
 `wakeThread`) preserves every thread's home core. -/
 theorem processOneReplenishmentOnCore_determineTargetCore (st : SystemState) (ec : CoreId)
-    (scId0 : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    (scId0 : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     determineTargetCore (processOneReplenishmentOnCore st ec scId0 now) t
       = determineTargetCore st t := by
   have hRefillDt := refillSchedContext_determineTargetCore st scId0 now hInv t
@@ -259,7 +259,7 @@ theorem processOneReplenishmentOnCore_determineTargetCore (st : SystemState) (ec
 /-- WS-SM SM5.I: one replenishment step preserves every SchedContext's `boundThread`
 projection. -/
 theorem processOneReplenishmentOnCore_boundThread (st : SystemState) (ec : CoreId)
-    (scId0 : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId0 : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (scId : SeLe4n.SchedContextId) :
     ((processOneReplenishmentOnCore st ec scId0 now).getSchedContext? scId).map (·.boundThread)
       = (st.getSchedContext? scId).map (·.boundThread) := by
@@ -282,7 +282,7 @@ theorem processOneReplenishmentOnCore_boundThread (st : SystemState) (ec : CoreI
 /-- WS-SM SM5.I: `processReplenishmentsDueOnCore` preserves every thread's home core
 (each refill and wake preserves it; each placement writes release fields alone). -/
 theorem processReplenishmentsDueOnCore_determineTargetCore (st : SystemState) (c : CoreId)
-    (now : Nat) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    (now : UInt64) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     determineTargetCore (processReplenishmentsDueOnCore st c now) t
       = determineTargetCore st t :=
   (processReplenishmentsDueOnCore_induction
@@ -295,7 +295,7 @@ theorem processReplenishmentsDueOnCore_determineTargetCore (st : SystemState) (c
 /-- WS-SM SM5.I: `processReplenishmentsDueOnCore` preserves every SchedContext's
 `boundThread`. -/
 theorem processReplenishmentsDueOnCore_boundThread (st : SystemState) (c : CoreId)
-    (now : Nat) (hInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
+    (now : UInt64) (hInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
     ((processReplenishmentsDueOnCore st c now).getSchedContext? scId).map (·.boundThread)
       = (st.getSchedContext? scId).map (·.boundThread) :=
   (processReplenishmentsDueOnCore_induction
@@ -484,10 +484,10 @@ theorem timeoutBlockedThreads_homeBindFrame (st : SystemState) (scId : SchedCont
   · exact .refl _
 
 /-- The context an exhausting charge writes back names the thread it named. -/
-theorem spentSchedContext_boundThread (sc : SchedContext) (now : Nat) :
+theorem spentSchedContext_boundThread (sc : SchedContext) (now : UInt64) :
     (spentSchedContext sc now).boundThread = sc.boundThread := by
   unfold SchedContext.boundThread
-  rw [(SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased (now - 1) 1 now)).2.2.2.2.2.2.1]
+  rw [(SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased (timeSub now 1) 1 now)).2.2.2.2.2.2.1]
 
 /-- **An exhausting charge keeps every core's queue affinity-consistent** when
 the context it re-places on core `c` names only threads homed on `c`: the
@@ -565,10 +565,10 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
           rw [hBound scId sc hb hSc] at ht; cases ht; exact hHome) hCons
   have hSpend : ∀ scId sc (hSc : st.getSchedContext? scId = some sc),
       replenishQueueAffinityConsistentOnCore (st.rewriteObject scId.toObjId
-        (.schedContext (sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer))
+        (.schedContext (sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer))
         (SystemState.rewriteAdmissible_schedContext hSc _)) c' :=
     fun scId sc hSc => (homeBindFrame.rewriteObject_schedContext
-      (sc' := sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) hSc _ hInv
+      (sc' := sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) hSc _ hInv
       (SchedContext.boundThread_of_refillsErased (sc.chargeBudget_refillsErased _ 1 _))).affinityConsistent
       rfl hCons
   match hB : tcb.schedContextBinding with
@@ -590,7 +590,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
   | .bound scId | .donated scId _ =>
       match hSc : st.getSchedContext? scId with
       | some sc =>
-          by_cases hBud : sc.tickExhausts (st.machine.timer - 1) = true
+          by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · simp only [timerTickBudgetOnCore, hB, SystemState.getSchedContextWitnessed?_eq_some hSc,
               if_pos hBud, Prod.mk.injEq] at hStep
             obtain ⟨rfl, -⟩ := hStep
@@ -622,7 +622,7 @@ def currentBoundHomedOnCore (st : SystemState) (c : CoreId) : Prop :=
 scheduled as a refill, the deadline moved on — keeps its release link core: the
 exhausting tick's (`spentSchedContext`, one tick) and the bound yield's (its
 budget). -/
-theorem chargedSchedContext_releaseCoreCode (sc : SchedContext) (start ticks now : Nat) :
+theorem chargedSchedContext_releaseCoreCode (sc : SchedContext) (start ticks now : UInt64) :
     ((sc.chargeBudget start ticks now)).releaseCoreCode =
       sc.releaseCoreCode :=
   (spendRecord_release sc start ticks now).2.1
@@ -650,7 +650,7 @@ is unreachable.  The exhausting tick charges one tick (`spentSchedContext`); the
 bound yield charges its budget (`yieldChargeOnCore`). -/
 theorem spendBudget_requeue_releaseFreeFor {st : SystemState} {c : CoreId}
     {tid : SeLe4n.ThreadId} {tcb : TCB} {scId : SchedContextId} {sc : SchedContext}
-    (start ticks : Nat) (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
+    (start ticks : UInt64) (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d)
     (hCur : currentBoundHomedOnCore st c) (hc : st.scheduler.currentOnCore c = some tid)
     (hT : st.getTcb? tid = some tcb) (hb : tcb.schedContextBinding.scId? = some scId)
@@ -673,7 +673,7 @@ replenish-queue affinity-consistency on every core — a pass places again only
 the context at core `c`'s head, which core `c`'s queue already held, and the
 refills and wakes preserve `determineTargetCore` / `boundThread`. -/
 theorem processReplenishmentsDueOnCore_preserves_replenishQueueAffinityConsistentOnCore
-    (st : SystemState) (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+    (st : SystemState) (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
     (hRef : st.releaseQueueRefined)
     (hCons : ∀ c', replenishQueueAffinityConsistentOnCore st c') :
     ∀ c', replenishQueueAffinityConsistentOnCore (processReplenishmentsDueOnCore st c now) c' := by

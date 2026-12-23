@@ -196,7 +196,7 @@ theorem configureResumeBound_runQueueStage (st : SystemState) (t : SeLe4n.Thread
 stores the reconfigured context over the old one, places it on its release
 queue, and runs the candidacy mark and the resume tail. -/
 theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (h : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st =
       .ok ((), st')) : RunQueueStage st st' := by
   cases hSc : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
@@ -1310,7 +1310,7 @@ theorem setThreadCpuAffinityOnCore_runQueueEntryStage {st st' : SystemState}
 move of the context's thread to the control's core (the affinity change's entry
 stage), then the configure there (a stage). -/
 theorem schedControlConfigure_runQueueEntryStage {core : Concurrency.CoreId}
-    {vScId : SeLe4n.ValidObjId} {budget period : Nat} {extraRefills badge flags : UInt64}
+    {vScId : SeLe4n.ValidObjId} {budget period : UInt64} {extraRefills badge flags : UInt64}
     {st st' : SystemState}
     (h : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags st =
       .ok ((), st')) : SystemState.RunQueueEntryStage st st' := by
@@ -1544,24 +1544,24 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.rewriteObject_schedContext
       (SystemState.rewriteObject_schedContext_getSchedContext?_self st scId sc' hA hI) h
       (hWF (h0.1 scId sc hs h)) hK hBT
 
-theorem chargeBudget_boundThread (sc : SchedContext) (start ticks now : Nat) :
+theorem chargeBudget_boundThread (sc : SchedContext) (start ticks now : UInt64) :
     (sc.chargeBudget start ticks now).boundThread = sc.boundThread := by
   unfold SchedContext.boundThread
   rw [(SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased start ticks now)).2.2.2.2.2.2.1]
 
 /-- The context a refill writes back names the thread it named. -/
-theorem refilledSchedContext_boundThread (sc : SchedContext) (now : Nat) :
+theorem refilledSchedContext_boundThread (sc : SchedContext) (now : UInt64) :
     ((sc.releaseReadyHead now)).boundThread = sc.boundThread := by
   unfold SchedContext.boundThread
   rw [(SchedContext.fields_of_refillsErased (sc.releaseReadyHead_refillsErased now)).2.2.2.2.2.2.1]
 
 /-- **A tick that does not use the head up leaves the context no place**: its
 head still holds budget (`chargeBudget_tick_pos`). -/
-theorem chargeBudget_tick_releaseKey (sc : SchedContext) (start now : Nat)
+theorem chargeBudget_tick_releaseKey (sc : SchedContext) (start now : UInt64)
     (h : sc.tickExhausts start = false) : (sc.chargeBudget start 1 now).releaseKey? = none := by
   have hp := SchedContext.chargeBudget_tick_pos sc start now h
   unfold SchedContext.releaseKey?
-  rw [if_neg (fun h' => absurd h'.1 (by omega))]
+  rw [if_neg (fun h' => Nat.ne_of_gt hp ((Budget.word_eq_zero_iff _).mp h'.1))]
 
 /-- WS-ZA ZA6.4: **core `c`'s current thread's context can be placed on `c`**:
 the context its binding names is bound and linked on `c`'s release queue or on
@@ -1666,7 +1666,7 @@ theorem sliceExpireOnCore_runQueueWindowStage (st : SystemState) (c : Concurrenc
 insert and the guarded enqueue of core `c`'s current thread. -/
 theorem spendBudgetOnCore_runQueueWindowStage (st : SystemState) (c : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : Nat)
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64)
     (hCur : st.scheduler.currentOnCore c = some tid)
     (hP : sc.boundThread.isSome = true ∧ st.releaseFreeFor c scId = true) :
     SystemState.RunQueueWindowStage (.preempt c) st
@@ -1693,7 +1693,7 @@ theorem spendBudgetOnCore_runQueueWindowStage (st : SystemState) (c : Concurrenc
 theorem budgetExhaustOnCore_runQueueWindowStage (st : SystemState) (c : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (ticks : Nat)
+    (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hCur : st.scheduler.currentOnCore c = some tid)
     (hP : sc.boundThread.isSome = true ∧ st.releaseFreeFor c scId = true) :
     SystemState.RunQueueWindowStage (.preempt c) st
@@ -1703,7 +1703,7 @@ theorem budgetExhaustOnCore_runQueueWindowStage (st : SystemState) (c : Concurre
     (timeoutBlockedThreads_runQueueWindowStage (fun _ h => by cases h) _ scId c)).trans
     ((RunQueueStage.of_frame
       (st := (timeoutBlockedThreads (markKeyChangeFor
-        (spendBudgetOnCore st c tid scId sc hSc (st.machine.timer - ticks) ticks)
+        (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks)
         tid preKey) scId c).1)
       (st' := (budgetExhaustOnCore st c tid preKey scId sc hSc ticks)) rfl
       (by show (markRescheduleTargets _ _).runQueue = _; rw [markRescheduleTargets_eq]; rfl)
@@ -1836,7 +1836,7 @@ theorem replenishWakeTarget_runnable {stPre refilled : SystemState}
 eligible and no core runs, the wake, under the refill's key hook — a frame stage
 off the refilled context (WS-ZA ZA6.4), which the drain's placement closes. -/
 theorem processOneReplenishmentOnCore_runQueueFrameStage (st : SystemState)
-    (c : Concurrency.CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (c : Concurrency.CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) :
     SystemState.RunQueueFrameStage (· = scId) st (processOneReplenishmentOnCore st c scId now) := by
   have hRefill : SystemState.RunQueueFrameStage (· = scId) st (refillSchedContext st scId now) := by
     unfold refillSchedContext
@@ -1862,7 +1862,7 @@ theorem processOneReplenishmentOnCore_runQueueFrameStage (st : SystemState)
 The head is queued on `c`, so it is bound (`releaseQueuedBound`) and free for
 `c`; the refill keeps it well formed and bound. -/
 theorem drainPass_runQueueStage (s : SystemState) (c : Concurrency.CoreId)
-    (x : SeLe4n.SchedContextId) (now : Nat) (h0 : s.scheduler.releaseHeadOnCore c ≠ 0)
+    (x : SeLe4n.SchedContextId) (now : UInt64) (h0 : s.scheduler.releaseHeadOnCore c ≠ 0)
     (hx : ReleaseChain.decode (s.scheduler.releaseHeadOnCore c) = x) :
     RunQueueStage s ((processOneReplenishmentOnCore s c x now).releasePlace c x) := by
   refine SystemState.RunQueueFrameStage.closePlace
@@ -1886,7 +1886,7 @@ theorem drainPass_runQueueStage (s : SystemState) (c : Concurrency.CoreId)
 /-- The replenishment drain: each pass refills core `c`'s head and places it
 again, a stage. -/
 theorem processReplenishmentsDueOnCore_runQueueStage (st : SystemState) (c : Concurrency.CoreId)
-    (now : Nat) : RunQueueStage st (processReplenishmentsDueOnCore st c now) := by
+    (now : UInt64) : RunQueueStage st (processReplenishmentsDueOnCore st c now) := by
   unfold processReplenishmentsDueOnCore
   exact drainDueOnCore_induction_pass (RunQueueStage st) c now
     (fun s x h h0 hx => h.trans (drainPass_runQueueStage s c x now h0 hx)) _ st

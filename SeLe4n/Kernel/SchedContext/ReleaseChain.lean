@@ -261,7 +261,7 @@ theorem Chain.walk_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List Sc
 /-- The code of the member after which a context released at `t` is placed:
 the last member, read from `h`, released no later than `t` (`p` when there is
 none) — the place `ReplenishQueue.insertSorted` puts the entry. -/
-def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → Nat) (t : Nat) :
+def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → UInt64) (t : UInt64) :
     Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
@@ -269,7 +269,7 @@ def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → Nat) (t
     else if t < tm (decode h) then p else predBefore nx tm t f h (nx (decode h))
 
 theorem Chain.predBefore_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List SchedContextId}
-    (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) (tm : SchedContextId → Nat) (t : Nat) {f : Nat}
+    (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) (tm : SchedContextId → UInt64) (t : UInt64) {f : Nat}
     (hf : l.length ≤ f) (p : UInt64) :
     predBefore nx tm t f p h = lastCode p (l.takeWhile fun x => !decide (t < tm x)) := by
   induction l generalizing h f p with

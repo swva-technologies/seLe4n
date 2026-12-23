@@ -193,7 +193,7 @@ A future refactor that reorders the pipeline (e.g. swaps steps 1 and 3)
 would leave due-but-unprocessed entries in the queue, falsifying this
 invariant at the expected post-state. -/
 def replenishmentPipelineOrder (st : SystemState) : Prop :=
-  ∀ (pair : SchedContextId × Nat),
+  ∀ (pair : SchedContextId × UInt64),
     pair ∈ (st.scheduler.replenishQueueOnCore bootCoreId).entries → pair.2 > st.machine.timer
 
 /-- AN5-B (SCH-M03): The default state has an empty `replenishQueue` so

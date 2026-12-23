@@ -1539,7 +1539,7 @@ WS-SX SX6.4: the context carries no priority, deadline or domain — those are
 the bound thread's own, as in seL4-MCS — so, like the live configure, this writes
 the context alone and propagates nothing to the bound thread. -/
 def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) : FrozenKernel Unit :=
+    (budget period : UInt64) (extraRefills badge flags : UInt64) : FrozenKernel Unit :=
   fun st =>
     -- Parameter validation: the live operation's own
     -- (`SchedContextOps.validateSchedContextParams`), so the two answer every
@@ -1555,7 +1555,7 @@ def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
         -- otherwise, so the frozen mirror hands out the new budget once, as the
         -- live operation does.  The keep decision is `configureKeepsHead`'s,
         -- read over the frozen store.
-        let keep : Bool := budget != period && sc.budget.val != 0 &&
+        let keep : Bool := budget != period && sc.budget.word != 0 &&
           match sc.boundThread with
           | some t => (frozenLookupTcb st t).any TCB.isRunnable
           | none => false
@@ -1806,7 +1806,7 @@ def frozenTimerTickBudget : FrozenKernel Unit :=
             | some sc =>
               -- WS-ZA ZA6.4: the live charge of the unit run from `timer`
               -- (`chargeBudget`), and its exhaustion test (`tickExhausts`).
-              let updatedSc := sc.chargeBudget st.machine.timer 1 (st.machine.timer + 1)
+              let updatedSc := sc.chargeBudget st.machine.timer 1 (timeAdd st.machine.timer 1)
               let wasPreempted := sc.tickExhausts st.machine.timer
               match frozenWithObjectStored st scId.toObjId (.schedContext updatedSc) with
               | .ok stored =>

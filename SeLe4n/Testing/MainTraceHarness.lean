@@ -1983,7 +1983,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   IO.println s!"[SCO-005] schedContextConfigure flags-bit0-only: {flagsProbe 7 2}"
   -- seL4-MCS's `max_refills`: the context's refill limit is `extra_refills +
   -- MIN_REFILLS`, and `MIN_REFILLS` for a round-robin context (budget = period).
-  let refillProbe (budget : Nat) (extraRefills : UInt64) : String :=
+  let refillProbe (budget : UInt64) (extraRefills : UInt64) : String :=
     match SeLe4n.Kernel.SchedContextOps.schedContextConfigure ⟨scId, by decide⟩ budget 1000
         extraRefills 0 0 stWithSc with
     | .error err => s!"error {reprStr err}"
@@ -2901,7 +2901,7 @@ private def runBudgetLifecycleTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
 
       -- Z8-J2 cont: charge one tick (WS-ZA ZA6.4: seL4-MCS's charge, the unit
       -- run from `τ`, `chargeBudget τ 1 (τ + 1)`, and its exhaustion test)
-      let tick := fun (sc : SeLe4n.Kernel.SchedContext) (τ : Nat) =>
+      let tick := fun (sc : SeLe4n.Kernel.SchedContext) (τ : UInt64) =>
         (sc.chargeBudget τ 1 (τ + 1), sc.tickExhausts τ)
       match stBound.getSchedContext? (SeLe4n.SchedContextId.ofObjId scId) with
       | some scBound =>

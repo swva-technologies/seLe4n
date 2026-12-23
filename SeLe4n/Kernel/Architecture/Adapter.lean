@@ -26,15 +26,15 @@ def mapAdapterError : AdapterErrorKind → KernelError
   | .unsupportedBinding => .notImplemented
 
 /-- Deterministic pure timer projection used by runtime-boundary adapters. -/
-def advanceTimerState (ticks : Nat) (st : SystemState) : SystemState :=
-  { st with machine := { st.machine with timer := st.machine.timer + ticks } }
+def advanceTimerState (ticks : UInt64) (st : SystemState) : SystemState :=
+  { st with machine := { st.machine with timer := timeAdd st.machine.timer ticks } }
 
 /-- Deterministic pure register projection used by runtime-boundary adapters. -/
 def writeRegisterState (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState) : SystemState :=
   { st with machine := st.machine.setRegsOnCore bootCoreId (SeLe4n.writeReg st.machine.regs reg value) }
 
 /-- Runtime adapter: advance timer only for non-zero ticks and when contract monotonicity admits the step. -/
-def adapterAdvanceTimer (contract : RuntimeBoundaryContract) (ticks : Nat) : Kernel Unit :=
+def adapterAdvanceTimer (contract : RuntimeBoundaryContract) (ticks : UInt64) : Kernel Unit :=
   fun st =>
     if _hTicks : ticks = 0 then
       .error (mapAdapterError .invalidContext)
@@ -103,7 +103,7 @@ theorem adapterAdvanceTimer_error_invalidContext
 
 theorem adapterAdvanceTimer_error_unsupportedBinding
     (contract : RuntimeBoundaryContract)
-    (ticks : Nat)
+    (ticks : UInt64)
     (st : SystemState)
     (hTicks : ticks ≠ 0)
     (hReject : ¬ contract.timerMonotonic st (advanceTimerState ticks st)) :

@@ -249,7 +249,7 @@ bounded release jitter inherent to per-core release queues — one PPI
 period nominally — exactly seL4 MCS's shape; `smp_timer_suite` §3.12 pins
 the two phases live. -/
 def replenishmentPipelineOrderOnCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (pair : SchedContextId × Nat),
+  ∀ (pair : SchedContextId × UInt64),
     pair ∈ (st.scheduler.replenishQueueOnCore c).entries → pair.2 > st.machine.timer
 
 /-- SM4.C: per-core replenish-queue validity.  Per-core form of

@@ -54,7 +54,7 @@ bundle: the SchedContext write keeps its `boundThread`, and the refill and the
 re-enqueue write no object a conjunct reads. -/
 theorem spendBudgetOnCore_preserves_ipcInvariantFull (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : Nat)
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
     ipcInvariantFull (spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   have hPre := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc

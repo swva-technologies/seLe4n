@@ -301,7 +301,7 @@ theorem endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates_smp
 -- §3.2  Architecture operations preserve `registerDecodeConsistent_smp`.
 
 theorem advanceTimerState_preserves_registerDecodeConsistent_smp
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hPre : Architecture.registerDecodeConsistent_smp st)
     (hNonBootIdle : ∀ c, c ≠ bootCoreId →
       (Architecture.advanceTimerState ticks st).scheduler.currentOnCore c = none) :

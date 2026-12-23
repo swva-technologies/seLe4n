@@ -1631,7 +1631,7 @@ run_check "INVARIANT" rg -n '^    a\.yieldFromCode == b\.yieldFromCode &&$' SeLe
 run_check "INVARIANT" rg -n '^    a\.notificationCode == b\.notificationCode$' SeLe4n/Kernel/SchedContext/Types.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def bootSafeSchedContextCheck \(sc : SchedContext\)[^\n]*(\n([ \t][^\n]*)?)*    sc\.yieldFromCode == 0 &&\n(([ \t][^\n]*)?\n)*    sc\.notificationCode == 0$" SeLe4n/Platform/Boot.lean'
 # ...and every charge adds the time run inside the one charge function.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : Nat\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.refillBudgetCheck usage\)\.releaseReadyHead now\)\.addConsumed\n    \(now - start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : UInt64\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.refillBudgetCheck usage\)\.releaseReadyHead now\)\.addConsumed\n    \(timeSub now start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
 # A boot SchedContext heads no reply stack: every admissible boot Reply is inert
 # (`bootSafeReplyCheck` refuses a linked one), so a config-supplied head could
 # only dangle — a `donationChainWellFormed` violation installed before the first
@@ -2673,7 +2673,7 @@ run_check "INVARIANT" bash -lc 'rg -n "SEVER: pop one settles the context .[.]bo
 # WS-ZA ZA6.30: only the successor link is erased; the context's release core and
 # release time stay in the projection, so each core's release queue is projected
 # filtered to the observable contexts.  Mutation: erase `releaseCoreCode` again.
-run_negative_check "INVARIANT" rg -n 'releaseCoreCode := (0|SeLe4n\.Kernel\.Concurrency\.numCores)|releaseAt := 0' SeLe4n/Kernel/InformationFlow/Projection.lean
+run_negative_check "INVARIANT" rg -n 'releaseCoreCode := (0|noReleaseCoreWord|SeLe4n\.Kernel\.Concurrency\.numCores)|releaseAt := 0' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^theorem releaseQueuedOn_eq_of_projectObjects($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean
 # WS-ZA ZA6.6: ...and the context's yield-link end, which names a thread.
 run_check "INVARIANT" rg -n '^ *yieldFromCode := 0 \}$' SeLe4n/Kernel/InformationFlow/Projection.lean
@@ -5550,7 +5550,7 @@ run_negative_check "INVARIANT" rg -n 'storeNamesNone|storeNamesThreadNone' SeLe4
 # scTCB and scReply), with no walk of the object table or the replenishment
 # queues; the scheduling links that make those the whole truth are carried along
 # the whole delete chain, and an admitted context is proven named by none.
-run_check "INVARIANT" rg -n -U '  \| some \(\.schedContext sc\) =>\n    sc\.boundThreadCode == 0 && sc\.scReply\.isNone &&\n      sc\.releaseCoreCode == SeLe4n\.Kernel\.Concurrency\.numCores && sc\.yieldFromCode == 0 && sc\.notificationCode == 0\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '  \| some \(\.schedContext sc\) =>\n    sc\.boundThreadCode == 0 && sc\.scReply\.isNone &&\n      sc\.releaseCoreCode == noReleaseCoreWord && sc\.yieldFromCode == 0 && sc\.notificationCode == 0\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
 # A notification or a context still bound to the other is not retired: the
 # finalisation clears both link words first (seL4-MCS `schedContext_unbindNtfn`).
 # Mutation: drop the notification arm's `schedContextCode` conjunct.
@@ -9209,7 +9209,7 @@ run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_valid_core($|[ ({:\[\
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem timerTickBudgetOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 # the total tick's in-place drain, refill and exhaust forms; the tick's
 # reschedule completeness over the strengthened coverage relation.
-run_check "INVARIANT" rg -n -U '^def processReplenishmentsDueOnCore \(st : SystemState\) \(c : CoreId\) \(now : Nat\) :\n    SystemState :=\n  drainDueOnCore c now \(st\.scheduler\.releaseCountOnCore c\) st$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U '^def processReplenishmentsDueOnCore \(st : SystemState\) \(c : CoreId\) \(now : UInt64\) :\n    SystemState :=\n  drainDueOnCore c now \(st\.scheduler\.releaseCountOnCore c\) st$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n -U '^def drainDueOnCore[^\n]*(\n([ \t][^\n]*)?)*    let h := st\.scheduler\.releaseHeadOnCore c\n' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_negative_check "INVARIANT" rg -n -U '^(noncomputable )?def drainDueOnCore[^\n]*(\n([ \t][^\n]*)?)*(replenishQueueOnCore|\.entries|popDue)' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem processOneReplenishmentOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
@@ -9223,7 +9223,7 @@ run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem releaseLi
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem releasePlace_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/ReleaseLinks.lean
 run_check "INVARIANT" rg -n -U --multiline-dotall '^@\[csimp\] theorem spendBudgetOnCore_eq_impl .*^@\[inline\] def budgetExhaustOnCore ' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n -U '^@\[inline\] def spendBudgetOnCoreImpl[^\n]*(\n([ \t][^\n]*)?)*  spendBudgetWrite st c tid scId start ticks$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
-run_check "INVARIANT" rg -n -U '^@\[noinline\] def chargeSchedContext \(s : SchedContext\) \(start ticks now : Nat\) : SchedContext :=\n  \(s\.chargeBudget start ticks now\)$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
+run_check "INVARIANT" rg -n -U '^@\[noinline\] def chargeSchedContext \(s : SchedContext\) \(start ticks now : UInt64\) : SchedContext :=\n  \(s\.chargeBudget start ticks now\)$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_negative_check "INVARIANT" rg -n -U '^@\[inline\] def yieldOnCoreR[^\n]*(\n([ \t][^\n]*)?)*effectiveSchedParams' SeLe4n/Kernel/RefusalCarryingDispatch.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem budgetExhaustOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem storeIdleThreadOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
@@ -10631,7 +10631,7 @@ run_check "INVARIANT" rg -n 'notificationLinksAgree_of_clear fun k' SeLe4n/Platf
 # built the timer entry's step-result pair); the completion writes the
 # yielder's saved context and the core's bank alike; the tail is covered by the
 # declared footprints, and each stage family carries it.
-run_check "INVARIANT" rg -n -U '^@\[noinline\] def completeCurrentYield \(st : SystemState\)[^\n]*\n[^\n]*\n  match st\.getSchedContext\? s with\n  \| some sc =>\n    let w := sc\.consumedReading\.toUInt64\n    let s1 := completeYieldTo st tid\n    \{ s1 with machine := s1\.machine\.modifyRegsOnCore c \(·\.withConsumed w\) \}$' SeLe4n/Kernel/Scheduler/ActivateThread.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def completeCurrentYield \(st : SystemState\)[^\n]*\n[^\n]*\n  match st\.getSchedContext\? s with\n  \| some sc =>\n    let w := sc\.consumed\n    let s1 := completeYieldTo st tid\n    \{ s1 with machine := s1\.machine\.modifyRegsOnCore c \(·\.withConsumed w\) \}$' SeLe4n/Kernel/Scheduler/ActivateThread.lean
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def activateThreadOnCoreImpl \(st : SystemState\) \(c : CoreId\) : SystemState :=\n  let k := st\.scheduler\.currentCode\.get c\n  if k = 0 then st else$' SeLe4n/Kernel/Scheduler/ActivateThread.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem activateThreadOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/ActivateThread.lean
 # The linked activation's bank write: out of line, the file written as a call.
@@ -12253,7 +12253,7 @@ run_check "INVARIANT" rg -n '^  differentialSchedContextConfigureResumesBound$' 
 # and flag words are carried verbatim, tested on both readers.
 run_check "INVARIANT" bash -lc 'rg -U -n "pub const fn encode\(&self\) -> \[u64; 5\] \{\n        \[\n            self\.budget,\n            self\.period,\n            self\.extra_refills,\n            self\.badge,\n            self\.flags,\n        \]" rust/sele4n-abi/src/args/sched_context.rs'
 run_check "INVARIANT" bash -lc 'rg -U -n "^    let encoded = SchedContextConfigureArgs \{" rust/sele4n-sys/src/sched_context.rs'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def decodeSchedContextConfigureArgsChecked [^\n]*\n[^\n]*\n  let args ← decodeSchedContextConfigureArgs decoded\n  if args\.budget = 0 ∨ configureMaxPeriod\.toNat < args\.budget then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.period = 0 ∨ configureMaxPeriod\.toNat < args\.period then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.budget > args\.period then\n    \.error \(\.rangeError configureMinBudget \(UInt64\.ofNat args\.period\)\)\n  else if configureMaxExtraRefills < args\.extraRefills then\n    \.error \(\.rangeError 0 configureMaxExtraRefills\)\n  else pure args$" SeLe4n/Kernel/Architecture/SyscallArgDecode.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def decodeSchedContextConfigureArgsChecked [^\n]*\n[^\n]*\n  let args ← decodeSchedContextConfigureArgs decoded\n  if args\.budget = 0 ∨ configureMaxPeriod < args\.budget then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.period = 0 ∨ configureMaxPeriod < args\.period then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.budget > args\.period then\n    \.error \(\.rangeError configureMinBudget args\.period\)\n  else if configureMaxExtraRefills < args\.extraRefills then\n    \.error \(\.rangeError 0 configureMaxExtraRefills\)\n  else pure args$" SeLe4n/Kernel/Architecture/SyscallArgDecode.lean'
 run_check "INVARIANT" rg -n '^  test_t10_sc_keeps_badge_and_flag_words$' tests/DecodeValidationSuite.lean
 run_check "INVARIANT" rg -n '^  test_t11_sc_word_reader_keeps_badge_and_flag_words$' tests/DecodeValidationSuite.lean
 run_check "INVARIANT" rg -n '^  test_t12_sc_extra_refills_range_checked$' tests/DecodeValidationSuite.lean
@@ -20738,7 +20738,7 @@ run_check "INVARIANT" rg -n '^theorem resumeAdmitted_retirePendingFault \{' SeLe
 # queue) and then builds its refills as seL4-MCS does: `refill_update` when the
 # context is bound and active, `refill_new` otherwise -- so the budget is held
 # ONCE, never as a full `budgetRemaining` beside a pending refill of the same size.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := SeLe4n\.Kernel\.Concurrency\.numCores\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := noReleaseCoreWord\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
 # The preemption and the queue removal replace their specifications through
 # proven equalities.
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem preemptCurrentOnCore_eq_impl :' SeLe4n/Kernel/Scheduler/Operations/Selection.lean

@@ -1281,11 +1281,11 @@ words, in its order: msgRegs[0]=budget, msgRegs[1]=period,
 msgRegs[2]=extra refills, msgRegs[3]=badge, msgRegs[4]=flags, the last the IPC
 buffer's first overflow word.  The context it configures is the message's
 extra capability 0 (`decodeSchedControl_ConfigureFlags` reads `excaprefs[0]`),
-read by `Kernel.schedControlConfigureContextOf`; no word carries it.  The extra
-refills, badge and flags are kept as the words they are. -/
+read by `Kernel.schedControlConfigureContextOf`; no word carries it.  Every
+field is kept as the word it is. -/
 structure SchedContextConfigureArgs where
-  budget       : Nat
-  period       : Nat
+  budget       : UInt64
+  period       : UInt64
   extraRefills : UInt64
   badge        : UInt64
   flags        : UInt64
@@ -1330,7 +1330,7 @@ def decodeSchedContextConfigureArgs (decoded : SyscallDecodeResult)
   let r2 ← requireMsgReg decoded.msgRegs 2
   let r3 ← requireMsgReg decoded.msgRegs 3
   let r4 ← requireMsgReg decoded.msgRegs 4
-  pure { budget := r0.val, period := r1.val, extraRefills := r2.word, badge := r3.word,
+  pure { budget := r0.word, period := r1.word, extraRefills := r2.word, badge := r3.word,
          flags := r4.word }
 
 /-- AK3-J (A-M07 / MEDIUM): Validation wrapper that rejects configurations
@@ -1359,12 +1359,12 @@ def decodeSchedContextConfigureArgs (decoded : SyscallDecodeResult)
 def decodeSchedContextConfigureArgsChecked (decoded : SyscallDecodeResult)
     : Except KernelError SchedContextConfigureArgs := do
   let args ← decodeSchedContextConfigureArgs decoded
-  if args.budget = 0 ∨ configureMaxPeriod.toNat < args.budget then
+  if args.budget = 0 ∨ configureMaxPeriod < args.budget then
     .error (.rangeError configureMinBudget configureMaxPeriod)
-  else if args.period = 0 ∨ configureMaxPeriod.toNat < args.period then
+  else if args.period = 0 ∨ configureMaxPeriod < args.period then
     .error (.rangeError configureMinBudget configureMaxPeriod)
   else if args.budget > args.period then
-    .error (.rangeError configureMinBudget (UInt64.ofNat args.period))
+    .error (.rangeError configureMinBudget args.period)
   else if configureMaxExtraRefills < args.extraRefills then
     .error (.rangeError 0 configureMaxExtraRefills)
   else pure args
@@ -1374,7 +1374,7 @@ theorem decodeSchedContextConfigureArgsChecked_invariants
     (d : SyscallDecodeResult) (args : SchedContextConfigureArgs)
     (hOk : decodeSchedContextConfigureArgsChecked d = .ok args) :
     args.budget > 0 ∧ args.period > 0 ∧ args.budget ≤ args.period ∧
-      args.period ≤ configureMaxPeriod.toNat := by
+      args.period ≤ configureMaxPeriod := by
   unfold decodeSchedContextConfigureArgsChecked at hOk
   simp only [bind, Except.bind] at hOk
   cases hInner : decodeSchedContextConfigureArgs d with
@@ -1392,7 +1392,8 @@ theorem decodeSchedContextConfigureArgsChecked_invariants
           · rename_i hB hPer hBP _
             simp only [pure, Except.pure, Except.ok.injEq] at hOk
             subst hOk
-            refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
+            simp only [not_or, UInt64.not_lt, gt_iff_lt] at hB hPer hBP
+            exact ⟨UInt64.pos_iff_ne_zero.mpr hB.1, UInt64.pos_iff_ne_zero.mpr hPer.1, hBP, hPer.2⟩
 
 /-- Z5-C: Decode schedContextUnbind arguments. No message registers needed. -/
 noncomputable def decodeSchedContextUnbindArgs (_decoded : SyscallDecodeResult)
@@ -1474,7 +1475,7 @@ structure IrqHandlerSetNotificationArgs where
 
 /-- Z5-A: Encode schedContextConfigure arguments into message registers. -/
 @[inline] def encodeSchedContextConfigureArgs (args : SchedContextConfigureArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.budget), RegValue.ofNat (args.period), ⟨args.extraRefills⟩,
+  #[⟨args.budget⟩, ⟨args.period⟩, ⟨args.extraRefills⟩,
     ⟨args.badge⟩, ⟨args.flags⟩]
 
 /-- Z5-C: Encode schedContextUnbind arguments (empty — no message registers). -/
@@ -1486,10 +1487,9 @@ structure IrqHandlerSetNotificationArgs where
 -- ============================================================================
 
 /-- Z5-A: SchedContextConfigureArgs decode round-trip. -/
-theorem decodeSchedContextConfigureArgs_roundtrip (args : SchedContextConfigureArgs)
-    (hBudget : args.budget < 2 ^ 64) (hPeriod : args.period < 2 ^ 64) :
+theorem decodeSchedContextConfigureArgs_roundtrip (args : SchedContextConfigureArgs) :
     decodeSchedContextConfigureArgs (stubDecoded (encodeSchedContextConfigureArgs args)) = .ok args := by
-  simp [RegValue.val_ofNat_of_lt hBudget, RegValue.val_ofNat_of_lt hPeriod, requireMessageLength, truncationMinimum, decodeSchedContextConfigureArgs, encodeSchedContextConfigureArgs, stubDecoded, requireMsgReg,
+  simp [requireMessageLength, truncationMinimum, decodeSchedContextConfigureArgs, encodeSchedContextConfigureArgs, stubDecoded, requireMsgReg,
         Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 /-- Z5-C: SchedContextUnbindArgs decode round-trip (trivial). -/
@@ -1536,7 +1536,7 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
       args.interfaceId.toNat < interfaceIdWordBound →
       decodeServiceRegisterArgs (stubDecoded (encodeServiceRegisterArgs args)) = .ok args) ∧
     (∀ args, decodeNotificationWaitArgs (stubDecoded (encodeNotificationWaitArgs args)) = .ok args) ∧
-    (∀ args : SchedContextConfigureArgs, args.budget < 2 ^ 64 → args.period < 2 ^ 64 →
+    (∀ args : SchedContextConfigureArgs,
       decodeSchedContextConfigureArgs (stubDecoded (encodeSchedContextConfigureArgs args)) = .ok args) ∧
     (∀ args, decodeSchedContextUnbindArgs (stubDecoded (encodeSchedContextUnbindArgs args)) = .ok args) :=
   ⟨decodeCSpaceMintArgs_roundtrip,
@@ -2173,10 +2173,8 @@ theorem requireMsgReg_map_readReg_push (layout : SyscallRegisterLayout) (regs : 
       simp only [hi, hi', hEq, ↓reduceDIte, ↓reduceIte, Except.map]
 
 /-- WS-ZA ZA5.2: `decodeSchedContextConfigureArgsChecked` over a reader, each
-check in the decode's order.  The budget and the period are tested on their
-words (`word_toNat_eq_zero_iff`): a refusal of a full-width word converts
-nothing, and every word converted is held below `2 ^ 61` by a test before it
-(WS-SX SX1.3).  WS-SX SX6.4: the extra refills, badge and flags stay words. -/
+check in the decode's order.  Every argument is tested and kept as the word it
+is, so the decode converts nothing. -/
 @[inline] def decodeSchedContextConfigureArgsCheckedBy (get : MsgRegReader)
     : Except KernelError SchedContextConfigureArgs := do
   let r0 ← get 0
@@ -2189,7 +2187,7 @@ nothing, and every word converted is held below `2 ^ 61` by a test before it
     .error (.rangeError configureMinBudget configureMaxPeriod)
   else if r1 < r0 then .error (.rangeError configureMinBudget r1)
   else if configureMaxExtraRefills < r2 then .error (.rangeError 0 configureMaxExtraRefills)
-  else pure { budget := r0.toNat, period := r1.toNat, extraRefills := r2, badge := r3,
+  else pure { budget := r0, period := r1, extraRefills := r2, badge := r3,
               flags := r4 }
 
 theorem decodeSchedContextConfigureArgsChecked_eq_by (layout : SyscallRegisterLayout)
@@ -2208,7 +2206,7 @@ theorem decodeSchedContextConfigureArgsChecked_eq_by (layout : SyscallRegisterLa
   generalize msgRegOfFileThen layout regs w = g
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;> cases g 4 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
-      UInt64.lt_iff_toNat_lt, UInt64.ofNat_toNat]
+      UInt64.lt_iff_toNat_lt]
 
 /-- `decodeCSpaceCopyArgs` over a reader: the two slots' four words, then the
 rights word, the fifth (overflow slot 0 of the caller's IPC buffer, at the

@@ -716,7 +716,7 @@ theorem setThreadCpuAffinityWithMigration_readyKeptStage {S : SeLe4n.ThreadId â†
     rw [hPair]; exact hr x hx
 
 theorem schedControlConfigure_readyKeptStage {S : SeLe4n.ThreadId â†’ Prop} {core : CoreId}
-    {vScId : SeLe4n.ValidObjId} {budget period : Nat} {extraRefills badge flags : UInt64}
+    {vScId : SeLe4n.ValidObjId} {budget period : UInt64} {extraRefills badge flags : UInt64}
     {st st' : SystemState}
     (h : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags st =
       .ok ((), st')) : readyKeptStage S st st' := by

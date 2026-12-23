@@ -161,7 +161,7 @@ rewrites the context in its hidden slot, the candidacy mark raises reschedule
 flags no view shows, and the resume tail moves only the hidden thread
 (`configureResumeBound_lowEquivalent`).  Restates the closure form. -/
 theorem schedContextConfigure_preserves_projection {st st' : SystemState}
-    {vScId : SeLe4n.ValidObjId} {budget period : Nat} {extraRefills badge flags : UInt64}
+    {vScId : SeLe4n.ValidObjId} {budget period : UInt64} {extraRefills badge flags : UInt64}
     (hScHigh : objectObservable ctx observer vScId.val = false)
     (hBoundHigh : ∀ sc t, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc →
       sc.boundThread = some t → threadObservable ctx observer t = false)
@@ -200,7 +200,7 @@ theorem schedContextConfigure_preserves_projection {st st' : SystemState}
 
 /-- The retired closure form of `schedContextConfigure_preserves_projection`
 follows from the step form, its closure premise discharged. -/
-example {st : SystemState} {vScId : SeLe4n.ValidObjId} {budget period : Nat}
+example {st : SystemState} {vScId : SeLe4n.ValidObjId} {budget period : UInt64}
     {extraRefills badge flags : UInt64}
     (hScHigh : objectObservable ctx observer vScId.val = false)
     (hBoundHigh : ∀ sc t, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc →
@@ -218,7 +218,7 @@ moves it first (`setThreadCpuAffinityWithMigration_preserves_projection`), which
 keeps the context's binding (`setThreadCpuAffinityWithMigration_scView`), and is
 then configured (`schedContextConfigure_preserves_projection`). -/
 theorem schedControlConfigure_preserves_projection {st st' : SystemState}
-    {core : CoreId} {vScId : SeLe4n.ValidObjId} {budget period : Nat}
+    {core : CoreId} {vScId : SeLe4n.ValidObjId} {budget period : UInt64}
     {extraRefills badge flags : UInt64}
     (hScHigh : objectObservable ctx observer vScId.val = false)
     (hBoundHigh : ∀ sc t, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc →

@@ -92,11 +92,11 @@ theorem stage {ctx : LabelingContext} {st st' : SystemState} (F : LendersFrame s
     LendersStage ctx st st' := LendersStage.of_linksShrink F.links
 
 /-- The charge and the refill keep a context's thread word. -/
-theorem chargeBudget_boundThreadCode (sc : SchedContext) (start usage now : Nat) :
+theorem chargeBudget_boundThreadCode (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).boundThreadCode = sc.boundThreadCode :=
   (SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased start usage now)).2.2.2.2.2.2.1
 
-theorem releaseReadyHead_boundThreadCode (sc : SchedContext) (now : Nat) :
+theorem releaseReadyHead_boundThreadCode (sc : SchedContext) (now : UInt64) :
     (sc.releaseReadyHead now).boundThreadCode = sc.boundThreadCode :=
   (SchedContext.fields_of_refillsErased (sc.releaseReadyHead_refillsErased now)).2.2.2.2.2.2.1
 
@@ -134,11 +134,11 @@ theorem updateSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
   · exact refl hInv
 
 /-- The charge and the refill keep a context's stack head. -/
-theorem chargeBudget_scReply (sc : SchedContext) (start usage now : Nat) :
+theorem chargeBudget_scReply (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).scReply = sc.scReply :=
   (SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased start usage now)).2.2.2.2.2.2.2.1
 
-theorem releaseReadyHead_scReply (sc : SchedContext) (now : Nat) :
+theorem releaseReadyHead_scReply (sc : SchedContext) (now : UInt64) :
     (sc.releaseReadyHead now).scReply = sc.scReply :=
   (SchedContext.fields_of_refillsErased (sc.releaseReadyHead_refillsErased now)).2.2.2.2.2.2.2.1
 
@@ -211,7 +211,7 @@ theorem sliceExpireOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId
 
 theorem spendBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hInv : st.objects.invExt) :
+    (start ticks : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   unfold _root_.SeLe4n.Kernel.spendBudgetOnCore replenishOnCore
   exact ((rewriteObject_schedContext hSc _ (chargeBudget_scReply sc _ _ _) _ hInv).andThen
@@ -363,7 +363,7 @@ namespace LendersFrame
 /-! ### The replenishments -/
 
 theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.processOneReplenishmentOnCore st c scId now) := by
   have hRefill : LendersFrame st (refillSchedContext st scId now) := by
     unfold refillSchedContext
@@ -393,7 +393,7 @@ theorem processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
       exact hA.1
   · exact hRefill
 
-theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.processReplenishmentsDueOnCore st c now) := by
   unfold _root_.SeLe4n.Kernel.processReplenishmentsDueOnCore
@@ -527,7 +527,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : Nat) (hInv : st.objects.invExt) :
+    (ticks : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
   (((spendBudgetOnCore st c tid scId sc hSc _ ticks hInv).andThen
     fun h => markKeyChangeFor _ tid k h).andThen fun h => timeoutBlockedThreads _ scId c h).andThen

@@ -1597,7 +1597,7 @@ built pair of pairs, so the parts go to the key hook's parts form
         | some ⟨sc, hSc⟩ =>
           let d := tcb.deadline
           .ok (scheduleEffectiveOnCoreTotal (markKeyChangeParts
-            (spendBudgetOnCore st c tid scId sc hSc st.machine.timer sc.budget.val) tid
+            (spendBudgetOnCore st c tid scId sc hSc st.machine.timer sc.budget.word) tid
             tcb.boostedPriority d tcb.domain) c)
         | none => .error (.missingSchedContext, st)
 

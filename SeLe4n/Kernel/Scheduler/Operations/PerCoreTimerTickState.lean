@@ -20,7 +20,7 @@ bound context the store does not hold is charged nothing.  So the compiled step
 (`perCoreTimerTickStepWithClockAdvanceImpl`,
 `perCoreTimerTickStepWithClockAdvance_eq_impl`) keeps no pre-state: it reads the
 reschedule flags before the tick, writes the state in place, and reads the clock
-flag off the core's identity (`c = bootCoreId`).  The tick's own compiled
+flag off the pre-state before the tick (`tickMovesClock`).  The tick's own compiled
 forms — the charge (`timerTickBudgetOnCore_eq_impl`), the exhausting charge
 (`budgetExhaustOnCore_eq_impl`) and the drain
 (`processReplenishmentsDueOnCore_eq_impl`, `processOneReplenishmentOnCore_eq_impl`)
@@ -59,7 +59,7 @@ theorem scheduleDomainOnCoreState_machine_timer (st : SystemState) (c : CoreId) 
 
 theorem tickClockedState_machine_timer (st : SystemState) (c : CoreId) :
     (tickClockedState st c).machine.timer =
-      if c = bootCoreId then st.machine.timer + 1 else st.machine.timer := by
+      if c = bootCoreId then timeAdd st.machine.timer 1 else st.machine.timer := by
   unfold tickClockedState; split
   · exact tick_timer_succ st.machine
   · rfl
@@ -67,24 +67,41 @@ theorem tickClockedState_machine_timer (st : SystemState) (c : CoreId) :
 /-- The step's commit moves the clock exactly as the clock advance does. -/
 theorem perCoreTimerTickPost_machine_timer (st : SystemState) (c : CoreId) :
     (perCoreTimerTickPost st c).machine.timer =
-      if c = bootCoreId then st.machine.timer + 1 else st.machine.timer := by
+      if c = bootCoreId then timeAdd st.machine.timer 1 else st.machine.timer := by
   unfold perCoreTimerTickPost
   rw [scheduleDomainOnCoreState_machine_timer, timerTickOnCore_machine_timer_eq,
     tickClockedState_machine_timer]
+
+/-- One more tick moves the clock unless it stands at its last word. -/
+theorem timeAdd_one_bne (t : UInt64) :
+    (timeAdd t 1 != t) = (t != 0xFFFFFFFFFFFFFFFF) := by
+  have ht := t.toNat_lt
+  apply Bool.eq_iff_iff.mpr
+  rw [bne_iff_ne, bne_iff_ne, Ne, Ne, ← UInt64.toNat_inj, ← UInt64.toNat_inj, timeAdd_toNat]
+  show ¬ min (t.toNat + 1) (2 ^ 64 - 1) = t.toNat ↔ ¬ t.toNat = 18446744073709551615
+  omega
+
+/-- Whether core `c`'s tick advances the shared clock: the boot core's does,
+until the clock stands at its last word.  Out of line, so the pre-state is read
+before the tick writes it in place. -/
+@[noinline] def tickMovesClock (st : SystemState) (c : CoreId) : Bool :=
+  decide (c = bootCoreId) && st.machine.timer != 0xFFFFFFFFFFFFFFFF
 
 /-- WS-ZA ZA6.1/ZA6.2: the compiled `perCoreTimerTickStepWithClockAdvance`.  The
 tick never refuses, so no pre-state is kept for a refusal: the step snapshots the
 flags (`reschedulePendingSnapshot`, a call the compiler does not sink), runs the
 tick and the domain accounting over the state in place, and reads the clock flag
-off the core's identity (`c = bootCoreId`) instead of comparing two states.
+off the pre-state before the tick (`tickMovesClock`) instead of comparing two
+states.
 Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
 @[inline] def perCoreTimerTickStepWithClockAdvanceImpl (st : SystemState) (coreId : UInt64) :
     (PerCoreFlags × Bool) × SystemState :=
   if hc : coreId.toNat < numCores then
     let c : CoreId := ⟨coreId.toNat, hc⟩
     let pending0 := reschedulePendingSnapshot st
+    let moves := tickMovesClock st c
     let st' := scheduleDomainOnCoreState (timerTickOnCore (tickClockedState st c) c) c
-    ((pending0.raised st'.scheduler.reschedulePending, decide (c = bootCoreId)), st')
+    ((pending0.raised st'.scheduler.reschedulePending, moves), st')
   else ((PerCoreFlags.none, false), st)
 
 @[csimp] theorem perCoreTimerTickStepWithClockAdvance_eq_impl :
@@ -93,9 +110,11 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
   unfold perCoreTimerTickStepWithClockAdvance perCoreTimerTickStepWithClockAdvanceImpl
   by_cases hc : coreId.toNat < numCores
   · rw [dif_pos hc, perCoreTimerTickStep_valid_core st coreId hc]
-    simp only [perCoreTimerTickPost_machine_timer, reschedulePendingSnapshot]
+    simp only [perCoreTimerTickPost_machine_timer, reschedulePendingSnapshot,
+      tickMovesClock]
     by_cases hb : (⟨coreId.toNat, hc⟩ : CoreId) = bootCoreId
-    · simp [hb]
+    · have hMax := timeAdd_one_bne st.machine.timer
+      simp [hb, hMax]
     · simp [hb]
   · rw [dif_neg hc, perCoreTimerTickStep_invalid_core st coreId hc]
     simp

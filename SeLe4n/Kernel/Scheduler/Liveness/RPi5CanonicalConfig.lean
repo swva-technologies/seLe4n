@@ -394,28 +394,31 @@ This is `refill_window_bound` with the RPi5 period substituted: from a context
 whose refills total its budget (what every configure leaves and every
 transition keeps) and whose head is ready, any time-ordered sequence of runs,
 forfeits and releases runs at most `budget` units in `[w, w + cbsPeriodTicks)`.
-No scheduling-discipline hypothesis is left: the bound is the charging's own. -/
+No scheduling-discipline hypothesis is left: the bound is the charging's own.
+The window ends inside the 64-bit clock (`hw`). -/
 theorem rpi5_cbs_window_budget_bounded
-    (sc : SeLe4n.Kernel.SchedContext) (es : List SeLe4n.Kernel.RefillEvent) (w c : Nat)
+    (sc : SeLe4n.Kernel.SchedContext) (es : List SeLe4n.Kernel.RefillEvent) (w : Nat)
+    (c : UInt64) (hw : w + sc.period.val < 2 ^ 64)
     (hTot : sc.refillTotal = sc.budget.val)
     (hReady : 0 < sc.budgetRemaining.val → sc.periodStart ≤ c)
     (hOrd : SeLe4n.Kernel.refillEventsOrdered c es)
     (hPeriod : sc.period.val = rpi5CanonicalConfig.cbsPeriodTicks) :
     SeLe4n.Kernel.refillWindowRuns w sc es ≤ sc.budget.val ∧
       w + sc.period.val = w + rpi5CanonicalConfig.cbsPeriodTicks :=
-  ⟨SeLe4n.Kernel.refill_window_bound sc es w c hTot hReady hOrd, by rw [hPeriod]⟩
+  ⟨SeLe4n.Kernel.refill_window_bound sc es w c hw hTot hReady hOrd, by rw [hPeriod]⟩
 
 /-- AN5-D (SC-M01): the bound with the RPi5 period (`10_000` ticks)
 substituted: at most `budget` units run in `[w, w + 10_000)`. -/
 theorem rpi5_cbs_window_budget_bounded_concrete
-    (sc : SeLe4n.Kernel.SchedContext) (es : List SeLe4n.Kernel.RefillEvent) (w c : Nat)
+    (sc : SeLe4n.Kernel.SchedContext) (es : List SeLe4n.Kernel.RefillEvent) (w : Nat)
+    (c : UInt64) (hw : w + sc.period.val < 2 ^ 64)
     (hTot : sc.refillTotal = sc.budget.val)
     (hReady : 0 < sc.budgetRemaining.val → sc.periodStart ≤ c)
     (hOrd : SeLe4n.Kernel.refillEventsOrdered c es)
     (hPeriod : sc.period.val = 10_000) :
     SeLe4n.Kernel.refillWindowRuns w sc es ≤ sc.budget.val ∧
       w + sc.period.val = w + 10_000 :=
-  ⟨SeLe4n.Kernel.refill_window_bound sc es w c hTot hReady hOrd, by rw [hPeriod]⟩
+  ⟨SeLe4n.Kernel.refill_window_bound sc es w c hw hTot hReady hOrd, by rw [hPeriod]⟩
 
 -- ============================================================================
 -- WS-SM SM5.J.4 — per-core RPi5 `eventuallyExits` closure + WCRT specialisation

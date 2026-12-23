@@ -265,7 +265,7 @@ configure is invisible on every core outside its subject's home core and the
 cores of the inheritance chain it re-walks. -/
 theorem schedContextConfigure_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (st st' : SystemState) (c : CoreId)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (st st' : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
     (hStep : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st
       = .ok ((), st'))
@@ -282,7 +282,7 @@ configure's write set and, on a move, the bound thread's old home and the
 control's core (`schedControlConfigureWriteSet`). -/
 theorem schedControlConfigure_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (core : CoreId) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (st st' : SystemState) (c : CoreId)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (st st' : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
     (hStep : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
        st = .ok ((), st'))

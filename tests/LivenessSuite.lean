@@ -358,11 +358,11 @@ def main : IO Unit := do
     throw <| IO.userError
       s!"AN11-F: rpi5CanonicalConfig.cbsPeriodTicks drifted (got {period}, expected 10000)"
   let sc : SeLe4n.Kernel.SchedContext :=
-    { scId := SeLe4n.SchedContextId.ofNat 1, budget := ⟨5_000⟩, period := ⟨period⟩,
+    { scId := SeLe4n.SchedContextId.ofNat 1, budget := ⟨5_000⟩, period := ⟨UInt64.ofNat period⟩,
       budgetRemaining := ⟨5_000⟩,
       periodStart := 0, boundThreadCode := 0, isActive := true }
   let spent := sc.chargeBudget 0 5_000 5_000
-  if !(spent.budgetRemaining.val == 0 && spent.releaseKey? == some period &&
+  if !(spent.budgetRemaining.val == 0 && spent.releaseKey? == some (UInt64.ofNat period) &&
       spent.refillTotal == 5_000) then
     throw <| IO.userError
       s!"AN11-F: refill window drifted (head {spent.budgetRemaining.val}, release {spent.releaseKey?}, total {spent.refillTotal})"

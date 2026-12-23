@@ -309,7 +309,7 @@ theorem releaseInsertOn_ledger (st : SystemState) (c k t) :
   split
   · rfl
   · unfold SystemState.releaseInsertFresh; rw [releaseLinkIn_ledger]; rfl
-theorem migrateReplenishmentWrite_ledger (st : SystemState) (k a b) (q : Bool) (t : Nat) :
+theorem migrateReplenishmentWrite_ledger (st : SystemState) (k a b) (q : Bool) (t : UInt64) :
     migrateReplenishmentWrite (recordPhysicalWrites st ws) k a b q t =
       recordPhysicalWrites (migrateReplenishmentWrite st k a b q t) ws := by
   unfold migrateReplenishmentWrite
