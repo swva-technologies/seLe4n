@@ -7167,7 +7167,8 @@ run_check "INVARIANT" rg -n '^private def runPerCoreTlbAccessFillChecks($|[ ({:\
 # frame is refused, a receiver needs `.write` and a sender `.read`, and no
 # buffer word is translated through the thread's address space.
 run_check "INVARIANT" rg -n '^noncomputable def VAddr.pageBase($|[ ({:\[\]])' SeLe4n/Prelude.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def lookupIPCBuffer[^\n]*(\n([ \t][^\n]*)?)*bufferFrameBase\? st isReceiver tcb\.spaceCells\[2\] tcb\.ipcBuffer" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def lookupIPCBuffer[^\n]*(\n([ \t][^\n]*)?)*bufferFrameBase\? st isReceiver tcb\.ipcBufferCap tcb\.ipcBuffer" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
+run_check "INVARIANT" rg -n -U '^@\[reducible\] noncomputable def TCB\.ipcBufferCap [^\n]*\n  t\.spaceCells\[2\]$' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def ipcBufferReadMr[^\n]*(\n([ \t][^\n]*)?)*match lookupIPCBuffer false st tcb with" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_negative_check "INVARIANT" rg -n 'getVSpaceRoot\?|root\.lookup|ipcBufferSlotPage|firstPageSlots|overflowSecondRead' SeLe4n/Kernel/Architecture/IpcBufferRead.lean

@@ -36,7 +36,7 @@ look at it. The no-allocation census falls: bignum 2904 to 1507, fresh 402 to
 - **Suites on the kernel's walk.** The address-resolution rows run
   `resolveAddressBitsK` (`resolveAddressBitsCompiled`); the specifications no
   compiled path runs are `noncomputable`.
-- **A smaller image.** The linked image keeps 2019 functions no kernel entry
+- **A smaller image.** The linked image keeps 2018 functions no kernel entry
   runs, from 2028: the capability records' printers and spare forms are gone,
   and inline readers no longer leave constants in the module initializers. Ten
   inline forms keep a boxed literal there, which no compiler option turns off.
