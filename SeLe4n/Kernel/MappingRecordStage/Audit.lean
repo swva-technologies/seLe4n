@@ -38,7 +38,10 @@ theorem auditDrainVisiblePrefix_mappingStage {ctx : GenericLabelingContext}
     MappingStage st st' := by
   unfold auditDrainVisiblePrefix at h
   split at h
-  · cases h; exact MappingStage.of_objects_eq rfl
+  · dsimp only at h
+    split at h
+    case isFalse => cases h
+    cases h; exact MappingStage.of_objects_eq rfl
   · cases h
 
 /-- **The declassification keeps the mappings recorded**: it writes the trail

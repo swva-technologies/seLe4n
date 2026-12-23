@@ -120,30 +120,36 @@ theorem AuditRing.window_succ (r : AuditRing) (i n : Nat) :
 
 /-- How many events the ring's window holds past `preLength`, when the trail
 was not drained since `preEpoch`; none otherwise. -/
-@[inline] def recordedCount (preEpoch preLength : Nat) (post : SystemState) : Nat :=
-  if preEpoch = post.declassificationAudit.epoch then
+@[inline] def recordedCount (preEpoch : UInt64) (preLength : Nat) (post : SystemState) : Nat :=
+  if preEpoch = post.declassificationAudit.epochWord then
     post.declassificationAudit.length - preLength
   else 0
 
 /-- The events a commit recorded are the ring's window past the pre-state's
 length (`recordedSince`, as compiled through `recordedSince_eq_ring`). -/
-theorem recordedSince_eq_window (preEpoch preLength : Nat) (post : SystemState) :
-    recordedSince preEpoch preLength post =
+theorem recordedSince_eq_window (preEpoch : UInt64) (preLength : Nat) (post : SystemState) :
+    recordedSince preEpoch.toNat preLength post =
       post.declassificationAudit.window preLength (recordedCount preEpoch preLength post) := by
   rw [recordedSince_eq_ring]
-  unfold recordedSinceOfRing recordedCount
+  unfold recordedSinceOfRing recordedCount AuditRing.epoch
+  simp only [UInt64.toNat_inj]
   split
   · rfl
   · rfl
 
 /-! ## The origination pass -/
 
+/-- An event's own tag set, written from its stamp's word. -/
+theorem singletonOfWord_stamp (e : DeclassificationEvent) :
+    TaintWords.singletonOfWord e.stamp = TaintWords.singletonWords e.timestamp :=
+  TaintWords.singletonOfWord_eq e.stamp
+
 /-- **The final origination pass over the window**, walked in place: each of
 the `n` events from position `i` tags its target, then its subject, with its
 timestamp — unless its target is the one key the downgrade released nothing at
 (`nrB`, `nrId`: the plan's `noRelease`), and skipping a key the commit cleared or
 bypassed (`exB`, `exId`).  The singletons reach the join as scalars
-(`TaintWords.singletonWordsFlat`). -/
+(`TaintWords.singletonOfWord`). -/
 def originateWindow (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (exB : Bool)
     (exId : SeLe4n.ObjId) : Nat → Nat → SystemState → SystemState
   | _, 0, s => s
@@ -154,9 +160,9 @@ def originateWindow (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (exB : Bo
       else
         let s :=
           if exB && e.targetObject == exId then s
-          else joinTaintAt s e.targetObject (TaintWords.singletonWordsFlat e.timestamp)
+          else joinTaintAt s e.targetObject (TaintWords.singletonOfWord e.stamp)
         if exB && e.sourceSubject == exId then s
-        else joinTaintAt s e.sourceSubject (TaintWords.singletonWordsFlat e.timestamp)
+        else joinTaintAt s e.sourceSubject (TaintWords.singletonOfWord e.stamp)
     originateWindow r nrB nrId exB exId (i + 1) n s
 
 /-- The specification's final pass: the origination tags of `events`, those
@@ -201,7 +207,7 @@ theorem originateWindow_eq (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (e
   | n + 1, i, s => by
       rw [AuditRing.window_succ, originationPass_cons]
       unfold originateWindow
-      simp only [hNr, hEx, TaintWords.singletonWordsFlat_eq]
+      simp only [hNr, hEx, singletonOfWord_stamp]
       exact originateWindow_eq r nrB nrId exB exId noRelease excluded hNr hEx n (i + 1) _
 
 /-! ## `.declassify`: origination alone -/
@@ -268,15 +274,16 @@ theorem declassifyBypassedTargets_contains (st : SystemState) (tid : SeLe4n.Thre
 /-- **The `.declassify`'s taint step, fused**: no flow and no clear, so the
 step is the window's origination, skipping the target the downgrade released
 nothing at (`declassifyTaintStep_eq`). -/
-@[inline] def declassifyTaintStep (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch preLength : Nat)
-    (post : SystemState) : SystemState :=
+@[inline] def declassifyTaintStep (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch : UInt64)
+    (preLength : Nat) (post : SystemState) : SystemState :=
   originateWindow post.declassificationAudit nrB nrId false ⟨0⟩ preLength
     (recordedCount preEpoch preLength post) post
 
 theorem declassifyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassify)
-    (preEpoch preLength : Nat) (preTaint : TaintMap) (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
+    (preEpoch : UInt64) (preLength : Nat) (preTaint : TaintMap) (post : SystemState) :
+    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch.toNat preLength preTaint
+        post =
       declassifyTaintStep (declassifyBypassB st (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps))
         (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) preEpoch preLength post := by
   unfold declassifyTaintStep
@@ -362,9 +369,9 @@ the seed builds no `TaintWords` and no list. -/
     let e := r.entry i
     let w : TaintWords := ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     let w := TaintWords.selectWords (e.targetObject == k)
-      (TaintWords.join w (TaintWords.singletonWordsFlat e.timestamp)) w
+      (TaintWords.join w (TaintWords.singletonOfWord e.stamp)) w
     let w := TaintWords.selectWords (e.sourceSubject == k)
-      (TaintWords.join w (TaintWords.singletonWordsFlat e.timestamp)) w
+      (TaintWords.join w (TaintWords.singletonOfWord e.stamp)) w
     seedWordsFrom r k cont (i + 1) n w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6 w.tag7
       w.count w.saturated
 
@@ -380,7 +387,7 @@ theorem seedWordsFrom_eq {α : Sort _} (r : AuditRing) (k : SeLe4n.ObjId)
   | n + 1, i, w => by
       rw [AuditRing.window_succ]
       unfold seedWordsFrom
-      simp only [TaintWords.selectWords_eq, TaintWords.singletonWordsFlat_eq,
+      simp only [TaintWords.selectWords_eq, singletonOfWord_stamp,
         TaintWords.mk_fields]
       exact seedWordsFrom_eq r k cont n (i + 1) _
 
@@ -394,8 +401,8 @@ notification the delivery cleared or bypassed (`declassifySignalTaintStep_eq`).
 Its plan releases at every target (`declassifyBypassedTargets` is empty), so no
 event is dropped as a whole. -/
 @[inline] def declassifySignalTaintStep (tc : SignalTaintCase) (nid : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (wT wN : TaintWords) (preEpoch preLength : Nat)
-    (post : SystemState) : SystemState :=
+    (tid : SeLe4n.ThreadId) (wT wN : TaintWords) (preEpoch : UInt64)
+    (preLength : Nat) (post : SystemState) : SystemState :=
   let r := post.declassificationAudit
   let n := recordedCount preEpoch preLength post
   seedWordsFrom r tid.toObjId (fun t0 t1 t2 t3 t4 t5 t6 t7 tn ts =>
@@ -420,11 +427,11 @@ words that decode to the source taint at the caller (`hT`) and at the
 notification its operand names (`hN`). -/
 theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassifySignal)
-    (preEpoch preLength : Nat) (P : TaintMap) (wT wN : TaintWords)
+    (preEpoch : UInt64) (preLength : Nat) (P : TaintMap) (wT wN : TaintWords)
     (hT : wT.decode = P tid.toObjId)
     (hN : wN.decode = P (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)))
     (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength P post =
+    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch.toNat preLength P post =
       declassifySignalTaintStep (signalTaintCaseOf st (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps))
         (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) tid wT wN preEpoch preLength
         post := by

@@ -311,7 +311,7 @@ structure DeclassificationEvent where
       cores are totally ordered and a cross-core chain can be reconstructed
       (`declassificationAuditLog_timestamp_identifies_event`).  A per-core
       counter would collide across cores and lose exactly that ordering. -/
-  timestamp : Nat
+  stamp : UInt64
   /-- WS-SM SM8.C.1: the core the declassification was performed on.
 
       WS-SM SM8 §4.3: when a thread on
@@ -380,6 +380,14 @@ structure DeclassificationEvent where
       `predecessorTags`, its decode. -/
   predecessorWords : TaintWords
   deriving Repr, DecidableEq
+
+/-- The event's timestamp as a number: the proof view of its stamp word. -/
+@[inline] def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat
+
+/-- An event of a number that fits the word carries that number. -/
+theorem DeclassificationEvent.timestamp_ofNat {n : Nat} (h : n < 2 ^ 64) :
+    (UInt64.ofNat n).toNat = n := by
+  rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt h
 
 /-- WS-SM SM9.D.13a: **the causality an event carries**, as a taint — the
 decode of the snapshot it holds (`predecessorWords`, WS-ZA ZA5.13). -/
@@ -546,7 +554,7 @@ def DeclassificationEvent.vacant : DeclassificationEvent :=
     dstDomain := SecurityDomain.lowest
     targetObject := SeLe4n.ObjId.ofNat 0
     authorizationBasis := .policyRule
-    timestamp := 0
+    stamp := 0
     originatingCore := Concurrency.bootCoreId
     actor := { subject := SeLe4n.ThreadId.ofNat 0, domain := SecurityDomain.lowest }
     predecessorWords := {} }
@@ -576,13 +584,42 @@ structure AuditRing where
   slots : Vector DeclassificationEvent maxDeclassificationAuditEntries
   /-- How many entries the live window holds. -/
   length : Nat
-  /-- How many entries have been drained since boot: the timestamp of the
-      window's first entry. -/
-  epoch : Nat
+  /-- How many entries have been drained since boot, as a word: the stamp of
+      the window's first entry. -/
+  epochWord : UInt64
   /-- The window fits in the slots. -/
   length_le : length ≤ maxDeclassificationAuditEntries
+  /-- Every stamp the window can hold fits the word: a drain that would pass
+      this bound is refused (`AuditRing.drainAdmitted`), so a record never needs
+      a check of its own. -/
+  epoch_room : epochWord.toNat + maxDeclassificationAuditEntries < 2 ^ 64
 
 namespace AuditRing
+
+/-- How many entries have been drained since boot, as a number: the proof view
+of the epoch word. -/
+@[inline] def epoch (r : AuditRing) : Nat := r.epochWord.toNat
+
+/-- The stamp of a position within the capacity: the epoch plus the position,
+which never wraps (`epoch_room`). -/
+@[inline] def stampAt (r : AuditRing) (i : UInt64) : UInt64 := r.epochWord + i
+
+theorem toNat_stampAt (r : AuditRing) (i : UInt64)
+    (h : i.toNat ≤ maxDeclassificationAuditEntries) :
+    (r.stampAt i).toNat = r.epoch + i.toNat := by
+  have := r.epoch_room
+  simp only [stampAt, epoch, UInt64.toNat_add]
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- Every stamp up to the window's end fits the word. -/
+theorem epoch_add_length_lt (r : AuditRing) : r.epoch + r.length < 2 ^ 64 := by
+  have h1 := r.epoch_room
+  have h2 := r.length_le
+  simp only [epoch]; omega
+
+/-- Whether draining `k` entries keeps every later stamp inside the word. -/
+@[inline] def drainAdmitted (r : AuditRing) (k : Nat) : Bool :=
+  decide (r.epoch + k + maxDeclassificationAuditEntries < 2 ^ 64)
 
 /-- WS-ZA ZA5.10: the slot of the entry stamped `t`. -/
 @[inline] def slotOf (t : Nat) : Nat := t % maxDeclassificationAuditEntries
@@ -622,7 +659,7 @@ theorem bounded (r : AuditRing) : auditLogBounded r.toList := by
 boot gives the installed state its own copy of the slots
 (`SystemState.withFreshAuditRing`), so the first record writes in place. -/
 def empty : AuditRing :=
-  ⟨Vector.replicate _ DeclassificationEvent.vacant, 0, 0, Nat.zero_le _⟩
+  ⟨Vector.replicate _ DeclassificationEvent.vacant, 0, 0, Nat.zero_le _, by decide⟩
 
 @[simp] theorem toList_empty : empty.toList = [] := by simp [toList, empty]
 
@@ -634,7 +671,8 @@ writers reach this only below capacity, through the check
 (`recordDeclassificationChecked`). -/
 def append (r : AuditRing) (e : DeclassificationEvent) : AuditRing :=
   if h : r.length < maxDeclassificationAuditEntries then
-    ⟨r.slots.set (slotOf (r.epoch + r.length)) e (slotOf_lt _), r.length + 1, r.epoch, h⟩
+    ⟨r.slots.set (slotOf (r.epoch + r.length)) e (slotOf_lt _), r.length + 1,
+      r.epochWord, h, r.epoch_room⟩
   else r
 
 @[simp] theorem epoch_append (r : AuditRing) (e : DeclassificationEvent) :
@@ -661,13 +699,13 @@ theorem toList_append (r : AuditRing) (e : DeclassificationEvent)
     rw [getElem_toList]
     by_cases hi : i < r.length
     · rw [List.getElem_append_left (by simpa using hi), getElem_toList]
-      simp only [entry, append, h, dite_true]
+      simp only [entry, append, h, dite_true, epoch]
       rw [Vector.getElem_set_ne]
       exact (slotOf_ne (by omega) (by omega)).symm
     · have hi' : i = r.length := by omega
       subst hi'
       rw [List.getElem_append_right (by simp)]
-      simp [entry, append, h]
+      simp [entry, append, h, epoch]
 
 /-- WS-ZA ZA5.13: **an actor written over an actor's cell**: out of line, and
 its domain read back through `a` (kept when equal), so `a` stays live and is the
@@ -702,29 +740,29 @@ rewritten without building a record, an actor or a `TaintWords`.  The stamp is
 read back through `e`, so `e` stays live and its cell is the one written.  The
 result is the event of those fields whatever `e` held (`overwrite_eq`). -/
 @[inline] def _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite (e : DeclassificationEvent)
-    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (timestamp : Nat)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : Nat) (ws : Bool) : DeclassificationEvent :=
   { srcDomain := srcDomain
     dstDomain := dstDomain
     targetObject := targetId
     authorizationBasis := .policyRule
-    timestamp := if e.timestamp = timestamp then e.timestamp else timestamp
+    stamp := if e.stamp = stamp then e.stamp else stamp
     originatingCore := c
     actor := e.actor.overwrite subject actorDomain
     predecessorWords := e.predecessorWords.overwrite w0 w1 w2 w3 w4 w5 w6 w7 wc ws }
 
 theorem _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite_eq (e : DeclassificationEvent)
-    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (timestamp : Nat)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : Nat) (ws : Bool) :
-    e.overwrite srcDomain dstDomain targetId timestamp c subject actorDomain
+    e.overwrite srcDomain dstDomain targetId stamp c subject actorDomain
         w0 w1 w2 w3 w4 w5 w6 w7 wc ws =
       { srcDomain := srcDomain, dstDomain := dstDomain, targetObject := targetId,
-        authorizationBasis := .policyRule, timestamp := timestamp, originatingCore := c,
+        authorizationBasis := .policyRule, stamp := stamp, originatingCore := c,
         actor := { subject := subject, domain := actorDomain },
         predecessorWords := ⟨w0, w1, w2, w3, w4, w5, w6, w7, wc, ws⟩ } := by
-  by_cases h : e.timestamp = timestamp <;>
+  by_cases h : e.stamp = stamp <;>
     simp [DeclassificationEvent.overwrite, h, DeclassificationActor.overwrite_eq,
       TaintWords.overwrite_eq]
 
@@ -733,10 +771,10 @@ slot `i` where it stands (`Array.modify`, `DeclassificationEvent.overwrite`).
 Out of line, so the ring that holds the array is rebuilt after it with no join
 point between, and is written in place too. -/
 @[noinline] def recordEventSlots (slots : Array DeclassificationEvent) (i : Nat)
-    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (timestamp : Nat)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : Nat) (ws : Bool) : Array DeclassificationEvent :=
-  slots.modify i (·.overwrite srcDomain dstDomain targetId timestamp c subject actorDomain
+  slots.modify i (·.overwrite srcDomain dstDomain targetId stamp c subject actorDomain
     w0 w1 w2 w3 w4 w5 w6 w7 wc ws)
 
 /-- WS-ZA ZA5.13: **record one entry by rewriting its slot**: the slot after
@@ -745,26 +783,26 @@ event the ring alone holds is rewritten in its own cells; the window grows by
 one.  At capacity the ring is returned as it is.  It is the ring's record of the
 event of those fields (`recordEvent_eq`). -/
 @[noinline] def recordEvent (r : AuditRing)
-    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (timestamp : Nat)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : Nat) (ws : Bool) : AuditRing :=
   if h : r.length < maxDeclassificationAuditEntries then
     ⟨⟨recordEventSlots r.slots.toArray (slotOf (r.epoch + r.length)) srcDomain dstDomain
-        targetId timestamp c subject actorDomain w0 w1 w2 w3 w4 w5 w6 w7 wc ws,
-      by simp [recordEventSlots]⟩, r.length + 1, r.epoch, h⟩
+        targetId stamp c subject actorDomain w0 w1 w2 w3 w4 w5 w6 w7 wc ws,
+      by simp [recordEventSlots]⟩, r.length + 1, r.epochWord, h, r.epoch_room⟩
   else r
 
 /-- WS-ZA ZA5.13: the in-place record is the ring's record (`append`) of the
 event of those fields. -/
 theorem recordEvent_eq (r : AuditRing)
-    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (timestamp : Nat)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : Nat) (ws : Bool) :
-    r.recordEvent srcDomain dstDomain targetId timestamp c subject actorDomain
+    r.recordEvent srcDomain dstDomain targetId stamp c subject actorDomain
         w0 w1 w2 w3 w4 w5 w6 w7 wc ws =
       r.append
         { srcDomain := srcDomain, dstDomain := dstDomain, targetObject := targetId,
-          authorizationBasis := .policyRule, timestamp := timestamp, originatingCore := c,
+          authorizationBasis := .policyRule, stamp := stamp, originatingCore := c,
           actor := { subject := subject, domain := actorDomain },
           predecessorWords := ⟨w0, w1, w2, w3, w4, w5, w6, w7, wc, ws⟩ } := by
   unfold recordEvent append
@@ -779,21 +817,38 @@ theorem recordEvent_eq (r : AuditRing)
   · rfl
 
 /-- WS-ZA ZA5.10: **drain `k` entries**: the epoch advances by `k` and the
-window loses its first `k` entries; the slots are not written. -/
+window loses its first `k` entries; the slots are not written.  A drain past the
+word's room (`drainAdmitted`) leaves the ring as it is; the drain refuses before
+it reaches one. -/
 def dropFront (r : AuditRing) (k : Nat) : AuditRing :=
-  ⟨r.slots, r.length - k, r.epoch + k, Nat.le_trans (Nat.sub_le _ _) r.length_le⟩
+  if h : r.drainAdmitted k = true then
+    ⟨r.slots, r.length - k, r.epochWord + UInt64.ofNat k,
+      Nat.le_trans (Nat.sub_le _ _) r.length_le, by
+        have h' : r.epochWord.toNat + k + maxDeclassificationAuditEntries < 2 ^ 64 :=
+          of_decide_eq_true h
+        rw [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : k < 2 ^ 64),
+          Nat.mod_eq_of_lt (by omega)]
+        exact h'⟩
+  else r
 
-@[simp] theorem epoch_dropFront (r : AuditRing) (k : Nat) :
-    (r.dropFront k).epoch = r.epoch + k := rfl
+@[simp] theorem epoch_dropFront (r : AuditRing) (k : Nat) (h : r.drainAdmitted k = true) :
+    (r.dropFront k).epoch = r.epoch + k := by
+  have h' : r.epochWord.toNat + k + maxDeclassificationAuditEntries < 2 ^ 64 :=
+    of_decide_eq_true h
+  simp only [dropFront, h, ↓reduceDIte, epoch]
+  rw [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : k < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega)]
 
 /-- WS-ZA ZA5.10: the ring's drain is the list trail's `drop`. -/
-@[simp] theorem toList_dropFront (r : AuditRing) (k : Nat) :
+@[simp] theorem toList_dropFront (r : AuditRing) (k : Nat) (h : r.drainAdmitted k = true) :
     (r.dropFront k).toList = r.toList.drop k := by
   apply List.ext_getElem
-  · simp [dropFront]
+  · simp [dropFront, h]
   · intro i h1 h2
     rw [getElem_toList, List.getElem_drop, getElem_toList]
-    simp [entry, dropFront, Nat.add_assoc]
+    have hE := epoch_dropFront r k h
+    have hS : (r.dropFront k).slots = r.slots := by simp [dropFront, h]
+    simp only [entry, hE, hS, Nat.add_assoc]
 
 /-- WS-ZA ZA5.10: the window's entries from position `k` on, read off the slots
 — the trail's suffix without building the trail (`entriesFrom_eq_drop`). -/
@@ -808,11 +863,28 @@ theorem entriesFrom_eq_drop (r : AuditRing) (k : Nat) :
     rw [List.getElem_drop, getElem_toList]
     simp [entriesFrom]
 
+/-- The empty ring with `epoch` entries drained before it; an epoch past the
+word's room reads as `0`. -/
+def emptyAt (epoch : Nat) : AuditRing :=
+  if h : epoch + maxDeclassificationAuditEntries < 2 ^ 64 then
+    ⟨empty.slots, 0, UInt64.ofNat epoch, Nat.zero_le _, by
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : epoch < 2 ^ 64)]; exact h⟩
+  else empty
+
+theorem length_emptyAt (epoch : Nat) : (emptyAt epoch).length = 0 := by
+  unfold emptyAt; split <;> rfl
+
+theorem epoch_emptyAt (n : Nat) (h : n + maxDeclassificationAuditEntries < 2 ^ 64) :
+    (emptyAt n).epoch = n := by
+  simp only [emptyAt, h, ↓reduceDIte, epoch]
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : n < 2 ^ 64)]
+
 /-- WS-ZA ZA5.10: the ring holding `l` with `epoch` entries drained before it —
-the trail a test or a witness names as a list.  Entries past the capacity are
+the trail a test or a witness names as a list.  An epoch past the word's room
+reads as `0`.  Entries past the capacity are
 not recorded (`toList_ofList` states the bounded case). -/
 def ofList (l : DeclassificationAuditLog) (epoch : Nat := 0) : AuditRing :=
-  l.foldl append { empty with epoch := epoch }
+  l.foldl append (emptyAt epoch)
 
 theorem toList_foldl_append (l : DeclassificationAuditLog) (r : AuditRing)
     (h : r.length + l.length ≤ maxDeclassificationAuditEntries) :
@@ -839,12 +911,13 @@ theorem toList_ofList (l : DeclassificationAuditLog) (epoch : Nat)
     (ofList l epoch).toList = l := by
   unfold ofList
   rw [toList_foldl_append]
-  · simp [toList, empty]
-  · simpa [empty] using h
+  · simp [toList, length_emptyAt]
+  · rw [length_emptyAt]; omega
 
-@[simp] theorem epoch_ofList (l : DeclassificationAuditLog) (epoch : Nat) :
+@[simp] theorem epoch_ofList (l : DeclassificationAuditLog) (epoch : Nat)
+    (h : epoch + maxDeclassificationAuditEntries < 2 ^ 64) :
     (ofList l epoch).epoch = epoch := by
-  unfold ofList; rw [epoch_foldl_append]
+  unfold ofList; rw [epoch_foldl_append, epoch_emptyAt _ h]
 
 end AuditRing
 
@@ -1122,7 +1195,7 @@ theorem declassificationAuditLog_timestamp_identifies_event
 trails in the timestamp negatives below.  Every field but the timestamp is the
 neutral choice, because the timestamp is the only one the statements read. -/
 def auditTimestampWitness (t : Nat) : DeclassificationEvent :=
-  { DeclassificationEvent.vacant with timestamp := t }
+  { DeclassificationEvent.vacant with stamp := .ofNat t }
 
 /-- WS-SM SM9.A.1a (**the load-bearing negative**): the pre-epoch producer
 **reuses a timestamp after a drain**.

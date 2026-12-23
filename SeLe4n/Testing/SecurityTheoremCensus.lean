@@ -478,7 +478,7 @@ def policyTheorems : List Name := [
   ``SeLe4n.Kernel.RefusalSlot.view_ofView,
   ``SeLe4n.Kernel.SecurityDomain.ofNat_injective,
   ``SeLe4n.Kernel.TCB.scBindingScCode_of_returnBinding,
-  ``SeLe4n.Kernel.TaintWords.decode_singletonWordsFlat,
+  ``SeLe4n.Kernel.TaintWords.decode_singletonOfWord,
   ``SeLe4n.Kernel.activateThreadAt_declassificationTaint,
   ``SeLe4n.Kernel.applyTaintStep_taintHolderAt,
   ``SeLe4n.Kernel.confinedLabelingContext_eq_deploymentLabelingContext,

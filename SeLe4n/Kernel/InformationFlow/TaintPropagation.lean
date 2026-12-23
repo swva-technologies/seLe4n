@@ -1380,13 +1380,19 @@ theorem newlyRecordedEvents_auditDrain (ctx : GenericLabelingContext)
     (st st' : SystemState) (n : Nat)
     (h : auditDrainVisiblePrefix ctx monitorClearance c count st = .ok (n, st')) :
     newlyRecordedEvents st st' = [] := by
+  have hRoom : st.declassificationAudit.drainAdmitted
+      (min count st.declassificationAudit.length) = true := by
+    simpa [SystemState.declassificationAuditLog] using auditDrain_room h
   unfold auditDrainVisiblePrefix at h
   split at h
-  · injection h with hPair
+  · dsimp only at h
+    rw [if_pos hRoom] at h
+    injection h with hPair
     injection hPair with _ hState
     rw [← hState]
     exact newlyRecordedEvents_of_drop _ _
-      (min count st.declassificationAudit.length) (AuditRing.toList_dropFront _ _) rfl
+      (min count st.declassificationAudit.length) (AuditRing.toList_dropFront _ _ hRoom)
+      ((AuditRing.epoch_dropFront _ _ hRoom).trans (by simp [SystemState.declassificationAuditEpoch]))
   · exact absurd h (by simp)
 
 /-- WS-SM SM9.D.13a: **a downgrade originates its own identity** — on the object

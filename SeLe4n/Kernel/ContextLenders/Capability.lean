@@ -194,7 +194,10 @@ theorem auditDrainVisiblePrefix {ctx : GenericLabelingContext}
   of_kept (by
       unfold _root_.SeLe4n.Kernel.auditDrainVisiblePrefix at h
       split at h
-      · cases h; exact chainObjectsKept.of_objects_eq rfl
+      · dsimp only at h
+        split at h
+        case isFalse => cases h
+        cases h; exact chainObjectsKept.of_objects_eq rfl
       · cases h)
     (RecordsFrame.auditDrainVisiblePrefix hInv h)
 

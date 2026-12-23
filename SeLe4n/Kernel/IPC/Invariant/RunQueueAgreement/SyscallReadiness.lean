@@ -1905,7 +1905,10 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
     cases h
     unfold auditDrainVisiblePrefix at hA
     split at hA
-    · cases hA
+    · dsimp only at hA
+      split at hA
+      case isFalse => cases hA
+      cases hA
       refine readyKeptStage.of_stage ?_
       refine SystemState.RunQueueStage.trans ?_ (writeCallReturnWord_runQueueStage _ _ _)
       exact SystemState.RunQueueStage.of_frame rfl rfl rfl

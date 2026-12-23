@@ -1419,7 +1419,7 @@ def runEnforcementBridgeChecks : IO Unit := do
   let event : SeLe4n.Kernel.DeclassificationEvent :=
     { srcDomain := ⟨2⟩, dstDomain := ⟨0⟩, targetObject := ⟨902⟩,
       authorizationBasis := .policyRule,
-      timestamp := 0, originatingCore := bootCoreId,
+      stamp := 0, originatingCore := bootCoreId,
       actor := { subject := ⟨1⟩, domain := ⟨2⟩ },
       predecessorWords := {} }
   let emptyLog : SeLe4n.Kernel.DeclassificationAuditLog := []
@@ -1431,7 +1431,7 @@ def runEnforcementBridgeChecks : IO Unit := do
   let event2 : SeLe4n.Kernel.DeclassificationEvent :=
     { srcDomain := ⟨3⟩, dstDomain := ⟨1⟩, targetObject := ⟨903⟩,
       authorizationBasis := .integratorOverride "system-integrator-override",
-      timestamp := 1, originatingCore := bootCoreId,
+      stamp := 1, originatingCore := bootCoreId,
       actor := { subject := ⟨2⟩, domain := ⟨3⟩ },
       predecessorWords := {} }
   let log2 := SeLe4n.Kernel.recordDeclassification log1 event2

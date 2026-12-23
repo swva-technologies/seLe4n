@@ -2496,10 +2496,10 @@ example (c : CoreId) (actor : DeclassificationActor) (src dst : SecurityDomain)
 -- surviving entry (`preEpochTimestamp_reused_after_drain`).
 example (c : CoreId) (actor : DeclassificationActor) (src dst : SecurityDomain)
     (targetId : SeLe4n.ObjId)
-    (epoch position : Nat) (tags : TaintWords) :
+    (epoch position : Nat) (tags : TaintWords) (hFit : epoch + position < 2 ^ 64) :
     (declassificationEventOnCore c actor src dst targetId epoch position tags).timestamp =
       epoch + position :=
-  declassificationEventOnCore_timestamp c actor src dst targetId epoch position tags
+  declassificationEventOnCore_timestamp c actor src dst targetId epoch position tags hFit
 
 -- SM8.C.3: every event the attributed entry point records is attributable in the
 -- state an auditor inspects — no hypothesis relating the caller to the state.
@@ -5593,7 +5593,7 @@ which is itself part of the channel's shape (occupancy, not content). -/
 private def auditOccupancyProbeEvent : DeclassificationEvent :=
   { srcDomain := ⟨0⟩, dstDomain := ⟨0⟩, targetObject := SeLe4n.ObjId.ofNat 0,
     authorizationBasis := .integratorOverride "cc8-occupancy-probe",
-    timestamp := 0, originatingCore := c0,
+    stamp := 0, originatingCore := c0,
     actor := { subject := lowCurrent, domain := ⟨0⟩ },
     predecessorWords := {} }
 
@@ -6001,7 +6001,7 @@ private def attributableCheck (st : SystemState) (e : DeclassificationEvent) : B
 private def integratorEvent : DeclassificationEvent :=
   { srcDomain := declassSecret, dstDomain := declassPublic, targetObject := declassTargetB,
     authorizationBasis := .integratorOverride "site-security-officer",
-    timestamp := 2, originatingCore := c2,
+    stamp := 2, originatingCore := c2,
     actor := { subject := highCurrent, domain := declassSecret },
     predecessorWords := {} }
 
@@ -6445,7 +6445,7 @@ private def runDeclassifyCapacityChecks : IO Unit := do
   IO.println "--- §6.10 SM8.C.8 the fail-closed capacity bound ---"
   let fullEntry : DeclassificationEvent :=
     { srcDomain := declassSecret, dstDomain := declassPublic, targetObject := declassTargetA,
-      authorizationBasis := .policyRule, timestamp := 0, originatingCore := c0,
+      authorizationBasis := .policyRule, stamp := 0, originatingCore := c0,
       actor := { subject := highCurrent, domain := declassSecret },
       predecessorWords := {} }
   let fullTrail : DeclassificationAuditLog :=
@@ -6577,7 +6577,7 @@ private def runDeclassifyChainTopologyChecks : IO Unit := do
   -- topology; §12 is where the causal conjunct itself is exercised.
   let mk (src dst : SecurityDomain) (core : CoreId) (ts : Nat) : DeclassificationEvent :=
     { srcDomain := src, dstDomain := dst, targetObject := declassTargetA,
-      authorizationBasis := .policyRule, timestamp := ts, originatingCore := core,
+      authorizationBasis := .policyRule, stamp := .ofNat ts, originatingCore := core,
       actor := { subject := highCurrent, domain := src },
       predecessorWords :=
         (if ts = 0 then DeclassificationTaint.empty
@@ -6622,11 +6622,11 @@ private def runDeclassifyChainTopologyChecks : IO Unit := do
   assertBool "NEGATIVE: two causally unrelated downgrades are NOT a linked chain"
     (!declassificationChainLinked
       [{ srcDomain := ⟨2⟩, dstDomain := ⟨1⟩, targetObject := ⟨100⟩,
-         authorizationBasis := .policyRule, timestamp := 0, originatingCore := c0,
+         authorizationBasis := .policyRule, stamp := 0, originatingCore := c0,
          actor := { subject := highCurrent, domain := ⟨2⟩ },
          predecessorWords := {} },
        { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨200⟩,
-         authorizationBasis := .policyRule, timestamp := 1, originatingCore := c0,
+         authorizationBasis := .policyRule, stamp := 1, originatingCore := c0,
          actor := { subject := lowCurrent, domain := ⟨1⟩ },
          predecessorWords := {} }])
 
@@ -8341,7 +8341,7 @@ private def auditPartialReader : SecurityDomain := embedLegacyLabel SecurityLabe
 private def auditEntry (src dst : SecurityDomain) (target : SeLe4n.ObjId)
     (ts : Nat) (c : CoreId) : DeclassificationEvent :=
   { srcDomain := src, dstDomain := dst, targetObject := target,
-    authorizationBasis := .policyRule, timestamp := ts, originatingCore := c,
+    authorizationBasis := .policyRule, stamp := .ofNat ts, originatingCore := c,
     actor := { subject := lowCurrent, domain := src },
     predecessorWords := {} }
 
@@ -9163,31 +9163,26 @@ private def runAuditReaderClassChecks : IO Unit := do
         auditMonitorReader auditMixedState (.coreAndTrust 2) with
      | .error _ => false
      | .ok _ => true)
-  -- The fail-closed width, exercised AT THE READER rather than at the pure
-  -- count function: an entry whose exported field is at the 2^128 bound is
-  -- REFUSED with `.auditFieldTooLarge` on both the count and the chunk arms.
-  -- (Constructible only by fixture — `auditFieldBound_unreachable_in_kernel`
-  -- is the arithmetic that no kernel-produced trail reaches it — but a
-  -- fail-closed arm no test drives is an arm whose failure mode is
-  -- unwitnessed.)
-  let hugeState : SystemState :=
+  -- The widest stamp an entry can hold, read AT THE READER: a stamp is a word,
+  -- so it always exports, in two chunks (`auditFieldBound_unreachable_in_kernel`).
+  let widestState : SystemState :=
     { niState with declassificationAudit :=
-        AuditRing.ofList [{ auditVisibleEntryFirst with timestamp := 2 ^ 128 }] }
-  assertBool "NEGATIVE: a field at the exported width is REFUSED at the reader, not truncated"
-    ((match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader hugeState (.fieldChunkCount 0 .timestamp) with
-      | .error e => decide (e = KernelError.auditFieldTooLarge)
-      | .ok _ => false) &&
-     (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader hugeState (.field 0 .timestamp 0) with
-      | .error e => decide (e = KernelError.auditFieldTooLarge)
-      | .ok _ => false))
-  -- …and the SAME entry read by a PARTIAL reader succeeds, because its
-  -- identity is the view-local index — the two-class rule doing real work on
-  -- the fail-closed boundary itself.
+        AuditRing.ofList [{ auditVisibleEntryFirst with stamp := 0xfffffffffffffffe }] }
+  assertBool "the widest stamp exports exactly, in two chunks"
+    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
+        auditMonitorReader widestState (.fieldChunkCount 0 .timestamp),
+      auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
+        auditMonitorReader widestState (.field 0 .timestamp 0),
+      auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
+        auditMonitorReader widestState (.field 0 .timestamp 1) with
+     | .ok n, .ok lo, .ok hi =>
+         decide (n = 2) && decide (lo = 0xfffffffe) && decide (hi = 0xffffffff)
+     | _, _, _ => false)
+  -- …and the SAME entry read by a PARTIAL reader names no stamp, because its
+  -- identity is the view-local index.
   assertBool "…while a partial reader's view-local identity for it still exports"
     (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader hugeState (.field 0 .timestamp 0) with
+        auditPartialReader widestState (.field 0 .timestamp 0) with
      | .ok v => decide (v = 0)
      | .error _ => false)
   -- A chunk index past the field's width is refused — the third fail-closed
@@ -9204,7 +9199,7 @@ private def runAuditReaderClassChecks : IO Unit := do
   assertBool "NEGATIVE: the 2^64 boundary guard refuses rather than wraps"
     (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
         .status
-        { auditMixedState with declassificationAudit := AuditRing.ofList auditMixedTrail (2 ^ 64) }
+        { auditMixedState with declassificationAudit := AuditRing.ofList auditMixedTrail (2 ^ 63) }
         with
      | .error e => decide (e = KernelError.auditFieldTooLarge)
      | .ok _ => false)
@@ -9289,6 +9284,21 @@ private def runAuditDrainChecks : IO Unit := do
      | .ok (n, st) =>
          decide (n = 0) && decide (st.declassificationAuditLog = []) &&
          decide (st.declassificationAuditEpoch = 3))
+  -- The epoch is a word, so a drain that would leave no room for a full trail's
+  -- stamps past it is refused, and the last epoch with room is reached exactly.
+  let lastEpoch : Nat := 2 ^ 64 - maxDeclassificationAuditEntries - 1
+  let drainAt := fun (epoch count : Nat) =>
+    auditDrainVisiblePrefix auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1 count
+      { auditMixedState with
+        declassificationAudit := AuditRing.ofList auditMixedTrail epoch }
+  assertBool "NEGATIVE: a drain past the epoch word's room is refused resourceExhausted"
+    (match drainAt lastEpoch 1 with
+     | .error e => decide (e = KernelError.resourceExhausted)
+     | .ok _ => false)
+  assertBool "…while a drain up to that room succeeds, and its epoch is exact"
+    (match drainAt (lastEpoch - 1) 1 with
+     | .ok (n, st) => decide (n = 2) && decide (st.declassificationAuditEpoch = lastEpoch)
+     | .error _ => false)
   -- PR #870 review (P1), the destruction guard at the transition itself: under
   -- the RAW low clearance, core 0's public subject passes the reflexive
   -- monitor gate — the review's exploit shape — and before the guard it would
@@ -10671,13 +10681,13 @@ private def runTaintRetypeChecks : IO Unit := do
 which received hop 1's content and one of which did not. -/
 private def causalHopOne : DeclassificationEvent :=
   { srcDomain := declassSecret, dstDomain := declassMiddle, targetObject := declassTargetA,
-    authorizationBasis := .policyRule, timestamp := 0, originatingCore := c1,
+    authorizationBasis := .policyRule, stamp := 0, originatingCore := c1,
     actor := { subject := highCurrent, domain := declassSecret },
     predecessorWords := {} }
 
 private def causalHopTwo (tags : DeclassificationTaint) : DeclassificationEvent :=
   { srcDomain := declassMiddle, dstDomain := declassPublic, targetObject := declassTargetB,
-    authorizationBasis := .policyRule, timestamp := 1, originatingCore := c0,
+    authorizationBasis := .policyRule, stamp := 1, originatingCore := c0,
     actor := { subject := lowCurrent, domain := declassMiddle },
     predecessorWords := tags.toWords }
 

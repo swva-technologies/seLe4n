@@ -582,21 +582,19 @@ theorem joinImpl_eq_flat (a b : TaintWords) : joinImpl a b = joinFlat a b := by
   funext a b
   rw [join_eq_impl, joinImpl_eq_flat]
 
-/-- WS-ZA ZA5.12: `singletonWords` as compiled: its two outcomes chosen field by
-field, so a fused origination's singleton reaches the join as scalars
-(`singletonWordsFlat_eq`). -/
-@[inline] def singletonWordsFlat (t : Nat) : TaintWords :=
-  selectWords (decide (t < UInt64.size)) { tag0 := t.toUInt64, count := 1 } topWords
+/-- The words of the tag set holding one stamp, from the stamp's word: a word is
+always in range, so no width is tested (`singletonOfWord_eq`). -/
+@[inline] def singletonOfWord (t : UInt64) : TaintWords := { tag0 := t, count := 1 }
 
-theorem singletonWordsFlat_eq (t : Nat) : singletonWordsFlat t = singletonWords t := by
-  unfold singletonWordsFlat singletonWords
-  rw [selectWords_eq]
-  by_cases h : t < UInt64.size <;> simp [h]
+theorem singletonOfWord_eq (t : UInt64) : singletonOfWord t = singletonWords t.toNat := by
+  unfold singletonOfWord singletonWords
+  rw [if_pos t.toNat_lt]
+  simp
 
 /-- The words a singleton is written as decode to the singleton. -/
-@[simp] theorem decode_singletonWordsFlat (t : Nat) :
-    (singletonWordsFlat t).decode = DeclassificationTaint.singleton t := by
-  rw [singletonWordsFlat_eq, singletonWords_eq, DeclassificationTaint.decode_toWords]
+@[simp] theorem decode_singletonOfWord (t : UInt64) :
+    (singletonOfWord t).decode = DeclassificationTaint.singleton t.toNat := by
+  rw [singletonOfWord_eq, singletonWords_eq, DeclassificationTaint.decode_toWords]
 
 /-- The words a join writes decode to the join of the operands' taints. -/
 @[simp] theorem decode_join (a b : TaintWords) :

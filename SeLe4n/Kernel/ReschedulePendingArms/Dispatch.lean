@@ -2123,7 +2123,10 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     cases h
     unfold auditDrainVisiblePrefix at hA
     split at hA
-    · cases hA
+    · dsimp only at hA
+      split at hA
+      case isFalse => cases hA
+      cases hA
       refine stepCoversInv_trans (stepCovers_of_scheduler_eq (keyInputsEq_of_objects_eq rfl) rfl) ?_
       apply capabilityKeyFrame.stepCoversInv
       all_goals first

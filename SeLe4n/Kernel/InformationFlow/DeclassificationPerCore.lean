@@ -389,7 +389,8 @@ theorem declassifyStoreOnCore_preserves_wellFormed
   unfold declassificationTrailWellFormed at hWF ⊢
   rw [hLog, hEpoch]
   exact recordDeclassification_preserves_timestampsFrom _ st.declassificationAuditLog _ hWF
-    (by simp; rfl)
+    ((declassifyStoreEventWithTags_timestamp ..).trans (by
+      rw [SystemState.declassificationAuditLog, AuditRing.length_toList]))
 
 /-- WS-SM SM8.C.5 (**audit soundness**): a recorded event's basis is not a
 claim, it is a check that ran.  Both halves of `isDeclassificationAuthorized`
@@ -602,7 +603,7 @@ theorem declassificationEventAttributable_not_state_stable :
               (default : SystemState).scheduler.setCurrentOnCore bootCoreId (some ⟨1⟩) },
           (default : SystemState),
           { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨0⟩,
-            authorizationBasis := .policyRule, timestamp := 0,
+            authorizationBasis := .policyRule, stamp := 0,
             originatingCore := bootCoreId,
             actor := { subject := ⟨1⟩, domain := ⟨1⟩ },
             predecessorWords := {} }, ?_, ?_⟩
@@ -1084,7 +1085,18 @@ theorem declassificationChain_recorded_across_cores
   · -- the hops compose (`b` is both), and the second timestamp is the first plus one
     have hLen₁' : st₁.declassificationAudit.length = st.declassificationAudit.length + 1 := by
       simpa using hLen₁
-    simp [declassificationChainComposes, declassificationEventOnCore, hLen₁', hEpoch₁]
+    have hLt : (declassifyStoreEvent c₁ actor₁ a b target₁ st).timestamp <
+        (declassifyStoreEvent c₂ actor₂ b d target₂ st₁).timestamp := by
+      have h₁ : (declassifyStoreEvent c₁ actor₁ a b target₁ st).timestamp =
+          st.declassificationAuditEpoch + st.declassificationAudit.length :=
+        declassifyStoreEventWithTags_timestamp ..
+      have h₂ : (declassifyStoreEvent c₂ actor₂ b d target₂ st₁).timestamp =
+          st₁.declassificationAuditEpoch + st₁.declassificationAudit.length :=
+        declassifyStoreEventWithTags_timestamp ..
+      omega
+    have hDom : (declassifyStoreEvent c₁ actor₁ a b target₁ st).dstDomain =
+        (declassifyStoreEvent c₂ actor₂ b d target₂ st₁).srcDomain := rfl
+    simp [declassificationChainComposes, hLt, hDom]
   · refine (chainRecordedIn_iff _ _).mpr ?_
     intro e hMem
     rw [hLog₂, hLog₁]
@@ -1264,7 +1276,7 @@ theorem crossCoreChain_launders_witness :
               (decide (src.id = 2) && decide (dst.id = 1)) ||
               (decide (src.id = 1) && decide (dst.id = 0)) },
           [ { srcDomain := ⟨2⟩, dstDomain := ⟨1⟩, targetObject := ⟨901⟩,
-              authorizationBasis := .policyRule, timestamp := 0,
+              authorizationBasis := .policyRule, stamp := 0,
               originatingCore := bootCoreId,
               actor := { subject := ⟨1⟩, domain := ⟨2⟩ },
               predecessorWords := {} }
@@ -1275,7 +1287,7 @@ theorem crossCoreChain_launders_witness :
           -- conjunct, and why the witness had to be strengthened rather than
           -- left alone.
           , { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨902⟩,
-              authorizationBasis := .policyRule, timestamp := 1,
+              authorizationBasis := .policyRule, stamp := 1,
               originatingCore := ⟨2, by decide⟩,
               actor := { subject := ⟨2⟩, domain := ⟨1⟩ },
               predecessorWords := (DeclassificationTaint.singleton 0).toWords } ],
@@ -1326,13 +1338,13 @@ private def causalWitnessSubject : SeLe4n.ThreadId := ⟨1⟩
 
 private def causalWitnessFirst : DeclassificationEvent :=
   { srcDomain := ⟨2⟩, dstDomain := ⟨1⟩, targetObject := ⟨100⟩,
-    authorizationBasis := .policyRule, timestamp := 0, originatingCore := bootCoreId,
+    authorizationBasis := .policyRule, stamp := 0, originatingCore := bootCoreId,
     actor := { subject := ⟨9⟩, domain := ⟨2⟩ },
     predecessorWords := {} }
 
 private def causalWitnessSecond (tags : DeclassificationTaint) : DeclassificationEvent :=
   { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨200⟩,
-    authorizationBasis := .policyRule, timestamp := 1, originatingCore := bootCoreId,
+    authorizationBasis := .policyRule, stamp := 1, originatingCore := bootCoreId,
     actor := { subject := causalWitnessSubject, domain := ⟨1⟩ },
     predecessorWords := tags.toWords }
 
@@ -2071,7 +2083,7 @@ theorem recordDeclassification_admits_ill_formed :
       declassificationAuditLogWellFormed log = true ∧
         declassificationAuditLogWellFormed (recordDeclassification log e) = false := by
   refine ⟨[], { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨0⟩,
-                authorizationBasis := .policyRule, timestamp := 7,
+                authorizationBasis := .policyRule, stamp := 7,
                 originatingCore := bootCoreId,
                 actor := { subject := ⟨1⟩, domain := ⟨1⟩ },
                 predecessorWords := {} }, rfl, rfl⟩
@@ -3078,6 +3090,8 @@ theorem auditDrain_preserves_auditObservationalEquivalence
     s₁ n₁ s₁' hStep₁
   obtain ⟨hSt₂, -, -⟩ := auditDrain_frame (liftLegacyContext ctx) monitorClearance c count
     s₂ n₂ s₂' hStep₂
+  have hRoom₁ := auditDrain_room hStep₁
+  have hRoom₂ := auditDrain_room hStep₂
   subst hSt₁; subst hSt₂
   refine ⟨hProj, fun str => ?_⟩
   cases str
@@ -3090,10 +3104,12 @@ theorem auditDrain_preserves_auditObservationalEquivalence
   refine ⟨?_, fun _ => ?_⟩
   · show auditLogVisibleTo (liftLegacyContext ctx) reader (AuditRing.toList _) =
       auditLogVisibleTo (liftLegacyContext ctx) reader (AuditRing.toList _)
-    simp only [AuditRing.toList_dropFront, SystemState.declassificationAuditLog]
+    rw [AuditRing.toList_dropFront _ _ hRoom₁, AuditRing.toList_dropFront _ _ hRoom₂]
+    simp only [SystemState.declassificationAuditLog]
     rw [hTrail']
   · show (AuditRing.dropFront _ _).epoch = (AuditRing.dropFront _ _).epoch
-    simp only [AuditRing.epoch_dropFront, SystemState.declassificationAuditLog]
+    rw [AuditRing.epoch_dropFront _ _ hRoom₁, AuditRing.epoch_dropFront _ _ hRoom₂]
+    simp only [SystemState.declassificationAuditLog]
     rw [hTrail', hEpoch']
 
 /-- WS-SM SM9.B.10 (**the refusal seam's congruence**): two equivalent states

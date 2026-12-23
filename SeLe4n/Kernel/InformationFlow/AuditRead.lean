@@ -564,7 +564,7 @@ so a protocol claiming to export any `Nat` cannot be honest — a value needing
 would need per-caller kernel state, which is not constructible (see
 `observerScopedGeneration_not_mountable`).  So the export is capped at
 `maxAuditFieldChunks` and **fails closed** above it.  `auditFieldBound_unreachable_in_kernel`
-states the concrete inequality that makes the cap unreachable in practice, and
+states that no recorded timestamp reaches the cap, and
 the reader still refuses rather than truncating, so the worst case is a refused
 read and never a silently wrong value.
 
@@ -581,7 +581,7 @@ def auditFieldChunkModulus : Nat := 4294967296
 
 /-- WS-SM SM9.A.2: the exported width, in chunks.  Four 32-bit chunks is 128
 bits (`auditFieldExportBound`), which `auditFieldBound_unreachable_in_kernel`
-shows no kernel-reachable value attains. -/
+shows no recorded timestamp attains. -/
 def maxAuditFieldChunks : Nat := 4
 
 /-- WS-SM SM9.A.2: `2^128`, the first value the reader refuses to export. -/
@@ -739,19 +739,15 @@ theorem auditReadField_reconstructs (v n : Nat)
 
 /-- WS-SM SM9.A.2: **the exported width is unreachable in the kernel.**
 
-The cap is arithmetic, not a hope — and this matters most for the timestamp,
-which is `epoch + index` over an epoch every drain advances, so "bounded in
-practice" is not available the way it is for object ids.  Reaching the cap would
-need `2^128` recorded downgrades; at one per nanosecond that is on the order of
-`10^22` years.  The reader still fails closed above it, so the worst case is a
-refused read rather than a silently truncated identity. -/
-theorem auditFieldBound_unreachable_in_kernel (epoch : Nat)
-    (hEpoch : epoch + maxDeclassificationAuditEntries < 2 ^ 128) :
-    ∀ i < maxDeclassificationAuditEntries,
-      (auditFieldChunkCount? (epoch + i)).isSome = true := by
-  intro i hi
+This matters most for the timestamp, which is `epoch + index` over an epoch every
+drain advances.  An entry's stamp is a machine word (`DeclassificationEvent.stamp`),
+and a drain that would leave no room for a later one is refused
+(`AuditRing.drainAdmitted`), so every timestamp has a chunk count and a read of it
+is never refused for its width. -/
+theorem auditFieldBound_unreachable_in_kernel (e : DeclassificationEvent) :
+    (auditFieldChunkCount? e.timestamp).isSome = true := by
   rw [auditFieldChunkCount?_isSome_iff]
-  omega
+  exact Nat.lt_trans e.stamp.toNat_lt (by decide)
 
 -- ============================================================================
 -- §3b  SM9.A.2 — the authorization basis's designation
@@ -2026,14 +2022,22 @@ so surviving timestamps keep their identities and the next append cannot reuse
 one (`auditDrain_next_timestamp_fresh`).  Returns the new trail length, which
 for any caller the guard admits **is** its own new visible length
 (`auditDrain_returned_length_is_visible` — no longer conditional on an operator
-obligation). -/
+obligation).
+
+The epoch is a machine word.  A drain that would carry a later stamp past it is
+refused with `.resourceExhausted` before anything is removed
+(`AuditRing.drainAdmitted`), as a mapping past its epoch's room is, so no stamp
+ever wraps onto one already issued. -/
 def auditDrainVisiblePrefix (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId) (count : Nat) : Kernel Nat :=
   fun st =>
     if auditMonitorGate ctx monitorClearance st c && auditDrainViewComplete ctx st c then
       let removed := min count st.declassificationAudit.length
-      .ok (st.declassificationAudit.length - removed,
-           { st with declassificationAudit := st.declassificationAudit.dropFront removed })
+      if st.declassificationAudit.drainAdmitted removed then
+        .ok (st.declassificationAudit.length - removed,
+             { st with declassificationAudit := st.declassificationAudit.dropFront removed })
+      else
+        .error .resourceExhausted
     else
       .error .illegalAuthority
 
@@ -2055,6 +2059,22 @@ theorem auditDrain_unconfigured_denied (ctx : GenericLabelingContext)
   unfold auditMonitorGate
   cases auditReaderDomain ctx st c <;> rfl
 
+/-- A drain that succeeds had room in the epoch's word for what it removed. -/
+theorem auditDrain_room {ctx : GenericLabelingContext}
+    {monitorClearance : Option SecurityDomain} {c : CoreId} {count : Nat}
+    {st : SystemState} {n : Nat} {st' : SystemState}
+    (hStep : auditDrainVisiblePrefix ctx monitorClearance c count st = .ok (n, st')) :
+    st.declassificationAudit.drainAdmitted
+      (min count st.declassificationAuditLog.length) = true := by
+  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList]
+  unfold auditDrainVisiblePrefix at hStep
+  split at hStep
+  · dsimp only at hStep
+    split at hStep
+    · assumption
+    · cases hStep
+  · cases hStep
+
 /-- WS-SM SM9.A.3 (**the frame**): a successful drain writes the trail and the
 epoch and **nothing else** — not the object store, not the scheduler, not a
 single SM7 memory-model field — and passed **both** gates: the configured
@@ -2072,6 +2092,9 @@ theorem auditDrain_frame (ctx : GenericLabelingContext)
   unfold auditDrainVisiblePrefix at hStep
   split at hStep
   · rename_i hGate
+    dsimp only at hStep
+    split at hStep
+    case isFalse => cases hStep
     simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
     simp only [SystemState.declassificationAuditLog, AuditRing.length_toList]
     exact ⟨hStep.2.symm, hStep.1.symm, by simpa using hGate⟩
@@ -2132,7 +2155,7 @@ theorem auditDrain_returned_length_is_visible (ctx : GenericLabelingContext)
   show n = (auditLogVisibleTo ctx reader
     (st.declassificationAudit.dropFront
       (min count st.declassificationAuditLog.length)).toList).length
-  rw [AuditRing.toList_dropFront, hViewPost, List.length_drop, hn]
+  rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep), hViewPost, List.length_drop, hn]
 
 /-- WS-SM SM9.A.3: **a qualifying caller sees the whole trail.**
 
@@ -2650,7 +2673,8 @@ theorem auditDrain_preserves_wellFormed_at_epoch (ctx : GenericLabelingContext)
   show auditTimestampsFrom
     (st.declassificationAudit.dropFront (min count st.declassificationAuditLog.length)).epoch
     (st.declassificationAudit.dropFront (min count st.declassificationAuditLog.length)).toList = true
-  rw [AuditRing.toList_dropFront, AuditRing.epoch_dropFront]
+  rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep),
+    AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
   exact auditTimestampsFrom_drop _ _ _ hWF
 
 /-- WS-SM SM9.A.3: the epoch is **monotone** — a drain advances it, never
@@ -2662,8 +2686,9 @@ theorem auditDrain_monotone_epoch (ctx : GenericLabelingContext)
     st.declassificationAuditEpoch ≤ st'.declassificationAuditEpoch := by
   obtain ⟨hSt', -, -⟩ := auditDrain_frame ctx monitorClearance c count st n st' hStep
   subst hSt'
-  show st.declassificationAuditEpoch ≤
-    st.declassificationAuditEpoch + min count st.declassificationAuditLog.length
+  show st.declassificationAudit.epoch ≤ (st.declassificationAudit.dropFront
+    (min count st.declassificationAuditLog.length)).epoch
+  rw [AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
   omega
 
 /-- WS-SM SM9.A.3 (**the headline the epoch exists for**): after a drain, the
@@ -2708,12 +2733,14 @@ theorem auditDrain_fully_clears_for_dominating_reader (ctx : GenericLabelingCont
   refine ⟨?_, ?_, ?_⟩
   · show (st.declassificationAudit.dropFront
       (min count st.declassificationAuditLog.length)).toList = []
-    rw [AuditRing.toList_dropFront]
+    rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep)]
     simp only [hMin]
     exact List.drop_length
   · simp only [hn, hMin]; omega
-  · show st.declassificationAuditEpoch + min count st.declassificationAuditLog.length =
-      st.declassificationAuditEpoch + st.declassificationAuditLog.length
+  · show (st.declassificationAudit.dropFront
+      (min count st.declassificationAuditLog.length)).epoch =
+      st.declassificationAudit.epoch + st.declassificationAuditLog.length
+    rw [AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
     simp only [hMin]
 
 /-- WS-SM SM9.A.3: the returned length never exceeds the pre-state trail's —

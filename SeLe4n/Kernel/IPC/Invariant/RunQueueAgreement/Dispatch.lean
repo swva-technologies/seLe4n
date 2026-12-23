@@ -1466,7 +1466,10 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     cases h
     unfold auditDrainVisiblePrefix at hA
     split at hA
-    · cases hA
+    · dsimp only at hA
+      split at hA
+      case isFalse => cases hA
+      cases hA
       refine RunQueueStage.entry ?_
       refine RunQueueStage.trans ?_ (Architecture.writeCallReturnWord_of_frame (RunQueueStage _)
         (RunQueueStage.of_frame rfl rfl rfl) (fun _ => writeReturnFrameToTcb_runQueueStage _ _ _))
