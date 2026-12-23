@@ -421,12 +421,12 @@ def emptyFrozenSystemState : FrozenSystemState :=
     objectIndexGhost := SeLe4n.Erased.mk []
     objectIndexSetGhost := SeLe4n.Erased.mk ∅
     tlb := TlbState.empty
-    perCoreTlb := _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
+    perCoreTlb := SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
     declassificationAuditLog := []
     declassificationAuditEpoch := 0
     declassificationRefusals := SeLe4n.Kernel.RefusalLedger.initial
     perCoreICache :=
-      _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
+      SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
     pendingIcacheMaintenance := []
     physicalWrites := .empty }
 

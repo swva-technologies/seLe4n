@@ -315,7 +315,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Platform.FFI.initialiseKernelState",
       callee := "SeLe4n.Model.SystemState.withFreshAuditRing", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Platform.FFI.initialiseKernelState",
-      callee := "SeLe4n.Model.SystemState.withFreshCoreCaches", count := 1 }
+      callee := "SeLe4n.Model.SystemState.withFreshIcacheLedger", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Platform.FFI.initialiseKernelState",
       callee := "SeLe4n.Model.SystemState.withFreshIrqLines", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Platform.FFI.initialiseKernelState",

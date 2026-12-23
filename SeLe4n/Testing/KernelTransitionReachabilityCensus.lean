@@ -1034,7 +1034,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Architecture.tlbShootdownDrainOnCore
   , `SeLe4n.Kernel.Architecture.tlbShootdownLocal
   , `SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCore
-  , `SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCoreRetire
   , `SeLe4n.Kernel.Architecture.vspaceLookup
   , `SeLe4n.Kernel.Architecture.vspaceLookupFull
   , `SeLe4n.Kernel.Architecture.vspaceMapPageChecked

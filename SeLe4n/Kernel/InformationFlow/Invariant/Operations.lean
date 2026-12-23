@@ -4053,7 +4053,7 @@ handler, `tlbInvalidateOnAllCores`, the live catch-up commit) trivially
 preserves `projectState` and hence `lowEquivalent`. -/
 theorem perCoreTlb_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (v : _root_.Vector SeLe4n.Model.TlbState SeLe4n.Kernel.Concurrency.numCores) :
+    (v : SeLe4n.GhostVector SeLe4n.Model.TlbState SeLe4n.Kernel.Concurrency.numCores) :
     projectState ctx observer { st with perCoreTlb := v } =
       projectState ctx observer st := rfl
 
@@ -4068,7 +4068,7 @@ the live `.vspaceUnmap` maintenance seam built on them)
 trivially preserves `projectState` and hence `lowEquivalent`. -/
 theorem perCoreICache_write_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (v : _root_.Vector SeLe4n.Model.ICacheState SeLe4n.Kernel.Concurrency.numCores) :
+    (v : SeLe4n.GhostVector SeLe4n.Model.ICacheState SeLe4n.Kernel.Concurrency.numCores) :
     projectState ctx observer { st with perCoreICache := v } =
       projectState ctx observer st := rfl
 

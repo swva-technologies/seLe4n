@@ -8,6 +8,7 @@
   "SeLe4n.Deadline.instToString",
   "SeLe4n.DomainId.instToString",
   "SeLe4n.Erased.instInhabited",
+  "SeLe4n.GhostVector.instInhabited",
   "SeLe4n.InterfaceId.instToString",
   "SeLe4n.Irq.instToString",
   "SeLe4n.Kernel.Architecture.AccessPermission.ctorElim",
@@ -349,6 +350,8 @@
   "SeLe4n.Kernel.Architecture.decodeShareability",
   "SeLe4n.Kernel.Architecture.descriptorToUInt64",
   "SeLe4n.Kernel.Architecture.handleTlbShootdownReqOnCoreInWindow",
+  "SeLe4n.Kernel.Architecture.icFetchOnCore",
+  "SeLe4n.Kernel.Architecture.icInvalidateOnCore",
   "SeLe4n.Kernel.Architecture.icacheLinesPerPage",
   "SeLe4n.Kernel.Architecture.instBEqAccessPermission",
   "SeLe4n.Kernel.Architecture.instBEqCacheLineState",
@@ -365,7 +368,6 @@
   "SeLe4n.Kernel.Architecture.instDecidableEqExceptionContext.decEq",
   "SeLe4n.Kernel.Architecture.instDecidableEqFaultReplyOutcome",
   "SeLe4n.Kernel.Architecture.instDecidableEqFpAccessOutcome",
-  "SeLe4n.Kernel.Architecture.instDecidableEqICacheInvalidation",
   "SeLe4n.Kernel.Architecture.instDecidableEqInFlightContext",
   "SeLe4n.Kernel.Architecture.instDecidableEqPageAttributes",
   "SeLe4n.Kernel.Architecture.instDecidableEqPageAttributes.decEq",
@@ -476,13 +478,14 @@
   "SeLe4n.Kernel.Architecture.shootdownPostedOpsOfOne",
   "SeLe4n.Kernel.Architecture.shootdownRoundLockAcquireCas",
   "SeLe4n.Kernel.Architecture.shootdownRoundLockReleaseStore",
+  "SeLe4n.Kernel.Architecture.shootdownRoundPerCore",
   "SeLe4n.Kernel.Architecture.stageTimeoutFrame",
   "SeLe4n.Kernel.Architecture.syscallAbiVersion",
   "SeLe4n.Kernel.Architecture.tlbFlushByPage",
   "SeLe4n.Kernel.Architecture.tlbFlushByPageWithShootdown",
   "SeLe4n.Kernel.Architecture.tlbShootdownBroadcastIn",
   "SeLe4n.Kernel.Architecture.tlbShootdownDrainOnCoreInWindow",
-  "SeLe4n.Kernel.Architecture.tlbWalkEntry",
+  "SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCore",
   "SeLe4n.Kernel.Architecture.toPagePermissions",
   "SeLe4n.Kernel.Architecture.trapFramePstateWord",
   "SeLe4n.Kernel.Architecture.trapFrameSpWord",
@@ -2047,6 +2050,7 @@
   "SeLe4n.Model._aux_SeLe4n_Model_State___macroRules_SeLe4n_Model_tacticGhost_field_kept_1",
   "SeLe4n.Model._aux_SeLe4n_Model_State___macroRules_SeLe4n_Model_tacticGhosts_kept_1",
   "SeLe4n.Model._aux_SeLe4n_Model_State___macroRules_SeLe4n_Model_tacticNot_asid_pool_1",
+  "SeLe4n.Model.adapterFlushTlb",
   "SeLe4n.Model.drawObjIds",
   "SeLe4n.Model.drawableObjIds",
   "SeLe4n.Model.drawnObjId?",
@@ -2054,7 +2058,6 @@
   "SeLe4n.Model.idPoolsFreeCount",
   "SeLe4n.Model.instBEqFault",
   "SeLe4n.Model.instBEqICacheLine",
-  "SeLe4n.Model.instBEqTlbEntry",
   "SeLe4n.Model.instCoeFunKindPreservingWriteForallKindPreservingWriteAt",
   "SeLe4n.Model.instCoeHeadNonNullCapCapability",
   "SeLe4n.Model.instCoeHeadUntypedObjectValidUntypedObject",
@@ -2068,13 +2071,15 @@
   "SeLe4n.Model.instDecidableEqFaultRegisterWindow",
   "SeLe4n.Model.instDecidableEqFaultRegisterWindow.decEq",
   "SeLe4n.Model.instDecidableEqFrameMapping",
-  "SeLe4n.Model.instDecidableEqICacheState",
+  "SeLe4n.Model.instDecidableEqICacheLine",
+  "SeLe4n.Model.instDecidableEqICacheLine.decEq",
   "SeLe4n.Model.instDecidableEqIntrusiveQueue",
   "SeLe4n.Model.instDecidableEqIpcTimeoutResult",
   "SeLe4n.Model.instDecidableEqIpcTimeoutResult.decEq",
   "SeLe4n.Model.instDecidableEqLinkField",
   "SeLe4n.Model.instDecidableEqMappedPage",
   "SeLe4n.Model.instDecidableEqMappedPage.decEq",
+  "SeLe4n.Model.instDecidableEqPagePermissions",
   "SeLe4n.Model.instDecidableEqPerCoreFlags",
   "SeLe4n.Model.instDecidableEqPerCoreFlags.decEq",
   "SeLe4n.Model.instDecidableEqReplyView",
@@ -2087,6 +2092,8 @@
   "SeLe4n.Model.instDecidableEqThreadIpcState",
   "SeLe4n.Model.instDecidableEqThreadIpcState.decEq",
   "SeLe4n.Model.instDecidableEqTimeoutError",
+  "SeLe4n.Model.instDecidableEqTlbEntry",
+  "SeLe4n.Model.instDecidableEqTlbEntry.decEq",
   "SeLe4n.Model.instDecidableEqTransferCap",
   "SeLe4n.Model.instDecidableEqTransferCap.decEq",
   "SeLe4n.Model.instDecidableEqTreeField",
@@ -2100,6 +2107,7 @@
   "SeLe4n.Model.instInhabitedICacheState",
   "SeLe4n.Model.instInhabitedMessageInfo",
   "SeLe4n.Model.instInhabitedMessageInfo.default",
+  "SeLe4n.Model.instInhabitedPagePermissions",
   "SeLe4n.Model.instInhabitedSyscall",
   "SeLe4n.Model.instInhabitedSyscall.default",
   "SeLe4n.Model.instInhabitedSyscallId",
@@ -2126,8 +2134,6 @@
   "SeLe4n.Model.instReprFrozenVSpaceRoot",
   "SeLe4n.Model.instReprICacheLine",
   "SeLe4n.Model.instReprICacheLine.repr",
-  "SeLe4n.Model.instReprICacheState",
-  "SeLe4n.Model.instReprICacheState.repr",
   "SeLe4n.Model.instReprInterfaceSpec",
   "SeLe4n.Model.instReprInterfaceSpec.repr",
   "SeLe4n.Model.instReprIntrusiveQueue",
@@ -2154,8 +2160,6 @@
   "SeLe4n.Model.instReprThreadFaultWords.repr",
   "SeLe4n.Model.instReprTlbEntry",
   "SeLe4n.Model.instReprTlbEntry.repr",
-  "SeLe4n.Model.instReprTlbState",
-  "SeLe4n.Model.instReprTlbState.repr",
   "SeLe4n.Model.instReprTransferCap",
   "SeLe4n.Model.instReprTransferCap.repr",
   "SeLe4n.Model.kindPreservingWrite.of_objects_eq._auto_1",
@@ -2438,6 +2442,7 @@
   "SeLe4n.instInhabitedKindedObjId.default",
   "SeLe4n.instInhabitedObjectKind",
   "SeLe4n.instInhabitedObjectKind.default",
+  "SeLe4n.instInhabitedPAddr",
   "SeLe4n.instInhabitedRegName",
   "SeLe4n.instInhabitedRegName.default",
   "SeLe4n.instInhabitedRegValue",
@@ -2984,27 +2989,11 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.icFetchOnCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.icInvalidateAll",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.icInvalidateOnCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.icacheCoherentCheck_perCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.icacheLineConsistentCheck",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.icacheOnCore",
+   "constant": "SeLe4n.Kernel.Architecture.icacheLineMatches",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3164,10 +3153,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.setIcacheOnCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.shootdownCatchUpPerCore",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3181,18 +3166,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.shootdownRound",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.shootdownRoundPerCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.shootdownRoundViews",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.shootdownRoundViewsCoalescing",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3212,19 +3185,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.tlbEntriesHold",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbEntryConsistentCheck",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbEntryOkCheck",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbInsertOnCore",
+   "constant": "SeLe4n.Kernel.Architecture.tlbEntryMatches",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3233,10 +3194,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.tlbInvalidateOnAllCoresCoalescing",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbInvalidationConsistentCheck_perCore",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3253,10 +3210,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.tlbShootdownLocal",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCore",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7012,18 +6965,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.instDecidableEqICacheLine",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqICacheLine.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqICacheState.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.instDecidableEqInterfaceSpec.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7049,6 +6990,10 @@
   },
   {
    "constant": "SeLe4n.Model.instDecidableEqNotification.decEq",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.instDecidableEqPagePermissions.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7085,10 +7030,6 @@
   },
   {
    "constant": "SeLe4n.Model.instDecidableEqTimeoutError.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqTlbEntry.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

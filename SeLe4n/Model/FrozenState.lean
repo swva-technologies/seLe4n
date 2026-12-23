@@ -655,7 +655,7 @@ structure FrozenSystemState where
       compile error at the freeze site — the maximally-robust drop
       protection, complemented by the `freeze_preserves_perCoreTlb := rfl`
       *value*-level guard. -/
-  perCoreTlb        : _root_.Vector TlbState numCores
+  perCoreTlb        : SeLe4n.GhostVector TlbState numCores
   /-- WS-SM SM7.D.1: per-core instruction-cache views, transferred from
       `SystemState.perCoreICache` during freeze.  The instruction-side twin of
       `perCoreTlb` above, carried for the same completeness reason: an
@@ -666,7 +666,7 @@ structure FrozenSystemState where
       (`perCoreICache := st.perCoreICache`), so a silent per-core drop is a
       compile error at the freeze site, complemented by the
       `freeze_preserves_perCoreICache := rfl` *value*-level guard. -/
-  perCoreICache     : _root_.Vector ICacheState numCores
+  perCoreICache     : SeLe4n.GhostVector ICacheState numCores
   /-- WS-SM SM7.D.1: the instruction-cache emission ledger, transferred from
       `SystemState.pendingIcacheMaintenance` during freeze.  **Required** (no
       default), like the two per-core cache/TLB vectors, so a silent drop is a

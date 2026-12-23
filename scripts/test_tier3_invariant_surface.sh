@@ -5506,7 +5506,7 @@ run_check "INVARIANT" rg -n -U 'def retireRecordedObject[^\n]*(\n([ \t][^\n]*)?)
 # executing core's own view, in the specification and as compiled, and the
 # final-delete retire keeps every core's cached translations admissible.
 run_check "INVARIANT" rg -n -U 'noncomputable def asidReleaseRound \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastCoalescing\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\)\n    \(Architecture\.encodeAsidInvalidation a\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
-run_check "INVARIANT" rg -n -U 'def asidReleaseRoundImpl \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastAsid\n    \(Architecture\.tlbDrainAsidOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(UInt16\.ofNat a\.toNat\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\) a$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
+run_check "INVARIANT" rg -n -U 'def asidReleaseRoundImpl \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastAsid\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\) a$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidReleaseRound_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
 run_check "INVARIANT" rg -n '^theorem asidReleaseRound_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem retireRecordedObject_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
@@ -5852,7 +5852,7 @@ run_check "INVARIANT" rg -n -U 'def pageTableMap \(tableId rootId[^\n]*(\n([ \t]
 run_check "INVARIANT" rg -n -U 'def pageTableUnmap \(tableId[^\n]*(\n([ \t][^\n]*)?)*              match storeObject inst\.root \(\.vspaceRoot \(root\.withoutSubtree inst tableId\)\)(\n([ \t][^\n]*)?)*              \| \.ok \(\(\), st2\) =>(\n([ \t][^\n]*)?)*                writeSlotEntry inst\.root inst\.level inst\.index 0 0 st2' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'def performDetachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  detachIcacheBroadcast\n    \(if rootAsidLive st inst\.root root then\n      tlbInvalidateAsidBroadcast \(recordPhysicalWrites st \(detachWrites st root inst table\)\)\n        root\.asid\n    else recordPhysicalWrites st \(detachWrites st root inst table\)\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'noncomputable def tlbInvalidateAsidBroadcast \(st : SystemState\)[^\n]*\n[^\n]*\n  tlbInvalidateOnCores \{ st with tlb := adapterFlushTlbByAsid st\.tlb asid \}\n    \(encodeAsidInvalidation asid\) allCores$' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_words($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_ghost($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem pageTableMap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n -U 'def vspaceMapFromFrameCap [^\n]*(\n([ \t][^\n]*)?)*        else if !Architecture\.asidTranslationReady st args\.asid args\.vaddr then\n          Architecture\.asidWalkRefused st args\.asid args\.vaddr' SeLe4n/Kernel/API.lean
@@ -7135,7 +7135,7 @@ run_check "INVARIANT" rg -n '^theorem tlbConsistency_cross_subsystem($|[ ({:\[\]
 run_check "INVARIANT" rg -n '^def handleTlbShootdownReqOnCorePerCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem shootdownRoundPerCore_invalidates_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem shootdownRoundPerCore_tlb_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n '^theorem tlbInvalidationConsistentCheck_perCore_iff($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbFillOnCore_eq_ghost($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n 'tlbInvalidationConsistent_perCore st' SeLe4n/Kernel/Architecture/Invariant.lean
 # Round 43: this pinned `handleTlbShootdownReqOnCorePerCore`, which has
 # appeared in this file only inside comments since the live catch-up was
@@ -7734,7 +7734,7 @@ run_check "INVARIANT" rg -n '^def icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/K
 run_check "INVARIANT" rg -n 'icacheCoherent_perCore st' SeLe4n/Kernel/Architecture/Invariant.lean
 run_check "INVARIANT" rg -n '^theorem default_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem cacheCoherency_cross_subsystem($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem icacheCoherentCheck_perCore_iff($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem icBroadcastViews_eq_ghost($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 # SM7.D.1 live wiring: the two production destroy paths + the runtime seam.
 run_check "INVARIANT" rg -n '^def vspaceUnmapPageWithShootdownAndIcacheBroadcast($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
@@ -8858,7 +8858,7 @@ run_check "INVARIANT" rg -n '^@\[simp\] theorem toList_dropFront($|[ ({:\[\]])' 
 run_check "INVARIANT" rg -n '^theorem bounded \(r : AuditRing\) : auditLogBounded r\.toList' SeLe4n/Kernel/InformationFlow/AuditRecord.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem recordedSince_eq_ring($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem SystemState\.withFreshAuditRing_eq($|[ ({:\[\]])' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)\.withFreshCoreCaches$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)\.withFreshIcacheLedger$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_copy($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_delete($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_ok_cases($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean

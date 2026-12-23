@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.178` (`lakefile.toml`) |
+| **Package version** | `0.37.179` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
 | **Production LoC** | 777,021 across 815 Lean files |
 | **Test LoC** | 96,323 across 74 Lean test suites |
@@ -7938,18 +7938,14 @@ Every kernel object has a decidable well-formedness predicate:
   `withMapping`, as seL4's frame capability holds its mapped ASID and address.
   A map writes the words into the slot's own capability where it stands
   (`CNode.recordMappingCells`, proven equal to `CNode.recordMapping`).  The
-  permission decode reads the word's bits inline (`PagePermissions.ofNatChecked`),
-  and the initiator's drain of one page invalidation compares the operand's
-  words with its view (`drainInitiatorPageOnCore`), leaving an untouched view
-  where it is.
-- **A core's TLB view reuses its entry cells** (`v0.36.116`, WS-ZA ZA5.4 part 6).
-  Each core keeps the entries an invalidation removed from its view
-  (`SystemState.perCoreTlbSpare`, logically one value per core, so no theorem
-  reads it), as a hardware TLB keeps a fixed set of entries and marks an
-  invalidated one free.  A fill writes its translation over a spare in place
-  (`tlbFillOnCoreWords`, proven equal to `tlbFillOnCore`), and the drain of one
-  page invalidation moves each covered entry and its list cell onto the spares
-  (`tlbDrainPage`, proven equal to the filter).
+  permission decode reads the word's bits inline (`PagePermissions.ofNatChecked`).
+- **A core's TLB and instruction-cache views are proof-only.**  What a core has
+  cached is the hardware's to hold: `perCoreTlb` and `perCoreICache` are ghost
+  vectors (`SeLe4n.GhostVector`), so the compiled kernel stores no entry, walks
+  none and allocates none on a map, an unmap or an address-space release.  The
+  theorems about what may stay cached (`tlbInvalidationConsistent_perCore`,
+  `icacheCoherent_perCore`) read the views; the compiled kernel keeps the
+  invalidation operands it owes the hardware, each with its own fixed bound.
 - **An address space's mapping table reuses its entry cells** (`v0.36.117`,
   WS-ZA ZA5.4 part 7).  Since `v0.37.172` an address space holds no mapping
   table at runtime: its leaf table entries are the only translation record the

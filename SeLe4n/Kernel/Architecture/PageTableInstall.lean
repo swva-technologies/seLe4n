@@ -1168,7 +1168,8 @@ theorem pageTableUnmap_preserves_tlbConsistent {tableId : SeLe4n.ObjId} {st st' 
         rw [hTl] at he
         have hne := adapterFlushTlbByAsid_removes_matching _ _ _ he
         have he' : e ∈ st.tlb.entries := by
-          unfold adapterFlushTlbByAsid at he; exact (List.mem_filter.1 he).1
+          unfold adapterFlushTlbByAsid at he; rw [TlbState.entries_ofEntries] at he
+          exact (List.mem_filter.1 he).1
         exact hC e he' rid r ((hRes (fun _ => hne)).symm.trans hr)
       | false =>
         rw [performDetachWrites_of_not_live (hRL.trans hLv)] at h

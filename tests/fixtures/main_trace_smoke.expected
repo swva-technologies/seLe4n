@@ -13,7 +13,6 @@
 [CAT-021] vspace lookupFull paddr: 8192, read=true, write=false, exec=false
 [CAT-022] vspace mapChecked address out of bounds: SeLe4n.Model.KernelError.addressOutOfBounds
 [CAT-025] vspace mapChecked valid address accepted
-[CAT-026] TLB flush entry count: 0
 [CAT-028] adapter register write success path value: 99
 [CAT-029] adapter register write unsupported branch: SeLe4n.Model.KernelError.notImplemented
 [SRG-001] register service success: true

@@ -788,8 +788,8 @@ theorem acceptedCovertChannel_lockContention_is_timing_only
 registered `modelVisible := false`, and the SM8.A exclusion theorems are why. -/
 theorem acceptedCovertChannel_residency_excluded_from_view (ctx : LabelingContext)
     (L : SecurityLabel) (s : SystemState) (c : CoreId)
-    (vTlb : Vector TlbState SeLe4n.Kernel.Concurrency.numCores)
-    (vIcache : Vector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
+    (vTlb : SeLe4n.GhostVector TlbState SeLe4n.Kernel.Concurrency.numCores)
+    (vIcache : SeLe4n.GhostVector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
     acceptedCovertChannel_tlbResidency.modelVisible = false ∧
       acceptedCovertChannel_icacheResidency.modelVisible = false ∧
       ObservableState.onCore ctx c L { s with perCoreTlb := vTlb }
@@ -1501,13 +1501,13 @@ def CovertChannelId.evidenceProp : CovertChannelId → Prop
             = projectState ctx observer s.kernel
   | .tlbResidency =>
       ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId)
-        (vTlb : Vector TlbState SeLe4n.Kernel.Concurrency.numCores),
+        (vTlb : SeLe4n.GhostVector TlbState SeLe4n.Kernel.Concurrency.numCores),
         (covertChannelEntry .tlbResidency).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with perCoreTlb := vTlb }
             = ObservableState.onCore ctx c L s
   | .icacheResidency =>
       ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId)
-        (vIcache : Vector ICacheState SeLe4n.Kernel.Concurrency.numCores),
+        (vIcache : SeLe4n.GhostVector ICacheState SeLe4n.Kernel.Concurrency.numCores),
         (covertChannelEntry .icacheResidency).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with perCoreICache := vIcache }
             = ObservableState.onCore ctx c L s

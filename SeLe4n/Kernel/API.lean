@@ -1830,7 +1830,7 @@ theorem callerExtraCapsFault?_of_tcb {st : SystemState} {tid : SeLe4n.ThreadId} 
   simp only [callerExtraCapsFault?, h]
 
 theorem callerExtraCapsFault?_perCoreTlb (st : SystemState) (tid : SeLe4n.ThreadId) (n : Nat)
-    (t : Vector TlbState Concurrency.numCores) :
+    (t : SeLe4n.GhostVector TlbState Concurrency.numCores) :
     callerExtraCapsFault? { st with perCoreTlb := t } tid n = callerExtraCapsFault? st tid n := by
   have hObj : ({ st with perCoreTlb := t } : SystemState).getObject? tid.toObjId =
       st.getObject? tid.toObjId := rfl

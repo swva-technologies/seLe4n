@@ -159,7 +159,7 @@ private def emptyFrozenState : FrozenSystemState :=
     objectIndexGhost := SeLe4n.Erased.mk []
     objectIndexSetGhost := SeLe4n.Erased.mk ∅
     tlb := TlbState.empty
-    perCoreTlb := _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
+    perCoreTlb := SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
     declassificationAuditLog := []
     -- WS-SM SM9.A.1a: nothing drained, so the audit epoch is zero and the
     -- (empty) trail's timestamps are its indices.
@@ -172,7 +172,7 @@ private def emptyFrozenState : FrozenSystemState :=
     -- WS-SM SM7.D.1: the per-core instruction caches are a required frozen
     -- field (no default), so a silent drop is a compile error here.
     perCoreICache :=
-      _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
+      SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
     -- WS-SM SM7.D.1: the instruction-cache emission ledger is likewise a
     -- required frozen field; it is always `none` at a syscall boundary.
     pendingIcacheMaintenance := []

@@ -172,7 +172,7 @@ theorem adapterFlushTlbByVAddr_preserves_other
     (hMem : entry ∈ tlb.entries) (hNe : ¬(entry.asid = asid ∧ entry.vaddr = vaddr)) :
     entry ∈ (adapterFlushTlbByVAddr tlb asid vaddr).entries := by
   unfold adapterFlushTlbByVAddr
-  simp only [List.mem_filter]
+  simp only [TlbState.entries_ofEntries, List.mem_filter]
   refine ⟨hMem, ?_⟩
   simp only [Bool.not_eq_eq_eq_not, Bool.not_true]
   by_cases hA : entry.asid == asid <;> by_cases hV : entry.vaddr == vaddr <;> simp_all [eq_of_beq]
@@ -186,10 +186,10 @@ theorem vaddrFlush_after_asidFlush_no_asid_entries
     (hMem : entry ∈ (adapterFlushTlbByVAddr (adapterFlushTlbByAsid tlb asid) asid vaddr).entries) :
     entry.asid ≠ asid := by
   unfold adapterFlushTlbByVAddr at hMem
-  simp only [List.mem_filter] at hMem
+  simp only [TlbState.entries_ofEntries, List.mem_filter] at hMem
   rcases hMem with ⟨hMemAsid, _⟩
   unfold adapterFlushTlbByAsid at hMemAsid
-  simp only [List.mem_filter] at hMemAsid
+  simp only [TlbState.entries_ofEntries, List.mem_filter] at hMemAsid
   rcases hMemAsid with ⟨_, hNotAsid⟩
   intro hEq
   rw [bne_iff_ne] at hNotAsid
@@ -208,7 +208,7 @@ theorem cross_asid_tlb_isolation
     (adapterFlushTlbByAsid tlb asid₁).entries.filter (·.asid == asid₂) =
     tlb.entries.filter (·.asid == asid₂) := by
   unfold adapterFlushTlbByAsid
-  simp only [List.filter_filter]
+  simp only [TlbState.entries_ofEntries, List.filter_filter]
   congr 1
   funext e
   by_cases hAsid : (e.asid == asid₂) = true
@@ -340,13 +340,13 @@ theorem hardwareFlushAll_equiv_modelFlush (tlb : TlbState) :
 /-- AG6-F: Hardware per-ASID flush equals abstract per-ASID flush. -/
 theorem hardwareFlushByAsid_equiv_modelFlush (tlb : TlbState) (asid : ASID) :
     adapterFlushTlbByAsid tlb asid =
-    { entries := tlb.entries.filter (fun e => e.asid != asid) } := by
+    .ofEntries (tlb.entries.filter (fun e => e.asid != asid)) := by
   unfold adapterFlushTlbByAsid; rfl
 
 /-- AG6-F: Hardware per-VAddr flush equals abstract per-VAddr flush. -/
 theorem hardwareFlushByVAddr_equiv_modelFlush (tlb : TlbState) (asid : ASID) (vaddr : VAddr) :
     adapterFlushTlbByVAddr tlb asid vaddr =
-    { entries := tlb.entries.filter (fun e => !(e.asid == asid && e.vaddr == vaddr)) } := by
+    .ofEntries (tlb.entries.filter (fun e => !(e.asid == asid && e.vaddr == vaddr))) := by
   unfold adapterFlushTlbByVAddr; rfl
 
 /-- AG6-F: Hardware full flush preserves TLB consistency (restores it). -/

@@ -197,11 +197,6 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
   match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^48 - 4096))) st1 with
   | .error err => IO.println s!"[CAT-024] unexpected vspace mapChecked rejected valid address: {reprStr err}"
   | .ok _ => IO.println "[CAT-025] vspace mapChecked valid address accepted"
-  -- WS-H11/M-14: TLB full flush produces empty TLB
-  let tlbWithEntries : SeLe4n.Model.TlbState :=
-    { entries := [{ asid := ⟨1⟩, vaddr := (SeLe4n.VAddr.ofNat 4096), paddr := (SeLe4n.PAddr.ofNat 8192), perms := default }] }
-  let flushed := SeLe4n.Model.adapterFlushTlb tlbWithEntries
-  IO.println s!"[CAT-026] TLB flush entry count: {flushed.entries.length}"
   match SeLe4n.Kernel.Architecture.adapterWriteRegister runtimeContractAcceptAll ⟨7⟩ 99 st1 with
   | .error err => IO.println s!"[CAT-027] adapter register write success path error: {reprStr err}"
   | .ok (_, stReg) =>

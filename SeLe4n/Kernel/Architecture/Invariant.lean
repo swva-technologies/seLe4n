@@ -934,7 +934,7 @@ is the writer's *only* obligation. -/
 
 /-- The nineteen-conjunct IPC bundle transports across a `perCoreTlb` write. -/
 private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
     ipcInvariantFull { st with perCoreTlb := t } := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
           c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
@@ -946,7 +946,7 @@ private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
 /-- The cross-subsystem bundle transports; only the service graph and the
     blocking-chain acyclicity need their congruences. -/
 private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with perCoreTlb := t } := by
   obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
   exact ⟨d1, d2, d3, d4, d5, d6, d7,
@@ -955,12 +955,12 @@ private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
          d9, d10⟩
 
 private theorem coreIpcInvariantBundle_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
     coreIpcInvariantBundle { st with perCoreTlb := t } :=
   ⟨h.1, h.2.1, ipcInvariantFull_setPerCoreTlb h.2.2⟩
 
 private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores}
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores}
     (h : ipcSchedulerCouplingInvariantBundle st) :
     ipcSchedulerCouplingInvariantBundle { st with perCoreTlb := t } :=
   ⟨coreIpcInvariantBundle_setPerCoreTlb h.1, h.2.1, h.2.2.1, h.2.2.2⟩
@@ -1102,7 +1102,7 @@ field being written and is therefore the caller's obligation.  This is the
 general statement for *any* `perCoreTlb` writer — the SM7.F.4 mapping-seam fill
 and the SM7.F.5 access-time fill both discharge it the same way. -/
 theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
-    (t : Vector TlbState Concurrency.numCores)
+    (t : SeLe4n.GhostVector TlbState Concurrency.numCores)
     (h : proofLayerInvariantBundle st)
     (hPerCoreTlbConsistent :
       tlbInvalidationConsistent_perCore { st with perCoreTlb := t }) :

@@ -3738,7 +3738,7 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.SystemState.updateTcb_after_rewriteObject_ne,
   ``SeLe4n.Model.SystemState.updateTcb_preserves_objectIndexLive,
   ``SeLe4n.Model.SystemState.withFreshAuditRing_eq,
-  ``SeLe4n.Model.SystemState.withFreshCoreCaches_eq,
+  ``SeLe4n.Model.SystemState.withFreshIcacheLedger_eq,
   ``SeLe4n.Model.SystemState.withFreshIrqLines_eq,
   ``SeLe4n.Model.SystemState.withFreshPerCoreSlots_eq,
   ``SeLe4n.Model.SystemState.withFreshPhysicalWrites_eq,

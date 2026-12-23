@@ -10,6 +10,7 @@
 import SeLe4n.Machine
 import SeLe4n.Model.Erased
 import SeLe4n.Model.GhostMap
+import SeLe4n.Model.GhostVector
 import SeLe4n.Model.ObjIdPool
 import SeLe4n.Model.AsidPoolTable
 import SeLe4n.Model.TableToList
@@ -1232,35 +1233,55 @@ structure LifecycleMetadata where
     `tlbConsistent` invariant (in `TlbModel.lean`) enforces that all cached
     entries match the current page tables.
 
-    AK7-J (F-M11 / MEDIUM): `asidGeneration` is a per-entry tag.  A walked
-    entry carries generation `0`; a core's spare cells carry their own index,
-    so no two cells are one constant (`TlbEntry.spareCell`).  A released
-    ASID's entries are retired by invalidation (`adapterFlushTlbByAsid` and
-    the `.aside1` round), not by comparing generations. -/
+    A released ASID's entries are retired by invalidation
+    (`adapterFlushTlbByAsid` and the `.aside1` round), so an entry carries no
+    generation. -/
 structure TlbEntry where
   asid : SeLe4n.ASID
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  /-- AK7-J (F-M11): the entry's generation tag: `0` for an entry a walk
-      caches, a spare cell's index for a spare cell. -/
-  asidGeneration : Nat := 0
   deriving Repr, DecidableEq, BEq
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 
     The list representation is intentionally simple — hardware TLBs are
     associative caches, but for invariant reasoning we only need membership
-    queries, not performance-optimal lookup. -/
-structure TlbState where
-  entries : List TlbEntry
-  deriving Repr
+    queries, not performance-optimal lookup.
 
-instance : Inhabited TlbState where
-  default := { entries := [] }
+    Only proofs read it: what a TLB has cached is the hardware's state, not the
+    kernel's, so the list is erased (`SeLe4n.Erased`) and a compiled kernel
+    holds and walks nothing for it.  What the kernel owes the hardware, the
+    invalidations, is recorded in `physicalWrites` and `tlbShootdown`. -/
+structure TlbState where
+  ghost : SeLe4n.Erased (List TlbEntry)
+
+namespace TlbState
+
+/-- The cached entries, for proofs. -/
+noncomputable def entries (t : TlbState) : List TlbEntry := t.ghost.out
+
+/-- The view caching `es`; computes nothing. -/
+@[inline] def ofEntries (es : List TlbEntry) : TlbState := ⟨.mk es⟩
+
+@[simp] theorem entries_ofEntries (es : List TlbEntry) : (ofEntries es).entries = es :=
+  SeLe4n.Erased.out_mk es
+
+@[simp] theorem ofEntries_entries (t : TlbState) : ofEntries t.entries = t := by
+  cases t; simp [ofEntries, entries]
+
+theorem ext {a b : TlbState} (h : a.entries = b.entries) : a = b := by
+  rw [← ofEntries_entries a, ← ofEntries_entries b, h]
 
 /-- An empty TLB with no cached entries. -/
-def TlbState.empty : TlbState := { entries := [] }
+@[inline] def empty : TlbState := ofEntries []
+
+@[simp] theorem entries_empty : empty.entries = [] := entries_ofEntries []
+
+end TlbState
+
+instance : Inhabited TlbState where
+  default := TlbState.empty
 
 /-- **WS-SM SM7.D.1**: a cached instruction-cache line, identified by the
     **executable translation the instruction fetch resolved through**.
@@ -1297,10 +1318,28 @@ structure ICacheLine where
 /-- **WS-SM SM7.D.1**: abstract per-core instruction-cache state — the lines a
     single PE currently holds.  List-represented for exactly the reason
     `TlbState` is: invariant reasoning needs membership, not associative
-    lookup. -/
+    lookup; erased for the same reason. -/
 structure ICacheState where
-  lines : List ICacheLine
-  deriving Repr, DecidableEq
+  ghost : SeLe4n.Erased (List ICacheLine)
+
+namespace ICacheState
+
+/-- The cached lines, for proofs. -/
+noncomputable def lines (c : ICacheState) : List ICacheLine := c.ghost.out
+
+/-- The view holding `ls`; computes nothing. -/
+@[inline] def ofLines (ls : List ICacheLine) : ICacheState := ⟨.mk ls⟩
+
+@[simp] theorem lines_ofLines (ls : List ICacheLine) : (ofLines ls).lines = ls :=
+  SeLe4n.Erased.out_mk ls
+
+@[simp] theorem ofLines_lines (c : ICacheState) : ofLines c.lines = c := by
+  cases c; simp [ofLines, lines]
+
+theorem ext {a b : ICacheState} (h : a.lines = b.lines) : a = b := by
+  rw [← ofLines_lines a, ← ofLines_lines b, h]
+
+end ICacheState
 
 /-- **WS-SM SM7.D.4**: the translation an instruction-cache line was filled
     through, as a `TlbEntry`.
@@ -1315,7 +1354,9 @@ def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
   { asid := l.asid, vaddr := l.vaddr, paddr := l.paddr, perms := l.perms }
 
 /-- **WS-SM SM7.D.1**: a cold instruction cache — no lines held. -/
-def ICacheState.empty : ICacheState := { lines := [] }
+@[inline] def ICacheState.empty : ICacheState := .ofLines []
+
+@[simp] theorem ICacheState.lines_empty : ICacheState.empty.lines = [] := ICacheState.lines_ofLines []
 
 instance : Inhabited ICacheState where
   default := ICacheState.empty
@@ -1334,7 +1375,7 @@ def adapterFlushTlb (_tlb : TlbState) : TlbState :=
     TLB sizes are bounded by hardware (ARM Cortex-A76 TLB has ≤1280 entries
     across all levels, and the model tracks only actively cached entries). -/
 def adapterFlushTlbByAsid (tlb : TlbState) (asid : SeLe4n.ASID) : TlbState :=
-  { entries := tlb.entries.filter (·.asid != asid) }
+  .ofEntries (tlb.entries.filter (·.asid != asid))
 
 /-! ### The interrupt nodes' reserved ids
 
@@ -1356,7 +1397,7 @@ the object types, where the reserved-object refusal reads them. -/
     S5-J: Complexity is O(n) where n = `entries.length`. Same bound as
     `adapterFlushTlbByAsid` — hardware TLB sizes are fixed and small. -/
 def adapterFlushTlbByVAddr (tlb : TlbState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : TlbState :=
-  { entries := tlb.entries.filter (fun e => !(e.asid == asid && e.vaddr == vaddr)) }
+  .ofEntries (tlb.entries.filter (fun e => !(e.asid == asid && e.vaddr == vaddr)))
 
 structure SystemState where
   machine : SeLe4n.MachineState
@@ -1526,7 +1567,7 @@ structure SystemState where
       caches translations in its own TLB, so an invalidation issued on one
       core does not reach another core's TLB without the SM7.B shootdown
       protocol.  This field is that generalisation: a
-      `Vector TlbState numCores` under the SM4.B path-a discipline
+      `GhostVector TlbState numCores` (proofs only) under the SM4.B path-a discipline
       (`tlbOnCore` / `setTlbOnCore` accessors, store/load algebra, and
       `ext_perCore` in `SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean`),
       with the boot-core slot cohering with the legacy `tlb` view (both
@@ -1564,19 +1605,8 @@ structure SystemState where
       deliberately **not** part of the IF projection surface — projecting a
       TLB view would open a covert timing channel.  Its exclusion from
       `projectState` is the correct behaviour. -/
-  perCoreTlb : Vector TlbState numCores :=
-    Vector.replicate numCores TlbState.empty
-  /-- WS-ZA ZA5.4: **the entry cells each core's TLB view keeps while unused**
-      — the entries an invalidation removed from core `c`'s view, held so that
-      the next fill on that core writes its translation over one of them in
-      place instead of allocating an entry and its list cell (a hardware TLB's
-      fixed set of entries, which an invalidation marks free rather than
-      returns).  Logically a single value per core (`Squash`), so no theorem
-      reads it and a state with any spares is the state with any other
-      (`SystemState.with_perCoreTlbSpare`): only the compiled kernel sees the
-      cells. -/
-  perCoreTlbSpare : Vector (Squash (List TlbEntry)) numCores :=
-    Vector.replicate numCores (Squash.mk [])
+  perCoreTlb : SeLe4n.GhostVector TlbState numCores :=
+    .replicate numCores TlbState.empty
   /-- WS-SM SM7.D.1: per-core instruction-cache model — every core's
       independently cached instruction lines.
 
@@ -1626,8 +1656,8 @@ structure SystemState where
       projecting a cache view would open a covert timing channel.  Its
       exclusion from `projectState` is the correct behaviour
       (`perCoreICache_write_preserves_projection`). -/
-  perCoreICache : Vector ICacheState numCores :=
-    Vector.replicate numCores ICacheState.empty
+  perCoreICache : SeLe4n.GhostVector ICacheState numCores :=
+    .replicate numCores ICacheState.empty
   /-- WS-SM SM7.D.1: the instruction-cache maintenance the in-flight transition
       owes the hardware but has not yet emitted — the **emission ledger**.
 
@@ -1831,11 +1861,11 @@ it; the kernel asks the object table. -/
 /-! The ghost readers reduce on a built record and fold back on a state's own
 ghost, so `simp` reads a store's ghost write as the value written. -/
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreTlbSpare f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreTlbSpare f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreTlbSpare f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreTlbSpare f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2049,60 +2079,29 @@ theorem SystemState.withFreshIrqLines_eq (st : SystemState) :
     st.withFreshIrqLines = st := by
   simp only [SystemState.withFreshIrqLines, CapDerivationTree.withFreshIrqLines_eq]
 
-/-- WS-ZA ZA6.35: one spare TLB entry cell, its own: built out of line, its
-generation the cell's index, so no two cells are one constant. -/
-@[noinline] def TlbEntry.spareCell (g : Nat) : TlbEntry :=
-  { asid := ⟨0⟩, vaddr := default, paddr := default, perms := {}, asidGeneration := g }
-
 /-- WS-ZA ZA6.35: one spare maintenance-ledger operand, its own: built out of
 line, its page the cell's index, so it is not a constant. -/
 @[noinline] def _root_.SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell (g : Nat) :
     SeLe4n.Kernel.Architecture.ICacheInvalidation :=
   .unifyPage (SeLe4n.PAddr.ofNat g)
 
-/-- WS-ZA ZA6.35: `k` spare TLB entry cells, numbered from `g`. -/
-def TlbEntry.spareCells (g : Nat) : Nat → List TlbEntry
-  | 0 => []
-  | k + 1 => TlbEntry.spareCell g :: TlbEntry.spareCells (g + 1) k
-
-/-- WS-ZA ZA6.35: the entries a core's TLB holds: the cells the boot gives each
-core's view to write its fills over (`SystemState.withFreshCoreCaches`), as a
-hardware TLB's entries are its own memory.  Cortex-A76's level-one data TLB
-holds 48. -/
-def tlbEntryCells : Nat := 48
-
-/-- WS-ZA ZA6.35: **each core's caches prepared at boot.**  The boot state's
-per-core TLB views, their spare cells and the instruction-cache views are
-`Vector.replicate` constants, so the first fill or maintenance after boot copied
-the vector it wrote; each vector is rebuilt here through `opaqueId`.  Each core
-is also given its TLB's entry cells (`tlbEntryCells`), numbered past the cells
-it already holds so the list is built at boot and not as a constant, which its
-fills write over (`tlbPushWalked`) and its invalidations hand back
-(`tlbDrainLoop`), and the maintenance ledger is given one operand and its list
-cell, which a page unify writes over (`recordIcacheUnifyCells`).  The spares
-are logically one value, so this is the state itself
-(`withFreshCoreCaches_eq`). -/
-def SystemState.withFreshCoreCaches (st : SystemState) : SystemState :=
+/-- WS-ZA ZA6.35: **the maintenance ledger's cell prepared at boot**: one
+operand and its list cell, which a page unify writes over
+(`recordIcacheUnifyCells`).  The spares are logically one value, so this is the
+state itself (`withFreshIcacheLedger_eq`). -/
+def SystemState.withFreshIcacheLedger (st : SystemState) : SystemState :=
   { st with
-    perCoreTlb := st.perCoreTlb.map opaqueId
-    perCoreTlbSpare := st.perCoreTlbSpare.map fun s =>
-      Quot.lift (fun l => Squash.mk (TlbEntry.spareCells l.length tlbEntryCells ++ l))
-        (fun _ _ _ => Subsingleton.elim _ _) s
-    perCoreICache := st.perCoreICache.map opaqueId
     icacheLedgerSpare :=
       Quot.lift (β := Squash (List SeLe4n.Kernel.Architecture.ICacheInvalidation))
         (fun l => Squash.mk (SeLe4n.Kernel.Architecture.ICacheInvalidation.spareCell l.length :: l))
         (fun _ _ _ => Subsingleton.elim _ _) st.icacheLedgerSpare }
 
-theorem SystemState.withFreshCoreCaches_eq (st : SystemState) :
-    st.withFreshCoreCaches = st := by
-  have hT : (opaqueId : TlbState → TlbState) = id := rfl
-  have hI : (opaqueId : ICacheState → ICacheState) = id := rfl
-  unfold SystemState.withFreshCoreCaches
-  rw [hT, hI, Vector.map_id, Vector.map_id]
+theorem SystemState.withFreshIcacheLedger_eq (st : SystemState) :
+    st.withFreshIcacheLedger = st := by
+  unfold SystemState.withFreshIcacheLedger
   cases st
   simp only [SystemState.mk.injEq, and_true, true_and]
-  exact ⟨Vector.ext fun _ _ => Subsingleton.elim _ _, Subsingleton.elim _ _⟩
+  exact Subsingleton.elim _ _
 
 /-- **WS-BP BP7.2: the physical writes a committed transition owes**, in record
 order — the list the ledger's buffer encodes (`SystemState.physicalWrites`). -/
@@ -2239,12 +2238,11 @@ instance : Inhabited SystemState where
     -- translations at boot).  Explicit listing pins the default-state
     -- invariant so `default_perCoreTlb` discharges via
     -- `PerCoreVector.replicate_get`.
-    perCoreTlb := Vector.replicate numCores TlbState.empty
-    perCoreTlbSpare := Vector.replicate numCores (Squash.mk [])
+    perCoreTlb := .replicate numCores TlbState.empty
     -- WS-SM SM7.D.1: every core's instruction cache starts cold (no lines
     -- held at boot).  Explicit listing pins the default-state invariant so
     -- `default_perCoreICache` discharges via `PerCoreVector.replicate_get`.
-    perCoreICache := Vector.replicate numCores ICacheState.empty
+    perCoreICache := .replicate numCores ICacheState.empty
     -- WS-SM SM7.D.1: nothing is owed to the instruction caches at boot.
     -- Explicit listing pins `default_pendingIcacheMaintenance`.
     pendingIcacheMaintenance := []
@@ -2401,7 +2399,7 @@ per-core-consistency boot witness and to the Boot general bridge
 `bootFromPlatform_perCoreTlb_eq`. -/
 theorem default_perCoreTlb (c : CoreId) :
     (default : SystemState).perCoreTlb.get c = TlbState.empty :=
-  PerCoreVector.replicate_get _ _ c
+  SeLe4n.GhostVector.replicate_get _ _ c
 
 /-- WS-ZA ZA5.4: a state's shootdown descriptor spare is logically one value —
 replacing it leaves the state as it is. -/
@@ -2466,15 +2464,6 @@ theorem SystemState.with_icacheLedgerSpare (st : SystemState)
   simp only [SystemState.mk.injEq, and_true, true_and]
   exact Subsingleton.elim _ _
 
-/-- WS-ZA ZA5.4: a state's TLB spares are logically one value — replacing them
-leaves the state as it is. -/
-theorem SystemState.with_perCoreTlbSpare (st : SystemState)
-    (v : Vector (Squash (List TlbEntry)) numCores) :
-    { st with perCoreTlbSpare := v } = st := by
-  cases st
-  simp only [SystemState.mk.injEq, and_true, true_and]
-  exact Vector.ext fun _ _ => Subsingleton.elim _ _
-
 /-- WS-SM SM7.D.1: at boot every core's instruction cache is cold — the
 instruction-side twin of `default_perCoreTlb`.  Discharged the same way
 (`PerCoreVector.replicate_get`), and consumed by the SM7.D.4 per-core
@@ -2482,7 +2471,7 @@ coherency boot witness `default_icacheCoherent_perCore` and by the Boot
 general bridge `bootFromPlatform_perCoreICache_eq`. -/
 theorem default_perCoreICache (c : CoreId) :
     (default : SystemState).perCoreICache.get c = ICacheState.empty :=
-  PerCoreVector.replicate_get _ _ c
+  SeLe4n.GhostVector.replicate_get _ _ c
 
 /-- WS-SM SM7.D.1: at boot the instruction-cache emission ledger is empty — no
 maintenance is owed before the first transition runs.  The `none`-at-every-

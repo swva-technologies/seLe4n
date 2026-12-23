@@ -1,3 +1,29 @@
+## v0.37.179 — The TLB and instruction-cache views are proof-only (WS-SX SX53.3)
+
+The compiled kernel kept a list of the translations and instruction lines each
+core may have cached. Nothing decided on those lists, but a map added an entry,
+an unmap and an address-space release walked them, and an entry past a core's 48
+spare cells was a fresh heap object. A user program could so lengthen both the
+walk and the heap by mapping pages.
+
+- **No list at run time.** `perCoreTlb` and `perCoreICache` are ghost vectors
+  (`SeLe4n.GhostVector`): the theorems about what may stay cached
+  (`tlbInvalidationConsistent_perCore`, `icacheCoherent_perCore`) read them, and
+  the compiled kernel stores nothing for them. A fill, a drain and an
+  address-space invalidation each compile to the state unchanged
+  (`tlbFillOnCore_eq_ghost`, `tlbInvalidateAsidBroadcast_eq_ghost`,
+  `icBroadcastViews_eq_ghost`). The invalidations the kernel owes the hardware
+  are unchanged.
+- **Code removed.** The spare entry cells, their boot seeding, the in-place drains
+  and the runtime checks of the two views are deleted.
+- **Tests model the hardware.** A `Board` (`SeLe4n/Testing/HardwareCaches.lean`)
+  keeps each core's cached translations and lines beside a live kernel state and
+  retires only what the compiled kernel tells the hardware to retire, so the
+  suites test the operands the kernel emits.
+- **Loop bounds and allocations.** Ten of the 34 loops a user program could
+  stretch are gone. The allocation census's fresh total falls 322 to 311 and no
+  row grows.
+
 ## v0.37.178 — A bound for every loop of a delete (WS-SX SX53.3)
 
 A delete call's work no longer grows with what the caller built, and a new check

@@ -78,11 +78,6 @@ scenarios:
     function: runCapabilityAndArchitectureTrace
     subsystem: Architecture
     description: "vspace mapChecked valid address accepted"
-  CAT-026:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runCapabilityAndArchitectureTrace
-    subsystem: Architecture
-    description: "TLB flush entry count: 0"
   CAT-028:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityAndArchitectureTrace
