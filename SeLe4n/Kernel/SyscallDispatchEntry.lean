@@ -600,7 +600,7 @@ dequeues and its lock footprint declares).  The resolution is the operand's
 state the step runs on; a capability that does not resolve or names no
 endpoint with a sender names none, and one the step then refuses only reads
 words the step never uses.  A code, so the entry builds no `Option`. -/
-@[inline] def rendezvousSenderCode (st : SystemState) (tid : SeLe4n.ThreadId)
+@[noinline] def rendezvousSenderCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
     match st.getTcb? tid with
@@ -626,6 +626,8 @@ words the step never uses.  A code, so the entry builds no `Option`. -/
     | none => 0
   else 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The thread whose receive path a capability transfer reads** (seL4's
 `getReceiveSlots` on the receiver's IPC buffer), as a link word (the thread's id, 0 for
 none): the caller itself on a receive or a reply-receive, on a send or a call
@@ -634,7 +636,7 @@ the head of the receive queue of the endpoint the invoked capability names
 invoked reply capability answers (`replyAnsweredCaller?`, the receiver of
 seL4's `doReplyTransfer` capability transfer).  A thread the step then takes no
 capability for only has three words read that the step never uses. -/
-@[inline] def transferReceiverCode (st : SystemState) (tid : SeLe4n.ThreadId)
+@[noinline] def transferReceiverCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
     tid.word
@@ -675,6 +677,8 @@ capability for only has three words read that the step never uses. -/
     | none => 0
   else 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The second thread whose receive path a reply-receive's transfers read**:
 on a reply-receive, the caller the reply capability in the reply register
 (`x6`, seL4-MCS `replyRegister`; the decode's `replyCPtr`) answers (`replyAnsweredCaller?`, the
@@ -683,7 +687,7 @@ receiver of the reply leg's `doReplyTransfer` capability transfer), as a code
 The reply-receive's other receive path, its receive leg's, is the caller's own
 (`transferReceiverCode`).  A thread the step then takes no capability for only
 has three words read that the step never uses. -/
-@[inline] def replyRecvAnsweredCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
+@[noinline] def replyRecvAnsweredCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (replyWord : UInt64) : UInt64 :=
   if opCode.toNat = SyscallId.replyRecv.toNat then
     match st.getTcb? tid with
@@ -777,6 +781,8 @@ def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop : Nat) :
       | none => pure idx
     else pure idx
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.8: the sender's message registers past the fourth, read from
 RAM.**  The decode reads a syscall's overflow message registers out of the
 caller's IPC buffer (`RegisterDecode.decodeSyscallArgsFromState` →

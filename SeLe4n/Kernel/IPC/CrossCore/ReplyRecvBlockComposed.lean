@@ -2836,15 +2836,17 @@ arm's capability answer is in place here for the first time. -/
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (core : CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := arm.pop (arm.legReady st c tid rid) c tid scId home
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverReplyRecvCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (arm.tailFast
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+        (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         tid rid epId tailCode core)
       c layout rf len badge
 
@@ -2876,8 +2878,9 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCapsDelivered arm scId home st c tid rid epId ep.recvTailCode layout rf len
-        badge core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2]
-        ct.ipcBuffer ct.spaceCells[0]) := by
+        badge core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize count ct.bufferFrame ct.bufferRights
+        ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
   have hNe := hAd.facts hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -2933,15 +2936,17 @@ over every arm**: as `performReplyRecvArmCapsDelivered`, with the long frame. -/
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (core : CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   let X := arm.pop (arm.legReady st c tid rid) c tid scId home
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongReplyRecvCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (arm.tailFast
-        (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+        (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
         tid rid epId tailCode core)
       c rf len tid badge
 
@@ -2971,8 +2976,9 @@ theorem replyRecvOnCore_arm_capsDeliveredLong (arm : ReplyRecvArm)
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCapsDeliveredLong arm scId home st c tid rid epId ep.recvTailCode rf len
-        badge core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count ct.spaceCells[2]
-        ct.ipcBuffer ct.spaceCells[0]) := by
+        badge core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize count ct.bufferFrame ct.bufferRights
+        ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
   have hNe := hAd.facts hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

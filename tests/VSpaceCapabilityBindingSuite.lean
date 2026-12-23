@@ -186,19 +186,16 @@ private def execPerms : PagePermissions :=
 relationship to any address space.  This is the capability the original exploit
 used. -/
 private def unrelatedCap : Capability :=
-  { target := .object attacker.toObjId,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object attacker.toObjId) (AccessRightSet.ofList [.read, .write]))
 
 /-- A writable capability to the attacker's *own* VSpace root — legitimate
 authority, but over the wrong address space. -/
 private def ownRootCap : Capability :=
-  { target := .object attackerVsp,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object attackerVsp) (AccessRightSet.ofList [.read, .write]))
 
 /-- A writable capability to the **victim's** VSpace root — genuine authority. -/
 private def victimRootCap : Capability :=
-  { target := .object victimVsp,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object victimVsp) (AccessRightSet.ofList [.read, .write]))
 
 -- WS-BP BP7.1: the frames the attacker's CSpace holds capabilities to.  A
 -- mapping names one of these by capability; its address is the frame's `base`.
@@ -208,7 +205,7 @@ private def frameOdd : SeLe4n.ObjId := ⟨912⟩  -- an unaligned base (defence 
 private def frameABase : Nat := 0xA0000
 
 private def frameCapTo (f : SeLe4n.ObjId) (rs : List AccessRight) : Capability :=
-  { target := .object f, rights := AccessRightSet.ofList rs }
+  (Capability.of (.object f) (AccessRightSet.ofList rs))
 
 /-- The attacker's CSpace slots beside the capability under test at slot 0. -/
 private def slotFrameRO     : Nat := 1  -- read-only cap to frame A
@@ -240,7 +237,7 @@ private def scenario (cap : Capability) : Option SystemState :=
                (SeLe4n.Slot.ofNat slotNotFrame, frameCapTo attacker.toObjId [.read])]))
       |>.withObject attacker.toObjId (.tcb
           { tid := attacker, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf attackerCn attackerVsp,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf attackerCn attackerVsp),
             ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
       |>.withRunnable [attacker]
       |>.build)
@@ -760,7 +757,7 @@ private def carveScenario : SystemState :=
                (SeLe4n.Slot.ofNat slotOwnCnGrant, frameCapTo carveCn [.read, .write, .grant])])))
       |>.withObject carveOwner.toObjId (.tcb
           { tid := carveOwner, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf carveCn carveVsp,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf carveCn carveVsp),
             ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
       |>.withRunnable [carveOwner]
       |>.build)
@@ -2275,7 +2272,7 @@ root, slot 6 a capability naming `assignStrayPool`.  WS-SX SX53.2 part 9: a
 pool capability names its pool object, as seL4's names the pool. -/
 private def assignScenario : SystemState :=
   let capTo (t : CapTarget) (rs : List AccessRight) : Capability :=
-    { target := t, rights := AccessRightSet.ofList rs }
+    (Capability.of t (AccessRightSet.ofList rs))
   let unnamed : VSpaceRoot :=
     { asid := SeLe4n.ASID.invalid }
   let base :=
@@ -2296,7 +2293,7 @@ private def assignScenario : SystemState :=
              (SeLe4n.Slot.ofNat 6, capTo (.asidPool assignStrayPool) [.read, .write])]))
       |>.withObject assignCaller.toObjId (.tcb
           { tid := assignCaller, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf assignCn assignNamed,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf assignCn assignNamed),
             ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
       |>.withRunnable [assignCaller]
       |>.build)
@@ -2391,7 +2388,7 @@ private def runUnassignedRootChecks : IO Unit := do
   IO.println "-- §5r an unassigned VSpace root is refused as a map or space root (WS-SX SX53.2 part 4)"
   let st := assignScenario
   let words : SeLe4n.Kernel.Architecture.SyscallArgDecode.PageMapArgs := { vaddr := 0x1000, rights := 3, attr := 0 }
-  let frameCap : Capability := { target := .object assignNamed, rights := AccessRightSet.ofList [.read, .write] }
+  let frameCap : Capability := (Capability.of (.object assignNamed) (AccessRightSet.ofList [.read, .write]))
   let mapRefused (s : SystemState) : Bool :=
     match resolvePageMapOperands assignCaller (SeLe4n.CPtr.ofNat 2) (SeLe4n.CPtr.ofNat 1)
         frameCap words s with
@@ -2401,7 +2398,7 @@ private def runUnassignedRootChecks : IO Unit := do
   let onRoot (s : SystemState) : SystemState :=
     match s.getTcb? assignCaller with
     | some t => s.updateTcb assignCaller fun _ =>
-        { t with spaceCells := SeLe4n.Model.TCB.spaceCellsOf assignCn assignRoot }
+        { t with spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf assignCn assignRoot) }
     | none => s
   assertBool "NEGATIVE: a page map naming an unassigned root is refused (invalidCapability 1)"
     (mapRefused st)
@@ -2433,7 +2430,7 @@ untyped's; slot 5 is empty.  Pool-table slots 0 and 1 are taken, so a
 make-pool takes slot 2, the table's first free slot. -/
 private def makeScenario : SystemState :=
   let capTo (t : CapTarget) (rs : List AccessRight) : Capability :=
-    { target := t, rights := AccessRightSet.ofList rs }
+    (Capability.of t (AccessRightSet.ofList rs))
   let base :=
     (BootstrapBuilder.empty
       |>.withObject makeUt (.untyped
@@ -2449,7 +2446,7 @@ private def makeScenario : SystemState :=
              (SeLe4n.Slot.ofNat 3, capTo (.object makeBigUt) [.read, .write])]))
       |>.withObject makeCaller.toObjId (.tcb
           { tid := makeCaller, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCells := SeLe4n.Model.TCB.spaceCellsOf makeCn makeVs,
+            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf makeCn makeVs),
             ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
       |>.withRunnable [makeCaller]
       |>.build)
@@ -3815,7 +3812,7 @@ private def runZombieDeleteChecks : IO Unit := do
   | .ok st => do
     assertBool "setup: the thread's CSpace slot holds the carved CNode's last capability"
       (storedAt st 970 && !ownSlotHolds st 13 &&
-        ((st.getTcb? ⟨960⟩).map (·.spaceCells[0]!.isSome) == some true))
+        ((st.getTcb? ⟨960⟩).map (·.cspaceRootCap.isSome) == some true))
     match runAll st [decodeDelete 12] with
     | .error e => assertBool s!"deleting the spaced thread's last capability succeeds (got {repr e})" false
     | .ok st1 =>

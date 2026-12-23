@@ -430,6 +430,8 @@ Inert *and* non-originating: an arm that records a downgrade is not inert in the
 sense that matters here, whatever its content-flow class. -/
 def TaintPlan.inert : TaintPlan := {}
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-SM SM9.D.7: **the operand capability, resolved the way the dispatch
 resolves it.**
 
@@ -2891,9 +2893,8 @@ theorem taintPropagation_replyRecv_reply_to_prevCaller (st post : SystemState)
     cases hCap : syscallOperandCap? st tid decoded.capAddr with
     | none => simpa only [replyRecvOperandFreeEdges, hSid, ↓reduceIte] using hLeg
     | some cap =>
-      rcases cap with ⟨target, _, _⟩
       simp only [hSid]
-      cases target <;> simp only [List.mem_append] <;> first | exact Or.inr hLeg | exact hLeg
+      cases hTgt : cap.target <;> simp only [List.mem_append] <;> first | exact Or.inr hLeg | exact hLeg
   obtain ⟨hIn, hCleared⟩ := mem_movesContent_edges hClass hMem
   refine taintPropagation_edge _ st post _ hIn ?_ hLive hServer
   rw [hCleared]

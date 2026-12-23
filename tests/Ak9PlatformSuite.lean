@@ -153,7 +153,7 @@ private def mkNotifObjectEntry (oid : ObjId) : ObjectEntry :=
 private def mkHandlerCNodeEntry (oid : ObjId) : ObjectEntry :=
   { id := oid
     obj := .cnode (CNode.ofList 1
-      [(Slot.ofNat 0, { target := .irqHandler 40, rights := AccessRightSet.ofList [.write] })])
+      [(Slot.ofNat 0, (Capability.of (.irqHandler 40) (AccessRightSet.ofList [.write])))])
     hSlots := fun _ h => by cases h; exact CNode.slotsUnique_holds _
     hMappings := fun _ h => nomatch h }
 
@@ -2753,7 +2753,7 @@ def qemuVirt_deployment_boots : IO Unit := do
       let notificationAddr := SeLe4n.CPtr.ofNat (2 ^ 63 + 4)
       let rootCap? : Option Capability :=
         match ist.state.getTcb? root with
-        | some tcb => tcb.spaceCells[0]
+        | some tcb => tcb.cspaceRootCap
         | none => none
       let some rootCap := rootCap?
         | throw <| IO.userError "the root task has no CSpace root capability"
@@ -2829,7 +2829,7 @@ def root_server_builds_the_ipc_buffer_at_boot : IO Unit := do
           expect s!"SX5.3 {name}: the root thread's ipcBuffer is the reservation's buffer address"
             (decide (t.ipcBuffer = rs.bufferVAddr) && decide (t.ipcBuffer.toNat ≠ 0))
           expect s!"SX5.3 {name}: the buffer slot holds a capability to the buffer's frame"
-            (frameCap? t.spaceCells[2])
+            (frameCap? t.ipcBufferCap)
           expect s!"SX5.3 {name}: the root CNode holds the mapped frame capability at the frame slot"
             (match st.objects[t.cspaceRoot]? with
               | some (.cnode cn) => frameCap? (cn.lookupCells (rs.cnodeSlot 0))
@@ -2850,7 +2850,7 @@ def root_server_builds_the_ipc_buffer_at_boot : IO Unit := do
       | .ok ist =>
         expect s!"SX5.3 CONTROL {name} without a reservation leaves the root thread bufferless and owes nothing"
           (((ist.state.getTcb? rs.thread).any fun t =>
-              decide (t.ipcBuffer.toNat = 0) && t.spaceCells[2].isNone) &&
+              decide (t.ipcBuffer.toNat = 0) && t.ipcBufferCap.isNone) &&
             ist.state.drainedPhysicalWrites.count == 0)
       let outside := { config with rootServer := some { rs with base := SeLe4n.PAddr.ofNat 0x1000 } }
       expect s!"SX5.1 NEGATIVE {name}: a reservation outside RAM is refused by rootServerPlaced"
@@ -2897,7 +2897,7 @@ def root_server_builds_the_ipc_buffer_at_boot : IO Unit := do
         expect s!"SX53.2 CONTROL {name}: the stage builds the buffer over a named address space"
           ((staged config).any fun t' => decide (t'.ipcBuffer = rs.bufferVAddr))
         expect s!"SX53.2 NEGATIVE {name}: the stage builds nothing over an address space at ASID 0"
-          ((staged zeroed).any fun t' => decide (t'.ipcBuffer.toNat = 0) && t'.spaceCells[2].isNone)
+          ((staged zeroed).any fun t' => decide (t'.ipcBuffer.toNat = 0) && t'.ipcBufferCap.isNone)
         expect s!"SX53.2 NEGATIVE {name}: the stage's check refuses the address space at ASID 0, and only that"
           (match (bootFromPlatform zeroed).state.getTcb? rs.thread,
               (bootFromPlatform zeroed).state.getCNode? t.cspaceRoot,

@@ -28,58 +28,25 @@ namespace SeLe4n.Model
 
 namespace TCB
 
-/-- The capability a thread's space slot `s` holds; slots 0 to 3 only.  Out
-of line, so its bound check is no branch of its caller. -/
+/-- The capability a thread's space slot `s` holds; slots 0 to 3 only. -/
 noncomputable def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
   if h : s.toNat < 4 then t.spaceCells[s.toNat] else none
 
-/-- The cell of slot `s` of a thread's space cells, read from the cells alone
-(`spaceCellAt_eq`).  Out of line and taking only the cells, so a caller that
-rebuilds the thread after reading a slot (`removeSpaceCapImpl`) hands the
-thread to no call and rebuilds it over the old thread's cell when that is
-unshared. -/
-noncomputable def spaceCellAt (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
-    Option Capability :=
-  if h : s.toNat < 4 then cells[s.toNat] else none
+/-- `spaceSlotCap` as compiled: decoded from the slot's words (`capAtSlot`).
+Inlined, so a caller that matches the result builds neither the `some` nor the
+capability. -/
+@[inline] def spaceSlotCapW (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
+  capAtSlot t.spaceCaps.words s
 
-theorem spaceCellAt_eq (t : TCB) (s : SeLe4n.Slot) :
-    spaceCellAt t.spaceCells s = t.spaceSlotCap s := rfl
+theorem spaceSlotCap_eq_capAt (t : TCB) (s : SeLe4n.Slot) :
+    t.spaceSlotCap s = capAt t.spaceCaps.words s.toNat := by
+  unfold spaceSlotCap
+  split
+  · next h => exact CapArray.getElem_view t.spaceCaps s.toNat (by simpa using h)
+  · next h => exact (t.spaceCaps.capAt_of_le (by omega)).symm
 
-/-- A slot word below 4 names the same index through its low byte. -/
-theorem slot_toUInt8_toNat {s : SeLe4n.Slot} (h : s.word < 4) :
-    s.word.toUInt8.toNat = s.toNat := by
-  have h' := UInt64.lt_iff_toNat_lt.mp h
-  simp only [UInt64.toNat_toUInt8, SeLe4n.Slot.toNat, SeLe4n.Slot.val] at h' ⊢
-  simp at h'
-  omega
-
-/-- `spaceCellAt` as compiled: the slot's word compared with 4 and the cell read
-at its low byte, so no word converts to a natural number. -/
-@[noinline] def spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
-    Option Capability :=
-  if h : s.word < 4 then cells[s.word.toUInt8.toNat]'(slot_toUInt8_toNat h ▸
-    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
-        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
-  else none
-
-theorem spaceCellAt_eq_spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
-    spaceCellAt cells s = spaceCellAtImpl cells s := by
-  unfold spaceCellAt spaceCellAtImpl
-  have hiff : s.word < 4 ↔ s.toNat < 4 := by
-    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
-  by_cases h : s.word < 4
-  · rw [dif_pos h, dif_pos (hiff.mp h)]; simp only [slot_toUInt8_toNat h]
-  · rw [dif_neg h, dif_neg (fun h' => h (hiff.mpr h'))]
-
-@[csimp] theorem spaceCellAt_eq_impl : @spaceCellAt = @spaceCellAtImpl := by
-  funext cells s; exact spaceCellAt_eq_spaceCellAtImpl cells s
-
-/-- `spaceSlotCap` as compiled: `spaceCellAtImpl` over the thread's cells. -/
-@[inline] def spaceSlotCapImpl (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
-  spaceCellAtImpl t.spaceCells s
-
-@[csimp] theorem spaceSlotCap_eq_impl : @spaceSlotCap = @spaceSlotCapImpl := by
-  funext t s; exact spaceCellAt_eq_spaceCellAtImpl t.spaceCells s
+@[csimp] theorem spaceSlotCap_eq_w : @spaceSlotCap = @spaceSlotCapW := by
+  funext t s; rw [spaceSlotCap_eq_capAt, spaceSlotCapW, capAtSlot_eq]
 
 /-- The object word of link `f` of the thread's space slot `s` (0 past slot 3). -/
 @[inline] def spaceLinkNodeWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
@@ -109,55 +76,49 @@ they encode, are never observable. -/
 def withoutLinks (t : TCB) : TCB :=
   { t with spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩ }
 
-/-- Cell `s` of a thread's space cells set to `v` (the identity past slot 3). -/
-abbrev spaceCellsPut (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
-    (v : Option Capability) : Vector (Option Capability) 4 :=
-  cells.setIfInBounds s.toNat v
-
-/-- `spaceCellsPut` as compiled: the slot's word compared with 4 and the cell
-written at its low byte. -/
-@[inline] def spaceCellsPutImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
-    (v : Option Capability) : Vector (Option Capability) 4 :=
-  if h : s.word < 4 then cells.set s.word.toUInt8.toNat v (slot_toUInt8_toNat h ▸
-    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
-        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
-  else cells
-
-@[csimp] theorem spaceCellsPut_eq_impl : @spaceCellsPut = @spaceCellsPutImpl := by
-  funext cells s v
-  unfold spaceCellsPut spaceCellsPutImpl
-  have hiff : s.word < 4 ↔ s.toNat < 4 := by
-    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
-  by_cases h : s.word < 4
-  · rw [dif_pos h]; simp only [Vector.setIfInBounds, slot_toUInt8_toNat h]
-    apply Vector.ext; intro j hj
-    simp [Array.setIfInBounds, hiff.mp h, Vector.getElem_set, Array.getElem_set]
-  · rw [dif_neg h]
-    have h' : ¬ s.toNat < 4 := fun h' => h (hiff.mpr h')
-    apply Vector.ext; intro j hj
-    simp [Vector.setIfInBounds, Array.setIfInBounds, h']
-
 /-- The thread with its space slot `s` emptied (the identity past slot 3). -/
-@[inline] def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=
-  { t with spaceCells := spaceCellsPut t.spaceCells s none }
+noncomputable def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=
+  { t with spaceCaps := t.spaceCaps.put s.toNat none }
 
 /-- The thread with its space slot `s` holding `cap` (the identity past slot 3). -/
-@[inline] def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
-  { t with spaceCells := spaceCellsPut t.spaceCells s (some cap) }
+noncomputable def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
+  { t with spaceCaps := t.spaceCaps.put s.toNat (some cap) }
 
-/-- WS-ZA ZA5.4 part 26: `removeSpaceCap` as compiled: the slot's cell, read
-before the slot is written, is kept as the slot's spare record
-(`TCB.spaceSpare`, `SpareCells.keep`), so the next capability written there
-overwrites it in place (`removeSpaceCap_eq_impl`). -/
-@[inline] def removeSpaceCapImpl (t : TCB) (s : SeLe4n.Slot) : TCB :=
-  let o := spaceCellAt t.spaceCells s
-  { t with
-    spaceCells := spaceCellsPut t.spaceCells s none
-    spaceSpare := t.spaceSpare.keepSlot s o }
+/-- `removeSpaceCap` as compiled: the slot's words zeroed in place. -/
+@[inline] def removeSpaceCapW (t : TCB) (s : SeLe4n.Slot) : TCB :=
+  { t with spaceCaps := t.spaceCaps.clearSlot 4 rfl s }
 
-@[csimp] theorem removeSpaceCap_eq_impl : @removeSpaceCap = @removeSpaceCapImpl := by
-  funext t s
-  exact (TCB.with_spaceSpare (t.removeSpaceCap s) _).symm
+@[csimp] theorem removeSpaceCap_eq_w : @removeSpaceCap = @removeSpaceCapW := by
+  funext t s; unfold removeSpaceCap removeSpaceCapW; rw [CapArray.clearSlot_eq]
+
+/-- `insertSpaceCap` as compiled: the capability's words written over the slot's
+in place, so filling a slot builds nothing. -/
+@[inline] def insertSpaceCapW (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
+  { t with spaceCaps := t.spaceCaps.putSlot 4 rfl s cap }
+
+@[csimp] theorem insertSpaceCap_eq_w : @insertSpaceCap = @insertSpaceCapW := by
+  funext t s cap; unfold insertSpaceCap insertSpaceCapW; rw [CapArray.putSlot_eq]
+
+/-- `insertSpaceCap` given the slot's words, so a caller that has them builds no
+capability; `hw` says they are a capability's (`insertSpaceCapWords_eq`). -/
+@[inline] def insertSpaceCapWords (t : TCB) (s : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
+    (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : TCB :=
+  { t with spaceCaps := t.spaceCaps.putWordsIn 4 rfl s w0 w1 w2 w3 w4 w5 w6 hw }
+
+theorem insertSpaceCapWords_eq (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
+    t.insertSpaceCapWords s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word
+      cap.mapEpoch cap.freeIndexWord cap.cnodeGuard ⟨some cap, cap.slotWordsOf⟩ =
+      t.insertSpaceCap s cap := by
+  unfold insertSpaceCapWords insertSpaceCap
+  rw [CapArray.putWordsIn_eq _ _ _ _ _ _ _ _ _ _ _ _ cap.slotWordsOf]
+
+@[simp] theorem removeSpaceCap_spaceCells (t : TCB) (s : SeLe4n.Slot) :
+    (t.removeSpaceCap s).spaceCells = t.spaceCells.setIfInBounds s.toNat none :=
+  t.spaceCells_put _ _
+
+@[simp] theorem insertSpaceCap_spaceCells (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
+    (t.insertSpaceCap s cap).spaceCells = t.spaceCells.setIfInBounds s.toNat (some cap) :=
+  t.spaceCells_put _ _
 
 @[simp] theorem withoutLinks_spaceCells (t : TCB) : t.withoutLinks.spaceCells = t.spaceCells := rfl
 @[simp] theorem withoutLinks_withoutLinks (t : TCB) : t.withoutLinks.withoutLinks = t.withoutLinks := rfl
@@ -172,8 +133,8 @@ overwrites it in place (`removeSpaceCap_eq_impl`). -/
 
 /-- The capabilities the thread's space slots hold, with their slots. -/
 def spaceSlotCaps (t : TCB) : List (SeLe4n.Slot × Capability) :=
-  [(cspaceRootSlot, t.spaceCells[0]), (vspaceRootSlot, t.spaceCells[1]),
-    (ipcBufferSlot, t.spaceCells[2]), (faultHandlerSlot, t.spaceCells[3])].filterMap
+  [(cspaceRootSlot, t.cspaceRootCap), (vspaceRootSlot, t.vspaceRootCap),
+    (ipcBufferSlot, t.ipcBufferCap), (faultHandlerSlot, t.faultHandlerCap)].filterMap
     fun p => p.2.map (p.1, ·)
 
 /-- **Every space-slot link word is 0**: the thread's slots hold no derivation
@@ -195,13 +156,13 @@ theorem mem_spaceSlotCaps {t : TCB} {s : SeLe4n.Slot} {cap : Capability}
     unfold spaceSlotCaps
     have : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 := by omega
     rcases this with e | e | e | e
-    · refine ⟨cspaceRootSlot, List.mem_filterMap.mpr ⟨(cspaceRootSlot, t.spaceCells[0]), by simp, ?_⟩⟩
+    · refine ⟨cspaceRootSlot, List.mem_filterMap.mpr ⟨(cspaceRootSlot, t.cspaceRootCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
-    · refine ⟨vspaceRootSlot, List.mem_filterMap.mpr ⟨(vspaceRootSlot, t.spaceCells[1]), by simp, ?_⟩⟩
+    · refine ⟨vspaceRootSlot, List.mem_filterMap.mpr ⟨(vspaceRootSlot, t.vspaceRootCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
-    · refine ⟨ipcBufferSlot, List.mem_filterMap.mpr ⟨(ipcBufferSlot, t.spaceCells[2]), by simp, ?_⟩⟩
+    · refine ⟨ipcBufferSlot, List.mem_filterMap.mpr ⟨(ipcBufferSlot, t.ipcBufferCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
-    · refine ⟨faultHandlerSlot, List.mem_filterMap.mpr ⟨(faultHandlerSlot, t.spaceCells[3]), by simp, ?_⟩⟩
+    · refine ⟨faultHandlerSlot, List.mem_filterMap.mpr ⟨(faultHandlerSlot, t.faultHandlerCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
   · cases h
 
@@ -269,7 +230,8 @@ theorem spaceLinkAt_of_ge (t : TCB) {s : SeLe4n.Slot} (hs : 4 ≤ s.toNat) (f : 
 /-- **Emptying a space slot** empties that slot and leaves the others. -/
 theorem spaceSlotCap_removeSpaceCap (t : TCB) (s s' : SeLe4n.Slot) :
     (t.removeSpaceCap s).spaceSlotCap s' = if s' = s then none else t.spaceSlotCap s' := by
-  unfold spaceSlotCap removeSpaceCap
+  unfold spaceSlotCap
+  rw [removeSpaceCap_spaceCells]
   by_cases he : s' = s
   · subst he
     simp only [if_true]
@@ -280,11 +242,19 @@ theorem spaceSlotCap_removeSpaceCap (t : TCB) (s s' : SeLe4n.Slot) :
     split
     · next hs =>
       have hn : s.toNat ≠ s'.toNat := fun h => he (SeLe4n.Slot.ext h.symm)
-      simp [hn]
+      exact Vector.getElem_setIfInBounds_ne _ hn
     · rfl
 
 @[simp] theorem removeSpaceCap_spaceLinks (t : TCB) (s : SeLe4n.Slot) :
     (t.removeSpaceCap s).spaceLinks = t.spaceLinks := rfl
+
+/-- Emptying a space slot writes no link. -/
+theorem removeSpaceCap_withoutLinks (t : TCB) (s : SeLe4n.Slot) :
+    (t.removeSpaceCap s).withoutLinks = t.withoutLinks.removeSpaceCap s := rfl
+
+/-- Filling a space slot writes no link. -/
+theorem insertSpaceCap_withoutLinks (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
+    (t.insertSpaceCap s cap).withoutLinks = t.withoutLinks.insertSpaceCap s cap := rfl
 
 /-- A thread whose slot `s` is emptied holds no capability its record did not. -/
 theorem spaceSlotCap_removeSpaceCap_back {t : TCB} {s s' : SeLe4n.Slot} {cap : Capability}
@@ -299,7 +269,8 @@ leaves the others. -/
 theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 4)
     (cap : Capability) (s' : SeLe4n.Slot) :
     (t.insertSpaceCap s cap).spaceSlotCap s' = if s' = s then some cap else t.spaceSlotCap s' := by
-  unfold spaceSlotCap insertSpaceCap
+  unfold spaceSlotCap
+  rw [insertSpaceCap_spaceCells]
   by_cases he : s' = s
   · subst he
     simp [hs]
@@ -307,7 +278,7 @@ theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 
     split
     · next hs' =>
       have hn : s.toNat ≠ s'.toNat := fun h => he (SeLe4n.Slot.ext h.symm)
-      simp [hn]
+      exact Vector.getElem_setIfInBounds_ne _ hn
     · rfl
 
 /-- A filled slot's thread holds the capability put in, or one its record held. -/
@@ -320,7 +291,8 @@ theorem spaceSlotCap_insertSpaceCap_back {t : TCB} {s s' : SeLe4n.Slot} {cap c :
     · cases h; exact .inl rfl
     · exact .inr h
   · right
-    unfold spaceSlotCap insertSpaceCap at *
+    unfold spaceSlotCap at *
+    rw [insertSpaceCap_spaceCells] at h
     have : t.spaceCells.setIfInBounds s.toNat (some cap) = t.spaceCells := by
       apply Vector.ext; intro i hi
       simp only [Vector.getElem_setIfInBounds]
@@ -362,8 +334,11 @@ capability keeps the guard it resolves through unless the data word sets a new
 one, as `updateCapData` does. -/
 @[inline] def spaceCopyOf (cap : Capability) (rights : AccessRightSet) (data : UInt64) :
     Capability :=
-  ⟨cap.target, cap.rights.inter rights, cap.badgeWord, cap.badged, default, default, 0, false, 0,
-    spaceCopyGuard cap data, spaceCopyGuardSize cap data⟩
+  { cap with
+    rights := cap.rights.inter rights
+    mapAsid := default, mapVaddr := default, mapEpoch := 0, mapped := false
+    freeIndexWord := 0
+    cnodeGuard := spaceCopyGuard cap data, cnodeGuardSize := spaceCopyGuardSize cap data }
 
 @[simp] theorem spaceCopyOf_target (cap : Capability) (rights : AccessRightSet) (data : UInt64) :
     (spaceCopyOf cap rights data).target = cap.target := rfl

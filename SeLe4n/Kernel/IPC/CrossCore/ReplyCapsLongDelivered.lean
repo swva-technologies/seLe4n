@@ -41,13 +41,15 @@ writes left, the replier and the caller entering as the words the transfer
 reads of them. -/
 @[inline] def replyCapsLongTail (X : SystemState) (c replier : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
+  capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+    fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverLongCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      (capStepsInfo c.toObjId false a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c SeLe4n.arm64DefaultLayout rf len replier badgeWord badged
 
 /-- **The long reply that transfers capabilities, delivered**: the caller woken
@@ -56,11 +58,13 @@ endpoint, then the long frame with the transfer's report. -/
 @[noinline] def performReplyCapsDeliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   replyCapsLongTail (PriorityInheritance.propagatePipChainCrossCore
       (storeReplyRendezvousReady st c server rid) server core).1
-    c replier rf len badgeWord badged sv sb sroot count rv rb rroot
+    c replier rf len badgeWord badged svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
 
 /-- What a routed long reply or reply-receive pins about its length. -/
 theorem routedReplyLong_length (st : SystemState) (replier : SeLe4n.ThreadId)
@@ -109,8 +113,10 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyCapsDeliveredLong st c server rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) := by
+        badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if g then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

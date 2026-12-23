@@ -623,9 +623,9 @@ theorem untypedRetypeObject_preserves_capabilityInvariantBundle
     hInvZ.offCoverage (by
       rw [CarveRequest.capability_eq]
       rcases CarveRequest.target_cases childId req with h | h <;> rw [h] <;> trivial)
-    (cnodeCapGeometryAt_of_noGuard (by rw [CarveRequest.capability_eq])
-      (by rw [CarveRequest.capability_eq]) fun id cn hT hC => by
-        rw [CarveRequest.capability_eq] at hT
+    (cnodeCapGeometryAt_of_noGuard (by rw [CarveRequest.capability_eq]; rfl)
+      (by rw [CarveRequest.capability_eq]; rfl) fun id cn hT hC => by
+        rw [CarveRequest.capability_eq, Capability.of_target] at hT
         rcases CarveRequest.target_cases childId req with h | h <;> rw [h] at hT <;> cases hT
         rw [SystemState.getCNode?_eq_some_iff, hObjZ,
           untypedStage_child_object st st1 src untypedId childId _ _ hInv.2.2.2.2.1 hRt] at hC
@@ -653,10 +653,10 @@ theorem untypedRetypeObject_preserves_capabilityInvariantBundle
     (fun u hu hU => by
       rw [CarveRequest.capability_eq] at hu ⊢
       rcases CarveRequest.target_cases childId req with h | h
-      · simp only [h, Capability.namedObject, Option.some.injEq] at hu ⊢
+      · simp only [h, Capability.namedObject, Capability.of_target, Option.some.injEq] at hu ⊢
         rw [hu]
       · -- A pool capability names the carved pool, which is no untyped.
-        simp only [h, Capability.namedObject, Option.some.injEq] at hu
+        simp only [h, Capability.namedObject, Capability.of_target, Option.some.injEq] at hu
         subst hu
         refine absurd ?_ hU
         rw [SystemState.getUntyped?_eq_bind, hObjZ,
@@ -665,7 +665,7 @@ theorem untypedRetypeObject_preserves_capabilityInvariantBundle
       rw [CarveRequest.capability_eq] at ho
       have ho' : childId = o := by
         rcases CarveRequest.target_cases childId req with h | h <;>
-          simpa only [h, Capability.namedObject, Option.some.injEq] using ho
+          simpa only [h, Capability.namedObject, Capability.of_target, Option.some.injEq] using ho
       subst ho'
       refine ⟨fun r hr => ?_, cspaceInsertSlot_objectPresent hObjInvZ hIns _ ?_,
         by rw [hCapZ, hUtZ, hCdtZ]; exact hBelow1, by rw [hUtZ]; exact hKids1⟩

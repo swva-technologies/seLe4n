@@ -1612,9 +1612,9 @@ private def rtCn : SeLe4n.ObjId := ⟨890⟩
 endpoint, and a CNode holding a `.retype` capability to each. -/
 private def rtMultiState : SeLe4n.Model.SystemState :=
   let capVsp : Capability :=
-    { target := .object rtVsp, rights := AccessRightSet.ofList [.retype] }
+    (Capability.of (.object rtVsp) (AccessRightSet.ofList [.retype]))
   let capEp : Capability :=
-    { target := .object rtEp, rights := AccessRightSet.ofList [.retype] }
+    (Capability.of (.object rtEp) (AccessRightSet.ofList [.retype]))
   (BootstrapBuilder.empty
     |>.withObject rtVsp (.vspaceRoot { asid := asid5 })
     |>.withObject rtEp (.endpoint {})
@@ -1759,9 +1759,9 @@ private def udCn : SeLe4n.ObjId := ⟨880⟩
 private def udCaller : SeLe4n.ThreadId := ⟨882⟩
 private def udFrame : SeLe4n.ObjId := ⟨883⟩
 private def udFrameCap (rs : List AccessRight) : Capability :=
-  { target := .object udFrame, rights := AccessRightSet.ofList rs }
+  (Capability.of (.object udFrame) (AccessRightSet.ofList rs))
 private def udRootCap : Capability :=
-  { target := .object udVsp, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object udVsp) (AccessRightSet.ofList [.read, .write]))
 
 /-- `Page_Unmap` (`.vspaceUnmap`) on the capability at CPtr 0, with no message
 word: seL4's `performPageInvocationUnmap` unmaps the mapping the frame
@@ -1781,7 +1781,7 @@ private def udState (slots : List (SeLe4n.Slot × Capability)) :
         (CNode.ofList 4 slots))
     |>.withObject udCaller.toObjId (.tcb
         { tid := udCaller, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf udCn udVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf udCn udVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
     |>.withRunnable [udCaller]
     |>.build)

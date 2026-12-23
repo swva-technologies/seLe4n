@@ -478,6 +478,8 @@ seL4's `armKSGlobalUserVSpace`: the kernel's own boot tables
 reads `(0, 0)` as exactly that install (`Translation::Kernel`). -/
 abbrev globalVSpaceOperands : UInt64 × UInt64 := (0, 0)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.2: what `TTBR0_EL1` takes for a thread** — its address space's
 top-level table page and ASID, or `(0, 0)` for the kernel's own translation.
 

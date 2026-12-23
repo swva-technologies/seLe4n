@@ -1340,7 +1340,7 @@ private def causalWitnessSecond (tags : DeclassificationTaint) : Declassificatio
 private def causalWitnessTcb (w : TaintWords) : TCB :=
   TCB.withTaintWords
     { tid := causalWitnessSubject, priority := ⟨0⟩, domain := ⟨1⟩,
-      spaceCells := TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096 } w
+      spaceCaps := .ofVector (TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096 } w
 
 /-- WS-SM SM9.D.14 (**`chainCausal_not_table_derived`**, invention half): a tag
 the subject acquires **after** the event invents a causal link that never
@@ -3265,7 +3265,7 @@ theorem auditRead_gates_are_five (ctx : LabelingContext) (oid : SeLe4n.ObjId)
     (st : SystemState) (trail : AuditRing)
     (hTrail : trail.toList = st.declassificationAuditLog) :
     extractAuditAuthority
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } = .error (.invalidCapability 0) ∧
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) ∧
     auditReadFromCore (liftLegacyContext ctx) none c op st = .error .illegalAuthority ∧
     auditDrainVisiblePrefix (liftLegacyContext ctx) none c count st = .error .illegalAuthority ∧
     (auditReadWord (liftLegacyContext ctx) none reader

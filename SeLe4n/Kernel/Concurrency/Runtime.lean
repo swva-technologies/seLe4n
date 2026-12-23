@@ -576,6 +576,8 @@ def saveCapturedSyscallFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
   | some c => Architecture.saveCapturedSyscallFrame st c frame
   | none => st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.4**: what the core a per-core entry's raw id names resumes —
 nothing when the id names no core. -/
 def restoreTargetAt (st : SeLe4n.Model.SystemState) (coreId : UInt64) :

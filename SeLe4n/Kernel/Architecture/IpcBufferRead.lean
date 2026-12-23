@@ -154,7 +154,7 @@ through the thread's address space. -/
 through the frame capability in its buffer slot (`bufferFrameBase?`). -/
 @[inline] def lookupIPCBuffer (isReceiver : Bool) (st : SystemState)
     (tcb : SeLe4n.Model.TCB) : Option PAddr :=
-  bufferFrameBase? st isReceiver tcb.spaceCells[2] tcb.ipcBuffer
+  bufferFrameBase? st isReceiver tcb.ipcBufferCap tcb.ipcBuffer
 
 /-- `bufferFrameBase?` handing its answer to a continuation, so a compiled
 caller builds no `Option` (`bufferFrameBaseK_eq`). -/
@@ -318,7 +318,7 @@ arm as a machine word: no `Except` cell boxes it. -/
   else
     match st.getTcb? tid with
     | some tcb =>
-      bufferFrameBaseK st false tcb.spaceCells[2] tcb.ipcBuffer (fun _ => err .noIpcBuffer)
+      bufferFrameBaseK st false tcb.ipcBufferCap tcb.ipcBuffer (fun _ => err .noIpcBuffer)
         (fun base => ok (userWordAt st.machine (ipcBufferWordAt base idx)))
     | none => err .threadNotFound
 
@@ -338,7 +338,7 @@ theorem ipcBufferReadMrK_eq {α : Type} (st : SystemState) (tid : ThreadId) (idx
       dsimp only
       rw [bufferFrameBaseK_eq]
       unfold lookupIPCBuffer
-      cases bufferFrameBase? st false tcb.spaceCells[2] tcb.ipcBuffer <;> rfl
+      cases bufferFrameBase? st false tcb.ipcBufferCap tcb.ipcBuffer <;> rfl
 
 /-- **Every overflow slot reads where slot 0 reads**: the buffer is looked up
 once, through its frame capability, and only the offset into it differs
@@ -422,7 +422,7 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
     (hFrame : ∀ fr : SeLe4n.ObjId,
               (st.objects[tid.toObjId]?).bind
                  (fun o => match o with
-                   | .tcb t => some (TCB.spaceCellObject t.spaceCells[2]) | _ => none)
+                   | .tcb t => some (TCB.spaceCellObject t.ipcBufferCap) | _ => none)
                  = some fr →
               st'.objects[fr]? = st.objects[fr]?)
     (hBytes : st'.machine.entryWordBytes = st.machine.entryWordBytes)
@@ -440,14 +440,14 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
       | tcb tcb =>
         have hB : lookupIPCBuffer false st' tcb = lookupIPCBuffer false st tcb := by
           unfold lookupIPCBuffer bufferFrameBase?
-          rcases hc : tcb.spaceCells[2] with _ | cap
+          rcases hc : tcb.ipcBufferCap with _ | cap
           · rfl
           dsimp only
           cases hTg : cap.target <;> try rfl
           rename_i id
-          have hId : TCB.spaceCellObject tcb.spaceCells[2] = id := by
+          have hId : TCB.spaceCellObject tcb.ipcBufferCap = id := by
             simp only [TCB.spaceCellObject, hc, hTg]
-          have hEq : st'.objects[id]? = st.objects[id]? := hFrame id (by simp [hT, hId])
+          have hEq : st'.objects[id]? = st.objects[id]? := hFrame id (by simpa [hT] using hId)
           simp only [SystemState.getFrame?, hEq]
         dsimp only
         rw [hB]
@@ -464,6 +464,19 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
 -- WS-BP BP7.8: the slot resolver both directions share, and the RAM sync
 -- ============================================================================
 
+/-- Whether a buffer word's address is eight-byte aligned, so the word lies in
+one page. -/
+@[reducible] noncomputable def bufferWordAligned (pa : PAddr) : Bool := pa.toNat % 8 == 0
+
+/-- `bufferWordAligned` as compiled: a test of the address's low bits. -/
+@[inline] def bufferWordAlignedW (pa : PAddr) : Bool := pa.word % 8 == 0
+
+@[csimp] theorem bufferWordAligned_eq_w : @bufferWordAligned = @bufferWordAlignedW := by
+  funext pa
+  unfold bufferWordAligned bufferWordAlignedW
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← UInt64.toNat_inj, UInt64.toNat_mod]
+  rfl
+
 /-- **WS-BP BP7.8: where word `idx` of the buffer at `base` lives** — `none`
 unless the word is one of the buffer's (`ipcBufferWords`) and eight-byte
 aligned, so it lies in one page.  Nothing else is asked of it (WS-SX SX6.6):
@@ -475,7 +488,7 @@ outside RAM. -/
 @[inline] def ipcBufferWordIn? (base : PAddr) (idx : Nat) : Option PAddr :=
   if idx < ipcBufferWords then
     let pa := ipcBufferWordAt base idx
-    if pa.toNat % 8 == 0 then some pa else none
+    if bufferWordAligned pa then some pa else none
   else none
 
 /-- **Word `idx` of a buffer `lookupIPCBuffer` answered**: the one resolver

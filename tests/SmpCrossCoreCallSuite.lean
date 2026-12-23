@@ -245,7 +245,7 @@ private def recvRemoteTid : SeLe4n.ThreadId := ⟨403⟩
 private def replyId : SeLe4n.ReplyId := ⟨420⟩
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- Endpoint + unbound caller + unbound (local) receiver + core1-bound (remote)
@@ -1132,8 +1132,7 @@ private def bracketSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 1
 
 /-- `.tcbSuspend` requires `.write` on the victim's capability. -/
 private def bracketSlotCap : Capability :=
-  { target := .object bracketVictim.toObjId,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object bracketVictim.toObjId) (AccessRightSet.ofList [.read, .write]))
 
 /-- Depth 4 = `radixWidth`, so the resolution consumes every bit in one hop and
 the leaf **is** this root — the single-level shape `abiEntryGate` requires. -/
@@ -1210,7 +1209,7 @@ private def runDelegatedReplyRecvFootprintChecks : IO Unit := do
     SeLe4n.Model.KernelObject.tcb
       (TCB.setIpcState
       { tid := t, priority := ⟨10⟩, domain := ⟨0⟩,
-        spaceCells := SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0),
+        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
         ipcBuffer := SeLe4n.VAddr.ofNat 0 } ipc)
   -- The reply object answers `prevCaller`; `prevCaller` records `replier` as the
   -- server it is blocked on.  That is the ordinary, non-delegated shape.

@@ -499,7 +499,7 @@ theorem overflowDeliveryWrites_congr_tcb (X : SystemState) (t t' : TCB)
       have hP : IpcBufferRead.ipcBufferSlotPAddr? X t' idx true =
           IpcBufferRead.ipcBufferSlotPAddr? X t idx true := by
         unfold IpcBufferRead.ipcBufferSlotPAddr? IpcBufferRead.lookupIPCBuffer
-        rw [hCell, hBuf]
+        rw [show t'.ipcBufferCap = t.ipcBufferCap from congrArg (·[2]) hCell, hBuf]
       rw [hP, overflowDeliveryWrites_congr_tcb X t t' hCell hBuf rest (idx + 1)]
 
 theorem messageOverflowWrites_congr_tcb (X : SystemState) (t t' : TCB) (m : IpcMessage)

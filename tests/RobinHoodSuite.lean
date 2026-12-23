@@ -204,8 +204,8 @@ private def rhIntCNode : CNode := CNode.mk' 4
 open CNode in
 /-- RH-INT-001: CNode lookup/insert/remove with RHTable-backed slots -/
 private def rhInt001_cnodeLookupInsertRemove : IO Unit := do
-  let cap1 : Capability := { target := .object ⟨100⟩, rights := AccessRightSet.ofList [.read] }
-  let cap2 : Capability := { target := .object ⟨200⟩, rights := AccessRightSet.ofList [.write] }
+  let cap1 : Capability := (Capability.of (.object ⟨100⟩) (AccessRightSet.ofList [.read]))
+  let cap2 : Capability := (Capability.of (.object ⟨200⟩) (AccessRightSet.ofList [.write]))
   let cn := rhIntCNode
   -- Insert two capabilities
   let cn := cn.insert (SeLe4n.Slot.ofNat 0) cap1
@@ -223,9 +223,9 @@ open CNode in
 private def rhInt002_revokeTargetLocal : IO Unit := do
   let target := CapTarget.object ⟨50⟩
   let otherTarget := CapTarget.object ⟨99⟩
-  let cap1 : Capability := { target := target, rights := AccessRightSet.ofList [.read, .grant] }
-  let cap2 : Capability := { target := target, rights := AccessRightSet.ofList [.read] }
-  let capOther : Capability := { target := otherTarget, rights := AccessRightSet.ofList [.write] }
+  let cap1 : Capability := (Capability.of target (AccessRightSet.ofList [.read, .grant]))
+  let cap2 : Capability := (Capability.of target (AccessRightSet.ofList [.read]))
+  let capOther : Capability := (Capability.of otherTarget (AccessRightSet.ofList [.write]))
   let cn := ((rhIntCNode.insert (SeLe4n.Slot.ofNat 0) cap1).insert (SeLe4n.Slot.ofNat 1) cap2).insert (SeLe4n.Slot.ofNat 2) capOther
   -- Revoke target from slot 0 (source) — should keep slot 0, remove slot 1, keep slot 2
   let cn' := cn.revokeTargetLocal (SeLe4n.Slot.ofNat 0) target
@@ -236,7 +236,7 @@ private def rhInt002_revokeTargetLocal : IO Unit := do
 open CNode in
 /-- RH-INT-004: CNode slotCountBounded after insert sequence -/
 private def rhInt004_slotCountBounded : IO Unit := do
-  let cap : Capability := { target := .object ⟨10⟩, rights := AccessRightSet.ofList [.read] }
+  let cap : Capability := (Capability.of (.object ⟨10⟩) (AccessRightSet.ofList [.read]))
   let mut cn := rhIntCNode
   -- Insert several capabilities and verify slot count stays bounded
   for i in List.range 8 do
@@ -249,13 +249,13 @@ open CNode in
 capability with a 62-bit guard over a 2-bit CNode resolves capability
 address 3 to slot 3 in one level (`lookupSlotFrom`). -/
 private def rhInt005_cspaceResolution : IO Unit := do
-  let cap : Capability := { target := .object ⟨42⟩, rights := AccessRightSet.ofList [.read, .write] }
+  let cap : Capability := (Capability.of (.object ⟨42⟩) (AccessRightSet.ofList [.read, .write]))
   let cn := CNode.ofList 2 [((SeLe4n.Slot.ofNat 0), cap), ((SeLe4n.Slot.ofNat 1), cap), ((SeLe4n.Slot.ofNat 3), cap)]
   let cnId : SeLe4n.ObjId := ⟨7⟩
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert cnId (.cnode cn) }
   let root : Capability :=
-    { target := .object cnId, rights := AccessRightSet.ofList [.read, .write], cnodeGuardSize := 62 }
+    { Capability.of (.object cnId) (AccessRightSet.ofList [.read, .write]) with cnodeGuardSize := 62 }
   match SeLe4n.Kernel.lookupSlotFrom root (SeLe4n.CPtr.ofNat 3) st with
   | .ok ref =>
     expect "RH-INT-005a resolution names slot 3" (ref.cnode == cnId && ref.slot == SeLe4n.Slot.ofNat 3)
@@ -265,7 +265,7 @@ private def rhInt005_cspaceResolution : IO Unit := do
 open CNode in
 /-- RH-INT-006: CNode BEq comparison with RHTable slots -/
 private def rhInt006_cnodeBEq : IO Unit := do
-  let cap : Capability := { target := .object ⟨10⟩, rights := AccessRightSet.ofList [.read] }
+  let cap : Capability := (Capability.of (.object ⟨10⟩) (AccessRightSet.ofList [.read]))
   -- Two CNodes built identically should be BEq-equal
   let cn1 := rhIntCNode.insert (SeLe4n.Slot.ofNat 0) cap
   let cn2 := rhIntCNode.insert (SeLe4n.Slot.ofNat 0) cap

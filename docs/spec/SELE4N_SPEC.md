@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.174` (`lakefile.toml`) |
+| **Package version** | `0.37.175` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 772,917 across 803 Lean files |
-| **Test LoC** | 96,349 across 74 Lean test suites |
-| **Proved declarations** | 29,219 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 774,399 across 806 Lean files |
+| **Test LoC** | 96,193 across 74 Lean test suites |
+| **Proved declarations** | 29,323 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -5368,19 +5368,9 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   holds a boot-sized table.  The bundle's base case is the empty boot
   (`emptyBoot_proofLayerInvariantBundle`, from `emptyBoot_bootLinkedShape`).
 - **A carve owns its cells** (since `v0.37.17`, WS-UC UC4): no cell a carve
-  builds comes to hold another object.  A capability copy writes its target
-  into the destination record's own target cell whatever either names
-  (`CapTarget.copyOver`, through `CapTarget.over`; `copyOver_eq` keeps it equal
-  to `src`).  Every target constructor carries one 64-bit word (an id, a code,
-  a core or an interrupt line; the CNode-slot target kind was deleted in
-  `v0.37.174`, since no kernel path created one and seL4 has none), so every
-  constructor has the same cell and no change
-  of constructor allocates; `CapTarget.over` matches the destination against
-  its own constructor in every branch (an out-of-line constructor test,
-  `CapTarget.tagOf`), because a match whose arms all build the same thing is
-  folded into one arm that matches nothing and so reuses nothing.  So does a capability record built where no
-  spare record is kept (`Capability.ofFields` through `CapTarget.fresh`,
-  `Capability.ofFields_eq`).  The compiled Robin Hood insert moves a displaced
+  builds comes to hold another object.  A capability lives in its slot as
+  words of the slot array (since `v0.37.175`), so a copy writes the
+  destination's own words and shares nothing with the source.    The compiled Robin Hood insert moves a displaced
   entry (`RHEntry.bumpDist`) rather than rebuilding it (`insertCellLoop_eq`).
   The queue unlink and the slot lookup run out-of-line fast forms
   (`queueUnlinkPredecessor_eq_impl`, `queueUnlinkSuccessor_eq_impl`,
@@ -5388,8 +5378,7 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   writes no object's fields into another's cell.  Each of these forms is
   proven equal to its specification; that it builds or reuses its own cell is
   how it is written, not a theorem, and no gate reads the generated C for it.
-  `ModelIntegritySuite` checks `copyOver` in place across every pair of
-  constructors by cell address, and the QEMU heap gate's owned-CNode window (a capability copied into the carved CNode and
+  The QEMU heap gate's owned-CNode window (a capability copied into the carved CNode and
   out of it into the root CNode, where it outlives the CNode's retire) holds
   the cells a CNode's carve-to-retire allocates and frees each to the CNode's
   carve pin.
@@ -6486,10 +6475,9 @@ with and its program counter on the `SVC`, and finish on their third call, and
 every call reads 0 heap cells.
 Exerciser: `populated-cnode-delete`, `space-cnode-cap-delete`,
 `spaced-tcb-delete`, `tcb-set-space` and `set-carved-tcb-space` read 0 heap
-cells: a thread's space-slot delete keeps the slot's cell as its spare record
-(`TCB.spaceSpare`), and a space set writes over it.  A thread's carve reads 24,
-making its space slots' cells as seL4 makes a TCB's CTEs at the retype.  A
-CNode's carve reads 30, its occupancy link array being one cell of its own.  The compiled slot writers
+cells: a thread's four space slots are one word array (`TCB.spaceCaps`), made
+at the retype as seL4 makes a TCB's CTEs, and a set or a delete writes the
+slot's words in place.  The compiled slot writers
 (`insertCellWith`, `removeImpl`) read the slot's occupancy, and the head,
 before they write, through out-of-line reads (`occupiedAt`, `fillOccOf`,
 `emptyHeadOf`), so the slot array and the CNode are still written in place.
@@ -7753,11 +7741,7 @@ Every kernel object has a decidable well-formedness predicate:
   retype's carve at exactly its object's cells (`CLAUDE.md`, *A kernel entry
   allocates nothing*).  A core's run-queue buckets are a fixed array by
   priority, as seL4's `ksReadyQueues` is (`BucketTable`).  A capability copy
-  writes the destination slot's own target cell (`CapTarget.copyOver`).  The
-  audit-trail and interrupt-control targets carry one word
-  (`CapTarget.authorityCode`, read by no check), so every target is a cell its
-  record owns, and a copy or a mint of any rights or badge writes the slot's
-  record and that cell in place.  A
+  writes the destination slot's own words in place, whatever its target.  A
   send of more than four words copies its overflow words from the sender's
   IPC buffer into the receiver's in place (`sendLongRoutedArm`,
   `performSendDeliveredLong`).  A signal, declassified signal or interrupt to
@@ -10118,15 +10102,18 @@ off their links (`bootObjectShapeOffLinks`), and the tree is complete, acyclic,
 spelled by the links and has a preorder (`bootDerivationTreeSound`).  The
 unchecked `bootFromPlatform` and the idle stage keep an empty tree.
 
-**Each slot owns its record** (`v0.36.109`, WS-ZA ZA5.3 part 6).  A CNode keeps
-a capability record for each of its slots for its whole life, as seL4's
-`cte_t` (`CNode.spare`, made with the CNode by `spareCellsFor`).  The records
-are a `Squash`, so logically a single value: no theorem reads them, and a CNode
-is its other fields (`CNode.ext_of_fields`).  Clearing a slot keeps its
-capability as the slot's record (`SpareCells.keep`), and so does a filter that
-drops slots (`CNode.filterSlots`, through `SpareCells.keepFiltered`); writing a slot takes the
-record out and writes the new capability's fields over it
-(`CNode.insertCellWith`, `Capability.overwrite`).
+**A slot is eight machine words** (`v0.37.175`).  A CNode's slots are one byte
+array (`CNode.caps : CapArray n`, `Model/Object/CapWords.lean`), as seL4's
+`cte_t` array is, and a thread's four space slots are another
+(`TCB.spaceCaps`).  Word 0 of a slot is its head: the target's kind plus one (0
+is an empty slot), the rights, the guard's width, the badged and mapped flags
+and the mapping's ASID.  Words 1 to 6 are the target's word, the badge, the
+mapped address, the mapping's epoch, the free index and the guard; word 7 is
+unused.  The encoding is exact: writing a capability and reading the slot back
+gives the same capability, and an array's words determine its slots
+(`CapArray.ext_view`).  `CNode.cells` and `Capability.target` are proof views;
+the compiled kernel reads and writes the words, so a copy, a move, a mint or a
+delete builds nothing and no slot keeps a spare record.
 
 **Ids, slots and links are machine words** (`v0.37.174`).  `ObjId`,
 `ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one `UInt64`
@@ -11167,8 +11154,8 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   over all five fields at once, so a sixth added without extending it is a field
   nothing has checked.  Four arms grew the operands their scheduler footprint
   refuses without, each naming what its own live dispatch arm names (the
-  `.replyRecv` payload is MR0-stripped and badged with the **reply** capability's
-  badge, SM6.D's own distinction, refused in the wrong spelling by a negative);
+  `.replyRecv` payload is MR0-stripped and delivered with badge 0, as seL4's
+  `doReplyTransfer` delivers it);
   eight more are there because the scheduler domain declares for them, with
   `.schedContextBind` naming the thread its TCB-capability operand resolves to
   (`resolveSchedContextBindThread`, `v0.35.204`; the decoded raw `threadId`
@@ -13025,9 +13012,9 @@ Authentication relies on the CDT tracking which entity performed the mint.
 evidence that `size > 0 ∧ endAddr ≤ 2^physAddrWidth`. A `Decidable` instance
 enables `decide`/`native_decide` and `if`-expressions.
 
-**`AccessRightSet.valid`** (`SeLe4n/Model/Object/Types.lean`): Added in
-WS-S/S1-G. The well-formedness predicate `bits < 2^5` ensures no spurious
-upper bits exist. `AccessRightSet.ofNat` masks inputs to the valid 5-bit range.
+**`AccessRightSet`** (`SeLe4n/Model/Object/Types.lean`): a rights set holds
+only the five rights bits by construction (its `word_mask` field), so every
+constructor masks or proves its byte and no operation needs a validity premise.
 
 ### 11.2 Information Flow and Non-Interference Boundary
 The kernel's non-interference (NI) guarantees cover all kernel-primitive

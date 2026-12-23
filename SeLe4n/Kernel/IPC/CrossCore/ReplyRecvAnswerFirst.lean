@@ -322,7 +322,7 @@ theorem replyRecvReceiveTail_restartFirst (c : SeLe4n.ThreadId) (f : FaultRestar
 /-- The overflow words a delivery writes, on two states that read every IPC
 buffer's words alike, to a thread they read alike. -/
 theorem overflowDeliveryWrites_of_wordReadsAgree {X Z : SystemState} (h : ipcWordReadsAgree X Z)
-    (t t' : TCB) (hv : t'.spaceCells[2] = t.spaceCells[2]) (hb : t'.ipcBuffer = t.ipcBuffer) :
+    (t t' : TCB) (hv : t'.ipcBufferCap = t.ipcBufferCap) (hb : t'.ipcBuffer = t.ipcBuffer) :
     ∀ (ws : List SeLe4n.RegValue) (idx : Nat),
       overflowDeliveryWrites X t' ws idx = overflowDeliveryWrites Z t ws idx
   | [], _ => rfl

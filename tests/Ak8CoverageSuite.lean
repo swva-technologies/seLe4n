@@ -69,7 +69,7 @@ def test_AK8_E_unbound_returns_tcb_priority : IO Bool := do
     { tid := ThreadId.ofNat 1
       priority := ⟨42⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0
       scBindingScCode := 0, scBindingOwnerCode := 0 }
   match SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriorityChecked
@@ -100,7 +100,7 @@ def test_checkedPriority_bound_reads_thread_field : IO Bool := do
     { tid := ThreadId.ofNat 2
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let st : SystemState := { (default : SystemState) with
@@ -119,7 +119,7 @@ def test_AK8_E_bound_missing_sc_is_objectNotFound : IO Bool := do
     { tid := ThreadId.ofNat 3
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   match SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriorityChecked
@@ -195,7 +195,7 @@ def test_AK8_G_storeTcbChecked_same_kind_ok : IO Bool := do
     { tid := tid
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st := mkFrozenStateWith [(tid.toObjId, (.tcb tcb))]
   match SeLe4n.Kernel.FrozenOps.frozenStoreTcbChecked tid tcb st with
@@ -212,7 +212,7 @@ def test_AK8_G_storeTcbChecked_cross_variant_rejected : IO Bool := do
     { tid := tid
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   match SeLe4n.Kernel.FrozenOps.frozenStoreTcbChecked tid tcb st with
   | .ok _ => return false
@@ -237,7 +237,7 @@ def test_AK8_G_storeNotificationChecked_cross_variant_rejected : IO Bool := do
     { tid := ThreadId.ofNat 53
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st := mkFrozenStateWith [(id, (.tcb tcb))]
   let n : Notification := { state := .idle }
@@ -295,7 +295,7 @@ def test_AK8_H_unbind_happy_path : IO Bool := do
     { tid := tid
       priority := ⟨5⟩
       domain := ⟨0⟩
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
       ipcBuffer := SeLe4n.VAddr.ofNat 0
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound (SchedContextId.ofObjId scId)), scBindingOwnerCode := 0 }
   let st1 := mkFrozenStateWith
@@ -319,7 +319,7 @@ the freeze is the CNode's slot array, so there is no phantom-key failure to
 check for. -/
 def test_frozen_cnode_reads_its_slots : IO Bool := do
   let cap : Capability :=
-    { target := .object (ObjId.ofNat 100), rights := AccessRightSet.empty, }
+    (Capability.of (.object (ObjId.ofNat 100)) AccessRightSet.empty)
   let cn : CNode :=
     CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, cap), (SeLe4n.Slot.ofNat 5, cap)]
   -- 2^4 = 16; both keys (0, 5) are within range.
@@ -333,7 +333,7 @@ insert leaves the CNode unchanged: the lookup misses, and the frozen CNode
 holds nothing at slot 0, where slot 8's radix index would land. -/
 def test_phantom_key_insert_is_dropped : IO Bool := do
   let cap : Capability :=
-    { target := .object (ObjId.ofNat 100), rights := AccessRightSet.empty, }
+    (Capability.of (.object (ObjId.ofNat 100)) AccessRightSet.empty)
   -- 2^2 = 4; key 8 is a phantom (out of radix range).
   let cn : CNode := CNode.ofList 2 [(SeLe4n.Slot.ofNat 8, cap)]
   return (cn.lookup (SeLe4n.Slot.ofNat 8)).isNone &&

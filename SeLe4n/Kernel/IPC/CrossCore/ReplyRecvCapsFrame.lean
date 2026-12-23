@@ -38,9 +38,6 @@ structure CapTransferWords where
   dcn : SeLe4n.ObjId
   dsl : SeLe4n.Slot
   n : Nat
-  x0 : Capability
-  x1 : Capability
-  x2 : Capability
   a0 : SeLe4n.ObjId
   b0 : SeLe4n.Slot
   a1 : SeLe4n.ObjId
@@ -50,52 +47,62 @@ structure CapTransferWords where
 
 /-- The words `capTransferK` reads on `st`. -/
 def capTransferWords (st : SystemState) (ep : SeLe4n.ObjId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : CapTransferWords :=
-  capTransferK st ep sv sb sroot count rv rb rroot CapTransferWords.mk
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : CapTransferWords :=
+  capTransferK st ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz CapTransferWords.mk
 
 /-- **`capTransferK` commutes with any map of its answer.** -/
 theorem capTransferK_map {α β : Type} (f : α → β) (st : SystemState) (ep : SeLe4n.ObjId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (k : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat → Capability → Capability → Capability →
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
+    (k : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat →
       SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
-    f (capTransferK st ep sv sb sroot count rv rb rroot k) =
-      capTransferK st ep sv sb sroot count rv rb rroot
-        (fun a b c d e g h i j l m n o => f (k a b c d e g h i j l m n o)) := by
-  unfold capTransferK transferRefsK extraCapRefK senderCapAddrK
+    f (capTransferK st ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz k) =
+      capTransferK st ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
+        (fun a b c d e g h i j l => f (k a b c d e g h i j l)) := by
+  unfold capTransferK capTransferCellsK transferRefsK extraCapRefK senderCapAddrK
     transferCapsReadK receiveSlotK receivePathSlotK
   simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpK_eq]
-  by_cases h1 : hasBufferOf st rv rb = true <;> by_cases h2 : count = 0 <;>
+  by_cases h1 : hasBufferOf st (bufferCellOf rvf rvr) rb = true <;> by_cases h2 : count = 0 <;>
     by_cases h3 : count ≤ 1 <;> by_cases h4 : count ≤ 2 <;>
     simp only [h1, h2, h3, h4, ↓reduceIte, Bool.false_eq_true]
   all_goals (repeat' (first | rfl | split | rw [apply_ite f]))
 
 /-- **`capTransferK` is its continuation at the words it reads.** -/
 theorem capTransferK_eq_words {α : Type} (st : SystemState) (ep : SeLe4n.ObjId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (k : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat → Capability → Capability → Capability →
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
+    (k : Bool → SeLe4n.ObjId → SeLe4n.Slot → Nat →
       SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → SeLe4n.ObjId → SeLe4n.Slot → α) :
-    capTransferK st ep sv sb sroot count rv rb rroot k =
-      (fun w : CapTransferWords => k w.free w.dcn w.dsl w.n w.x0 w.x1 w.x2 w.a0 w.b0 w.a1 w.b1
-        w.a2 w.b2) (capTransferWords st ep sv sb sroot count rv rb rroot) := by
+    capTransferK st ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz k =
+      (fun w : CapTransferWords => k w.free w.dcn w.dsl w.n w.a0 w.b0 w.a1 w.b1
+        w.a2 w.b2) (capTransferWords st ep svf svr sb srn srg srz count rvf rvr rb
+        rrn rrg rrz) := by
   unfold capTransferWords
-  exact (capTransferK_map (fun w : CapTransferWords => k w.free w.dcn w.dsl w.n w.x0 w.x1 w.x2
-    w.a0 w.b0 w.a1 w.b1 w.a2 w.b2) st ep sv sb sroot count rv rb rroot CapTransferWords.mk).symm
+  exact (capTransferK_map (fun w : CapTransferWords => k w.free w.dcn w.dsl w.n
+    w.a0 w.b0 w.a1 w.b1 w.a2 w.b2) st ep svf svr sb srn srg srz count rvf rvr rb
+    rrn rrg rrz CapTransferWords.mk).symm
 
 /-- **The words the transfer reads are the same on states that agree on
 buffers and CNodes** (`ipcBufferReadsAgree`). -/
 theorem capTransferWords_congr {X st : SystemState} (h : ipcBufferReadsAgree X st)
-    (ep : SeLe4n.ObjId) (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability)
-    (count : Nat) (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) :
-    capTransferWords X ep sv sb sroot count rv rb rroot =
-      capTransferWords st ep sv sb sroot count rv rb rroot := by
+    (ep : SeLe4n.ObjId) (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8)
+    (count : Nat) (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) :
+    capTransferWords X ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz =
+      capTransferWords st ep svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz := by
   have hC : ∀ id, X.getCNode? id = st.getCNode? id := h.getCNode?
   have hR := lookupSlotFrom_congr_getCNode? X st hC
   have hF := lookupSlotForCNodeOp_congr_getCNode? X st hC
   have hL := lookupSlotCap_congr_getCNode? X st hC
-  unfold capTransferWords capTransferK transferRefsK extraCapRefK senderCapAddrK
+  unfold capTransferWords capTransferK capTransferCellsK transferRefsK extraCapRefK senderCapAddrK
     transferCapsReadK receiveSlotK receivePathSlotK hasBufferOf bufferWordOf?
   simp only [lookupSlotFromK_eq, lookupSlotForCNodeOpK_eq, h.bufferWordPAddrOf?, h.2, 
     hR, hF, hL]
@@ -210,11 +217,9 @@ theorem transferFrame_transferInstallPerform (scn : SeLe4n.ObjId) (ssl : SeLe4n.
     transferFrame (transferInstallPerform scn ssl dcn dsl cap s) s := by
   unfold transferInstallPerform
   have f1 := transferFrame_storeCNodeWith s dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
-      cap.cnodeGuard cap.cnodeGuardSize)
+    (·.insert dsl cap.withoutMapping)
   have f2 := transferFrame_cdtAddChild (s.storeCNodeWith dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
-      cap.cnodeGuard cap.cnodeGuardSize)) ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer
+    (·.insert dsl cap.withoutMapping)) ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer
   have f12 := f2.trans f1
   refine untypedSourceSetFull_of (P := fun t => transferFrame t s) f12 (fun idx => ?_)
   exact (transferFrame_storeCNodeWith _ scn (·.setFreeIndex ssl idx)).trans f12
@@ -222,48 +227,55 @@ theorem transferFrame_transferInstallPerform (scn : SeLe4n.ObjId) (ssl : SeLe4n.
 /-! ### The reply's loop: at most one install, at index 0 -/
 
 /-- With the receive slot used up and nothing to unwrap, the loop writes nothing. -/
-theorem capStepsApply_noUnwrap_used (ep : SeLe4n.ObjId) (rv : Option Capability) (rb : SeLe4n.VAddr)
-    (c0 c1 c2 : Capability) (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId)
+theorem capStepsApply_noUnwrap_used (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId) (rvr : AccessRightSet)
+  (rb : SeLe4n.VAddr)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId)
     (r1s : SeLe4n.Slot) (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId)
     (dsl : SeLe4n.Slot) (idx fuel : Nat) (st : SystemState) :
-    capStepsApply ep false rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl idx fuel false st = st := by
+    capStepsApply ep false rvf rvr rb r0c r0s r1c r1s r2c r2s dcn dsl idx fuel false st = st := by
   cases fuel with
   | zero => rfl
-  | succ f => simp [capStepsApply]
+  | succ f =>
+    simp only [capStepsApply, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    split <;> rfl
 
 /-- **The reply's loop is at most the install of its first capability.** -/
-theorem capStepsApply_noUnwrap_cases (ep : SeLe4n.ObjId) (rv : Option Capability) (rb : SeLe4n.VAddr)
-    (c0 c1 c2 : Capability) (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId)
+theorem capStepsApply_noUnwrap_cases (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId)
+    (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId)
     (r1s : SeLe4n.Slot) (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (dcn : SeLe4n.ObjId)
     (dsl : SeLe4n.Slot) (fuel : Nat) (free : Bool) (st : SystemState) :
-    capStepsApply ep false rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free st = st ∨
-      (free = true ∧ fuel ≠ 0 ∧
-        capStepsApply ep false rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free st =
-          transferInstallPerform r0c r0s dcn dsl c0 st) := by
+    capStepsApply ep false rvf rvr rb r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free st = st ∨
+      ∃ cap, free = true ∧ fuel ≠ 0 ∧
+        capStepsApply ep false rvf rvr rb r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free st =
+          transferInstallPerform r0c r0s dcn dsl cap st := by
   cases fuel with
   | zero => exact .inl rfl
   | succ f =>
     simp only [capStepsApply, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     split
-    · next h =>
-      right
-      simp only [Bool.and_eq_true] at h
-      refine ⟨h.1, Nat.succ_ne_zero _, ?_⟩
-      rw [capStepsApply_noUnwrap_used]
-      rfl
     · exact .inl rfl
+    · next cap _ =>
+      split
+      · next h =>
+        simp only [Bool.and_eq_true] at h
+        refine .inr ⟨cap, h.1, Nat.succ_ne_zero _, ?_⟩
+        rw [capStepsApply_noUnwrap_used]
+        rfl
+      · exact .inl rfl
 
 /-- **The reply's loop keeps the frame.** -/
-theorem transferFrame_capStepsApply_noUnwrap (ep : SeLe4n.ObjId) (rv : Option Capability)
-    (rb : SeLe4n.VAddr) (c0 c1 c2 : Capability) (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot)
+theorem transferFrame_capStepsApply_noUnwrap (ep : SeLe4n.ObjId) (rvf : SeLe4n.ObjId)
+    (rvr : AccessRightSet) (rb : SeLe4n.VAddr) (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot)
     (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot) (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot)
     (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (fuel : Nat) (free : Bool) (st : SystemState) :
-    transferFrame (capStepsApply ep false rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free st) st := by
-  rcases capStepsApply_noUnwrap_cases ep rv rb c0 c1 c2 r0c r0s r1c r1s r2c r2s dcn dsl fuel free st
-    with h | ⟨_, _, h⟩
+    transferFrame (capStepsApply ep false rvf rvr rb r0c r0s r1c r1s r2c r2s dcn dsl 0 fuel free
+      st) st := by
+  rcases capStepsApply_noUnwrap_cases ep rvf rvr rb r0c r0s r1c r1s r2c r2s dcn dsl fuel free st
+    with h | ⟨cap, _, _, h⟩
   · rw [h]; exact transferFrame.refl st
   · rw [h]
-    exact transferFrame_transferInstallPerform r0c r0s dcn dsl c0 st
+    exact transferFrame_transferInstallPerform r0c r0s dcn dsl cap st
 
 /-! ### What the receive leg's guard reads, across the frame -/
 
@@ -399,10 +411,11 @@ theorem receiveTransferCaps_reply_transferFrame {S st : SystemState}
   have hK := capTransferK_eq_at S ep false stcb count rt (fun _ Y => Y)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte, hT] at hK
   rw [capTransferK_eq_words, capTransferWords_congr hAg] at hK
-  generalize capTransferWords st ep stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count
-    rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] = w at hK
+  generalize capTransferWords st ep stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+    stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
+    rt.bufferFrame rt.bufferRights rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize = w at hK
   dsimp only at hK
   rw [← hK]
-  exact transferFrame_capStepsApply_noUnwrap _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ S
+  exact transferFrame_capStepsApply_noUnwrap _ _ _ _ _ _ _ _ _ _ _ _ _ _ S
 
 end SeLe4n.Kernel

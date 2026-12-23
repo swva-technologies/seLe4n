@@ -2670,7 +2670,12 @@ code may assume:
   words too (`v0.37.174`): `ofNat` truncates, `val`/`toNat` are proof views, 0
   is the null link, and `SystemState.nullFree` (part of `cdtLinksAgree`) keeps
   object id 0 empty.  Compiled code reads a link as its word and decodes it at
-  the use; an `Option` of an id held across a write is a heap allocation.  A scheduling context names its
+  the use; an `Option` of an id held across a write is a heap allocation.  A CNode's
+  slots and a thread's space slots are eight machine words each in one byte
+  array (`CapArray`, `v0.37.175`): `CNode.cells`, `Capability.target` and any
+  `Option Capability` are proof views, and compiled code passes a slot's words
+  or its place, because a capability handed to an out-of-line function is
+  built on the heap.  A scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,

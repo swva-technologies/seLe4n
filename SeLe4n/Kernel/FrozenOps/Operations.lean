@@ -555,7 +555,7 @@ private def frozenReadOverflowWord (st : FrozenSystemState) (tid : SeLe4n.Thread
   match frozenLookupTcb st tid with
   | none => .error .invalidMessageInfo
   | some tcb =>
-    match tcb.spaceCells[2] with
+    match tcb.ipcBufferCap with
     | some cap =>
       match cap.target with
       | .object id =>

@@ -2312,10 +2312,10 @@ thread, card, 2026-10-25: "list order"). -/
       (SlotOccupancy.nextAt cn.occ (cn.occHead - 1)).toNat
     else cn.occHead.toNat
   | .tcb t =>
-    if t.spaceCells[0].isSome && skip != 1 then 1
-    else if t.spaceCells[1].isSome && skip != 2 then 2
-    else if t.spaceCells[2].isSome && skip != 3 then 3
-    else if t.spaceCells[3].isSome && skip != 4 then 4 else 0
+    if t.cspaceRootCap.isSome && skip != 1 then 1
+    else if t.vspaceRootCap.isSome && skip != 2 then 2
+    else if t.ipcBufferCap.isSome && skip != 3 then 3
+    else if t.faultHandlerCap.isSome && skip != 4 then 4 else 0
   | _ => 0
 
 /-- **Whether a thread the loop reaches is finalised**: its own record quiescent
@@ -2351,6 +2351,96 @@ The loop's own slot (`rootSlot` of `root`) is passed over. -/
         | _ => k + 1
     | none => 0
 
+/-- `zombieNextSlot` as compiled: the slot passed over is a word. -/
+@[inline] def zombieNextSlotW (o : KernelObject) (skip : UInt64) : Nat :=
+  match o with
+  | .cnode cn =>
+    if skip != 0 && cn.occHead == skip then
+      (SlotOccupancy.nextAt cn.occ (cn.occHead - 1)).toNat
+    else cn.occHead.toNat
+  | .tcb t =>
+    if t.cspaceRootCap.isSome && skip != 1 then 1
+    else if t.vspaceRootCap.isSome && skip != 2 then 2
+    else if t.ipcBufferCap.isSome && skip != 3 then 3
+    else if t.faultHandlerCap.isSome && skip != 4 then 4 else 0
+  | _ => 0
+
+/-- `zombieSkip` as a word.  The last slot's code wraps to `0`, which passes over
+none, as `2 ^ 64` does: no object holds a slot of that code. -/
+@[inline] def zombieSkipW (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot) (x : SeLe4n.ObjId) :
+    UInt64 :=
+  if x == root then rootSlot.word + 1 else 0
+
+theorem zombieNextSlot_eq_w (o : KernelObject) (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot)
+    (x : SeLe4n.ObjId) :
+    zombieNextSlot o (zombieSkip root rootSlot x) =
+      zombieNextSlotW o (zombieSkipW root rootSlot x) := by
+  unfold zombieSkip zombieSkipW
+  split
+  · have hw : (rootSlot.word + 1).toNat = (rootSlot.toNat + 1) % 2 ^ 64 := by
+      rw [UInt64.toNat_add]; rfl
+    have hr : rootSlot.toNat < 2 ^ 64 := rootSlot.word.toNat_lt
+    have hk : ∀ k : UInt64, k ≠ 0 →
+        ((rootSlot.word + 1 = k) ↔ (rootSlot.toNat + 1 = k.toNat)) := by
+      intro k hk0
+      have h0 : k.toNat ≠ 0 := fun h => hk0 (UInt64.toNat_inj.mp h)
+      have hl := k.toNat_lt
+      rw [← UInt64.toNat_inj, hw]; omega
+    cases o with
+    | cnode cn =>
+      simp only [zombieNextSlot, zombieNextSlotW]
+      by_cases h : cn.occHead = 0
+      · have hh : cn.occHead.toNat = 0 := by rw [h]; rfl
+        have h1 : (cn.occHead == rootSlot.word + 1) = true → (rootSlot.word + 1 != 0) = false := by
+          intro e; rw [beq_iff_eq] at e; rw [← e, h]; rfl
+        have h2 : (cn.occHead.toNat == rootSlot.toNat + 1) = false := by
+          rw [hh]; exact beq_false_of_ne (by omega)
+        rw [h2]
+        cases hb : (cn.occHead == rootSlot.word + 1)
+        · simp
+        · simp [h1 hb]
+      · have e := hk _ h
+        have e1 : (cn.occHead.toNat == rootSlot.toNat + 1) = (cn.occHead == rootSlot.word + 1) := by
+          rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
+          exact ⟨fun x => (e.mpr x.symm).symm, fun x => (e.mp x.symm).symm⟩
+        have e2 : (cn.occHead == rootSlot.word + 1) = true → (rootSlot.word + 1 != 0) = true := by
+          intro x; rw [beq_iff_eq] at x; rw [← x]; exact bne_iff_ne.mpr h
+        rw [e1]
+        cases hb : (cn.occHead == rootSlot.word + 1)
+        · simp
+        · simp [e2 hb]
+    | tcb t =>
+      have hb : ∀ (k : UInt64), k ≠ 0 →
+          (rootSlot.word + 1 != k) = (rootSlot.toNat + 1 != k.toNat) := by
+        intro k h0
+        rw [Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne, ne_eq, ne_eq, hk k h0]
+      simp only [zombieNextSlot, zombieNextSlotW, hb 1 (by decide), hb 2 (by decide),
+        hb 3 (by decide), hb 4 (by decide)]
+      rfl
+    | _ => rfl
+  · cases o <;> rfl
+
+/-- `zombieSlotClass` as compiled: the loop's own slot is passed over as a word. -/
+@[inline] def zombieSlotClassW (st : SystemState) (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot)
+    (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : Nat :=
+  let d := slotRetireTarget st cnode slot
+  if d = 0 then 0
+  else
+    let x := (⟨d⟩ : SeLe4n.ObjId)
+    match st.getObject? x with
+    | some o =>
+      let k := zombieNextSlotW o (zombieSkipW root rootSlot x)
+      if k = 0 then 0
+      else
+        match o with
+        | .tcb t => if zombieThreadFinalised st t then k + 1 else 1
+        | _ => k + 1
+    | none => 0
+
+@[csimp] theorem zombieSlotClass_eq_w : @zombieSlotClass = @zombieSlotClassW := by
+  funext st root rootSlot cnode slot
+  simp only [zombieSlotClass, zombieSlotClassW, zombieNextSlot_eq_w]
+
 /-- **One finalising delete of slot `slot` of `cnode`**, when an object holding
 slots stands there (`cspaceDeleteFinalisingAdmitted`); nothing otherwise. -/
 @[inline] def zombieDeleteSlot (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
@@ -2363,7 +2453,7 @@ slots stands there (`cspaceDeleteFinalisingAdmitted`); nothing otherwise. -/
 there**: a CNode's slot count, a thread's three. -/
 @[inline] def zombieObjectSlots (st : SystemState) (x : SeLe4n.ObjId) : Nat :=
   match st.getObject? x with
-  | some (.cnode cn) => cn.cells.size
+  | some (.cnode cn) => cn.slotCount
   | some (.tcb _) => 4
   | _ => 0
 

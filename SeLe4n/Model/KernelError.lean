@@ -395,6 +395,39 @@ Every resolution refusal the entry delivers as a fault is one of these two. -/
   | .failedLookup _ f => f
   | _ => .missingCapability 0
 
+/-- **The refusal of a lookup that failed with the words `t w1 w2 w3`** (seL4's
+`seL4_FailedLookup`), `wasSource` naming the source side of a CNode operation.
+Inline, and a resolver gives a constant type word at each refusal, so an arm that
+reports the refusal takes its words apart and builds nothing. -/
+@[inline] def KernelError.failedLookupOfWords (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError :=
+  .failedLookup wasSource (LookupFault.ofWords t w1 w2 w3)
+
+@[simp] theorem KernelError.failedLookupOfWords_word (wasSource : Bool) (f : LookupFault) :
+    KernelError.failedLookupOfWords wasSource (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      .failedLookup wasSource f := by
+  rw [KernelError.failedLookupOfWords, LookupFault.ofWords_word]
+
+/-- `failedLookupOfWords` built out of line, for a compiled resolver that hands
+its refusal on as a value (`failedLookupBuilt_eq`): one place builds it. -/
+@[noinline] def KernelError.failedLookupBuilt (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError :=
+  KernelError.failedLookupOfWords wasSource t w1 w2 w3
+
+@[simp] theorem KernelError.failedLookupBuilt_eq (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError.failedLookupBuilt wasSource t w1 w2 w3 =
+      KernelError.failedLookupOfWords wasSource t w1 w2 w3 := rfl
+
+/-- **The refusal of a lookup on an invoked capability** (seL4's `lookup_fault`
+under `wasSource = 0`), from its four words. -/
+@[inline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=
+  KernelError.failedLookupOfWords false t w1 w2 w3
+
+@[simp] theorem KernelError.lookupRefused_word (f : LookupFault) :
+    KernelError.lookupRefused (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      .failedLookup false f := by
+  rw [KernelError.lookupRefused, KernelError.failedLookupOfWords_word]
+
 /-- **The refusal continuation of an argument capability's resolution**: every
 refusal the resolution hands on is renumbered for argument capability
 `capNumber` (`forArgumentCap`) before `onErr` sees it.  A compiled resolver of

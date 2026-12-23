@@ -2899,7 +2899,7 @@ example (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingC
 -- exactly the v0.32.97 class.
 example (oid : SeLe4n.ObjId) :
     extractAuditAuthority
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } = .error (.invalidCapability 0) :=
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) :=
   extractAuditAuthority_rejects_non_audit_capability oid
 
 -- SM9.A.10: an idle core cannot read the trail — there is no subject whose
@@ -3051,9 +3051,9 @@ private def probeCNode : SeLe4n.ObjId := ⟨1015⟩
 private def lowSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 1
 private def highSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 2
 private def lowSlotCap : Capability :=
-  { target := .object lowEndpoint, rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.object lowEndpoint) (AccessRightSet.ofList [.read]))
 private def highSlotCap : Capability :=
-  { target := .object highEndpoint, rights := AccessRightSet.ofList [.read] }
+  (Capability.of (.object highEndpoint) (AccessRightSet.ofList [.read]))
 /-- The raw CNode the fixture stores (both slots present, unredacted). -/
 private def probeCNodeValue : CNode :=
   (SeLe4n.Model.CNode.ofSlots 4 ([(lowSlot, lowSlotCap), (highSlot, highSlotCap)]))
@@ -3141,7 +3141,7 @@ private def probeLabelingWithMemory : LabelingContext :=
           if d = highDomain.val then highLabel else lowLabel } }
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The fixture: **core 0 runs low, core 1 runs high.**
@@ -3747,6 +3747,33 @@ private def runCrossCoreInvisibilityChecks : IO Unit := do
     (decide (ObservableState.sliceOnCoreByLinks probeLabeling c0 highLabel stHighReshuffle
       = ObservableState.sliceOnCoreByLinks probeLabeling c0 highLabel probeState))
 
+/-- The probe CNode's low slot holds the low capability. -/
+private theorem probeCNodeValue_lowSlot :
+    probeCNodeValue.slots.get? lowSlot = some lowSlotCap := by
+  unfold probeCNodeValue
+  rw [CNode.slots_ofSlots, if_pos (by decide)]
+  simp only [slotListGet, List.foldl_cons, List.foldl_nil, ↓reduceIte]
+  exact if_neg (by decide)
+
+/-- A capability the observer may see stands in the projection of any CNode
+that holds it. -/
+private theorem projectCNode_lookup_of_visible (node : CNode) (slot : SeLe4n.Slot)
+    (cap : Capability) (h : node.slots.get? slot = some cap)
+    (hv : capTargetObservable probeLabeling (IfObserver.ofLabel lowLabel) cap.target = true) :
+    (projectCNode probeLabeling (IfObserver.ofLabel lowLabel) node).lookup slot = some cap := by
+  simp only [projectCNode, CNode.lookup, CNode.slots_withoutLinks, CNode.slots_filterSlots,
+    SeLe4n.GhostMap.get?_filter, Option.filter_eq_some_iff]
+  exact ⟨h, hv⟩
+
+/-- The low slot stands in the low observer's projection of the probe CNode. -/
+private theorem probeCNode_lowSlot_visible :
+    (projectCNode probeLabeling (IfObserver.ofLabel lowLabel) probeCNodeValue).lookup lowSlot =
+      some lowSlotCap := by
+  refine projectCNode_lookup_of_visible _ _ _ probeCNodeValue_lowSlot ?_
+  rw [show lowSlotCap.target = .object lowEndpoint from Capability.of_target _ _]
+  simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]
+  decide
+
 /-- §3.8  CNode slot redaction — the one observer-dependent part of object
 projection, and the only place where a wider clearance reveals *more of an
 object it can already see*.
@@ -3779,7 +3806,7 @@ private def runCNodeRedactionChecks : IO Unit := do
     (have _h : (projectCNode probeLabeling highObserver probeCNodeValue).lookup lowSlot
         = some lowSlotCap :=
       projectCNode_lookup_monotone probeLabeling lowLabel_flowsTo_highLabel probeCNodeValue
-        lowSlot lowSlotCap (by simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
+        lowSlot lowSlotCap probeCNode_lowSlot_visible
      true)
   -- The same story at the observable-state layer, on every core.
   assertBool "the observable CNode IS the filtered CNode, on every core (theorem level)"
@@ -3812,7 +3839,8 @@ private def runCNodeRedactionChecks : IO Unit := do
           (fun cn₁ h => by
             rw [onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode
               probeCNodeValue probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)] at h
-            injection h with h; injection h with h; subst h; simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
+            injection h with h; injection h with h; subst h
+            exact probeCNode_lowSlot_visible)
       true))
   -- Capability-target observability: all three CapTarget arms.
   assertBool "capTargetObservable gates .object by the target's label"
@@ -5883,8 +5911,7 @@ private def declassChainCNode : SeLe4n.ObjId := ⟨1033⟩
 
 private def declassChainCNodeValue : CNode :=
   (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat 2,
-        { target := .object declassTargetA,
-          rights := AccessRightSet.ofList [.read, .write] })]))
+        (Capability.of (.object declassTargetA) (AccessRightSet.ofList [.read, .write])))]))
 
 /-- PR #874 review — stage a syscall in a thread's registers exactly as the
 boundary would: `x0` the capability pointer, `x1` the msgInfo word, `x2`-`x4`
@@ -7731,8 +7758,7 @@ private def suspendSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 1
 
 /-- A write capability to `highQueued` — `.tcbSuspend` requires `.write`. -/
 private def suspendSlotCap : Capability :=
-  { target := .object highQueued.toObjId,
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object highQueued.toObjId) (AccessRightSet.ofList [.read, .write]))
 
 /-- Radix 4 under the caller's 60-bit root guard (`suspendCallerTcb`), so
 resolution consumes every bit in one step and the leaf **is** this root — the
@@ -8561,8 +8587,7 @@ private def withRefusalSeamAuditCap (st : SystemState) : SystemState :=
           objects :=
             (st.objects.insert refusalSeamCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4
                 ([(SeLe4n.Slot.ofNat 5,
-                  { target := .auditTrail CapTarget.authorityCode,
-                    rights := AccessRightSet.ofList [.read, .write] })])))).insert
+                  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write])))])))).insert
               highCurrent.toObjId
               (.tcb (TCB.withGuardedCSpaceRoot tcb refusalSeamCNode 60)) }
 
@@ -9378,7 +9403,7 @@ private def runAuditLiveArmChecks : IO Unit := do
   -- object — the shape every thread holds to its own TCB — is REJECTED.
   assertBool "NEGATIVE: an ordinary capability carrying every right is rejected"
     ((match extractAuditAuthority
-        { target := .object lowNotification, rights := AccessRightSet.ofList AccessRight.all, } with
+        (Capability.of (.object lowNotification) (AccessRightSet.ofList AccessRight.all)) with
       | .error e => decide (e = (KernelError.invalidCapability 0))
       | .ok _ => false) &&
      (match extractAuditAuthority Capability.auditTrailRead with
@@ -10060,10 +10085,10 @@ re-rooted at the CNode; nothing the plan or the delivery reads changes. -/
 private def declassCapCNode : SeLe4n.ObjId := ⟨1032⟩
 private def declassAuditSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 2
 private def declassAuditCap : Capability :=
-  { target := .auditTrail CapTarget.authorityCode, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.write]))
 private def declassNotifSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 5
 private def declassNotifCap : Capability :=
-  { target := .object highNotification, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.object highNotification) (AccessRightSet.ofList [.write]))
 private def declassCapCNodeValue : CNode :=
   (SeLe4n.Model.CNode.ofSlots 4 ([(declassAuditSlot, declassAuditCap), (declassNotifSlot, declassNotifCap)]))
 private def declassSeamState : SystemState :=
@@ -10399,7 +10424,7 @@ private def replyLegReply : SeLe4n.ReplyId := ⟨1040⟩
 private def replyLegSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 3
 
 private def replyLegCap : Capability :=
-  { target := .replyCap replyLegReply, rights := AccessRightSet.ofList [.write] }
+  (Capability.of (.replyCap replyLegReply) (AccessRightSet.ofList [.write]))
 
 private def replyLegState : SystemState :=
   seedTaint
@@ -10838,7 +10863,7 @@ receiver AND the capability-transfer sink, and the write-lock coverage claim is
 computed on the edge list the entry actually applies. -/
 private def grantSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
 private def grantEndpointCap : Capability :=
-  { target := .object highEndpoint, rights := AccessRightSet.ofList [.read, .write, .grant] }
+  (Capability.of (.object highEndpoint) (AccessRightSet.ofList [.read, .write, .grant]))
 
 private def sendRendezvousState : SystemState :=
   let base : SystemState :=
@@ -11327,8 +11352,7 @@ private def seamBoundaryState : SystemState :=
       { declassSeamState with
           objects := declassSeamState.objects.insert declassCapCNode
             (.cnode (cn.insert seamLowTargetSlot
-              { target := .object lowNotification,
-                rights := AccessRightSet.ofList [.write] })) }
+              (Capability.of (.object lowNotification) (AccessRightSet.ofList [.write])))) }
   | _ => declassSeamState
 
 /-- §13.2 fixture — the denied `.declassifySignal`, through the boundary the

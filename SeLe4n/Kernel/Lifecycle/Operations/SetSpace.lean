@@ -86,9 +86,8 @@ the core delete's clear, `threadSlotCleared`, then the splice out of the
 derivation tree, `copyIntoThreadSlot_delete`), and the capability the source slot
 then holds is copied in (`TCB.spaceCopyOf`, masked by `rights`) with the
 derivation edge from the source.  A source that no longer holds a capability
-inserts nothing, as `checkCapAt` does.  Out of line, on words, so a caller builds
-no slot record; compiled as `threadSlotCopiedImpl`. -/
-@[noinline] noncomputable def threadSlotCopied (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
+inserts nothing, as `checkCapAt` does.  Compiled as `threadSlotCopiedImpl`. -/
+noncomputable def threadSlotCopied (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) : SystemState :=
   let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
     { cnode := tid.toObjId, slot := slot }
@@ -97,6 +96,34 @@ no slot record; compiled as `threadSlotCopiedImpl`. -/
   | some cap =>
     (stD.updateTcb tid (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data))).cdtAddChild
       { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
+
+/-- A thread's space slot filled with a capability given as its words, the thread
+rewritten in its cell.  Out of line and on words, so no capability crosses into
+the write. -/
+@[noinline] def putSpaceCapWords (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
+    (w0 w1 w2 w3 w4 w5 w6 : UInt64) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : SystemState :=
+  st.updateTcb tid (·.insertSpaceCapWords slot w0 w1 w2 w3 w4 w5 w6 hw)
+
+/-- `threadSlotCopied` as compiled: the copy handed to the write as words
+(`putSpaceCapWords`).  Out of line, on words, so a caller builds no slot record;
+no capability is built. -/
+@[noinline] def threadSlotCopiedImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+    (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (rights : AccessRightSet) (data : UInt64) : SystemState :=
+  let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    { cnode := tid.toObjId, slot := slot }
+  match SystemState.lookupSlotCap stD { cnode := srcCNode, slot := srcSlot } with
+  | none => stD
+  | some cap =>
+    let c := TCB.spaceCopyOf cap rights data
+    (putSpaceCapWords stD tid slot c.head c.targetWord c.badgeWord.word c.mapVaddr.word c.mapEpoch
+      c.freeIndexWord c.cnodeGuard ⟨some c, c.slotWordsOf⟩).cdtAddChild
+      { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
+
+@[csimp] theorem threadSlotCopied_eq_impl : @threadSlotCopied = @threadSlotCopiedImpl := by
+  funext st tid slot srcCNode srcSlot rights data
+  unfold threadSlotCopied threadSlotCopiedImpl putSpaceCapWords
+  simp only [TCB.insertSpaceCapWords_eq]
 
 /-- **The delete `threadSlotCopied` begins with is the slot delete**: on a stored
 thread, `cspaceDeleteSlot` of its slot is the core delete's clear and the splice. -/
@@ -224,136 +251,6 @@ theorem threadSlotCopied_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB
     show ((SystemState.updateTcb _ tid _).getTcb? tid).isSome = true
     rw [SystemState.updateTcb_getTcb?_self _ _ _ hI, hT']
     rfl
-
-/-- The spare record `a` keeps for slot `i`, if any.  Out of line, so reading
-it is no branch of its caller (`TCB.spaceCellFilledWith`). -/
-@[noinline] def spareRecordAt (a : Array (Option Capability)) (i : Nat) : Option Capability :=
-  a[i]?.join
-
-/-- A new record of the capability of `target` and `rights` alone, an object
-target built as its own cell (`capabilityCellOver`'s build). -/
-@[noinline] def capabilityOfTarget (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64) (guardSize : UInt8) : Capability :=
-  match target with
-  | .object id => Capability.ofObject id rights badgeWord badged guard guardSize
-  | _ => Capability.ofFields target rights badgeWord badged default default 0 false 0
-      guard guardSize
-
-/-- The `some` cell of the capability of `target` and `rights` alone, written
-over the record `o` when there is one, built when there is none.  An object
-target is written over the record's own target cell too
-(`Capability.overwriteObject`), so the thread's capability shares no cell with
-its source's: the source slot's record, once that slot is cleared, is still its
-own to be written over in place.  Out of line, so its matches are no branch of
-its caller. -/
-@[noinline] def capabilityCellOver (o : Option Capability) (target : CapTarget)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
-    (guardSize : UInt8) : Option Capability :=
-  match o with
-  | some r =>
-    match target with
-    | .object id => some (r.overwriteObject id rights badgeWord badged guard guardSize)
-    | _ => some (r.overwrite target rights badgeWord badged default default 0 false 0
-        guard guardSize)
-  | none => some (capabilityOfTarget target rights badgeWord badged guard guardSize)
-
-theorem capabilityCellOver_eq (o : Option Capability) (target : CapTarget)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64)
-    (guardSize : UInt8) :
-    capabilityCellOver o target rights badgeWord badged guard guardSize =
-      some ⟨target, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩ := by
-  unfold capabilityCellOver capabilityOfTarget
-  split
-  · split
-    · rw [Capability.overwriteObject_eq]
-    · rw [Capability.overwrite_eq]
-  · split
-    · rfl
-    · rw [Capability.ofFields_eq]
-
-/-- **Slot `s` of `t` written with the capability of `target` and `rights`
-alone, over the spare record `a` keeps for it** (`TCB.spaceSpare`): the record
-is read (`spareRecordAt`) and then taken out of the spares, so nothing else
-holds it when the capability is written over it (`capabilityCellOver`).  The
-thread is rebuilt once, after those calls, so an unshared thread is rebuilt in
-its own cell.  Equal to the insert (`TCB.spaceCellFilledWith_eq`). -/
-@[inline] def _root_.SeLe4n.Model.TCB.spaceCellFilledWith (t : TCB) (s : SeLe4n.Slot)
-    (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (guard : UInt64) (guardSize : UInt8) (a : Array (Option Capability)) : TCB :=
-  let i := slotCellIndex s
-  let o := spareRecordAt a i
-  let a' := a.setIfInBounds i none
-  let c := capabilityCellOver o target rights badgeWord badged guard guardSize
-  { t with spaceCells := TCB.spaceCellsPut t.spaceCells s c, spaceSpare := Squash.mk a' }
-
-theorem _root_.SeLe4n.Model.TCB.spaceCellFilledWith_eq (t : TCB) (s : SeLe4n.Slot)
-    (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (guard : UInt64) (guardSize : UInt8) (a : Array (Option Capability)) :
-    t.spaceCellFilledWith s target rights badgeWord badged guard guardSize a =
-      t.insertSpaceCap s
-        ⟨target, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩ := by
-  unfold TCB.spaceCellFilledWith TCB.insertSpaceCap
-  dsimp only
-  rw [capabilityCellOver_eq]
-  congr 1
-  exact Subsingleton.elim _ _
-
-/-- **Slot `s` of `t` written with the capability of `target` and `rights`
-alone**, over the slot's spare record (`TCB.spaceCellFilledWith`); the insert
-(`TCB.spaceCellFilled_eq`). -/
-@[inline] def _root_.SeLe4n.Model.TCB.spaceCellFilled (t : TCB) (s : SeLe4n.Slot)
-    (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (guard : UInt64) (guardSize : UInt8) : TCB :=
-  Quot.lift (fun a => t.spaceCellFilledWith s target rights badgeWord badged guard guardSize a)
-    (fun a b _ => (TCB.spaceCellFilledWith_eq t s target rights badgeWord badged guard guardSize a).trans
-      (TCB.spaceCellFilledWith_eq t s target rights badgeWord badged guard guardSize b).symm)
-    t.spaceSpare
-
-theorem _root_.SeLe4n.Model.TCB.spaceCellFilled_eq (t : TCB) (s : SeLe4n.Slot)
-    (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (guard : UInt64) (guardSize : UInt8) :
-    t.spaceCellFilled s target rights badgeWord badged guard guardSize =
-      t.insertSpaceCap s
-        ⟨target, rights, badgeWord, badged, default, default, 0, false, 0, guard, guardSize⟩ := by
-  unfold TCB.spaceCellFilled
-  induction t.spaceSpare using Quot.ind with
-  | mk a => exact TCB.spaceCellFilledWith_eq t s target rights badgeWord badged guard guardSize a
-
-/-- The thread's space slot `slot` written with the capability of `target` and
-`rights` alone, over the slot's spare record (`TCB.spaceCellFilled`).  Out of
-line, on words, so the update is compiled into it. -/
-@[noinline] def threadSpaceCellWritten (st : SystemState) (tid : SeLe4n.ThreadId)
-    (slot : SeLe4n.Slot) (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (guard : UInt64) (guardSize : UInt8) : SystemState :=
-  st.updateTcb tid fun t => t.spaceCellFilled slot target rights badgeWord badged guard guardSize
-
-/-- The insert and edge of `threadSlotCopied`, on the deleted state `stD`. -/
-@[noinline] def threadSlotRefilled (stD : SystemState)
-    (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
-    (rights : AccessRightSet) (data : UInt64) : SystemState :=
-  match SystemState.lookupSlotCap stD { cnode := srcCNode, slot := srcSlot } with
-  | none => stD
-  | some cap =>
-    (threadSpaceCellWritten stD tid slot cap.target (cap.rights.inter rights) cap.badgeWord
-      cap.badged (TCB.spaceCopyGuard cap data) (TCB.spaceCopyGuardSize cap data)).cdtAddChild
-      { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
-
-/-- `threadSlotCopied` as compiled: the delete keeps the slot's cell as its
-spare record (`TCB.removeSpaceCapImpl`), and the copy is written over that
-record (`TCB.spaceCellFilled`), or over the one the carve made for a slot
-never filled: setting a thread's space builds no capability. -/
-@[noinline] def threadSlotCopiedImpl (st : SystemState) (tid : SeLe4n.ThreadId)
-    (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
-    (rights : AccessRightSet) (data : UInt64) : SystemState :=
-  threadSlotRefilled
-    (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st) { cnode := tid.toObjId, slot := slot })
-    tid slot srcCNode srcSlot rights data
-
-@[csimp] theorem threadSlotCopied_eq_impl : @threadSlotCopied = @threadSlotCopiedImpl := by
-  funext st tid slot srcCNode srcSlot rights data
-  unfold threadSlotCopied threadSlotCopiedImpl threadSlotRefilled threadSpaceCellWritten
-  simp only [TCB.spaceCellFilled_eq]
-  split <;> rfl
 
 /-- **A thread's space slot set, finalising what it held**: the slot set from
 its source (`threadSlotCopied`), then the object its old capability was the
@@ -908,6 +805,29 @@ noncomputable def spaceChangedTcb (t : TCB) (cnCap vrCap : Capability) (cnData :
   | some c => (t2.removeSpaceCap TCB.faultHandlerSlot).insertSpaceCap TCB.faultHandlerSlot
       (TCB.spaceCopyOf c TCB.faultHandlerRights 0)
 
+/-- A thread that is, up to links, `t` with its two root slots set becomes the
+changed thread once its fault-handler slot is set too. -/
+theorem spaceChangedTcb_of_roots {t t2 : TCB} {cnCap vrCap : Capability} {cnData : UInt64}
+    (h : t2.withoutLinks = ((((t.removeSpaceCap TCB.cspaceRootSlot).insertSpaceCap
+      TCB.cspaceRootSlot (TCB.spaceCopyOf cnCap TCB.cspaceRootRights cnData)).removeSpaceCap
+      TCB.vspaceRootSlot).insertSpaceCap TCB.vspaceRootSlot
+        (TCB.spaceCopyOf vrCap TCB.vspaceRootRights 0)).withoutLinks) (fh : Option Capability) :
+    (match fh with
+      | none => t2.removeSpaceCap TCB.faultHandlerSlot
+      | some c => (t2.removeSpaceCap TCB.faultHandlerSlot).insertSpaceCap TCB.faultHandlerSlot
+          (TCB.spaceCopyOf c TCB.faultHandlerRights 0)).withoutLinks =
+      (spaceChangedTcb t cnCap vrCap cnData fh).withoutLinks := by
+  have hR := (TCB.removeSpaceCap_withoutLinks t2 TCB.faultHandlerSlot).trans
+    ((congrArg (·.removeSpaceCap TCB.faultHandlerSlot) h).trans
+      (TCB.removeSpaceCap_withoutLinks _ _).symm)
+  cases fh with
+  | none => exact hR
+  | some c =>
+    exact (TCB.insertSpaceCap_withoutLinks _ _ _).trans
+      ((congrArg (·.insertSpaceCap TCB.faultHandlerSlot
+        (TCB.spaceCopyOf c TCB.faultHandlerRights 0)) hR).trans
+        (TCB.insertSpaceCap_withoutLinks _ _ _).symm)
+
 /-- **The payoff**: after a space change each of the thread's root slots holds
 the copy of the capability its source slot held, so the thread names the two
 roots, each an object of its kind in the pre-state, its fault-handler slot holds
@@ -968,14 +888,12 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
       TCB.vspaceRootSlot).insertSpaceCap TCB.vspaceRootSlot
         (TCB.spaceCopyOf vrCap TCB.vspaceRootRights 0)).withoutLinks := by
     rw [hW2]
-    show ((t1.withoutLinks).removeSpaceCap _).insertSpaceCap _ _ = _
-    rw [hW1]; rfl
+    simp only [TCB.insertSpaceCap_withoutLinks, TCB.removeSpaceCap_withoutLinks, hW1]
   have hSC : ∀ s, t2.spaceSlotCap s = ((((tcb.removeSpaceCap TCB.cspaceRootSlot).insertSpaceCap
       TCB.cspaceRootSlot (TCB.spaceCopyOf cnCap TCB.cspaceRootRights cnData)).removeSpaceCap
       TCB.vspaceRootSlot).insertSpaceCap TCB.vspaceRootSlot
         (TCB.spaceCopyOf vrCap TCB.vspaceRootRights 0)).spaceSlotCap s := fun s => by
-    show t2.withoutLinks.spaceSlotCap s = _
-    rw [hW]; rfl
+    rw [← TCB.spaceSlotCap_withoutLinks, hW, TCB.spaceSlotCap_withoutLinks]
   have hne : TCB.cspaceRootSlot ≠ TCB.vspaceRootSlot := by decide
   have hS2c : (t2.spaceSlotCap TCB.vspaceRootSlot).isSome = true := by
     rw [hSC, TCB.spaceSlotCap_insertSpaceCap _ (by decide), if_pos rfl]; rfl
@@ -1018,15 +936,6 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
       if_pos rfl]
     simp [TCB.spaceCellObject, hVT]
   · rw [hW3]
-    have e : ({ cnode := fhSrc.cnode, slot := fhSrc.slot } : CSpaceAddr) = fhSrc := rfl
-    rw [e]
-    unfold spaceChangedTcb
-    cases SystemState.lookupSlotCap st fhSrc with
-    | none =>
-      show (t2.withoutLinks.removeSpaceCap _).withoutLinks = _
-      rw [hW]; rfl
-    | some c =>
-      show ((t2.withoutLinks.removeSpaceCap _).insertSpaceCap _ _).withoutLinks = _
-      rw [hW]; rfl
+    exact spaceChangedTcb_of_roots hW _
 
 end SeLe4n.Kernel

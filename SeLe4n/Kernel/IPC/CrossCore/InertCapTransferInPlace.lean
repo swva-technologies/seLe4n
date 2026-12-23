@@ -40,7 +40,7 @@ at `endpointId`. -/
       match senderExtraCapAddr? st stcb 0 with
       | none => true
       | some addr =>
-        match stcb.spaceCells[0] with
+        match stcb.cspaceRootCap with
         | none => true
         | some root => extraCapStaysW st endpointId root addr)
 
@@ -61,7 +61,7 @@ theorem capTransferInert_of_W (st : SystemState) (endpointId : SeLe4n.ObjId)
   · rfl
   split
   · rfl
-  cases hCn : stcb.spaceCells[0] with
+  cases hCn : stcb.cspaceRootCap with
   | none => rfl
   | some root =>
     unfold receiverCapTarget?

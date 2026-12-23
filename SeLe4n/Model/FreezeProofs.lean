@@ -225,12 +225,14 @@ theorem lookup_freeze_cnode_slots_some (cn : CNode) (slot : SeLe4n.Slot)
     (freezeCNodeSlots cn).lookup slot = some cap := by
   replace hGet : cn.lookup slot = some cap := hGet
   rw [CNode.lookup_eq_lookupCells] at hGet
-  unfold CNode.lookupCells slotArrayGet at hGet
+  rw [CNode.lookupCells_eq] at hGet
+  unfold slotArrayGet at hGet
   by_cases hl : slot.toNat < cn.cells.size
   · simp only [hl, dite_true] at hGet
     have hb : slot.toNat < 2 ^ cn.radixWidth := cn.cells_size ▸ hl
-    simp only [freezeCNodeSlots, CNodeRadix.ofCNodeCells, CNodeRadix.lookup,
-      extractBits_identity _ _ hb]
+    rw [freezeCNodeSlots, CNodeRadix.lookup_ofCNodeCells _ _
+      (by rw [extractBits_identity _ _ hb]; exact hl)]
+    simp only [extractBits_identity _ _ hb]
     exact hGet
   · simp [hl] at hGet
 
@@ -245,7 +247,7 @@ theorem lookup_freeze_cnode_slots_none (cn : CNode) (slot : SeLe4n.Slot)
     (freezeCNodeSlots cn).lookup slot = none := by
   have hIdx : extractBits slot.toNat 0 cn.radixWidth < cn.cells.size := by
     rw [cn.cells_size]; exact extractBits_lt _ _ _
-  simp only [freezeCNodeSlots, CNodeRadix.ofCNodeCells, CNodeRadix.lookup]
+  rw [freezeCNodeSlots, CNodeRadix.lookup_ofCNodeCells _ _ hIdx]
   cases hc : cn.cells[extractBits slot.toNat 0 cn.radixWidth] with
   | none => rfl
   | some c =>
@@ -256,7 +258,7 @@ theorem lookup_freeze_cnode_slots_none (cn : CNode) (slot : SeLe4n.Slot)
     have hs : cn.slots.get? s = some c := by
       show cn.lookup s = some c
       rw [CNode.lookup_eq_lookupCells]
-      simp only [CNode.lookupCells, slotArrayGet, hw, dif_pos hIdx, hc]
+      simp only [CNode.lookupCells_eq, slotArrayGet, hw, dif_pos hIdx, hc]
     have hsb : s.toNat < 2 ^ cn.radixWidth := by
       rw [hw]; exact extractBits_lt _ _ _
     have hsIdx : extractBits s.toNat 0 cn.radixWidth =

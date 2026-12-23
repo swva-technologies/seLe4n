@@ -39,12 +39,16 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
 - `SeLe4n/Machine.lean`
   - machine-level state helpers.
 - `SeLe4n/Model/Object.lean` (re-export hub)
-  - `Object/Types.lean` — core data types: capability rights/targets, TCB,
+  - `Object/Capability.lean` — capability targets, rights and the capability
+    record; `Object/CapWords.lean` and `Object/CapArray.lean` encode it in a
+    slot's words.
+  - `Object/Types.lean` — core data types: TCB,
     Endpoint, Notification, intrusive queue link fields, `IpcMessage` with
     bounded `Array` registers/caps (`maxMessageRegisters`=120, `maxExtraCaps`=3, WS-H12d).
-  - `Object/Structures.lean` — VSpaceRoot, CNode slot array (`cells`, one
-    cell per slot index, written in place; the proof-side slot map is read
-    from it since SX53.3 part 3.7.4.5), KernelObject union, CDT helpers.
+  - `Object/Structures.lean` — VSpaceRoot, CNode slot array (`caps`,
+    eight machine words per slot, written in place, encoded by
+    `Object/CapWords.lean` and `Object/CapArray.lean`; the proof-side slot map
+    is read from it since SX53.3 part 3.7.4.5), KernelObject union, CDT helpers.
 - `SeLe4n/Model/State.lean`
   - global system-state composition and update helpers (including
     `SchedulerState.runQueue : RunQueue` priority-bucketed run queue, WS-G4, and the service/IRQ/CDT state stores — HashMap-backed at WS-H7, `RHTable`-backed since WS-Q2).

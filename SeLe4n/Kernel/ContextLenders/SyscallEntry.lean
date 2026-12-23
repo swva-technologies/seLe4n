@@ -48,7 +48,7 @@ def SyscallEntryLendPremises (ctx : LabelingContext) (layout : SeLe4n.SyscallReg
       (threadOperationCode st tid layout p.1) st tid layout p.1 regCount = .ok decoded →
     ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid e
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId } cap st
 
 /-- **The checked syscall entry keeps the lenders' flow.** -/

@@ -404,7 +404,7 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
 /-- The root CNode: 64 slots, one level resolving a whole 64-bit CPtr through
     the 58-bit guard its capabilities carry. -/
 def rootTaskCNode (count : Nat) : CNode :=
-  CNode.ofList 6 (rootTaskCNodeSlots count)
+  CNode.ofSlots 6 (rootTaskCNodeSlots count)
 
 /-- The untrusted thread's CNode: its own objects and nothing of the boot
     domain's. -/

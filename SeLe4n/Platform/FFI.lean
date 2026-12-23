@@ -3186,7 +3186,7 @@ with the very error the entry returned.  Only a number that names a syscall
 looks anything up (one that names none is seL4's `UnknownSyscall`, which the
 HAL raises before the entry), and only under a labelling context the entry
 accepts. -/
-def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
+noncomputable def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (e ke : KernelError) :
     Option Fault :=
   match e with
@@ -3194,7 +3194,7 @@ def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegiste
     if !isInsecureDefaultContext ctx &&
         Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext layout.syscallNumReg) then
       match syscallOperandLookup .send
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
             capAddr := SeLe4n.CPtr.ofWord (SeLe4n.readRegWord tcb.registerContext layout.capPtrReg),
             requiredRight := syscallRequiredRight .send }
           (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext layout.msgInfoReg)) st with
@@ -3226,7 +3226,7 @@ noncomputable def syscallCapFaultAt (ctx : LabelingContext) (layout : SeLe4n.Sys
       | none => none
       | some inRecv =>
         let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         let replyFault : Option Fault :=
           match receiveReplyFaults { gate with cspaceRootCap := callerCspaceRoot s tid }
               decoded s ke with
@@ -3303,7 +3303,7 @@ noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st 
       | none => none
       | some inRecv =>
         let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         let replyFault : Option Fault :=
           match receiveReplyFaults { gate with cspaceRootCap := callerCspaceRoot st tid }
               decoded st ke with
@@ -3317,8 +3317,20 @@ noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st 
         | .ok _ => replyFault
   | _ => none
 
+/-- The capability fault a failed lookup's words `t a b c` raise at `addr`.  Out
+of line: the one place the fault classifier builds a fault. -/
+@[noinline] def capFaultOfLookupWords (addr : SeLe4n.CPtr) (inRecv : Bool) (t a b c : UInt64) :
+    Option Fault :=
+  some (.capFault addr.word inRecv (LookupFault.ofWords t a b c))
+
+theorem capFaultOfLookupWords_word (addr : SeLe4n.CPtr) (inRecv : Bool) (f : LookupFault) :
+    capFaultOfLookupWords addr inRecv (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      some (.capFault addr.word inRecv f) := by
+  rw [capFaultOfLookupWords, LookupFault.ofWords_word]
+
 /-- `syscallCapFaultOf` for a refusal handed on as its discriminant and payload
-words, compared on the words (`KernelError.matchesWords`). -/
+words, compared on the words (`KernelError.lookupRefusalMatches`), so only the
+fault it raises is built (`capFaultOfLookupWords`). -/
 def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Option Fault :=
   match st.getObject? tid.toObjId with
@@ -3332,18 +3344,21 @@ def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState
       | none => none
       | some inRecv =>
         let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         let replyFault : Option Fault :=
-          match receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4 with
-          | some (replyAddr, lf) => some (.capFault replyAddr.word true lf)
-          | none => none
-        match syscallOperandLookup decoded.syscallId gate
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
-        | .error (a, e) =>
-            if e.matchesWords d w0 w1 w2 w3 w4 then
-              some (.capFault a.word inRecv e.capFaultLookup)
-            else replyFault
-        | .ok _ => replyFault
+          receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4
+            (fun addr t a b c => capFaultOfLookupWords addr true t a b c) none
+        syscallOperandLookupK decoded.syscallId tid tcb decoded.capAddr
+          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st
+          (fun addr t a b c =>
+            if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then
+              capFaultOfLookupWords addr inRecv t a b c
+            else replyFault)
+          (fun _ =>
+            if (KernelError.invalidCapability 0).matchesWords d w0 w1 w2 w3 w4 then
+              capFaultOfLookupWords decoded.capAddr inRecv 2 0 0 0
+            else replyFault)
+          (fun _ => replyFault)
   | _ => none
 
 theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
@@ -3357,9 +3372,33 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
   | some o =>
     cases o <;> try rfl
     rename_i tcb
-    have hRoot : callerCspaceRoot st tid = tcb.spaceCells[0] := by
+    have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
-    simp only [KernelError.matchesWords_iff, receiveReplyFaultsW_eq, hRoot]
+    simp only [receiveReplyFaultsW_eq, capFaultOfLookupWords_word, hRoot]
+    split
+    · rfl
+    · next decoded _ =>
+      split
+      · rfl
+      · next inRecv _ =>
+        let replyFault := fun (_ : Unit) =>
+          match receiveReplyFaults ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+              syscallRequiredRight decoded.syscallId⟩ decoded st ke with
+          | some (replyAddr, lf) => some (Fault.capFault replyAddr.word true lf)
+          | none => none
+        refine syscallOperandLookupK_eq decoded.syscallId tid tcb decoded.capAddr
+          (syscallRequiredRight decoded.syscallId) _ st _ _ _
+          (fun r => match r with
+            | .error (a, e) =>
+                if e = ke then some (Fault.capFault a.word inRecv e.capFaultLookup)
+                else replyFault ()
+            | .ok _ => replyFault ()) hObj ?_ ?_ ?_
+        · intro a f
+          simp only [KernelError.lookupRefusalMatches_eq, KernelError.matchesWords_iff,
+            capFaultOfLookupWords_word, KernelError.capFaultLookup]
+          rfl
+        · simp only [KernelError.matchesWords_iff]; rfl
+        · rfl
 
 /-- An operand lookup refuses only with a failed lookup or an invalid
 capability, never an internal code. -/
@@ -3488,7 +3527,7 @@ theorem syscallCapFaultAt_self (ctx : LabelingContext) (layout : SeLe4n.SyscallR
       | some inRecv =>
         dsimp only
         cases syscallOperandLookup decoded.syscallId
-            { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+            { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
               requiredRight := syscallRequiredRight decoded.syscallId }
             (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
         | ok _ => rfl
@@ -3561,12 +3600,13 @@ theorem syscallCapFaultAt_none_of_lookup_ok (ctx : LabelingContext)
         st tid layout tcb.registerContext 32 = .ok decoded)
     (hIpc : capFaultReceivePhase? decoded.syscallId = some inRecv)
     (hLookup : syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .ok ())
     (hReply : receiveReplyFault?
         { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         decoded s = none) :
     syscallCapFaultAt ctx layout st s tid ke = none := by
+  simp at hLookup
   simp [syscallCapFaultAt, receiveReplyFaults, hTcb, hDec, hIpc, hLookup, hReply]
 
 /-- The syscalls whose type and right the fault's lookup checks are the ones
@@ -4002,7 +4042,7 @@ theorem syscallEntryCheckedK_outcome_eq_afterReply {β : Type} (ctx : LabelingCo
     unfold syscallRefusalOutcomeAt syscallCapFaultAt replyRecvCallerGate
     simp only [hObj, hDec, hPh, hFlT, ↓reduceIte, replyRecvDecodeNorm]
     cases syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
     | ok _ =>
       cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
@@ -4011,7 +4051,7 @@ theorem syscallEntryCheckedK_outcome_eq_afterReply {β : Type} (ctx : LabelingCo
       | some p => obtain ⟨ra, lf⟩ := p; simp only [hLO]; rfl
     | error p0 =>
       cases syscallOperandLookup decoded.syscallId
-          { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
           (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s with
       | error p1 =>
         obtain ⟨a, e⟩ := p1
@@ -4185,7 +4225,7 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
         | none => rfl
         | some inRecv =>
           simp only
-          cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0],
+          cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap,
               decoded.capAddr, syscallRequiredRight decoded.syscallId⟩
               (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
           | ok _ => simp only [hRF]
@@ -4205,7 +4245,7 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
     simp only [syscallLookupOutcome, syscallRefusalOutcomeAt, hPhase]
     unfold syscallCapFaultAt
     simp only [hObj, hDec, hPhase]
-    cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.spaceCells[0],
+    cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap,
         decoded.capAddr, syscallRequiredRight decoded.syscallId⟩
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
     | ok _ => simp only [hRF, hF]; rfl
@@ -5498,7 +5538,7 @@ theorem syscallDispatchFromAbi_implies_capability_held
           ∃ (s : SystemState), ∃ cap ref,
             (decoded.syscallId ≠ .replyRecv ∨
                 replyRecvAnsweringReply? ctx
-                    { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+                    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                       capAddr := decoded.capAddr,
                       requiredRight := syscallRequiredRight decoded.syscallId }
                     decoded tid (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) =

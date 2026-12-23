@@ -459,10 +459,9 @@ badged capability, zero for an unbadged one even when a stale word sits in
 `badgeWord`. -/
 private def sad013_notificationSignal : IO Unit := do
   let badged : Capability :=
-    { target := .object ⟨7⟩, rights := AccessRightSet.ofList [.write],
-      badgeWord := SeLe4n.Badge.ofWord 0x1, badged := true }
+    { Capability.of (.object ⟨7⟩) (AccessRightSet.ofList [.write]) with badgeWord := SeLe4n.Badge.ofWord 0x1, badged := true }
   let unbadged : Capability :=
-    { target := .object ⟨7⟩, rights := AccessRightSet.ofList [.write] }
+    (Capability.of (.object ⟨7⟩) (AccessRightSet.ofList [.write]))
   let stale : Capability := { unbadged with badgeWord := SeLe4n.Badge.ofWord 0x5 }
   expect "SAD-013a badged cap signals its minted badge" (badged.signalBadge.word == 0x1)
   expect "SAD-013b unbadged cap signals badge 0" (unbadged.signalBadge.word == 0)
@@ -654,8 +653,7 @@ private def buildIpcDecodeState
   let vsId : SeLe4n.ObjId := ⟨802⟩
   let frameId : SeLe4n.ObjId := ⟨803⟩
   let bufCap : SeLe4n.Model.Capability :=
-    { target := .object frameId,
-      rights := SeLe4n.Model.AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object frameId) (SeLe4n.Model.AccessRightSet.ofList [.read, .write]))
   -- Construct MessageInfo word: bits 0..6 = length, bits 7..8 = extraCaps, bits 9+ = label
   let msgInfoRaw := msgLen
   let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
@@ -672,8 +670,8 @@ private def buildIpcDecodeState
   let builder := BootstrapBuilder.empty
     |>.withObject tid.toObjId (.tcb {
         tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,
-        spaceCells := (SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId).set 2
-          (if mapIpcBuffer then some bufCap else none),
+        spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf cnodeId vsId).set 2
+          (if mapIpcBuffer then some bufCap else none)),
         ipcBuffer := ipcBufferVA,
         registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun i => (regFile ⟨i⟩).val.toUInt64)
     })

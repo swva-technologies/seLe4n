@@ -831,7 +831,7 @@ theorem decodeSyscallArgsFromState_reads_only_caller
     (hFrame : ∀ fr : SeLe4n.ObjId,
               (st.objects[tid.toObjId]?).bind
                  (fun o => match o with
-                   | .tcb t => some (TCB.spaceCellObject t.spaceCells[2]) | _ => none)
+                   | .tcb t => some (TCB.spaceCellObject t.ipcBufferCap) | _ => none)
                  = some fr →
               st'.objects[fr]? = st.objects[fr]?)
     (hBytes : st'.machine.entryWordBytes = st.machine.entryWordBytes)

@@ -331,7 +331,7 @@ would have built a state the kernel's own dispatch premise refuses.  The `.Inact
 kept as the deliberate negative in §3.12. -/
 private def mkUserTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
   { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .Ready }
 
 /-- Core 1 — a non-boot core, used for the cross-core locality scenarios. -/
@@ -639,7 +639,7 @@ private def runBootValidationParityChecks : IO Unit := do
   let referrer (root : SeLe4n.ObjId) : SeLe4n.Platform.Boot.PlatformConfig :=
     { initialObjects := [ { id := ⟨5⟩,
                             obj := .tcb { tid := ⟨5⟩, priority := ⟨10⟩, domain := ⟨0⟩,
-                                          spaceCells := SeLe4n.Model.TCB.spaceCellsOf root ⟨0⟩,
+                                          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf root ⟨0⟩),
                                           ipcBuffer := SeLe4n.VAddr.ofNat 0,
                                           threadState := .Inactive },
                             hSlots := fun _ h => KernelObject.noConfusion h,
@@ -666,7 +666,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- capability predicate itself decides by target.
   let cnodeWith (target : SeLe4n.ObjId) : KernelObject :=
     .cnode (CNode.ofList 4 [ (SeLe4n.Slot.ofNat 0,
-                  { target := .object target, rights := AccessRightSet.ofList [.write] }) ])
+                  (Capability.of (.object target) (AccessRightSet.ofList [.write]))) ])
   assertBool "NEGATIVE: a boot CNode holding a capability to an idle TCB references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (cnodeWith idle0Obj) == true)
   assertBool "a boot CNode holding a capability to an ordinary object does not"
@@ -721,7 +721,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- real idle thread); stored under any id but its own thread id it is refused
   -- for the identity relation itself; stored under its own id it is accepted.
   let tcbWithTid (t : SeLe4n.ThreadId) : TCB :=
-    { tid := t, priority := ⟨10⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩,
+    { tid := t, priority := ⟨10⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩),
       ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .Inactive }
   let entryAt (id : Nat) (tcb : TCB) : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := (.ofNat id), obj := .tcb tcb,
@@ -906,9 +906,9 @@ private def runBootValidationParityChecks : IO Unit := do
      SeLe4n.Platform.Boot.embeddedIdentitiesMatchSlots ownIdCfg == true)
   assertBool "capTargetsReservedKernelObject decides by the capability's target"
     (SeLe4n.Kernel.capTargetsReservedKernelObject
-        { target := .object idle0Obj, rights := AccessRightSet.ofList [.write] } == true &&
+        (Capability.of (.object idle0Obj) (AccessRightSet.ofList [.write])) == true &&
      SeLe4n.Kernel.capTargetsReservedKernelObject
-        { target := .object ⟨9⟩, rights := AccessRightSet.ofList [.write] } == false)
+        (Capability.of (.object ⟨9⟩) (AccessRightSet.ofList [.write])) == false)
   -- The same object one slot below the idle range is accepted: the refusal is
   -- the reservation, not the object.
   let neighbour : SeLe4n.Platform.Boot.PlatformConfig :=
@@ -1010,7 +1010,7 @@ private def runBootUntypedCapabilityChecks : IO Unit := do
       kernelReserved := [] }
   let utId : SeLe4n.ObjId := ⟨110⟩
   let utCap : Capability :=
-    { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] }
+    (Capability.of (.object utId) (AccessRightSet.ofList [.read, .write, .retype]))
   let utEntry : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := utId
       obj := .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000 }
@@ -1063,11 +1063,11 @@ private def runBootCapabilityLiveChecks : IO Unit := do
       hMappings := fun _ h => nomatch h }
   let withSlots (slots : List (SeLe4n.Slot × Capability)) : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [utEntry, cnEntry slots] }
-  let live := withSlots [(SeLe4n.Slot.ofNat 0, { target := .object utId, rights }),
-    (SeLe4n.Slot.ofNat 1, { target := .object cnId, rights })]
-  let dangling := withSlots [(SeLe4n.Slot.ofNat 0, { target := .object ⟨120⟩, rights })]
+  let live := withSlots [(SeLe4n.Slot.ofNat 0, (Capability.of (.object utId) rights)),
+    (SeLe4n.Slot.ofNat 1, (Capability.of (.object cnId) rights))]
+  let dangling := withSlots [(SeLe4n.Slot.ofNat 0, (Capability.of (.object ⟨120⟩) rights))]
   let danglingSlot := withSlots
-    [(SeLe4n.Slot.ofNat 0, { target := .replyCap ⟨121⟩, rights })]
+    [(SeLe4n.Slot.ofNat 0, (Capability.of (.replyCap ⟨121⟩) rights))]
   assertBool "CONTROL: capabilities to configured objects are well-formed"
     (live.wellFormed == true)
   assertBool "NEGATIVE: a capability naming an object the boot does not install is refused"
@@ -1088,7 +1088,7 @@ private def runBootCapabilityLiveChecks : IO Unit := do
       hMappings := fun _ h => KernelObject.noConfusion h }
   let wrongKindSlot : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [utEntry, epEntry,
-        cnEntry [(SeLe4n.Slot.ofNat 0, { target := .replyCap ⟨epId.word⟩, rights })]] }
+        cnEntry [(SeLe4n.Slot.ofNat 0, (Capability.of (.replyCap ⟨epId.word⟩) rights))]] }
   assertBool "NEGATIVE: a reply capability naming an installed non-Reply is refused by its kind"
     (wrongKindSlot.wellFormed == false &&
       SeLe4n.Platform.Boot.bootCapabilitiesNameInstalledObjects wrongKindSlot == true &&

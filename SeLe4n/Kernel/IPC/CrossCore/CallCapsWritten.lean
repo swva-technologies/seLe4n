@@ -50,8 +50,10 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
-        badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true scId donorHome doneeHome := by
+        badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+          ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
+        rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
@@ -99,8 +101,10 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf
-        len badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true scId donorHome doneeHome := by
+        len badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+          ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
+        rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
@@ -143,10 +147,12 @@ server's registers for a message of at most four words. -/
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   performCallCapsDelivered st endpointId caller r rt.queueNextCode rid layout rf len
-    badgeWord badged core sv sb sroot count rv rb rroot
+    badgeWord badged core svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
 
@@ -170,8 +176,10 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (hCR : caller.isReserved = false) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4) :
     callLinkCapsDelivered st endpointId caller r rt rid layout rf len badgeWord badged core
-        ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
-        rt.spaceCells[0] =
+        ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+        ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
+        rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize =
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r core
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
@@ -211,10 +219,12 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
   performCallCapsDeliveredLong st endpointId caller r rt.queueNextCode rid layout rf len
-    badgeWord badged core sv sb sroot count rv rb rroot
+    badgeWord badged core svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
 
@@ -229,8 +239,10 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
     (hCR : caller.isReserved = false) (hNe : caller ≠ r)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
     callLinkCapsDeliveredLong st endpointId caller r rt rid layout rf len badgeWord badged core
-        ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
-        rt.spaceCells[0] =
+        ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
+        ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
+        rt.bufferFrame rt.bufferRights rt.ipcBuffer
+        rt.rootNode rt.rootGuard rt.rootGuardSize =
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r core
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)

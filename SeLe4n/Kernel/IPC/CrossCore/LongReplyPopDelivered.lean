@@ -152,12 +152,14 @@ moves nothing, so the same writer answers a reply whose transfer is inert. -/
 @[noinline] def performReplyPopCapsDeliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
   replyCapsLongTail (replyCapsHeldPop S1 rid c server keepCurrent core recv)
-    c replier rf len badgeWord badged sv sb sroot count rv rb rroot
+    c replier rf len badgeWord badged svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
 
 /-- **A long reply to a caller recording no server that transfers
 capabilities, delivered**: the reply leg, the written pop, the transfer, then
@@ -165,12 +167,14 @@ the long frame. -/
 @[noinline] def performReplyPopUnheldCapsDeliveredLong (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
+    (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
+    (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
+    (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyLegReady st c rid
   replyCapsLongTail (replyCapsUnheldPop S1 rid c keepCurrent core recv)
-    c replier rf len badgeWord badged sv sb sroot count rv rb rroot
+    c replier rf len badgeWord badged svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
 
 /-- **The checked long reply to a caller whose server is recorded, written**:
 under the flow gate, a reply of more than four words to an unfaulted caller
@@ -202,8 +206,10 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyPopCapsDeliveredLong st c server rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if g then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         keep) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -267,8 +273,10 @@ theorem replyTransferChecked_popUnheldCapsWrittenLong (ctx : LabelingContext) (s
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyPopUnheldCapsDeliveredLong st c rid rf mi.length replier badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+          stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (if g then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
         keep) := by
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

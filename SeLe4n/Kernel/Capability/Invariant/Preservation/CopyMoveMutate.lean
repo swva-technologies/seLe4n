@@ -617,8 +617,7 @@ theorem cspaceMutate_preserves_capabilityInvariantBundle
                 (SystemState.slotCapAt_of_object hPre).symm.trans hCapPre
               have hDepthMid := cnodeCapGeometry_of_storeObject_insertCNode
                 st stMid addr.cnode preCn addr.slot
-                ({ cap with rights := rights }.withBadge (badge.orElse (fun _ => cap.badge)))
-                hDepthPre hObjInv hPre hStore
+                _ hDepthPre hObjInv hPre hStore
                 (cnodeCapGeometryAt_of_fields (hDepthPre addr.cnode (.cnode preCn) addr.slot cap hPre hLkPre)
                   rfl rfl rfl)
               exact ⟨cdtCompleteness_of_objects_cdt_eq stMid st' hCompMid hRefObj hRefCdt,

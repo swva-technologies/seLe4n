@@ -291,11 +291,10 @@ theorem mintReplyCap_preserves_capabilityBundleOffCoverage
           | none => simp [hSrc, hTgt, hRep] at hStep
           | some r =>
               have hInsert : cspaceInsertSlot dst
-                  { target := .replyCap (SeLe4n.ReplyId.ofObjId target),
-                    rights := replyCapRightsFrom parent.rights } st
+                  (Capability.of (.replyCap (SeLe4n.ReplyId.ofObjId target)) (replyCapRightsFrom parent.rights)) st
                   = .ok ((), st') := by simpa [hSrc, hTgt, hRep] using hStep
               exact cspaceInsertSlot_preserves_capabilityBundleOffCoverage st st' dst _ hInv.offCoverage
-                (by show st.getReply? _ ≠ none; rw [hRep]; simp)
+                (by unfold capTargetKindBackedAt; rw [Capability.of_target]; dsimp only; rw [hRep]; simp)
                 (cnodeCapGeometryAt_of_noGuard rfl rfl (fun _ _ h => by cases h)) hInsert
       | replyCap rid => simp [hSrc, hTgt] at hStep
       | auditTrail _ => simp [hSrc, hTgt] at hStep

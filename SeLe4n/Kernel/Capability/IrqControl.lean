@@ -62,28 +62,15 @@ addressable empty slot of a CNode, seL4's `ensureEmptySlot`). -/
 @[inline] def irqControlGetAdmitted (st : SystemState) (dst : CSpaceAddr) (line : Nat) : Bool :=
   (irqControlLineRefusal st line).isNone && cspaceDstAdmitted dst st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`seL4_IRQControl_Get`'s writes**, in place: the line put at `IRQSignal`
 (`setIRQState`), then the handler capability installed at `dst` as a derivation
 child of the interrupt-control capability's slot `control` (`cteInsert`). -/
-noncomputable def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (st : SystemState) :
+@[inline] def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (st : SystemState) :
     SystemState :=
   cspaceInstallPerform control dst (Capability.irqHandlerOf (UInt64.ofNat line)) .mint
     (Architecture.setIrqLineSignal st line true)
-
-/-- `irqControlGetPerform` as compiled: the handler capability written over the
-destination slot's own record and its target (`CNode.insertIrqHandlerCap`), so
-the issue builds neither a capability nor its target. -/
-@[inline] def irqControlGetPerformImpl (control dst : CSpaceAddr) (line : Nat)
-    (st : SystemState) : SystemState :=
-  ((Architecture.setIrqLineSignal st line true).storeCNodeWith dst.cnode
-    (·.insertIrqHandlerCap dst.slot (UInt64.ofNat line) (AccessRightSet.ofList [.write]))).cdtAddChild
-    control dst .mint
-
-@[csimp] theorem irqControlGetPerform_eq_impl :
-    @irqControlGetPerform = @irqControlGetPerformImpl := by
-  funext control dst line st
-  unfold irqControlGetPerform irqControlGetPerformImpl cspaceInstallPerform
-  simp only [CNode.insertIrqHandlerCap_eq_insert]; rfl
 
 /-- `irqControlGetAdmitted` on the slots' words, so the live arm builds no
 address record. -/
@@ -206,6 +193,16 @@ capability carrying the send right (seL4's `isNotificationCap` and
   | .object n => cap.hasRight .write && (st.getNotification? n).isSome
   | _ => false
 
+/-- `irqHandlerSetNotificationInPlace` on whether the source holds a real
+capability (`notNull`). -/
+@[inline] def irqHandlerSetNotificationInPlaceOf (st : SystemState) (line : Nat)
+    (srcCnode : SeLe4n.ObjId) (notNull : Bool) : Bool :=
+  notNull && srcCnode != irqNodeId line &&
+    cspaceDeleteAdmitted (irqNodeAddr line) st &&
+    (match st.getCNode? (irqNodeId line) with
+     | some cn => cn.slotAddressable irqNodeSlot
+     | none => false)
+
 /-- **When the bind is written in place**: the capability is not null, its slot
 is not in the line's node, the node's slot is addressable, and the node slot's
 delete is the plain one (`cspaceDeleteAdmitted`: an empty slot, or a capability
@@ -214,11 +211,7 @@ the delete is the slot emptied, after which the copy's checks hold
 (`irqHandlerSetNotification_inPlace_copy`), so the bind is its writes. -/
 @[inline] def irqHandlerSetNotificationInPlace (st : SystemState) (line : Nat)
     (srcCnode : SeLe4n.ObjId) (cap : Capability) : Bool :=
-  cap.isNotNull && srcCnode != irqNodeId line &&
-    cspaceDeleteAdmitted (irqNodeAddr line) st &&
-    (match st.getCNode? (irqNodeId line) with
-     | some cn => cn.slotAddressable irqNodeSlot
-     | none => false)
+  irqHandlerSetNotificationInPlaceOf st line srcCnode cap.isNotNull
 
 /-- **Whether the line's node slot holds a notification capability**: its
 capability names a notification object.  Its delete then finalises at most that
@@ -281,11 +274,12 @@ here one finalising delete), then the copy of `src` into it
 (`irqHandlerSetNotificationPerform`) or the finalising one over a notification
 capability (`irqHandlerSetNotificationOverFinalPerform`), on the source slot's
 words, so the live arm builds no address record (each perform is inlined, so
-every read of the source is a read of its words). -/
+every read of the source is a read of its words); of the source's capability it
+takes only whether it is a real one (`notNull`). -/
 def irqHandlerSetNotificationBindAt (executingCore : Concurrency.CoreId) (line : Nat)
-    (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (cap : Capability) (st : SystemState) :
+    (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (notNull : Bool) (st : SystemState) :
     SystemState :=
-  if irqHandlerSetNotificationInPlace st line srcCnode cap then
+  if irqHandlerSetNotificationInPlaceOf st line srcCnode notNull then
     irqHandlerSetNotificationPerform line ⟨srcCnode, srcSlot⟩ st
   else irqHandlerSetNotificationOverFinalPerform executingCore line ⟨srcCnode, srcSlot⟩ st
 
@@ -394,11 +388,12 @@ theorem irqHandlerSetNotification_of_admitted {ec : Concurrency.CoreId} {line : 
     (hL : st.lookupSlotCap src = some cap)
     (h : irqHandlerSetNotificationAdmitted st line src.cnode cap = true) :
     irqHandlerSetNotification ec line src st =
-      .ok ((), irqHandlerSetNotificationBindAt ec line src.cnode src.slot cap st) := by
+      .ok ((), irqHandlerSetNotificationBindAt ec line src.cnode src.slot cap.isNotNull st) := by
   unfold irqHandlerSetNotificationAdmitted at h
   simp only [Bool.and_eq_true, Bool.or_eq_true] at h
   obtain ⟨⟨hA, hC⟩, hP⟩ := h
   unfold irqHandlerSetNotificationBindAt
+  change _ = Except.ok ((), if irqHandlerSetNotificationInPlace st line src.cnode cap then _ else _)
   by_cases hI : irqHandlerSetNotificationInPlace st line src.cnode cap = true
   · simp only [irqHandlerSetNotification, hL, hA, hC, hI, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte]
@@ -417,7 +412,7 @@ theorem irqHandlerSetNotification_inPlace_delete {ec : Concurrency.CoreId} {line
     (hP : irqHandlerSetNotificationInPlace st line srcCnode cap = true) :
     cspaceDeleteSlotZombie ec (irqNodeAddr line) st =
       .ok ((), cspaceDeletePerform (irqNodeAddr line) st) := by
-  unfold irqHandlerSetNotificationInPlace at hP
+  unfold irqHandlerSetNotificationInPlace irqHandlerSetNotificationInPlaceOf at hP
   simp only [Bool.and_eq_true] at hP
   obtain ⟨⟨_, hD⟩, _⟩ := hP
   rw [cspaceDeleteSlotZombie_of_admitted (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked hC)]
@@ -484,9 +479,10 @@ theorem irqHandlerSetNotification_deleteCopyAdmitted {line : Nat} {src : CSpaceA
     obtain ⟨cn', hD', hW⟩ := (hAg (irqNodeId line)).cnode_fwd hAt
     have hG' := (SystemState.getCNode?_eq_some_iff _ _ cn').mpr hD'
     have hLk : cn'.lookup irqNodeSlot = none := by
-      rw [CNode.proj_eq_of_withoutLinks_eq (·.lookup irqNodeSlot) hW, CNode.lookup_eq_lookupCells]
-      unfold CNode.lookupCells CNode.remove
-      simp [slotArrayGet_setIfInBounds]
+      rw [CNode.proj_eq_of_withoutLinks_eq (·.lookup irqNodeSlot) hW]
+      show slotArrayGet (cn.remove irqNodeSlot).cells irqNodeSlot = none
+      rw [CNode.cells_remove, slotArrayGet_setIfInBounds]
+      simp
     have hAd : cn'.slotAddressable irqNodeSlot = true := by
       rw [CNode.proj_eq_of_withoutLinks_eq (·.slotAddressable irqNodeSlot) hW]
       exact hSA
@@ -520,7 +516,7 @@ theorem irqHandlerSetNotification_inPlace_copy {line : Nat} {src : CSpaceAddr}
     (hP : irqHandlerSetNotificationInPlace st line src.cnode cap = true) :
     cspaceCopy src (irqNodeAddr line) .full (cspaceDeletePerform (irqNodeAddr line) st) =
       .ok ((), irqHandlerSetNotificationPerform line src st) := by
-  unfold irqHandlerSetNotificationInPlace at hP
+  unfold irqHandlerSetNotificationInPlace irqHandlerSetNotificationInPlaceOf at hP
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hP
   obtain ⟨⟨⟨hNN, hS⟩, _⟩, hSA⟩ := hP
   obtain ⟨hL', hU, hD, -⟩ := irqHandlerSetNotification_deleteCopyAdmitted hInv hL hA hS hSA
@@ -718,7 +714,7 @@ def irqNodesWellFormed (st : SystemState) : Prop :=
     (st.slotCapAt (irqNodeAddr line) = none ∨ irqNodeHoldsNotificationCap st line = true) ∧
     (∀ id cn s c, st.getCNode? id = some cn → cn.lookup s = some c →
       c.target ≠ .object (irqNodeId line)) ∧
-    (∀ t tcb root, st.getTcb? t = some tcb → tcb.spaceCells[0] = some root →
+    (∀ t tcb root, st.getTcb? t = some tcb → tcb.cspaceRootCap = some root →
       root.target ≠ .object (irqNodeId line))
 
 /-- **No state the bind refuses with `illegalState` is reachable under the
@@ -754,7 +750,7 @@ theorem irqHandlerSetNotificationInPlace_or_overFinal {st : SystemState} {line :
   have hSrc : srcCnode ≠ irqNodeId line := by
     intro hEq
     unfold lookupSlot lookupSlotFrom at hLk
-    cases hR : tcb.spaceCells[0] with
+    cases hR : tcb.cspaceRootCap with
     | none => rw [hR] at hLk; cases hLk
     | some root =>
       rw [hR] at hLk
@@ -787,7 +783,7 @@ theorem irqHandlerSetNotificationInPlace_or_overFinal {st : SystemState} {line :
       unfold SystemState.slotCapAt at hE'
       simp only [irqNodeAddr, SystemState.getObject?, hObj] at hE' ⊢
       simp [hE', KernelObject.holdsSlots]
-    unfold irqHandlerSetNotificationInPlace
+    unfold irqHandlerSetNotificationInPlace irqHandlerSetNotificationInPlaceOf
     simp [hNull, hSrc', hD, hSA]
   · unfold irqHandlerSetNotificationOverFinal
     simp [hNull, hSrc', hN, hSA]

@@ -546,10 +546,10 @@ fails (`asidControlMakePoolChecks_of_refused`). -/
 @[inline] def asidControlMakePoolRefusal (parent dst : CSpaceAddr) (st : SystemState) :
     KernelError :=
   if !asidTableHasFreeSlot st then .targetSlotOccupied else
-  match SystemState.lookupSlotCap st parent with
-  | none => .invalidCapability asidControlUntypedCapNumber
-  | some cap =>
-    if !asidPoolUntypedAdmitted st cap then .invalidCapability asidControlUntypedCapNumber
+    if !(match SystemState.lookupSlotCap st parent with
+      | none => false
+      | some cap => asidPoolUntypedAdmitted st cap) then
+      .invalidCapability asidControlUntypedCapNumber
     else if hasCdtChildren st parent then .revocationRequired
     else if cspaceDstAdmitted dst st then
       -- WS-SX SX53.2 part 8: the window's refusal of the pool's carve, read off
@@ -584,9 +584,9 @@ theorem asidControlMakePoolChecks_of_refused {parent dst : CSpaceAddr}
     | some cap =>
       rw [hL] at hA
       simp only at hA ⊢
-      cases hU : asidPoolUntypedAdmitted st cap with
-      | false => rfl
-      | true =>
+      by_cases hU : asidPoolUntypedAdmitted st cap = true
+      case neg => simp only [Bool.not_eq_true] at hU; simp only [hU, Bool.not_false, ↓reduceIte]
+      case pos =>
         simp only [hU, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hA ⊢
         cases hC : hasCdtChildren st parent with
         | true => rfl

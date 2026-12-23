@@ -616,7 +616,7 @@ theorem syscallCapFaultAt_none_of_lookup_ok_of_notLookup (ctx : LabelingContext)
         st tid layout tcb.registerContext 32 = .ok decoded)
     (hIpc : Platform.FFI.capFaultReceivePhase? decoded.syscallId = some inRecv)
     (hLookup : syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .ok ())
     (hKe : isFailedLookupError ke = false) :
     Platform.FFI.syscallCapFaultAt ctx layout st s tid ke = none := by
@@ -649,7 +649,7 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
         st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
       decoded.syscallId = .replyRecv ∧
       syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .ok () ∧
       s = replyRecvEntryRefusalTaint ctx tid decoded.msgInfo.extraCaps decoded.replyCPtr cap st
@@ -659,10 +659,10 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
     grant, hCap, hRes, hAcc, hRight, hTgt, hFlow, hXc, hR, hAns, hSig, hS⟩ := hA
   have hObj' : st.objects[tid.toObjId]? = some (.tcb tcb) := by
     rw [← SystemState.getObject?_eq_getElem]; exact hObj
-  have hRoot : tcb.spaceCells[0] = callerCspaceRoot st tid := by
+  have hRoot : tcb.cspaceRootCap = callerCspaceRoot st tid := by
     simp only [callerCspaceRoot, hObj]
   have hResolve : syscallResolveCap
-      { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+      { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
         requiredRight := syscallRequiredRight .replyRecv } st = .ok (cap, st) := by
     simp only [syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, hCap, hRes, Bool.false_eq_true,
       ↓reduceIte]
@@ -675,11 +675,11 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
   have hRegs : lookupThreadRegisterContext tid st = .ok (tcb.registerContext, st) := by
     simp only [lookupThreadRegisterContext, hObj]
   have hResR := resolveReplyRecvReplyR_eq st tid
-    { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
       requiredRight := syscallRequiredRight .replyRecv } decoded rfl hRoot
   rw [hR] at hResR
   have hEp : replyRecvReceiveEndpoint ctx
-      { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+      { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
         requiredRight := syscallRequiredRight .replyRecv } tid st = .ok epId := by
     simp only [replyRecvReceiveEndpoint, hResolve, hAcc, hRight, hTgt, hFlow, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte]
@@ -1042,7 +1042,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
       (threadOperationCode st t SeLe4n.arm64DefaultLayout tcb.registerContext) st t
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
     (hLookup : syscallOperandLookup decoded.syscallId
-        { callerId := t, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := t, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .ok ())
     (hRc : syscallResolveCap (replyRecvCallerGate decoded t tcb) st = .ok (cap, st))
@@ -1070,7 +1070,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
     dsimp only at h
     rw [dispatchSyscallArmChecked_replyRecv hRR] at h
     unfold dispatchReplyRecvAfterReply at h
-    have hG : ({ callerId := t, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } : SyscallGate) = replyRecvCallerGate decoded t tcb := rfl
+    have hG : ({ callerId := t, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } : SyscallGate) = replyRecvCallerGate decoded t tcb := rfl
     rw [hG, hAnsR] at h
     dsimp only at h
     rw [hEpR] at h
@@ -1216,7 +1216,7 @@ theorem syscallCapFaultAt_none_of_afterReply (ctx : LabelingContext)
     (hIpc : Platform.FFI.capFaultReceivePhase? decoded.syscallId = some inRecv)
     (hFlag : replyRecvLooksUpAfterReply ctx decoded tid st = true)
     (hLookup : syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s = .ok ())
     (hKe : isFailedLookupError ke = false) :
@@ -1274,7 +1274,7 @@ theorem ReplyRecvAfterReplyEntry.composite_error {ctx : LabelingContext} {e : Co
     dsimp only at h
     rw [dispatchSyscallArmChecked_replyRecv hRR] at h
     unfold dispatchReplyRecvAfterReply at h
-    have hG : ({ callerId := t, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } : SyscallGate) = replyRecvCallerGate decoded t tcb := rfl
+    have hG : ({ callerId := t, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } : SyscallGate) = replyRecvCallerGate decoded t tcb := rfl
     rw [hG, hAnsR] at h
     dsimp only at h
     rw [hEpR] at h
@@ -1405,7 +1405,7 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
   obtain ⟨hResS, hAccS⟩ := replyRecvReceiveCap_of_cnodeSlotsKept (hK.trans (CNodeSlotsKept.of_taintSteps hTS)) _
     (syscallResolveCap_of_lookup _ _ cap _ hL) hAcc
   have hLs : syscallOperandLookup decoded.syscallId
-      { callerId := t, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+      { callerId := t, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
         requiredRight := syscallRequiredRight decoded.syscallId }
       (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s = .ok () := by
     unfold replyRecvCallerGate at hResS hRt

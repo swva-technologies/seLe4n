@@ -60,7 +60,7 @@ asks the row's right, and a capability with no rights admits exactly the
 syscalls whose right is `none`. -/
 def runRightRows : IO Unit := do
   expect "rights rows name every syscall in order" (sel4RightRows.map (·.op) == SyscallId.all)
-  let bare : Capability := { target := .object ⟨1⟩, rights := AccessRightSet.ofList [] }
+  let bare : Capability := (Capability.of (.object ⟨1⟩) (AccessRightSet.ofList []))
   for r in sel4RightRows do
     expect s!"right of {reprStr r.op}" (SeLe4n.Kernel.syscallRequiredRight r.op == r.seLe4nRight)
     expect s!"rightless capability on {reprStr r.op}"
@@ -173,7 +173,7 @@ open SeLe4n.Kernel.Concurrency
 
 private def bTcb (tid : Nat) : TCB :=
   { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := .Ready }
 
 private def bState (objs : List (ObjId × KernelObject)) : SystemState :=

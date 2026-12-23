@@ -68,7 +68,7 @@ private def expect (name : String) (cond : Bool) (reason : String) : IO Unit :=
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (prio : Nat := 10) : TCB :=
   { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state }
 
 private def mkState (objs : List (ObjId × KernelObject))
@@ -692,7 +692,7 @@ The boot wrapper now refuses a boot whose witnesses are not installed threads
 idle threads — is the negative, not the fixture. -/
 private def witnessTcb (id : Nat) : TCB :=
   { tid := (.ofNat id), priority := ⟨10⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := .Inactive }
 
 private def witnessEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
@@ -954,9 +954,9 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
   let cnId   : SeLe4n.ObjId := ⟨50⟩
   let ntfnId : SeLe4n.ObjId := ⟨60⟩
   let tgtTcb : SeLe4n.ObjId := ⟨70⟩
-  let tcbCap    : Capability := { target := .object tgtTcb, rights := AccessRightSet.ofList [.write] }
-  let ntfnCap   : Capability := { target := .object ntfnId, rights := AccessRightSet.ofList [.read] }
-  let ntfnCapWO : Capability := { target := .object ntfnId, rights := AccessRightSet.ofList [.write] }
+  let tcbCap    : Capability := (Capability.of (.object tgtTcb) (AccessRightSet.ofList [.write]))
+  let ntfnCap   : Capability := (Capability.of (.object ntfnId) (AccessRightSet.ofList [.read]))
+  let ntfnCapWO : Capability := (Capability.of (.object ntfnId) (AccessRightSet.ofList [.write]))
   let mkSt (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
     withSenderCapAddrs (mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -1002,7 +1002,7 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
   -- the type checked before the right: the capability carries `.read`.
   let rIrq := dispatchSyscallAsCurrent decoded caller bootCoreId
     (withSenderCapAddrs (mkSt [(SeLe4n.Slot.ofNat 0, tcbCap),
-      (SeLe4n.Slot.ofNat 2, { target := .irqHandler 3, rights := AccessRightSet.ofList [.read, .write] })])
+      (SeLe4n.Slot.ofNat 2, (Capability.of (.irqHandler 3) (AccessRightSet.ofList [.read, .write])))])
       caller #[SeLe4n.CPtr.ofNat 2])
   expect "sd050_bindNtfn_non_object_cap_rejected"
     (match rIrq with | .error .illegalState => true | _ => false)
@@ -1033,8 +1033,8 @@ private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
   let other  : SeLe4n.ThreadId := ⟨70⟩
   let cnId   : SeLe4n.ObjId := ⟨50⟩
   let ntfnId : SeLe4n.ObjId := ⟨60⟩
-  let tcbCap  : Capability := { target := .object other.toObjId, rights := AccessRightSet.ofList [.write] }
-  let ntfnCap : Capability := { target := .object ntfnId, rights := AccessRightSet.ofList [.read] }
+  let tcbCap  : Capability := (Capability.of (.object other.toObjId) (AccessRightSet.ofList [.write]))
+  let ntfnCap : Capability := (Capability.of (.object ntfnId) (AccessRightSet.ofList [.read]))
   let base : SystemState :=
     withSenderCapAddrs (mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -1087,8 +1087,8 @@ private def sd054_idleTargetCapabilityUnresolvable : IO Unit := do
   let cnId   : SeLe4n.ObjId := ⟨50⟩
   let tgtTcb : SeLe4n.ObjId := ⟨70⟩
   let idle0  : SeLe4n.ObjId := (SeLe4n.Kernel.idleThreadId ⟨0, by decide⟩).toObjId
-  let idleCap : Capability := { target := .object idle0, rights := AccessRightSet.ofList [.write] }
-  let tcbCap  : Capability := { target := .object tgtTcb, rights := AccessRightSet.ofList [.write] }
+  let idleCap : Capability := (Capability.of (.object idle0) (AccessRightSet.ofList [.write]))
+  let tcbCap  : Capability := (Capability.of (.object tgtTcb) (AccessRightSet.ofList [.write]))
   let st : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -1133,7 +1133,7 @@ private def sd054_idleTargetCapabilityUnresolvable : IO Unit := do
   -- such a capability.
   let scObj : SeLe4n.ObjId := ⟨60⟩
   let scCap : Capability :=
-    { target := .object scObj, rights := AccessRightSet.ofList [.write] }
+    (Capability.of (.object scObj) (AccessRightSet.ofList [.write]))
   -- WS-SX SX6.4: the thread is extra capability 0, its address in the
   -- caller's IPC buffer.
   let bindDecoded : SyscallDecodeResult :=
@@ -1621,16 +1621,16 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
   -- The primary capability names the CNode the arm reads and writes.  `.grant`
   -- is what `syscallRequiredRight .mintReplyCap` demands.
   let cnodeCapGrant : Capability :=
-    { target := .object cnId, rights := AccessRightSet.ofList [.read, .write, .grant] }
+    (Capability.of (.object cnId) (AccessRightSet.ofList [.read, .write, .grant]))
   let cnodeCapNoGrant : Capability :=
-    { target := .object cnId, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object cnId) (AccessRightSet.ofList [.read, .write]))
   -- A primary capability of the wrong TARGET KIND, with the right rights.
   let wrongKindCap : Capability :=
-    { target := .replyCap rid, rights := AccessRightSet.ofList [.read, .write, .grant] }
+    (Capability.of (.replyCap rid) (AccessRightSet.ofList [.read, .write, .grant]))
   let replyObjectCap : Capability :=
-    { target := .object replyObj, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object replyObj) (AccessRightSet.ofList [.read, .write]))
   let ntfnObjectCap : Capability :=
-    { target := .object ntfnObj, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object ntfnObj) (AccessRightSet.ofList [.read, .write]))
   let mkSt (primary : Capability) : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -1769,9 +1769,9 @@ private def sd059_cspaceRevokeThroughTheSyscallGate : IO Unit := do
   let cnB     : SeLe4n.ObjId := ⟨71⟩   -- a *second* CSpace the derivation lands in
   let ntfnObj : SeLe4n.ObjId := ⟨72⟩   -- the object both capabilities name
   let ntfnCap : Capability :=
-    { target := .object ntfnObj, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object ntfnObj) (AccessRightSet.ofList [.read, .write]))
   let cnBCap : Capability :=
-    { target := .object cnB, rights := AccessRightSet.ofList [.read, .write, .grant] }
+    (Capability.of (.object cnB) (AccessRightSet.ofList [.read, .write, .grant]))
   let mkSt (primary : Capability) : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnA)),
@@ -1786,12 +1786,11 @@ private def sd059_cspaceRevokeThroughTheSyscallGate : IO Unit := do
       (cnB, .cnode (CNode.ofList 4 []))
     ]
   let cnodeCapWrite : Capability :=
-    { target := .object cnA, rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.object cnA) (AccessRightSet.ofList [.read, .write]))
   let cnodeCapNoWrite : Capability :=
-    { target := .object cnA, rights := AccessRightSet.ofList [.read] }
+    (Capability.of (.object cnA) (AccessRightSet.ofList [.read]))
   let wrongKindCap : Capability :=
-    { target := .schedControl 0,
-      rights := AccessRightSet.ofList [.read, .write] }
+    (Capability.of (.schedControl 0) (AccessRightSet.ofList [.read, .write]))
   let src : SeLe4n.Kernel.CSpaceAddr := { cnode := cnA, slot := SeLe4n.Slot.ofNat 1 }
   -- The derived capability lands in the OTHER CNode, which is the only place the
   -- two readings of "revoke" can disagree.
@@ -1922,10 +1921,10 @@ private def schedContextBind_notification_capability : IO Unit := do
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with }),
       (scObj2, .schedContext { SeLe4n.Kernel.SchedContext.empty scId2 with }),
       (nA, .notification ntfn0), (nB, .notification ntfn0),
-      (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, { target := .object scObj, rights := w }),
-             (SeLe4n.Slot.ofNat 1, { target := .object nA, rights := w }),
-             (SeLe4n.Slot.ofNat 2, { target := .object nB, rights := w }),
-             (SeLe4n.Slot.ofNat 3, { target := .object scObj2, rights := w })]))
+      (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, (Capability.of (.object scObj) w)),
+             (SeLe4n.Slot.ofNat 1, (Capability.of (.object nA) w)),
+             (SeLe4n.Slot.ofNat 2, (Capability.of (.object nB) w)),
+             (SeLe4n.Slot.ofNat 3, (Capability.of (.object scObj2) w))]))
     ]
   let decodedAt (scSlot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat scSlot,
@@ -1984,7 +1983,7 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         boundThreadCode := (UInt64.ofNat thread), notificationCode := (UInt64.ofNat ntfnCode) }),
       (nA, .notification ntfnLinked),
-      (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, { target := .object scObj, rights := w })]))
+      (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, (Capability.of (.object scObj) w))]))
     ]
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
@@ -2210,10 +2209,10 @@ private def sd060_schedContextBind_requires_tcb_capability : IO Unit := do
   let scId   : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofObjId scObj
   let tgtTcb : SeLe4n.ObjId := ⟨70⟩
   let tgtTid : SeLe4n.ThreadId := ⟨70⟩
-  let scCap    : Capability := { target := .object scObj, rights := AccessRightSet.ofList [.write] }
-  let tcbCap   : Capability := { target := .object tgtTcb, rights := AccessRightSet.ofList [.write] }
-  let tcbCapRO : Capability := { target := .object tgtTcb, rights := AccessRightSet.ofList [.read] }
-  let cnCap    : Capability := { target := .object cnId, rights := AccessRightSet.ofList [.write] }
+  let scCap    : Capability := (Capability.of (.object scObj) (AccessRightSet.ofList [.write]))
+  let tcbCap   : Capability := (Capability.of (.object tgtTcb) (AccessRightSet.ofList [.write]))
+  let tcbCapRO : Capability := (Capability.of (.object tgtTcb) (AccessRightSet.ofList [.read]))
+  let cnCap    : Capability := (Capability.of (.object cnId) (AccessRightSet.ofList [.write]))
   let st : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -2319,11 +2318,11 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
   let scBObj : SeLe4n.ObjId := ⟨61⟩
   let scBId  : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofObjId scBObj
   let tgtTid : SeLe4n.ThreadId := ⟨70⟩
-  let scCap  : Capability := { target := .object scObj, rights := AccessRightSet.ofList [.write] }
-  let scBCap : Capability := { target := .object scBObj, rights := AccessRightSet.ofList [.write] }
-  let cnCap  : Capability := { target := .object cnId, rights := AccessRightSet.ofList [.write] }
+  let scCap  : Capability := (Capability.of (.object scObj) (AccessRightSet.ofList [.write]))
+  let scBCap : Capability := (Capability.of (.object scBObj) (AccessRightSet.ofList [.write]))
+  let cnCap  : Capability := (Capability.of (.object cnId) (AccessRightSet.ofList [.write]))
   -- seL4-MCS asks no right of the configure's extra capability, only its type.
-  let scBareCap : Capability := { target := .object scObj, rights := AccessRightSet.ofList [] }
+  let scBareCap : Capability := (Capability.of (.object scObj) (AccessRightSet.ofList []))
   let st : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -2536,7 +2535,7 @@ private def sd061_every_kind_is_carved : IO Unit := do
   let utObj : SeLe4n.ObjId := ⟨90⟩
   let frObj : SeLe4n.ObjId := ⟨81⟩
   let capTo (o : SeLe4n.ObjId) (rs : List AccessRight) : Capability :=
-    { target := .object o, rights := AccessRightSet.ofList rs }
+    (Capability.of (.object o) (AccessRightSet.ofList rs))
   -- Slot 0: the untyped with `.retype`; 1: the CSpace root, writable; 2: a frame
   -- with `.retype`; 3: the untyped without `.retype`.
   let builder : SeLe4n.Testing.BootstrapBuilder := {
@@ -2615,7 +2614,7 @@ private def carveAnswerIgnoresUntypedRights : IO Unit := do
   let utObj : SeLe4n.ObjId := ⟨90⟩
   let epObj : SeLe4n.ObjId := ⟨80⟩
   let capTo (o : SeLe4n.ObjId) (rs : List AccessRight) : Capability :=
-    { target := .object o, rights := AccessRightSet.ofList rs }
+    (Capability.of (.object o) (AccessRightSet.ofList rs))
   let builder : SeLe4n.Testing.BootstrapBuilder := {
     objects := [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -3121,8 +3120,8 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
   let cnId   : SeLe4n.ObjId := ⟨50⟩
   let epObj  : SeLe4n.ObjId := ⟨80⟩
   let all := AccessRightSet.ofList [.read, .write, .grant, .grantReply, .retype]
-  let epCap : Capability := { target := .object epObj, rights := all }
-  let cnCap : Capability := { target := .object cnId, rights := all }
+  let epCap : Capability := (Capability.of (.object epObj) all)
+  let cnCap : Capability := (Capability.of (.object cnId) all)
   let st : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -3132,7 +3131,7 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
     ]
   let gate : SyscallGate :=
     { callerId := caller,
-      cspaceRootCap := (st.getTcb? caller).bind (fun t => t.spaceCells[0]),
+      cspaceRootCap := (st.getTcb? caller).bind (fun t => t.cspaceRootCap),
       capAddr := SeLe4n.CPtr.ofNat 0, requiredRight := some .read }
   let decoded (sid : SyscallId) (ws : List Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
@@ -3297,7 +3296,7 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
     "an IRQ handler's non-notification argument is refused invalidCapability 1"
   -- A page-table map's address space (extra capability 0, WS-SX SX6.3), an
   -- empty slot; a message naming no extra capability is truncatedMessage.
-  let ptCap : Capability := { target := .object ⟨90⟩, rights := all }
+  let ptCap : Capability := (Capability.of (.object ⟨90⟩) all)
   let ptMap : SyscallDecodeResult :=
     { decoded .pageTableMap [0, 0] with
       msgInfo := { length := 2, extraCaps := 1, label := 0 } }

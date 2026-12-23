@@ -325,7 +325,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           | some callerTcb =>
               simp only [hCaller] at hStep
               try dsimp only [] at hStep
-              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.spaceCells[0], capAddr := args.notificationCPtr, requiredRight := some .read } st with
+              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.cspaceRootCap, capAddr := args.notificationCPtr, requiredRight := some .read } st with
               | error e => simp only [hCap2] at hStep; cases hStep
               | ok notifId =>
                   simp only [hCap2] at hStep
@@ -609,7 +609,7 @@ theorem dispatchSyscallChecked_lendersStage (ctx : LabelingContext) (decoded : S
     (tid : SeLe4n.ThreadId) (ec : CoreId) (st st' : SystemState) (hInv : st.objects.invExt)
     (P : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid ec
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId } cap st)
     (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)

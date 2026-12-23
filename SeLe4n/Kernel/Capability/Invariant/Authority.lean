@@ -299,7 +299,7 @@ theorem mintDerivedCap_keeps_cnodeCapGeometry {st : SystemState}
         simp only [hO, capDataRefused, decide_eq_false_iff_not, Nat.not_lt] at hK ⊢
         refine ⟨capDataGuard_lt _, ?_⟩
         intro id' cn' hT' hC
-        have hId : id' = id := by simp [Capability.ofParts] at hT'; exact hT'.symm
+        have hId : id' = id := (CapTarget.object.inj (hT.symm.trans hT')).symm
         subst hId
         have hCn : cn' = cn := by
           rw [SystemState.getCNode?_eq_some_iff] at hC
@@ -384,7 +384,7 @@ theorem mintDerivedCap_badge_propagated
     (hMint : mintDerivedCap parent rights kind badge = .ok child) :
     child.badge = mintedBadge kind parent.val badge := by
   obtain ⟨-, -, -, rfl⟩ := mintDerivedCap_eq_ok hMint
-  simp [mintedCap]
+  unfold mintedCap; exact Capability.badge_of_option _ _ rfl rfl
 
 /-- (H-03) `cspaceMint` from an endpoint or notification capability stores a
 child capability whose badge equals the requested badge.  This is the

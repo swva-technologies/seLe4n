@@ -267,14 +267,14 @@ def capability_canonical_null : IO Unit := do
 /-- A non-null cap is not null. -/
 def capability_nonnull_cap : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨42⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨42⟩) AccessRightSet.empty)
   expect "non-sentinel target not null" (cap.isNull = false)
 
 /-- `requireNotNull` rejects null, accepts non-null. -/
 def capability_requireNotNull_roundtrip : IO Unit := do
   expect "null rejected" (Capability.null.requireNotNull = none)
   let cap : Capability :=
-    { target := .object ⟨42⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨42⟩) AccessRightSet.empty)
   expect "non-null accepted" (cap.requireNotNull.isSome)
 
 /-- `isNull` returns `false` for a `replyCap` naming the reserved id — only
@@ -282,8 +282,7 @@ def capability_requireNotNull_roundtrip : IO Unit := do
 cap. -/
 def capability_replyCap_not_null : IO Unit := do
   let reply : Capability :=
-    { target := .replyCap SeLe4n.ReplyId.sentinel
-      rights := AccessRightSet.empty }
+    (Capability.of (.replyCap SeLe4n.ReplyId.sentinel) AccessRightSet.empty)
   expect "replyCap not null" (reply.isNull = false)
 
 /-- `isNull` returns `false` when `.object` target has
@@ -291,8 +290,7 @@ non-empty rights — the null predicate requires BOTH reserved ObjId AND
 zero rights. -/
 def capability_object_with_rights_not_null : IO Unit := do
   let cap : Capability :=
-    { target := .object ObjId.sentinel
-      rights := AccessRightSet.singleton .read }
+    (Capability.of (.object ObjId.sentinel) (AccessRightSet.singleton .read))
   expect "sentinel obj w/ rights not null" (cap.isNull = false)
 
 -- ============================================================================
@@ -315,13 +313,13 @@ def capability_toNonNull_rejects_null : IO Unit := do
 /-- A non-null cap promotes to `NonNullCap` successfully. -/
 def capability_toNonNull_accepts_nonnull : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨42⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨42⟩) AccessRightSet.empty)
   expect "toNonNull? accepts non-null" (cap.toNonNull?.isSome)
 
 /-- Round-trip — `NonNullCap.val` → `toNonNull?` returns the same cap. -/
 def capability_toNonNull_roundtrip : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨42⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨42⟩) AccessRightSet.empty)
   match cap.toNonNull? with
   | none => throw <| IO.userError "unexpected none"
   | some nn =>
@@ -361,8 +359,8 @@ unbadged one (slot 1) and a capability to CNode `12` (radix 4, slot 2), an
 empty destination CNode `11` and the endpoint `20`: seL4's `updateCapData`
 under Mint. -/
 private def mintDataState : SystemState :=
-  let ep : Capability := { target := .object ⟨20⟩, rights := AccessRightSet.ofList [.read, .write, .grant] }
-  let cn : Capability := { target := .object ⟨12⟩, rights := AccessRightSet.ofList [.read, .write, .grant] }
+  let ep : Capability := (Capability.of (.object ⟨20⟩) (AccessRightSet.ofList [.read, .write, .grant]))
+  let cn : Capability := (Capability.of (.object ⟨12⟩) (AccessRightSet.ofList [.read, .write, .grant]))
   let src : CNode := SeLe4n.Model.CNode.ofSlots 2 ([((SeLe4n.Slot.ofNat 0), { ep with badgeWord := SeLe4n.Badge.ofNatMasked 7, badged := true }),
      ((SeLe4n.Slot.ofNat 1), ep), ((SeLe4n.Slot.ofNat 2), cn)])
   let dst : CNode := SeLe4n.Model.CNode.ofSlots 2 (([] : List (Slot × Capability)))
@@ -474,7 +472,7 @@ def cnodeSlots_empty_lookup_none : IO Unit := do
 /-- `CNode.insert` then `lookup` round-trips; other slots stay empty. -/
 def cnodeSlots_insert_then_lookup : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨1⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨1⟩) AccessRightSet.empty)
   let cn := (CNode.mk' 4).insert (SeLe4n.Slot.ofNat 5) cap
   expect "CNode.insert: lookup returns inserted cap"
     (cn.lookup (SeLe4n.Slot.ofNat 5) = some cap)
@@ -484,7 +482,7 @@ def cnodeSlots_insert_then_lookup : IO Unit := do
 /-- `CNode.remove` clears the slot. -/
 def cnodeSlots_remove_clears : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨1⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨1⟩) AccessRightSet.empty)
   let cn := ((CNode.mk' 4).insert (SeLe4n.Slot.ofNat 3) cap).remove (SeLe4n.Slot.ofNat 3)
   expect "CNode.remove: removed slot returns none"
     (cn.lookup (SeLe4n.Slot.ofNat 3) = none)
@@ -493,9 +491,9 @@ def cnodeSlots_remove_clears : IO Unit := do
     a later pair for a slot wins, and a slot past the radix width is dropped. -/
 def cnodeSlots_ofSlots_roundtrip : IO Unit := do
   let cap1 : Capability :=
-    { target := .object ⟨10⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨10⟩) AccessRightSet.empty)
   let cap2 : Capability :=
-    { target := .object ⟨11⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨11⟩) AccessRightSet.empty)
   let cn : CNode := CNode.ofSlots 1
     [(SeLe4n.Slot.ofNat 0, cap2), (SeLe4n.Slot.ofNat 0, cap1), (SeLe4n.Slot.ofNat 1, cap2),
      (SeLe4n.Slot.ofNat 2, cap1)]
@@ -509,7 +507,7 @@ def cnodeSlots_ofSlots_roundtrip : IO Unit := do
     array. -/
 def cnode_slotsUnique_holds_witness : IO Unit := do
   let cap : Capability :=
-    { target := .object ⟨1⟩, rights := AccessRightSet.empty }
+    (Capability.of (.object ⟨1⟩) AccessRightSet.empty)
   let cn : CNode :=
     CNode.ofList 0 [(SeLe4n.Slot.ofNat 0, cap)]
   let _hUniq : cn.slotsUnique := SeLe4n.Model.CNode.slotsUnique_holds cn
@@ -651,7 +649,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   -- (a woken `.ready` server no longer reserves it — see `replyIsStashed`).
   let stashTcb : TCB :=
     (TCB.setIpcState
-    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) } (.blockedOnReceive ⟨700⟩))
   let stStashed : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stashTcb) |>.build)
@@ -667,7 +665,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   -- reserve the Reply, and retyping that free Reply must SUCCEED.  Guards the
   -- "ready server keeps the Reply permanently in use" regression.
   let wokenStashTcb : TCB :=
-    { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) }
   let stWokenStash : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨603⟩ (.tcb wokenStashTcb) |>.build)
@@ -680,13 +678,13 @@ def reply_inUse_retype_rejected : IO Unit := do
   -- PR #822 review: retyping a caller TCB that still holds a reply link
   -- (`replyObject = some rid`) is rejected — else the Reply's `caller` dangles.
   let linkedTcb : TCB :=
-    { tid := ⟨601⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨601⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       replyObjectCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup st ⟨601⟩ (.tcb linkedTcb) newObj with
   | .error e => expect "linked caller TCB retype → revocationRequired" (e == .revocationRequired)
   | .ok _ => throw <| IO.userError "retyping a TCB with an outstanding reply link must be rejected"
   let freeTcb : TCB :=
-    { tid := ⟨602⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := ⟨602⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup st ⟨602⟩ (.tcb freeTcb) newObj with
   | .ok _ => expect "free TCB retype allowed" true
   | .error _ => throw <| IO.userError "retyping a TCB with no reply link must succeed"
@@ -703,7 +701,7 @@ def reply_stashed_survives_final_retire : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let stasher : TCB :=
     (TCB.setIpcState
-    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReceive ⟨700⟩))
   let reply : KernelObject := .reply { replyId := rid, stasherCode := 600 }
   let stStashed : SystemState :=
@@ -741,7 +739,7 @@ def schedContext_retired_on_own_links : IO Unit := do
     { scId := scId, budget := ⟨1⟩, period := ⟨1⟩, budgetRemaining := ⟨1⟩ }
   let holder : TCB :=
     { tid := ⟨521⟩, priority := ⟨0⟩, domain := ⟨0⟩,
-      spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       scBindingScCode := scId.word }
   let stOf (t : TCB) (sc : SeLe4n.Kernel.SchedContext) : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨521⟩ (.tcb t)
@@ -770,7 +768,7 @@ def pendingReceiveReply_stash_injective : IO Unit := do
   let otherRid    : SeLe4n.ReplyId := ⟨506⟩
   let serverTcb : TCB :=
     (TCB.setIpcState
-    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some reservedRid) } (.blockedOnReceive ⟨700⟩))
   let st : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb serverTcb) |>.build)
@@ -795,7 +793,7 @@ def replyStash_validated_against_preBlock_state : IO Unit := do
   -- A *ready* receiver with a stale stash: its leftover `pendingReceiveReply` does NOT
   -- reserve `rid`, so input-state validation correctly admits a re-stash of the same reply.
   let readyTcb : TCB :=
-    { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
+    { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) }
   let stReady : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨603⟩ (.tcb readyTcb) |>.build)
@@ -823,11 +821,11 @@ def mintReplyCap_derives_backed_reply_cap : IO Unit := do
   let cnId : SeLe4n.ObjId := ⟨100⟩
   let mkCn : KernelObject := .cnode
     (SeLe4n.Model.CNode.ofSlots 8 ([ ((SeLe4n.Slot.ofNat 0),
-            { target := .object target, rights := AccessRightSet.ofList [.read, .write] })
+            (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])))
         , ((SeLe4n.Slot.ofNat 2),
-            { target := .object plain, rights := AccessRightSet.ofList [.read, .write] })
+            (Capability.of (.object plain) (AccessRightSet.ofList [.read, .write])))
         , ((SeLe4n.Slot.ofNat 4),
-            { target := .object target, rights := AccessRightSet.ofList [.read, .write, .grant] }) ]))
+            (Capability.of (.object target) (AccessRightSet.ofList [.read, .write, .grant]))) ]))
   let st : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject target (.reply { replyId := rid })
@@ -881,7 +879,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -922,7 +920,7 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -963,7 +961,7 @@ def call_without_reply_object_links_nothing_no_unanswerable_block : IO Unit := d
   let caller : SeLe4n.ThreadId := ⟨2⟩
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -999,9 +997,9 @@ def replyCapPointsToValidReply_distinguishes_backed_and_dangling : IO Unit := do
   let cnId : SeLe4n.ObjId := ⟨110⟩
   let mkCn : KernelObject := .cnode
     (SeLe4n.Model.CNode.ofSlots 8 ([ ((SeLe4n.Slot.ofNat 0),
-            { target := .replyCap liveRid, rights := AccessRightSet.ofList [.read, .write] })
+            (Capability.of (.replyCap liveRid) (AccessRightSet.ofList [.read, .write])))
         , ((SeLe4n.Slot.ofNat 1),
-            { target := .replyCap danglingRid, rights := AccessRightSet.ofList [.read, .write] }) ]))
+            (Capability.of (.replyCap danglingRid) (AccessRightSet.ofList [.read, .write]))) ]))
   let st : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject liveObj (.reply { replyId := liveRid })
@@ -1038,12 +1036,11 @@ def reply_cap_end_to_end_carve_mint_link : IO Unit := do
   -- Slot 2 holds a `.retype` capability to an untyped; the carve installs the
   -- Reply's capability in slot 0, which is then the `mintReplyCap` source.
   let utCap : Capability :=
-    { target := .object utId,
-      rights := AccessRightSet.ofList [.read, .write, .retype] }
+    (Capability.of (.object utId) (AccessRightSet.ofList [.read, .write, .retype]))
   let mkCn : KernelObject := .cnode
     (SeLe4n.Model.CNode.ofSlots 8 ([ ((SeLe4n.Slot.ofNat 2), utCap) ]))
   let callerTcb : TCB :=
-    { tid := caller, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := caller, priority := ⟨0⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject utId (.untyped
@@ -1095,7 +1092,7 @@ private def minimalTcb (tid : ThreadId) : TCB :=
   { tid := tid
     priority := ⟨0⟩
     domain := ⟨0⟩
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩)
     ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Minimal SchedContext fixture for typed-helper tests. -/
@@ -1483,7 +1480,7 @@ def integration_null_cap_cross_kind_sentinel_rejected : IO Unit := do
 level — requireNotNull is isSome iff isNull is false. -/
 def requireNotNull_complement_on_null_and_nonnull : IO Unit := do
   let cap1 : Capability := Capability.null
-  let cap2 : Capability := { target := .object ⟨42⟩, rights := AccessRightSet.empty }
+  let cap2 : Capability := (Capability.of (.object ⟨42⟩) AccessRightSet.empty)
   expect "null cap: requireNotNull = none"
     (cap1.requireNotNull.isSome = !cap1.isNull)
   expect "non-null cap: requireNotNull = some"
@@ -2184,31 +2181,6 @@ def an6b_architecture_assumptions_index_total : IO Unit := do
   expect "irq consumer name ends with irqBinding?_notification"
     (nIrq.toString.endsWith "irqBinding?_notification")
 
-/-- The address of a capability target's cell, read in order with the rest of
-the check (an `IO` step), so the address is taken before the copy consumes the
-cell. -/
-private unsafe def targetAddrUnsafe (t : @& CapTarget) : BaseIO USize := pure (ptrAddrUnsafe t)
-
-@[implemented_by targetAddrUnsafe]
-private opaque targetAddr (t : @& CapTarget) : BaseIO USize
-
-/-- WS-UC UC4: **a copy writes its target into the slot's own cell, whatever
-either target names** — every pair of the nine constructors, each a tag and
-one word.  The spare is built at
-run time (a fresh, unshared cell), and the copy's result sits at the spare's
-address and equals the source. -/
-def capTarget_copyOver_writes_in_place_across_shapes : IO Unit := do
-  let seed ← IO.monoNanosNow
-  for k in List.range 9 do
-    for j in List.range 9 do
-      let t := CapTarget.ofTagWord k (.ofNat (seed % 1000 + 3 + k))
-      let src := CapTarget.ofTagWord j (.ofNat (seed % 1000 + 101 + j))
-      let a ← targetAddr t
-      let r := t.copyOver src
-      let b ← targetAddr r
-      expect s!"copyOver {k}→{j} keeps the spare's cell" (a == b)
-      expect s!"copyOver {k}→{j} answers the source" (r == src)
-
 end SeLe4n.Testing.ModelIntegritySuite
 
 open SeLe4n.Testing.ModelIntegritySuite in
@@ -2361,6 +2333,5 @@ def main : IO Unit := do
   an6f_cxm04_interruptsEnabled_bundle_inhabited
   an6f_cxm05_crossSubsystemInvariant_positive
   -- WS-UC UC4: a copy writes into the spare's cell across every shape change
-  capTarget_copyOver_writes_in_place_across_shapes
   IO.println ""
   IO.println "=== All model integrity tests passed ==="

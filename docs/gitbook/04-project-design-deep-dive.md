@@ -126,7 +126,7 @@ seLe4n uses `Std.HashMap` and `Std.HashSet` for all kernel hot paths. This is a 
 | Data structure | seL4 | seLe4n |
 |----------------|------|--------|
 | Object store | Array indexed by ID | `ObjectStore`, an array indexed by object id, one cell per id (SX53.3 part 3.7.4.13; a verified Robin Hood table from WS-Q2 until then) |
-| CNode slots | Array indexed by slot | Fixed slot array `CNode.cells` (`2 ^ radixWidth` cells, as seL4's `cte_t` array); the proof-side slot map is read from it (SX53.3 part 3.7.4.5; formerly the WS-RC R4.A `UniqueSlotMap` over the WS-N4 `RHTable`) |
+| CNode slots | Array indexed by slot | Fixed slot array `CNode.caps` (`2 ^ radixWidth` slots of eight machine words, as seL4's `cte_t` array); the proof-side slot array (`CNode.cells`) and slot map are read from it (SX53.3 part 3.7.4.5; formerly the WS-RC R4.A `UniqueSlotMap` over the WS-N4 `RHTable`) |
 | VSpace mappings | Page table tree | `RHTable VAddr (PAddr × PagePermissions)` with W^X enforcement (WS-Q2) |
 | Run queue | Linked list | Per-core doubly linked list with a list per priority, links in the TCBs (as seL4) and the ends per core, written in place; dequeue-on-dispatch (WS-H12b, WS-Q2, WS-ZA ZA4.5) |
 | CDT children | Linked list through the slots (`cte_t`) | `RHTable SlotRef (List SlotRef)` keyed by slot (WS-Q2, WS-ZA ZA5.3) |

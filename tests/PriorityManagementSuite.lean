@@ -36,7 +36,7 @@ private def mkTcb (tid : Nat) (prio : Nat := 10) (mcp : Nat := 0xFF)
     (binding : SchedContextBinding := .unbound)
     (state : ThreadState := .Ready) : TCB :=
   { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state, maxControlledPriority := ⟨mcp⟩,
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (binding), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (binding) }
 
@@ -1037,21 +1037,20 @@ private def pm_pip_02_configureLeavesServerBoost : IO Unit := do
 /-- The caller's CSpace root: CNode 10, radix 3, behind a 61-bit guard so a
 64-bit CPtr names its slot by its low three bits. -/
 private def authRootCap : Capability :=
-  { target := .object ⟨10⟩, rights := AccessRightSet.ofList [.read, .write, .grant],
-    cnodeGuardSize := 61 }
+  { Capability.of (.object ⟨10⟩) (AccessRightSet.ofList [.read, .write, .grant]) with cnodeGuardSize := 61 }
 
 private def authTcb (tid : Nat) (mcp : Nat) (spaces : Bool := true) : TCB :=
   { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := ⟨mcp⟩,
-    spaceCells := if spaces then #v[some authRootCap, none, none, none] else #v[none, none, none, none],
+    spaceCaps := .ofVector (if spaces then #v[some authRootCap, none, none, none] else #v[none, none, none, none]),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- CNode 10's slots: 1 the caller's own thread, 2 a second thread, 3 an
 endpoint; 4 empty. -/
 private def authCNode : CNode :=
   CNode.ofList 3
-    [(SeLe4n.Slot.ofNat 1, { target := .object ⟨1⟩, rights := AccessRightSet.ofList [.write] }),
-     (SeLe4n.Slot.ofNat 2, { target := .object ⟨2⟩, rights := AccessRightSet.ofList [.write] }),
-     (SeLe4n.Slot.ofNat 3, { target := .object ⟨60⟩, rights := AccessRightSet.ofList [.read] })]
+    [(SeLe4n.Slot.ofNat 1, (Capability.of (.object ⟨1⟩) (AccessRightSet.ofList [.write]))),
+     (SeLe4n.Slot.ofNat 2, (Capability.of (.object ⟨2⟩) (AccessRightSet.ofList [.write]))),
+     (SeLe4n.Slot.ofNat 3, (Capability.of (.object ⟨60⟩) (AccessRightSet.ofList [.read])))]
 
 private def authState (callerSpaces : Bool := true) : SystemState :=
   let builder : SeLe4n.Testing.BootstrapBuilder := {

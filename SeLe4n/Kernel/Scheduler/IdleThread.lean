@@ -217,7 +217,7 @@ def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
     runnable thread — and `PlatformConfig.wellFormed` refuses a config that
     references one (`idleSlotsReserved`).  Total over `CapTarget`, so a new
     target kind must say where it stands. -/
-def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability) : Bool :=
+noncomputable def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability) : Bool :=
   match cap.target with
   | .object oid => isReservedKernelObjId oid
   | .replyCap _ => false
@@ -228,6 +228,32 @@ def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability) : Bool :=
   | .irqHandler _ => false
   | .asidControl _ => false
   | .asidPool p => isReservedKernelObjId p
+
+/-- `capTargetsReservedKernelObject` on a target's two words, out of line: a
+caller passes no capability. -/
+@[noinline] def targetReservedW (tag word : UInt64) : Bool :=
+  (tag == 0 || tag == 8) && isReservedKernelObjId ⟨word⟩
+
+/-- `capTargetsReservedKernelObject` as compiled. -/
+@[inline] def capTargetsReservedKernelObjectImpl (cap : SeLe4n.Model.Capability) : Bool :=
+  targetReservedW cap.targetTag cap.targetWord
+
+@[csimp] theorem capTargetsReservedKernelObject_eq_impl :
+    @capTargetsReservedKernelObject = @capTargetsReservedKernelObjectImpl := by
+  funext cap
+  unfold capTargetsReservedKernelObject capTargetsReservedKernelObjectImpl targetReservedW
+    SeLe4n.Model.Capability.target SeLe4n.Model.CapTarget.ofTagWords
+  by_cases h0 : cap.targetTag = 0
+  · simp [h0]
+  · by_cases h8 : cap.targetTag = 8
+    · simp [h8]
+    · simp only [h0, h8, if_false, Bool.false_and,
+        (by simp [h0, h8] : (cap.targetTag == 0 || cap.targetTag == 8) = false)]
+      repeat' split
+      all_goals first
+        | rfl
+        | next heq => repeat' split at heq
+                      all_goals cases heq
 
 /-- PR #889 review round 2: on an object capability the predicate is the idle
     test of its target. -/
@@ -293,7 +319,7 @@ def createIdleThread (c : CoreId) : SeLe4n.Model.TCB :=
   { tid          := idleThreadId c
     priority     := ⟨0⟩
     domain       := ⟨0⟩
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
     ipcBuffer    := default
     threadState  := .Running
     cpuAffinity  := some c }

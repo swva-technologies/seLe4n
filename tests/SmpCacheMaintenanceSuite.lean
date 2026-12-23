@@ -525,7 +525,7 @@ private def cacheState (slots : List (SeLe4n.Slot × Capability)) : SystemState 
         (CNode.ofList 4 slots))
     |>.withObject udCaller.toObjId (.tcb
         { tid := udCaller, priority := ⟨40⟩, domain := ⟨0⟩,
-          spaceCells := SeLe4n.Model.TCB.spaceCellsOf udCn udVsp,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf udCn udVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
     |>.withRunnable [udCaller]
     |>.build)
@@ -631,8 +631,7 @@ private def carveScenario : SystemState :=
     |>.withObject carveUt (.untyped
         { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := 0x2000 })
     |>.withObject carveCn (.cnode (SeLe4n.Model.CNode.ofList 2 [
-        (SeLe4n.Slot.ofNat 0, { target := .object carveUt,
-                                rights := AccessRightSet.ofList [.read, .write, .retype] }) ]))
+        (SeLe4n.Slot.ofNat 0, (Capability.of (.object carveUt) (AccessRightSet.ofList [.read, .write, .retype]))) ]))
     |>.build)
 
 private def runLiveCarveChecks : IO Unit := do
@@ -880,10 +879,9 @@ private def runUnifyInstructionChecks : IO Unit := do
         (tlbInvalidationConsistentCheck_perCore stPost)
     -- The live dispatch: CSpace cap resolution + authority gate.
     let vspCap : Capability :=
-      { target := .object udVsp,
-        rights := AccessRightSet.ofList [.read, .write] }
+      (Capability.of (.object udVsp) (AccessRightSet.ofList [.read, .write]))
     let roCap : Capability :=
-      { target := .object udVsp, rights := AccessRightSet.ofList [.read] }
+      (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
     match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
         { read := true, write := true, execute := false, user := true,
           cacheable := true } (cacheState [(SeLe4n.Slot.ofNat 0, vspCap)]) with

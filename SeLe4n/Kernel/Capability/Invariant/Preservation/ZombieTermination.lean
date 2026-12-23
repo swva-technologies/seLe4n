@@ -274,30 +274,30 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : Nat) :
         if h : i < 4 then t.spaceCells[i] else none := fun i hw => by
       show (if h : (SeLe4n.Slot.ofNat i).val < 4 then _ else none) = _
       simp only [SeLe4n.Slot.toNat, SeLe4n.Slot.val_ofNat hw]
-    have hS0 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 0) = t.spaceCells[0] := rfl
-    have hS1 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 1) = t.spaceCells[1] := rfl
-    have hS2 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 2) = t.spaceCells[2] := rfl
-    have hS3 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 3) = t.spaceCells[3] := rfl
+    have hS0 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 0) = t.cspaceRootCap := rfl
+    have hS1 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 1) = t.vspaceRootCap := rfl
+    have hS2 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 2) = t.ipcBufferCap := rfl
+    have hS3 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 3) = t.faultHandlerCap := rfl
     dsimp only [zombieNextSlot]
-    by_cases hA : (t.spaceCells[0].isSome && skip != 1) = true
+    by_cases hA : (t.cspaceRootCap.isSome && skip != 1) = true
     · rw [if_pos hA]
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
       refine .inr ⟨0, rfl, ?_, fun h => hA.2 (by omega), by decide⟩
       rw [hS0]; exact Option.isSome_iff_ne_none.1 hA.1
     · rw [if_neg hA]
-      by_cases hB : (t.spaceCells[1].isSome && skip != 2) = true
+      by_cases hB : (t.vspaceRootCap.isSome && skip != 2) = true
       · rw [if_pos hB]
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hB
         refine .inr ⟨1, rfl, ?_, fun h => hB.2 (by omega), by decide⟩
         rw [hS1]; exact Option.isSome_iff_ne_none.1 hB.1
       · rw [if_neg hB]
-        by_cases hC : (t.spaceCells[2].isSome && skip != 3) = true
+        by_cases hC : (t.ipcBufferCap.isSome && skip != 3) = true
         · rw [if_pos hC]
           simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
           refine .inr ⟨2, rfl, ?_, fun h => hC.2 (by omega), by decide⟩
           rw [hS2]; exact Option.isSome_iff_ne_none.1 hC.1
         · rw [if_neg hC]
-          by_cases hD : (t.spaceCells[3].isSome && skip != 4) = true
+          by_cases hD : (t.faultHandlerCap.isSome && skip != 4) = true
           · rw [if_pos hD]
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hD
             refine .inr ⟨3, rfl, ?_, fun h => hD.2 (by omega), by decide⟩
@@ -436,7 +436,7 @@ theorem zombieObjectSlots_bound (st : SystemState) (x : SeLe4n.ObjId) :
       dsimp only
       have := (cnode_slotCap_ne_none_iff cn i.val_lt).1
         (by rw [show SeLe4n.Slot.ofNat i.val = i from SeLe4n.Slot.ofNat_val i]; exact hi)
-      exact SlotOccupancy.occupied_lt this
+      exact Nat.lt_of_lt_of_eq (SlotOccupancy.occupied_lt this) cn.cells_size
     | tcb t =>
       dsimp only
       simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hi

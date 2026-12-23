@@ -570,7 +570,7 @@ starts from (`retypeFreeIndex`: `authCap`'s free index, or 0 through a slot with
 no derivation child) rounded up to the carve's boundary (`alignedCarveIndex`).
 The new object enters as its type `ty` alone, so the check builds no object, and
 the slot as its two words, so no slot reference is built. -/
-def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
+noncomputable def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (authCap : Capability)
     (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
     (ut : UntypedObject) : Bool :=
@@ -580,6 +580,30 @@ def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
   lifecycleRetypeAuthority authCap untypedId &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } ut &&
   carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
+
+/-- `untypedStageAdmitted` on what it asks of the authority capability: whether
+it names the untyped, and its free index. -/
+def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (names : Bool) (freeIndex : UInt64)
+    (childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) : Bool :=
+  !(ut.isDevice && !ty.deviceBackable) &&
+  objectIdInAddressSpace st.machine childId &&
+  !decide (size < objectTypeAllocSize ty) &&
+  names &&
+  retypeResetAdmitted st { cnode := authCnode, slot := authSlot } ut &&
+  carveFits ty size 1 ut
+    (if hasCdtChildren st { cnode := authCnode, slot := authSlot } then freeIndex else 0)
+
+/-- `untypedStageAdmitted` as compiled. -/
+@[inline] def untypedStageAdmittedImpl (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (authCap : Capability)
+    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
+    (ut : UntypedObject) : Bool :=
+  untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+    authCap.freeIndexWord childId ty size ut
+
+@[csimp] theorem untypedStageAdmitted_eq_impl :
+    @untypedStageAdmitted = @untypedStageAdmittedImpl := rfl
 
 /-- WS-ZA ZA5.4: **the carve's writes**: the child recorded in the
 untyped at free index `idx`, the new object stored at its id, and the authority
@@ -893,8 +917,7 @@ frame is not retyped; its memory returns to its untyped once its last
 capability is deleted, and the next carve through the then childless untyped
 capability resets it (`retypeFreeIndex`). -/
 def frameCapability (frameId : SeLe4n.ObjId) : Capability :=
-  { target := .object frameId
-    rights := AccessRightSet.ofList [.read, .write, .grant] }
+  (Capability.of (.object frameId) (AccessRightSet.ofList [.read, .write, .grant]))
 
 /-- **WS-BP BP7.1: the memory write a carve performs.**  A RAM frame's page is
 zeroed before any capability to it exists, so the memory a thread is handed
@@ -961,8 +984,7 @@ usable as a boot one.  Carving from the child asks no right of this
 capability (`lifecycleRetypeAuthority` asks only that it name the untyped, as
 seL4's `decodeUntypedInvocation` asks none). -/
 def untypedCapability (untypedId : SeLe4n.ObjId) : Capability :=
-  { target := .object untypedId
-    rights := AccessRightSet.ofList [.read, .write, .retype] }
+  (Capability.of (.object untypedId) (AccessRightSet.ofList [.read, .write, .retype]))
 
 /-- **WS-ZA ZA5.4 part 14: the capability a carve hands back for a kernel
 object** — seL4's `seL4_AllRights` (read, write, grant and grant-reply), the
@@ -974,7 +996,7 @@ def kernelObjectRights : AccessRightSet := AccessRightSet.ofList [.read, .write,
 /-- The capability a carve hands back for a kernel object it made: the object,
 with `kernelObjectRights`. -/
 noncomputable def kernelObjectCapability (childId : SeLe4n.ObjId) : Capability :=
-  { target := .object childId, rights := kernelObjectRights }
+  (Capability.of (.object childId) kernelObjectRights)
 
 /-- seL4's AArch64 CNode slot size, `seL4_SlotBits`: a CNode of `r` radix bits is
 `2 ^ (r + cnodeSlotBits)` bytes. -/
@@ -1008,8 +1030,7 @@ def carvedTcb (childId : SeLe4n.ObjId) (domain : SeLe4n.DomainId)
     maxControlledPriority := SeLe4n.Priority.ofNat 0
     domain := domain
     cpuAffinity := some core
-    ipcBuffer := SeLe4n.VAddr.ofNat 0
-    spaceSpare := Squash.mk carvedTcbSpareCells }
+    ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- **WS-ZA ZA5.4 part 14: the CNode a carve makes** — `2 ^ radixBits` empty
 slots, no guard, resolving exactly its radix bits: the CNode seL4's
@@ -1044,13 +1065,17 @@ theorem carveOccBytes_toNat (rw : Nat) (h : rw ≤ 57) :
   show 16 * 2 ^ rw % 2 ^ 64 = 8 * (2 * 2 ^ rw)
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- The compiled carve: the empty slots written as one replicated array, so no
-per-slot function is built or called (`carvedCNode_eq_impl`). -/
+/-- The compiled carve: the empty slots written as one block of zero words, so no
+per-slot function is built or called (`carvedCNode_eq_impl`).  The slots and the
+links are the same zero words, which the compiler makes once; `unshare` gives the
+slots their own copy, so the first capability stored writes in place. -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
   let radixWidth := min radixBits 57
   { radixWidth := radixWidth
-    cells := Array.replicate (2 ^ radixWidth) none
-    cells_size := Array.size_replicate
+    caps := CapArray.ofZeros (WordArray.zerosW (64 * 2 ^ radixWidth)
+        ((64 : UInt64) <<< radixWidth.toUInt64)).unshare
+      ((WordArray.unshare_eq _).trans
+        (WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))))
     radixWidth_le := Nat.min_le_right _ _
     links := WordArray.zerosW (64 * 2 ^ radixWidth)
       ((64 : UInt64) <<< radixWidth.toUInt64)
@@ -1063,21 +1088,23 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
       exact WordArray.bytes_size_zeros _
     occHead := 0
     occ_agree := by
-      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _)),
+        CapArray.ofZeros_eq, CapArray.view_empty]
       exact ⟨[], SlotOccupancy.encodes_empty _
         (fun i => by
           simp only [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?,
             Array.getElem?_replicate]
-          split <;> simp) _⟩
-    spare := Squash.mk (spareCellsFor radixWidth) }
+          split <;> simp) _⟩ }
 
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
-  simp only [slotArrayOf_nil,
+  simp only [slotArrayOf_nil, CapArray.ofZeros_eq,
     WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
-    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)),
+    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)), WordArray.unshare_eq,
     SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
+  refine CNode.ext_of_fields rfl ?_ rfl rfl rfl
+  exact (CapArray.view_ofCells _ (by simp)).trans (CapArray.view_empty _).symm
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**
@@ -1143,8 +1170,7 @@ def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
 table.**  Read and write — `.pageTableMap` and `.pageTableUnmap` ask `.write`.
 `.retype` is absent: a table's page returns to its untyped through the reset. -/
 def pageTableCapability (tableId : SeLe4n.ObjId) : Capability :=
-  { target := .object tableId
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object tableId) (AccessRightSet.ofList [.read, .write]))
 
 /-- **WS-BP BP7.1 slice 4b (`v0.36.10`): the VSpace root a carve makes** — no
 mappings, and its **table base the page at the
@@ -1160,8 +1186,7 @@ root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
 address-space capability.  `.retype` is absent: a root's page returns to its
 untyped through the reset. -/
 def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
-  { target := .object rootId
-    rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object rootId) (AccessRightSet.ofList [.read, .write]))
 
 /-- The type of the object a request carves, read without building it
 (`CarveRequest.object_objectType`).  WS-ZA ZA5.4. -/
@@ -1301,7 +1326,7 @@ noncomputable def CarveRequest.capability (childId : SeLe4n.ObjId) : CarveReques
   | .asidPool _ => Capability.asidPoolOf childId
 
 theorem CarveRequest.capability_eq (childId : SeLe4n.ObjId) (req : CarveRequest) :
-    req.capability childId = { target := req.target childId, rights := req.rights } := by
+    req.capability childId = (Capability.of (req.target childId) req.rights) := by
   cases req <;> rfl
 
 /-- A request's capability names the carved object: as an object capability,
@@ -1578,10 +1603,15 @@ words and builds no slot reference. -/
 theorem untypedRetypeDstRefusal_eq (dst : CSpaceAddr) (st : SystemState) :
     untypedRetypeDstRefusal dst st = cspaceDstRefusal dst st := rfl
 
+/-- The bytes a region of `size` bytes has left past `idx`.  Out of line, so the
+refusal that carries them is built once, not once for each side of the test. -/
+@[noinline] def regionBytesLeft (size idx : UInt64) : UInt64 :=
+  if idx ≤ size then size - idx else 0
+
 /-- The bytes an untyped has left past free index word `idx`: its size less
 the index, and none when the index lies past it. -/
 @[inline] def untypedMemoryLeftAt (ut : UntypedObject) (idx : UInt64) : UInt64 :=
-  if idx ≤ ut.regionSizeWord then ut.regionSizeWord - idx else 0
+  regionBytesLeft ut.regionSizeWord idx
 
 /-- **The bytes an untyped has left for a retype** through the capability
 `utCap` in slot `src`: its region past the free index the carve starts from
@@ -2503,7 +2533,8 @@ theorem untypedRetypeObject_ok_tcb
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.boundNotification) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.runCoreCode) hW
     · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.pendingMessage) hW
-    · exact TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW
+    · exact (TCB.proj_eq_of_withoutLinks_eq (fun x : TCB => x.spaceCells) hW).trans
+        (Vector.toArray_inj.mp (CapArray.view_empty 4))
 
 /-- A carved thread is queued on no core. -/
 theorem untypedRetypeObject_ok_tcb_notQueued

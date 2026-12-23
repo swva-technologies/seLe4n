@@ -44,6 +44,8 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 open SeLe4n.Kernel.Architecture.IpcBufferRead in
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- A word of a receiver's IPC buffer, as the kernel reads it there (the
 entry's words ahead of the model's memory, `userWordAt`), the buffer looked up
 as a receiver's (seL4's `lookupIPCBuffer(true, receiver)`, whose answer
@@ -61,6 +63,8 @@ lies in that one frame (`ipcBufferWords_within_alignment`). -/
 @[inline] def receiverHasBuffer (st : SystemState) (tcb : TCB) : Bool :=
   (ipcBufferWordPAddrIn? (lookupIPCBuffer true st tcb) 0).isSome
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The slot a receive path names** (seL4's `getReceiveSlots`): the
 `receiveCNode` word looked up in the receiver's CSpace (`lookupCap`, through
 `lookupSlot`) names a capability from which `receiveIndex` resolves exactly
@@ -148,16 +152,15 @@ empty, addressable slot of a CNode. -/
     cspaceDstAdmitted ⟨dcn, dsl⟩ st
 
 /-- **`ipcTransferSingleCap`'s writes, in place**: the capability's fields,
-with no mapping record, written straight into the receive slot's own record
-(`CNode.insertFields`, as `cspaceCopyPerformImpl` writes a copy), the transfer's
+with no mapping record, written straight into the receive slot's words
+(`CNode.insert`, as `cspaceCopyPerform` writes a copy), the transfer's
 derivation edge, and an untyped source set full. -/
 @[inline] def transferInstallPerform (scn : SeLe4n.ObjId) (ssl : SeLe4n.Slot)
     (dcn : SeLe4n.ObjId) (dsl : SeLe4n.Slot) (cap : Capability) (st : SystemState) :
     SystemState :=
   untypedSourceSetFull
     ((st.storeCNodeWith dcn
-      (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
-        cap.cnodeGuard cap.cnodeGuardSize)).cdtAddChild
+      (·.insert dsl cap.withoutMapping)).cdtAddChild
       ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer) ⟨scn, ssl⟩ cap
 
 /-- **One install is its checks and its writes**: where the checks pass, the
@@ -204,7 +207,6 @@ theorem ipcTransferSingleCap_eq_inPlace {β : Type} (cap : Capability) (src dst 
         simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte]
         rw [hIns]
         unfold transferInstallPerform
-        simp only [CNode.insertFields_eq_insert]
         rfl
 
 theorem ipcTransferSingleCap_of_admitted {cap : Capability} {src dst : SlotRef}

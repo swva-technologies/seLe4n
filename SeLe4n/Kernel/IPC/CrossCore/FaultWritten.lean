@@ -82,15 +82,18 @@ where the handler holds no context and the faulting thread runs on one, the
 plain one otherwise, the fault's words written into the handler's frame and
 IPC buffer. -/
 @[inline] def faultCallLinkDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) (cap : Capability)
+    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
     performFaultCallDonatingDelivered st endpointId caller r rt.queueNextCode rid
-      (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) cap
+      (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) badgeWord
+      badged
       k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 core
   else
-    performFaultCallDelivered st endpointId caller r rt.queueNextCode rid cap
+    performFaultCallDelivered st endpointId caller r rt.queueNextCode rid badgeWord
+      badged
       k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 core
 
 /-- `faultCallLinkDelivered`, handed a fault's words, is the linking Call's
@@ -100,7 +103,7 @@ theorem faultCallLinkDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (f : Fault) (ctx : FaultContext) (core : CoreId)
     (hT : st.getTcb? r = some rt) (hRR : r.isReserved = false)
     (hCR : caller.isReserved = false) (hNe : caller ≠ r) :
-    faultCallLinkDelivered st endpointId caller r rt rid cap
+    faultCallLinkDelivered st endpointId caller r rt rid cap.badgeWord cap.badged
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -136,7 +139,8 @@ handler waiting, the faulting thread is enqueued and blocked
 refusal suspends the faulting thread, the fault recorded as its words
 (`faultDeliverHandledWords_eq`). -/
 @[noinline] def faultDeliverHandledWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (c : CoreId) (epId : SeLe4n.ObjId) (cap : Capability) (k : Nat) (flag : Bool)
+    (c : CoreId) (epId : SeLe4n.ObjId)
+    (badgeWord : SeLe4n.Badge) (badged link : Bool) (k : Nat) (flag : Bool)
     (w0 w1 : UInt64) (lk : UInt64) (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) :
     SystemState :=
   let w := faultWordsOf k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
@@ -146,11 +150,11 @@ refusal suspends the faulting thread, the fault recorded as its words
     | some r =>
       match st.getTcb? r with
       | some rt =>
-        if callLinksNoReply cap.canLinkReply rt then
+        if callLinksNoReply link rt then
           if (lookupTcb st tid).isSome && !r.isReserved &&
               sendNextWritableCode st rt.queueNextCode then
             recordFaultWords
-              (performFaultCallNoReplyDelivered st epId tid r rt.queueNextCode cap k flag w0 w1
+              (performFaultCallNoReplyDelivered st epId tid r rt.queueNextCode badgeWord badged k flag w0 w1
                 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 c) tid w
           else recordFaultWords (faultSuspendOnCore st tid c) tid w
         else
@@ -158,7 +162,7 @@ refusal suspends the faulting thread, the fault recorded as its words
           | some _ => recordFaultWords (faultSuspendOnCore st tid c) tid w
           | none =>
             recordFaultWords
-              (faultCallLinkDelivered st epId tid r rt ⟨rt.pendingReceiveReplyCode⟩ cap k flag
+              (faultCallLinkDelivered st epId tid r rt ⟨rt.pendingReceiveReplyCode⟩ badgeWord badged k flag
                 w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 c) tid w
       | none => recordFaultWords (faultSuspendOnCore st tid c) tid w
     | none =>
@@ -166,7 +170,8 @@ refusal suspends the faulting thread, the fault recorded as its words
         match st.getTcb? tid with
         | some t =>
           if enqueueAdmits t && sendTailWritableCode st ep.sendTailCode then
-            recordFaultWords (performFaultCallBlock st epId tid ep.sendTailCode cap c) tid w
+            recordFaultWords (performFaultCallBlock st epId tid ep.sendTailCode badgeWord badged link
+              c) tid w
           else recordFaultWords (faultSuspendOnCore st tid c) tid w
         | none => recordFaultWords (faultSuspendOnCore st tid c) tid w
       else recordFaultWords (faultSuspendOnCore st tid c) tid w
@@ -178,7 +183,8 @@ a fault and its context commits `faultDeliverOnCore`'s state. -/
 theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (f : Fault) (ctx : FaultContext) (tgt : FaultHandlerTarget)
     (hRes : resolveFaultHandler st tid = .ok tgt) :
-    faultDeliverHandledWords st tid c tgt.endpoint tgt.cap
+    faultDeliverHandledWords st tid c tgt.endpoint tgt.cap.badgeWord tgt.cap.badged
+        tgt.cap.canLinkReply
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -327,7 +333,8 @@ flow gate, and on every refusal the suspend with the fault recorded as words. -/
       (faultWordsOf k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7))
     (fun epId cap =>
       if endpointFlowGate lctx epId (lctx.threadLabelOf tid) (lctx.endpointLabelOf epId) then
-        faultDeliverHandledWords st tid c epId cap k flag w0 w1 lk
+        faultDeliverHandledWords st tid c epId cap.badgeWord cap.badged cap.canLinkReply k flag
+          w0 w1 lk
           ip sp lr spsr
           x0 x1 x2 x3 x4 x5 x6 x7
       else recordFaultWords (faultSuspendOnCore st tid c) tid

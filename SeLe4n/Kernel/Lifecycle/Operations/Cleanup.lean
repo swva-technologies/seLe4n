@@ -58,7 +58,7 @@ noncomputable def lifecycleRetypeAuthority (cap : Capability) (target : SeLe4n.O
 /-- WS-ZA ZA5.4: `lifecycleRetypeAuthority` as compiled: the target is matched
 and its id compared as a word, so no `.object target` is built for the
 comparison. -/
-def lifecycleRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
+@[inline] def lifecycleRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
   match cap.target with
   | .object o => o.word == target.word
   | _ => false

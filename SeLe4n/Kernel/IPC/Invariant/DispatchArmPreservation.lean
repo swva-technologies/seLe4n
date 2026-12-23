@@ -1185,7 +1185,7 @@ theorem mintReplyCap_preserves_ipcInvariantFull
       split at hStep
       · exact cspaceInsertSlot_preserves_ipcInvariantFull stMid st' dst _
           (hMid.symm ▸ hObjInv) (hMid.symm ▸ hInv)
-          (fun b hb => by simp at hb) hStep
+          (fun b hb => by rw [Capability.of_badge] at hb; cases hb) hStep
       · contradiction
     · contradiction
 

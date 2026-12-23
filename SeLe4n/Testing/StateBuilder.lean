@@ -9,6 +9,7 @@
 
 import SeLe4n
 import SeLe4n.Model.FrozenState
+import SeLe4n.Testing.DispatchEntryCalls
 import SeLe4n.Testing.ObjectRepr
 import SeLe4n.Testing.RecordDecisions
 
@@ -74,7 +75,7 @@ def writeUserWords (st : SystemState) (ws : List (SeLe4n.PAddr × UInt64)) : Sys
 buffer slot whose IPC buffer is in that frame (`withIpcBufferFrame`,
 `withReceivePath`). -/
 def bufferFrameCap (frameId : SeLe4n.ObjId) : Capability :=
-  { target := .object frameId, rights := AccessRightSet.ofList [.read, .write] }
+  (Capability.of (.object frameId) (AccessRightSet.ofList [.read, .write]))
 
 namespace BootstrapBuilder
 
@@ -107,7 +108,7 @@ def withIrqHandler
     (irq : SeLe4n.Irq)
     (oid : SeLe4n.ObjId) (badge : Option SeLe4n.Badge := none) : BootstrapBuilder :=
   let cap : Capability :=
-    ({ target := .object oid, rights := AccessRightSet.ofList [.write] } : Capability).withBadge badge
+    ((Capability.of (.object oid) (AccessRightSet.ofList [.write])) : Capability).withBadge badge
   { builder with
     irqSignalLines := irq :: builder.irqSignalLines
     objects := (irqNodeId irq.toNat, .cnode (CNode.ofList 0 [(irqNodeSlot, cap)])) ::
@@ -181,7 +182,7 @@ def withIpcBufferFrame
     match o with
     | .tcb t =>
       if oid == tid.toObjId then
-        (oid, .tcb { t with spaceCells := t.spaceCells.set 2 (some (bufferFrameCap frameId)) })
+        (oid, .tcb { t with spaceCaps := t.spaceCaps.put 2 (some (bufferFrameCap frameId)) })
       else (oid, o)
     | _ => (oid, o))
   let region : MemoryRegion :=
@@ -256,7 +257,7 @@ def withRootGuards (objects : List (SeLe4n.ObjId × KernelObject)) :
   objects.map fun (oid, obj) =>
     match obj with
     | .tcb t =>
-      match t.spaceCells[0] with
+      match t.cspaceRootCap with
       | some cap =>
         match cap.target with
         | .object rootId =>
@@ -264,8 +265,7 @@ def withRootGuards (objects : List (SeLe4n.ObjId × KernelObject)) :
             match objects.find? (fun (o, _) => o == rootId) with
             | some (_, .cnode cn) =>
               let guarded : Capability := { cap with cnodeGuardSize := (64 - cn.radixWidth).toUInt8 }
-              let cells := t.spaceCells.set 0 (some guarded)
-              (oid, .tcb { t with spaceCells := cells })
+              (oid, .tcb { t with spaceCaps := t.spaceCaps.put 0 (some guarded) })
             | _ => (oid, obj)
           else (oid, obj)
         | _ => (oid, obj)
@@ -661,7 +661,7 @@ def rootCapAddr (st : SystemState) (tid : SeLe4n.ThreadId) (slot : Nat) : Nat :=
   match st.getTcb? tid with
   | none => slot
   | some tcb =>
-    match tcb.spaceCells[0], st.getCNode? tcb.cspaceRoot with
+    match tcb.cspaceRootCap, st.getCNode? tcb.cspaceRoot with
     | some cell, some cn =>
       let g := cell.cnodeGuardSize.toNat
       let r := cn.radixWidth
@@ -715,7 +715,7 @@ def withCapsInRoot (st : SystemState) (tid : SeLe4n.ThreadId)
       | .ok ((), st1) =>
         let cell := (TCB.spaceCellOf cn TCB.cspaceRootRights).map
           (fun cap => { cap with cnodeGuardSize := 60 })
-        match storeObject tid.toObjId (.tcb { tcb with spaceCells := tcb.spaceCells.set 0 cell }) st1 with
+        match storeObject tid.toObjId (.tcb { tcb with spaceCaps := tcb.spaceCaps.put 0 cell }) st1 with
         | .ok ((), st2) => st2
         | .error _ => st
 
@@ -733,10 +733,9 @@ def replyRecvAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n
     (st : SystemState) (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
   let (epSlot, replySlot) := helperCapSlots st tid
   let epCap : Capability :=
-    { target := .object epId, rights := AccessRightSet.ofList [.read, .write, .grant, .grantReply] }
+    (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write, .grant, .grantReply]))
   let replyCap : Capability :=
-    { target := .replyCap rid,
-      rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) }
+    (Capability.of (.replyCap rid) (AccessRightSet.ofList (if grant then [.write, .grant] else [.write])))
   -- Dispatched first: the thread running on `core` is off that core's run queue.
   let st1 := SeLe4n.Kernel.removeRunnableOnCore
     (withCapsInRoot st tid [(epSlot, epCap), (replySlot, replyCap)]) tid core
@@ -763,7 +762,7 @@ def receiveTakingChecked (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.Ob
     (receiver : SeLe4n.ThreadId) : Kernel SeLe4n.ThreadId := fun st =>
   match SeLe4n.Kernel.endpointReceiveCheckedArmR ctx receiver false (SeLe4n.CPtr.ofNat 0)
       SeLe4n.Kernel.Concurrency.bootCoreId
-      { target := .object epId, rights := AccessRightSet.ofList [.read] } st with
+      (Capability.of (.object epId) (AccessRightSet.ofList [.read])) st with
   | .ok ((), s) => .ok ((sendQueueHead? st epId).getD receiver, s)
   | .error (e, _) => .error e
 
@@ -803,21 +802,17 @@ def invokeWithCapAsCurrentRefusing (ctx : SeLe4n.Kernel.LabelingContext)
     let rf := tcb.registerContext
     let arm : Option Capability → RefusalCarrying Unit :=
       if decoded.syscallId == .reply then
-        SeLe4n.Kernel.replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
-          decoded.msgInfo.length decoded.msgInfo.extraCaps decoded.msgInfo.label tid core
-          (SeLe4n.Kernel.syscallRequiredRight .reply)
+        replyOperandArm ctx rf decoded.msgInfo.length decoded.msgInfo.extraCaps
+          decoded.msgInfo.label tid core
       else if (decoded.syscallId == .send || decoded.syscallId == .call) &&
           decoded.msgInfo.extraCaps != 0 then
-        SeLe4n.Kernel.transferringOperandArmThenTaintR ctx decoded.syscallId rf
-          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight decoded.syscallId)
+        transferringOperandArm ctx decoded.syscallId rf decoded.msgInfo.length tid core
       else if decoded.syscallId == .send then
-        SeLe4n.Kernel.sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
-          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight .send)
+        sendOperandArm ctx rf decoded.msgInfo.length tid core
       else if decoded.syscallId == .call then
-        SeLe4n.Kernel.callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
-          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight .call)
+        callOperandArm ctx rf decoded.msgInfo.length tid core
       else
-        SeLe4n.Kernel.invocationOperandArmR ctx decoded.syscallId decoded.capAddr
+        invocationOperandArm ctx decoded.syscallId decoded.capAddr
           (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
     (st1, arm (some cap) st1)
 
@@ -860,8 +855,7 @@ def replyWithCapAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe
       msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
       syscallId := .reply, msgRegs := msg.registers }
     tid core
-    { target := .replyCap rid,
-      rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) } st
+    (Capability.of (.replyCap rid) (AccessRightSet.ofList (if grant then [.write, .grant] else [.write]))) st
 
 /-- `replyWithCapAsCurrentUnder` under the harness's labelling context. -/
 def replyWithCapAsCurrent (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
@@ -881,8 +875,7 @@ def replyStateAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe4n
         msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
         syscallId := .reply, msgRegs := msg.registers }
       tid core
-      { target := .replyCap rid,
-        rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) } st with
+      (Capability.of (.replyCap rid) (AccessRightSet.ofList (if grant then [.write, .grant] else [.write]))) st with
   | (st1, .error (e, sRef)) => (refusalStateFor st st1 sRef, .error e)
   | (_, .ok ((), s)) => (s, .ok ())
 
@@ -965,8 +958,7 @@ def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId
   let rights : List AccessRight := [.write] ++ (if payload.grant then [.grant] else [])
     ++ (if payload.grantReply then [.grantReply] else [])
   let cap : Capability :=
-    { target := .object ep, rights := AccessRightSet.ofList rights,
-      badgeWord := payload.badge.getD SeLe4n.Badge.zero, badged := payload.badge.isSome }
+    { Capability.of (.object ep) (AccessRightSet.ofList rights) with badgeWord := payload.badge.getD SeLe4n.Badge.zero, badged := payload.badge.isSome }
   -- Dispatched first: the thread running on `core` is off that core's run queue.
   let run (s : SystemState) :=
     invokeWithCapAsCurrent ctx
@@ -1093,8 +1085,17 @@ def faultDeliverCompiled (ctx : SeLe4n.Kernel.LabelingContext) (st : SystemState
     | none => .suspended
   (s, { disposition := disposition, sgi := raisedRemoteSgi (fun s0 => some (run s0)) core st })
 
+/-- **An address resolved through the kernel's own walk** (`resolveAddressBitsK`,
+equal to the specification's `resolveAddressBits` by `resolveAddressBitsK_eq`):
+the slot and the bits left, or the lookup fault. -/
+@[noinline] def resolveAddressBitsCompiled (cap : Capability) (cptr : SeLe4n.CPtr)
+    (nBits : UInt8) (st : SystemState) : Except LookupFault (SlotRef × Nat) :=
+  SeLe4n.Kernel.resolveAddressBitsK cap cptr nBits st
+    (fun t a b c => .error (LookupFault.ofWords t a b c))
+    (fun cnode slot n => .ok ({ cnode, slot }, n.toNat))
+
 /-- **A capability transfer through the kernel's in-place loop**: up to three
-capabilities run through `capStepsApply` and `capStepsInfo`, the compiled loop
+capabilities, read from their source slots, run through `capStepsApply` and `capStepsInfo`, the compiled loop
 `ipcUnwrapCapsLoop_eq_capSteps` proves equal to the specification's
 `ipcUnwrapCaps`.  `ep` is the endpoint the message was sent on (badged
 capabilities to it unwrap); `slot?` is the receive slot, `none` when the receiver
@@ -1103,16 +1104,15 @@ has none.  Returns the state the transfer leaves and its report
 the unwrapped ones). -/
 def capTransferCompiled (caps : Array TransferCap) (ep : SeLe4n.ObjId) (rt : TCB)
     (slot? : Option SeLe4n.Kernel.CSpaceAddr) (st : SystemState) : SystemState × Nat :=
-  let c (j : Nat) : Capability := (caps[j]?.map (·.cap)).getD default
   let rc (j : Nat) : SeLe4n.ObjId := (caps[j]?.map (·.srcSlot.cnode)).getD default
   let rs (j : Nat) : SeLe4n.Slot := (caps[j]?.map (·.srcSlot.slot)).getD default
   let n := min caps.size 3
   let (free, dcn, dsl) := match slot? with
     | some d => (true, d.cnode, d.slot)
     | none => (false, ep, default)
-  (SeLe4n.Kernel.capStepsApply ep true rt.spaceCells[2] rt.ipcBuffer (c 0) (c 1) (c 2)
+  (SeLe4n.Kernel.capStepsApply ep true rt.bufferFrame rt.bufferRights rt.ipcBuffer
       (rc 0) (rs 0) (rc 1) (rs 1) (rc 2) (rs 2) dcn dsl 0 n free st,
-   SeLe4n.Kernel.capStepsInfo ep true (c 0) (c 1) (c 2) (rc 0) (rs 0) (rc 1) (rs 1)
+   SeLe4n.Kernel.capStepsInfo ep true (rc 0) (rs 0) (rc 1) (rs 1)
       (rc 2) (rs 2) dcn dsl st 0 n free 0 0)
 
 /-- **What a receive reported about the capabilities it took**, read where the
@@ -1218,7 +1218,7 @@ def withReceivePath (st : SystemState) (tid : SeLe4n.ThreadId) (frameId : SeLe4n
     let frame : FrameObject := { base := SeLe4n.PAddr.ofNat (pa.toNat - pa.toNat % 4096) }
     let tcb' := { tcb with
       ipcBuffer := va,
-      spaceCells := tcb.spaceCells.set 2 (some (bufferFrameCap frameId)) }
+      spaceCaps := tcb.spaceCaps.put 2 (some (bufferFrameCap frameId)) }
     let word (i : Nat) : SeLe4n.PAddr := SeLe4n.PAddr.ofNat
       (pa.toNat + 8 * (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord + i))
     let ws : List (SeLe4n.PAddr × UInt64) :=
@@ -1309,15 +1309,14 @@ def withReceiveSlot (st : SystemState) (tid : SeLe4n.ThreadId) (frameId : SeLe4n
       let st1 :=
         if (cn.lookup (SeLe4n.Slot.ofNat pathSlot)).isSome then st
         else st.storeCNodeWith root (·.insert (SeLe4n.Slot.ofNat pathSlot)
-          { target := .object root, rights := AccessRightSet.ofList [.read, .write, .grant] })
+          (Capability.of (.object root) (AccessRightSet.ofList [.read, .write, .grant])))
       withReceivePath st1 tid frameId (SeLe4n.VAddr.ofNat 0x7f0000)
         (SeLe4n.PAddr.ofNat (0x1000000 + 0x1000 * (tid.toNat % 4096))) pathSlot index cn.radixWidth
 
 /-- A CNode capability naming CNode `oid` with guard `guard` of `guardSize`
 bits: seL4 keeps a CNode's guard in `cap_cnode_cap`. -/
 def cnodeCapOf (oid : SeLe4n.ObjId) (guard : UInt64 := 0) (guardSize : UInt8 := 0) : Capability :=
-  { target := .object oid, rights := AccessRightSet.ofList [.read, .write],
-    cnodeGuard := guard, cnodeGuardSize := guardSize }
+  { Capability.of (.object oid) (AccessRightSet.ofList [.read, .write]) with cnodeGuard := guard, cnodeGuardSize := guardSize }
 
 /-- seL4's index-and-depth addressing from a CNode capability
 (`lookupSlotForCNodeOp`), then the capability the slot holds. -/
@@ -1337,8 +1336,7 @@ number and resolves in one level. -/
 def TCB.withGuardedCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) (guardSize : UInt8) : TCB :=
   let cell := (TCB.spaceCellOf c TCB.cspaceRootRights).map
     (fun cap => { cap with cnodeGuardSize := guardSize })
-  let cells := t.spaceCells.set 0 cell
-  { t with spaceCells := cells }
+  { t with spaceCaps := t.spaceCaps.put 0 cell }
 
 /-- **A page's leaf entry as a map and its epoch tag leave it**: the
 descriptor and epoch words of `vaddr`'s leaf entry in the address space at
@@ -1363,7 +1361,7 @@ def SeLe4n.Model.SystemState.withSlotPopulated (st : SeLe4n.Model.SystemState)
   | some _ => st
   | none =>
     st.storeCNodeWith r.cnode (·.insert r.slot
-      { target := .object r.cnode, rights := SeLe4n.Model.AccessRightSet.ofList [.read] })
+      (Capability.of (.object r.cnode) (SeLe4n.Model.AccessRightSet.ofList [.read])))
 
 /-- Test fixtures: record each `(parent, child, op)` derivation edge through the
 kernel's paired tree-and-link ops, so the fixture's slot links agree with its

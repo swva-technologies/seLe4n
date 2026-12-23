@@ -28,7 +28,12 @@ open SeLe4n.Model
 /-- WS-ZA ZA5.3: a CNode's slot array, read as the frozen radix tree: both are
 `2 ^ radixWidth` entries indexed by slot. -/
 def CNodeRadix.ofCNodeCells (cn : CNode) : CNodeRadix :=
-  { radixWidth := cn.radixWidth, slots := cn.cells, hSlotSize := cn.cells_size }
+  { radixWidth := cn.radixWidth, slots := cn.caps.view, hSlotSize := cn.cells_size }
+
+/-- A lookup in the frozen tree reads the slot at its radix index. -/
+theorem CNodeRadix.lookup_ofCNodeCells (cn : CNode) (slot : SeLe4n.Slot)
+    (h : extractBits slot.toNat 0 cn.radixWidth < cn.cells.size) :
+    (ofCNodeCells cn).lookup slot = cn.cells[extractBits slot.toNat 0 cn.radixWidth] := rfl
 
 -- ============================================================================
 -- Q4-D10: freezeCNodeSlots — integration point for Q5
@@ -52,7 +57,8 @@ theorem freezeCNodeSlots_wf (cn : CNode) :
 /-- The freeze of an empty CNode holds no capability. -/
 theorem freezeCNodeSlots_empty_lookup (rw : Nat) (slot : SeLe4n.Slot) :
     (freezeCNodeSlots (CNode.mk' rw)).lookup slot = none := by
-  simp [freezeCNodeSlots, CNodeRadix.ofCNodeCells, CNodeRadix.lookup, CNode.mk',
-    CNode.ofSlots, slotArrayOf, slotListGet_nil]
+  rw [freezeCNodeSlots, CNodeRadix.lookup_ofCNodeCells _ _
+    (by rw [CNode.cells_size]; exact extractBits_lt _ _ _)]
+  simp [CNode.cells, CNode.mk', CNode.ofSlots, slotArrayOf, slotListGet_nil]
 
 end SeLe4n.Kernel.RadixTree

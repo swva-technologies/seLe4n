@@ -245,21 +245,17 @@ caller's CSpace root CNode, read by the lock footprints. -/
 @[reducible, inline] def SyscallGate.cspaceRoot (gate : SyscallGate) : SeLe4n.ObjId :=
   TCB.spaceCellObject gate.cspaceRootCap
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The slot the gate's address names, resolved at 64 bits from its root
 capability (`lookupSlotFrom`); a gate with no root capability is
 `invalidRoot`.  For the gate a thread's syscall builds this is `lookupSlot`
-of that thread (`SyscallGate.lookupSlot_eq`). -/
-def SyscallGate.lookupSlot (gate : SyscallGate) (st : SystemState) :
+of that thread. -/
+@[inline] def SyscallGate.lookupSlot (gate : SyscallGate) (st : SystemState) :
     Except LookupFault SlotRef :=
   match gate.cspaceRootCap with
   | some root => lookupSlotFrom root gate.capAddr st
   | none => .error .invalidRoot
-
-theorem SyscallGate.lookupSlot_eq (gate : SyscallGate) (tcb : TCB) (st : SystemState)
-    (h : gate.cspaceRootCap = tcb.spaceCells[0]) :
-    gate.lookupSlot st = SeLe4n.Kernel.lookupSlot tcb gate.capAddr st := by
-  unfold SyscallGate.lookupSlot SeLe4n.Kernel.lookupSlot; rw [h]
-  cases tcb.spaceCells[0] <;> rfl
 
 /-- `SyscallGate.lookupSlot` reads only CNodes. -/
 theorem SyscallGate.lookupSlot_congr_getCNode? (gate : SyscallGate)
@@ -270,6 +266,8 @@ theorem SyscallGate.lookupSlot_congr_getCNode? (gate : SyscallGate)
   | none => rfl
   | some root => exact lookupSlotFrom_congr_getCNode? st₁ st₂ hCNode root gate.capAddr
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `SyscallGate.lookupSlot` in continuation form (`lookupSlotFromK`). -/
 @[inline] def SyscallGate.lookupSlotK {α : Type} (gate : SyscallGate) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
@@ -294,8 +292,18 @@ theorem SyscallGate.lookupSlotK_eq {α : Type} (gate : SyscallGate) (st : System
 thread. -/
 @[simp] theorem SyscallGate.lookupSlot_mk (c : SeLe4n.ThreadId) (tcb : TCB)
     (a : SeLe4n.CPtr) (r : Option AccessRight) (st : SystemState) :
-    SyscallGate.lookupSlot (SyscallGate.mk c tcb.spaceCells[0] a r) st =
+    SyscallGate.lookupSlot (SyscallGate.mk c tcb.cspaceRootCap a r) st =
       SeLe4n.Kernel.lookupSlot tcb a st := rfl
+
+/-- `lookupSlot_mk` with the thread's CSpace root read from its slot words, the
+form `simp` leaves it in. -/
+@[simp] theorem SyscallGate.lookupSlot_mk_words (c : SeLe4n.ThreadId) (tcb : TCB)
+    (a : SeLe4n.CPtr) (r : Option AccessRight) (st : SystemState) :
+    SyscallGate.lookupSlot (SyscallGate.mk c (capAt tcb.spaceCaps.words 0) a r) st =
+      SeLe4n.Kernel.lookupSlot tcb a st := by
+  have hR : tcb.cspaceRootCap = capAt tcb.spaceCaps.words 0 := by simp
+  rw [← hR]
+  exact SyscallGate.lookupSlot_mk c tcb a r st
 
 /-- `SyscallGate.lookupSlot` reads only the object store. -/
 theorem SyscallGate.lookupSlot_congr_objects (gate : SyscallGate)
@@ -334,9 +342,11 @@ def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
         else .ok (cap, st)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The capability `syscallResolveCap` resolves, without the state it was read
 from, so its result is the lookup's own cell. -/
-def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+@[inline] def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
   match gate.lookupSlot st with
   | .error f => .error (.failedLookup false f)
   | .ok ref =>
@@ -346,6 +356,8 @@ def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelEr
       if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
       else .ok cap
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `syscallResolveCap` as compiled: the state is the caller's own, so only the
 capability is returned to it (`syscallResolvedCap`). -/
 @[inline] def syscallResolveCapImpl (gate : SyscallGate) : Kernel Capability :=
@@ -385,13 +397,17 @@ noncomputable def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
       then .ok (cap, st')
       else .error .illegalAuthority
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The capability `syscallLookupCap` resolves, without the state it was read
 from, so its result is the resolution's own cell. -/
-def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
+@[inline] def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
   match syscallResolvedCap gate st with
   | .error e => .error e
   | .ok cap => if cap.admitsRight gate.requiredRight then .ok cap else .error .illegalAuthority
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `syscallLookupCap` as compiled: the state is the caller's own, so only the
 capability is returned to it (`syscallLookedUpCap`). -/
 @[inline] def syscallLookupCapImpl (gate : SyscallGate) : Kernel Capability :=
@@ -409,6 +425,8 @@ capability is returned to it (`syscallLookedUpCap`). -/
   | error e => rfl
   | ok cap => dsimp only; split <;> rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The one resolution of an argument capability**: `syscallLookupCap` on the
 argument's gate, its refusals renumbered for argument capability `capNumber`
 (`KernelError.forArgumentCap`; `i + 1` for argument capability `i`, seL4's
@@ -485,6 +503,8 @@ def replySlotUsable (st : @& SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.
         | .replyCap rid => rid.word != 0
         | _ => false
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `lookupReplyCap` in continuation form (`lookupReplyCapK_eq`): its lookup
 fault handed on as its four words, so the entry re-checks a receive's reply
 capability without building a result. -/
@@ -566,7 +586,7 @@ fully-rights-bearing capability to an ordinary object — the shape every thread
 holds to its own TCB — fails the check. -/
 theorem extractAuditAuthority_rejects_non_audit_capability (oid : SeLe4n.ObjId) :
     extractAuditAuthority
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } = .error (.invalidCapability 0) := rfl
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) := rfl
 
 /-- **The reply capability's address a receive names**, when it names one
 (WS-SX SX7.3: seL4-MCS's `replyRegister`, x6): a `.receive` with `canReply`
@@ -1082,20 +1102,22 @@ def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
           -- capability answer", shared with the `.reply` arm and with the
           -- declared-footprint resolver.
           match replyAnsweredCaller? st rid with
-          -- PR #822 review: carry the *reply cap's* badge (the reply
-          -- authority), not the endpoint receive cap's, so the previous
-          -- caller receives the badge associated with the reply cap (as in
-          -- the `.reply` arm) when the two differ.
-          | some prevCaller => .ok (some (rid, prevCaller, rcap.badge, rcap.rights.mem .grant))
+          -- A reply delivers no badge (seL4 `doReplyTransfer`: `doIPCTransfer`
+          -- with badge 0), as in the `.reply` arm.
+          | some prevCaller => .ok (some (rid, prevCaller, none, rcap.rights.mem .grant))
           | none => .ok none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The CSpace root capability of the calling thread, as the syscall gate
 reads it: its TCB's first space cell. -/
 @[inline] def callerCspaceRoot (st : SystemState) (tid : SeLe4n.ThreadId) : Option Capability :=
   match st.getObject? tid.toObjId with
-  | some (.tcb t) => t.spaceCells[0]
+  | some (.tcb t) => t.cspaceRootCap
   | _ => none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The gate a thread's own syscall reads its reply capability through: its
 CSpace root, the reply authority (`lookupReplyCap` reads nothing else of a
 gate but its caller and root, `lookupReplyCap_congr`). -/
@@ -1118,6 +1140,8 @@ def replyRecvReplyAnswers (ctx : LabelingContext) (st : SystemState)
   securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) &&
     replyRecvCallerAwaitsReply st prevCaller
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **Whether a reply-receive skips its reply half**: its message names an
 extra capability that does not look up, its reply capability answers no
 caller, or the caller it answers is not waiting for the reply
@@ -1598,10 +1622,10 @@ read in place (`objectKindIs`).  The gate checks it after the lookup and before
 any right (`syscallInvokeTyped`), so a capability of the wrong type answers
 `.invalidCapability` whatever rights it carries.  The declassifications are
 invocations of the audit-trail capability (WS-SX SX6.7), and the service calls
-of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Out of line, with the state and the capability
-borrowed: every arm calls the one copy, and the arm keeps its state unshared. -/
-@[noinline] def syscallTargetAccepted (sid : SyscallId) (st : @& SystemState)
-    (cap : @& Capability) : Bool :=
+of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Compiled as
+`syscallTargetAcceptedW`. -/
+noncomputable def syscallTargetAccepted (sid : SyscallId) (st : SystemState)
+    (cap : Capability) : Bool :=
   match cap.target with
   | .object id =>
       match syscallObjectKind? sid with
@@ -1620,6 +1644,36 @@ borrowed: every arm calls the one copy, and the arm keeps its state unshared. -/
       sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
+
+/-- **`syscallTargetAccepted` on a target's two words.**  Out of line, with the
+state borrowed: every arm calls the one copy, passes no capability, and keeps
+its state unshared. -/
+@[noinline] def syscallTargetAcceptedW (sid : SyscallId) (st : @& SystemState)
+    (tag word : UInt64) : Bool :=
+  match CapTarget.ofTagWords tag word with
+  | .object id =>
+      match syscallObjectKind? sid with
+      | some kind => objectKindIs st id kind
+      | none => false
+  | .replyCap _ => sid == .reply
+  | .auditTrail _ =>
+      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal
+  | .schedControl _ => sid == .schedContextConfigure
+  | .irqControl _ => sid == .irqControlGet
+  | .asidControl _ => sid == .asidControlMakePool
+  | .asidPool _ => sid == .asidPoolAssign
+  | .serviceRegistry _ =>
+      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
+  | .irqHandler _ =>
+      sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
+
+/-- `syscallTargetAccepted` as compiled. -/
+@[inline] def syscallTargetAcceptedImpl (sid : SyscallId) (st : SystemState)
+    (cap : Capability) : Bool :=
+  syscallTargetAcceptedW sid st cap.targetTag cap.targetWord
+
+@[csimp] theorem syscallTargetAccepted_eq_impl :
+    @syscallTargetAccepted = @syscallTargetAcceptedImpl := rfl
 
 /-- **The answer to a capability of the right type without the syscall's
 right.**  seL4's `decodeInvocation` refuses an endpoint or notification
@@ -1794,7 +1848,7 @@ receive-phase syscall (`syscallExtraCapCount`). -/
 /-- **A notification bound to another thread** (seL4's `handleRecv`): a wait on
 a notification capability whose notification is bound to a thread other than
 the waiter.  `false` on every other syscall and capability. -/
-def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
   match sid, cap.target with
   | .notificationWait, .object id => notificationBoundElsewhere st id tid
@@ -1804,7 +1858,7 @@ def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemSt
 does: a receive-phase syscall whose capability is not of its type or lacks its
 right, or names a notification bound to another thread.  seL4 raises a capability fault there, with the lookup failure
 `missing_capability`, exactly as for a failed lookup. -/
-def receiveGateRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveGateRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
   syscallReceivesOnCap sid &&
     (!syscallTargetAccepted sid st cap || !cap.admitsRight (syscallRequiredRight sid) ||
@@ -1817,7 +1871,7 @@ does not look up (`lookupReplyCap`) through the caller's gate.  The arms refuse
 that receive `failedLookup` with the same fault (`resolveRecvReplyId`,
 `resolveReplyRecvReply`), and the entry raises the fault rather than return the
 error. -/
-def receiveReplyFault? (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def receiveReplyFault? (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : Option (SeLe4n.CPtr × LookupFault) :=
   match receiveReplyAddr? decoded with
   | none => none
@@ -1839,32 +1893,44 @@ noncomputable def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDeco
   | some (replyAddr, lf) => if ke = .failedLookup false lf then some (replyAddr, lf) else none
   | none => none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `receiveReplyFaults` for a refusal handed on as its discriminant and
-payload words: only a refusal whose words are a `failedLookup` with the
-receive phase's `false` word re-runs the reply lookup, and its fault is
-compared on the words (`KernelError.matchesWords`), so no error is rebuilt. -/
-@[inline] def receiveReplyFaultsW (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) :
-    Option (SeLe4n.CPtr × LookupFault) :=
+payload words, in continuation form: only a refusal whose words are a
+`failedLookup` with the receive phase's `false` word re-runs the reply lookup,
+and its fault is compared on the words (`KernelError.lookupRefusalMatches`) and
+handed on as its words, so neither an error nor a fault is built. -/
+@[inline] def receiveReplyFaultsW {α : Type} (gate : SyscallGate) (decoded : SyscallDecodeResult)
+    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) : α :=
   if d == (KernelError.failedLookup false .invalidRoot).toDiscriminant && w0 == 0 then
-    match receiveReplyFault? gate decoded st with
-    | some (replyAddr, lf) =>
-        if (KernelError.failedLookup false lf).matchesWords d w0 w1 w2 w3 w4 then
-          some (replyAddr, lf)
-        else none
-    | none => none
-  else none
+    match receiveReplyAddr? decoded with
+    | none => miss
+    | some replyAddr =>
+      lookupReplyCapK { gate with capAddr := replyAddr } st
+        (fun t a b c =>
+          if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then hit replyAddr t a b c
+          else miss)
+        miss
+  else miss
 
-theorem receiveReplyFaultsW_eq (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (st : SystemState) (ke : KernelError) :
+theorem receiveReplyFaultsW_eq {α : Type} (gate : SyscallGate) (decoded : SyscallDecodeResult)
+    (st : SystemState) (ke : KernelError)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) :
     receiveReplyFaultsW gate decoded st ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
-        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) =
-      receiveReplyFaults gate decoded st ke := by
-  unfold receiveReplyFaultsW receiveReplyFaults
-  cases h : receiveReplyFault? gate decoded st with
+        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) hit miss =
+      match receiveReplyFaults gate decoded st ke with
+      | some (a, f) => hit a (f.word 0) (f.word 1) (f.word 2) (f.word 3)
+      | none => miss := by
+  unfold receiveReplyFaultsW receiveReplyFaults receiveReplyFault?
+  simp only [lookupReplyCapK_eq, KernelError.lookupRefusalMatches_eq]
+  cases receiveReplyAddr? decoded with
   | none => split <;> rfl
-  | some p =>
-    obtain ⟨replyAddr, lf⟩ := p
+  | some replyAddr =>
+  dsimp only
+  cases lookupReplyCap { gate with capAddr := replyAddr } st with
+  | ok _ => split <;> rfl
+  | error lf =>
     simp only [KernelError.matchesWords_iff]
     by_cases hk : ke = KernelError.failedLookup false lf
     · subst hk
@@ -2063,7 +2129,7 @@ after it as after any other slot (`syscallResolveRefusal`), and the null
 capability is then `decodeInvocation`'s `InvalidCapability` error, which raises
 no fault — except on a receive-phase syscall, where `handleRecv` raises the
 capability fault (`missing_capability`) for it. -/
-def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
+noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
     (st : SystemState) : Except (SeLe4n.CPtr × KernelError) Unit :=
   match syscallResolveCap gate st with
   | .error e =>
@@ -2080,38 +2146,62 @@ def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
         if receiveGateRefuses sid gate.callerId st cap then .error (gate.capAddr, .invalidCapability 0)
         else .ok ()
 
-/-- Whether the operand's resolution failed the lookup itself, which the gate
-answers before the extra capabilities are looked up. -/
-@[inline] def operandLookupFailed (r : Except KernelError Capability) : Bool :=
-  match r with
-  | .error (.failedLookup _ _) => true
-  | _ => false
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `syscallOperandLookup` as compiled, on the caller's TCB and in continuation
+form (`syscallOperandLookupK_eq`): a failed lookup handed on as its address and
+its fault's words, the receive gate's refusal and the pass on their own
+continuations, and the operand's capability read from its slot where it is
+checked, so no capability and no error is built. -/
+@[inline] def syscallOperandLookupK {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState)
+    (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α)
+    (onGate onOk : Unit → α) : α :=
+  lookupSlotK tcb capAddr st (onFail capAddr) fun cnode slot =>
+    extraCapsLookupK st tcb xc onFail fun _ =>
+      if (match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
+        | none => syscallReceivesOnCap sid
+        | some cap =>
+          if SeLe4n.Kernel.capTargetsReservedKernelObject cap then syscallReceivesOnCap sid
+          else receiveGateRefuses sid tid st cap) then onGate ()
+      else onOk ()
 
-/-- `syscallOperandLookup` as compiled: whether the extra capabilities are
-looked up is decided first, so each refusal is built at one place. -/
-def syscallOperandLookupImpl (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
-    (st : SystemState) : Except (SeLe4n.CPtr × KernelError) Unit :=
-  let r := syscallResolvedCap gate st
-  let failed := operandLookupFailed r
-  match if failed then none else callerExtraCapsFault? st gate.callerId xc with
-  | some (a, f) => .error (a, .failedLookup false f)
-  | none =>
-    match r with
-    | .error e => if failed || syscallReceivesOnCap sid then .error (gate.capAddr, e) else .ok ()
-    | .ok cap =>
-      if receiveGateRefuses sid gate.callerId st cap then
-        .error (gate.capAddr, .invalidCapabilityZero)
-      else .ok ()
-
-@[csimp] theorem syscallOperandLookup_eq_impl :
-    @syscallOperandLookup = @syscallOperandLookupImpl := by
-  funext sid gate xc st
-  unfold syscallOperandLookup syscallOperandLookupImpl
-  rw [syscallResolveCap_eq_impl]
-  unfold syscallResolveCapImpl
-  cases syscallResolvedCap gate st with
-  | ok cap => rfl
-  | error e => cases e <;> rfl
+/-- Where the continuations are a reading `F` of the lookup's answer, the
+continuation form is that reading of `syscallOperandLookup`. -/
+theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (capAddr : SeLe4n.CPtr) (rr : Option AccessRight) (xc : Nat) (st : SystemState)
+    (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onGate onOk : Unit → α)
+    (F : Except (SeLe4n.CPtr × KernelError) Unit → α)
+    (h : st.getObject? tid.toObjId = some (.tcb tcb))
+    (hFail : ∀ a f, onFail a (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      F (.error (a, .failedLookup false f)))
+    (hGate : onGate () = F (.error (capAddr, .invalidCapability 0)))
+    (hOk : onOk () = F (.ok ())) :
+    syscallOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk =
+      F (syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st) := by
+  unfold syscallOperandLookupK syscallOperandLookup syscallResolveCap
+  rw [SyscallGate.lookupSlot_mk]
+  simp only [lookupSlotK_eq, extraCapsLookupK_eq, hFail, hGate, hOk,
+    callerExtraCapsFault?_of_tcb h, extraCapsLookupFault?]
+  cases lookupSlot tcb capAddr st with
+  | error f => rfl
+  | ok ref =>
+    dsimp only
+    cases hX : lookupExtraCaps st tcb xc with
+    | error p =>
+      cases SystemState.lookupSlotCap st ref with
+      | none => rfl
+      | some cap => dsimp only; cases SeLe4n.Kernel.capTargetsReservedKernelObject cap <;> rfl
+    | ok refs =>
+      cases SystemState.lookupSlotCap st ref with
+      | none => dsimp only; cases syscallReceivesOnCap sid <;> rfl
+      | some cap =>
+        dsimp only
+        cases SeLe4n.Kernel.capTargetsReservedKernelObject cap with
+        | true => cases syscallReceivesOnCap sid <;> rfl
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases receiveGateRefuses sid tid st cap <;> rfl
 
 /-- Every failure the lookup answers is either the resolution's or the
 receive gate's, at the gate's address, or an extra capability's failed lookup
@@ -2328,6 +2418,8 @@ is the authority whose maximum controlled priority bounds the new value. -/
       | some _ => validateThreadIdArg (⟨id.word⟩ : SeLe4n.ThreadId)
     | _ => .error (.invalidCapability 1)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-SX SX6.4 (D11)**: the authority of a SetPriority or SetMCPriority —
 the caller's extra capability 0 (`authCap?`, seL4's `excaprefs[0]`; none is
 `truncatedMessage`), resolved as a slot through the caller's CSpace, then
@@ -2364,6 +2456,8 @@ theorem resolvePriorityAuthority_ok_tcb {st : SystemState} {callerTid : SeLe4n.T
       rw [hV, hT]; rfl
   · cases h
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-AL AL7-A (cascades AK7-E): lift a raw `SchedContextId` to
 `ValidSchedContextId` at the dispatch boundary. Mirrors
 `validateThreadIdArg`; rejects `SchedContextId.sentinel`. -/
@@ -2373,6 +2467,8 @@ theorem resolvePriorityAuthority_ok_tcb {st : SystemState} {callerTid : SeLe4n.T
   | none => .error (.invalidArgument 0)
   | some v => .ok v
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-AL AL8 (cascades AK7-E): lift a raw `ObjId` to `ValidObjId`.
 Used by dispatch arms whose handlers operate on `ObjId` directly (e.g.,
 `schedContextConfigure` which does `st.objects[scId]?` rather than
@@ -2443,7 +2539,7 @@ operation that lands on the *bound* one.
 Fails closed: an ASID that resolves to no root is authorized by no capability,
 so an unbound ASID is rejected here rather than deeper in the transition.  That
 also removes an ASID-existence oracle from the unauthorized path. -/
-def vspaceCapAuthorizesAsid (cap : Capability) (asid : SeLe4n.ASID)
+@[inline] def vspaceCapAuthorizesAsid (cap : Capability) (asid : SeLe4n.ASID)
     (st : SystemState) : Bool :=
   match cap.target, Architecture.resolveAsidRoot st asid with
   | .object rid, some (rootId, _) => rid == rootId
@@ -2587,6 +2683,8 @@ extra capability 0** — seL4's `decodeIRQHandlerInvocation` reads
   | none => .error .truncatedMessage
   | some cptr => .ok { notificationCPtr := cptr }
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`v0.35.204`: the thread a `.schedContextBind` binds is a CAPABILITY the
 caller holds, resolved through the caller's own CSpace — never a raw thread id.**
 
@@ -2632,7 +2730,7 @@ def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
     | some callerTcb =>
       let tcbGate : SyscallGate := {
         callerId      := callerTid
-        cspaceRootCap := callerTcb.spaceCells[0]
+        cspaceRootCap := callerTcb.cspaceRootCap
         capAddr       := args.tcbCPtr
         requiredRight := none
       }
@@ -2661,7 +2759,7 @@ theorem resolveSchedContextBindThread_ok_authorised
       args? = .ok args ∧
       st.getTcb? callerTid = some callerTcb ∧
       syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.tcbCPtr,
           requiredRight := none } st = .ok (tcbCap, st) ∧
       tcbCap.target = .object v.val.toObjId ∧
@@ -2678,7 +2776,7 @@ theorem resolveSchedContextBindThread_ok_authorised
       rw [hCaller] at h
       simp only at h
       cases hLk : syscallLookupCap
-          { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+          { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
             capAddr := args.tcbCPtr,
             requiredRight := none } st with
       | error e => rw [hLk] at h; cases h
@@ -2724,6 +2822,8 @@ theorem resolveSchedContextBindThread_ok_authorised
                    SeLe4n.ObjId.val])
         all_goals (rw [hTgt] at h; cases h)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **seL4-MCS's `decodeSchedContext_Bind` on a notification capability**: the
 notification a `.schedContextBind` binds when its extra capability 0 is a
 notification capability, as a code — `0` when it is not one, the
@@ -2748,7 +2848,7 @@ def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
     | some callerTcb =>
       let gate : SyscallGate := {
         callerId      := callerTid
-        cspaceRootCap := callerTcb.spaceCells[0]
+        cspaceRootCap := callerTcb.cspaceRootCap
         capAddr       := args.tcbCPtr
         requiredRight := none
       }
@@ -2781,6 +2881,8 @@ theorem resolveSchedContextBindNotificationCode_eq_zero_of_thread
   unfold resolveSchedContextBindNotificationCode syscallLookupArgumentCap
   simp only [hA, hC, hLk, hT, hN]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-ZA ZA6.4**: the scheduling context a configure through core `core`'s
 scheduling control names: seL4-MCS's `decodeSchedControl_ConfigureFlags` takes the
 context as extra capability 0 (WS-SX SX6.4), the address `scCPtr` the arm reads
@@ -2967,7 +3069,7 @@ def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
   | some callerTcb =>
     let frameGate : SyscallGate := {
       callerId      := callerTid
-      cspaceRootCap := callerTcb.spaceCells[0]
+      cspaceRootCap := callerTcb.cspaceRootCap
       capAddr       := args.frame
       requiredRight := none
     }
@@ -2988,6 +3090,8 @@ def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
           | .ok frameSlot => .ok (frameSlot, frameCap, frame)
       | _ => .error (.invalidCapability vspaceMapFrameCapNumber)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.1 (`v0.36.11`): the slot a capability address names in the
 caller's own CSpace**, with the capability it holds and the object that
 capability names — the one resolution of a capability the caller holds, which
@@ -3153,6 +3257,8 @@ def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
   | some fhAddr, some cnAddr, some vrAddr => resolveSetSpaceAt callerTid cnAddr vrAddr fhAddr args st
   | _, _, _ => .error .truncatedMessage
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveCallerCapSlot` in continuation form: the slot is resolved through
 `lookupSlotK` and handed on as its CNode's and slot's words, so no gate, slot
 reference or result triple is built (`resolveCallerCapSlotK_eq`); a failed
@@ -3166,7 +3272,7 @@ words. -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb addr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | none => onErr (.invalidCapability 0)
@@ -3193,7 +3299,7 @@ theorem resolveCallerCapSlotK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb addr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3208,6 +3314,8 @@ theorem resolveCallerCapSlotK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
             cases cap.target <;> rfl
           · simp only [hIdle, hR, Bool.false_eq_true, ↓reduceIte]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: `resolveCallerCapObject` in continuation form —
 `resolveCallerCapSlotK` with the slot's words dropped, so the two continuation
 forms share one resolution as their direct forms do; no gate, slot reference,
@@ -3299,6 +3407,8 @@ theorem resolveDeclassifyTarget_ok (tid : SeLe4n.ThreadId) (xc : Nat) (st : Syst
         resolveCallerCapObject_ok tid addr declassifyTargetRight st cap oid hR
       exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveDeclassifyTarget` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair or result cell is built
 (`resolveDeclassifyTargetK_eq`). -/
@@ -3326,6 +3436,8 @@ theorem resolveDeclassifyTargetK_eq {α : Type} (tid : SeLe4n.ThreadId) (xc : Na
     | error e => rfl
     | ok r => obtain ⟨_, _⟩ := r; rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveDeclassifySignalTarget` in continuation form
 (`resolveDeclassifySignalTargetK_eq`). -/
 @[inline] def resolveDeclassifySignalTargetK {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
@@ -3409,6 +3521,8 @@ theorem resolveServiceEndpoint_ok (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc 
         exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt, hK⟩
       · rw [if_neg hK] at h; cases h
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveServiceEndpoint` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair or result cell is built
 (`resolveServiceEndpointK_eq`). -/
@@ -3465,6 +3579,8 @@ theorem serviceEndpointArm_ok {sid : SyscallId} {tid : SeLe4n.ThreadId} {xc : Na
   | error e => rw [hR] at h; cases h
   | ok p => obtain ⟨c, e⟩ := p; rw [hR] at h; exact ⟨c, e, rfl, h⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.4: `resolveSchedControlConfigureTarget` in continuation form,
 through `lookupSlotK`: no gate, slot reference, capability pair or result cell is
 built, so the configure's resolution allocates nothing
@@ -3478,7 +3594,7 @@ built, so the configure's resolution allocates nothing
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb scCPtr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun cnode slot =>
+      (fun t a b c => onErr (.lookupRefused t a b c)) (fun cnode slot =>
       match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
       | none => onErr (.invalidCapability configureContextCapNumber)
       | some scCap =>
@@ -3514,7 +3630,7 @@ theorem resolveSchedControlConfigureTargetK_eq {α : Type} (callerTid : SeLe4n.T
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb scCPtr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3537,6 +3653,8 @@ theorem resolveSchedControlConfigureTargetK_eq {α : Type} (callerTid : SeLe4n.T
               · rfl
           | _ => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: `resolveSetSpaceAt` in continuation form, through `lookupSlotK`,
 the three source slots handed on as words (`resolveSetSpaceAtK_eq`). -/
 @[inline] def resolveSetSpaceAtK {α : Type} (callerTid : SeLe4n.ThreadId)
@@ -3549,16 +3667,16 @@ the three source slots handed on as words (`resolveSetSpaceAtK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb cnAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun cnC cnS =>
+      (fun t a b c => onErr (.lookupRefused t a b c)) (fun cnC cnS =>
       if !cspaceRootSourceAdmitted st { cnode := cnC, slot := cnS } args.cspaceRootData then
         onErr .illegalState
       else
         lookupSlotK callerTcb vrAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun vrC vrS =>
+          (fun t a b c => onErr (.lookupRefused t a b c)) (fun vrC vrS =>
           if !vspaceRootSourceAdmitted st { cnode := vrC, slot := vrS } then onErr .illegalState
           else
             lookupSlotK callerTcb fhAddr st
-              (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+              (fun t a b c => onErr (.lookupRefused t a b c))
               (fun fhC fhS =>
                 if faultHandlerSourceAdmitted st { cnode := fhC, slot := fhS } then
                   onOk cnC cnS vrC vrS fhC fhS
@@ -3582,21 +3700,21 @@ theorem resolveSetSpaceAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb cnAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok cnSrc =>
       simp only
       by_cases hC : cspaceRootSourceAdmitted st cnSrc args.cspaceRootData = true
       · simp only [hC, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         rw [lookupSlotK_eq]
         cases lookupSlot callerTcb vrAddr st with
-        | error f => simp only [LookupFault.ofWords_word]
+        | error f => simp only [KernelError.lookupRefused_word]
         | ok vrSrc =>
           simp only
           by_cases hV : vspaceRootSourceAdmitted st vrSrc = true
           · simp only [hV, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             rw [lookupSlotK_eq]
             cases lookupSlot callerTcb fhAddr st with
-            | error f => simp only [LookupFault.ofWords_word]
+            | error f => simp only [KernelError.lookupRefused_word]
             | ok fhSrc =>
               simp only
               by_cases hF : faultHandlerSourceAdmitted st fhSrc = true
@@ -3605,6 +3723,8 @@ theorem resolveSetSpaceAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
           · simp only [hV, Bool.not_false, ↓reduceIte]
       · simp only [hC, Bool.not_false, ↓reduceIte]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.4: `resolveVSpaceMapFrame` in continuation form: the frame
 capability's slot is resolved once, through `lookupSlotK`, and
 handed on as its CNode and slot, so no gate, slot reference, capability pair or
@@ -3617,7 +3737,7 @@ result triple is built (`resolveVSpaceMapFrameK_eq`). -/
   | some callerTcb =>
     lookupSlotK callerTcb args.frame st
       (fun t a b c => KernelError.argumentCapRefusal vspaceMapFrameCapNumber onErr
-        (.failedLookup false (LookupFault.ofWords t a b c)))
+        (.lookupRefused t a b c))
       (fun cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | none => onErr (.invalidCapability vspaceMapFrameCapNumber)
@@ -3648,7 +3768,7 @@ theorem resolveVSpaceMapFrameK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
       syscallResolveCap, SyscallGate.lookupSlot_mk]
     rw [lookupSlotK_eq]
     cases hRes : lookupSlot callerTcb args.frame st with
-    | error f => simp only [LookupFault.ofWords_word, KernelError.forArgumentCap]
+    | error f => simp only [KernelError.lookupRefused_word, KernelError.forArgumentCap]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3746,6 +3866,8 @@ def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index 
           | .error e => .error e
           | .ok dst => .ok (src, dst)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveIssuingSlotsAt` in continuation form: the walks are `lookupSlotK`'s
 and `lookupSlotForCNodeOpK`'s, each slot handed on as words, so no slot
 reference or pair is built (`resolveIssuingSlotsAtK_eq`). -/
@@ -3757,10 +3879,10 @@ reference or pair is built (`resolveIssuingSlotsAtK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb srcAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun srcCnode srcSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           (fun rCn rSlot =>
             match SystemState.lookupSlotCap st { cnode := rCn, slot := rSlot } with
             | none => onErr (.failedLookup false .invalidRoot)
@@ -3783,12 +3905,12 @@ theorem resolveIssuingSlotsAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb srcAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok src =>
       simp only
       rw [lookupSlotK_eq]
       cases lookupSlot callerTcb rootAddr st with
-      | error f => simp only [LookupFault.ofWords_word]
+      | error f => simp only [KernelError.lookupRefused_word]
       | ok rootRef =>
         simp only
         cases SystemState.lookupSlotCap st rootRef with
@@ -3872,28 +3994,32 @@ def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : S
           | some e => .error e
           | none => .ok (src, { cnode := cnodeId, slot := SeLe4n.Slot.ofNat offset })
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `retypeDestinationCNode` in continuation form: the walk is
 `lookupSlotForCNodeOpK`'s and the CNode is handed on as words, so no slot
-reference, option or pair is built (`retypeDestinationCNodeK_eq`). -/
+reference, option or pair is built (`retypeDestinationCNodeK_eq`).  The root is
+matched once, before the depth, so it is never held as an option. -/
 @[inline] def retypeDestinationCNodeK {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
     (onOk : SeLe4n.ObjId → Nat → α) : α :=
-  let ofNode : Option Capability → α := fun nodeCap? =>
-    match nodeCap? with
-    | some nodeCap =>
-      match nodeCap.target with
-      | .object cnodeId =>
-        match st.getCNode? cnodeId with
-        | some cn => onOk cnodeId (2 ^ cn.radixWidth)
-        | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-      | _ => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-    | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
-  if depth = 0 then ofNode rootCap? else
+  let ofNode : Bool → UInt64 → α := fun isObject word =>
+    if isObject then
+      match st.getCNode? ⟨word⟩ with
+      | some cn => onOk ⟨word⟩ (2 ^ cn.radixWidth)
+      | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
+    else onErr (.failedLookup false (.missingCapability depth.toUInt8))
   match rootCap? with
-  | none => onErr (.failedLookup false .invalidRoot)
+  | none =>
+    if depth = 0 then onErr (.failedLookup false (.missingCapability depth.toUInt8))
+    else onErr (.failedLookup false .invalidRoot)
   | some rootCap =>
+    if depth = 0 then ofNode (rootCap.targetTag = 0) rootCap.targetWord else
     lookupSlotForCNodeOpK false rootCap index depth st onErr
-      (fun cn sl => ofNode (SystemState.lookupSlotCap st { cnode := cn, slot := sl }))
+      (fun cn sl =>
+        match SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
+        | none => onErr (.failedLookup false (.missingCapability depth.toUInt8))
+        | some nodeCap => ofNode (nodeCap.targetTag = 0) nodeCap.targetWord)
 
 theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) (onErr : KernelError → α)
@@ -3908,9 +4034,13 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
     rcases rootCap? with _ | cap
     · rfl
     · simp only
-      cases hT : cap.target <;> simp only
-      rename_i cnodeId
-      cases st.getCNode? cnodeId <;> rfl
+      by_cases hT : cap.targetTag = 0
+      · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
+        cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+      · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
+        cases hc : cap.target with
+        | object id => exact absurd hc (target_ne_object hT id)
+        | _ => rfl
   · simp only [hD, ↓reduceIte]
     rcases rootCap? with _ | rootCap
     · rfl
@@ -3923,10 +4053,16 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
         rcases SystemState.lookupSlotCap st ref with _ | cap
         · rfl
         · simp only
-          cases hT : cap.target <;> simp only
-          rename_i cnodeId
-          cases st.getCNode? cnodeId <;> rfl
+          by_cases hT : cap.targetTag = 0
+          · simp only [hT, target_of_targetTag_zero hT, decide_true, ↓reduceIte]
+            cases st.getCNode? ⟨cap.targetWord⟩ <;> rfl
+          · simp only [hT, decide_false, Bool.false_eq_true, ↓reduceIte]
+            cases hc : cap.target with
+            | object id => exact absurd hc (target_ne_object hT id)
+            | _ => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveRetypeSlots` in continuation form: the walks are `lookupSlotK`'s and
 `retypeDestinationCNodeK`'s, each slot handed on as words, so no slot reference
 or pair is built (`resolveRetypeSlotsK_eq`). -/
@@ -3938,10 +4074,10 @@ or pair is built (`resolveRetypeSlotsK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb srcAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun srcCnode srcSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           (fun rCn rSlot =>
             retypeDestinationCNodeK
               (SystemState.lookupSlotCap st { cnode := rCn, slot := rSlot }) index depth st onErr
@@ -3965,12 +4101,12 @@ theorem resolveRetypeSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb srcAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok src =>
       simp only
       rw [lookupSlotK_eq]
       cases lookupSlot callerTcb rootAddr st with
-      | error f => simp only [LookupFault.ofWords_word]
+      | error f => simp only [KernelError.lookupRefused_word]
       | ok rootRef =>
         simp only
         rw [retypeDestinationCNodeK_eq]
@@ -4062,6 +4198,8 @@ theorem carveRequestOf?_ok (st : SystemState) (executingCore : Concurrency.CoreI
     | (right; right; right; right; right; right; right; right; right;
         exact ⟨rfl, (by assumption : _ ∧ _).1, (by assumption : _ ∧ _).2, rfl⟩)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.35: **`carveRequestOf?` as words, handed to a continuation** —
 the kind's code, the size, and the thread's domain and core
 (`CarveRequest.ofWords`), so the decode builds neither a request nor an
@@ -4254,7 +4392,7 @@ prologue's `lookupExtraCaps` looks it up — a failed walk is `seL4_FailedLookup
 the *root* is the capability in the slot the caller names as extra capability 1
 (`rootAddr`), `none` for an empty slot, which seL4's `lookupTargetSlot` refuses
 in its turn, after the untyped's checks (`Architecture.asidControlDstSlot`). -/
-def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
+noncomputable def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (st : SystemState) : Except KernelError (CSpaceAddr × Option Capability) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -4265,6 +4403,46 @@ def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n
       match lookupSlot callerTcb rootAddr st with
       | .error f => .error (.failedLookup false f)
       | .ok rootRef => .ok (parent, SystemState.lookupSlotCap st rootRef)
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `resolveMakePoolSlots` in continuation form (`resolveMakePoolSlotsK_eq`):
+the untyped's and the root's slots handed on, the root's capability read where
+it is used.  Its one caller answers with the refusal itself, so a failed lookup's
+is built out of line (`KernelError.failedLookupBuilt`). -/
+@[inline] def resolveMakePoolSlotsK {α : Type} (callerTid : SeLe4n.ThreadId)
+    (utAddr rootAddr : SeLe4n.CPtr) (st : SystemState) (onErr : KernelError → α)
+    (onOk : CSpaceAddr → CSpaceAddr → α) : α :=
+  match st.getTcb? callerTid with
+  | none => onErr .objectNotFound
+  | some callerTcb =>
+    lookupSlotK callerTcb utAddr st
+      (fun t a b c => onErr (.failedLookupBuilt false t a b c))
+      fun pCnode pSlot =>
+        lookupSlotK callerTcb rootAddr st
+          (fun t a b c => onErr (.failedLookupBuilt false t a b c))
+          fun rCnode rSlot =>
+            onOk { cnode := pCnode, slot := pSlot } { cnode := rCnode, slot := rSlot }
+
+theorem resolveMakePoolSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
+    (utAddr rootAddr : SeLe4n.CPtr) (st : SystemState) (onErr : KernelError → α)
+    (onOk : CSpaceAddr → Option Capability → α) :
+    resolveMakePoolSlotsK callerTid utAddr rootAddr st onErr
+        (fun parent rootRef => onOk parent (SystemState.lookupSlotCap st rootRef)) =
+      match resolveMakePoolSlots callerTid utAddr rootAddr st with
+      | .error e => onErr e
+      | .ok (parent, rootCap?) => onOk parent rootCap? := by
+  unfold resolveMakePoolSlotsK resolveMakePoolSlots
+  cases st.getTcb? callerTid with
+  | none => rfl
+  | some callerTcb =>
+    simp only [lookupSlotK_eq, KernelError.failedLookupBuilt_eq,
+      KernelError.failedLookupOfWords_word]
+    cases lookupSlot callerTcb utAddr st with
+    | error f => rfl
+    | ok parent =>
+      dsimp only
+      cases lookupSlot callerTcb rootAddr st <;> rfl
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -4450,10 +4628,9 @@ walk that stops short refuses at the latest
 walk that stops short, so no state is held. -/
 def asidControlMakePoolWalkRefusalAt (tid : SeLe4n.ThreadId) (utAddr rootAddr : SeLe4n.CPtr)
     (index : SeLe4n.CPtr) (depth : Nat) (st : SystemState) : KernelError :=
-  match resolveMakePoolSlots tid utAddr rootAddr st with
-  | .error e => e
-  | .ok (parent, rootCap?) =>
-    match Architecture.asidControlMakePoolChecks parent rootCap? index depth st with
+  resolveMakePoolSlotsK tid utAddr rootAddr st id fun parent rootRef =>
+    match Architecture.asidControlMakePoolChecks parent (SystemState.lookupSlotCap st rootRef)
+        index depth st with
     | .error e => e
     -- Never taken on a walk that stops short (`asidControlMakePoolFromCap_of_walkRefused`).
     | .ok _ => .illegalState
@@ -4469,6 +4646,11 @@ theorem asidControlMakePoolFromCap_of_walkRefused {tid : SeLe4n.ThreadId}
     asidControlMakePoolFromCap tid (some utAddr) (some rootAddr) (.ok args) st =
       .error (asidControlMakePoolWalkRefusalAt tid utAddr rootAddr args.dstIndex args.dstDepth st) := by
   unfold asidControlMakePoolWalkRefusalAt
+  rw [resolveMakePoolSlotsK_eq tid utAddr rootAddr st id (fun parent rootCap? =>
+    match Architecture.asidControlMakePoolChecks parent rootCap? args.dstIndex args.dstDepth
+        st with
+    | .error e => e
+    | .ok _ => .illegalState)]
   unfold asidControlMakePoolFromCap
   dsimp only
   cases hS : resolveMakePoolSlots tid utAddr rootAddr st with
@@ -4651,7 +4833,7 @@ theorem resolveVSpaceMapFrame_ok_authorised
     ∃ (callerTcb : TCB) (frameObjId : SeLe4n.ObjId),
       st.getTcb? callerTid = some callerTcb ∧
       syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.frame,
           requiredRight := none } st = .ok (frameCap, st) ∧
       frameCap.target = .object frameObjId ∧
@@ -4665,7 +4847,7 @@ theorem resolveVSpaceMapFrame_ok_authorised
     rw [hCaller] at h
     simp only at h
     cases hLk : syscallLookupCap
-        { callerId := callerTid, cspaceRootCap := callerTcb.spaceCells[0],
+        { callerId := callerTid, cspaceRootCap := callerTcb.cspaceRootCap,
           capAddr := args.frame,
           requiredRight := none } st with
     | error e => rw [hLk] at h; cases h
@@ -4748,13 +4930,31 @@ ABI.  The refusal is seL4's rights refusal for an invocation,
 call), numbered as the frame capability, `vspaceMapFrameCapNumber`.  Read from
 the frame before any write, on the fresh mapping's path and on the remap's
 (`vspaceRemapRefusal`), so a refused map writes nothing. -/
-def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
+noncomputable def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
     (perms : PagePermissions) : Except KernelError Unit :=
   if perms.write && !frameCap.hasRight .write then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
   else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
+
+/-- `frameMappingAdmissible` on whether the frame capability has the write
+right, so a caller passes no capability. -/
+def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
+    (perms : PagePermissions) : Except KernelError Unit :=
+  if perms.write && !canWrite then .error .illegalAuthority
+  else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
+    .error .policyDenied
+  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
+  else .ok ()
+
+/-- `frameMappingAdmissible` as compiled. -/
+@[inline] def frameMappingAdmissibleImpl (frameCap : Capability) (frame : FrameObject)
+    (perms : PagePermissions) : Except KernelError Unit :=
+  frameMappingAdmissibleW (frameCap.hasRight .write) frame perms
+
+@[csimp] theorem frameMappingAdmissible_eq_impl :
+    @frameMappingAdmissible = @frameMappingAdmissibleImpl := rfl
 
 /-- **WS-SX SX43 (D72): an admitted mapping does not conflict with its frame's
 mode.** -/
@@ -4820,7 +5020,7 @@ theorem frameMappingAdmissible_cacheable_iff_ram (frameCap : Capability)
 
 /-- The object a frame capability names — `resolveVSpaceMapFrame` admits only a
 capability naming an object, so the fallback is never taken on the map path. -/
-def frameCapObjId (cap : Capability) : SeLe4n.ObjId :=
+@[inline] def frameCapObjId (cap : Capability) : SeLe4n.ObjId :=
   match cap.target with
   | .object id => id
   | _ => SeLe4n.ObjId.sentinel
@@ -5169,6 +5369,8 @@ def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.
           | .error e => .error e
           | .ok args => .ok (rootId, args)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolvePageMapOperands` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair, root pair or result pair is
 built (`resolvePageMapOperandsK_eq`). -/
@@ -5445,7 +5647,7 @@ binds, so the two tiers cannot disagree about which notification is bound. -/
       | some callerTcb =>
         let ntfnGate : SyscallGate := {
           callerId      := tid
-          cspaceRootCap := callerTcb.spaceCells[0]
+          cspaceRootCap := callerTcb.cspaceRootCap
           capAddr       := args.notificationCPtr
           requiredRight := some .read
         }
@@ -6463,7 +6665,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           | some callerTcb =>
               simp only [hCaller] at hStep
               try dsimp only at hStep
-              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.spaceCells[0], capAddr := args.notificationCPtr, requiredRight := some .read } st with
+              cases hCap2 : resolveBindNotificationCap { callerId := tid, cspaceRootCap := callerTcb.cspaceRootCap, capAddr := args.notificationCPtr, requiredRight := some .read } st with
               | error e => simp only [hCap2] at hStep; cases hStep
               | ok notifId =>
                   simp only [hCap2] at hStep
@@ -7884,7 +8086,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
               -- the unchecked one exactly when that gate admits
               -- (`replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed`).
               replyTransferOnCoreChecked ctx tid callerTid decoded.msgInfo decoded.msgRegs
-                { registers := body, badge := cap.badge } (cap.rights.mem .grant) executingCore st
+                { registers := body, badge := none } (cap.rights.mem .grant) executingCore st
             else .error .replyCapInvalid
     | _ => fun _ => .error (.invalidCapability 0)
   -- T6-I: CSpace mint — checked for source→destination CNode flow
@@ -8040,8 +8242,8 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           | .ok (some (rid, prevCaller, replyBadge, replyGrant)) =>
               -- WS-SX SX7.3: the reply capability is named by `replyRegister`
               -- (x6), so the reply's payload is the whole message, MR0 on.
-              -- The reply badge is the *reply cap's* badge (`replyBadge`), not
-              -- the endpoint receive cap's.
+              -- A reply delivers badge 0 (`replyBadge` is always `none`), as
+              -- seL4's `doReplyTransfer` does; never a capability's badge.
               let msg : IpcMessage :=
                 { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
                   badge := replyBadge }
@@ -8850,7 +9052,7 @@ noncomputable def replyRecvAfterReplyTaint (ctx : LabelingContext) (decoded : Sy
 through, as `dispatchSyscallChecked` builds it. -/
 noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SyscallGate :=
-  { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+  { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
     requiredRight := syscallRequiredRight decoded.syscallId }
 
 /-- **The state a refused answering reply-receive reports, with its reply's
@@ -9678,12 +9880,12 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
     by_cases hSig : receiveCompletesSignal ctx st tid = true
     · rw [if_pos hSig] at h
       obtain ⟨s, epId, hE, hRun⟩ := replyRecvCompletesSignalArmThen_ok h
-      obtain ⟨⟨target, rights, badge⟩, hL, hA, hT⟩ := replyRecvReceiveEndpoint_resolved hE
-      dsimp only at hT
-      subst hT
+      obtain ⟨cap, hL, hA, hT⟩ := replyRecvReceiveEndpoint_resolved hE
       refine ⟨s, _, ?_, hL, hA, ?_⟩
       · intro h0; cases h0
       unfold dispatchWithCapChecked dispatchCapabilityOnly
+      dsimp only
+      rw [hT]
       dsimp only
       rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
       rw [hX]
@@ -9702,12 +9904,12 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
         obtain ⟨summary, s'⟩ := r
         rw [hT] at h
         obtain ⟨s, epId, hE, hRun⟩ := replyRecvTransferThen_ok hT
-        obtain ⟨⟨target, rights, badge⟩, hL, hA, hTg⟩ := replyRecvReceiveEndpoint_resolved hE
-        dsimp only at hTg
-        subst hTg
+        obtain ⟨cap, hL, hA, hTg⟩ := replyRecvReceiveEndpoint_resolved hE
         refine ⟨s, _, ?_, hL, hA, ?_⟩
         · intro h0; cases h0
         unfold dispatchWithCapChecked dispatchCapabilityOnly
+        dsimp only
+        rw [hTg]
         dsimp only
         rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
         rw [hX]
@@ -9892,7 +10094,7 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
     | some (.tcb tcb) =>
       let gate : SyscallGate := {
         callerId     := tid
-        cspaceRootCap := tcb.spaceCells[0]
+        cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
         requiredRight := syscallRequiredRight decoded.syscallId
       }
@@ -10104,7 +10306,7 @@ noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
     | some (.tcb tcb) =>
       let gate : SyscallGate := {
         callerId     := tid
-        cspaceRootCap := tcb.spaceCells[0]
+        cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
         requiredRight := syscallRequiredRight decoded.syscallId
       }
@@ -11075,7 +11277,7 @@ theorem dispatchWithCapChecked_reply_populates_msg
             -- delivered-message staging (`replyTransferOnCore_of_no_fault`).
             if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf callerTid) then
               replyTransferOnCoreChecked ctx tid callerTid decoded.msgInfo decoded.msgRegs
-                { registers := body, badge := cap.badge } (cap.rights.mem .grant) executingCore st
+                { registers := body, badge := none } (cap.rights.mem .grant) executingCore st
             else .error .replyCapInvalid := by
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget]
 
@@ -11433,7 +11635,7 @@ theorem dispatchArm_call_frame_delivered_by_reply
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf callerTid) = true)
     (hDispatch : endpointReplyCrossCoreDispatchChecked ctx tid callerTid
         { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
-          badge := cap.badge }
+          badge := none }
         executingCore st = (st1, .ok sgi))
     (summary : CapTransferSummary) (stX : SystemState)
     (hX : replyTransferCaps st tid callerTid (cap.rights.mem .grant) st1 = .ok (summary, stX))
@@ -12194,7 +12396,7 @@ theorem dispatchSyscallChecked_type_before_rights
     (hLookup : SystemState.lookupSlotCap st ref = some cap)
     (hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
@@ -12231,7 +12433,7 @@ theorem dispatchSyscallChecked_extraCaps_before_type
   -- failure names a syscall other than `.replyRecv`.
   have hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
@@ -12266,7 +12468,7 @@ theorem dispatchSyscallChecked_extraCaps_before_null
   -- failure names a syscall other than `.replyRecv`.
   have hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
@@ -12296,7 +12498,7 @@ theorem dispatchSyscallChecked_right_after_type
     (hNotReserved : SeLe4n.Kernel.capTargetsReservedKernelObject cap = false)
     (hNA : decoded.syscallId ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
-        { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := syscallRequiredRight decoded.syscallId }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
@@ -12341,7 +12543,7 @@ theorem dispatchSyscallChecked_requires_right
         ∃ s cap ref,
           ((decoded.syscallId ≠ .replyRecv ∨
             replyRecvAnsweringReply? ctx
-              { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+              { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
                 requiredRight := syscallRequiredRight decoded.syscallId }
               decoded tid st = none) → s = st) ∧
           lookupSlot tcb decoded.capAddr s = .ok ref ∧
@@ -12402,7 +12604,7 @@ theorem syscallEntryChecked_implies_capability_held
           ∃ s cap ref,
             ((decoded.syscallId ≠ .replyRecv ∨
               replyRecvAnsweringReply? ctx
-                { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
+                { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
                   requiredRight := syscallRequiredRight decoded.syscallId }
                 decoded tid st = none) → s = st) ∧
             lookupSlot tcb decoded.capAddr s = .ok ref ∧
@@ -12552,7 +12754,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
     (∀ (anyCap : Capability) (st' : SystemState),
       dispatchWithCapChecked ctx decoded tid executingCore gate anyCap st ≠ .ok ((), st')) ∧
     dispatchWithCapChecked ctx decoded tid executingCore gate
-        { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } st = .error (.invalidCapability 0) ∧
+        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) st = .error (.invalidCapability 0) ∧
     (∀ (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
         (badge : Option SeLe4n.Badge) (child : Capability) (code : UInt64),
       mintDerivedCap parent rights kind badge = .ok child → child.target = .auditTrail code →

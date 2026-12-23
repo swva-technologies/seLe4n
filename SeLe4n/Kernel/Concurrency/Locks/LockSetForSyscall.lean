@@ -71,6 +71,8 @@ namespace SeLe4n.Kernel.Concurrency
 open SeLe4n
 open SeLe4n.Model
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-SM SM3.C.9 / WS-OD (`v0.35.4`)**: the footprint a `.tcbSuspend` acquires,
 resolved from the pre-state.
 

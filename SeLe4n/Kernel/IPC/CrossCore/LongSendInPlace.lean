@@ -37,13 +37,15 @@ open SeLe4n.Model
 
 /-! ## What an IPC-buffer read reads -/
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- What an IPC-buffer read reads of an object: a thread's buffer slot and
 buffer address, a frame itself -- and a CNode itself, which a capability
 transfer's lookups read (the receive slot the buffer names, the sender's
 extra capabilities) -- nothing of any other object. -/
 @[inline] def ipcBufferViewOf :
     KernelObject → Option ((Option Capability × SeLe4n.VAddr) ⊕ FrameObject ⊕ CNode)
-  | .tcb t => some (.inl (t.spaceCells[2], t.ipcBuffer))
+  | .tcb t => some (.inl (t.ipcBufferCap, t.ipcBuffer))
   | .frame f => some (.inr (.inl f))
   | .cnode cn => some (.inr (.inr cn))
   | _ => none
@@ -103,7 +105,7 @@ theorem getCNode?_eq_view (st : SystemState) (id : SeLe4n.ObjId) :
   | some o => cases o <;> rfl
 
 theorem getTcb?_buffer_eq_view (st : SystemState) (t : SeLe4n.ThreadId) :
-    (st.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) =
+    (st.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) =
       viewBuffer ((st.objects[t.toObjId]?).bind ipcBufferViewOf) := by
   unfold SystemState.getTcb?
   cases st.objects[t.toObjId]? with
@@ -112,11 +114,13 @@ theorem getTcb?_buffer_eq_view (st : SystemState) (t : SeLe4n.ThreadId) :
 
 /-! ## What a read of a buffer's words reads -/
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- What a read of a thread's IPC-buffer words reads of an object: a thread's
 buffer slot and buffer address, and a frame itself -- the reads of
 `ipcBufferViewOf` without the CNodes, which a word read does not look up. -/
 @[inline] def ipcWordViewOf : KernelObject → Option ((Option Capability × SeLe4n.VAddr) ⊕ FrameObject)
-  | .tcb t => some (.inl (t.spaceCells[2], t.ipcBuffer))
+  | .tcb t => some (.inl (t.ipcBufferCap, t.ipcBuffer))
   | .frame f => some (.inr f)
   | _ => none
 
@@ -169,7 +173,7 @@ theorem getFrame?_eq_wordView (st : SystemState) (id : SeLe4n.ObjId) :
   | some o => cases o <;> rfl
 
 theorem getTcb?_buffer_eq_wordView (st : SystemState) (t : SeLe4n.ThreadId) :
-    (st.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) =
+    (st.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) =
       (match (st.objects[t.toObjId]?).bind ipcWordViewOf with
         | some (.inl p) => some p
         | _ => none) := by
@@ -187,8 +191,8 @@ theorem getFrame? (id : SeLe4n.ObjId) : st'.getFrame? id = st.getFrame? id := by
   rw [getFrame?_eq_wordView, getFrame?_eq_wordView, h.1]
 
 theorem getTcb?_buffer (t : SeLe4n.ThreadId) :
-    (st'.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) =
-      (st.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) := by
+    (st'.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) =
+      (st.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) := by
   rw [getTcb?_buffer_eq_wordView, getTcb?_buffer_eq_wordView, h.1]
 
 /-- A read of a thread's IPC buffer reads the same word in both states. -/
@@ -240,8 +244,8 @@ theorem getCNode? (id : SeLe4n.ObjId) : st'.getCNode? id = st.getCNode? id := by
   rw [getCNode?_eq_view, getCNode?_eq_view, h.1]
 
 theorem getTcb?_buffer (t : SeLe4n.ThreadId) :
-    (st'.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) =
-      (st.getTcb? t).map (fun tcb => (tcb.spaceCells[2], tcb.ipcBuffer)) := by
+    (st'.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) =
+      (st.getTcb? t).map (fun tcb => (tcb.ipcBufferCap, tcb.ipcBuffer)) := by
   rw [getTcb?_buffer_eq_view, getTcb?_buffer_eq_view, h.1]
 
 /-- A read of a thread's IPC buffer reads the same word in both states. -/
@@ -263,7 +267,7 @@ end ipcBufferReadsAgree
 /-- A TCB write that keeps the thread's buffer slot and buffer address keeps
 every read. -/
 theorem ipcBufferReadsAgree_mapTcbInPlace (X : SystemState) (r : SeLe4n.ThreadId)
-    (g : TCB → TCB) (hg : ∀ t, (g t).spaceCells[2] = t.spaceCells[2] ∧ (g t).ipcBuffer = t.ipcBuffer) :
+    (g : TCB → TCB) (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
     ipcBufferReadsAgree (X.mapTcbInPlace r g) X := by
   refine ⟨fun x => ?_, rfl⟩
   rw [SystemState.objects_mapTcbInPlace]
@@ -292,7 +296,7 @@ theorem ipcBufferReadsAgree_modifyObject (X : SystemState) (k : SeLe4n.ObjId)
   · rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
 
 theorem ipcBufferReadsAgree_updateTcb (X : SystemState) (r : SeLe4n.ThreadId)
-    (g : TCB → TCB) (hg : ∀ t, (g t).spaceCells[2] = t.spaceCells[2] ∧ (g t).ipcBuffer = t.ipcBuffer) : ipcBufferReadsAgree (X.updateTcb r g) X := by
+    (g : TCB → TCB) (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) : ipcBufferReadsAgree (X.updateTcb r g) X := by
   rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
   exact ipcBufferReadsAgree_mapTcbInPlace X r g hg
 
@@ -318,7 +322,7 @@ writes queue links and the receiver's message slots, never a buffer slot or a
 buffer address. -/
 theorem ipcBufferReadsAgree_storeSendRendezvousWith (st : SystemState)
     (endpointId : SeLe4n.ObjId) (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
-    (g : TCB → TCB) (hg : ∀ t, (g t).spaceCells[2] = t.spaceCells[2] ∧ (g t).ipcBuffer = t.ipcBuffer) :
+    (g : TCB → TCB) (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
     ipcBufferReadsAgree (storeSendRendezvousWith st endpointId head next g) st := by
   unfold storeSendRendezvousWith
   dsimp only
