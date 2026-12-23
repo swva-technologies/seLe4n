@@ -1923,35 +1923,38 @@ theorem auditReadStatus_global_generation_leaks :
   unfold auditStatusWord auditStatusLengthSlots
   decide
 
-/-- WS-SM SM9.A.2 (**why the per-observer drain token was not merely unbuilt but
-unbuildable**): there is no finite family of security domains to key per-observer
-state by.
+/-- A list shorter than `n`, `n` at most the word's `2 ^ 64` values, misses one of
+the first `n` domains. -/
+theorem securityDomain_missing_below (n : Nat) :
+    ∀ domains : List SecurityDomain, n ≤ 2 ^ 64 → domains.length < n →
+      ∃ k, k < n ∧ SecurityDomain.ofNat k ∉ domains := by
+  induction n with
+  | zero => intro l _ h; exact absurd h (Nat.not_lt_zero _)
+  | succ n ih =>
+    intro l hN hLen
+    by_cases hIn : SecurityDomain.ofNat n ∈ l
+    · have hErase := List.length_erase_of_mem hIn
+      have hPos : 0 < l.length := List.length_pos_of_mem hIn
+      obtain ⟨k, hk, hOut⟩ := ih (l.erase (SecurityDomain.ofNat n)) (by omega) (by omega)
+      refine ⟨k, by omega, fun hMem => hOut ?_⟩
+      have hNe : SecurityDomain.ofNat k ≠ SecurityDomain.ofNat n := fun h =>
+        absurd (SecurityDomain.ofNat_injective (by omega) (by omega) h) (by omega)
+      exact (List.mem_erase_of_ne hNe).mpr hMem
+    · exact ⟨n, by omega, hIn⟩
 
-`SecurityDomain.id` is an unbounded `Nat`, so for any list of domains a
-deployment might enumerate there is a domain outside it — hence no `Vector`
-indexed by reader, and no place to put an observer-scoped generation counter.
-The two-class rule of §4b is what replaces it: the generation a caller may see
-is the *global* epoch, and the gate decides whether it sees one at all. -/
-theorem observerScopedGeneration_not_mountable (domains : List SecurityDomain) :
-    ∃ d : SecurityDomain, d ∉ domains := by
-  refine ⟨⟨(domains.map (fun x => x.id)).foldr max 0 + 1⟩, ?_⟩
-  intro hMem
-  have hLe : ∀ (l : List SecurityDomain) (x : SecurityDomain), x ∈ l →
-      x.id ≤ (l.map (fun y => y.id)).foldr max 0 := by
-    intro l
-    induction l with
-    | nil => intro x hx; simp at hx
-    | cons a rest ih =>
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · simp only [List.map_cons, List.foldr_cons]
-        exact Nat.le_max_left _ _
-      · have hRest := ih x hx'
-        simp only [List.map_cons, List.foldr_cons]
-        exact Nat.le_trans hRest (Nat.le_max_right _ _)
-  have := hLe domains _ hMem
-  simp only at this
-  omega
+/-- WS-SM SM9.A.2 (**why the per-observer drain token was not merely unbuilt but
+unbuildable**): no family of security domains smaller than the word's `2 ^ 64`
+values covers every observer.
+
+A domain is any machine word, so for any list of domains a deployment might
+enumerate there is a domain outside it — hence no `Vector` indexed by reader,
+and no place to put an observer-scoped generation counter.  The two-class rule
+of §4b is what replaces it: the generation a caller may see is the *global*
+epoch, and the gate decides whether it sees one at all. -/
+theorem observerScopedGeneration_not_mountable (domains : List SecurityDomain)
+    (hLen : domains.length < 2 ^ 64) : ∃ d : SecurityDomain, d ∉ domains :=
+  let ⟨k, _, hOut⟩ := securityDomain_missing_below _ domains (Nat.le_refl _) hLen
+  ⟨SecurityDomain.ofNat k, hOut⟩
 
 -- ============================================================================
 -- §5  SM9.A.3 — the drain
@@ -3081,8 +3084,8 @@ overwrite it — so a hidden write removes an entry from that reader's view,
 which is §3.7's obligation (b) violated directly.  The counters carry the same
 defect independently: a saturating global `attemptCount` moves on hidden
 activity, so returning it to a partial reader leaks the same bit even with the
-ring fixed.  Partitioning by domain does not type — `SecurityDomain.id` is an
-unbounded `Nat`, so there is no finite family of domains to give a ring each
+ring fixed.  Partitioning by domain does not type — a domain is any
+machine word, so there is no practical family of domains to give a ring each
 (`observerScopedGeneration_not_mountable`, again).
 
 So the ledger is readable **only** under the configured monitor clearance, and

@@ -32,45 +32,59 @@ namespace SeLe4n.Kernel
 -- WS-E5/H-04: Security domains
 -- ============================================================================
 
-/-- WS-E5/H-04: Nat-indexed security domain identifier.
+/-- WS-E5/H-04: security domain identifier, a machine word.
 
-Each domain is identified by a natural number. Domain 0 is conventionally the
-lowest (most public) domain. -/
+Domain 0 is conventionally the lowest (most public) domain. The compiled kernel
+compares and exports the word; `id` is the proof view. -/
 structure SecurityDomain where
-  id : Nat
-  deriving Repr, DecidableEq
+  word : UInt64
+  deriving DecidableEq
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable SecurityDomain where
-  hash a := hash a.id
+  hash a := hash a.word
 
 namespace SecurityDomain
+
+/-- The domain's number. -/
+@[inline] def id (d : SecurityDomain) : Nat := d.word.toNat
+
+/-- A domain's number fits a machine word. -/
+theorem id_lt (d : SecurityDomain) : d.id < 2 ^ 64 := d.word.toNat_lt
 
 /-- The public (lowest) domain. -/
 def lowest : SecurityDomain := ⟨0⟩
 
-/-- WS-H14d: Construct a SecurityDomain from a Nat. -/
-@[inline] def ofNat (n : Nat) : SecurityDomain := ⟨n⟩
+/-- WS-H14d: Construct a SecurityDomain from a Nat, reduced to a word. -/
+@[inline] def ofNat (n : Nat) : SecurityDomain := ⟨UInt64.ofNat n⟩
 
-/-- WS-H14d: Project a SecurityDomain to its underlying Nat. -/
+/-- WS-H14d: Project a SecurityDomain to its number. -/
 @[inline] def toNat (d : SecurityDomain) : Nat := d.id
+
+instance : Repr SecurityDomain where
+  reprPrec d _ := "{ id := " ++ repr d.id ++ " }"
 
 instance : ToString SecurityDomain where
   toString d := s!"domain({d.id})"
 
-/-- WS-H14d: SecurityDomain roundtrip — construct then project. -/
-theorem toNat_ofNat (n : Nat) : (SecurityDomain.ofNat n).toNat = n := rfl
+/-- WS-H14d: SecurityDomain roundtrip — construct then project, for a number
+that fits the word. -/
+theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (SecurityDomain.ofNat n).toNat = n := by
+  simp only [toNat, id, ofNat, UInt64.toNat_ofNat']
+  exact Nat.mod_eq_of_lt h
 
 /-- WS-H14d: SecurityDomain roundtrip — project then reconstruct. -/
-theorem ofNat_toNat (d : SecurityDomain) : SecurityDomain.ofNat d.toNat = d := rfl
+theorem ofNat_toNat (d : SecurityDomain) : SecurityDomain.ofNat d.toNat = d := by
+  simp only [toNat, id, ofNat, UInt64.ofNat_toNat]
 
-/-- WS-H14d: SecurityDomain injectivity. -/
-theorem ofNat_injective {n₁ n₂ : Nat} (h : SecurityDomain.ofNat n₁ = SecurityDomain.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+/-- WS-H14d: SecurityDomain injectivity, on numbers that fit the word. -/
+theorem ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
+    (h : SecurityDomain.ofNat n₁ = SecurityDomain.ofNat n₂) : n₁ = n₂ := by
+  rw [← toNat_ofNat h₁, h, toNat_ofNat h₂]
 
 /-- WS-H14d: SecurityDomain extensionality. -/
 theorem ext {a b : SecurityDomain} (h : a.id = b.id) : a = b := by
-  cases a; cases b; simp_all
+  cases a; cases b; exact congrArg _ (UInt64.toNat_inj.mp h)
 
 end SecurityDomain
 

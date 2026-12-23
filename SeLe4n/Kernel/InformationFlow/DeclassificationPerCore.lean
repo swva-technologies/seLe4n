@@ -2221,7 +2221,7 @@ theorem declassificationSubjectDomain_is_core_selected :
         declassificationSubjectDomainOnCore ctx st c₂ := by
   refine ⟨{ policy := { canFlow := fun _ _ => false }
             objectDomainOf := fun _ => ⟨0⟩
-            threadDomainOf := fun tid => ⟨tid.toNat⟩
+            threadDomainOf := fun tid => ⟨tid.word⟩
             endpointDomainOf := fun _ => ⟨0⟩ },
           { (default : SystemState) with scheduler :=
               (((default : SystemState).scheduler.setCurrentOnCore bootCoreId
@@ -2229,7 +2229,7 @@ theorem declassificationSubjectDomain_is_core_selected :
           bootCoreId, ⟨1, by decide⟩, ?_⟩
   -- core 0 runs thread 1 (domain 1), core 1 runs thread 2 (domain 2)
   simp [declassificationSubjectDomainOnCore, bootCoreId,
-    SeLe4n.ThreadId.toNat, SecurityDomain.mk.injEq]
+    SecurityDomain.mk.injEq]
 
 /-- WS-SM SM8.C / SM9.B (**why the seam is the refusal audit's writer**): a
 refused declassification has **no post-state** — the transition's error arm
@@ -3242,7 +3242,7 @@ non-negotiable — make its occupancy an irreducible inter-domain signal: every
 syscall outcome (`declassify_capacity_refusal_of_full` /
 `auditDrain_flips_declassify_outcome`, `AuditRead.lean` §5c), so subjects in
 unrelated domains share one observable no per-domain partition can split
-(domains are unbounded, the `observerScopedGeneration_not_mountable`
+(a domain is any machine word, the `observerScopedGeneration_not_mountable`
 argument).  PR #870 round 7 registers it as **CC-8**
 (`acceptedCovertChannel_auditOccupancy`, `CovertChannelPerCore.lean`) with the
 alphabet bound `auditOccupancy_alphabet_bounded`;

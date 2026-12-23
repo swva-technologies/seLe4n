@@ -667,8 +667,8 @@ end LabelMap
 /-- Whether a mask admits `a → b` over the four legacy domains (bit
 `4 * a + b` of its low sixteen); no other domain is admitted. -/
 def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
-  decide (a.id < 4) && decide (b.id < 4) &&
-    ((mask >>> UInt64.ofNat (a.id * 4 + b.id)) &&& 1) == 1
+  decide (a.word < 4) && decide (b.word < 4) &&
+    ((mask >>> (a.word * 4 + b.word)) &&& 1) == 1
 
 /-- The empty mask admits nothing. -/
 @[simp] theorem legacyMaskAllows_zero (a b : SecurityDomain) : legacyMaskAllows 0 a b = false := by
@@ -677,7 +677,7 @@ def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
 /-- A domain relation's mask over the four legacy domains. -/
 def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
   (List.range 16).foldl
-    (fun m k => if r ⟨k / 4⟩ ⟨k % 4⟩ then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
+    (fun m k => if r (.ofNat (k / 4)) (.ofNat (k % 4)) then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
 
 /-- WS-E5/H-04: Per-endpoint flow policy allowing fine-grained overrides.
 
@@ -2122,7 +2122,7 @@ theorem embedLegacyLabel_preserves_flow
     | mk dc di =>
       cases sc <;> cases si <;> cases dc <;> cases di <;>
         simp [securityFlowsTo, confidentialityFlowsTo, integrityFlowsTo] at hFlow <;>
-        simp [embedLegacyLabel, DomainFlowPolicy.linearOrder]
+        simp [embedLegacyLabel, DomainFlowPolicy.linearOrder, SecurityDomain.id]
 
 /-! ### WS-SM SM8.C: the faithful lift of the legacy lattice (PR #863 review)
 
@@ -2152,7 +2152,7 @@ reproduce the relation it lifts is the wrong foundation for a policy decision.
 Total, and `none` outside the embedding's image — the four domains `0..3` are the
 only ones `embedLegacyLabel` produces, and a lifted context can name no other. -/
 def unembedLegacyDomain (d : SecurityDomain) : Option SecurityLabel :=
-  match d.id with
+  match d.word with
   | 0 => some { confidentiality := .low,  integrity := .untrusted }
   | 1 => some { confidentiality := .low,  integrity := .trusted }
   | 2 => some { confidentiality := .high, integrity := .untrusted }
