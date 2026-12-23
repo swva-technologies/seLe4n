@@ -26,8 +26,9 @@ look at it. The no-allocation census falls: bignum 2904 to 1507, fresh 402 to
   words apart where they are read and builds nothing; a resolver that hands the
   refusal on builds it in one place (`failedLookupBuilt`).
 - **Object sizes.** A retyped CNode of radix 2 builds 8 cells, 784 bytes (was
-  21, 1008): one array for all its slots, no cell per slot. A reply builds 5
-  cells, 144 bytes (was 6, 168).
+  21, 1008): one array for all its slots, no cell per slot. A thread's
+  space slots are one array too: 10 cells, 2032 bytes (was 23, 2256). A reply
+  builds 5 cells, 144 bytes (was 6, 168).
 - **A reply delivers badge 0**, as seL4's `doReplyTransfer` does. A reply
   delivered the reply capability's own badge before.
 - **A transfer reads each capability from its slot** as it reaches it, as
