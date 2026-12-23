@@ -2677,7 +2677,10 @@ code may assume:
   or its place, because a capability handed to an out-of-line function is
   built on the heap.  Security domains, taint counts and the audit trail's
   stamps, epoch and length are words too (`v0.37.176`), and the audit read
-  computes its answer in words.  A scheduling context names its
+  computes its answer in words.  Times, budgets and periods are words
+  (`v0.37.177`): add them with `timeAdd` (held at the greatest word), subtract
+  with `timeSub`, and in a proof read them as numbers with `timeNat`.  A
+  scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,

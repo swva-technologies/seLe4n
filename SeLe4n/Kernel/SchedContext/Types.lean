@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.TimeWord
 import SeLe4n.Kernel.Concurrency.Types
 
 /-! # SchedContext Types — WS-Z Phase Z1
@@ -31,17 +32,28 @@ namespace SeLe4n.Kernel
 -- Z1-B: Budget typed wrapper
 -- ============================================================================
 
-/-- CPU time budget in ticks. Represents the amount of CPU time a scheduling
-context is allowed to consume per period. -/
+/-- CPU time budget in ticks, a machine word. Represents the amount of CPU time
+a scheduling context is allowed to consume per period. The compiled kernel
+computes on the word; `val` is the proof view. -/
 structure Budget where
-  val : Nat
-deriving DecidableEq, Repr, Inhabited
+  word : UInt64
+deriving DecidableEq, Repr
 
 namespace Budget
 
+/-- The budget as a number. -/
+def val (b : Budget) : Nat := b.word.toNat
+
+@[simp] theorem val_mk (w : UInt64) : (Budget.mk w).val = w.toNat := rfl
+
+theorem val_lt (b : Budget) : b.val < 2 ^ 64 := b.word.toNat_lt
+
+theorem word_eq_zero_iff (b : Budget) : b.word = 0 ↔ b.val = 0 := by
+  rw [← UInt64.toNat_inj]; rfl
+
 @[inline] def zero : Budget := ⟨0⟩
-@[inline] def isZero (b : Budget) : Bool := b.val == 0
-@[inline] def isPositive (b : Budget) : Bool := b.val > 0
+@[inline] def isZero (b : Budget) : Bool := b.word == 0
+@[inline] def isPositive (b : Budget) : Bool := 0 < b.word
 
 -- AE3-H/SC-06: `Budget.refill` deleted — had inverted semantics (capped down
 -- to ceiling instead of refilling up). Unused by CBS engine; `applyRefill`
@@ -50,28 +62,48 @@ namespace Budget
 end Budget
 
 instance : BEq Budget where
-  beq a b := a.val == b.val
+  beq a b := a.word == b.word
 
 -- ============================================================================
 -- Z1-C: Period typed wrapper
 -- ============================================================================
 
-/-- Replenishment period in ticks. Must be > 0 for well-formedness.
-The CBS algorithm replenishes a SchedContext's budget every `period` ticks. -/
+/-- Replenishment period in ticks, a machine word. Must be > 0 for
+well-formedness.  The CBS algorithm replenishes a SchedContext's budget every
+`period` ticks.  The compiled kernel computes on the word; `val` is the proof
+view. -/
 structure Period where
-  val : Nat
-deriving DecidableEq, Repr, Inhabited
+  word : UInt64
+deriving DecidableEq, Repr
 
 namespace Period
 
+/-- The period as a number. -/
+def val (p : Period) : Nat := p.word.toNat
+
+@[simp] theorem val_mk (w : UInt64) : (Period.mk w).val = w.toNat := rfl
+
 /-- Default period: 10000 ticks. -/
 @[inline] def default : Period := ⟨10000⟩
-@[inline] def isPositive (p : Period) : Bool := p.val > 0
+@[inline] def isPositive (p : Period) : Bool := 0 < p.word
 
 end Period
 
+/-- **Times and amounts read as numbers**: every order, equality, sum,
+difference and minimum of words, as one set of rewrites for `omega`. -/
+theorem timeNat :
+    (∀ a b : UInt64, a ≤ b ↔ a.toNat ≤ b.toNat) ∧ (∀ a b : UInt64, a < b ↔ a.toNat < b.toNat) ∧
+    (∀ a b : UInt64, a = b ↔ a.toNat = b.toNat) ∧
+    (∀ a b : UInt64, (timeAdd a b).toNat = min (a.toNat + b.toNat) (2 ^ 64 - 1)) ∧
+    (∀ a b : UInt64, (timeSub a b).toNat = a.toNat - b.toNat) ∧
+    (∀ a b : UInt64, (timeMin a b).toNat = min a.toNat b.toNat) ∧
+    (∀ b : Budget, b.val = b.word.toNat) ∧ (∀ p : Period, p.val = p.word.toNat) :=
+  ⟨fun _ _ => UInt64.le_iff_toNat_le, fun _ _ => UInt64.lt_iff_toNat_lt,
+    fun _ _ => UInt64.toNat_inj.symm, timeAdd_toNat, timeSub_toNat, timeMin_toNat,
+    fun _ => rfl, fun _ => rfl⟩
+
 instance : BEq Period where
-  beq a b := a.val == b.val
+  beq a b := a.word == b.word
 
 -- ============================================================================
 -- Z1-D: Bandwidth computed type
@@ -82,7 +114,7 @@ Utilization = budget/period. Integer arithmetic only (per-mille). -/
 structure Bandwidth where
   budget : Nat
   period : Nat
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Repr
 
 namespace Bandwidth
 
@@ -125,10 +157,55 @@ seL4 uses MIN_REFILLS=2, MAX_REFILLS varies. We use 8 as a balance
 between precision and proof complexity. -/
 def maxReplenishments : Nat := 8
 
+/-- `maxReplenishments`, as the word the kernel compares. -/
+@[inline] def maxRefillsWord : UInt64 := 8
+
+theorem maxRefillsWord_toNat : maxRefillsWord.toNat = maxReplenishments := rfl
+
 /-- seL4-MCS's `MIN_REFILLS`: the refills every configure gives a context
 beyond its extra ones (`invokeSchedControl_ConfigureFlags` is handed
 `extra_refills + MIN_REFILLS`). -/
 def configureMinRefills : Nat := 2
+
+/-- `configureMinRefills`, as the word the kernel compares. -/
+@[inline] def minRefillsWord : UInt64 := 2
+
+theorem minRefillsWord_toNat : minRefillsWord.toNat = configureMinRefills := rfl
+
+/-- Core `c`'s index, as the word a context's `releaseCoreCode` holds. -/
+@[inline] def coreWord (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 := UInt64.ofNat c.val
+
+theorem coreWord_toNat (c : SeLe4n.Kernel.Concurrency.CoreId) : (coreWord c).toNat = c.val := by
+  have h : c.val < 4 := c.isLt
+  unfold coreWord
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
+theorem eq_coreWord_iff {w : UInt64} {c : SeLe4n.Kernel.Concurrency.CoreId} :
+    w = coreWord c ↔ w.toNat = c.val := by
+  rw [← UInt64.toNat_inj, coreWord_toNat]
+
+theorem coreWord_inj {c d : SeLe4n.Kernel.Concurrency.CoreId} : coreWord c = coreWord d ↔ c = d := by
+  rw [eq_coreWord_iff, coreWord_toNat]; exact Fin.val_inj
+
+/-- The word a context's `releaseCoreCode` holds on no core's release queue: one
+past the last core. -/
+@[inline] def noReleaseCoreWord : UInt64 := UInt64.ofNat SeLe4n.Kernel.Concurrency.numCores
+
+theorem noReleaseCoreWord_toNat :
+    noReleaseCoreWord.toNat = SeLe4n.Kernel.Concurrency.numCores := rfl
+
+/-- A core's word is below the no-core word. -/
+theorem coreWord_lt_none (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    coreWord c < noReleaseCoreWord := by
+  rw [UInt64.lt_iff_toNat_lt, coreWord_toNat, noReleaseCoreWord_toNat]; exact c.isLt
+
+@[simp] theorem noReleaseCoreWord_le_coreWord (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    noReleaseCoreWord ≤ coreWord c ↔ False :=
+  iff_false_intro (UInt64.not_le.mpr (coreWord_lt_none c))
+
+@[simp] theorem noReleaseCoreWord_eq_coreWord (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    noReleaseCoreWord = coreWord c ↔ False :=
+  iff_false_intro fun h => absurd (coreWord_lt_none c) (h ▸ UInt64.lt_irrefl _)
 
 /-- **The most extra refills a configure admits**: seL4-MCS's
 `refill_absolute_max(cap) - MIN_REFILLS`, the `rangeErrorMax` of
@@ -140,8 +217,8 @@ def configureMaxExtraRefills : UInt64 := UInt64.ofNat (maxReplenishments - confi
 the `amount` is added back to the SchedContext's `budgetRemaining`. -/
 structure ReplenishmentEntry where
   amount : Budget
-  eligibleAt : Nat
-deriving DecidableEq, Repr, Inhabited
+  eligibleAt : UInt64
+deriving DecidableEq, Repr
 
 namespace ReplenishmentEntry
 
@@ -312,9 +389,9 @@ structure SchedContext where
       `refill_update` their `max_refills`; the refill capacity the object
       holds, `maxReplenishments`, bounds it.  A context never configured
       holds the capacity. -/
-  refillMax : Nat := maxReplenishments
+  refillMax : UInt64 := maxRefillsWord
   budgetRemaining : Budget
-  periodStart : Nat := 0
+  periodStart : UInt64 := 0
   /-- WS-ZA ZA5.2: the pending replenishments, read through
       `SchedContext.replenishments` and written through
       `SchedContext.withReplenishments`.  The first entry is held in the
@@ -323,28 +400,28 @@ structure SchedContext where
       in the context's slot; a list held whole was two fresh cells on a
       context with no refill yet. -/
   refillHeadPresent : Bool := false
-  refillHeadAmount : Nat := 0
-  refillHeadEligibleAt : Nat := 0
+  refillHeadAmount : UInt64 := 0
+  refillHeadEligibleAt : UInt64 := 0
   /-- WS-ZA ZA6.3: the replenishments after the first, as seL4-MCS keeps its
       refills in the scheduling context's own storage (`sc_refills`): a count
       and `maxReplenishments - 1` slots of the context's own fields, read
       through `SchedContext.refillTail`.  A refill scheduled behind the first
       writes a slot in place; a list was a fresh cell and a fresh entry. -/
-  refillTailCount : Nat := 0
-  refillSlot1Amount : Nat := 0
-  refillSlot1EligibleAt : Nat := 0
-  refillSlot2Amount : Nat := 0
-  refillSlot2EligibleAt : Nat := 0
-  refillSlot3Amount : Nat := 0
-  refillSlot3EligibleAt : Nat := 0
-  refillSlot4Amount : Nat := 0
-  refillSlot4EligibleAt : Nat := 0
-  refillSlot5Amount : Nat := 0
-  refillSlot5EligibleAt : Nat := 0
-  refillSlot6Amount : Nat := 0
-  refillSlot6EligibleAt : Nat := 0
-  refillSlot7Amount : Nat := 0
-  refillSlot7EligibleAt : Nat := 0
+  refillTailCount : UInt64 := 0
+  refillSlot1Amount : UInt64 := 0
+  refillSlot1EligibleAt : UInt64 := 0
+  refillSlot2Amount : UInt64 := 0
+  refillSlot2EligibleAt : UInt64 := 0
+  refillSlot3Amount : UInt64 := 0
+  refillSlot3EligibleAt : UInt64 := 0
+  refillSlot4Amount : UInt64 := 0
+  refillSlot4EligibleAt : UInt64 := 0
+  refillSlot5Amount : UInt64 := 0
+  refillSlot5EligibleAt : UInt64 := 0
+  refillSlot6Amount : UInt64 := 0
+  refillSlot6EligibleAt : UInt64 := 0
+  refillSlot7Amount : UInt64 := 0
+  refillSlot7EligibleAt : UInt64 := 0
   /-- WS-ZA ZA5.2: the thread this context is bound to, as its code
       (`SeLe4n.ThreadId.optCode`; `0` is none), read through
       `SchedContext.boundThread`.  A bound thread written as `some t` was a heap
@@ -382,8 +459,8 @@ structure SchedContext where
       (`SchedulerState.releaseHeadCode`); the links agree with the abstract
       queue (`SystemState.releaseQueueRefined`). -/
   releaseNextCode : UInt64 := 0
-  releaseCoreCode : Nat := SeLe4n.Kernel.Concurrency.numCores
-  releaseAt : Nat := 0
+  releaseCoreCode : UInt64 := noReleaseCoreWord
+  releaseAt : UInt64 := 0
   /-- WS-ZA ZA6.5: the time this context has been charged for since it was
       last read, seL4-MCS's `sc->scConsumed`.  Every charge adds the time run
       (`SchedContext.chargeBudget`, as seL4's `chargeBudget` adds its
@@ -391,7 +468,7 @@ structure SchedContext where
       seL4's `schedContext_updateConsumed`).  A number held in the context's
       own slot, as the refills are, so a charge allocates nothing.  Outside the
       refill view (`SchedContext.refillView`): no refill invariant reads it. -/
-  consumed : Nat := 0
+  consumed : UInt64 := 0
   /-- WS-ZA ZA6.6: **the thread that has yielded to this context**, seL4-MCS's
       `sc->scYieldFrom`: the thread's id itself, `0` for none (as seL4's
       `NULL`; id `0` is the reserved sentinel).  The thread names the context back
@@ -433,55 +510,24 @@ Written as `notificationCode := n.word` (`0` for none). -/
 /-- WS-ZA ZA6.5: the context with `t` more consumed time (seL4-MCS's
 `sc->scConsumed += consumed` in `chargeBudget`).  One field written, so a
 context held once is written in place. -/
-@[inline] def SchedContext.addConsumed (sc : SchedContext) (t : Nat) : SchedContext :=
-  { sc with consumed := sc.consumed + t }
-
-/-- WS-ZA ZA6.5: the most one read of the consumed time returns: a machine
-word, the one message register it is returned in (seL4-MCS's
-`getMaxTicksToUs()`, the most a read converts without overflow; this kernel's
-time is in ticks, so the bound is the word's). -/
-def consumedReadMax : Nat := SeLe4n.machineWordMax - 1
-
-/-- WS-ZA ZA6.5: the consumed time a read returns (seL4-MCS's
-`schedContext_updateConsumed` result): all of it, or a word's worth when more
-has accumulated. -/
-@[inline] def SchedContext.consumedReading (sc : SchedContext) : Nat :=
-  min sc.consumed consumedReadMax
+@[inline] def SchedContext.addConsumed (sc : SchedContext) (t : UInt64) : SchedContext :=
+  { sc with consumed := timeAdd sc.consumed t }
 
 /-- WS-ZA ZA6.5: the context after a read of its consumed time (seL4-MCS's
-`schedContext_updateConsumed`): what the read returned is taken off, so the
-count restarts at 0, or keeps what a word could not hold. -/
+`schedContext_updateConsumed`): the read returns the whole count, a word, in the
+one message register it has, and the count restarts at 0.  seL4 keeps back what
+one read cannot return (`getMaxTicksToUs()`, its conversion to microseconds);
+this kernel's time is in ticks, so one register always holds the count. -/
 @[inline] def SchedContext.updateConsumed (sc : SchedContext) : SchedContext :=
-  { sc with consumed := sc.consumed - sc.consumedReading }
-
-/-- The read returns a word. -/
-theorem SchedContext.consumedReading_lt_word (sc : SchedContext) :
-    sc.consumedReading < SeLe4n.machineWordMax := by
-  unfold SchedContext.consumedReading consumedReadMax
-  have : 0 < SeLe4n.machineWordMax := by decide
-  omega
-
-/-- The read loses no time: what it returns and what it leaves add up to what
-had accumulated. -/
-theorem SchedContext.consumedReading_add_updateConsumed (sc : SchedContext) :
-    sc.consumedReading + sc.updateConsumed.consumed = sc.consumed := by
-  unfold SchedContext.updateConsumed SchedContext.consumedReading
-  dsimp only
-  omega
-
-/-- seL4-MCS's two cases: a count a word holds is returned whole and reset to
-0; a larger one returns a word's worth and keeps the rest. -/
-theorem SchedContext.updateConsumed_cases (sc : SchedContext) :
-    (sc.consumed < consumedReadMax ∧ sc.consumedReading = sc.consumed ∧
-        sc.updateConsumed.consumed = 0) ∨
-      (consumedReadMax ≤ sc.consumed ∧ sc.consumedReading = consumedReadMax ∧
-        sc.updateConsumed.consumed = sc.consumed - consumedReadMax) := by
-  unfold SchedContext.updateConsumed SchedContext.consumedReading
-  dsimp only
-  omega
+  { sc with consumed := 0 }
 
 /-- WS-ZA ZA6.3: how many replenishments the context holds after its first. -/
 def refillTailCapacity : Nat := maxReplenishments - 1
+
+/-- `refillTailCapacity`, as the word the kernel compares. -/
+@[inline] def refillTailCapacityWord : UInt64 := 7
+
+theorem refillTailCapacityWord_toNat : refillTailCapacityWord.toNat = refillTailCapacity := rfl
 
 /-- **The most refills the context may hold**, its head among them: its
 `refillMax` (seL4-MCS's `scRefillMax`, which `refill_full` compares
@@ -491,15 +537,25 @@ refuses `extra_refills` beyond `configureMaxExtraRefills`, and a round-robin
 configure writes `MIN_REFILLS`), so on every configured context this is its
 `refillMax`; the bound makes the capacity a fact of the definition rather than of
 the callers. -/
-@[inline] def SchedContext.refillLimit (sc : SchedContext) : Nat :=
-  min (max sc.refillMax configureMinRefills) maxReplenishments
+@[inline] def SchedContext.refillLimit (sc : SchedContext) : UInt64 :=
+  timeMin (if sc.refillMax ≤ minRefillsWord then minRefillsWord else sc.refillMax) maxRefillsWord
 
-theorem SchedContext.refillLimit_le (sc : SchedContext) : sc.refillLimit ≤ maxReplenishments :=
-  Nat.min_le_right _ _
+theorem SchedContext.refillLimit_toNat (sc : SchedContext) :
+    sc.refillLimit.toNat =
+      min (max sc.refillMax.toNat configureMinRefills) maxReplenishments := by
+  unfold SchedContext.refillLimit
+  rw [timeMin_toNat, maxRefillsWord_toNat]
+  split <;> rename_i h <;> rw [UInt64.le_iff_toNat_le, minRefillsWord_toNat] at h
+  · rw [minRefillsWord_toNat]; omega
+  · omega
+
+theorem SchedContext.refillLimit_le (sc : SchedContext) :
+    sc.refillLimit.toNat ≤ maxReplenishments := by
+  rw [sc.refillLimit_toNat]; exact Nat.min_le_right _ _
 
 theorem SchedContext.minRefills_le_refillLimit (sc : SchedContext) :
-    configureMinRefills ≤ sc.refillLimit := by
-  unfold SchedContext.refillLimit configureMinRefills maxReplenishments; omega
+    configureMinRefills ≤ sc.refillLimit.toNat := by
+  rw [sc.refillLimit_toNat]; unfold configureMinRefills maxReplenishments; omega
 
 /-- WS-ZA ZA6.3: the `i`-th replenishment after the first (`0`-based), read
 from its slot; past the last slot, an empty entry. -/
@@ -519,18 +575,18 @@ one record update, so a context held once is written in place. -/
 @[inline] def SchedContext.setTailSlot (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
     SchedContext :=
   match i with
-  | 0 => { sc with refillSlot1Amount := e.amount.val, refillSlot1EligibleAt := e.eligibleAt }
-  | 1 => { sc with refillSlot2Amount := e.amount.val, refillSlot2EligibleAt := e.eligibleAt }
-  | 2 => { sc with refillSlot3Amount := e.amount.val, refillSlot3EligibleAt := e.eligibleAt }
-  | 3 => { sc with refillSlot4Amount := e.amount.val, refillSlot4EligibleAt := e.eligibleAt }
-  | 4 => { sc with refillSlot5Amount := e.amount.val, refillSlot5EligibleAt := e.eligibleAt }
-  | 5 => { sc with refillSlot6Amount := e.amount.val, refillSlot6EligibleAt := e.eligibleAt }
-  | 6 => { sc with refillSlot7Amount := e.amount.val, refillSlot7EligibleAt := e.eligibleAt }
+  | 0 => { sc with refillSlot1Amount := e.amount.word, refillSlot1EligibleAt := e.eligibleAt }
+  | 1 => { sc with refillSlot2Amount := e.amount.word, refillSlot2EligibleAt := e.eligibleAt }
+  | 2 => { sc with refillSlot3Amount := e.amount.word, refillSlot3EligibleAt := e.eligibleAt }
+  | 3 => { sc with refillSlot4Amount := e.amount.word, refillSlot4EligibleAt := e.eligibleAt }
+  | 4 => { sc with refillSlot5Amount := e.amount.word, refillSlot5EligibleAt := e.eligibleAt }
+  | 5 => { sc with refillSlot6Amount := e.amount.word, refillSlot6EligibleAt := e.eligibleAt }
+  | 6 => { sc with refillSlot7Amount := e.amount.word, refillSlot7EligibleAt := e.eligibleAt }
   | _ => sc
 
 /-- WS-ZA ZA6.3: the replenishments after the first, read from the slots. -/
 def SchedContext.refillTail (sc : SchedContext) : List ReplenishmentEntry :=
-  (List.range (min sc.refillTailCount refillTailCapacity)).map sc.tailSlot
+  (List.range (min sc.refillTailCount.toNat refillTailCapacity)).map sc.tailSlot
 
 /-- WS-ZA ZA5.2: the context's pending replenishments, its first entry read
 from its fields and the rest from its slots (ZA6.3).  A record update that
@@ -545,11 +601,11 @@ leaves the refill fields alone reads the old list (`replenishments_mk_self`). -/
 list. -/
 @[simp] theorem SchedContext.replenishments_mk_self (sc : SchedContext)
     (scId : SeLe4n.SchedContextId) (budget : Budget) (period : Period)
-    (badge : UInt64) (sporadic : Bool) (refillMax : Nat)
-    (budgetRemaining : Budget) (periodStart : Nat) (boundThreadCode : UInt64)
+    (badge : UInt64) (sporadic : Bool) (refillMax : UInt64)
+    (budgetRemaining : Budget) (periodStart : UInt64) (boundThreadCode : UInt64)
     (scReplyCode : UInt64)
     (isActive : Bool) (releaseNextCode : UInt64)
-    (releaseCoreCode : Nat) (releaseAt : Nat) (consumed : Nat) (yieldFromCode : UInt64)
+    (releaseCoreCode : UInt64) (releaseAt : UInt64) (consumed : UInt64) (yieldFromCode : UInt64)
     (notificationCode : UInt64) :
     (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReplyCode isActive releaseNextCode releaseCoreCode releaseAt consumed yieldFromCode notificationCode).replenishments = sc.replenishments := rfl
 
@@ -581,9 +637,9 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
     (rs : List ReplenishmentEntry) : SchedContext :=
   { sc.writeTail 0 rs.tail with
     refillHeadPresent := !rs.isEmpty
-    refillHeadAmount := match rs with | e :: _ => e.amount.val | [] => sc.refillHeadAmount
+    refillHeadAmount := match rs with | e :: _ => e.amount.word | [] => sc.refillHeadAmount
     refillHeadEligibleAt := match rs with | e :: _ => e.eligibleAt | [] => sc.refillHeadEligibleAt
-    refillTailCount := rs.tail.length }
+    refillTailCount := UInt64.ofNat rs.tail.length }
 
 @[simp] theorem SchedContext.setTailSlot_scId (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
     (sc.setTailSlot i e).scId = sc.scId := by
@@ -928,13 +984,16 @@ every writer's do (`truncateReplenishments_length_le`). -/
       simp only [List.length_cons] at h; unfold refillTailCapacity; omega
     simp only [SchedContext.replenishments, SchedContext.withReplenishments, List.isEmpty_cons,
       Bool.not_false, if_true, List.cons.injEq, true_and, List.tail_cons]
+    have hCount : (UInt64.ofNat rest.length).toNat = rest.length := by
+      unfold refillTailCapacity maxReplenishments at hl
+      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
     unfold SchedContext.refillTail
     apply List.ext_getElem
-    · simp only [List.length_map, List.length_range]; omega
+    · simp only [List.length_map, List.length_range, hCount]; omega
     · intro k hk _
       simp only [List.getElem_map, List.getElem_range]
       have hk' : k < rest.length := by
-        simp only [List.length_map, List.length_range] at hk; omega
+        simp only [List.length_map, List.length_range, hCount] at hk; omega
       have := SchedContext.writeTail_tailSlot sc 0 rest (by omega) k hk'
       rw [Nat.zero_add] at this
       rw [← this]
@@ -959,7 +1018,7 @@ theorem SchedContext.replenishments_length_le (sc : SchedContext) :
 /-- WS-ZA ZA6.3: the replenishments after the first number `refillTailCount`,
 up to the slots. -/
 theorem SchedContext.refillTail_length (sc : SchedContext) :
-    sc.refillTail.length = min sc.refillTailCount refillTailCapacity := by
+    sc.refillTail.length = min sc.refillTailCount.toNat refillTailCapacity := by
   simp [SchedContext.refillTail]
 
 -- ============================================================================

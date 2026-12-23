@@ -960,7 +960,7 @@ exclusion documented on the structure: projecting a monotonic counter would
 hand every observer a timing channel.  Under SMP the exclusion has to hold on
 each core separately, which is what this theorem says. -/
 theorem onCore_machineTimer (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c : CoreId) (t : Nat) :
+    (s : SystemState) (c : CoreId) (t : UInt64) :
     ObservableState.onCore ctx c L { s with machine := { s.machine with timer := t } }
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

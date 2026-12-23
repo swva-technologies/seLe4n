@@ -178,7 +178,7 @@ theorem releaseUnlinkOn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4
   · rfl
 
 theorem releaseLinkIn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) :
+    (t : UInt64) :
     (st.mapTcbInPlace r g).releaseLinkIn c s t = (st.releaseLinkIn c s t).mapTcbInPlace r g := by
   unfold SystemState.releaseLinkIn
   simp only [SystemState.releasePredBefore_eq, releaseNextOn_mapTcbInPlace,
@@ -192,7 +192,7 @@ theorem releaseRemoveOn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4
   rw [releaseUnlinkOn_mapTcbInPlace]; rfl
 
 theorem releaseInsertOn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) :
+    (t : UInt64) :
     (st.mapTcbInPlace r g).releaseInsertOn c s t = (st.releaseInsertOn c s t).mapTcbInPlace r g := by
   unfold SystemState.releaseInsertOn
   rw [releaseQueuedAnywhere_mapTcbInPlace, SystemState.getSchedContext?_mapTcbInPlace]

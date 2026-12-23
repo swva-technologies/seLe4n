@@ -1599,7 +1599,7 @@ theorem ipcInvariantFull_of_runRequeueOnCore (st : SystemState) (c : CoreId)
 bound arm's candidacy mark and resume tail write scheduler links alone. -/
 theorem schedContextConfigure_preserves_ipcInvariantFull
     (st st' : SystemState) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64)
+    (budget period : UInt64) (extraRefills badge flags : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags
        st = .ok ((), st')) :
@@ -1662,7 +1662,7 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
 the context's thread to the control's core, then the configure there. -/
 theorem schedControlConfigure_preserves_ipcInvariantFull
     (st st' : SystemState) (core : CoreId) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64)
+    (budget period : UInt64) (extraRefills badge flags : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
        st = .ok ((), st')) :

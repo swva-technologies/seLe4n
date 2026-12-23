@@ -67,7 +67,7 @@ configure and the move is read (see the module docstring); the configure then
 runs on the moved state.  A context with no thread to move is configured where
 it is. -/
 noncomputable def schedControlConfigure (core : Concurrency.CoreId) (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) : Kernel Unit :=
+    (budget period : UInt64) (extraRefills badge flags : UInt64) : Kernel Unit :=
   fun st =>
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => schedContextConfigure vScId budget period extraRefills badge flags st
@@ -91,7 +91,7 @@ is, or the move of its thread to the control's core and then a configure
 there.**  Every proof about the arm composes the configure's and the affinity
 change's along this. -/
 theorem schedControlConfigure_ok_cases {core : Concurrency.CoreId} {vScId : ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (h : schedControlConfigure core vScId budget period extraRefills badge flags st =
       .ok ((), st')) :
     schedContextConfigure vScId budget period extraRefills badge flags st = .ok ((), st') ∨
@@ -278,7 +278,7 @@ theorem admissionSlotView_releaseUnlinkOn (c : Concurrency.CoreId) (s : SeLe4n.S
   · rfl
 
 theorem admissionSlotView_releaseLinkIn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) :
+    (t : UInt64) :
     admissionSlotView (st.releaseLinkIn c s t).objects = admissionSlotView st.objects := by
   unfold SystemState.releaseLinkIn
   have h1 : ∀ n, admissionSlotView (st.mapSchedContextInPlace s
@@ -297,7 +297,7 @@ theorem admissionSlotView_releaseRemoveOn (c : Concurrency.CoreId) (s : SeLe4n.S
   admissionSlotView_releaseUnlinkOn st c s
 
 theorem admissionSlotView_releaseInsertOn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) :
+    (t : UInt64) :
     admissionSlotView (st.releaseInsertOn c s t).objects = admissionSlotView st.objects := by
   unfold SystemState.releaseInsertOn; split
   · rfl
@@ -412,6 +412,11 @@ theorem admissionUtilizationFrom_eq (hasEx : Bool) (ex : SeLe4n.ObjId) :
     admissionUtilizationFrom st' hasEx ex = admissionUtilizationFrom st hasEx ex :=
   admissionUtilizationFrom_eq_of_slotView h.slots hasEx ex
 
+/-- The admission question reads that sum. -/
+theorem admissionAdmits_eq (hasEx : Bool) (ex : SeLe4n.ObjId) (b p : UInt64) :
+    admissionAdmits st' hasEx ex b p = admissionAdmits st hasEx ex b p := by
+  unfold admissionAdmits; rw [h.admissionUtilizationFrom_eq]
+
 /-- The store check reads the slot's kind. -/
 theorem storeLeavesIndexAndTypes_eq (id : SeLe4n.ObjId) (ty : KernelObjectType) :
     storeLeavesIndexAndTypes st' id ty = storeLeavesIndexAndTypes st id ty := by
@@ -432,7 +437,7 @@ theorem storeLeavesIndexAndTypes_eq (id : SeLe4n.ObjId) (ty : KernelObjectType) 
 
 /-- **The configure's checks answer alike across the frame.** -/
 theorem schedContextConfigureAdmitted_eq (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) :
+    (budget period : UInt64) (extraRefills badge flags : UInt64) :
     schedContextConfigureAdmitted st' vScId budget period extraRefills badge flags =
       schedContextConfigureAdmitted st vScId budget period extraRefills badge flags := by
   unfold schedContextConfigureAdmitted
@@ -447,7 +452,7 @@ theorem schedContextConfigureAdmitted_eq (vScId : ValidObjId)
       first
       | rfl
       | (dsimp only
-         rw [h.admissionUtilizationFrom_eq, h.storeLeavesIndexAndTypes_eq])
+         rw [h.admissionAdmits_eq, h.storeLeavesIndexAndTypes_eq])
 
 end ConfigureAdmissionFrame
 
@@ -589,7 +594,7 @@ theorem setThreadCpuAffinityWithMigration_of_admitted (st : SystemState)
 the configure's (`schedContextConfigureAdmitted`) and, when the context's thread
 moves, the move's (`setAffinityAdmitted`), all read off the state handed in. -/
 @[inline] def schedControlConfigureAdmitted (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) : Bool :=
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) : Bool :=
   schedContextConfigureAdmitted st vScId budget period extraRefills badge flags &&
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | some sc =>
@@ -601,7 +606,7 @@ moves, the move's (`setAffinityAdmitted`), all read off the state handed in. -/
 /-- **...and its writes**: the move, when the thread moves, and then the
 configure's writes on the moved state. -/
 noncomputable def schedControlConfigurePerform (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) : SystemState :=
   match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | some sc =>
     match schedControlMovedThread? st core sc with
@@ -613,7 +618,7 @@ noncomputable def schedControlConfigurePerform (st : SystemState) (core : Concur
 /-- `schedControlConfigurePerform` as compiled: the moved thread's new home is
 the core's cell of `allCoresSome`, so no `some` is built. -/
 @[inline] def schedControlConfigurePerformImpl (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) : SystemState :=
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) : SystemState :=
   match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | some sc =>
     match schedControlMovedThread? st core sc with
@@ -632,7 +637,7 @@ the core's cell of `allCoresSome`, so no `some` is built. -/
 /-- **An admitted configure through a control succeeds, and its state is the
 perform's.** -/
 theorem schedControlConfigure_of_admitted (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     (h : schedControlConfigureAdmitted st core vScId budget period extraRefills badge flags = true) :
     schedControlConfigure core vScId budget period extraRefills badge flags st =
       .ok ((), schedControlConfigurePerform st core vScId budget period extraRefills badge flags
@@ -663,7 +668,7 @@ theorem schedControlConfigure_of_admitted (st : SystemState) (core : Concurrency
       | error e => simp [hV] at hC'
       | ok u =>
         cases u
-        simp only [hV, hS, Bool.and_eq_true, decide_eq_true_eq] at hC'
+        simp only [hV, hS, Bool.and_eq_true] at hC'
         have hCheck : checkAdmission st
             (configuredSchedContext budget period extraRefills badge flags st.machine.timer
               (configureKeepsHead st sc budget period) sc)
@@ -671,9 +676,8 @@ theorem schedControlConfigure_of_admitted (st : SystemState) (core : Concurrency
           rw [checkAdmission_eq_impl]
           have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
             st.machine.timer (configureKeepsHead st sc budget period) sc
-          simp only [checkAdmissionImpl, admissionUtilizationOf, SchedContext.utilizationPerMille,
-            SchedContext.bandwidth, hb.1, hb.2, decide_eq_true_eq]
-          simpa using hC'.1
+          simp only [checkAdmissionImpl, hb.1, hb.2]
+          exact hC'.1
         dsimp only
         rw [if_pos hCheck]
         obtain ⟨sgi, hMove⟩ := setThreadCpuAffinityWithMigration_of_admitted st t (some core) core hM
@@ -698,15 +702,14 @@ set_option compiler.extract_closed false in
 (`objectNotFound`), admission (`resourceExhausted`), and, when the context's
 thread moves, the move's (`setAffinityRefusalAt`). -/
 @[inline] def schedControlConfigureRefusalAt (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) : KernelError :=
+    (vScId : ValidObjId) (budget period : UInt64) : KernelError :=
   match validateSchedContextParams budget period with
   | .error e => e
   | .ok () =>
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => .objectNotFound
     | some sc =>
-      if !decide (admissionUtilizationFrom st true vScId.val +
-          (Bandwidth.mk budget period).utilization ≤ 1000) then .resourceExhausted
+      if !admissionAdmits st true vScId.val budget period then .resourceExhausted
       else
         match schedControlMovedThread? st core sc with
         | some t => setAffinityRefusalAt st t (some core)
@@ -715,21 +718,19 @@ thread moves, the move's (`setAffinityRefusalAt`). -/
 
 /-- Admission of the configured context reads its budget and period alone. -/
 theorem checkAdmission_configured (st : SystemState) (sc : SchedContext) (vScId : ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (keep : Bool) :
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (keep : Bool) :
     checkAdmission st (configuredSchedContext budget period extraRefills badge flags
         st.machine.timer keep sc) (some vScId.val) =
-      decide (admissionUtilizationFrom st true vScId.val +
-        (Bandwidth.mk budget period).utilization ≤ 1000) := by
+      admissionAdmits st true vScId.val budget period := by
   rw [checkAdmission_eq_impl]
   have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
     st.machine.timer keep sc
-  simp only [checkAdmissionImpl, admissionUtilizationOf, SchedContext.utilizationPerMille,
-    SchedContext.bandwidth, hb.1, hb.2]
+  simp only [checkAdmissionImpl, hb.1, hb.2]
 
 /-- **A configure through a control its checks refuse fails with
 `schedControlConfigureRefusalAt`'s refusal**, before any write. -/
 theorem schedControlConfigure_of_refused (st : SystemState) (core : Concurrency.CoreId)
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     (h : schedControlConfigureAdmitted st core vScId budget period extraRefills badge flags =
       false) :
     schedControlConfigure core vScId budget period extraRefills badge flags st =
@@ -758,8 +759,7 @@ theorem schedControlConfigure_of_refused (st : SystemState) (core : Concurrency.
     cases u
     simp only [hV] at h ⊢
     rw [checkAdmission_configured]
-    cases hA : decide (admissionUtilizationFrom st true vScId.val +
-        (Bandwidth.mk budget period).utilization ≤ 1000) with
+    cases hA : admissionAdmits st true vScId.val budget period with
     | false =>
       cases schedControlMovedThread? st core sc with
       | none =>
@@ -905,7 +905,7 @@ theorem leaveRelease_core (sc : SchedContext) : sc.leaveRelease.releaseCore? = n
 theorem withReleaseNext_core (sc : SchedContext) (n : UInt64) :
     (sc.withReleaseNext n).releaseCore? = sc.releaseCore? := rfl
 
-theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n : UInt64) (t : Nat) :
+theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n : UInt64) (t : UInt64) :
     (sc.joinRelease c n t).releaseCore? = some c :=
   (SchedContext.releaseCore?_eq_some_iff _ c).mpr rfl
 
@@ -923,7 +923,7 @@ theorem releaseUnlinkOn (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.
   · exact refl st d
 
 theorem releaseLinkIn (st : SystemState) (d : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) : releaseCoresMoveOnlyTo (st.releaseLinkIn d s t) st d := by
+    (t : UInt64) : releaseCoresMoveOnlyTo (st.releaseLinkIn d s t) st d := by
   have h1 : ∀ n, releaseCoresMoveOnlyTo (st.mapSchedContextInPlace s
       (SchedContext.joinRelease d n t)) st d := fun n =>
     mapSchedContextInPlace st s (SchedContext.joinRelease d n t) d

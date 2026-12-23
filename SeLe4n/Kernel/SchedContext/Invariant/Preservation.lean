@@ -35,7 +35,7 @@ open SeLe4n.Kernel
 /-- Z5-M: If `validateSchedContextParams` succeeds, the period is positive,
 budget is positive (AK6-A / SC-H01), and budget does not exceed period. -/
 theorem validateSchedContextParams_implies_wellFormed
-    (budget period : Nat)
+    (budget period : UInt64)
     (hOk : validateSchedContextParams budget period = .ok ()) :
     period > 0 ∧ budget > 0 ∧ budget ≤ period := by
   unfold validateSchedContextParams at hOk
@@ -47,10 +47,8 @@ theorem validateSchedContextParams_implies_wellFormed
       · simp at hOk
       · rename_i h1 h2 h3
         simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, not_or] at h1 h2
-        refine ⟨?_, ?_, ?_⟩
-        · omega
-        · omega
-        · omega
+        exact ⟨UInt64.pos_iff_ne_zero.mpr h1.1, UInt64.pos_iff_ne_zero.mpr h2.1,
+          UInt64.not_lt.mp h3⟩
 
 -- ============================================================================
 -- Z5-M: schedContextConfigure output well-formedness
@@ -65,7 +63,7 @@ the stored record held the full budget as its remaining budget *and* a refill of
 the full budget one period on — two budgets in the first period after every
 configure. -/
 theorem configuredSchedContext_schedContextWellFormed
-    (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64) (keep : Bool)
     (hValid : validateSchedContextParams budget period = .ok ())
     (sc : SchedContext) (hPos : sc.refillsPositive) :
     schedContextWellFormed
@@ -82,9 +80,9 @@ theorem configuredSchedContext_schedContextWellFormed
 and the pending refills of the stored context sum to the new budget, whichever
 of seL4-MCS's two forms the configure takes. -/
 theorem configuredSchedContext_refillTotal
-    (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool) (sc : SchedContext) :
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64) (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).refillTotal =
-      budget := by
+      budget.toNat := by
   unfold configuredSchedContext
   split
   · exact SchedContext.refillUpdate_refillTotal _ _ _ _
@@ -98,7 +96,7 @@ rejects failed validation before touching any state. Composing this with
 `scId` is `configuredSchedContext` of the stored context (by construction in
 `schedContextConfigure`), and its well-formedness follows from validation. -/
 theorem schedContextConfigure_success_implies_validated
-    (vScId : ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+    (vScId : ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     (st st' : SystemState)
     (hOk : schedContextConfigure vScId budget period extraRefills badge flags st = .ok ((), st')) :
     validateSchedContextParams budget period = .ok () := by

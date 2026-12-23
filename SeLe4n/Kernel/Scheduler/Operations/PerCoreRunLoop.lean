@@ -112,7 +112,7 @@ def tickClockedState (st : SystemState) (c : CoreId) : SystemState :=
 
 /-- **WS-SM SM5.I**: on the boot core the clock advances by exactly one. -/
 theorem tickClockedState_bootCore_timer (st : SystemState) :
-    (tickClockedState st bootCoreId).machine.timer = st.machine.timer + 1 := by
+    (tickClockedState st bootCoreId).machine.timer = timeAdd st.machine.timer 1 := by
   unfold tickClockedState; rw [if_pos rfl]; exact tick_timer_succ st.machine
 
 /-- **WS-SM SM5.I**: on a non-boot core the clock is untouched (the

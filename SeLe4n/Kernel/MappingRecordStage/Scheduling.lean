@@ -635,7 +635,7 @@ theorem configureResumeBound_mappingStage (st : SystemState) (t : SeLe4n.ThreadI
 context over the old one, places it on its release queue, and runs the
 candidacy mark and the resume tail. -/
 theorem schedContextConfigure_mappingStage {vScId : SeLe4n.ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (h : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st =
       .ok ((), st')) : MappingStage st st' := by
   cases hSc : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
@@ -750,7 +750,7 @@ theorem setThreadCpuAffinityWithMigration_mappingStage {st st' : SystemState}
 /-- WS-ZA ZA6.4: the SchedControl configure moves the bound thread through the
 affinity change and then configures on the moved state; both are stages. -/
 theorem schedControlConfigure_mappingStage {core : CoreId} {vScId : SeLe4n.ValidObjId}
-    {budget period : Nat} {extraRefills badge flags : UInt64} {st st' : SystemState}
+    {budget period : UInt64} {extraRefills badge flags : UInt64} {st st' : SystemState}
     (h : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
       st = .ok ((), st')) : MappingStage st st' := by
   rcases SchedContextOps.schedControlConfigure_ok_cases h with h | ⟨_, _, _, _, -, -, -, hM, h⟩
@@ -963,7 +963,7 @@ theorem sliceExpireOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : Se
 
 theorem spendBudgetOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) : MappingStage st (spendBudgetOnCore st c tid scId sc hSc start ticks) := by
+    (start ticks : UInt64) : MappingStage st (spendBudgetOnCore st c tid scId sc hSc start ticks) := by
   unfold spendBudgetOnCore
   refine MappingStage.trans ?_ (runEnqueueOnCore_mappingStage _ _ _ _)
   exact (MappingStage.rewriteObject_schedContext hSc _
@@ -972,7 +972,7 @@ theorem spendBudgetOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : Se
 theorem budgetExhaustOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (ticks : Nat) : MappingStage st (budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
+    (ticks : UInt64) : MappingStage st (budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
   (((spendBudgetOnCore_mappingStage st c tid scId sc hSc _ ticks).trans
     (markKeyChangeFor_mappingStage _ tid k)).trans
     (timeoutBlockedThreads_mappingStage _ scId c)).trans (MappingStage.of_objects_eq rfl)
@@ -1059,7 +1059,7 @@ theorem yieldOnCore_mappingStage {st st' : SystemState} {c : CoreId}
 /-- One due replenishment: the refill and the wake, under the refill's key hook
 (flags only). -/
 theorem processOneReplenishmentOnCore_mappingStage (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) :
     MappingStage st (processOneReplenishmentOnCore st c scId now) := by
   have hRefill : MappingStage st (refillSchedContext st scId now) := by
     unfold refillSchedContext; exact updateSchedContext_mappingStage _ _ _
@@ -1076,7 +1076,7 @@ theorem processOneReplenishmentOnCore_mappingStage (st : SystemState) (c : CoreI
   · exact hRefill
 
 /-- The replenishment drain: the replenish-queue pop, then a fold of refills. -/
-theorem processReplenishmentsDueOnCore_mappingStage (st : SystemState) (c : CoreId) (now : Nat) :
+theorem processReplenishmentsDueOnCore_mappingStage (st : SystemState) (c : CoreId) (now : UInt64) :
     MappingStage st (processReplenishmentsDueOnCore st c now) := by
   unfold processReplenishmentsDueOnCore
   exact drainDueOnCore_induction (MappingStage st) c now

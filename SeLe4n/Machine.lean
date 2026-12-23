@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.TimeWord
 import SeLe4n.Model.WordArray
 import SeLe4n.Kernel.Concurrency.Types
 
@@ -1071,7 +1072,9 @@ structure MachineState where
       current thread; a dispatch on core `c₀` touches only `c₀`'s bank). -/
   coreRegs : _root_.Vector RegisterFile numCores
   memory : GhostMemory
-  timer : Nat
+  /-- The clock, in ticks: a machine word, held at its greatest value past the
+      last tick it can count (`timeAdd`). -/
+  timer : UInt64
   /-- X2-D: Physical address width carried in machine state so that kernel
       transitions can enforce platform-specific PA bounds without requiring
       a separate `MachineConfig` parameter.  Default 48, the widest output
@@ -2275,7 +2278,7 @@ def setPC (ms : MachineState) (pc : UInt64) : MachineState :=
   ms.setRegsOnCore bootCoreId { ms.regs with pc }
 
 def tick (ms : MachineState) : MachineState :=
-  { ms with timer := ms.timer + 1 }
+  { ms with timer := timeAdd ms.timer 1 }
 
 -- ============================================================================
 -- AG5-G: Interrupt state operations
@@ -2410,7 +2413,7 @@ theorem tick_preserves_memory (ms : MachineState) :
     (tick ms).memory = ms.memory := rfl
 
 theorem tick_timer_succ (ms : MachineState) :
-    (tick ms).timer = ms.timer + 1 := rfl
+    (tick ms).timer = timeAdd ms.timer 1 := rfl
 
 -- ============================================================================
 -- L-02/WS-E6: Default memory zero-initialization proofs

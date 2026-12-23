@@ -556,7 +556,7 @@ object-store invariant — its only write is the refilled SchedContext `insert` 
 existing key), which preserves `invExt`; the non-SchedContext branch is the
 identity. -/
 theorem refillSchedContext_preserves_objects_invExt (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
     (refillSchedContext st scId now).objects.invExt := by
   unfold refillSchedContext
   exact SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv
@@ -564,13 +564,13 @@ theorem refillSchedContext_preserves_objects_invExt (st : SystemState)
 /-- WS-SM SM5.D.4: `refillSchedContext` writes only the object store, leaving the
 scheduler unchanged. -/
 @[simp] theorem refillSchedContext_scheduler_eq (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) :
     (refillSchedContext st scId now).scheduler = st.scheduler := by
   unfold refillSchedContext; exact SystemState.updateSchedContext_scheduler _ _ _
 
 /-- WS-SM SM5.D.4: `refillSchedContext` leaves the machine state unchanged. -/
 @[simp] theorem refillSchedContext_machine_eq (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) :
     (refillSchedContext st scId now).machine = st.machine := by
   unfold refillSchedContext; exact SystemState.updateSchedContext_machine _ _ _
 
@@ -579,7 +579,7 @@ object-store invariant — the state is either the refilled state (refill preser
 `invExt`) or a wake on top of it (`wakeThread` preserves `invExt`), whose
 reschedule mark writes no object. -/
 theorem processOneReplenishmentOnCore_preserves_objects_invExt (st : SystemState)
-    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hInv : st.objects.invExt) :
     (processOneReplenishmentOnCore st execCore scId now).objects.invExt := by
   have hRef : (refillSchedContext st scId now).objects.invExt :=
@@ -595,7 +595,7 @@ theorem processOneReplenishmentOnCore_preserves_objects_invExt (st : SystemState
 /-- WS-SM SM5.D.4 (preservation): `processReplenishmentsDueOnCore` preserves the
 object-store invariant — each refill does, and each re-placement does. -/
 theorem processReplenishmentsDueOnCore_preserves_objects_invExt (st : SystemState)
-    (c : CoreId) (now : Nat) (hInv : st.objects.invExt) :
+    (c : CoreId) (now : UInt64) (hInv : st.objects.invExt) :
     (processReplenishmentsDueOnCore st c now).objects.invExt :=
   processReplenishmentsDueOnCore_induction (fun s => s.objects.invExt) st c now
     (fun s scId h => processOneReplenishmentOnCore_preserves_objects_invExt s c scId now h)
@@ -604,7 +604,7 @@ theorem processReplenishmentsDueOnCore_preserves_objects_invExt (st : SystemStat
 /-- WS-SM SM5.D.4: a replenishment that transitions no thread to runnable is the
 refill alone — it wakes nobody and raises no reschedule flag. -/
 theorem processOneReplenishmentOnCore_of_no_target (st : SystemState)
-    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hNone : replenishWakeTarget st (refillSchedContext st scId now) scId = none) :
     processOneReplenishmentOnCore st execCore scId now =
       markRefillKeyChange st (refillSchedContext st scId now) scId := by
@@ -635,7 +635,7 @@ theorem wakeThread_reschedulePendingOnCore_mono (st : SystemState) (tid : SeLe4n
 /-- WS-ZA ZA6.2: a replenishment only raises reschedule flags — it lowers none,
 so a flag an earlier step of the drain raised survives the rest of it. -/
 theorem processOneReplenishmentOnCore_reschedulePendingOnCore_mono (st : SystemState)
-    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) (d : CoreId)
+    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) (d : CoreId)
     (h : st.scheduler.reschedulePendingOnCore d = true) :
     (processOneReplenishmentOnCore st execCore scId now).scheduler.reschedulePendingOnCore d
       = true := by
@@ -669,7 +669,7 @@ queued thread eligible, which stales the target core's decision (the case PR
 #880 round 7 found, where a thread queued but exhausted on the executing core
 had no placement, no SGI and no preemption to make it visible). -/
 theorem cbsReplenish_can_wake_remote_core (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTarget : replenishWakeTarget st (refillSchedContext st scId now) scId = some tid)
     (hTcb : (refillSchedContext st scId now).getTcb? tid = some tcb)
     (hNotRunning : runningOnSomeCore (refillSchedContext st scId now) tid = false) :
@@ -684,7 +684,7 @@ theorem cbsReplenish_can_wake_remote_core (st : SystemState) (execCore : CoreId)
 /-- WS-ZA ZA6.2: the replenishment that wakes `tid` is the wake on the refilled
 state with the target core's flag marked when `tid` resolves. -/
 theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (tid : SeLe4n.ThreadId)
     (hTarget : replenishWakeTarget st (refillSchedContext st scId now) scId = some tid)
     (hNotRunning : runningOnSomeCore (refillSchedContext st scId now) tid = false) :
     processOneReplenishmentOnCore st execCore scId now =
@@ -852,7 +852,7 @@ theorem timerTickBudgetOnCore_bound_preempts (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId) (sc : SchedContext)
     (st' : SystemState) (b : Bool)
     (hBound : tcb.schedContextBinding = .bound scId)
-    (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (st.machine.timer - 1) = true)
+    (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = true := by
   simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget,
@@ -866,7 +866,7 @@ theorem timerTickBudgetOnCore_bound_not_preempted (st : SystemState) (c : CoreId
     (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId) (sc : SchedContext)
     (st' : SystemState) (b : Bool)
     (hBound : tcb.schedContextBinding = .bound scId)
-    (hSc : st.getSchedContext? scId = some sc) (hBudget : ¬ sc.tickExhausts (st.machine.timer - 1) = true)
+    (hSc : st.getSchedContext? scId = some sc) (hBudget : ¬ sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = false := by
   simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBudget,
@@ -880,7 +880,7 @@ theorem timerTickBudgetOnCore_donated_preempts (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId)
     (originalOwner : SeLe4n.ThreadId) (sc : SchedContext) (st' : SystemState) (b : Bool)
     (hDonated : tcb.schedContextBinding = .donated scId originalOwner)
-    (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (st.machine.timer - 1) = true)
+    (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = true := by
   simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hDonated, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget,
@@ -1160,7 +1160,7 @@ theorem enqueueRunnableOnCore_lastTimeoutErrorsOnCore (st : SystemState) (c : Co
 
 /-- WS-SM SM5.D.4: `processOneReplenishmentOnCore` leaves the machine unchanged. -/
 theorem processOneReplenishmentOnCore_machine_eq (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) :
     (processOneReplenishmentOnCore st ec scId now).machine = st.machine := by
   rw [processOneReplenishmentOnCore, markRefillKeyChange_machine]
   simp only [refillWakeOnCore]
@@ -1174,7 +1174,7 @@ theorem processOneReplenishmentOnCore_machine_eq (st : SystemState) (ec : CoreId
 /-- WS-SM SM5.D.4: `processOneReplenishmentOnCore` leaves every core's
 `lastTimeoutErrors` slot unchanged. -/
 theorem processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (c' : CoreId) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) :
     (processOneReplenishmentOnCore st ec scId now).scheduler.lastTimeoutErrorsOnCore c'
       = st.scheduler.lastTimeoutErrorsOnCore c' := by
   rw [processOneReplenishmentOnCore, markRefillKeyChange_lastTimeoutErrorsOnCore]
@@ -1191,7 +1191,7 @@ theorem processOneReplenishmentOnCore_lastTimeoutErrorsOnCore_eq (st : SystemSta
 /-- WS-SM SM5.D.4: `processReplenishmentsDueOnCore` leaves the machine unchanged —
 the per-core CBS replenishment reads `now := machine.timer` but never advances the
 global timer. -/
-theorem processReplenishmentsDueOnCore_machine_eq (st : SystemState) (c : CoreId) (now : Nat) :
+theorem processReplenishmentsDueOnCore_machine_eq (st : SystemState) (c : CoreId) (now : UInt64) :
     (processReplenishmentsDueOnCore st c now).machine = st.machine :=
   processReplenishmentsDueOnCore_frame (·.machine) st c now
     (fun s scId => processOneReplenishmentOnCore_machine_eq s c scId now)
@@ -1201,7 +1201,7 @@ theorem processReplenishmentsDueOnCore_machine_eq (st : SystemState) (c : CoreId
 `lastTimeoutErrors` slot unchanged (the re-placements write only the release
 queues; the wakes write run queues / objects / flags). -/
 theorem processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq (st : SystemState)
-    (c : CoreId) (now : Nat) (c' : CoreId) :
+    (c : CoreId) (now : UInt64) (c' : CoreId) :
     (processReplenishmentsDueOnCore st c now).scheduler.lastTimeoutErrorsOnCore c'
       = st.scheduler.lastTimeoutErrorsOnCore c' :=
   processReplenishmentsDueOnCore_frame (·.scheduler.lastTimeoutErrorsOnCore c') st c now
@@ -1212,7 +1212,7 @@ theorem processReplenishmentsDueOnCore_lastTimeoutErrorsOnCore_eq (st : SystemSt
 slot unchanged — it refills a SchedContext and may *enqueue* a woken thread, but
 enqueueing is not dispatching. -/
 theorem processOneReplenishmentOnCore_currentOnCore_eq (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (c' : CoreId) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) :
     (processOneReplenishmentOnCore st ec scId now).scheduler.currentOnCore c'
       = st.scheduler.currentOnCore c' := by
   rw [processOneReplenishmentOnCore, markRefillKeyChange_currentOnCore]
@@ -1232,7 +1232,7 @@ enqueueing is not dispatching.  A core that entered the tick vacated leaves the
 drain vacated; since WS-ZA ZA6.2 a drain wake that targets it raises its flag, and
 the tick's local decision (`rescheduleIfPendingOnCore`) dispatches it. -/
 theorem processReplenishmentsDueOnCore_currentOnCore_eq (st : SystemState)
-    (c : CoreId) (now : Nat) (c' : CoreId) :
+    (c : CoreId) (now : UInt64) (c' : CoreId) :
     (processReplenishmentsDueOnCore st c now).scheduler.currentOnCore c'
       = st.scheduler.currentOnCore c' :=
   processReplenishmentsDueOnCore_frame (·.scheduler.currentOnCore c') st c now
@@ -1241,7 +1241,7 @@ theorem processReplenishmentsDueOnCore_currentOnCore_eq (st : SystemState)
 
 /-- WS-ZA ZA6.2: the drain lowers no reschedule flag. -/
 theorem processReplenishmentsDueOnCore_reschedulePendingOnCore_mono (st : SystemState)
-    (c : CoreId) (now : Nat) (d : CoreId) (h : st.scheduler.reschedulePendingOnCore d = true) :
+    (c : CoreId) (now : UInt64) (d : CoreId) (h : st.scheduler.reschedulePendingOnCore d = true) :
     (processReplenishmentsDueOnCore st c now).scheduler.reschedulePendingOnCore d = true :=
   processReplenishmentsDueOnCore_induction (fun s => s.scheduler.reschedulePendingOnCore d = true)
     st c now
@@ -1251,7 +1251,7 @@ theorem processReplenishmentsDueOnCore_reschedulePendingOnCore_mono (st : System
 /-- WS-ZA ZA6.3: the states the drain reaches from `st` with `f` heads still to
 take, each with the fuel it has left — the loop's trace, as the drain's
 statements about a step part way through it read it. -/
-inductive DrainReaches (c : CoreId) (now : Nat) (f₀ : Nat) (st : SystemState) :
+inductive DrainReaches (c : CoreId) (now : UInt64) (f₀ : Nat) (st : SystemState) :
     Nat → SystemState → Prop
   | start : DrainReaches c now f₀ st f₀ st
   | step {g : Nat} {pre : SystemState} :
@@ -1265,7 +1265,7 @@ inductive DrainReaches (c : CoreId) (now : Nat) (f₀ : Nat) (st : SystemState) 
 
 /-- The drain from `st` is the drain from any state it reaches, with the fuel
 left there. -/
-theorem DrainReaches.drain_eq {c : CoreId} {now f₀ : Nat} {st : SystemState} {g : Nat}
+theorem DrainReaches.drain_eq {c : CoreId} {now : UInt64} {f₀ : Nat} {st : SystemState} {g : Nat}
     {pre : SystemState} (h : DrainReaches c now f₀ st g pre) :
     drainDueOnCore c now f₀ st = drainDueOnCore c now g pre := by
   induction h with
@@ -1280,7 +1280,7 @@ end of the drain.  `pre` is the drain's state when it takes that head, a state
 it reaches (`DrainReaches`), and the flag survives the head's re-placement and
 the rest of the drain (`processReplenishmentsDueOnCore_reschedulePendingOnCore_mono`). -/
 theorem processReplenishmentsDueOnCore_flags_wake_target (st : SystemState) (c : CoreId)
-    (now : Nat) (g : Nat) (pre : SystemState)
+    (now : UInt64) (g : Nat) (pre : SystemState)
     (hReach : DrainReaches c now (st.scheduler.releaseCountOnCore c) st (g + 1) pre)
     (hHead : pre.scheduler.releaseHeadOnCore c ≠ 0)
     (hDue : pre.releaseAtOn c (ReleaseChain.decode (pre.scheduler.releaseHeadOnCore c)) ≤ now)
@@ -1954,7 +1954,7 @@ theorem timerTickBudgetOnCore_notPreempted_scheduler_eq (st : SystemState) (c : 
       obtain ⟨hst, -⟩ := hStep; subst hst
       rfl
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -1966,7 +1966,7 @@ theorem timerTickBudgetOnCore_notPreempted_scheduler_eq (st : SystemState) (c : 
       obtain ⟨hst, -⟩ := hStep; subst hst
       rfl
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2009,7 +2009,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hCur⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2025,7 +2025,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hCur⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2097,7 +2097,7 @@ theorem queueCurrentConsistentOnCore_of_slots {s s' : SchedulerState} {c : CoreI
 the woken thread is not running anywhere (so it is not `c'`'s current thread) —
 exactly `wakeThread_preserves_queueCurrentConsistentOnCore`'s precondition. -/
 theorem processOneReplenishmentOnCore_preserves_queueCurrentConsistentOnCore (st : SystemState)
-    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hcons : queueCurrentConsistentOnCore st.scheduler c') :
     queueCurrentConsistentOnCore (processOneReplenishmentOnCore st execCore scId now).scheduler c' := by
   have hRef : queueCurrentConsistentOnCore (refillSchedContext st scId now).scheduler c' := by
@@ -2121,7 +2121,7 @@ theorem processOneReplenishmentOnCore_preserves_queueCurrentConsistentOnCore (st
 /-- WS-SM SM5.I.8 (prepared discharge): `processReplenishmentsDueOnCore` preserves
 dequeue-on-dispatch consistency on core `c`. -/
 theorem processReplenishmentsDueOnCore_preserves_queueCurrentConsistentOnCore (st : SystemState)
-    (c : CoreId) (now : Nat) (hcons : queueCurrentConsistentOnCore st.scheduler c) :
+    (c : CoreId) (now : UInt64) (hcons : queueCurrentConsistentOnCore st.scheduler c) :
     queueCurrentConsistentOnCore (processReplenishmentsDueOnCore st c now).scheduler c :=
   processReplenishmentsDueOnCore_induction (fun s => queueCurrentConsistentOnCore s.scheduler c)
     st c now
@@ -2146,7 +2146,7 @@ theorem timerTickOnCorePrepared_preserves_queueCurrentConsistentOnCore (st : Sys
 /-- `processOneReplenishmentOnCore` preserves run-queue `Nodup` on every core `c'`
 (refill frames the scheduler; the wake's `RunQueue.insert` preserves `Nodup`). -/
 theorem processOneReplenishmentOnCore_preserves_runQueueUnique (st : SystemState)
-    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hnd : (st.scheduler.runQueueOnCore c').toList.Nodup) :
     ((processOneReplenishmentOnCore st execCore scId now).scheduler.runQueueOnCore c').toList.Nodup := by
   have hRef : ((refillSchedContext st scId now).scheduler.runQueueOnCore c').toList.Nodup := by
@@ -2166,7 +2166,7 @@ theorem processOneReplenishmentOnCore_preserves_runQueueUnique (st : SystemState
 /-- WS-SM SM5.I.8 (prepared discharge): `processReplenishmentsDueOnCore` preserves
 run-queue `Nodup` on core `c`. -/
 theorem processReplenishmentsDueOnCore_preserves_runQueueUnique (st : SystemState)
-    (c : CoreId) (now : Nat) (hnd : (st.scheduler.runQueueOnCore c).toList.Nodup) :
+    (c : CoreId) (now : UInt64) (hnd : (st.scheduler.runQueueOnCore c).toList.Nodup) :
     ((processReplenishmentsDueOnCore st c now).scheduler.runQueueOnCore c).toList.Nodup :=
   processReplenishmentsDueOnCore_induction (fun s => (s.scheduler.runQueueOnCore c).toList.Nodup)
     st c now
@@ -2227,7 +2227,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_forward (st : SystemState) (c
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨t, hx⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2243,7 +2243,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_forward (st : SystemState) (c
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨t, hx⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2334,7 +2334,7 @@ theorem timerTickBudgetOnCore_notPreempted_regsOnCore_eq (st : SystemState) (c :
       obtain ⟨hst, -⟩ := hStep; subst hst
       rfl
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2346,7 +2346,7 @@ theorem timerTickBudgetOnCore_notPreempted_regsOnCore_eq (st : SystemState) (c :
       obtain ⟨hst, -⟩ := hStep; subst hst
       rfl
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2387,7 +2387,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg (st : SystemState) (c
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hTcb, rfl⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2403,7 +2403,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg (st : SystemState) (c
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hTcb, rfl⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2697,7 +2697,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hCur, rfl⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
@@ -2713,7 +2713,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
       obtain ⟨hst, -⟩ := hStep; subst hst
       exact ⟨tcb, hCur, rfl⟩
     | some sc =>
-      by_cases hbg : sc.tickExhausts (st.machine.timer - 1) = true
+      by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
       · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep

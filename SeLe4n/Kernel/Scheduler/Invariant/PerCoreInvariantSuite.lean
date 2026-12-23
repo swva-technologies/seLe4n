@@ -2037,7 +2037,7 @@ theorem scheduleDomainOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
 /-- `refillSchedContext` leaves every thread's `getTcb?` unchanged — its only
 write replaces a `.schedContext` at `scId`, which `getTcb?` never reads. -/
 theorem refillSchedContext_getTcb?_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId) :
+    (now : UInt64) (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId) :
     (refillSchedContext st scId now).getTcb? tid = st.getTcb? tid := by
   -- The refill is a typed update: its two equations replace the split.
   unfold refillSchedContext
@@ -2052,7 +2052,7 @@ theorem refillSchedContext_getTcb?_eq (st : SystemState) (scId : SeLe4n.SchedCon
 safety invariant on every core — it touches only a SchedContext, leaving the
 scheduler, the register banks, and every `getTcb?` unchanged. -/
 theorem refillSchedContext_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (st : SystemState) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hInv : st.objects.invExt)
     (hPre : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp (refillSchedContext st scId now) := by
@@ -2097,7 +2097,7 @@ base safety invariant — `refillSchedContext` preserves it (phase-1 atom) and t
 optional cross-core `wakeThread` preserves it (the per-step single-placement
 guard discharges `wakeThread`'s no-self-current precondition). -/
 theorem processOneReplenishmentOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (st : SystemState) (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hInv : st.objects.invExt)
     (hPre : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp
@@ -2122,7 +2122,7 @@ theorem processOneReplenishmentOnCore_preserves_schedulerInvariantStructuralRegN
 /-- WS-ZA ZA6.3 (tick phase 1 drain): a property every replenishment keeps under
 the object table's invariant, and every re-placement keeps, holds after the drain
 (the object table's invariant is threaded through alongside). -/
-theorem drainDueOnCore_preserves_of_invExt (P : SystemState → Prop) (c : CoreId) (now : Nat)
+theorem drainDueOnCore_preserves_of_invExt (P : SystemState → Prop) (c : CoreId) (now : UInt64)
     (hStep : ∀ s scId, s.objects.invExt → P s → P (processOneReplenishmentOnCore s c scId now))
     (hPlace : ∀ s scId, P s → P (replenishOnCore s c scId))
     (f : Nat) (st : SystemState) (hInv : st.objects.invExt) (h : P st) :
@@ -2136,7 +2136,7 @@ theorem drainDueOnCore_preserves_of_invExt (P : SystemState → Prop) (c : CoreI
 /-- WS-SM SM5.I.8 (tick phase 1): `processReplenishmentsDueOnCore` preserves the
 base safety invariant on every core. -/
 theorem processReplenishmentsDueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (c : CoreId) (now : Nat)
+    (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt)
     (hPre : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp (processReplenishmentsDueOnCore st c now) := by
@@ -3615,7 +3615,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
       · -- case #3: budget exhausted
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
-        generalize ((sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
+        generalize ((sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
         have h1 : allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } :=
           allThreadsTimeSlicePositive_of_insert_schedContext hInv rfl h
@@ -3653,7 +3653,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
       · -- case #3: budget exhausted
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
-        generalize ((sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
+        generalize ((sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
         have h1 : allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } :=
           allThreadsTimeSlicePositive_of_insert_schedContext hInv rfl h
@@ -3747,7 +3747,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
       · -- case #3: budget exhausted → replenish + re-enqueue + timeoutBlockedThreads
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
-        generalize ((sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
+        generalize ((sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
         have h1 : runQueueSafetyOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } c :=
           objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
@@ -3787,7 +3787,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
         obtain ⟨rfl, _⟩ := hStep
         exact objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
           (fun x hx => by
-            rw [getTcb?_insert_schedContext_eq st _ scId sc (sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) hInv hOldSc rfl x]
+            rw [getTcb?_insert_schedContext_eq st _ scId sc (sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) hInv hOldSc rfl x]
             exact hx) h
     · -- a bound context the store does not hold: charged nothing
       simp only [Prod.mk.injEq] at hStep
@@ -3803,7 +3803,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
       · -- case #3
         simp only [Prod.mk.injEq] at hStep
         obtain ⟨rfl, _⟩ := hStep
-        generalize ((sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
+        generalize ((sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) : SeLe4n.Kernel.SchedContext) = scNew
         have h1 : runQueueSafetyOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } c :=
           objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
@@ -3843,7 +3843,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
         obtain ⟨rfl, _⟩ := hStep
         exact objects_frame_preserves_runQueueSafetyOnCore st _ c rfl
           (fun x hx => by
-            rw [getTcb?_insert_schedContext_eq st _ scId sc (sc.chargeBudget (st.machine.timer - 1) 1 st.machine.timer) hInv hOldSc rfl x]
+            rw [getTcb?_insert_schedContext_eq st _ scId sc (sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) hInv hOldSc rfl x]
             exact hx) h
     · -- a bound context the store does not hold: charged nothing
       simp only [Prod.mk.injEq] at hStep
@@ -3855,7 +3855,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
 /-- `refillSchedContext` preserves runnable-threads-are-TCBs on every core (it
 frames the scheduler and every `getTcb?`). -/
 theorem refillSchedContext_preserves_runnableThreadsAreTCBsOnCore (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (c' : CoreId) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) (hInv : st.objects.invExt)
     (h : runnableThreadsAreTCBsOnCore st c') :
     runnableThreadsAreTCBsOnCore (refillSchedContext st scId now) c' := by
   intro t ht
@@ -3866,7 +3866,7 @@ theorem refillSchedContext_preserves_runnableThreadsAreTCBsOnCore (st : SystemSt
 /-- `processOneReplenishmentOnCore` preserves runnable-threads-are-TCBs on every
 core `c'` (refill frames it; the wake preserves it). -/
 theorem processOneReplenishmentOnCore_preserves_runnableThreadsAreTCBsOnCore (st : SystemState)
-    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (h : runnableThreadsAreTCBsOnCore st c') :
     runnableThreadsAreTCBsOnCore (processOneReplenishmentOnCore st execCore scId now) c' := by
   have hRefInv : (refillSchedContext st scId now).objects.invExt :=
@@ -3887,7 +3887,7 @@ theorem processOneReplenishmentOnCore_preserves_runnableThreadsAreTCBsOnCore (st
 /-- WS-SM SM5.I.8 (prepared discharge): `processReplenishmentsDueOnCore` preserves
 runnable-threads-are-TCBs on core `c`. -/
 theorem processReplenishmentsDueOnCore_preserves_runnableThreadsAreTCBsOnCore (st : SystemState)
-    (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+    (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
     (h : runnableThreadsAreTCBsOnCore st c) :
     runnableThreadsAreTCBsOnCore (processReplenishmentsDueOnCore st c now) c := by
   simp only [processReplenishmentsDueOnCore]
@@ -3914,7 +3914,7 @@ theorem timerTickOnCorePrepared_preserves_runnableThreadsAreTCBsOnCore (st : Sys
 refill frames the scheduler and every `getTcb?`, and the wake enqueues without
 dispatching. -/
 theorem processOneReplenishmentOnCore_preserves_currentThreadValidOnCore (st : SystemState)
-    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (h : currentThreadValidOnCore st c') :
     currentThreadValidOnCore (processOneReplenishmentOnCore st execCore scId now) c' := by
   have hRefInv := refillSchedContext_preserves_objects_invExt st scId now hInv
@@ -4010,7 +4010,7 @@ theorem wakeThread_preserves_contextMatchesCurrentOnCore (st : SystemState)
 /-- `refillSchedContext` preserves the register-bank match (it frames the
 scheduler, the machine, and every `getTcb?`). -/
 theorem refillSchedContext_preserves_contextMatchesCurrentOnCore (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (c' : CoreId) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) (hInv : st.objects.invExt)
     (h : contextMatchesCurrentOnCore st c') :
     contextMatchesCurrentOnCore (refillSchedContext st scId now) c' := by
   unfold contextMatchesCurrentOnCore at h ⊢
@@ -4024,7 +4024,7 @@ theorem refillSchedContext_preserves_contextMatchesCurrentOnCore (st : SystemSta
 /-- `processOneReplenishmentOnCore` preserves the register-bank match on every
 core `c'`. -/
 theorem processOneReplenishmentOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
-    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (execCore c' : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (h : contextMatchesCurrentOnCore st c') :
     contextMatchesCurrentOnCore (processOneReplenishmentOnCore st execCore scId now) c' := by
   have hRefInv : (refillSchedContext st scId now).objects.invExt :=
@@ -4045,7 +4045,7 @@ theorem processOneReplenishmentOnCore_preserves_contextMatchesCurrentOnCore (st 
 /-- WS-SM SM5.I.8 (prepared discharge): `processReplenishmentsDueOnCore` preserves
 the register-bank match on core `c`. -/
 theorem processReplenishmentsDueOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
-    (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+    (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
     (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (processReplenishmentsDueOnCore st c now) c := by
   simp only [processReplenishmentsDueOnCore]
@@ -4220,7 +4220,7 @@ theorem wakeThread_configDefaultTimeSlice (st : SystemState) (tid : SeLe4n.Threa
 /-- `configDefaultTimeSlice` is preserved by a single replenishment (refill leaves
 the whole scheduler unchanged; the optional wake preserves the field). -/
 theorem processOneReplenishmentOnCore_configDefaultTimeSlice (st : SystemState)
-    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) :
     (processOneReplenishmentOnCore st execCore scId now).scheduler.configDefaultTimeSlice
       = st.scheduler.configDefaultTimeSlice := by
   rw [processOneReplenishmentOnCore, markRefillKeyChange_configDefaultTimeSlice]
@@ -4236,7 +4236,7 @@ theorem processOneReplenishmentOnCore_configDefaultTimeSlice (st : SystemState)
 
 /-- `configDefaultTimeSlice` is preserved by the whole replenishment phase. -/
 theorem processReplenishmentsDueOnCore_configDefaultTimeSlice (st : SystemState)
-    (c : CoreId) (now : Nat) :
+    (c : CoreId) (now : UInt64) :
     (processReplenishmentsDueOnCore st c now).scheduler.configDefaultTimeSlice
       = st.scheduler.configDefaultTimeSlice := by
   simp only [processReplenishmentsDueOnCore]
@@ -4259,7 +4259,7 @@ theorem timerTickOnCorePrepared_configDefaultTimeSlice (st : SystemState) (c : C
 /-- `refillSchedContext` preserves `allThreadsTimeSlicePositive` (it leaves every
 `getTcb?` unchanged — it touches only a SchedContext). -/
 theorem refillSchedContext_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (refillSchedContext st scId now) := by
   intro tid tcb htcb
@@ -4269,7 +4269,7 @@ theorem refillSchedContext_preserves_allThreadsTimeSlicePositive (st : SystemSta
 /-- A single replenishment preserves `allThreadsTimeSlicePositive` (refill frames
 it; the optional wake preserves it). -/
 theorem processOneReplenishmentOnCore_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (execCore : CoreId) (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (processOneReplenishmentOnCore st execCore scId now) := by
   have hRefInv : (refillSchedContext st scId now).objects.invExt :=
@@ -4290,7 +4290,7 @@ theorem processOneReplenishmentOnCore_preserves_allThreadsTimeSlicePositive (st 
 /-- WS-SM SM5.I global strengthening: the whole replenishment phase preserves
 `allThreadsTimeSlicePositive`. -/
 theorem processReplenishmentsDueOnCore_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+    (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
     (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive (processReplenishmentsDueOnCore st c now) := by
   simp only [processReplenishmentsDueOnCore]

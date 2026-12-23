@@ -264,7 +264,7 @@ structure AdapterProofHooks (contract : RuntimeBoundaryContract) where
 theorem adapterAdvanceTimer_ok_preserves_proofLayerInvariantBundle
     (contract : RuntimeBoundaryContract)
     (hooks : AdapterProofHooks contract)
-    (ticks : Nat)
+    (ticks : UInt64)
     (st st' : SystemState)
     (hInv : proofLayerInvariantBundle st)
     (hStep : adapterAdvanceTimer contract ticks st = .ok ((), st')) :
@@ -361,7 +361,7 @@ theorem adapterAdvanceTimer_error_invalidContext_preserves_proofLayerInvariantBu
 
 theorem adapterAdvanceTimer_error_unsupportedBinding_preserves_proofLayerInvariantBundle
     (contract : RuntimeBoundaryContract)
-    (ticks : Nat)
+    (ticks : UInt64)
     (st : SystemState)
     (hInv : proofLayerInvariantBundle st)
     (_hTicks : ticks ≠ 0)
@@ -394,7 +394,7 @@ theorem adapterReadMemory_error_unsupportedBinding_preserves_proofLayerInvariant
 /-- WS-E3/H-07: Timer advancement preserves VSpace invariant bundle.
 Timer-only state changes do not affect the object store or ASID table. -/
 private theorem advanceTimerState_preserves_vspaceInvariantBundle
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (advanceTimerState ticks st) := by
   rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
@@ -672,14 +672,16 @@ theorem proofLayerInvariantBundle_refillsConserved {st : SystemState}
 guarantee): for every scheduling context of a state the bundle holds of, over
 any time-ordered sequence of runs, forfeits and releases from its period start,
 the units it runs in any window of one period number at most its budget
-(`refill_window_bound`, fed the conservation the bundle carries). -/
+(`refill_window_bound`, fed the conservation the bundle carries), for any window
+that ends inside the 64-bit clock (`hw`). -/
 theorem proofLayerInvariantBundle_refill_window_bound {st : SystemState}
     (h : proofLayerInvariantBundle st) {s : SeLe4n.SchedContextId} {sc : SchedContext}
     (hs : st.getSchedContext? s = some sc) (es : List RefillEvent) (w : Nat)
-    (hOrd : refillEventsOrdered sc.periodStart es) :
+    (hw : w + sc.period.val < 2 ^ 64) (hOrd : refillEventsOrdered sc.periodStart es) :
     refillWindowRuns w sc es ≤ sc.budget.val :=
-  refill_window_bound sc es w sc.periodStart (proofLayerInvariantBundle_refillsConserved h hs).1
-    (fun _ => Nat.le_refl _) hOrd
+  refill_window_bound sc es w sc.periodStart hw
+    (proofLayerInvariantBundle_refillsConserved h hs).1
+    (fun _ => UInt64.le_refl _) hOrd
 
 -- ============================================================================
 -- M-08/WS-E6: Architecture assumption consumption bridge theorems
@@ -711,7 +713,7 @@ The adapter checks this contract at the timer-advance boundary and the
 theorem deterministicTimerProgress_consumed_by_advanceTimer
     (contract : RuntimeBoundaryContract)
     (hooks : AdapterProofHooks contract)
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hInv : proofLayerInvariantBundle st)
     (hMono : contract.timerMonotonic st (advanceTimerState ticks st))
     (hTicks : ticks ≠ 0) :
@@ -766,7 +768,7 @@ cannot catch. The 4 in-file theorems are resolved directly; the 5th
 /-- AN6-B.post-audit: `deterministicTimerProgress` consumer name-resolution
     guard. Elaborates iff the theorem exists under its canonical name. -/
 private example : ∀ (_contract : RuntimeBoundaryContract)
-    (_hooks : AdapterProofHooks _contract) (ticks : Nat) (st : SystemState)
+    (_hooks : AdapterProofHooks _contract) (ticks : UInt64) (st : SystemState)
     (_hInv : proofLayerInvariantBundle st)
     (_hMono : _contract.timerMonotonic st (advanceTimerState ticks st))
     (_hTicks : ticks ≠ 0),
@@ -827,7 +829,7 @@ modifies `machine.timer`, leaving all invariant-relevant fields unchanged.
 Lean can see through the record update `{ st with machine := { st.machine with timer := ... } }`
 to verify that `scheduler`, `objects`, `machine.regs`, etc. are definitionally equal. -/
 private theorem advanceTimerState_preserves_capabilityInvariantBundle
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hCap : capabilityInvariantBundle st) :
     capabilityInvariantBundle (advanceTimerState ticks st) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hCap
@@ -835,7 +837,7 @@ private theorem advanceTimerState_preserves_capabilityInvariantBundle
          by exact h4, by exact h5, by exact h6⟩
 
 private theorem advanceTimerState_preserves_ipcInvariantFull
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hIpc : ipcInvariantFull st) :
     ipcInvariantFull (advanceTimerState ticks st) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h14, h17, h18, h19, h20, h21, hBindings⟩ := hIpc
@@ -1115,7 +1117,7 @@ theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 theorem advanceTimerState_preserves_proofLayerInvariantBundle
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hInv : proofLayerInvariantBundle st) :
     proofLayerInvariantBundle (advanceTimerState ticks st) := by
   obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hSvc, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
@@ -1564,7 +1566,7 @@ theorem default_registerDecodeConsistent :
 /-- WS-J1-D: Timer advancement preserves `registerDecodeConsistent`.
 Timer-only state changes do not affect the object store or scheduler current. -/
 theorem advanceTimerState_preserves_registerDecodeConsistent
-    (ticks : Nat) (st : SystemState)
+    (ticks : UInt64) (st : SystemState)
     (hRdc : registerDecodeConsistent st) :
     registerDecodeConsistent (advanceTimerState ticks st) := by
   intro tid hCur; exact hRdc tid hCur

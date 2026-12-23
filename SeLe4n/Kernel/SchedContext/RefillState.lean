@@ -103,7 +103,7 @@ theorem SchedContext.boundReleaseKey?_refillView (sc : SchedContext) :
 
 /-- WS-ZA ZA6.5: the consumed time is outside the refill view: adding to it
 leaves the view as it was, so no refill invariant reads it. -/
-@[simp] theorem SchedContext.addConsumed_refillView (sc : SchedContext) (t : Nat) :
+@[simp] theorem SchedContext.addConsumed_refillView (sc : SchedContext) (t : UInt64) :
     (sc.addConsumed t).refillView = sc.refillView := rfl
 
 /-- WS-ZA ZA6.5: and so is its read (`SchedContext.updateConsumed`). -/
@@ -116,7 +116,7 @@ leaves the view as it was, so no refill invariant reads it. -/
 
 /-- WS-ZA ZA6.5: the charge's refill view is the refill charge's alone: the time
 it adds to the consumed count is outside it. -/
-theorem SchedContext.chargeBudget_refillView (sc : SchedContext) (start usage now : Nat) :
+theorem SchedContext.chargeBudget_refillView (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).refillView =
       (((sc.refillUnblockCheck start).refillBudgetCheck usage).releaseReadyHead now).refillView :=
   rfl
@@ -178,7 +178,7 @@ theorem objRefillView_eq_getSchedContext? (st : SystemState) (k : SeLe4n.ObjId) 
 
 /-- WS-ZA ZA6.5: a slot's refill view is kept when its context's consumed time
 is added to or read. -/
-theorem objRefillView_addConsumed (sc : SchedContext) (t : Nat) :
+theorem objRefillView_addConsumed (sc : SchedContext) (t : UInt64) :
     objRefillView (some (.schedContext (sc.addConsumed t))) =
       objRefillView (some (.schedContext sc)) := rfl
 
@@ -224,7 +224,7 @@ theorem SystemState.holderActive_of_backward {st st' : SystemState} (h : ActiveB
 
 /-- ...and its held place. -/
 theorem SystemState.heldReleaseKey?_of_backward {st st' : SystemState} (h : ActiveBackward st' st)
-    {a b : SchedContext} (hv : b.refillView = a.refillView) {t : Nat}
+    {a b : SchedContext} (hv : b.refillView = a.refillView) {t : UInt64}
     (hk : st'.heldReleaseKey? a = some t) : st.heldReleaseKey? b = some t := by
   unfold SystemState.heldReleaseKey? at hk ⊢
   split at hk
@@ -465,7 +465,7 @@ theorem holderActive {st st' : SystemState} (h : RefillViewsKept st' st)
 
 /-- ...and its held place. -/
 theorem heldReleaseKey? {st st' : SystemState} (h : RefillViewsKept st' st)
-    {a b : SchedContext} (hv : b.refillView = a.refillView) {t : Nat}
+    {a b : SchedContext} (hv : b.refillView = a.refillView) {t : UInt64}
     (hk : st'.heldReleaseKey? a = some t) : st.heldReleaseKey? b = some t :=
   SystemState.heldReleaseKey?_of_backward (fun _ _ hx hA => h.activeBackward hx hA) hv hk
 
@@ -517,7 +517,7 @@ def releaseQueuedBound (st : SystemState) : Prop :=
 
 /-- A context on a refined release queue is in the store. -/
 theorem releaseQueueRefined_getSchedContext?_of_mem {st : SystemState}
-    (hR : st.releaseQueueRefined) {c : CoreId} {e : SeLe4n.SchedContextId × Nat}
+    (hR : st.releaseQueueRefined) {c : CoreId} {e : SeLe4n.SchedContextId × UInt64}
     (he : e ∈ (st.scheduler.replenishQueueOnCore c).entries) :
     ∃ sc, st.getSchedContext? e.1 = some sc := by
   have hq := ((hR c).queued e.1).mpr (List.mem_map_of_mem he)
@@ -879,7 +879,7 @@ theorem refillsSoundExcept_close_unbound {S : SeLe4n.SchedContextId → Prop}
 /-- On refined queues, a context linked on no queue is named by no entry. -/
 theorem not_mem_entries_of_not_queued {st : SystemState} (hR : st.releaseQueueRefined)
     {s : SeLe4n.SchedContextId} (hq : st.releaseQueuedAnywhere s = false) (c : CoreId)
-    (e : SeLe4n.SchedContextId × Nat) (he : e ∈ (st.scheduler.replenishQueueOnCore c).entries) :
+    (e : SeLe4n.SchedContextId × UInt64) (he : e ∈ (st.scheduler.replenishQueueOnCore c).entries) :
     e.1 ≠ s := by
   intro hs
   have hm := ((hR c).queued s).mpr (by rw [← hs]; exact List.mem_map_of_mem he)
@@ -888,7 +888,7 @@ theorem not_mem_entries_of_not_queued {st : SystemState} (hR : st.releaseQueueRe
 
 /-- **Placing `s` keeps every other context's entries.** -/
 theorem releasePlace_mem_iff_of_ne (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (c' : CoreId) (e : SeLe4n.SchedContextId × Nat) (he : e.1 ≠ s) :
+    (c' : CoreId) (e : SeLe4n.SchedContextId × UInt64) (he : e.1 ≠ s) :
     e ∈ ((st.releasePlace c s).scheduler.replenishQueueOnCore c').entries ↔
       e ∈ (st.scheduler.replenishQueueOnCore c').entries := by
   constructor

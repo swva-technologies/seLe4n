@@ -1243,7 +1243,7 @@ theorem cancelBoundDonationOnCore_replenishQueue_purged
     (hBind : tcb.schedContextBinding = .bound scId)
     (hInv : st.objects.invExt)
     (h : cancelBoundDonationOnCore st tid tcb = .ok st')
-    (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SeLe4n.SchedContextId × Nat)
+    (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SeLe4n.SchedContextId × UInt64)
     (he : e ∈ (st'.scheduler.replenishQueueOnCore c).entries) :
     e ∈ (st.scheduler.replenishQueueOnCore c).entries ∧
       (e.1 = scId → st.releaseCoreOf scId ≠ some c) := by
@@ -1266,7 +1266,7 @@ theorem cancelBoundDonationOnCore_replenishQueue_purged_of_refined
     (hBind : tcb.schedContextBinding = .bound scId)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
     (h : cancelBoundDonationOnCore st tid tcb = .ok st')
-    (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SeLe4n.SchedContextId × Nat)
+    (c : SeLe4n.Kernel.Concurrency.CoreId) (e : SeLe4n.SchedContextId × UInt64)
     (he : e ∈ (st'.scheduler.replenishQueueOnCore c).entries) :
     e ∈ (st.scheduler.replenishQueueOnCore c).entries ∧ e.1 ≠ scId := by
   obtain ⟨hm, hs⟩ := cancelBoundDonationOnCore_replenishQueue_purged st st' tid tcb scId
@@ -1567,7 +1567,7 @@ purged context on any core: every entry sits on the core its link names, and
 that is the core the purge edits. -/
 theorem purgeReplenishment_entries_absent {st : SystemState} (hR : st.releaseQueueRefined)
     (s : SeLe4n.SchedContextId) (c : SeLe4n.Kernel.Concurrency.CoreId)
-    (e : SeLe4n.SchedContextId × Nat)
+    (e : SeLe4n.SchedContextId × UInt64)
     (he : e ∈ ((SchedContextOps.purgeReplenishment st s).scheduler.replenishQueueOnCore c).entries)
     (hs : e.1 = s) : False := by
   have hm := SchedContextOps.purgeReplenishment_entries_subset st s c e he

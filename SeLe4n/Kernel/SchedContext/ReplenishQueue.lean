@@ -34,11 +34,11 @@ namespace SeLe4n.Kernel
 -- ============================================================================
 
 /-- System-wide CBS replenishment queue. Entries are sorted by eligibility time
-(ascending). The `Nat` component is the absolute tick at which the SchedContext
+(ascending). The word is the absolute tick at which the SchedContext
 becomes eligible for budget replenishment. -/
 structure ReplenishQueue where
   /-- Sorted list of (SchedContextId, eligibleAt) pairs. -/
-  entries : List (SchedContextId × Nat)
+  entries : List (SchedContextId × UInt64)
   /-- Cached entry count for O(1) size queries. -/
   size : Nat
 deriving Repr, Inhabited
@@ -67,8 +67,8 @@ Combined with the prefix-split `splitDue`, this guarantees FIFO processing for
 replenishments that become eligible in the same tick — the earlier `insert`
 wins in preemption order. Without this, equal-eligibility entries were
 processed in LIFO order, violating CBS fairness under contention. -/
-def insertSorted (entries : List (SchedContextId × Nat)) (scId : SchedContextId)
-    (eligibleAt : Nat) : List (SchedContextId × Nat) :=
+def insertSorted (entries : List (SchedContextId × UInt64)) (scId : SchedContextId)
+    (eligibleAt : UInt64) : List (SchedContextId × UInt64) :=
   match entries with
   | [] => [(scId, eligibleAt)]
   | (hId, hTime) :: tail =>
@@ -87,7 +87,7 @@ when the SchedContext is already replenished is a safe no-op. This avoids the
 overhead of an O(n) deduplication scan on every insert while preserving
 correctness. Callers that require at-most-one semantics should call `remove`
 before `insert`. -/
-def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : Nat)
+def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : UInt64)
     : ReplenishQueue :=
   { entries := insertSorted rq.entries scId eligibleAt
     size := rq.size + 1 }
@@ -99,8 +99,8 @@ def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : Nat)
 /-- Split entries into (due, remaining) at the given time. Since entries are
 sorted by eligibility time, this is a prefix split: all entries with
 `eligibleAt ≤ currentTime` form a prefix. O(k) where k = number of due entries. -/
-def splitDue (entries : List (SchedContextId × Nat)) (currentTime : Nat)
-    : List SchedContextId × List (SchedContextId × Nat) :=
+def splitDue (entries : List (SchedContextId × UInt64)) (currentTime : UInt64)
+    : List SchedContextId × List (SchedContextId × UInt64) :=
   match entries with
   | [] => ([], [])
   | (scId, eligibleAt) :: tail =>
@@ -112,7 +112,7 @@ def splitDue (entries : List (SchedContextId × Nat)) (currentTime : Nat)
       ([], (scId, eligibleAt) :: tail)
 
 /-- Collect all entries due at `currentTime` and return the remaining queue. -/
-def popDue (rq : ReplenishQueue) (currentTime : Nat)
+def popDue (rq : ReplenishQueue) (currentTime : UInt64)
     : ReplenishQueue × List SchedContextId :=
   let (due, remaining) := splitDue rq.entries currentTime
   ({ entries := remaining, size := rq.size - due.length }, due)
@@ -132,11 +132,11 @@ noncomputable def remove (rq : ReplenishQueue) (scId : SchedContextId) : Repleni
 kept cell is rewritten in place when the queue is held once (`List.filter`
 compiles to an accumulator and a reverse, a fresh cell per kept entry). -/
 def removeEntries (scId : SchedContextId) :
-    List (SchedContextId × Nat) → List (SchedContextId × Nat)
+    List (SchedContextId × UInt64) → List (SchedContextId × UInt64)
   | [] => []
   | e :: rest => if e.1 == scId then removeEntries scId rest else e :: removeEntries scId rest
 
-theorem removeEntries_eq (scId : SchedContextId) (l : List (SchedContextId × Nat)) :
+theorem removeEntries_eq (scId : SchedContextId) (l : List (SchedContextId × UInt64)) :
     removeEntries scId l = l.filter (fun (id, _) => !(id == scId)) := by
   induction l with
   | nil => rfl
@@ -162,7 +162,7 @@ def removeImpl (rq : ReplenishQueue) (scId : SchedContextId) : ReplenishQueue :=
 -- ============================================================================
 
 /-- Check if any entries are due at the given time. O(1). -/
-@[inline] def hasDue (rq : ReplenishQueue) (currentTime : Nat) : Bool :=
+@[inline] def hasDue (rq : ReplenishQueue) (currentTime : UInt64) : Bool :=
   match rq.entries with
   | [] => false
   | (_, eligibleAt) :: _ => eligibleAt ≤ currentTime
@@ -175,7 +175,7 @@ end ReplenishQueue
 
 /-- A list of pairs is sorted ascending by second component.
 Defined as: every element's time ≤ the next element's time. -/
-def pairwiseSortedBy : List (SchedContextId × Nat) → Prop
+def pairwiseSortedBy : List (SchedContextId × UInt64) → Prop
   | [] => True
   | [_] => True
   | (_, t1) :: (id2, t2) :: rest =>
@@ -193,23 +193,23 @@ def replenishQueueSizeConsistent (rq : ReplenishQueue) : Prop :=
 -- Z3-G helpers: pairwiseSortedBy lemmas
 -- ============================================================================
 
-@[simp] theorem pairwiseSortedBy_nil : pairwiseSortedBy ([] : List (SchedContextId × Nat)) := by
+@[simp] theorem pairwiseSortedBy_nil : pairwiseSortedBy ([] : List (SchedContextId × UInt64)) := by
   simp [pairwiseSortedBy]
 
-@[simp] theorem pairwiseSortedBy_singleton (e : SchedContextId × Nat) :
+@[simp] theorem pairwiseSortedBy_singleton (e : SchedContextId × UInt64) :
     pairwiseSortedBy [e] := by simp [pairwiseSortedBy]
 
 /-- If a sorted list has head with time t₁ and second element with time t₂,
 then t₁ ≤ t₂. -/
 theorem pairwiseSortedBy_head_le_second
-    {id1 : SchedContextId} {t1 : Nat} {id2 : SchedContextId} {t2 : Nat}
-    {rest : List (SchedContextId × Nat)}
+    {id1 : SchedContextId} {t1 : UInt64} {id2 : SchedContextId} {t2 : UInt64}
+    {rest : List (SchedContextId × UInt64)}
     (h : pairwiseSortedBy ((id1, t1) :: (id2, t2) :: rest))
     : t1 ≤ t2 := h.1
 
 /-- Tail of a sorted list is sorted. -/
 theorem pairwiseSortedBy_tail
-    {e : SchedContextId × Nat} {rest : List (SchedContextId × Nat)}
+    {e : SchedContextId × UInt64} {rest : List (SchedContextId × UInt64)}
     (h : pairwiseSortedBy (e :: rest)) : pairwiseSortedBy rest := by
   match e, rest with
   | _, [] => exact trivial
@@ -217,8 +217,8 @@ theorem pairwiseSortedBy_tail
 
 /-- Cons onto a sorted list preserves sortedness when head time ≤ first element's time. -/
 theorem pairwiseSortedBy_cons
-    {id : SchedContextId} {t : Nat}
-    {rest : List (SchedContextId × Nat)}
+    {id : SchedContextId} {t : UInt64}
+    {rest : List (SchedContextId × UInt64)}
     (hrest : pairwiseSortedBy rest)
     (hle : ∀ e ∈ rest.head?, t ≤ e.2) :
     pairwiseSortedBy ((id, t) :: rest) := by
@@ -233,7 +233,7 @@ theorem pairwiseSortedBy_cons
 
 /-- Helper: all times in a sorted list starting with (_, t) have time ≥ t. -/
 theorem pairwiseSortedBy_head_le_all
-    {id : SchedContextId} {t : Nat} {rest : List (SchedContextId × Nat)}
+    {id : SchedContextId} {t : UInt64} {rest : List (SchedContextId × UInt64)}
     (h : pairwiseSortedBy ((id, t) :: rest)) :
     ∀ e ∈ rest, t ≤ e.2 := by
   intro e he
@@ -245,12 +245,12 @@ theorem pairwiseSortedBy_head_le_all
     rcases List.mem_cons.mp he with heq | hmem
     · rw [heq]; exact hle
     · have := pairwiseSortedBy_head_le_all htail e hmem
-      exact Nat.le_trans hle this
+      exact UInt64.le_trans hle this
 
 theorem insertSorted_head_ge
-    {entries : List (SchedContextId × Nat)}
-    {scId : SchedContextId} {eligibleAt : Nat}
-    {lb : Nat} (hle : lb ≤ eligibleAt)
+    {entries : List (SchedContextId × UInt64)}
+    {scId : SchedContextId} {eligibleAt : UInt64}
+    {lb : UInt64} (hle : lb ≤ eligibleAt)
     (hall : ∀ e ∈ entries, lb ≤ e.2) :
     ∀ e ∈ ReplenishQueue.insertSorted entries scId eligibleAt, lb ≤ e.2 := by
   induction entries with
@@ -273,9 +273,9 @@ theorem insertSorted_head_ge
       · exact ih (fun e' he' => hall e' (List.mem_cons_of_mem _ he')) e hmem
 
 private theorem insertSorted_head_time_ge
-    {entries : List (SchedContextId × Nat)}
-    {scId : SchedContextId} {eligibleAt : Nat}
-    {lb : Nat} (hle : lb ≤ eligibleAt)
+    {entries : List (SchedContextId × UInt64)}
+    {scId : SchedContextId} {eligibleAt : UInt64}
+    {lb : UInt64} (hle : lb ≤ eligibleAt)
     (hall : ∀ e ∈ entries, lb ≤ e.2) :
     ∀ e ∈ (ReplenishQueue.insertSorted entries scId eligibleAt).head?,
       lb ≤ e.2 := by
@@ -294,8 +294,8 @@ private theorem insertSorted_head_time_ge
       exact hall _ (List.mem_cons_self ..)
 
 theorem insertSorted_preserves_sorted
-    {entries : List (SchedContextId × Nat)}
-    {scId : SchedContextId} {eligibleAt : Nat}
+    {entries : List (SchedContextId × UInt64)}
+    {scId : SchedContextId} {eligibleAt : UInt64}
     (h : pairwiseSortedBy entries) :
     pairwiseSortedBy (ReplenishQueue.insertSorted entries scId eligibleAt) := by
   induction entries with
@@ -307,10 +307,10 @@ theorem insertSorted_preserves_sorted
     case isTrue hlt =>
       -- AK2-F: eligibleAt < hTime ⇒ eligibleAt ≤ hTime for the sorted predicate.
       exact pairwiseSortedBy_cons h
-        (by intro e he; cases he; exact Nat.le_of_lt hlt)
+        (by intro e he; cases he; exact UInt64.le_of_lt hlt)
     case isFalse hge =>
       -- AK2-F: ¬(eligibleAt < hTime) ⇒ hTime ≤ eligibleAt.
-      have hle : hTime ≤ eligibleAt := Nat.le_of_not_lt hge
+      have hle : hTime ≤ eligibleAt := UInt64.not_lt.mp hge
       have htail_sorted : pairwiseSortedBy tail := pairwiseSortedBy_tail h
       have ih_result := ih htail_sorted
       -- Cons (hId, hTime) onto sorted insertSorted result
@@ -318,7 +318,7 @@ theorem insertSorted_preserves_sorted
         (insertSorted_head_time_ge hle (pairwiseSortedBy_head_le_all h))
 
 theorem insert_preserves_sorted {rq : ReplenishQueue} {scId : SchedContextId}
-    {eligibleAt : Nat} (h : replenishQueueSorted rq) :
+    {eligibleAt : UInt64} (h : replenishQueueSorted rq) :
     replenishQueueSorted (rq.insert scId eligibleAt) :=
   insertSorted_preserves_sorted h
 
@@ -328,7 +328,7 @@ theorem insert_preserves_sorted {rq : ReplenishQueue} {scId : SchedContextId}
 
 /-- Dropping a sorted prefix from a sorted list yields a sorted suffix. -/
 theorem splitDue_remaining_sorted
-    {entries : List (SchedContextId × Nat)} {currentTime : Nat}
+    {entries : List (SchedContextId × UInt64)} {currentTime : UInt64}
     (h : pairwiseSortedBy entries) :
     pairwiseSortedBy (ReplenishQueue.splitDue entries currentTime).2 := by
   induction entries with
@@ -344,14 +344,14 @@ theorem splitDue_remaining_sorted
       -- This entry is not due; entire remaining list is the suffix
       exact h
 
-theorem popDue_preserves_sorted {rq : ReplenishQueue} {currentTime : Nat}
+theorem popDue_preserves_sorted {rq : ReplenishQueue} {currentTime : UInt64}
     (h : replenishQueueSorted rq) :
     replenishQueueSorted (rq.popDue currentTime).1 :=
   splitDue_remaining_sorted h
 
 /-- splitDue preserves total length: due.length + remaining.length = entries.length. -/
 theorem splitDue_length_additive
-    (entries : List (SchedContextId × Nat)) (currentTime : Nat) :
+    (entries : List (SchedContextId × UInt64)) (currentTime : UInt64) :
     (ReplenishQueue.splitDue entries currentTime).1.length +
       (ReplenishQueue.splitDue entries currentTime).2.length = entries.length := by
   induction entries with
@@ -369,7 +369,7 @@ theorem splitDue_length_additive
       simp
 
 /-- popDue preserves size consistency. -/
-theorem popDue_sizeConsistent {rq : ReplenishQueue} {currentTime : Nat}
+theorem popDue_sizeConsistent {rq : ReplenishQueue} {currentTime : UInt64}
     (h : replenishQueueSizeConsistent rq) :
     replenishQueueSizeConsistent (rq.popDue currentTime).1 := by
   simp [replenishQueueSizeConsistent, ReplenishQueue.popDue]
@@ -383,9 +383,9 @@ theorem popDue_sizeConsistent {rq : ReplenishQueue} {currentTime : Nat}
 
 /-- All elements in a filtered sorted list have times ≥ the head's time. -/
 private theorem filter_head_time_ge
-    {entries : List (SchedContextId × Nat)}
-    {p : (SchedContextId × Nat) → Bool}
-    {id : SchedContextId} {t : Nat}
+    {entries : List (SchedContextId × UInt64)}
+    {p : (SchedContextId × UInt64) → Bool}
+    {id : SchedContextId} {t : UInt64}
     (h : pairwiseSortedBy ((id, t) :: entries))
     : ∀ e ∈ (entries.filter p).head?, t ≤ e.2 := by
   intro e he
@@ -401,8 +401,8 @@ private theorem filter_head_time_ge
 
 /-- Filtering a sorted list preserves sortedness. -/
 theorem filter_preserves_pairwiseSortedBy
-    {entries : List (SchedContextId × Nat)}
-    {p : (SchedContextId × Nat) → Bool}
+    {entries : List (SchedContextId × UInt64)}
+    {p : (SchedContextId × UInt64) → Bool}
     (h : pairwiseSortedBy entries) :
     pairwiseSortedBy (entries.filter p) := by
   induction entries with
@@ -440,7 +440,7 @@ concrete instantiation occurs in CrossSubsystem.lean (Phase Z9). -/
 def replenishQueueConsistent
     (rq : ReplenishQueue)
     (lookupSchedContext : SchedContextId → Option SchedContext) : Prop :=
-  ∀ (scId : SchedContextId) (t : Nat),
+  ∀ (scId : SchedContextId) (t : UInt64),
     (scId, t) ∈ rq.entries →
     ∃ sc, lookupSchedContext scId = some sc ∧ sc.isActive = true
 
@@ -463,8 +463,8 @@ theorem empty_consistent (lookup : SchedContextId → Option SchedContext) :
   simp [ReplenishQueue.empty] at h
 
 /-- insertSorted increases list length by exactly 1. -/
-theorem insertSorted_length (entries : List (SchedContextId × Nat))
-    (scId : SchedContextId) (eligibleAt : Nat) :
+theorem insertSorted_length (entries : List (SchedContextId × UInt64))
+    (scId : SchedContextId) (eligibleAt : UInt64) :
     (ReplenishQueue.insertSorted entries scId eligibleAt).length
       = entries.length + 1 := by
   induction entries with
@@ -478,7 +478,7 @@ theorem insertSorted_length (entries : List (SchedContextId × Nat))
 
 /-- insert preserves size consistency. -/
 theorem insert_sizeConsistent {rq : ReplenishQueue}
-    {scId : SchedContextId} {eligibleAt : Nat}
+    {scId : SchedContextId} {eligibleAt : UInt64}
     (h : replenishQueueSizeConsistent rq) :
     replenishQueueSizeConsistent (rq.insert scId eligibleAt) := by
   simp [replenishQueueSizeConsistent, ReplenishQueue.insert]
@@ -490,8 +490,8 @@ theorem remove_sizeConsistent {rq : ReplenishQueue} {scId : SchedContextId} :
   simp [replenishQueueSizeConsistent, ReplenishQueue.remove]
 
 /-- The new entry is a member of the result of insertSorted. -/
-theorem mem_insertSorted (entries : List (SchedContextId × Nat))
-    (scId : SchedContextId) (eligibleAt : Nat) :
+theorem mem_insertSorted (entries : List (SchedContextId × UInt64))
+    (scId : SchedContextId) (eligibleAt : UInt64) :
     (scId, eligibleAt) ∈ ReplenishQueue.insertSorted entries scId eligibleAt := by
   induction entries with
   | nil => exact List.mem_cons_self ..
@@ -502,8 +502,8 @@ theorem mem_insertSorted (entries : List (SchedContextId × Nat))
     case isFalse _ => exact List.mem_cons_of_mem _ ih
 
 /-- Existing entries are preserved by insertSorted. -/
-theorem subset_insertSorted (entries : List (SchedContextId × Nat))
-    (scId : SchedContextId) (eligibleAt : Nat) :
+theorem subset_insertSorted (entries : List (SchedContextId × UInt64))
+    (scId : SchedContextId) (eligibleAt : UInt64) :
     ∀ e ∈ entries,
       e ∈ ReplenishQueue.insertSorted entries scId eligibleAt := by
   intro e he

@@ -1423,7 +1423,7 @@ queued context is bound (`replenishQueueEntriesBound_smp`), and an admitted one
 is bound to no thread. -/
 theorem schedContextRetirable.replenishQueuedNowhere {st : SystemState}
     (hQ : replenishQueueEntriesBound_smp st) {x : SeLe4n.ObjId}
-    (hR : schedContextRetirable st x = true) (c : Concurrency.CoreId) (n : Nat) :
+    (hR : schedContextRetirable st x = true) (c : Concurrency.CoreId) (n : UInt64) :
     (⟨x.word⟩, n) ∉ (st.scheduler.replenishQueueOnCore c).entries := by
   intro hMem
   obtain ⟨sc, hS, -⟩ := schedContextRetirable_parts hR

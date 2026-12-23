@@ -1160,10 +1160,10 @@ links and the abstract queue together (WS-ZA ZA6.3).  A write to the
 scheduler's ghost queue alone (`setReplenishQueueOnCore`) changes nothing the
 compiled kernel reads.  A context the store does not hold is left unqueued. -/
 def withReleaseEntryOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
-    (s : SeLe4n.SchedContextId) (t : Nat) : SystemState :=
+    (s : SeLe4n.SchedContextId) (t : UInt64) : SystemState :=
   SeLe4n.Kernel.replenishOnCore (st.updateSchedContext s fun sc =>
     { sc with budgetRemaining := ⟨0⟩, refillHeadPresent := true,
-              refillHeadAmount := sc.budget.val, refillHeadEligibleAt := t,
+              refillHeadAmount := sc.budget.word, refillHeadEligibleAt := t,
               refillTailCount := 0 }) c s
 
 /-- Runtime form of `chooseThreadOnCoreSelects`: core `c`'s selection read

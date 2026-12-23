@@ -239,7 +239,7 @@ theorem replenishOnCore_replenishQueueOnCore_ne (st : SystemState) (c c' : CoreI
 core `c`'s post-state queue at its earliest one (it was not dropped).  Context
 id 0 is never queued: a release link stores the id itself, 0 for none. -/
 theorem replenishOnCore_mem {st : SystemState} {c : CoreId}
-    {scId : SchedContextId} {t : Nat} (hf : st.releaseFreeFor c scId = true)
+    {scId : SchedContextId} {t : UInt64} (hf : st.releaseFreeFor c scId = true)
     (hk : st.releaseKeyOf scId = some t) (hs0 : scId.val ≠ 0) :
     (scId, t) ∈ ((replenishOnCore st c scId).scheduler.replenishQueueOnCore c).entries :=
   SystemState.releasePlace_mem hf hk hs0
@@ -396,7 +396,7 @@ theorem replenishOnCore_preserves_replenishQueueAffinityConsistentOnCore_ne (st 
 --      destination queue).
 
 /-- WS-SM SM5.H.4: a fold-of-inserts preserves sorted-by-eligibility order. -/
-private theorem foldl_insert_preserves_sorted (moved : List (SchedContextId × Nat))
+private theorem foldl_insert_preserves_sorted (moved : List (SchedContextId × UInt64))
     (scId : SchedContextId) :
     ∀ (toQ : ReplenishQueue), replenishQueueSorted toQ →
       replenishQueueSorted (moved.foldl (fun q x => q.insert scId x.2) toQ) := by
@@ -408,7 +408,7 @@ private theorem foldl_insert_preserves_sorted (moved : List (SchedContextId × N
     exact ih (toQ.insert scId hd.2) (insert_preserves_sorted h)
 
 /-- WS-SM SM5.H.4: a fold-of-inserts preserves the cached-size invariant. -/
-private theorem foldl_insert_preserves_sizeConsistent (moved : List (SchedContextId × Nat))
+private theorem foldl_insert_preserves_sizeConsistent (moved : List (SchedContextId × UInt64))
     (scId : SchedContextId) :
     ∀ (toQ : ReplenishQueue), replenishQueueSizeConsistent toQ →
       replenishQueueSizeConsistent (moved.foldl (fun q x => q.insert scId x.2) toQ) := by
@@ -616,12 +616,12 @@ theorem schedContextReplMigration_consistent
   have hTgtSelf : determineTargetCore stSet targetTid = newHome := hNewHome
   have hTgtNe : ∀ other, other ≠ targetTid → determineTargetCore stSet other = determineTargetCore st other :=
     fun other hNe => setThreadCpuAffinity_determineTargetCore_ne st targetTid affinity other stSet hInv hNe hSet
-  have hOldEntries : ∀ (c : CoreId) (t : Nat),
+  have hOldEntries : ∀ (c : CoreId) (t : UInt64),
       (scId, t) ∈ (st.scheduler.replenishQueueOnCore c).entries →
       c = determineTargetCore st targetTid := by
     intro c t hMem
     exact (hCons c scId t hMem sc hSc targetTid hBound).symm
-  have bridge : ∀ (c₀ : CoreId) (scId₀ : SchedContextId) (t : Nat) (sc₀ : SchedContext) (tid₀ : SeLe4n.ThreadId),
+  have bridge : ∀ (c₀ : CoreId) (scId₀ : SchedContextId) (t : UInt64) (sc₀ : SchedContext) (tid₀ : SeLe4n.ThreadId),
       (scId₀, t) ∈ (st.scheduler.replenishQueueOnCore c₀).entries →
       st.getSchedContext? scId₀ = some sc₀ → sc₀.boundThread = some tid₀ → scId₀ ≠ scId →
       determineTargetCore stSet tid₀ = c₀ := by
@@ -924,11 +924,11 @@ bound `budgetRemaining ≤ budget` of a context whose refills hold its budget: t
 charge keeps the refills' total and the budget (WS-ZA ZA6.4,
 `chargeBudget_refillTotal`), and the head is one of the refills.  The per-tick
 budget-charge half of the CBS isolation guarantee. -/
-theorem chargeBudget_preserves_le_budget (sc : SchedContext) (start usage now : Nat)
+theorem chargeBudget_preserves_le_budget (sc : SchedContext) (start usage now : UInt64)
     (h : sc.refillTotal = sc.budget.val) :
     (sc.chargeBudget start usage now).budgetRemaining.val ≤
       (sc.chargeBudget start usage now).budget.val := by
-  have ht := sc.chargeBudget_refillTotal start usage now
+  have ht := sc.chargeBudget_refillTotal start usage now (by rw [h]; exact sc.budget.val_lt)
   rw [(sc.chargeBudget_period start usage now).2]
   unfold SchedContext.refillTotal at ht h
   omega
@@ -938,7 +938,7 @@ bound `budgetRemaining ≤ budget` of a context whose refills hold its budget �
 the released head is one of the refills (WS-ZA ZA6.4).  The replenishment half
 of the CBS isolation guarantee: no release can push a SchedContext over its
 configured budget. -/
-theorem releaseReadyHead_preserves_le_budget (sc : SchedContext) (now : Nat)
+theorem releaseReadyHead_preserves_le_budget (sc : SchedContext) (now : UInt64)
     (h : sc.refillTotal = sc.budget.val) :
     (sc.releaseReadyHead now).budgetRemaining.val ≤ (sc.releaseReadyHead now).budget.val := by
   have ht := sc.releaseReadyHead_refillTotal now
@@ -1382,13 +1382,13 @@ theorem timeoutBlockedThreads_replenishQueueOnCore (st : SystemState)
 /-- WS-ZA ZA6.3: the context a budget-exhausting tick writes back — the unit run
 from `now - 1` charged by `now` (WS-ZA ZA6.4, `SchedContext.chargeBudget`), and
 its deadline moved on. -/
-abbrev spentSchedContext (sc : SchedContext) (now : Nat) : SchedContext :=
-  (sc.chargeBudget (now - 1) 1 now)
+abbrev spentSchedContext (sc : SchedContext) (now : UInt64) : SchedContext :=
+  (sc.chargeBudget (timeSub now 1) 1 now)
 
 /-- **The spent context's place is in the future**: the charge ends in the
 release at `now`, so a used-up head's first pending refill is released after
 `now`. -/
-theorem spentSchedContext_releaseKey_gt (sc : SchedContext) (now : Nat) :
+theorem spentSchedContext_releaseKey_gt (sc : SchedContext) (now : UInt64) :
     ∀ t, (spentSchedContext sc now).releaseKey? = some t → t > now := by
   intro t ht
   exact sc.chargeBudget_releaseKey_gt _ _ now t ht
@@ -1405,7 +1405,7 @@ theorem timerTickBudgetOnCore_bound_exhausted_replenish_eq
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (st' : SystemState) (b : Bool)
     (hBound : tcb.schedContextBinding = .bound scId)
     (hSc : st.getSchedContext? scId = some sc)
-    (hBudget : sc.tickExhausts (st.machine.timer - 1) = true)
+    (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) (c' : CoreId) :
     st'.scheduler.replenishQueueOnCore c'
@@ -1485,7 +1485,7 @@ theorem timerTickBudgetOnCore_donated_exhausted_replenish_eq
     (st' : SystemState) (b : Bool)
     (hDonated : tcb.schedContextBinding = .donated scId owner)
     (hSc : st.getSchedContext? scId = some sc)
-    (hBudget : sc.tickExhausts (st.machine.timer - 1) = true)
+    (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) (c' : CoreId) :
     st'.scheduler.replenishQueueOnCore c'
@@ -1519,7 +1519,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
   | .bound scId =>
       match hSc : st.getSchedContext? scId with
       | some sc =>
-          by_cases hBud : sc.tickExhausts (st.machine.timer - 1) = true
+          by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · rw [(replenishQueueValidOnCore_frame (timerTickBudgetOnCore_bound_exhausted_replenish_eq
               st c tid tcb scId sc st' b hB hSc hBud hStep c'))]
             refine replenishOnCore_preserves_replenishQueueValid_smp _ c scId ?_ c'
@@ -1536,7 +1536,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
   | .donated scId owner =>
       match hSc : st.getSchedContext? scId with
       | some sc =>
-          by_cases hBud : sc.tickExhausts (st.machine.timer - 1) = true
+          by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · rw [(replenishQueueValidOnCore_frame (timerTickBudgetOnCore_donated_exhausted_replenish_eq
               st c tid tcb scId owner sc st' b hB hSc hBud hStep c'))]
             refine replenishOnCore_preserves_replenishQueueValid_smp _ c scId ?_ c'

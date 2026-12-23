@@ -526,7 +526,7 @@ noncomputable def timerTick : Kernel Unit :=
 /-- Z4-G1: Pop all due replenishment entries from the system replenish queue.
 Returns the list of SchedContextIds that are due for replenishment and the
 remaining queue. Wraps `ReplenishQueue.popDue` at the system level. -/
-noncomputable def popDueReplenishments (st : SystemState) (now : Nat)
+noncomputable def popDueReplenishments (st : SystemState) (now : UInt64)
     : ReplenishQueue × List SeLe4n.SchedContextId :=
   (st.scheduler.replenishQueueOnCore bootCoreId).popDue now
 
@@ -538,7 +538,7 @@ queue) and the CBS deadline rule, written back to the store through
 lookup).  The release reads and writes the context's own fields, so no refill
 list is built.  No-op if the SchedContext is not found. -/
 def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (now : Nat) : SystemState :=
+    (now : UInt64) : SystemState :=
   st.updateSchedContext scId fun sc =>
     (sc.releaseReadyHead now)
 
@@ -704,7 +704,7 @@ noncomputable def timerTickBudget (st : SystemState) (tid : SeLe4n.ThreadId) (tc
         -- period after its release (`schedule_used`), and the context waits on
         -- the release queue for its first pending refill (`releaseKey?`).
         let now := st.machine.timer
-        let sc''' := (sc.chargeBudget now 1 (now + 1))
+        let sc''' := (sc.chargeBudget now 1 (timeAdd now 1))
         -- Write updated SchedContext back (the in-place rewrite under the witnessed lookup)
         let st' := { st.rewriteObject scId.toObjId (.schedContext sc''')
                        (SystemState.rewriteAdmissible_schedContext hSc sc''') with
@@ -734,7 +734,7 @@ noncomputable def timerTickBudget (st : SystemState) (tid : SeLe4n.ThreadId) (tc
       else
         -- Z4-F2: Budget remains — charge the unit and continue
         let now := st.machine.timer
-        let sc' := sc.chargeBudget now 1 (now + 1)
+        let sc' := sc.chargeBudget now 1 (timeAdd now 1)
         let st' := { st.rewriteObject scId.toObjId (.schedContext sc')
                        (SystemState.rewriteAdmissible_schedContext hSc sc') with
           machine := tick st.machine }
@@ -825,7 +825,7 @@ noncomputable def handleYieldWithBudget : Kernel Unit :=
             -- WS-ZA ZA6.4: the head refill is charged in full and scheduled one
             -- period after its release (seL4-MCS's yield charge)
             let now := st.machine.timer
-            let sc'' := sc.chargeBudget now sc.budget.val now
+            let sc'' := sc.chargeBudget now sc.budget.word now
             -- Insert into replenish queue at the context's place
             let rq := match sc''.releaseKey? with
               | some t => (st.scheduler.replenishQueueOnCore bootCoreId).insert scId t
@@ -1433,7 +1433,7 @@ remaining budget.
 This is the refill and the wake; `processOneReplenishmentOnCore` is this step
 under the refill's key hook (`markRefillKeyChange`). -/
 def refillWakeOnCore (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (now : UInt64) : SystemState :=
   let refilled := refillSchedContext st scId now
   match replenishWakeTarget st refilled scId with
   | some tid =>
@@ -1699,14 +1699,14 @@ wake does not: a refill of a context that was not exhausted moves its bound
 thread's deadline with no wake, and a refill of a running thread's context
 moves the running thread's key. -/
 noncomputable def processOneReplenishmentOnCore (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (now : UInt64) : SystemState :=
   markRefillKeyChange st (refillWakeOnCore st execCore scId now) scId
 
 /-- A property the flag write cannot change holds of a replenishment when it holds
 of the refill and wake underneath the key hook. -/
 theorem processOneReplenishmentOnCore_of_refillWake (P : SystemState → Prop)
     (hFlag : ∀ (s : SystemState) c, P (s.markReschedulePendingOnCore c) = P s)
-    {st : SystemState} {execCore : CoreId} {scId : SeLe4n.SchedContextId} {now : Nat}
+    {st : SystemState} {execCore : CoreId} {scId : SeLe4n.SchedContextId} {now : UInt64}
     (h : P (refillWakeOnCore st execCore scId now)) :
     P (processOneReplenishmentOnCore st execCore scId now) :=
   (markRefillKeyChange_extract_frame P st _ scId hFlag).mpr h
@@ -1718,7 +1718,7 @@ are read before the wake writes, and the wake is the run-queue placement
 after a later one is built from it and no pair is built for the SGI the flags
 now carry (WS-ZA D1, D2). -/
 @[inline] def refillWakeOnCoreImpl (st : SystemState) (_execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (now : UInt64) : SystemState :=
   let wasExhausted := match st.getSchedContext? scId with
     | some sc => sc.budgetRemaining.isZero
     | none => false
@@ -1739,7 +1739,7 @@ now carry (WS-ZA D1, D2). -/
   | none => refilled
 
 theorem refillWakeOnCore_eq_impl (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) :
     refillWakeOnCore st execCore scId now = refillWakeOnCoreImpl st execCore scId now := rfl
 
 /-- WS-ZA ZA6.2: the compiled `processOneReplenishmentOnCore`.  The key hook's
@@ -1749,7 +1749,7 @@ the context in its slot and the hook reads only what it was handed
 (`markKeyChangeFor`, `markCandidacyGainFor`); the specification's hook reads the
 pre-state after the refill. -/
 @[inline] def processOneReplenishmentOnCoreImpl (st : SystemState) (execCore : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (now : UInt64) : SystemState :=
   match st.getSchedContext? scId with
   | some sc =>
     match sc.boundThread with
@@ -1789,7 +1789,7 @@ it back where its refills now say (`SystemState.releasePlace`: off every queue
 when it holds no pending refill, otherwise at its earliest), as seL4-MCS's
 `awaken` loop takes the release queue's head while its refill is ready.  At
 most `fuel` heads are taken. -/
-def drainDueOnCore (c : CoreId) (now : Nat) : Nat → SystemState → SystemState
+def drainDueOnCore (c : CoreId) (now : UInt64) : Nat → SystemState → SystemState
   | 0, st => st
   | f + 1, st =>
     let h := st.scheduler.releaseHeadOnCore c
@@ -1810,14 +1810,14 @@ reschedule flags and the object store).  Pure; deterministic; no list is built
 (WS-ZA ZA6.3).  What the wakes owe — a `.reschedule` SGI to each remote core
 whose flag went up, and the local decision when the executing core's did — is
 read off the reschedule flags (WS-ZA ZA6.2). -/
-def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : Nat) :
+def processReplenishmentsDueOnCore (st : SystemState) (c : CoreId) (now : UInt64) :
     SystemState :=
   drainDueOnCore c now (st.scheduler.releaseCountOnCore c) st
 
 /-- WS-ZA ZA6.3: **a property every refill keeps and every re-placement keeps
 holds after the drain** — the induction the drain's preservation proofs share,
 whatever heads the loop takes and however many. -/
-theorem drainDueOnCore_induction (P : SystemState → Prop) (c : CoreId) (now : Nat)
+theorem drainDueOnCore_induction (P : SystemState → Prop) (c : CoreId) (now : UInt64)
     (hStep : ∀ s scId, P s → P (processOneReplenishmentOnCore s c scId now))
     (hPlace : ∀ s scId, P s → P (s.releasePlace c scId)) :
     ∀ f st, P st → P (drainDueOnCore c now f st)
@@ -1883,7 +1883,7 @@ theorem _root_.SeLe4n.Model.SystemState.releasePlace_getTcb? (s : SystemState)
 
 /-- ...stated over the drain of all of core `c`'s due refills. -/
 theorem processReplenishmentsDueOnCore_induction (P : SystemState → Prop) (st : SystemState)
-    (c : CoreId) (now : Nat)
+    (c : CoreId) (now : UInt64)
     (hStep : ∀ s scId, P s → P (processOneReplenishmentOnCore s c scId now))
     (hPlace : ∀ s scId, P s → P (s.releasePlace c scId)) (h : P st) :
     P (processReplenishmentsDueOnCore st c now) :=
@@ -1892,7 +1892,7 @@ theorem processReplenishmentsDueOnCore_induction (P : SystemState → Prop) (st 
 /-- A reading of the state each refill and each re-placement leaves alone is
 one the drain leaves alone. -/
 theorem processReplenishmentsDueOnCore_frame {α : Type} (f : SystemState → α)
-    (st : SystemState) (c : CoreId) (now : Nat)
+    (st : SystemState) (c : CoreId) (now : UInt64)
     (hStep : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId),
       f (processOneReplenishmentOnCore s c scId now) = f s)
     (hPlace : ∀ (s : SystemState) (scId : SeLe4n.SchedContextId),
@@ -1938,7 +1938,7 @@ shares; the tick then times out the SchedContext's IPC-blocked threads
 (`budgetExhaustOnCore`). -/
 @[inline] def spendBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : Nat) : SystemState :=
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64) : SystemState :=
   let now := st.machine.timer
   let sc''' := (sc.chargeBudget start ticks now)
   let st' := st.rewriteObject scId.toObjId (.schedContext sc''')
@@ -1970,7 +1970,7 @@ object table rebuilt; proven equal to the specification
 /-- WS-ZA ZA6.3: the context a charge writes back: `ticks` run from `start`
 charged by `now` (`SchedContext.chargeBudget`, WS-ZA ZA6.4).  A call, so the slot's rewrite is one straight-line write of the object
 it holds and reuses that object's cell. -/
-@[noinline] def chargeSchedContext (s : SchedContext) (start ticks now : Nat) : SchedContext :=
+@[noinline] def chargeSchedContext (s : SchedContext) (start ticks now : UInt64) : SchedContext :=
   (s.chargeBudget start ticks now)
 
 /-- WS-ZA ZA6.3: the priority a thread is re-enqueued at: its boosted priority
@@ -1995,7 +1995,7 @@ in its slot (`chargeSchedContext`), placed on core `c`'s release queue
 (`replenishOnCore`) and `tid` re-enqueued.  A call, so the caller's context is
 not held across the rewrite of its slot. -/
 @[noinline] def spendBudgetWrite (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (scId : SchedContextId) (start ticks : Nat) : SystemState :=
+    (scId : SchedContextId) (start ticks : UInt64) : SystemState :=
   let now := st.machine.timer
   let st' := st.modifyObject scId.toObjId (SystemState.mapSchedContextObject fun s =>
     chargeSchedContext s start ticks now)
@@ -2011,7 +2011,7 @@ context the caller looked up is released before its slot is rewritten.
 Proven equal to the specification (`spendBudgetOnCore_eq_impl`). -/
 @[inline] def spendBudgetOnCoreImpl (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SchedContextId) (sc : SchedContext)
-    (_hSc : st.getSchedContext? scId = some sc) (start ticks : Nat) : SystemState :=
+    (_hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64) : SystemState :=
   spendBudgetWrite st c tid scId start ticks
 
 @[csimp] theorem spendBudgetOnCore_eq_impl : @spendBudgetOnCore = @spendBudgetOnCoreImpl := by
@@ -2038,7 +2038,7 @@ is in place, the refill is a scheduler write, and the enqueue writes run-queue
 links in place (WS-ZA ZA4.5). -/
 theorem spendBudgetOnCore_objects_invExt (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (start ticks : Nat)
+    (hSc : st.getSchedContext? scId = some sc) (start ticks : UInt64)
     (hObjInv : st.objects.invExt) :
     (spendBudgetOnCore st c tid scId sc hSc start ticks).objects.invExt :=
 
@@ -2141,10 +2141,10 @@ question alike. -/
 @[inline] def budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (ticks : Nat) : SystemState :=
+    (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : SystemState :=
   -- PR #880 round 8: timeout wakes land on each thread's HOME core.
   let timedOut := timeoutBlockedThreads
-    (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (st.machine.timer - ticks) ticks) tid preKey) scId c
+    (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid preKey) scId c
   { timedOut.1 with scheduler := (markRescheduleTargets
       (timedOut.1.scheduler.setLastTimeoutErrorsOnCore c timedOut.2.1) timedOut.2.2) }
 
@@ -2193,8 +2193,8 @@ result.  A bound thread blocked on IPC runs the specification. -/
 @[inline] def budgetExhaustOnCoreImpl (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext)
-    (hSc : st.getSchedContext? scId = some sc) (ticks : Nat) : SystemState :=
-  let spent := markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (st.machine.timer - ticks) ticks) tid preKey
+    (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : SystemState :=
+  let spent := markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid preKey
   if timeoutPassQuiet spent scId then
     { spent with scheduler := spent.scheduler.setLastTimeoutErrorsOnCore c [] }
   else
@@ -2255,10 +2255,10 @@ noncomputable def timerTickBudgetOnCore (st : SystemState) (c : CoreId) (tid : S
     match st.getSchedContextWitnessed? scId with
     | some ⟨sc, hSc⟩ =>
       let now := st.machine.timer
-      if sc.tickExhausts (now - 1) then
+      if sc.tickExhausts (timeSub now 1) then
         (budgetExhaustOnCore st c tid (effectiveSchedParams st tcb) scId sc hSc 1, true)
       else
-        let sc' := sc.chargeBudget (now - 1) 1 now
+        let sc' := sc.chargeBudget (timeSub now 1) 1 now
         (st.rewriteObject scId.toObjId (.schedContext sc')
           (SystemState.rewriteAdmissible_schedContext hSc sc'), false)
     | none => (st, false)
@@ -2279,12 +2279,12 @@ re-inserting a copy of the object, so the store is updated in place. -/
     match st.getSchedContextWitnessed? scId with
     | some ⟨sc, hSc⟩ =>
       let now := st.machine.timer
-      if sc.tickExhausts (now - 1) then
+      if sc.tickExhausts (timeSub now 1) then
         (budgetExhaustOnCore st c tid (tcb.boostedPriority, tcb.deadline, tcb.domain)
           scId sc hSc 1, true)
       else
         (st.modifyObject scId.toObjId
-          (SystemState.mapSchedContextObject fun s => s.chargeBudget (now - 1) 1 now), false)
+          (SystemState.mapSchedContextObject fun s => s.chargeBudget (timeSub now 1) 1 now), false)
     | none => (st, false)
 
 @[csimp] theorem timerTickBudgetOnCore_eq_impl :
@@ -2305,7 +2305,7 @@ re-inserting a copy of the object, so the store is updated in place. -/
     | some sc =>
       have hy := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hS
       simp only [SystemState.getSchedContextWitnessed?_eq_some hS]
-      cases hBud : sc.tickExhausts (st.machine.timer - 1)
+      cases hBud : sc.tickExhausts (timeSub st.machine.timer 1)
       · simp only [Bool.false_eq_true, ↓reduceIte, SystemState.modifyObject,
           SystemState.rewriteObject]
         rw [ObjectStore.modify_of_getElem? hy]
@@ -2317,7 +2317,7 @@ re-inserting a copy of the object, so the store is updated in place. -/
     | some sc =>
       have hy := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hS
       simp only [SystemState.getSchedContextWitnessed?_eq_some hS]
-      cases hBud : sc.tickExhausts (st.machine.timer - 1)
+      cases hBud : sc.tickExhausts (timeSub st.machine.timer 1)
       · simp only [Bool.false_eq_true, ↓reduceIte, SystemState.modifyObject,
           SystemState.rewriteObject]
         rw [ObjectStore.modify_of_getElem? hy]
@@ -2541,7 +2541,7 @@ def yieldChargeOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     | .bound scId | .donated scId _ =>
       match st.getSchedContextWitnessed? scId with
       | some ⟨sc, hSc⟩ =>
-        .ok (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc st.machine.timer sc.budget.val)
+        .ok (markKeyChangeFor (spendBudgetOnCore st c tid scId sc hSc st.machine.timer sc.budget.word)
           tid (effectiveSchedParams st tcb))
       -- R5.E fail-closed, as the tick: unreachable under
       -- `schedContextStoreConsistent`.
@@ -3799,7 +3799,7 @@ pre-state before its first write, and the context is not held across the move
 (read after the unlink, the context's cell is shared and the link writes copy
 it). -/
 @[noinline] def migrateReplenishmentWrite (st : SystemState) (scId : SchedContextId)
-    (fromCore toCore : CoreId) (queued : Bool) (t : Nat) : SystemState :=
+    (fromCore toCore : CoreId) (queued : Bool) (t : UInt64) : SystemState :=
   let st₁ := if queued then
       (st.releaseRemoveOn fromCore scId).releaseInsertOn toCore scId t
     else st

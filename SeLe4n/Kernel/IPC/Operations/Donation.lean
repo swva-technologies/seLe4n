@@ -674,7 +674,7 @@ theorem applyCallDonationOnCore_preserves_replenishQueueAffinityConsistent_smp
         exact hDoneeHome
       · rw [hScNe scId₀ hk] at hSc₀
         exact hCons doneeHome scId₀ t hMem sc₀ hSc₀ tid hBound
-    have hConsFrom : ∀ (scId₀ : SeLe4n.SchedContextId) (t : Nat),
+    have hConsFrom : ∀ (scId₀ : SeLe4n.SchedContextId) (t : UInt64),
         (scId₀, t) ∈ (st1.scheduler.replenishQueueOnCore donorHome).entries → scId₀ ≠ scId →
           ∀ sc₀, st1.getSchedContext? scId₀ = some sc₀ →
             ∀ tid, sc₀.boundThread = some tid → determineTargetCore st1 tid = donorHome := by

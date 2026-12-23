@@ -662,7 +662,7 @@ thread the context names as bound (`schedContextBindingBidirectional`), and
 that thread's key write ends in the key hook; with no live bound thread the
 write moves no thread's key. -/
 theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (e : CoreId)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (e : CoreId)
     (hObjInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hStep : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st
       = .ok ((), st')) :
@@ -836,7 +836,7 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
 moves the bound thread to the control's core through the affinity change, which
 covers, and then configures on the moved state, which covers. -/
 theorem schedControlConfigure_stepCovers (st st' : SystemState) (core : CoreId)
-    (vScId : SeLe4n.ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) (e : CoreId)
+    (vScId : SeLe4n.ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) (e : CoreId)
     (hObjInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hStep : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
        st = .ok ((), st')) :
@@ -884,7 +884,7 @@ queue, which the placement invariant gives the thread current on `e`. -/
 theorem spendBudgetKeyHook_stepCovers (st : SystemState) (e : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hObjInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
+    (start ticks : UInt64) (hObjInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hBindId : tcb.schedContextBinding.scId? = some scId)
     (hAway : ∀ c, c ≠ e → st.scheduler.reschedulePendingOnCore c = false →
       st.queuedOn c tid = false) :

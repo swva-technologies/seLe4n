@@ -238,7 +238,7 @@ example (st : SystemState) (scId : SchedContextId) (fromCore toCore : CoreId)
 
 -- SM5.H.4: after a migration, no scId entry remains on the source core.
 example (st : SystemState) (scId : SchedContextId) (fromCore toCore : CoreId)
-    (h : fromCore ≠ toCore) (t : Nat) :
+    (h : fromCore ≠ toCore) (t : UInt64) :
     (scId, t) ∉ ((migrateSchedContextReplenishment st scId fromCore toCore).scheduler.replenishQueueOnCore fromCore).entries :=
   migrateSchedContextReplenishment_fromCore_excludes_scId st scId fromCore toCore h t
 
@@ -316,10 +316,10 @@ example (st : SystemState) (c : CoreId) (scId : SchedContextId)
     perCoreCbsInvariant (replenishOnCore st c scId) c :=
   replenishOnCore_preserves_perCoreCbsInvariant st c scId hInv hFuture hTarget
 
--- SM5.H.7, WS-ZA ZA6.4: a charge keeps the refill total (unconditional).
-example (sc : SchedContext) (start usage now : Nat) :
+-- SM5.H.7, WS-ZA ZA6.4: a charge keeps the refill total, which fits a word.
+example (sc : SchedContext) (start usage now : UInt64) (h : sc.refillTotal < 2 ^ 64) :
     (sc.chargeBudget start usage now).refillTotal = sc.refillTotal :=
-  sc.chargeBudget_refillTotal start usage now
+  sc.chargeBudget_refillTotal start usage now h
 
 -- ============================================================================
 -- §3  Runtime assertions (Tier-2): the SM5.H.8 cross-core CBS scenarios
@@ -493,7 +493,7 @@ private def runBudgetScenarios : IO Unit := do
   assertBool "a one-tick charge takes one unit off the head (50 → 49)"
     (charged.budgetRemaining.val == 49)
   assertBool "a one-tick charge keeps the refills within maxReplenishments"
-    (charged.refillSize ≤ maxReplenishments)
+    (charged.refillSize.toNat ≤ maxReplenishments)
   let spent := sc0.chargeBudget 0 50 50
   assertBool "a whole-head charge leaves the head used up and the total kept"
     (spent.budgetRemaining.val == 0 && spent.refillTotal == sc0.refillTotal)
@@ -510,7 +510,7 @@ private def runBudgetScenarios : IO Unit := do
   -- The kernel's charges: the per-core tick and the yield on core 1.
   let stTimed : SystemState := { stCbsRunnable with machine := { stCbsRunnable.machine with timer := 10 } }
   let consumedIn := fun (st : SystemState) =>
-    match st.getSchedContext? scId0 with | some sc => sc.consumed | none => 999
+    match st.getSchedContext? scId0 with | some sc => sc.consumed.toNat | none => 999
   let ticked1 := (timerTickChargeCurrentOnCore stTimed core1 tid0).1
   let ticked2 := (timerTickChargeCurrentOnCore ticked1 core1 tid0).1
   assertBool "the per-core tick adds the unit it charged (0 → 1 → 2)"
@@ -519,14 +519,13 @@ private def runBudgetScenarios : IO Unit := do
     (match yieldChargeOnCore ticked2 core1 tid0 with
      | .ok st => consumedIn st == 2
      | .error _ => false)
-  -- The read (seL4-MCS's `schedContext_updateConsumed`): all of it, reset to 0;
-  -- past a word, a word's worth, the rest kept.
+  -- The read (seL4-MCS's `schedContext_updateConsumed`): all of it, reset to 0.
   let read7 : SchedContext := { sc0 with consumed := 7 }
   assertBool "a read returns the consumed time and resets it (7 → 0)"
-    (read7.consumedReading == 7 && read7.updateConsumed.consumed == 0)
-  let readBig : SchedContext := { sc0 with consumed := consumedReadMax + 5 }
-  assertBool "a read past a word returns a word's worth and keeps the rest"
-    (readBig.consumedReading == consumedReadMax && readBig.updateConsumed.consumed == 5)
+    (read7.consumed == 7 && read7.updateConsumed.consumed == 0)
+  let nearMax : SchedContext := { sc0 with consumed := 0xFFFFFFFFFFFFFFFE }
+  assertBool "a charge past the word holds the consumed time at its greatest value"
+    ((nearMax.addConsumed 5).consumed == 0xFFFFFFFFFFFFFFFF)
   assertBool "a read leaves the refills as they were"
     (read7.updateConsumed.refillTotal == read7.refillTotal &&
       read7.updateConsumed.budgetRemaining.val == read7.budgetRemaining.val)
@@ -1303,7 +1302,7 @@ private def runRefillStrandedWitness : IO Unit := do
     (stCbsRunnable.updateTcb holder fun t => { t with threadState := ts }).updateSchedContext
       scId0 fun sc =>
         { sc with budgetRemaining := ⟨0⟩, refillHeadPresent := true,
-                  refillHeadAmount := sc.budget.val, refillHeadEligibleAt := 5000 }
+                  refillHeadAmount := sc.budget.word, refillHeadEligibleAt := 5000 }
   let stOff := stOffAt .Ready
   assertBool "a used-up head on no release queue is refused" (!strandedOk stOff)
   assertBool "...and passes when its holder is suspended" (strandedOk (stOffAt .Inactive))

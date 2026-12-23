@@ -128,22 +128,29 @@ theorem schedContextWellFormed_of_refills (sc : SchedContext)
 theorem schedContextWellFormed_refillsPositive {sc : SchedContext}
     (h : schedContextWellFormed sc) : sc.refillsPositive := fun r hr => h.2.2.1.2 r hr
 
+/-- A well-formed context's refills sum to its budget, so the sum fits a
+word. -/
+theorem schedContextWellFormed_refillTotal_lt {sc : SchedContext}
+    (h : schedContextWellFormed sc) : sc.refillTotal < 2 ^ 64 := by
+  have hT : sc.refillTotal = sc.budget.val := h.2.2.2.2.1
+  rw [hT]; exact sc.budget.val_lt
+
 -- ============================================================================
 -- Preservation by the refill engine
 -- ============================================================================
 
 /-- **The charge keeps the bundle**: the tick's charge and the yield's. -/
-theorem chargeBudget_preserves_schedContextWellFormed (sc : SchedContext) (start usage now : Nat)
+theorem chargeBudget_preserves_schedContextWellFormed (sc : SchedContext) (start usage now : UInt64)
     (h : schedContextWellFormed sc) :
     schedContextWellFormed (sc.chargeBudget start usage now) := by
   obtain ⟨hp, hb⟩ := SchedContext.chargeBudget_period sc start usage now
   refine schedContextWellFormed_of_refills _ (by rw [hp]; exact h.1.1) (by rw [hp, hb]; exact h.1.2.1)
     (SchedContext.chargeBudget_refillsPositive _ _ _ _ (schedContextWellFormed_refillsPositive h))
-    ⟨by rw [SchedContext.chargeBudget_refillTotal, hb]; exact h.2.2.2.2.1,
+    ⟨by rw [SchedContext.chargeBudget_refillTotal _ _ _ _ (schedContextWellFormed_refillTotal_lt h), hb]; exact h.2.2.2.2.1,
       SchedContext.chargeBudget_refillsFit _ _ _ _ h.2.2.2.2.2⟩
 
 /-- **The release keeps the bundle**: the drain's. -/
-theorem releaseReadyHead_preserves_schedContextWellFormed (sc : SchedContext) (now : Nat)
+theorem releaseReadyHead_preserves_schedContextWellFormed (sc : SchedContext) (now : UInt64)
     (h : schedContextWellFormed sc) :
     schedContextWellFormed (sc.releaseReadyHead now) := by
   obtain ⟨hp, hb⟩ := SchedContext.releaseReadyHead_period sc now
@@ -154,20 +161,20 @@ theorem releaseReadyHead_preserves_schedContextWellFormed (sc : SchedContext) (n
 
 /-- WS-ZA ZA6.33: **the unblock check keeps the bundle**: the resume's
 `refill_unblock_check`. -/
-theorem refillUnblockCheck_preserves_schedContextWellFormed (sc : SchedContext) (now : Nat)
+theorem refillUnblockCheck_preserves_schedContextWellFormed (sc : SchedContext) (now : UInt64)
     (h : schedContextWellFormed sc) :
     schedContextWellFormed (sc.refillUnblockCheck now) := by
   obtain ⟨hp, hb⟩ := SchedContext.refillUnblockCheck_period sc now
   refine schedContextWellFormed_of_refills _ (by rw [hp]; exact h.1.1) (by rw [hp, hb]; exact h.1.2.1)
     (SchedContext.refillUnblockCheck_refillsPositive _ _ (schedContextWellFormed_refillsPositive h))
-    ⟨by rw [SchedContext.refillUnblockCheck_refillTotal, hb]; exact h.2.2.2.2.1,
+    ⟨by rw [SchedContext.refillUnblockCheck_refillTotal _ _ (schedContextWellFormed_refillTotal_lt h), hb]; exact h.2.2.2.2.1,
       SchedContext.refillUnblockCheck_refillsFit _ _ h.2.2.2.2.2⟩
 
 /-- **`refill_new` at valid parameters is well formed**: the budget in one
 refill, none pending. -/
-theorem refillNew_schedContextWellFormed (sc : SchedContext) (now : Nat)
+theorem refillNew_schedContextWellFormed (sc : SchedContext) (now : UInt64)
     (hP : 0 < sc.period.val) (hBP : sc.budget.val ≤ sc.period.val) :
-    schedContextWellFormed (sc.refillNew sc.budget.val now) := by
+    schedContextWellFormed (sc.refillNew sc.budget.word now) := by
   refine schedContextWellFormed_of_refills _ (by simp [Period.isPositive]; exact hP) hBP ?_ ⟨?_, ?_⟩
   · intro r hr
     rw [SchedContext.refillNew_replenishments] at hr
@@ -179,14 +186,14 @@ theorem refillNew_schedContextWellFormed (sc : SchedContext) (now : Nat)
 
 /-- **`refill_update` at valid parameters is well formed**, from a context whose
 pending refills are positive. -/
-theorem refillUpdate_schedContextWellFormed (sc : SchedContext) (now : Nat)
+theorem refillUpdate_schedContextWellFormed (sc : SchedContext) (now : UInt64)
     (hP : 0 < sc.period.val) (hBP : sc.budget.val ≤ sc.period.val) (h0 : 0 < sc.budget.val)
     (hPos : sc.refillsPositive) :
-    schedContextWellFormed (sc.refillUpdate sc.budget.val sc.period.val now) := by
+    schedContextWellFormed (sc.refillUpdate sc.budget.word sc.period.word now) := by
   obtain ⟨-, hb, hp, -⟩ := SchedContext.fields_of_refillsErased
-    (SchedContext.refillUpdate_refillsErased sc sc.budget.val sc.period.val now)
-  have hPos' : (sc.refillUpdate sc.budget.val sc.period.val now).refillsPositive ∧
-      (sc.refillUpdate sc.budget.val sc.period.val now).refillsFit := by
+    (SchedContext.refillUpdate_refillsErased sc sc.budget.word sc.period.word now)
+  have hPos' : (sc.refillUpdate sc.budget.word sc.period.word now).refillsPositive ∧
+      (sc.refillUpdate sc.budget.word sc.period.word now).refillsFit := by
     unfold SchedContext.refillUpdate
     split
     · rename_i hb
@@ -204,5 +211,6 @@ theorem refillUpdate_schedContextWellFormed (sc : SchedContext) (now : Nat)
   refine schedContextWellFormed_of_refills _ (by rw [hp]; simp [Period.isPositive]; exact hP)
     (by rw [hp, hb]; exact hBP) hPos'.1 ⟨?_, hPos'.2⟩
   rw [SchedContext.refillUpdate_refillTotal, hb]
+  rfl
 
 end SeLe4n.Kernel

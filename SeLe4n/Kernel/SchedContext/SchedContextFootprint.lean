@@ -307,7 +307,7 @@ The exactness half of `schedLockSet_schedControlConfigure`'s one-core
 segment: every other core's queue is untouched, so the footprint is neither
 false nor wider than the operation. -/
 theorem schedContextConfigure_replenishQueueOnCore_ne_of_sc (st st' : SystemState)
-    (vScId : SeLe4n.ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+    (vScId : SeLe4n.ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     (sc : SchedContext) (c : CoreId)
     (hSc : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc)
     (hne : st.releaseCoreOf (SeLe4n.SchedContextId.ofObjId vScId.val) ≠ some c)
@@ -348,7 +348,7 @@ consumes; `…_ne_of_sc` above is the resolution-keyed form it is built from.  T
 unresolved arm is not a gap but a refusal — the transition's own second branch
 errors there — so the segment being empty costs the claim nothing. -/
 theorem schedContextConfigure_replenishQueueOnCore_ne (st st' : SystemState)
-    (vScId : SeLe4n.ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) (c : CoreId)
+    (vScId : SeLe4n.ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) (c : CoreId)
     (hne : c ∉ schedContextConfigureReplenishCores st vScId.val)
     (h : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st
       = .ok ((), st')) :

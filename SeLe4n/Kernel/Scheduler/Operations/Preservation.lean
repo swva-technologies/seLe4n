@@ -3267,7 +3267,7 @@ theorem timerTickBudget_unbound_preempt_replenishQueue_eq
 /-- Z4-R1: `popDueReplenishments` returns a sorted queue (prefix removal
 preserves sortedness). Delegates to Z3's `popDue_preserves_sorted`. -/
 theorem popDueReplenishments_sorted
-    (st : SystemState) (now : Nat)
+    (st : SystemState) (now : UInt64)
     (hSorted : replenishQueueSorted (st.scheduler.replenishQueueOnCore bootCoreId)) :
     replenishQueueSorted (popDueReplenishments st now).1 := by
   unfold popDueReplenishments
@@ -3278,7 +3278,7 @@ theorem popDueReplenishments_sorted
 /-- Z4-R2: `popDueReplenishments` preserves size consistency.
 Delegates to Z3's `popDue_sizeConsistent`. -/
 theorem popDueReplenishments_sizeConsistent
-    (st : SystemState) (now : Nat)
+    (st : SystemState) (now : UInt64)
     (hSize : replenishQueueSizeConsistent (st.scheduler.replenishQueueOnCore bootCoreId)) :
     replenishQueueSizeConsistent (popDueReplenishments st now).1 := by
   unfold popDueReplenishments
@@ -3289,7 +3289,7 @@ theorem popDueReplenishments_sizeConsistent
 /-- Z4-S1: `refillSchedContext` is a no-op when the ObjId doesn't map to a
 SchedContext (defensive fallback). -/
 theorem refillSchedContext_noop
-    (st : SystemState) (scId : SeLe4n.SchedContextId) (now : Nat)
+    (st : SystemState) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hNone : ∀ sc, st.objects[scId.toObjId]? ≠ some (.schedContext sc)) :
     refillSchedContext st scId now = st := by
   -- The refill is a typed update, which is the identity exactly when the typed
@@ -3308,7 +3308,7 @@ theorem refillSchedContext_noop
 (`SchedContext.tickExhausts`) leaves the SchedContext with `budgetRemaining > 0`
 (WS-ZA ZA6.4: the charge is seL4-MCS's `refill_budget_check`).  Proves the CBS
 budget accounting maintains the `budgetPositive` invariant through normal ticks. -/
-theorem chargeBudget_positive_of_not_exhausted (sc : SchedContext) (start now : Nat)
+theorem chargeBudget_positive_of_not_exhausted (sc : SchedContext) (start now : UInt64)
     (h : sc.tickExhausts start = false) :
     (sc.chargeBudget start 1 now).budgetRemaining.val > 0 :=
   sc.chargeBudget_tick_pos start now h
@@ -3431,9 +3431,9 @@ semantics: the remaining suffix starts at the first entry whose
 `eligibleAt > now`, and under sortedness all subsequent entries also
 satisfy `eligibleAt > now`. -/
 theorem popDueReplenishments_remaining_gt_now
-    (st : SystemState) (now : Nat)
+    (st : SystemState) (now : UInt64)
     (hSorted : replenishQueueSorted (st.scheduler.replenishQueueOnCore bootCoreId))
-    (pair : SeLe4n.SchedContextId × Nat)
+    (pair : SeLe4n.SchedContextId × UInt64)
     (hMem : pair ∈ (popDueReplenishments st now).1.entries) :
     pair.2 > now := by
   unfold popDueReplenishments at hMem
@@ -3457,7 +3457,7 @@ theorem popDueReplenishments_remaining_gt_now
         exact ih hSortTl hMem
       · -- hd.2 > now: remaining = hd :: tl
         rename_i hHdGt
-        have hHd : hd.2 > now := Nat.lt_of_not_le hHdGt
+        have hHd : hd.2 > now := UInt64.not_le.mp hHdGt
         simp only [List.mem_cons] at hMem
         rcases hMem with hEq | hTailMem
         · rw [hEq]; exact hHd
@@ -3467,5 +3467,4 @@ theorem popDueReplenishments_remaining_gt_now
               have hAll : ∀ p ∈ tl, t0 ≤ p.2 :=
                 @pairwiseSortedBy_head_le_all id0 t0 tl hSortCons
               have hTle : t0 ≤ pair.2 := hAll pair hTailMem
-              have hHdGt' : t0 > now := hHd0
-              omega
+              exact UInt64.lt_of_lt_of_le hHd0 hTle

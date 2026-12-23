@@ -46,22 +46,22 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 @[inline] def frozenReleaseNextOn (st : FrozenSystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : UInt64 :=
   match st.getSchedContext? s with
-  | some sc => if sc.releaseCoreCode = c.val then sc.releaseNextCode else 0
+  | some sc => if sc.releaseCoreCode = coreWord c then sc.releaseNextCode else 0
   | none => 0
 
 /-- `s`'s release time on core `c`'s queue (`0` off it): the live
 `releaseAtOn`. -/
 @[inline] def frozenReleaseAtOn (st : FrozenSystemState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) : Nat :=
+    (s : SeLe4n.SchedContextId) : UInt64 :=
   match st.getSchedContext? s with
-  | some sc => if sc.releaseCoreCode = c.val then sc.releaseAt else 0
+  | some sc => if sc.releaseCoreCode = coreWord c then sc.releaseAt else 0
   | none => 0
 
 /-- Is `s` on core `c`'s frozen release queue?  The live `releaseQueuedOn`. -/
 @[inline] def frozenReleaseQueuedOn (st : FrozenSystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : Bool :=
   match st.getSchedContext? s with
-  | some sc => sc.releaseCoreCode == c.val
+  | some sc => sc.releaseCoreCode == coreWord c
   | none => false
 
 /-- The live `releaseWalk`: the contexts read from code `h` along core `c`'s
@@ -74,13 +74,13 @@ def frozenReleaseWalk (st : FrozenSystemState) (c : CoreId) :
 /-- Core `c`'s frozen queue read along its links, each member with its release
 time: the live `releaseEntriesOn`. -/
 def frozenReleaseEntriesOn (st : FrozenSystemState) (c : CoreId) :
-    List (SeLe4n.SchedContextId × Nat) :=
+    List (SeLe4n.SchedContextId × UInt64) :=
   (frozenReleaseWalk st c (frozenReleaseCountOn st c) (frozenReleaseHeadOn st c)).map
     fun s => (s, frozenReleaseAtOn st c s)
 
 /-- The live `releasePredBefore`: the member after which a context released at
 `t` goes (`p` for the head). -/
-def frozenReleasePredBefore (st : FrozenSystemState) (c : CoreId) (t : Nat) :
+def frozenReleasePredBefore (st : FrozenSystemState) (c : CoreId) (t : UInt64) :
     Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
@@ -139,7 +139,7 @@ def frozenReleaseUnlinkOn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.Sche
 /-- The live `releaseLinkIn`: `s`, released at `t`, linked into core `c`'s
 queue after every member released no later than `t`, and counted. -/
 def frozenReleaseLinkIn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) : FrozenSystemState :=
+    (t : UInt64) : FrozenSystemState :=
   let head := frozenReleaseHeadOn st c
   let count := frozenReleaseCountOn st c
   let p := frozenReleasePredBefore st c t count 0 head
@@ -164,13 +164,13 @@ def frozenReleaseRemoveOn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.Sche
 @[inline] def frozenReleaseQueuedAnywhere (st : FrozenSystemState) (s : SeLe4n.SchedContextId) :
     Bool :=
   match st.getSchedContext? s with
-  | some sc => sc.releaseCoreCode != SeLe4n.Kernel.Concurrency.numCores && decide (sc.releaseCoreCode ≤ SeLe4n.Kernel.Concurrency.numCores)
+  | some sc => decide (sc.releaseCoreCode < noReleaseCoreWord)
   | none => false
 
 /-- The live `releaseInsertOn`: a context on no queue linked in at `t`; a
 queued context, or no context, left as it is. -/
 def frozenReleaseInsertOn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) : FrozenSystemState :=
+    (t : UInt64) : FrozenSystemState :=
   if frozenReleaseQueuedAnywhere st s || (st.getSchedContext? s).isNone then st
   else frozenReleaseResnapshot (frozenReleaseLinkIn st c s t) c
 

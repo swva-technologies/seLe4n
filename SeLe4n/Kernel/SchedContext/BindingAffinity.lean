@@ -81,7 +81,7 @@ an unbound SchedContext's lifetime would sit outside every obligation until
 the moment a bind makes it a mis-homed one.  Orphan-freedom says the stale
 entry never exists. -/
 def replenishQueueEntriesBoundOnCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (scId : SchedContextId) (t : Nat),
+  ∀ (scId : SchedContextId) (t : UInt64),
     (scId, t) ∈ (st.scheduler.replenishQueueOnCore c).entries →
     ∃ sc, st.getSchedContext? scId = some sc ∧ ∃ tid, sc.boundThread = some tid
 
@@ -249,7 +249,7 @@ private theorem rewrite_updateTcb_objects_invExt (st0 : SystemState) (id : SeLe4
 private theorem purge_insert_entries (st : SystemState) (x : SeLe4n.ObjId) (k : SchedContextId)
     (hk : k.toObjId = x) (sc sc' : SchedContext) (hSc : st.getSchedContext? k = some sc)
     (hInv : st.objects.invExt) (hf : sc'.releaseCoreCode = sc.releaseCoreCode)
-    (c : CoreId) (e : SchedContextId × Nat)
+    (c : CoreId) (e : SchedContextId × UInt64)
     (he : e ∈ ((purgeReplenishment { st with objects := st.objects.insert x (.schedContext sc') } k
       ).scheduler.replenishQueueOnCore c).entries) :
     e ∈ (st.scheduler.replenishQueueOnCore c).entries ∧

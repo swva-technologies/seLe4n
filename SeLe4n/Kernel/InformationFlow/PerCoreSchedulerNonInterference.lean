@@ -679,7 +679,7 @@ theorem markRefillKeyChange_lowEquivalent (pre post : SystemState) (scId : SeLe4
     scId (fun _ _ => rfl)
 
 /-- **A refill of a hidden context** is invisible: it rewrites that context alone. -/
-theorem refillSchedContext_lowEquivalent (st : SystemState) (scId : SeLe4n.SchedContextId) (now : Nat)
+theorem refillSchedContext_lowEquivalent (st : SystemState) (scId : SeLe4n.SchedContextId) (now : UInt64)
     (hInv : st.objects.invExt) (hS : objectObservable ctx observer scId.toObjId = false) :
     lowEquivalent_smp ctx observer (refillSchedContext st scId now) st :=
   lowEquivalent_smp_of_projectedObjectsWrite
@@ -713,7 +713,7 @@ def contextHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemSt
 /-- **A refill and its wake** are invisible when the context and its bound thread
 are hidden. -/
 theorem refillWakeOnCore_lowEquivalent (st : SystemState) (c : CoreId) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : st.objects.invExt) (hH : contextHidden ctx observer st scId) :
+    (now : UInt64) (hInv : st.objects.invExt) (hH : contextHidden ctx observer st scId) :
     lowEquivalent_smp ctx observer (refillWakeOnCore st c scId now) st := by
   have hR := refillSchedContext_lowEquivalent (ctx := ctx) (observer := observer) st scId now hInv hH.1
   have hRI := refillSchedContext_preserves_objects_invExt st scId now hInv
@@ -738,7 +738,7 @@ theorem refillWakeOnCore_lowEquivalent (st : SystemState) (c : CoreId) (scId : S
   · exact hR
 
 theorem processOneReplenishmentOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (hH : contextHidden ctx observer st scId) :
     lowEquivalent_smp ctx observer (processOneReplenishmentOnCore st c scId now) st :=
   lowEquivalent_smp_trans (markRefillKeyChange_lowEquivalent _ _ _)
@@ -748,7 +748,7 @@ theorem processOneReplenishmentOnCore_lowEquivalent (st : SystemState) (c : Core
 thread** — what the drain's passes read. -/
 def releaseHiddenOn (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (c : CoreId) : Prop :=
-  ∀ s sc, st.getSchedContext? s = some sc → sc.releaseCoreCode = c.val →
+  ∀ s sc, st.getSchedContext? s = some sc → sc.releaseCoreCode = coreWord c →
     objectObservable ctx observer s.toObjId = false ∧
       ∀ t, sc.boundThread = some t → threadHidden ctx observer t
 
@@ -761,7 +761,7 @@ theorem contextHidden_of_releaseQueuedOn {st : SystemState} {c : CoreId}
   | none => rw [hsc] at hq; cases hq
   | some sc =>
     rw [hsc] at hq
-    have hcode : sc.releaseCoreCode = c.val := by simpa using hq
+    have hcode : sc.releaseCoreCode = coreWord c := by simpa using hq
     refine ⟨(hRH s sc hsc hcode).1, fun sc' t hsc' hb => ?_⟩
     rw [hsc] at hsc'
     cases hsc'
@@ -792,7 +792,7 @@ theorem releaseWriteAt.getSchedContext? {s x : SeLe4n.SchedContextId} {st st' : 
 it took, which was queued and so hidden, and it keeps every other context's
 release core and bound thread. -/
 theorem releaseHiddenOn_pass (s : SystemState) (c : CoreId) (scId : SeLe4n.SchedContextId)
-    (now : Nat) (hInv : s.objects.invExt) (hRH : releaseHiddenOn ctx observer s c)
+    (now : UInt64) (hInv : s.objects.invExt) (hRH : releaseHiddenOn ctx observer s c)
     (hq : s.releaseQueuedOn c scId = true) :
     releaseHiddenOn ctx observer
       ((processOneReplenishmentOnCore s c scId now).releasePlace c scId) c := by
@@ -824,7 +824,7 @@ theorem releaseHiddenOn_pass (s : SystemState) (c : CoreId) (scId : SeLe4n.Sched
     | some sc =>
       rw [hsc] at e1
       have e := Option.some.inj e1
-      have hc : sc.releaseCoreCode = c.val := by
+      have hc : sc.releaseCoreCode = coreWord c := by
         rw [← hcode]; exact (congrArg SchedContext.releaseCoreCode e).symm
       have hb : sc.boundThread = sc'.boundThread :=
         (congrArg SchedContext.boundThread e).symm
@@ -858,7 +858,7 @@ theorem queueHiddenOn_of_runQueueOnCore_eq {st st' : SystemState} {d : CoreId}
 /-- **A replenishment keeps every hidden queue hidden**: the only thread it
 queues is the context's bound thread. -/
 theorem queueHiddenOn_processOneReplenishmentOnCore (st : SystemState) (c : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (d : CoreId) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (d : CoreId) (hInv : st.objects.invExt)
     (hH : contextHidden ctx observer st scId) (hQ : queueHiddenOn ctx observer st d) :
     queueHiddenOn ctx observer (processOneReplenishmentOnCore st c scId now) d := by
   unfold processOneReplenishmentOnCore
@@ -895,7 +895,7 @@ def drainHidden (ctx : LabelingContext) (observer : IfObserver) (st0 : SystemSta
 
 /-- **The drain is invisible on every core**, and keeps every hidden queue
 hidden, when core `c`'s release queue is hidden. -/
-theorem processReplenishmentsDueOnCore_drainHidden (st : SystemState) (c d : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore_drainHidden (st : SystemState) (c d : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
     (hRH : releaseHiddenOn ctx observer st c) (hQ : queueHiddenOn ctx observer st d) :
     drainHidden ctx observer st c d (processReplenishmentsDueOnCore st c now) := by
@@ -918,7 +918,7 @@ theorem processReplenishmentsDueOnCore_drainHidden (st : SystemState) (c d : Cor
       ((SystemState.releasePlace_releaseOnlyWrite _ c scId).runQueueOnCore d)
       (queueHiddenOn_processOneReplenishmentOnCore s c scId now d hI hH hQs)⟩
 
-theorem processReplenishmentsDueOnCore_lowEquivalent (st : SystemState) (c : CoreId) (now : Nat)
+theorem processReplenishmentsDueOnCore_lowEquivalent (st : SystemState) (c : CoreId) (now : UInt64)
     (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined)
     (hRH : releaseHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (processReplenishmentsDueOnCore st c now) st := by
@@ -973,7 +973,7 @@ theorem sliceExpireOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : S
 /-- **A spent budget** is invisible when the thread and its context are hidden. -/
 theorem spendBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hT : threadHidden ctx observer tid)
+    (start ticks : UInt64) (hT : threadHidden ctx observer tid)
     (hS : objectObservable ctx observer scId.toObjId = false) (hInv : st.objects.invExt) :
     lowEquivalent_smp ctx observer (spendBudgetOnCore st c tid scId sc hSc start ticks) st := by
   unfold spendBudgetOnCore
@@ -985,15 +985,15 @@ theorem spendBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : S
 /-- The exhausting charge's timeout pass, at the spent state, has nothing to do. -/
 def exhaustQuiet (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
-    (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : Nat) : Prop :=
+    (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : Prop :=
   timeoutPassQuiet (markKeyChangeFor
-    (spendBudgetOnCore st c tid scId sc hSc (st.machine.timer - ticks) ticks) tid k) scId = true
+    (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid k) scId = true
 
 /-- **A budget exhausted on the tick** is invisible when the thread and its
 context are hidden and the timeout pass is quiet. -/
 theorem budgetExhaustOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
-    (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : Nat)
+    (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
     (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :
     lowEquivalent_smp ctx observer (budgetExhaustOnCore st c tid k scId sc hSc ticks) st := by
@@ -1057,7 +1057,7 @@ theorem queueHiddenOn_runEnqueueOnCore {st : SystemState} {c d : CoreId} {t : Se
 
 theorem queueHiddenOn_spendBudgetOnCore (st : SystemState) (c d : CoreId) (tid : SeLe4n.ThreadId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
-    (start ticks : Nat) (hT : threadObservable ctx observer tid = false)
+    (start ticks : UInt64) (hT : threadObservable ctx observer tid = false)
     (hQ : queueHiddenOn ctx observer st d) :
     queueHiddenOn ctx observer (spendBudgetOnCore st c tid scId sc hSc start ticks) d := by
   unfold spendBudgetOnCore
@@ -1298,7 +1298,7 @@ def activationRead (st : SystemState) (c : CoreId) :
     | some t =>
       let k := t.yieldToCode
       if k = 0 then none
-      else some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumedReading.toUInt64))
+      else some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumed))
     | none => none
   | none => none
 
@@ -2258,12 +2258,12 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
       PerCoreNonInterferenceStep ctx observer st st'
   | tick {st : SystemState} (c : CoreId) (h : tickHidden ctx observer st c) :
       PerCoreNonInterferenceStep ctx observer st (timerTickOnCore st c)
-  | replenishmentDrain {st : SystemState} (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+  | replenishmentDrain {st : SystemState} (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
       (hRef : st.releaseQueueRefined) (hRH : releaseHiddenOn ctx observer st c) :
       PerCoreNonInterferenceStep ctx observer st (processReplenishmentsDueOnCore st c now)
   | budgetExhaust {st : SystemState} (c : CoreId) (tid : SeLe4n.ThreadId)
       (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
-      (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : Nat)
+      (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
       (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
       (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :
       PerCoreNonInterferenceStep ctx observer st (budgetExhaustOnCore st c tid k scId sc hSc ticks)

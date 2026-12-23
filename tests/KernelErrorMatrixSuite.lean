@@ -313,7 +313,7 @@ private def row_rangeError_period_over_max : KernelErrorRejection :=
                      " must reject, as seL4-MCS's decode does"
     runScenario   := fun _ =>
       SeLe4n.Kernel.SchedContextOps.validateSchedContextParams
-        (budget := 100) (period := SeLe4n.Kernel.configureMaxPeriod.toNat + 1) }
+        (budget := 100) (period := SeLe4n.Kernel.configureMaxPeriod + 1) }
 
 /-- Row: `validateRegBound` rejects out-of-range register name with
 `.invalidRegister`. -/

@@ -697,7 +697,7 @@ theorem setConsumed_yieldToCode_zero {callOnly : Bool} (st : SystemState) (s : S
   split at ht
   · rename_i sc _
     refine updateTcb_yieldToCode_zero (st.updateSchedContext s SchedContext.updateConsumed) y
-      (TCB.withConsumedMsg · sc.consumedReading.toUInt64 callOnly) (fun x hx => hx)
+      (TCB.withConsumedMsg · sc.consumed callOnly) (fun x hx => hx)
       (updateSchedContext_preserves_objects_invExt _ _ _ hInv) tid ?_ ht
     intro t2 h2
     rw [updateSchedContext_getTcb? _ _ _ hInv] at h2
@@ -787,7 +787,7 @@ theorem setConsumed_yieldLinksKept {callOnly : Bool} (st : SystemState) (s : SeL
   unfold setConsumed
   split
   · rename_i sc _
-    exact (YieldLinksKept.updateTcb _ t (TCB.withConsumedMsg · sc.consumedReading.toUInt64 callOnly)
+    exact (YieldLinksKept.updateTcb _ t (TCB.withConsumedMsg · sc.consumed callOnly)
       (updateSchedContext_preserves_objects_invExt _ s
       SchedContext.updateConsumed hInv) (fun _ => rfl)).trans
       (YieldLinksKept.updateSchedContext _ _ _ hInv fun _ => rfl)

@@ -108,7 +108,7 @@ def test_schedContext_param_validation_rejects_invariant_violations
   if (v 100 0).toOption.isSome then return false     -- period=0
   if (v 0   1000).toOption.isSome then return false   -- budget=0
   if (v 2000 1000).toOption.isSome then return false  -- budget>period
-  if (v 100 (SeLe4n.Kernel.configureMaxPeriod.toNat + 1)).toOption.isSome then
+  if (v 100 (SeLe4n.Kernel.configureMaxPeriod + 1)).toOption.isSome then
     return false                                      -- period>MAX_PERIOD
   -- Positive case: well-formed input must succeed
   match v 100 1000 with
@@ -123,9 +123,9 @@ released now, no pending refill. -/
 def test_configuredSchedContext_post_state_shape : IO Bool := do
   let scInit : SeLe4n.Kernel.SchedContext :=
     { scId := SeLe4n.SchedContextId.ofNat 1
-      budget := { val := 50 }
-      period := { val := 500 }
-      budgetRemaining := { val := 50 }
+      budget := { word := 50 }
+      period := { word := 500 }
+      budgetRemaining := { word := 50 }
       boundThreadCode := 0
       isActive := false
       refillHeadPresent := true, refillHeadAmount := 50, refillHeadEligibleAt := 0 }
@@ -151,9 +151,9 @@ the first period, repeatable by reconfiguring. -/
 def test_schedContext_configure_budget_held_once : IO Bool := do
   let scInit : SeLe4n.Kernel.SchedContext :=
     { scId := SeLe4n.SchedContextId.ofNat 2
-      budget := { val := 50 }
-      period := { val := 500 }
-      budgetRemaining := { val := 30 }
+      budget := { word := 50 }
+      period := { word := 500 }
+      budgetRemaining := { word := 30 }
       periodStart := 90
       boundThreadCode := 0
       isActive := true
@@ -353,9 +353,9 @@ the budget (`refill_window_bound`). -/
 def test_refill_window_charge_releases_one_period_later : IO Bool := do
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := SeLe4n.SchedContextId.ofNat 4
-      budget := { val := 100 }
-      period := { val := 1000 }
-      budgetRemaining := { val := 100 }
+      budget := { word := 100 }
+      period := { word := 1000 }
+      budgetRemaining := { word := 100 }
       periodStart := 0
       boundThreadCode := 0
       isActive := true }

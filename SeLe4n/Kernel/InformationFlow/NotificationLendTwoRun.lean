@@ -98,22 +98,22 @@ def schedContextLinksErased (x : SchedContext) : SchedContext :=
            notificationCode := 0, yieldFromCode := 0 }
 
 /-- The release reads and writes the refill fields only. -/
-theorem schedContextLinksErased_releaseOne (x : SchedContext) (τ : Nat) :
+theorem schedContextLinksErased_releaseOne (x : SchedContext) (τ : UInt64) :
     (schedContextLinksErased x).releaseOne τ = schedContextLinksErased (x.releaseOne τ) := by
   unfold SchedContext.releaseOne SchedContext.refillPop
-  by_cases hc : x.budgetRemaining.val = 0 ∧ x.refillHeadPresent = true ∧ x.refillHeadEligibleAt ≤ τ
-  · rw [if_pos (show (schedContextLinksErased x).budgetRemaining.val = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
+  by_cases hc : x.budgetRemaining.word = 0 ∧ x.refillHeadPresent = true ∧ x.refillHeadEligibleAt ≤ τ
+  · rw [if_pos (show (schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
       (schedContextLinksErased x).refillHeadEligibleAt ≤ τ from hc), if_pos hc]
-    by_cases hp : (x.refillHeadPresent && decide (0 < x.tailUsed)) = true
-    · rw [if_pos (show ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsed)) = true
+    by_cases hp : (x.refillHeadPresent && decide (0 < x.tailUsedWord)) = true
+    · rw [if_pos (show ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
         from hp), if_pos hp]; rfl
-    · rw [if_neg (show ¬ ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsed)) = true
+    · rw [if_neg (show ¬ ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
         from hp), if_neg hp]; rfl
-  · rw [if_neg (show ¬ ((schedContextLinksErased x).budgetRemaining.val = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
+  · rw [if_neg (show ¬ ((schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
       (schedContextLinksErased x).refillHeadEligibleAt ≤ τ) from hc), if_neg hc]
 
 /-- ...and so do the releases of a used-up head. -/
-theorem schedContextLinksErased_releaseReadyHead (x : SchedContext) (τ : Nat) :
+theorem schedContextLinksErased_releaseReadyHead (x : SchedContext) (τ : UInt64) :
     (schedContextLinksErased x).releaseReadyHead τ = schedContextLinksErased (x.releaseReadyHead τ) := by
   unfold SchedContext.releaseReadyHead
   generalize maxReplenishments = n
@@ -134,13 +134,13 @@ theorem schedContextLinksErased_of_project {x y : SchedContext}
   exact this
 
 /-- The bind's context rewrite, as `schedContextBindPerform` writes it. -/
-def bindContextWrite (x : SchedContext) (τ : Nat) (k : UInt64) : SchedContext :=
+def bindContextWrite (x : SchedContext) (τ : UInt64) (k : UInt64) : SchedContext :=
   { x.releaseReadyHead τ with boundThreadCode := k }
 
 /-- The context rewrite keeps two contexts projecting the same: the release
 reads the timer, which both runs pass in, and the refill fields, which the
 projection keeps. -/
-theorem project_bindContextWrite_pair {x y : SchedContext} (τ : Nat) (k : UInt64)
+theorem project_bindContextWrite_pair {x y : SchedContext} (τ : UInt64) (k : UInt64)
     (h : projectKernelObject ctx observer (.schedContext x) =
       projectKernelObject ctx observer (.schedContext y)) :
     projectKernelObject ctx observer (.schedContext (bindContextWrite x τ k)) =
@@ -151,7 +151,7 @@ theorem project_bindContextWrite_pair {x y : SchedContext} (τ : Nat) (k : UInt6
   rw [e, e, ← schedContextLinksErased_releaseReadyHead, ← schedContextLinksErased_releaseReadyHead, schedContextLinksErased_of_project h]
 
 /-- ...and the released budget the placement reads is the same. -/
-theorem bindContextWrite_budgetRemaining_pair {x y : SchedContext} (τ : Nat)
+theorem bindContextWrite_budgetRemaining_pair {x y : SchedContext} (τ : UInt64)
     (h : projectKernelObject ctx observer (.schedContext x) =
       projectKernelObject ctx observer (.schedContext y)) :
     (x.releaseReadyHead τ).budgetRemaining = (y.releaseReadyHead τ).budgetRemaining := by

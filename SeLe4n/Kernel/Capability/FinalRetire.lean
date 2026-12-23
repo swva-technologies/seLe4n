@@ -939,7 +939,7 @@ replenishment queue holds is bound — so no object names an admitted context
   match st.getObject? x with
   | some (.schedContext sc) =>
     sc.boundThreadCode == 0 && sc.scReply.isNone &&
-      sc.releaseCoreCode == SeLe4n.Kernel.Concurrency.numCores && sc.yieldFromCode == 0 && sc.notificationCode == 0
+      sc.releaseCoreCode == noReleaseCoreWord && sc.yieldFromCode == 0 && sc.notificationCode == 0
   | _ => false
 
 /-- **Whether a final delete retires the thread or the scheduling context at
@@ -2625,7 +2625,7 @@ theorem threadRetirable_currentNowhere {st : SystemState} {x : SeLe4n.ObjId}
 theorem schedContextRetirable_parts {st : SystemState} {x : SeLe4n.ObjId}
     (h : schedContextRetirable st x = true) :
     ∃ sc, st.objects[x]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
-      sc.scReply = none ∧ sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
+      sc.scReply = none ∧ sc.releaseCoreCode = noReleaseCoreWord ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0 := by
   unfold schedContextRetirable SystemState.getObject? at h
   cases hO : st.objects[x]? with

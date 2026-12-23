@@ -30,7 +30,7 @@ inductive SchedulerStep where
   | handleYield
   | handleYieldWithBudget
   | switchDomain
-  | processReplenishmentsDue (currentTime : Nat)
+  | processReplenishmentsDue (currentTime : UInt64)
   | ipcTimeoutTick (scId : SchedContextId)
 
 -- ============================================================================
@@ -195,8 +195,8 @@ theorem budget_available_when_positive
   -- bridge from the raw lookup hypothesis via the iff lemma.
   have hSc : st.getSchedContext? scId = some sc :=
     (SystemState.getSchedContext?_eq_some_iff st scId sc).mpr hLookup
-  simp [hasSufficientBudget, hBound, hSc, Budget.isPositive]
-  omega
+  simp only [hasSufficientBudget, hBound, hSc, Budget.isPositive, decide_eq_true_eq]
+  exact UInt64.lt_iff_toNat_lt.mpr hPos
 
 -- ============================================================================
 -- D5-C: Counting predicates

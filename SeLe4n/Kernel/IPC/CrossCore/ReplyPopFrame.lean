@@ -272,7 +272,7 @@ end ReplyRecvDonationWrites
 section SettleFrame
 
 theorem releaseLinkIn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) : (st.releaseLinkIn c s t).objectsKeepFinds st := by
+    (t : UInt64) : (st.releaseLinkIn c s t).objectsKeepFinds st := by
   unfold SystemState.releaseLinkIn
   dsimp only
   split
@@ -281,7 +281,7 @@ theorem releaseLinkIn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.Sch
       (ObjectStore.findsKey_mapValueAt _ _ _ _)
 
 theorem releaseInsertOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) : (st.releaseInsertOn c s t).objectsKeepFinds st := by
+    (t : UInt64) : (st.releaseInsertOn c s t).objectsKeepFinds st := by
   unfold SystemState.releaseInsertOn
   split
   · exact .refl _

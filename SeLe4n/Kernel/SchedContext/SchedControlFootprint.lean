@@ -223,7 +223,7 @@ theorem schedContextConfigureReplenishCores_of_move {st stM : SystemState} {core
 /-- **The exactness frame**: a configure through a control writes no replenish
 queue outside its footprint's replenish segment. -/
 theorem schedControlConfigure_replenishQueueOnCore_ne (st st' : SystemState) (core : CoreId)
-    (vScId : SeLe4n.ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64) (c : CoreId)
+    (vScId : SeLe4n.ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64) (c : CoreId)
     (hInv : st.objects.invExt)
     (hne : c ∉ schedControlConfigureReplenishCores st core vScId.val)
     (h : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags

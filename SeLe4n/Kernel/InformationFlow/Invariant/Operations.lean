@@ -4535,7 +4535,7 @@ projection: an observable context's release core and time are projected
 (`releaseQueuedOn_eq_of_projectObjects`). -/
 theorem releaseInsertOn_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : Nat) (hS : objectObservable ctx observer s.toObjId = false) :
+    (t : UInt64) (hS : objectObservable ctx observer s.toObjId = false) :
     projectState ctx observer (st.releaseInsertOn c s t) = projectState ctx observer st :=
   projectState_of_releaseOnlyWrite ctx observer
     (SystemState.releaseInsertOn_releaseOnlyWrite st c s t) (releaseWriteAt.releaseInsertOn st c s t) hS

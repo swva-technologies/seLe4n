@@ -37,7 +37,7 @@ theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_asidPools (st : SystemSt
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_asidPools (st : SystemState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) (t : Nat) : (st.releaseInsertOn c s t).asidPools = st.asidPools := by
+    (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).asidPools = st.asidPools := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
   split
   · rfl
@@ -51,7 +51,7 @@ theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_machine (st : SystemStat
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_machine (st : SystemState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) (t : Nat) : (st.releaseInsertOn c s t).machine = st.machine := by
+    (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).machine = st.machine := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
   split
   · rfl

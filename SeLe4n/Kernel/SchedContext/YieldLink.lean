@@ -21,8 +21,8 @@ context at id `0` and its caller is a current thread, never id `0`.
 - `cancelYieldTo` is seL4-MCS's `schedContext_cancelYieldTo`: both ends
   cleared, the context's then the thread's.  It runs on the yielder's suspend
   and its finalisation.
-- `setConsumed` is seL4-MCS's `setConsumed`: the context's consumed time, at
-  most a word (`SchedContext.consumedReading`), is written into a thread's
+- `setConsumed` is seL4-MCS's `setConsumed`: the context's consumed time
+  (`SchedContext.consumed`), a word, is written into a thread's
   first message register with a one-register message info, and taken off the
   context (`SchedContext.updateConsumed`, seL4's `schedContext_updateConsumed`).
 - `completeYieldTo` is seL4-MCS's `schedContext_completeYieldTo`: a linked
@@ -131,8 +131,8 @@ def cancelYieldTo (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
     | k => (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared
   | none => st
 
-/-- **seL4-MCS's `setConsumed`**: the consumed time of context `s` — at most a
-word (`SchedContext.consumedReading`) — taken off it
+/-- **seL4-MCS's `setConsumed`**: the consumed time of context `s`, a
+word (`SchedContext.consumed`), taken off it
 (`schedContext_updateConsumed`) and written into thread `t`'s first message
 register, with the badge register zeroed and the one-register message info
 (`TCB.withConsumed`), as `replyFromKernel_consumed` writes them.  With
@@ -143,7 +143,7 @@ def setConsumed (st : SystemState) (s : SeLe4n.SchedContextId) (t : SeLe4n.Threa
     (callOnly : Bool := false) : SystemState :=
   match st.getSchedContext? s with
   | some sc =>
-    let w := sc.consumedReading.toUInt64
+    let w := sc.consumed
     (st.updateSchedContext s SchedContext.updateConsumed).updateTcb t
       (TCB.withConsumedMsg · w callOnly)
   | none => st

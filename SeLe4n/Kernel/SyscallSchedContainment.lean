@@ -744,7 +744,7 @@ writes** — the configure through core `core`'s control, with the move of a
 thread homed elsewhere to that core (`schedControlConfigure_confinedToCores`,
 `schedControlConfigure_replenishQueueOnCore_ne`). -/
 theorem schedLockSet_schedControlConfigure_coversWrites (st st' : SystemState) (core : CoreId)
-    (vScId : SeLe4n.ValidObjId) (budget period : Nat) (extraRefills badge flags : UInt64)
+    (vScId : SeLe4n.ValidObjId) (budget period : UInt64) (extraRefills badge flags : UInt64)
     (S : LockSet) (hObjInv : st.objects.invExt)
     (hStep : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
        st = .ok ((), st'))

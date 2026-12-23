@@ -87,7 +87,7 @@ thread (`cpuAffinity = none`) it correctly maps to `bootCoreId` (the boot core
 homes unbound threads, SM5.C.9) — the literal form would wrongly forbid such
 threads from holding a SchedContext at all. -/
 def replenishQueueAffinityConsistentOnCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (scId : SchedContextId) (t : Nat),
+  ∀ (scId : SchedContextId) (t : UInt64),
     (scId, t) ∈ (st.scheduler.replenishQueueOnCore c).entries →
     ∀ sc, st.getSchedContext? scId = some sc →
       ∀ tid, sc.boundThread = some tid →
@@ -342,8 +342,8 @@ theorem replenishHomeOfSchedContext_eq_of_bound (st : SystemState)
 /-- WS-SM SM5.H: a member of `insertSorted entries scId t` is either the freshly
 inserted entry `(scId, t)` or an original entry of `entries`.  The reverse of the
 existing `ReplenishQueue.mem_insertSorted` / `subset_insertSorted`. -/
-theorem mem_insertSorted_iff (entries : List (SchedContextId × Nat))
-    (scId : SchedContextId) (t : Nat) (e : SchedContextId × Nat) :
+theorem mem_insertSorted_iff (entries : List (SchedContextId × UInt64))
+    (scId : SchedContextId) (t : UInt64) (e : SchedContextId × UInt64) :
     e ∈ ReplenishQueue.insertSorted entries scId t ↔ (e = (scId, t) ∨ e ∈ entries) := by
   induction entries with
   | nil => simp [ReplenishQueue.insertSorted]
@@ -370,7 +370,7 @@ theorem mem_insertSorted_iff (entries : List (SchedContextId × Nat))
 /-- WS-SM SM5.H: a member of `rq.remove scId`'s entries is an original member of
 `rq.entries` whose key is *not* `scId` (the filtered-out key). -/
 theorem mem_remove_entries {rq : ReplenishQueue} {scId : SchedContextId}
-    {e : SchedContextId × Nat} (h : e ∈ (rq.remove scId).entries) :
+    {e : SchedContextId × UInt64} (h : e ∈ (rq.remove scId).entries) :
     e ∈ rq.entries ∧ e.1 ≠ scId := by
   simp only [ReplenishQueue.remove] at h
   have h' := List.mem_filter.mp h
@@ -382,8 +382,8 @@ theorem mem_remove_entries {rq : ReplenishQueue} {scId : SchedContextId}
 /-- WS-ZA ZA6.4: a fold of inserts keyed by `scId` keeps every seed entry and
 holds every moved entry keyed by `scId` — the converse of
 `mem_foldl_insert_provenance`. -/
-theorem mem_foldl_insert_of (moved : List (SchedContextId × Nat)) (scId : SchedContextId) :
-    ∀ (toQ : ReplenishQueue) (e : SchedContextId × Nat),
+theorem mem_foldl_insert_of (moved : List (SchedContextId × UInt64)) (scId : SchedContextId) :
+    ∀ (toQ : ReplenishQueue) (e : SchedContextId × UInt64),
       (e ∈ toQ.entries ∨ (e ∈ moved ∧ e.1 = scId)) →
       e ∈ (moved.foldl (fun q x => q.insert scId x.2) toQ).entries := by
   induction moved with
@@ -408,8 +408,8 @@ theorem mem_foldl_insert_of (moved : List (SchedContextId × Nat)) (scId : Sched
 an original member of the seed queue `toQ`, or one of the inserted entries
 `(scId, x.2)` for some `x` in the moved list.  The provenance lemma the migration
 preservation proofs decompose membership with. -/
-theorem mem_foldl_insert_provenance (moved : List (SchedContextId × Nat))
-    (scId : SchedContextId) (e : SchedContextId × Nat) :
+theorem mem_foldl_insert_provenance (moved : List (SchedContextId × UInt64))
+    (scId : SchedContextId) (e : SchedContextId × UInt64) :
     ∀ (toQ : ReplenishQueue),
       e ∈ (moved.foldl (fun q x => q.insert scId x.2) toQ).entries →
       e ∈ toQ.entries ∨ ∃ x ∈ moved, e = (scId, x.2) := by
@@ -615,8 +615,8 @@ theorem migrateSchedContextReplenishment_replenishQueueOnCore_other (st : System
 
 /-- An entry list whose keys are distinct holds `s`'s one entry alone among
 those naming `s`. -/
-private theorem filter_key_eq_singleton {s : SchedContextId} {t : Nat} :
-    ∀ {l : List (SchedContextId × Nat)}, (l.map Prod.fst).Nodup → (s, t) ∈ l →
+private theorem filter_key_eq_singleton {s : SchedContextId} {t : UInt64} :
+    ∀ {l : List (SchedContextId × UInt64)}, (l.map Prod.fst).Nodup → (s, t) ∈ l →
       l.filter (fun e => e.1 == s) = [(s, t)]
   | [], _, h => absurd h List.not_mem_nil
   | a :: l, hn, h => by
@@ -703,7 +703,7 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
 /-- WS-SM SM5.H.4: after a migration (`fromCore ≠ toCore`), **no** `scId`
 replenishment remains in `fromCore`'s queue. -/
 theorem migrateSchedContextReplenishment_fromCore_excludes_scId (st : SystemState)
-    (scId : SchedContextId) (fromCore toCore : CoreId) (h : fromCore ≠ toCore) (t : Nat) :
+    (scId : SchedContextId) (fromCore toCore : CoreId) (h : fromCore ≠ toCore) (t : UInt64) :
     (scId, t) ∉ ((migrateSchedContextReplenishment st scId fromCore toCore).scheduler.replenishQueueOnCore fromCore).entries := by
   rw [migrateSchedContextReplenishment_replenishQueueOnCore_from st scId fromCore toCore h]
   intro hMem
@@ -713,7 +713,7 @@ theorem migrateSchedContextReplenishment_fromCore_excludes_scId (st : SystemStat
 already there, or is one of `scId`'s entries `fromCore`'s queue held. -/
 theorem migrateSchedContextReplenishment_mem_toCore (st : SystemState)
     (scId : SchedContextId) (fromCore toCore : CoreId) (h : fromCore ≠ toCore)
-    (e : SchedContextId × Nat)
+    (e : SchedContextId × UInt64)
     (hMem : e ∈ ((migrateSchedContextReplenishment st scId fromCore toCore).scheduler.replenishQueueOnCore toCore).entries) :
     e ∈ (st.scheduler.replenishQueueOnCore toCore).entries ∨
       (e.1 = scId ∧ e ∈ (st.scheduler.replenishQueueOnCore fromCore).entries) := by
@@ -811,7 +811,7 @@ all `scId` entries removed — exactly the non-`scId` entries `hConsNonScId` cov
 theorem migrateSchedContextReplenishment_establishes_affinityConsistentOnCore_from
     (st : SystemState)
     (scId : SchedContextId) (fromCore toCore : CoreId) (h : fromCore ≠ toCore)
-    (hConsNonScId : ∀ (scId₀ : SchedContextId) (t : Nat),
+    (hConsNonScId : ∀ (scId₀ : SchedContextId) (t : UInt64),
       (scId₀, t) ∈ (st.scheduler.replenishQueueOnCore fromCore).entries → scId₀ ≠ scId →
         ∀ sc₀, st.getSchedContext? scId₀ = some sc₀ →
           ∀ tid, sc₀.boundThread = some tid → determineTargetCore st tid = fromCore) :
@@ -850,7 +850,7 @@ theorem migrateSchedContextReplenishment_preserves_affinityConsistent_smp
     (hConsOther : ∀ c', fromCore ≠ c' → toCore ≠ c' →
       replenishQueueAffinityConsistentOnCore st c')
     (hConsTo : replenishQueueAffinityConsistentOnCore st toCore)
-    (hConsFrom : ∀ (scId₀ : SchedContextId) (t : Nat),
+    (hConsFrom : ∀ (scId₀ : SchedContextId) (t : UInt64),
       (scId₀, t) ∈ (st.scheduler.replenishQueueOnCore fromCore).entries → scId₀ ≠ scId →
         ∀ sc₀, st.getSchedContext? scId₀ = some sc₀ →
           ∀ tid, sc₀.boundThread = some tid → determineTargetCore st tid = fromCore)
@@ -909,7 +909,7 @@ theorem migrateSchedContextReplenishment_to_home_preserves_affinityConsistent_sm
     replenishQueueAffinityConsistent_smp
       (migrateSchedContextReplenishment st' scId fromCore
         (replenishHomeOfSchedContext st' scId fromCore)) := by
-  have hOtherCons : ∀ (c : CoreId) (scId₀ : SchedContextId) (t : Nat),
+  have hOtherCons : ∀ (c : CoreId) (scId₀ : SchedContextId) (t : UInt64),
       (scId₀, t) ∈ (st'.scheduler.replenishQueueOnCore c).entries → scId₀ ≠ scId →
         ∀ sc₀, st'.getSchedContext? scId₀ = some sc₀ →
           ∀ tid, sc₀.boundThread = some tid → determineTargetCore st' tid = c := by
@@ -918,7 +918,7 @@ theorem migrateSchedContextReplenishment_to_home_preserves_affinityConsistent_sm
     rw [hOther scId₀ hne] at hSc₀
     rw [hTgt tid]
     exact hCons c scId₀ t hMem sc₀ hSc₀ tid hB
-  have hConfined : ∀ (c : CoreId) (t : Nat),
+  have hConfined : ∀ (c : CoreId) (t : UInt64),
       (scId, t) ∈ (st'.scheduler.replenishQueueOnCore c).entries → c = fromCore := by
     intro c t hMem
     rw [hRepl c] at hMem

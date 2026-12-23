@@ -66,7 +66,7 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId SgiKind bootCoreId)
 slot unchanged — it refills a SchedContext (whole scheduler framed) and optionally
 wakes a thread (a run-queue write), never touching a replenish queue. -/
 theorem processOneReplenishmentOnCore_replenishQueueOnCore_eq (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (c' : CoreId) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (c' : CoreId) :
     (processOneReplenishmentOnCore st ec scId now).scheduler.replenishQueueOnCore c'
       = st.scheduler.replenishQueueOnCore c' := by
   rw [processOneReplenishmentOnCore, markRefillKeyChange_replenishQueueOnCore]
@@ -100,7 +100,7 @@ theorem enqueueRunnableOnCore_getSchedContext? (st : SystemState) (c : CoreId)
 /-- WS-ZA ZA6.3: a replenishment's only context write is its refill — the wake
 writes a thread and the key hook a reschedule flag. -/
 theorem processOneReplenishmentOnCore_getSchedContext? (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt)
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt)
     (s : SeLe4n.SchedContextId) :
     (processOneReplenishmentOnCore st ec scId now).getSchedContext? s =
       (refillSchedContext st scId now).getSchedContext? s := by
@@ -119,7 +119,7 @@ theorem processOneReplenishmentOnCore_getSchedContext? (st : SystemState) (ec : 
 /-- WS-ZA ZA6.3: a replenishment writes no release queue: the refill keeps the
 context's release fields, the wake writes a thread and a run queue. -/
 theorem processOneReplenishmentOnCore_releaseStateAgree (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
     SystemState.releaseStateAgree (processOneReplenishmentOnCore st ec scId now) st := by
   have hR : SystemState.releaseStateAgree (refillSchedContext st scId now) st :=
     SystemState.releaseStateAgree.updateSchedContext st scId _ hInv (fun sc => by
@@ -145,7 +145,7 @@ theorem processOneReplenishmentOnCore_releaseStateAgree (st : SystemState) (ec :
 /-- WS-ZA ZA6.3: **a refilled context's place is in the future** — the refill
 at `now` keeps only the refills released after `now`. -/
 theorem processOneReplenishmentOnCore_releaseKeyOf_gt (st : SystemState) (ec : CoreId)
-    (scId : SeLe4n.SchedContextId) (now : Nat) (hInv : st.objects.invExt) :
+    (scId : SeLe4n.SchedContextId) (now : UInt64) (hInv : st.objects.invExt) :
     ∀ t, (processOneReplenishmentOnCore st ec scId now).releaseKeyOf scId = some t → t > now := by
   intro t ht
   unfold SystemState.releaseKeyOf at ht
@@ -161,7 +161,7 @@ theorem processOneReplenishmentOnCore_releaseKeyOf_gt (st : SystemState) (ec : C
 `processReplenishmentsDueOnCore`: each refill writes no queue and each
 re-placement writes core `c`'s alone. -/
 theorem processReplenishmentsDueOnCore_replenishQueueOnCore_ne (st : SystemState)
-    (c : CoreId) (now : Nat) (c' : CoreId) (h : c ≠ c') :
+    (c : CoreId) (now : UInt64) (c' : CoreId) (h : c ≠ c') :
     (processReplenishmentsDueOnCore st c now).scheduler.replenishQueueOnCore c'
       = st.scheduler.replenishQueueOnCore c' :=
   processReplenishmentsDueOnCore_frame (fun s => s.scheduler.replenishQueueOnCore c') st c now
@@ -223,7 +223,7 @@ replenish-queue **validity** on every core — each refill writes no queue, and
 each re-placement is a removal then a sorted insert on core `c` alone
 (WS-ZA ZA6.3). -/
 theorem processReplenishmentsDueOnCore_preserves_replenishQueueValidOnCore (st : SystemState)
-    (c : CoreId) (now : Nat) (hValid : ∀ c', replenishQueueValidOnCore st c') :
+    (c : CoreId) (now : UInt64) (hValid : ∀ c', replenishQueueValidOnCore st c') :
     ∀ c', replenishQueueValidOnCore (processReplenishmentsDueOnCore st c now) c' :=
   processReplenishmentsDueOnCore_induction (fun s => ∀ c', replenishQueueValidOnCore s c')
     st c now
@@ -471,7 +471,7 @@ private theorem pipeline_frame_of_queue_timer_eq (st base : SystemState) (c' : C
 pass takes the context at core `c`'s head, refills it and places that same
 context again, so a proof may read the head and the refill's outcome at the
 placement. -/
-theorem drainDueOnCore_induction_pass (P : SystemState → Prop) (c : CoreId) (now : Nat)
+theorem drainDueOnCore_induction_pass (P : SystemState → Prop) (c : CoreId) (now : UInt64)
     (hPass : ∀ s scId, P s → s.scheduler.releaseHeadOnCore c ≠ 0 →
       ReleaseChain.decode (s.scheduler.releaseHeadOnCore c) = scId →
       P ((processOneReplenishmentOnCore s c scId now).releasePlace c scId)) :
@@ -502,7 +502,7 @@ theorem releaseHead_mem {s : SystemState} {c : CoreId} (hR : s.releaseQueueRefin
 /-- WS-ZA ZA6.3: **the drain keeps every release queue refined** — a refill
 writes no release field, and a placement keeps the agreement. -/
 theorem processReplenishmentsDueOnCore_preserves_releaseQueueRefined (st : SystemState)
-    (c : CoreId) (now : Nat) (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) :
+    (c : CoreId) (now : UInt64) (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) :
     (processReplenishmentsDueOnCore st c now).releaseQueueRefined :=
   (drainDueOnCore_induction_pass (fun s => s.objects.invExt ∧ s.releaseQueueRefined) c now
     (fun s scId ⟨hI, hR⟩ _ _ =>
@@ -517,7 +517,7 @@ pipeline-order on every core — a pass places the refilled context at its
 earliest pending refill, which the refill at `now` left after `now`, writes no
 other core's queue, and never advances the timer. -/
 theorem processReplenishmentsDueOnCore_preserves_replenishmentPipelineOrderOnCore
-    (st : SystemState) (c : CoreId) (now : Nat) (hInv : st.objects.invExt)
+    (st : SystemState) (c : CoreId) (now : UInt64) (hInv : st.objects.invExt)
     (hNow : st.machine.timer ≤ now) (hPipe : ∀ c', replenishmentPipelineOrderOnCore st c') :
     ∀ c', replenishmentPipelineOrderOnCore (processReplenishmentsDueOnCore st c now) c' := by
   refine (drainDueOnCore_induction_pass (fun s => s.objects.invExt ∧ s.machine.timer ≤ now ∧
@@ -630,7 +630,7 @@ theorem timerTickBudgetOnCore_preserves_replenishmentPipelineOrderOnCore
   | .bound scId =>
       match hSc : st.getSchedContext? scId with
       | some sc =>
-          by_cases hBud : sc.tickExhausts (st.machine.timer - 1) = true
+          by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · have hQ := timerTickBudgetOnCore_bound_exhausted_replenish_eq
               st c tid tcb scId sc st' b hB hSc hBud hStep c'
             refine pipeline_frame_of_queue_timer_eq _ st' c' hQ
@@ -648,7 +648,7 @@ theorem timerTickBudgetOnCore_preserves_replenishmentPipelineOrderOnCore
   | .donated scId owner =>
       match hSc : st.getSchedContext? scId with
       | some sc =>
-          by_cases hBud : sc.tickExhausts (st.machine.timer - 1) = true
+          by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · have hQ := timerTickBudgetOnCore_donated_exhausted_replenish_eq
               st c tid tcb scId owner sc st' b hB hSc hBud hStep c'
             refine pipeline_frame_of_queue_timer_eq _ st' c' hQ
@@ -723,8 +723,8 @@ theorem timerTickOnCore_preserves_replenishmentPipelineOrderOnCore (st : SystemS
 
 /-- (local) Under `pairwiseSortedBy`, every tail entry's eligibility is at
 least the head's. -/
-private theorem pairwiseSortedBy_tail_ge_head (idt : SchedContextId × Nat)
-    (rest : List (SchedContextId × Nat))
+private theorem pairwiseSortedBy_tail_ge_head (idt : SchedContextId × UInt64)
+    (rest : List (SchedContextId × UInt64))
     (hSorted : pairwiseSortedBy (idt :: rest)) :
     ∀ p ∈ rest, idt.2 ≤ p.2 := by
   induction rest generalizing idt with
@@ -739,22 +739,22 @@ private theorem pairwiseSortedBy_tail_ge_head (idt : SchedContextId × Nat)
       · exact Nat.le_trans hle (ih (id2, t2) hrest p hTl)
 
 /-- The entries of a queue released by `now`. -/
-private abbrev dueEntries (es : List (SchedContextId × Nat)) (now : Nat) :
-    List (SchedContextId × Nat) :=
+private abbrev dueEntries (es : List (SchedContextId × UInt64)) (now : UInt64) :
+    List (SchedContextId × UInt64) :=
   es.filter fun e => decide (e.2 ≤ now)
 
 /-- Taking the head off a queue holding it once leaves the rest. -/
-private theorem filter_drop_head (e0 : SchedContextId × Nat) (es : List (SchedContextId × Nat))
+private theorem filter_drop_head (e0 : SchedContextId × UInt64) (es : List (SchedContextId × UInt64))
     (hx : e0.1 ∉ es.map Prod.fst) :
-    ((e0 :: es).filter fun (p : SchedContextId × Nat) => !(p.1 == e0.1)) = es := by
+    ((e0 :: es).filter fun (p : SchedContextId × UInt64) => !(p.1 == e0.1)) = es := by
   rw [List.filter_cons, if_neg (by simp)]
   refine List.filter_eq_self.mpr fun e he => ?_
   have : e.1 ≠ e0.1 := fun h => hx (h ▸ List.mem_map_of_mem he)
   simpa using this
 
 /-- An entry put in after `now` adds no due entry. -/
-private theorem dueEntries_insertSorted (es : List (SchedContextId × Nat)) (x : SchedContextId)
-    (t now : Nat) (ht : t > now) :
+private theorem dueEntries_insertSorted (es : List (SchedContextId × UInt64)) (x : SchedContextId)
+    (t now : UInt64) (ht : t > now) :
     (dueEntries (ReplenishQueue.insertSorted es x t) now).length = (dueEntries es now).length := by
   rw [SystemState.insertSorted_eq_split]
   unfold dueEntries
@@ -767,7 +767,7 @@ entry it leaves is released after `now`.  Each pass takes the head, which is
 due (it is the queue's first entry, at its release time), and puts it back
 behind every due entry or off the queue; when the head is not due, sortedness
 carries the bound to the whole queue. -/
-theorem drainDueOnCore_establishes (c : CoreId) (now : Nat) :
+theorem drainDueOnCore_establishes (c : CoreId) (now : UInt64) :
     ∀ f (st : SystemState), st.releaseQueueRefined → st.objects.invExt →
       replenishQueueValidOnCore st c →
       (dueEntries (st.scheduler.replenishQueueOnCore c).entries now).length ≤ f →
@@ -776,7 +776,7 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : Nat) :
     intro e he
     have := List.filter_eq_nil_iff.mp (List.length_eq_zero_iff.mp (Nat.le_zero.mp hD)) e he
     simp only [decide_eq_true_eq] at this
-    omega
+    exact UInt64.not_le.mp this
   | f + 1, st, hR, hI, hV, hD => by
     have hc := hR c
     unfold drainDueOnCore
@@ -850,12 +850,12 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : Nat) :
         intro e he
         rw [hE] at he
         rcases List.mem_cons.mp he with rfl | hm
-        · omega
+        · exact UInt64.not_le.mp hgt
         · have hS := hV.1
           unfold replenishQueueSorted at hS
           rw [hE] at hS
-          have := pairwiseSortedBy_tail_ge_head e0 es hS e hm
-          omega
+          exact UInt64.lt_of_lt_of_le (UInt64.not_le.mp hgt)
+            (pairwiseSortedBy_tail_ge_head e0 es hS e hm)
 
 /-- WS-SM (PR #880 round 4): the boot core's shared-clock advance makes no
 queued replenishment strictly overdue — every entry that satisfied the strict
@@ -869,7 +869,8 @@ theorem tickClockedState_bootCore_replenish_ge (st : SystemState) (c' : CoreId)
   intro pair hMem
   rw [tickClockedState_scheduler] at hMem
   rw [tickClockedState_bootCore_timer]
-  exact hPipe pair hMem
+  have h := hPipe pair hMem
+  (simp only [timeNat, UInt64.reduceToNat] at *; omega)
 
 /-- WS-SM (PR #880 round 4): `switchDomainOnCore` frames every core's replenish
 queue — its writes are the context save (objects) and run-queue / current /

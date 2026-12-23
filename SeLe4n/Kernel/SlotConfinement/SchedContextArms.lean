@@ -632,7 +632,7 @@ On the bound arm the candidacy mark is a reschedule flag, and the resume tail
 alone.  WS-SX SX6.4: the configure propagates nothing to the thread, so it
 re-walks no inheritance chain. -/
 theorem schedContextConfigure_confinedToCores (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (st st' : SystemState)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
     (hStep : SchedContextOps.schedContextConfigure vScId budget period extraRefills badge flags st
       = .ok ((), st')) :
@@ -777,7 +777,7 @@ moved state by `schedContextConfigure_confinedToCores`, whose write set read off
 the moved state is the pre-state's or the control's core
 (`schedContextConfigureWriteSet_of_move`). -/
 theorem schedControlConfigure_confinedToCores (core : CoreId) (vScId : SeLe4n.ValidObjId)
-    (budget period : Nat) (extraRefills badge flags : UInt64) (st st' : SystemState)
+    (budget period : UInt64) (extraRefills badge flags : UInt64) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
     (hStep : SchedContextOps.schedControlConfigure core vScId budget period extraRefills badge flags
        st = .ok ((), st')) :

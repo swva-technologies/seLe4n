@@ -234,7 +234,7 @@ private def tph006a_timerTickActive : IO Unit := do
     scheduler := { emptyFrozenState.scheduler with current := some ⟨1⟩ } }
   match frozenTimerTick fst with
   | .ok ((), fst') =>
-      expect "TPH-006a timer advanced" (fst'.machine.timer == fst.machine.timer + 1)
+      expect "TPH-006a timer advanced" (fst'.machine.timer == timeAdd fst.machine.timer 1)
       -- Time slice should be decremented (3 → 2)
       match frozenLookupTcb fst' ⟨1⟩ with
       | some tcb =>
@@ -268,7 +268,7 @@ private def tph006b_timerTickExpiry : IO Unit := do
     } }
   match frozenTimerTick fst with
   | .ok ((), fst') =>
-      expect "TPH-006d timer advanced" (fst'.machine.timer == fst.machine.timer + 1)
+      expect "TPH-006d timer advanced" (fst'.machine.timer == timeAdd fst.machine.timer 1)
       -- After expiry: current was cleared, frozenSchedule ran.
       -- The thread's time slice was reset to configDefaultTimeSlice (5).
       match frozenLookupTcb fst' ⟨1⟩ with
