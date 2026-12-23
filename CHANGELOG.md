@@ -26,6 +26,8 @@ grows.
   write the context once, in place (`refillBudgetCheckImpl`,
   `refillUpdateImpl`), proven equal to the seL4-MCS steps they follow. Neither
   copies the context on any path.
+- **A smaller image.** The budget types' unused default values and their
+  start-up code are no longer compiled into the linked image.
 
 ## v0.37.176 — Information-flow labels, stamps and the audit read as machine words (WS-SX SX53.3)
 

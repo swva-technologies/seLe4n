@@ -1631,7 +1631,7 @@ run_check "INVARIANT" rg -n '^    a\.yieldFromCode == b\.yieldFromCode &&$' SeLe
 run_check "INVARIANT" rg -n '^    a\.notificationCode == b\.notificationCode$' SeLe4n/Kernel/SchedContext/Types.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def bootSafeSchedContextCheck \(sc : SchedContext\)[^\n]*(\n([ \t][^\n]*)?)*    sc\.yieldFromCode == 0 &&\n(([ \t][^\n]*)?\n)*    sc\.notificationCode == 0$" SeLe4n/Platform/Boot.lean'
 # ...and every charge adds the time run inside the one charge function.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : UInt64\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.refillBudgetCheck usage\)\.releaseReadyHead now\)\.addConsumed\n    \(now - start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : UInt64\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.refillBudgetCheck usage\)\.releaseReadyHead now\)\.addConsumed\n    \(timeSub now start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
 # A boot SchedContext heads no reply stack: every admissible boot Reply is inert
 # (`bootSafeReplyCheck` refuses a linked one), so a config-supplied head could
 # only dangle — a `donationChainWellFormed` violation installed before the first
@@ -12253,7 +12253,7 @@ run_check "INVARIANT" rg -n '^  differentialSchedContextConfigureResumesBound$' 
 # and flag words are carried verbatim, tested on both readers.
 run_check "INVARIANT" bash -lc 'rg -U -n "pub const fn encode\(&self\) -> \[u64; 5\] \{\n        \[\n            self\.budget,\n            self\.period,\n            self\.extra_refills,\n            self\.badge,\n            self\.flags,\n        \]" rust/sele4n-abi/src/args/sched_context.rs'
 run_check "INVARIANT" bash -lc 'rg -U -n "^    let encoded = SchedContextConfigureArgs \{" rust/sele4n-sys/src/sched_context.rs'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def decodeSchedContextConfigureArgsChecked [^\n]*\n[^\n]*\n  let args ← decodeSchedContextConfigureArgs decoded\n  if args\.budget = 0 ∨ configureMaxPeriod\.toNat < args\.budget then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.period = 0 ∨ configureMaxPeriod\.toNat < args\.period then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.budget > args\.period then\n    \.error \(\.rangeError configureMinBudget \(UInt64\.ofNat args\.period\)\)\n  else if configureMaxExtraRefills < args\.extraRefills then\n    \.error \(\.rangeError 0 configureMaxExtraRefills\)\n  else pure args$" SeLe4n/Kernel/Architecture/SyscallArgDecode.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def decodeSchedContextConfigureArgsChecked [^\n]*\n[^\n]*\n  let args ← decodeSchedContextConfigureArgs decoded\n  if args\.budget = 0 ∨ configureMaxPeriod < args\.budget then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.period = 0 ∨ configureMaxPeriod < args\.period then\n    \.error \(\.rangeError configureMinBudget configureMaxPeriod\)\n  else if args\.budget > args\.period then\n    \.error \(\.rangeError configureMinBudget args\.period\)\n  else if configureMaxExtraRefills < args\.extraRefills then\n    \.error \(\.rangeError 0 configureMaxExtraRefills\)\n  else pure args$" SeLe4n/Kernel/Architecture/SyscallArgDecode.lean'
 run_check "INVARIANT" rg -n '^  test_t10_sc_keeps_badge_and_flag_words$' tests/DecodeValidationSuite.lean
 run_check "INVARIANT" rg -n '^  test_t11_sc_word_reader_keeps_badge_and_flag_words$' tests/DecodeValidationSuite.lean
 run_check "INVARIANT" rg -n '^  test_t12_sc_extra_refills_range_checked$' tests/DecodeValidationSuite.lean
@@ -20738,7 +20738,7 @@ run_check "INVARIANT" rg -n '^theorem resumeAdmitted_retirePendingFault \{' SeLe
 # queue) and then builds its refills as seL4-MCS does: `refill_update` when the
 # context is bound and active, `refill_new` otherwise -- so the budget is held
 # ONCE, never as a full `budgetRemaining` beside a pending refill of the same size.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := SeLe4n\.Kernel\.Concurrency\.numCores\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := noReleaseCoreWord\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
 # The preemption and the queue removal replace their specifications through
 # proven equalities.
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem preemptCurrentOnCore_eq_impl :' SeLe4n/Kernel/Scheduler/Operations/Selection.lean
