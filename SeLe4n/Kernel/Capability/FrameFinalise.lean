@@ -1302,24 +1302,6 @@ theorem cspaceDeleteFinalisingAdmitted_of_cnodeInvoked {addr : CSpaceAddr} {st :
   | none => rw [hO] at h; cases h
   | some o => rw [hO] at h; cases o <;> simp_all [KernelObject.holdsSlots]
 
-/-- **A slot whose holder stands and whose plain delete is refused holds a
-capability**: an empty slot's plain delete is admitted. -/
-theorem slotCapAt_isSome_of_not_deleteAdmitted {addr : CSpaceAddr} {st : SystemState}
-    (hA : cspaceDeleteFinalisingAdmitted addr st = true)
-    (hD : cspaceDeleteAdmitted addr st = false) :
-    (st.slotCapAt ⟨addr.cnode, addr.slot⟩).isSome = true := by
-  unfold cspaceDeleteFinalisingAdmitted at hA
-  unfold cspaceDeleteAdmitted at hD
-  unfold SystemState.slotCapAt
-  cases hO : st.getObject? addr.cnode with
-  | none => rw [hO] at hA; cases hA
-  | some o =>
-    rw [hO] at hA hD
-    dsimp only at hA hD ⊢
-    cases hc : o.slotCap addr.slot with
-    | none => rw [hc] at hD; simp [hA] at hD
-    | some _ => rfl
-
 /-- **A delete that finalises something**: what the capability in slot `slot`
 of `cnode` names and records, and what it retires, is read first, then the slot
 is emptied and spliced out, then the teardown of what it named, then the
@@ -2409,8 +2391,9 @@ inductive ZombieClass
   deriving DecidableEq
 
 /-- **What the delete loop finds at slot `slot` of `cnode`** (`ZombieClass`).
-The object's own slot `slot` is passed over when it is the object named. -/
-@[inline] def zombieSlotClass (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+The object's own slot `slot` is passed over when it is the object named.  Out of
+line: a unit classifies from four places. -/
+@[noinline] def zombieSlotClass (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
     ZombieClass :=
   let d := slotRetireTarget st cnode slot
   if d = 0 then .leaf
@@ -2434,8 +2417,9 @@ names**, read where `zombieSlotClass` found one. -/
   | none => ⟨0⟩
 
 /-- **One finalising delete of slot `slot` of `cnode`**, when an object holding
-slots stands there (`cspaceDeleteFinalisingAdmitted`); nothing otherwise. -/
-@[inline] def zombieDeleteSlot (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
+slots stands there (`cspaceDeleteFinalisingAdmitted`); nothing otherwise.  Out of
+line: a unit reaches it from three places. -/
+@[noinline] def zombieDeleteSlot (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (st : SystemState) : SystemState :=
   if cspaceDeleteFinalisingAdmitted ⟨cnode, slot⟩ st then
     cspaceDeleteFinalisingPerformAt executingCore cnode slot st

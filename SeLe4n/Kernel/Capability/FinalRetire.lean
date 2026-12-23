@@ -480,8 +480,27 @@ theorem retirableAs_eq_true {st : SystemState} {x : SeLe4n.ObjId} {k : KernelObj
 the node is in the board's reserved range, so its retire is the line's
 (`retireIrqNode`, seL4's `deletedIRQHandler`), which writes no object, and the
 node is retirable. -/
-@[inline] def retirableIrqNode (st : SystemState) (l : UInt64) : Bool :=
+noncomputable def retirableIrqNode (st : SystemState) (l : UInt64) : Bool :=
   isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) && retirableKind st (irqNodeIdW l)
+
+/-- A line word's node is in the reserved range exactly when the board can have
+the line. -/
+theorem isIrqNodeObjId_irqNodeIdW (l : UInt64) :
+    isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) = decide (l < 320) := by
+  have h := l.toNat_lt
+  have hl : (l < 320) ↔ l.toNat < 320 := UInt64.lt_iff_toNat_lt
+  have hw : (irqNodeIdW l).toNat = (0x7006 + l.toNat) % 2 ^ 64 := UInt64.toNat_add _ _
+  rw [Bool.eq_iff_iff]
+  simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq, hw, hl, irqNodeIdBase,
+    show InterruptLineSet.capacity = 320 from rfl]
+  omega
+
+/-- `retirableIrqNode` as compiled: the range test on the line's word. -/
+@[inline] def retirableIrqNodeW (st : SystemState) (l : UInt64) : Bool :=
+  decide (l < 320) && retirableKind st (irqNodeIdW l)
+
+@[csimp] theorem retirableIrqNode_eq_w : @retirableIrqNode = @retirableIrqNodeW := by
+  funext st l; unfold retirableIrqNode retirableIrqNodeW; rw [isIrqNodeObjId_irqNodeIdW]
 
 /-- **The object the capability in slot `slot` of `cnode` takes with it**, as a
 word (the id of `x`, or `0` for none), read before the slot is emptied: the

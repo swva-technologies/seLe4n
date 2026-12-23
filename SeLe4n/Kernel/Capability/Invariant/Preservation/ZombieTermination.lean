@@ -49,17 +49,6 @@ def SlotsShrink (st st' : SystemState) : Prop :=
 
 namespace SlotsShrink
 
-theorem refl (st : SystemState) : SlotsShrink st st := fun _ => .inl rfl
-
-theorem of_eq {st st' : SystemState} (h : ∀ r, st'.slotCapAt r = st.slotCapAt r) :
-    SlotsShrink st st' := fun r => .inl (h r)
-
-theorem trans {a b c : SystemState} (h₁ : SlotsShrink a b) (h₂ : SlotsShrink b c) :
-    SlotsShrink a c := fun r =>
-  match h₂ r with
-  | .inl e => (h₁ r).imp e.trans e.trans
-  | .inr e => .inr e
-
 theorem occupied {a b : SystemState} (h : SlotsShrink a b) {r : SlotRef}
     (hr : b.slotCapAt r ≠ none) : a.slotCapAt r ≠ none := by
   rcases h r with e | e
@@ -127,16 +116,6 @@ theorem zombieDeleteSlot_slots (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
   · next hA =>
     refine ⟨hB, slotCapAt_none_of_not_admitted (addr := ⟨cnode, slot⟩) ?_, fun _ _ => rfl⟩
     simpa using hA
-
-/-- One slot's delete only empties slots. -/
-theorem zombieDeleteSlot_shrink (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
-    (slot : SeLe4n.Slot) {st : SystemState} (hB : capabilityInvariantBundle st) :
-    SlotsShrink st (zombieDeleteSlot ec cnode slot st) := by
-  obtain ⟨-, h0, h1⟩ := zombieDeleteSlot_slots ec cnode slot hB
-  intro r
-  by_cases hr : r = ⟨cnode, slot⟩
-  · subst hr; exact .inr h0
-  · exact .inl (h1 r hr)
 
 /-- **A finalising delete empties its own slot and keeps every other**, and keeps
 the capability invariants: the delete itself, the teardown (which writes no

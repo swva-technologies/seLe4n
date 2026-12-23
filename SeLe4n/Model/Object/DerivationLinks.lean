@@ -900,7 +900,7 @@ end CapDerivationTree
 children, and its neighbours among its siblings. -/
 inductive TreeField where
   | parent | firstChild | lastChild | next | prev
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- A reading of every slot's place in the tree. -/
 abbrev TreeView := SlotRef → TreeField → Option SlotRef
@@ -1101,7 +1101,7 @@ namespace TreeView
 
 /-- **The places after `addEdge p c`**: `c` is `p`'s first child, before the old
 first one, and `p`'s last child too when it had none. -/
-def addChild (T : TreeView) (p c : SlotRef) : TreeView := fun r f =>
+noncomputable def addChild (T : TreeView) (p c : SlotRef) : TreeView := fun r f =>
   match f with
   | .parent => if r = c then some p else T r .parent
   | .firstChild => if r = p then some c else T r .firstChild
@@ -1215,7 +1215,7 @@ namespace TreeView
 
 /-- **The places after `appendRoot r`**, `t` the root chain's last slot, if any:
 `r` comes after `t`. -/
-def appendRoot (T : TreeView) (t : Option SlotRef) (r : SlotRef) : TreeView := fun x f =>
+noncomputable def appendRoot (T : TreeView) (t : Option SlotRef) (r : SlotRef) : TreeView := fun x f =>
   if f = .prev ∧ x = r ∧ t.isSome then t
   else if f = .next ∧ some x = t then some r else T x f
 
@@ -1924,7 +1924,7 @@ namespace TreeView
 `K`: `n` holds none; each of `K` has `n`'s parent; `K` sits between `n`'s
 previous and next siblings (`n`'s parent's first child, when `n` was it); every
 other link is as it was. -/
-def spliceView (T : TreeView) (n : SlotRef) (K : List SlotRef) : TreeView := fun r f =>
+noncomputable def spliceView (T : TreeView) (n : SlotRef) (K : List SlotRef) : TreeView := fun r f =>
   if r = n then none
   else match f with
     | .parent => if r ∈ K then T n .parent else T r .parent
@@ -2111,21 +2111,6 @@ theorem spliceNode (h : TreeAgrees T cdt) (n : SlotRef)
           hrS (List.mem_append_left _ (List.mem_append_right _ hk))
         rw [if_neg (fun e => hrK (hdK r e)),
           if_neg (fun e => hrS (List.mem_append_right _ (hnxB r e))), h.prev]
-
-/-- An acyclic tree has no node whose parent is a child of it. -/
-theorem parent_not_child_of_wf (h : TreeAgrees T cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
-    ∀ c ∈ cdt.childrenOf n, cdt.parentOf n ≠ some c := fun c hc hp => by
-  obtain ⟨e₁, he₁, hp₁, hc₁⟩ := (mem_childrenOf cdt n c).mp hc
-  obtain ⟨e₂, he₂, hp₂, hc₂⟩ := (parentOf_eq_some_iff h.childrenUnique c n).mp hp
-  exact hWF n ⟨[n, c, n], by simp, rfl, rfl, fun i hi => by
-    match i, hi with
-    | 0, _ => exact ⟨e₁, he₁, hp₁, hc₁⟩
-    | 1, _ => exact ⟨e₂, he₂, hp₂, hc₂⟩⟩
-
-/-- **Splicing a node out of an acyclic tree** keeps the links agreeing. -/
-theorem spliceNode_of_wf (h : TreeAgrees T cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
-    TreeAgrees (T.spliceView n (cdt.childrenOf n)) (cdt.spliceNode n) :=
-  h.spliceNode n (h.parentOf_ne_self_of_wf hWF n)
 
 end TreeAgrees
 
@@ -2329,7 +2314,7 @@ namespace TreeView
 /-- **The links after moving `old` to `new`**, slot by slot: `old` holds none;
 every other slot holds the links of its name before the move (`new`'s are
 `old`'s), each naming `new` where it named `old`. -/
-def renameView (T : TreeView) (old new : SlotRef) : TreeView := fun r f =>
+noncomputable def renameView (T : TreeView) (old new : SlotRef) : TreeView := fun r f =>
   if r = old then none
   else (T (CapDerivationTree.renameSlot new old r) f).map (CapDerivationTree.renameSlot old new)
 
@@ -2398,7 +2383,7 @@ namespace TreeView
 /-- **A reading of the tree, threaded**: what the four stored links hold.  A
 slot's first and last children; and its next and previous siblings, or, past
 either end of its siblings, its parent. -/
-def thread (T : TreeView) : LinkView := fun r f =>
+noncomputable def thread (T : TreeView) : LinkView := fun r f =>
   match f with
   | .firstChild => T r .firstChild
   | .lastChild => T r .lastChild
@@ -2549,28 +2534,28 @@ namespace LinkView
 
 /-- **Slot `n` is a first child**: the slot its previous link names, its parent
 then, names it as its first child. -/
-def isFirst (L : LinkView) (n : SlotRef) : Bool :=
+noncomputable def isFirst (L : LinkView) (n : SlotRef) : Bool :=
   match L n .prev with
   | some p => decide (L p .firstChild = some n)
   | none => false
 
 /-- **Slot `n` is a last child**: the slot its next link names, its parent then,
 names it as its last child. -/
-def isLast (L : LinkView) (n : SlotRef) : Bool :=
+noncomputable def isLast (L : LinkView) (n : SlotRef) : Bool :=
   match L n .next with
   | some x => decide (L x .lastChild = some n)
   | none => false
 
 /-- The link that leads to a slot from the one before it, `p` its previous link
 and `first` whether that names its parent, takes `v`. -/
-def setBefore (L : LinkView) (p : Option SlotRef) (first : Bool) (v : Option SlotRef) : LinkView :=
+noncomputable def setBefore (L : LinkView) (p : Option SlotRef) (first : Bool) (v : Option SlotRef) : LinkView :=
   match p with
   | none => L
   | some q => if first then L.set q .firstChild v else L.set q .next v
 
 /-- The link that leads to a slot from the one after it, `x` its next link and
 `last` whether that names its parent, takes `v`. -/
-def setAfter (L : LinkView) (x : Option SlotRef) (last : Bool) (v : Option SlotRef) : LinkView :=
+noncomputable def setAfter (L : LinkView) (x : Option SlotRef) (last : Bool) (v : Option SlotRef) : LinkView :=
   match x with
   | none => L
   | some q => if last then L.set q .lastChild v else L.set q .prev v
@@ -2590,7 +2575,7 @@ theorem setAfter_apply (L : LinkView) (x : Option SlotRef) (last : Bool) (v : Op
   cases x <;> cases last <;> simp [set, @eq_comm _ r]
 
 /-- Slot `r` holds the four links `P`. -/
-def setAll (L : LinkView) (r : SlotRef) (P : LinkField → Option SlotRef) : LinkView :=
+noncomputable def setAll (L : LinkView) (r : SlotRef) (P : LinkField → Option SlotRef) : LinkView :=
   (((L.set r .lastChild (P .lastChild)).set r .firstChild (P .firstChild)).set r .next (P .next)).set
     r .prev (P .prev)
 
@@ -2601,7 +2586,7 @@ theorem setAll_apply (L : LinkView) (q : SlotRef) (P : LinkField → Option Slot
 
 /-- **The link writes of `addEdge p c`**: `c` becomes `p`'s first child, before
 the old first one, or its only child when it had none. -/
-def addChild (L : LinkView) (p c : SlotRef) : LinkView :=
+noncomputable def addChild (L : LinkView) (p c : SlotRef) : LinkView :=
   let L1 := (L.set c .next ((L p .firstChild).or (some p))).set c .prev (some p)
   let L2 := match L p .firstChild with
     | some x => L1.set x .prev (some c)
@@ -2609,7 +2594,7 @@ def addChild (L : LinkView) (p c : SlotRef) : LinkView :=
   L2.set p .firstChild (some c)
 
 /-- **The link writes of `appendRoot r`**, `t` the root chain's last slot, if any. -/
-def appendRoot (L : LinkView) (t : Option SlotRef) (r : SlotRef) : LinkView :=
+noncomputable def appendRoot (L : LinkView) (t : Option SlotRef) (r : SlotRef) : LinkView :=
   match t with
   | some x => (L.set r .prev (some x)).set x .next (some r)
   | none => L
@@ -2618,7 +2603,7 @@ def appendRoot (L : LinkView) (t : Option SlotRef) (r : SlotRef) : LinkView :=
 place between the slot before it and the slot after it, whichever those are; with
 no children, those two take each other, or nothing when both are its parent.
 `n`'s own links are cleared. -/
-def spliceLinks (L : LinkView) (n : SlotRef) : LinkView :=
+noncomputable def spliceLinks (L : LinkView) (n : SlotRef) : LinkView :=
   let p := L n .prev
   let x := L n .next
   let a := L.isFirst n
@@ -2635,7 +2620,7 @@ def spliceLinks (L : LinkView) (n : SlotRef) : LinkView :=
 
 /-- **The four links that lead to `n`** name `v` instead: from its first and last
 children, and from the slots before and after it. -/
-def renameLinksTo (L : LinkView) (P : LinkField → Option SlotRef) (first last : Bool)
+noncomputable def renameLinksTo (L : LinkView) (P : LinkField → Option SlotRef) (first last : Bool)
     (v : SlotRef) : LinkView :=
   let L1 := match P .firstChild with
     | some f => L.set f .prev (some v)
@@ -2658,18 +2643,18 @@ theorem renameLinksTo_apply (L : LinkView) (P : LinkField → Option SlotRef) (f
 
 /-- **The link writes of `moveNode old new`**: the links that lead to `old` lead
 to `new`, `new` takes `old`'s four links, and `old`'s are cleared. -/
-def moveLinks (L : LinkView) (old new : SlotRef) : LinkView :=
+noncomputable def moveLinks (L : LinkView) (old new : SlotRef) : LinkView :=
   ((L.renameLinksTo (L old) (L.isFirst old) (L.isLast old) new).setAll new (L old)).setAll old
     (fun _ => none)
 
 /-- The links after exchanging `a` and `b`, slot by slot: each slot holds its
 partner's links, each naming the partner of the slot it named. -/
-def swapView (L : LinkView) (a b : SlotRef) : LinkView := fun r f =>
+noncomputable def swapView (L : LinkView) (a b : SlotRef) : LinkView := fun r f =>
   (L (CapDerivationTree.swapSlot a b r) f).map (CapDerivationTree.swapSlot a b)
 
 /-- **The link writes of exchanging `a` and `b`**: the links that lead to each
 lead to the other, and each takes the other's four links, exchanged. -/
-def exchangeLinks (L : LinkView) (a b : SlotRef) : LinkView :=
+noncomputable def exchangeLinks (L : LinkView) (a b : SlotRef) : LinkView :=
   let L1 := L.renameLinksTo (L a) (L.isFirst a) (L.isLast a) b
   let L2 := L1.renameLinksTo (L b) (L.isFirst b) (L.isLast b) a
   (L2.setAll a (L.swapView a b a)).setAll b (L.swapView a b b)

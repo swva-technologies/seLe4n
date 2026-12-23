@@ -158,11 +158,6 @@ theorem cdtExchange_reach (st : SystemState) (a b : SlotRef) :
     linkReach { st with cdt := st.cdt.exchangeNodes a b } (st.cdtExchange a b) :=
   linkExchangeNodes_reach (linkReach.refl _) _ _ _ _
 
-theorem cdtExchange_fields (st : SystemState) (a b : SlotRef) :
-    st.cdtExchange a b =
-      { st with cdt := st.cdt.exchangeNodes a b, objects := (st.cdtExchange a b).objects } :=
-  (cdtExchange_reach st a b).fields
-
 @[simp] theorem cdtExchange_cdt (st : SystemState) (a b : SlotRef) :
     (st.cdtExchange a b).cdt = st.cdt.exchangeNodes a b := (cdtExchange_reach st a b).cdt
 
@@ -326,9 +321,6 @@ theorem slotCap_insertSlotCap {o : KernelObject} {s : SeLe4n.Slot} (hs : o.hasSl
 @[simp] theorem holdsSlots_insertSlotCap (o : KernelObject) (s : SeLe4n.Slot) (cap : Capability) :
     (o.insertSlotCap s cap).holdsSlots = o.holdsSlots := by cases o <;> rfl
 
-@[simp] theorem objectType_insertSlotCap (o : KernelObject) (s : SeLe4n.Slot) (cap : Capability) :
-    (o.insertSlotCap s cap).objectType = o.objectType := by cases o <;> rfl
-
 /-- Filling a slot of a CNode keeps a CNode of the same radix, and makes nothing
 a CNode that was not one. -/
 theorem insertSlotCap_cnode {o : KernelObject} {s : SeLe4n.Slot} {cap : Capability} {cn' : CNode}
@@ -390,11 +382,36 @@ theorem slotFilled_eq_store {st : SystemState} {r : SlotRef} {o : KernelObject}
 goes to the other slot, recording no mapping (a capability to an object that
 holds slots records none), and the derivation tree exchanges the two slots'
 places.  Nothing happens unless both slots are filled. -/
-@[inline] def exchangeSlots (st : SystemState) (a b : SlotRef) : SystemState :=
+noncomputable def exchangeSlots (st : SystemState) (a b : SlotRef) : SystemState :=
   match st.slotCapAt a, st.slotCapAt b with
   | some ca, some cb =>
     ((st.slotFilled a cb.withoutMapping).slotFilled b ca.withoutMapping).cdtExchange a b
   | _, _ => st
+
+/-- The exchange once slot `(ac, as)`'s capability is read, given as the words slot
+`(bc, bs)` is filled with.  Out of line, on words, so neither capability is built. -/
+@[noinline] def slotExchangedWords (st : SystemState) (ac : SeLe4n.ObjId) (as : SeLe4n.Slot)
+    (bc : SeLe4n.ObjId) (bs : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
+    (hw : ∃ c : Capability, SlotWordsOf (some c) w0 w1 w2 w3 w4 w5 w6) : SystemState :=
+  match st.slotCapAt ⟨bc, bs⟩ with
+  | some cb =>
+    ((st.slotFilled ⟨ac, as⟩ cb.withoutMapping).slotFilledWords bc bs w0 w1 w2 w3 w4 w5 w6
+      hw).cdtExchange ⟨ac, as⟩ ⟨bc, bs⟩
+  | none => st
+
+/-- `exchangeSlots` as compiled: one capability read at a time, handed on as words. -/
+@[inline] def exchangeSlotsW (st : SystemState) (a b : SlotRef) : SystemState :=
+  match st.slotCapAt a with
+  | some c =>
+    let ca := c.withoutMapping
+    st.slotExchangedWords a.cnode a.slot b.cnode b.slot ca.head ca.targetWord ca.badgeWord.word
+      ca.mapVaddr.word ca.mapEpoch ca.freeIndexWord ca.cnodeGuard ⟨ca, ca.slotWordsOf⟩
+  | none => st
+
+@[csimp] theorem exchangeSlots_eq_w : @exchangeSlots = @exchangeSlotsW := by
+  funext st a b
+  unfold exchangeSlots exchangeSlotsW slotExchangedWords
+  cases st.slotCapAt a <;> cases st.slotCapAt b <;> rfl
 
 /-- **The exchange, step by step**: two stores of a slot-holding object with one
 filled slot refilled, then the tree's exchange. -/
