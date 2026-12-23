@@ -200,7 +200,7 @@ set_option compiler.extract_closed false in
 /-- **The capability type an address names** for the thread `tcb`: seL4's
 `lookupSlot` at 64 bits from the thread's CSpace root, then the slot's
 capability.  `none` when the lookup fails or the slot is empty. -/
-def invokedCapType (st : SystemState) (tcb : TCB) (cptr : SeLe4n.CPtr) : Option CapType :=
+@[inline] def invokedCapType (st : SystemState) (tcb : TCB) (cptr : SeLe4n.CPtr) : Option CapType :=
   match lookupSlot tcb cptr st with
   | .error _ => none
   | .ok ref => (st.lookupSlotCap ref).map (CapType.ofCap st)

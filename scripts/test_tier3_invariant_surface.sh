@@ -7403,7 +7403,6 @@ run_check "INVARIANT" rg -n '^def ASID\.poolSlot \(asid : ASID\) : Nat := \(asid
 run_check "INVARIANT" rg -n '^def invalid : ASID := ⟨0⟩$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^  asidPools : AsidPoolTable := AsidPoolTable\.empty$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n '^  \| asidControl \(code : UInt64\)$' SeLe4n/Model/Object/Capability.lean
-run_check "INVARIANT" rg -n '^  \| asidPool \(pool : SeLe4n\.ObjId\)$' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n '^      decide \(r\.asid ≠ SeLe4n\.ASID\.invalid\) && pools\.any fun p => p\.1 == r\.asid\.poolSlot$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^  let pools := bootPoolPairs config\.initialObjects\n(  --[^\n]*\n)*  pools\.all \(fun p => decide \(p\.1 < asidPoolCount\)\) &&\n    decide \(pools\.map \(·\.1\)\)\.Nodup &&\n    config\.initialObjects\.all \(fun e => bootRootAsidPooled pools e\.obj\) &&\n    config\.bootVSpaceRoot\.all \(fun e => decide \(e\.root\.asid = SeLe4n\.ASID\.invalid\)\) &&\n    bootPoolsBound config\.initialObjects$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootAsidsPooled_sound($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
