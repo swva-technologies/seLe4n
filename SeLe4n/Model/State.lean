@@ -1750,8 +1750,8 @@ structure SystemState where
       Without it the producer's `timestamp := log.length` **reuses** a
       timestamp after any prefix removal
       (`preEpochTimestamp_reused_after_drain`, the load-bearing negative).  It
-      is unbounded; the reader exports it through the bounded chunk protocol,
-      failing closed above `maxAuditFieldChunks`.
+      is a word, and the ring's type keeps every stamp of the window inside it
+      (`AuditRing.epoch_room`): a drain that would pass the bound is refused.
 
       **Capacity**: the ring's type bounds the window (`AuditRing.bounded`),
       and the bound is **fail-closed** — at capacity the declassification

@@ -336,7 +336,7 @@ structure TCB where
   taintTag6 : UInt64 := 0
   taintTag7 : UInt64 := 0
   /-- How many of the tag words are in use. -/
-  taintCount : Nat := 0
+  taintCount : UInt64 := 0
   /-- Tainted by everything. -/
   taintSaturated : Bool := false
   /-- WS-ZA ZA6.6: **the scheduling context this thread has yielded to**,
@@ -2685,7 +2685,7 @@ structure Notification where
   taintTag6 : UInt64 := 0
   taintTag7 : UInt64 := 0
   /-- How many of the tag words are in use. -/
-  taintCount : Nat := 0
+  taintCount : UInt64 := 0
   /-- Tainted by everything. -/
   taintSaturated : Bool := false
   /-- **The scheduling context bound to this notification** (seL4-MCS's

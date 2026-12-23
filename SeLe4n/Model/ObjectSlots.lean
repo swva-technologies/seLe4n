@@ -616,7 +616,7 @@ caller builds no `TaintWords` and the join's scalar code
 (`TaintWords.joinFlat`) is emitted once.  The object is rebuilt over its own
 cell. -/
 @[noinline] def joinTaintScalars (o : KernelObject) (t0 t1 t2 t3 t4 t5 t6 t7 : UInt64)
-    (c : Nat) (s : Bool) : KernelObject :=
+    (c : UInt64) (s : Bool) : KernelObject :=
   o.joinTaintWords ⟨t0, t1, t2, t3, t4, t5, t6, t7, c, s⟩
 
 theorem joinTaintScalars_eq (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :

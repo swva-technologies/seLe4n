@@ -346,6 +346,7 @@ theorem contains_iff_mem {T : DeclassificationTaint} (h : T.saturated = false) (
     T.contains t = true ↔ t ∈ T.tags := by
   simp [contains, h]
 
+set_option compiler.extract_closed false in
 /-- WS-SM SM9.D.1: **add one identity.**
 
 Saturates rather than evicting when the bound is reached, and collapses a
@@ -899,7 +900,7 @@ structure TaintWords where
   tag6 : UInt64 := 0
   tag7 : UInt64 := 0
   /-- How many of the tag words are in use, from `tag0`. -/
-  count : Nat := 0
+  count : UInt64 := 0
   /-- Tainted by everything: the top of the order. -/
   saturated : Bool := false
   deriving Repr, DecidableEq
@@ -909,7 +910,7 @@ namespace TaintWords
 /-- WS-ZA ZA5.11: the tag words in use, in order — the computable view the
 proofs read the words through. -/
 def toList (w : TaintWords) : List UInt64 :=
-  [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count
+  [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count.toNat
 
 theorem toList_length_le (w : TaintWords) : w.toList.length ≤ maxTaintTags := by
   simp only [toList, List.length_take, List.length_cons, List.length_nil, maxTaintTags]
@@ -931,6 +932,7 @@ def decode (w : TaintWords) : DeclassificationTaint :=
 /-- WS-ZA ZA5.11: carved words name no provenance. -/
 @[simp] theorem decode_default : ({} : TaintWords).decode = DeclassificationTaint.empty := rfl
 
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.35: whether word `x` is the identity `t`, read without widening `x`
 to a number. -/
 @[inline] def wordNamesNat (x : UInt64) (t : Nat) : Bool :=
@@ -959,7 +961,7 @@ def canonicalCode (w : TaintWords) : Bool :=
 
 /-- WS-ZA ZA6.35: whether `t` is among the words in use, read off the words
 (`memCode_eq`). -/
-def memCode (w : TaintWords) (t : Nat) : Bool :=
+noncomputable def memCode (w : TaintWords) (t : Nat) : Bool :=
   (decide (0 < w.count) && wordNamesNat w.tag0 t) ||
   (decide (1 < w.count) && wordNamesNat w.tag1 t) ||
   (decide (2 < w.count) && wordNamesNat w.tag2 t) ||
@@ -971,23 +973,27 @@ def memCode (w : TaintWords) (t : Nat) : Bool :=
 
 theorem canonicalCode_eq (w : TaintWords) :
     tagsCanonicalB (w.toList.map UInt64.toNat) = w.canonicalCode := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, n, s⟩ := w
-  rcases n with _|_|_|_|_|_|_|_|n <;>
-    simp [toList, canonicalCode, tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt,
-      Bool.and_assoc]
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, c, s⟩ := w
+  simp only [toList, canonicalCode, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le,
+    UInt64.reduceToNat]
+  generalize c.toNat = n
+  rcases n with _|_|_|_|_|_|_|_|n <;> simp [tagsCanonicalB, tagsAboveB, Bool.and_assoc]
 
 theorem memCode_eq (w : TaintWords) (t : Nat) :
     decide (t ∈ w.toList.map UInt64.toNat) = w.memCode t := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, n, s⟩ := w
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, c, s⟩ := w
   have h : ∀ x, wordNamesNat x t = decide (x.toNat = t) := fun x => by
     rw [Bool.eq_iff_iff, wordNamesNat_iff, decide_eq_true_iff]
-  rcases n with _|_|_|_|_|_|_|_|n <;>
-    simp [toList, memCode, h, Bool.or_assoc, eq_comm]
+  rw [Bool.eq_iff_iff]
+  simp only [toList, memCode, h, UInt64.lt_iff_toNat_lt, UInt64.reduceToNat, Bool.or_eq_true,
+    Bool.and_eq_true, decide_eq_true_eq]
+  generalize c.toNat = n
+  rcases n with _|_|_|_|_|_|_|_|n <;> simp [or_assoc, eq_comm]
 
 /-- WS-ZA ZA6.35: **whether the taint the words name carries `t`**, read off the
 words (`decode_contains_eq`): a decode that would build the tag list is never
 run. -/
-@[inline] def containsCode (w : TaintWords) (t : Nat) : Bool :=
+noncomputable def containsCode (w : TaintWords) (t : Nat) : Bool :=
   if w.canonicalCode then w.saturated || w.memCode t else true
 
 theorem decode_contains_eq (w : TaintWords) (t : Nat) :
@@ -1015,7 +1021,7 @@ def toWords (T : DeclassificationTaint) : TaintWords where
   tag5 := (T.tags.getD 5 0).toUInt64
   tag6 := (T.tags.getD 6 0).toUInt64
   tag7 := (T.tags.getD 7 0).toUInt64
-  count := T.tags.length
+  count := UInt64.ofNat T.tags.length
   saturated := T.saturated
 
 /-- WS-ZA ZA5.11: the words of a taint, read back as numbers, are its tags. -/

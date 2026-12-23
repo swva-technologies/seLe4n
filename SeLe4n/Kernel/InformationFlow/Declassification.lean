@@ -79,7 +79,7 @@ def declassificationEventOnCore (c : CoreId) (actor : DeclassificationActor)
     dstDomain := dstDomain
     targetObject := targetId
     authorizationBasis := .policyRule
-    timestamp := epoch + position
+    stamp := UInt64.ofNat (epoch + position)
     originatingCore := c
     actor := actor
     predecessorWords := predecessorWords }
@@ -124,6 +124,15 @@ abbrev declassifyStoreEvent (c : CoreId) (actor : DeclassificationActor)
     (targetId : SeLe4n.ObjId) (st : SystemState) : DeclassificationEvent :=
   declassifyStoreEventWithTags c actor srcDomain dstDomain targetId
     (declassificationActorWords actor st) st
+
+/-- The recorded event's timestamp: the ring's type keeps it inside the word. -/
+theorem declassifyStoreEventWithTags_timestamp (c : CoreId) (actor : DeclassificationActor)
+    (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId)
+    (predecessorWords : TaintWords) (st : SystemState) :
+    (declassifyStoreEventWithTags c actor srcDomain dstDomain targetId predecessorWords
+        st).timestamp =
+      st.declassificationAudit.epoch + st.declassificationAudit.length :=
+  DeclassificationEvent.timestamp_ofNat st.declassificationAudit.epoch_add_length_lt
 
 /-- WS-SM SM8.C.1: the trail a successful audited step leaves — the pre-state's
 trail with this step's event recorded in the ring's next slot (WS-ZA ZA5.10).
@@ -184,9 +193,10 @@ trail. -/
 theorem declassificationEventOnCore_timestamp
     (c : CoreId) (actor : DeclassificationActor) (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (epoch : Nat) (position : Nat)
-    (predecessorWords : TaintWords) :
+    (predecessorWords : TaintWords) (hFit : epoch + position < 2 ^ 64) :
     (declassificationEventOnCore c actor srcDomain dstDomain targetId epoch position
-      predecessorWords).timestamp = epoch + position := rfl
+      predecessorWords).timestamp = epoch + position :=
+  DeclassificationEvent.timestamp_ofNat hFit
 
 /-- WS-SM SM9.C.1: the recorded actor is the one the producer resolved — the
 field is carried, never derived from the flow endpoints.
@@ -857,7 +867,8 @@ theorem declassifyStoreTrail_preserves_trailWellFormed (c : CoreId)
   show auditTimestampsFrom (declassifyStoreTrail c actor srcDomain dstDomain targetId st).epoch
     (declassifyStoreTrail c actor srcDomain dstDomain targetId st).toList = true
   rw [declassifyStoreTrail_toList _ _ _ _ _ _ hRoom, AuditRing.epoch_append]
-  exact recordDeclassification_preserves_timestampsFrom _ _ _ hWF (by simp; rfl)
+  exact recordDeclassification_preserves_timestampsFrom _ _ _ hWF (by
+    rw [declassifyStoreEventWithTags_timestamp]; simp)
 
 /-- WS-SM SM9.A.1a: **the live declassification preserves the trail's timestamp
 discipline at the epoch.**

@@ -474,7 +474,10 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     cases h
     unfold auditDrainVisiblePrefix at hA'
     split at hA'
-    · cases hA'
+    · dsimp only at hA'
+      split at hA'
+      case isFalse => cases hA'
+      cases hA'
       refine (bankFrame.trans ?_ (bankFrame.writeCallReturnWord_caller _ ?_)).bankAgree hA
       · exact bankFrame.of_frame rfl rfl rfl
       · exact hInv

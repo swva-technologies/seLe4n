@@ -38,7 +38,10 @@ theorem auditDrainVisiblePrefix {ctx : GenericLabelingContext}
     RecordsFrame st st' := by
   unfold _root_.SeLe4n.Kernel.auditDrainVisiblePrefix at h
   split at h
-  · cases h; exact of_objects_eq hInv rfl rfl
+  · dsimp only at h
+    split at h
+    case isFalse => cases h
+    cases h; exact of_objects_eq hInv rfl rfl
   · cases h
 
 theorem declassifyObjectFromCore {ctx : GenericLabelingContext}

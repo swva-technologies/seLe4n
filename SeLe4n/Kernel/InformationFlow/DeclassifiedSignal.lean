@@ -740,7 +740,8 @@ theorem recordDeclassifiedHopsFrom_preserves_trailWellFormed (c : CoreId)
     show auditTimestampsFrom (st.declassificationAudit.append _).epoch
       (st.declassificationAudit.append _).toList = true
     rw [AuditRing.toList_append _ _ hRoom, AuditRing.epoch_append]
-    exact recordDeclassification_preserves_timestampsFrom _ _ _ hWF (by simp; rfl)
+    exact recordDeclassification_preserves_timestampsFrom _ _ _ hWF
+      (by rw [declassifyStoreEventWithTags_timestamp, AuditRing.length_toList])
 
 /-- WS-SM SM9.C.1 / SM9.A.1a: recording preserves the trail's timestamp
 discipline at its epoch — each append stamps `epoch + length` against the state

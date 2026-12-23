@@ -898,13 +898,13 @@ private def auditTrailFixture : SeLe4n.Kernel.DeclassificationAuditLog :=
   [ { srcDomain := embedLegacyLabel SecurityLabel.kernelTrusted
       dstDomain := embedLegacyLabel SecurityLabel.publicLabel
       targetObject := ntfnId, authorizationBasis := .policyRule
-      timestamp := 0, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
+      stamp := 0, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
       actor := { subject := callerTid, domain := embedLegacyLabel SecurityLabel.kernelTrusted }
       predecessorWords := {} }
   , { srcDomain := embedLegacyLabel SecurityLabel.kernelTrusted
       dstDomain := embedLegacyLabel SecurityLabel.publicLabel
       targetObject := callerVsp, authorizationBasis := .policyRule
-      timestamp := 1, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
+      stamp := 1, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
       actor := { subject := callerTid,
                  domain := embedLegacyLabel SecurityLabel.kernelTrusted }
       predecessorWords := (SeLe4n.Kernel.DeclassificationTaint.singleton 0).toWords } ]

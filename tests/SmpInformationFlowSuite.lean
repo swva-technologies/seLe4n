@@ -2496,10 +2496,10 @@ example (c : CoreId) (actor : DeclassificationActor) (src dst : SecurityDomain)
 -- surviving entry (`preEpochTimestamp_reused_after_drain`).
 example (c : CoreId) (actor : DeclassificationActor) (src dst : SecurityDomain)
     (targetId : SeLe4n.ObjId)
-    (epoch position : Nat) (tags : TaintWords) :
+    (epoch position : Nat) (tags : TaintWords) (hFit : epoch + position < 2 ^ 64) :
     (declassificationEventOnCore c actor src dst targetId epoch position tags).timestamp =
       epoch + position :=
-  declassificationEventOnCore_timestamp c actor src dst targetId epoch position tags
+  declassificationEventOnCore_timestamp c actor src dst targetId epoch position tags hFit
 
 -- SM8.C.3: every event the attributed entry point records is attributable in the
 -- state an auditor inspects — no hypothesis relating the caller to the state.
@@ -5593,7 +5593,7 @@ which is itself part of the channel's shape (occupancy, not content). -/
 private def auditOccupancyProbeEvent : DeclassificationEvent :=
   { srcDomain := ⟨0⟩, dstDomain := ⟨0⟩, targetObject := SeLe4n.ObjId.ofNat 0,
     authorizationBasis := .integratorOverride "cc8-occupancy-probe",
-    timestamp := 0, originatingCore := c0,
+    stamp := 0, originatingCore := c0,
     actor := { subject := lowCurrent, domain := ⟨0⟩ },
     predecessorWords := {} }
 
@@ -6001,7 +6001,7 @@ private def attributableCheck (st : SystemState) (e : DeclassificationEvent) : B
 private def integratorEvent : DeclassificationEvent :=
   { srcDomain := declassSecret, dstDomain := declassPublic, targetObject := declassTargetB,
     authorizationBasis := .integratorOverride "site-security-officer",
-    timestamp := 2, originatingCore := c2,
+    stamp := 2, originatingCore := c2,
     actor := { subject := highCurrent, domain := declassSecret },
     predecessorWords := {} }
 
@@ -6445,7 +6445,7 @@ private def runDeclassifyCapacityChecks : IO Unit := do
   IO.println "--- §6.10 SM8.C.8 the fail-closed capacity bound ---"
   let fullEntry : DeclassificationEvent :=
     { srcDomain := declassSecret, dstDomain := declassPublic, targetObject := declassTargetA,
-      authorizationBasis := .policyRule, timestamp := 0, originatingCore := c0,
+      authorizationBasis := .policyRule, stamp := 0, originatingCore := c0,
       actor := { subject := highCurrent, domain := declassSecret },
       predecessorWords := {} }
   let fullTrail : DeclassificationAuditLog :=
@@ -6577,7 +6577,7 @@ private def runDeclassifyChainTopologyChecks : IO Unit := do
   -- topology; §12 is where the causal conjunct itself is exercised.
   let mk (src dst : SecurityDomain) (core : CoreId) (ts : Nat) : DeclassificationEvent :=
     { srcDomain := src, dstDomain := dst, targetObject := declassTargetA,
-      authorizationBasis := .policyRule, timestamp := ts, originatingCore := core,
+      authorizationBasis := .policyRule, stamp := .ofNat ts, originatingCore := core,
       actor := { subject := highCurrent, domain := src },
       predecessorWords :=
         (if ts = 0 then DeclassificationTaint.empty
@@ -6622,11 +6622,11 @@ private def runDeclassifyChainTopologyChecks : IO Unit := do
   assertBool "NEGATIVE: two causally unrelated downgrades are NOT a linked chain"
     (!declassificationChainLinked
       [{ srcDomain := ⟨2⟩, dstDomain := ⟨1⟩, targetObject := ⟨100⟩,
-         authorizationBasis := .policyRule, timestamp := 0, originatingCore := c0,
+         authorizationBasis := .policyRule, stamp := 0, originatingCore := c0,
          actor := { subject := highCurrent, domain := ⟨2⟩ },
          predecessorWords := {} },
        { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨200⟩,
-         authorizationBasis := .policyRule, timestamp := 1, originatingCore := c0,
+         authorizationBasis := .policyRule, stamp := 1, originatingCore := c0,
          actor := { subject := lowCurrent, domain := ⟨1⟩ },
          predecessorWords := {} }])
 
@@ -8341,9 +8341,57 @@ private def auditPartialReader : SecurityDomain := embedLegacyLabel SecurityLabe
 private def auditEntry (src dst : SecurityDomain) (target : SeLe4n.ObjId)
     (ts : Nat) (c : CoreId) : DeclassificationEvent :=
   { srcDomain := src, dstDomain := dst, targetObject := target,
-    authorizationBasis := .policyRule, timestamp := ts, originatingCore := c,
+    authorizationBasis := .policyRule, stamp := .ofNat ts, originatingCore := c,
     actor := { subject := lowCurrent, domain := src },
     predecessorWords := {} }
+
+/-- The kernel's audit arm for `sid` on `core`, run as the thread current there
+(`auditReadOperandArm`, `auditDrainOperandArm`, each the arm the entry runs), on a
+capability to the trail holding both rights: the operand words in the message
+registers, the word the arm stages in the caller's `x0`, and the state it
+commits.  A core with no current thread still runs the arm, which refuses it. -/
+private def liveAuditArm (ctx : LabelingContext) (core : CoreId) (sid : SyscallId)
+    (words : Array SeLe4n.RegValue) (st : SystemState) : Except KernelError (Nat × SystemState) :=
+  let tid := (st.scheduler.currentOnCore core).getD lowCurrent
+  let decoded : SyscallDecodeResult :=
+    { capAddr := SeLe4n.CPtr.ofNat 0, syscallId := sid, msgRegs := words
+      msgInfo := { length := words.size, extraCaps := 0, label := 0 } }
+  let st1 := SeLe4n.Testing.withDecodedRegisters st tid decoded
+  match st1.getTcb? tid with
+  | none => .error .objectNotFound
+  | some tcb =>
+    let arm := if sid = .auditDrain then SeLe4n.Testing.auditDrainOperandArm
+      else SeLe4n.Testing.auditReadOperandArm
+    match arm ctx tcb.registerContext decoded.capAddr tid core
+        (some (Capability.of (.auditTrail CapTarget.authorityCode)
+          (AccessRightSet.ofList [.read, .write]))) st1 with
+    | .error (e, _) => .error e
+    | .ok ((), st') =>
+      .ok (((st'.getTcb? tid).map fun t => t.registerContext.x0.toNat).getD 0, st')
+
+/-- The kernel's audit read of `op`, as the thread current on `core`. -/
+private def liveAuditRead (ctx : LabelingContext) (core : CoreId) (op : AuditReadOp)
+    (st : SystemState) : Except KernelError (Nat × SystemState) :=
+  let (opcode, index, chunk) := encodeAuditReadOp op
+  liveAuditArm ctx core .auditRead #[.ofNat opcode, .ofNat index, .ofNat chunk] st
+
+/-- The kernel's audit drain of `count` entries, as the thread current on `core`. -/
+private def liveAuditDrain (ctx : LabelingContext) (core : CoreId) (count : Nat)
+    (st : SystemState) : Except KernelError (Nat × SystemState) :=
+  liveAuditArm ctx core .auditDrain #[.ofNat count] st
+
+/-- A deployment misconfigured to name a clearance that dominates only the public
+domain as its monitor. -/
+private def lowMonitorLabeling : LabelingContext :=
+  { liveDeclassLabeling with auditMonitorClearance := some auditPartialReader }
+
+/-- What the monitor (core 1's subject) is answered. -/
+private def monitorRead (st : SystemState) (op : AuditReadOp) : Except KernelError Nat :=
+  (liveAuditRead auditMonitorLabeling c1 op st).map Prod.fst
+
+/-- What a partial reader (core 0's subject) is answered. -/
+private def partialRead (st : SystemState) (op : AuditReadOp) : Except KernelError Nat :=
+  (liveAuditRead auditMonitorLabeling c0 op st).map Prod.fst
 
 /-- The two public-sourced entries and the high-sourced one between them, named
 individually so the re-indexing checks can talk about the hidden entry without
@@ -8385,11 +8433,11 @@ partial={auditExportedFieldValue false 1 auditVisibleEntryLast .timestamp}"
     -- The status word: both components in ONE read, so a drain cannot land
     -- between them (chunking `status` traded aliasing for tearing).
   , s!"[smp-information-flow] audit status word: \
-monitor={match auditReadWord auditGenericCtx (some auditMonitorReader) auditMonitorReader
+monitor={match monitorRead
     auditMixedState .status with
   | .ok w => s!"len={auditStatusVisibleLength w} gen={auditStatusGeneration w}"
   | .error e => s!"error={reprStr e}"} \
-partial={match auditReadWord auditGenericCtx (some auditMonitorReader) auditPartialReader
+partial={match partialRead
     auditMixedState .status with
   | .ok w => s!"len={auditStatusVisibleLength w} gen={auditStatusGeneration w}"
   | .error e => s!"error={reprStr e}"}"
@@ -8402,11 +8450,11 @@ chunks(2^96)={auditFieldChunkCount? (2 ^ 96)} chunks(2^128)={auditFieldChunkCoun
     -- refused outright — a prefix drain would reveal the POSITIONS of the
     -- entries it cannot see.
   , s!"[smp-information-flow] audit drain by monitor: \
-{match auditDrainVisiblePrefix auditGenericCtx (some auditMonitorReader) c1 3 auditMixedState with
+{match liveAuditDrain auditMonitorLabeling c1 3 auditMixedState with
   | .ok (remaining, st) =>
       s!"remaining={remaining} epoch={st.declassificationAuditEpoch}"
   | .error e => s!"error={reprStr e}"}; by partial reader: \
-{match auditDrainVisiblePrefix auditGenericCtx (some auditMonitorReader) c0 3 auditMixedState with
+{match liveAuditDrain auditMonitorLabeling c0 3 auditMixedState with
   | .ok (remaining, _) => s!"remaining={remaining}"
   | .error e => s!"error={reprStr e}"}"
     -- The unconfigured deployment: no monitor clearance means no reader at
@@ -8415,16 +8463,16 @@ chunks(2^96)={auditFieldChunkCount? (2 ^ 96)} chunks(2^128)={auditFieldChunkCoun
     -- line could show only the drain, because the read *succeeded*.
   , s!"[smp-information-flow] audit gate unconfigured: \
 authorized={auditMonitorAuthorized auditGenericCtx none auditMonitorReader} \
-read={match auditReadFromCore auditGenericCtx none c1 .status auditMixedState with
+read={match liveAuditRead auditUnmonitoredLabeling c1 .status auditMixedState with
   | .ok _ => "ok" | .error e => s!"{reprStr e}"} \
-drain={match auditDrainVisiblePrefix auditGenericCtx none c1 3 auditMixedState with
+drain={match liveAuditDrain auditUnmonitoredLabeling c1 3 auditMixedState with
   | .ok _ => "ok" | .error e => s!"{reprStr e}"}"
     -- PR #870 round 6: the live facility is MONITOR-ONLY.  Core 0's public
     -- subject is refused the live read while the model filter still computes
     -- its two-entry view — the drain-signal channel's receiver is excluded at
     -- the entry, not by emptying the filter.
   , s!"[smp-information-flow] audit live partial reader (round 6): \
-read={match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+read={match liveAuditRead auditMonitorLabeling c0
     .status auditMixedState with
   | .ok _ => "ok" | .error e => s!"{reprStr e}"} \
 model view len={(auditLogVisibleTo auditGenericCtx auditPartialReader auditMixedTrail).length}"
@@ -8672,14 +8720,13 @@ private def runRefusalSeamWriteChecks : IO Unit := do
 /-- §10.4  SM9.B.10 — the ledger's monitor-only reader. -/
 private def runRefusalReaderChecks : IO Unit := do
   IO.println "--- §10.4 SM9.B.10 the refusal ledger's reader ---"
-  let mc := auditMonitorLabeling.auditMonitorClearance
   assertBool "the monitor reads the write position and the version in ONE word"
-    (match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne .refusalStatus with
+    (match monitorRead refusalStateOne .refusalStatus with
      | .error _ => false
      | .ok w =>
          decide (refusalStatusSlot w = 1) && decide (refusalStatusVersion w = 1))
   assertBool "…and the two cumulative counters in one word"
-    (match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne .refusalCounters with
+    (match monitorRead refusalStateOne .refusalCounters with
      | .error _ => false
      | .ok w =>
          decide (refusalCountersAttempts w = 1) && decide (refusalCountersDropped w = 0))
@@ -8687,7 +8734,7 @@ private def runRefusalReaderChecks : IO Unit := do
   -- reason is WS-RA's own discriminant so a monitor and the refused caller name
   -- the same error.
   assertBool "a ring slot's tags decode to the core, the syscall and the ABI error discriminant"
-    (match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne
+    (match monitorRead refusalStateOne
         (.refusalSlotTags 0) with
      | .error _ => false
      | .ok w =>
@@ -8698,12 +8745,12 @@ private def runRefusalReaderChecks : IO Unit := do
   -- The chunk protocol, computed: folding recovers the field exactly.
   assertBool "folding a record field's chunks recovers the value exactly"
     (RefusalReadField.all.all (fun f =>
-      match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne
+      match monitorRead refusalStateOne
           (.refusalSlotFieldChunkCount 0 f) with
       | .error _ => false
       | .ok n =>
           decide (auditFoldChunks n (fun i =>
-            match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne
+            match monitorRead refusalStateOne
                 (.refusalSlotField 0 f i) with
             | .error _ => 0
             | .ok c => c) = refusalExportedFieldValue refusalDenied f)))
@@ -8714,22 +8761,22 @@ private def runRefusalReaderChecks : IO Unit := do
        { refusalDenied with requestedTarget := SeLe4n.CPtr.ofNat (2 ^ 63 + 12345) }
      let wideLedger := recordRefusal RefusalLedger.initial wide
      let wideState : SystemState := { niState with declassificationRefusals := wideLedger }
-     (match auditReadWord auditGenericCtx mc auditMonitorReader wideState
+     (match monitorRead wideState
         (.refusalSlotFieldChunkCount 0 .requestedTarget) with
       | .error _ => false
       | .ok n =>
           decide (n = 2) &&
           decide (auditFoldChunks n (fun i =>
-            match auditReadWord auditGenericCtx mc auditMonitorReader wideState
+            match monitorRead wideState
                 (.refusalSlotField 0 .requestedTarget i) with
             | .error _ => 0
             | .ok c => c) = 2 ^ 63 + 12345)))
   assertBool "an empty ring slot reads as absent, and a slot past the ring is refused"
-    ((match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne
+    ((match monitorRead refusalStateOne
         (.refusalSlotTags 1) with
       | .error e => decide (e = (KernelError.invalidArgument auditReadIndexWord))
       | .ok _ => false) &&
-     (match auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne
+     (match monitorRead refusalStateOne
         (.refusalSlotTags refusalRingSize) with
       | .error e => decide (e = (KernelError.invalidArgument auditReadIndexWord))
       | .ok _ => false))
@@ -8740,7 +8787,7 @@ private def runRefusalReaderChecks : IO Unit := do
        [.refusalStatus, .refusalCounters, .refusalSlotTags 0,
         .refusalSlotFieldChunkCount 0 .subject, .refusalSlotField 0 .subject 0]
      ops.all (fun op =>
-       match auditReadWord auditGenericCtx mc auditPartialReader refusalStateOne op with
+       match partialRead refusalStateOne op with
        | .error e => decide (e = KernelError.illegalAuthority)
        | .ok _ => false))
   assertBool "…and its reads cannot even distinguish two arbitrary ledgers"
@@ -8749,20 +8796,20 @@ private def runRefusalReaderChecks : IO Unit := do
      -- The two ledgers genuinely differ — five further recorded refusals — and
      -- the partial reader's word is the same refusal on both.
      decide (otherLedger.attemptCount.val ≠ refusalLedgerOne.attemptCount.val) &&
-     (match auditReadWord auditGenericCtx mc auditPartialReader refusalStateOne .refusalCounters,
-            auditReadWord auditGenericCtx mc auditPartialReader other .refusalCounters with
+     (match partialRead refusalStateOne .refusalCounters,
+            partialRead other .refusalCounters with
       | .error e₁, .error e₂ => decide (e₁ = e₂)
       | _, _ => false))
   -- The ledger's own bracket token, and why the trail's does not serve.
   assertBool "the ledger's status word MOVES on a refusal write; the trail's status word does not"
     (let afterLedger := recordRefusal refusalLedgerOne refusalAtCapacity
      let after : SystemState := { refusalStateOne with declassificationRefusals := afterLedger }
-     (match auditReadWord auditGenericCtx mc auditMonitorReader after .refusalStatus,
-            auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne .refusalStatus with
+     (match monitorRead after .refusalStatus,
+            monitorRead refusalStateOne .refusalStatus with
       | .ok w₁, .ok w₂ => decide (w₁ ≠ w₂)
       | _, _ => false) &&
-     (match auditReadWord auditGenericCtx mc auditMonitorReader after .status,
-            auditReadWord auditGenericCtx mc auditMonitorReader refusalStateOne .status with
+     (match monitorRead after .status,
+            monitorRead refusalStateOne .status with
       | .ok w₁, .ok w₂ => decide (w₁ = w₂)
       | _, _ => false))
   -- Every refusal sub-operation is reachable through the three-word ABI.
@@ -8782,13 +8829,13 @@ private def runRefusalReaderChecks : IO Unit := do
        decide (decodeAuditReadOp a b k = some op)) &&
      ops.all (fun op => decide (op.readsStructure = .declassificationRefusalLedger)))
   -- The LIVE entry point, exercised for effect on the refusal opcodes.  The
-  -- §9 groups drive `auditReadFromCore` for trail reads; the ledger's arms
+  -- §9 groups drive the live read for trail reads; the ledger's arms
   -- carry one further gate — the arm-level monitor check inside
   -- `auditReadWord` — and until here only theorems pinned the composition of
   -- the two.  Core 1 runs the monitor under `auditMonitorLabeling`, core 0 a
   -- partial reader (the same occupancy §9 relies on).
   assertBool "LIVE ENTRY: the monitor's core reads the refusal status, losslessly"
-    (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    (match liveAuditRead auditMonitorLabeling c1
         .refusalStatus refusalStateOne with
      | .error _ => false
      | .ok (w, _) =>
@@ -8799,13 +8846,12 @@ private def runRefusalReaderChecks : IO Unit := do
        [.refusalStatus, .refusalCounters, .refusalSlotTags 0,
         .refusalSlotFieldChunkCount 0 .subject, .refusalSlotField 0 .subject 0]
      ops.all (fun op =>
-       match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+       match liveAuditRead auditMonitorLabeling c0
            op refusalStateOne with
        | .error e => decide (e = KernelError.illegalAuthority)
        | .ok _ => false))
   assertBool "NEGATIVE: an unconfigured deployment has no refusal reader either"
-    (match auditReadFromCore (liftLegacyContext auditUnmonitoredLabeling)
-        auditUnmonitoredLabeling.auditMonitorClearance c1 .refusalStatus refusalStateOne with
+    (match liveAuditRead auditUnmonitoredLabeling c1 .refusalStatus refusalStateOne with
      | .error e => decide (e = KernelError.illegalAuthority)
      | .ok _ => false)
 
@@ -8903,8 +8949,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
   assertBool "the capacity refusal IS recorded, and a monitor reads its reason back"
     (let capState := Platform.FFI.recordSyscallRefusal auditMonitorLabeling c1
        (SyscallId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
-     match auditReadWord (liftLegacyContext auditMonitorLabeling)
-         auditMonitorLabeling.auditMonitorClearance auditMonitorReader capState
+     match monitorRead capState
          (.refusalSlotTags 0) with
      | .error _ => false
      | .ok w =>
@@ -8913,8 +8958,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
   assertBool "NEGATIVE: and an under-cleared caller cannot read that reason at all"
     (let capState := Platform.FFI.recordSyscallRefusal auditMonitorLabeling c1
        (SyscallId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
-     match auditReadWord (liftLegacyContext auditMonitorLabeling)
-         auditMonitorLabeling.auditMonitorClearance auditPartialReader capState
+     match partialRead capState
          (.refusalSlotTags 0) with
      | .error e => decide (e = KernelError.illegalAuthority)
      | .ok _ => false)
@@ -8944,8 +8988,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
              decide (recorded.reason = KernelError.policyDenied) &&
              decide (recorded.syscall = SyscallId.declassify) &&
              decide (recorded.subject = highCurrent) &&
-             (match auditReadFromCore auditGenericCtx
-                 auditMonitorLabeling.auditMonitorClearance c1
+             (match liveAuditRead auditMonitorLabeling c1
                  (.refusalSlotTags 0) committed with
               | .error _ => false
               | .ok (w, _) =>
@@ -8966,8 +9009,6 @@ trail's lines report what a reader sees of authorized downgrades; these report
 the attempts that were refused — the half a monitor could not see at all before
 SM9.B, and the one whose read gate is full dominance rather than a filter. -/
 private def refusalLedgerTraceLines : List String :=
-  let ctx := liftLegacyContext auditMonitorLabeling
-  let mc := auditMonitorLabeling.auditMonitorClearance
   let seamPost := Platform.FFI.recordSyscallRefusal liveDeclassLabeling c1
     (SyscallId.declassify.toNat.toUInt32) highCurrent .declassificationDenied 5 niState
   let exemptPost := Platform.FFI.recordSyscallRefusal liveDeclassLabeling c1
@@ -8985,17 +9026,17 @@ version={seamPost.declassificationRefusals.version} \
 trailMoved={decide (seamPost.declassificationAuditLog ≠ niState.declassificationAuditLog)} \
 exemptRecorded={decide (exemptPost.declassificationRefusals.version ≠ 0)}"
   , s!"[smp-information-flow] refusal read (monitor): \
-status={match auditReadWord ctx mc auditMonitorReader refusalStateOne .refusalStatus with
+status={match monitorRead refusalStateOne .refusalStatus with
   | .ok w => s!"slot{refusalStatusSlot w}/v{refusalStatusVersion w}"
   | .error e => s!"{reprStr e}"} \
-counters={match auditReadWord ctx mc auditMonitorReader refusalStateOne .refusalCounters with
+counters={match monitorRead refusalStateOne .refusalCounters with
   | .ok w => s!"{refusalCountersAttempts w}/{refusalCountersDropped w}"
   | .error e => s!"{reprStr e}"}"
   , s!"[smp-information-flow] refusal read (partial): \
-status={match auditReadWord ctx mc auditPartialReader refusalStateOne .refusalStatus with
+status={match partialRead refusalStateOne .refusalStatus with
   | .ok _ => "ok"
   | .error e => s!"{reprStr e}"} \
-tags={match auditReadWord ctx mc auditPartialReader refusalStateOne (.refusalSlotTags 0) with
+tags={match partialRead refusalStateOne (.refusalSlotTags 0) with
   | .ok _ => "ok"
   | .error e => s!"{reprStr e}"}" ]
 
@@ -9091,10 +9132,13 @@ private def runAuditChunkProtocolChecks : IO Unit := do
   let kernelEvent := auditEntry auditPartialReader auditPartialReader lowNotification 0 c1
   let integratorEvent : DeclassificationEvent :=
     { kernelEvent with authorizationBasis := .integratorOverride "operator" }
+  let coreAndTrust (e : DeclassificationEvent) : Option Nat :=
+    (monitorRead { niState with declassificationAudit := AuditRing.ofList [e] }
+      (.coreAndTrust 0)).toOption
   assertBool "the core and the kernel-issued trust bit both decode from one word"
-    (decide (auditCoreAndTrustWord kernelEvent % auditFieldChunkModulus = c1.val) &&
-     decide (auditCoreAndTrustWord kernelEvent / auditFieldChunkModulus = 1) &&
-     decide (auditCoreAndTrustWord integratorEvent / auditFieldChunkModulus = 0))
+    (decide ((coreAndTrust kernelEvent).map (· % auditFieldChunkModulus) = some c1.val) &&
+     decide ((coreAndTrust kernelEvent).map (· / auditFieldChunkModulus) = some 1) &&
+     decide ((coreAndTrust integratorEvent).map (· / auditFieldChunkModulus) = some 0))
   -- The load-bearing negative: the DESIGNATION alone is forgeable — an
   -- integrator may name its authority with the kernel's own literal — which is
   -- why the trust bit is exported as data rather than inferred from the string.
@@ -9102,99 +9146,72 @@ private def runAuditChunkProtocolChecks : IO Unit := do
     (decide (auditBasisBytes { kernelEvent with
         authorizationBasis := .integratorOverride "DeclassificationPolicy.canDeclassify" }
       = auditBasisBytes kernelEvent) &&
-     decide (auditCoreAndTrustWord { kernelEvent with
+     decide (coreAndTrust { kernelEvent with
         authorizationBasis := .integratorOverride "DeclassificationPolicy.canDeclassify" }
-      ≠ auditCoreAndTrustWord kernelEvent))
+      ≠ coreAndTrust kernelEvent))
 
 /-- §9.3  SM9.A.2 — the status word and the two reader classes. -/
 private def runAuditReaderClassChecks : IO Unit := do
   IO.println "--- §9.3 SM9.A.2 the two reader classes ---"
   let drainedState : SystemState :=
     { auditMixedState with declassificationAudit := AuditRing.ofList auditMixedTrail 17 }
-  let monitorStatus := auditReadWord auditGenericCtx
-    auditMonitorLabeling.auditMonitorClearance auditMonitorReader drainedState .status
-  let partialStatus := auditReadWord auditGenericCtx
-    auditMonitorLabeling.auditMonitorClearance auditPartialReader drainedState .status
+  let monitorStatus := monitorRead drainedState .status
   assertBool "a monitor's status carries the visible length AND the global epoch"
     (match monitorStatus with
      | .error _ => false
      | .ok w => decide (auditStatusVisibleLength w = 3) &&
                 decide (auditStatusGeneration w = 17))
-  assertBool "a partial reader's status carries its OWN visible length"
-    (match partialStatus with
-     | .error _ => false
-     | .ok w => decide (auditStatusVisibleLength w = 2))
-  -- The load-bearing negative: the epoch COUNTS entries, including entries the
-  -- partial reader cannot see, so exporting it would tell that reader how much
-  -- history it is missing.  It reads zero, and reads zero at every epoch.
-  assertBool "NEGATIVE: a partial reader is told NOTHING about the drain generation"
-    (match partialStatus,
-       auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-         auditPartialReader auditMixedState .status with
-     | .ok w, .ok w0 =>
-         decide (auditStatusGeneration w = 0) && decide (w = w0)
-     | _, _ => false)
-  -- Entry identity: view-local for a partial reader, global for a monitor.
-  let partialTs := auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-    auditPartialReader drainedState (.field 1 .timestamp 0)
-  let monitorTs := auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-    auditMonitorReader drainedState (.field 1 .timestamp 0)
-  assertBool "a partial reader's entry identity is its own index; a monitor's is the timestamp"
-    (match partialTs, monitorTs with
-     | .ok p, .ok m => decide (p = 1) && decide (m = 1)
-     | _, _ => false)
-  -- The identities genuinely differ where the trail's hidden prefix makes them:
+  -- The kernel serves monitors only, so a partial reader is refused every read.
+  assertBool "NEGATIVE: a partial reader is refused the status word and every entry"
+    ([AuditReadOp.status, .field 1 .timestamp 0, .coreAndTrust 0].all fun op =>
+      match partialRead drainedState op with
+      | .error e => decide (e = KernelError.illegalAuthority)
+      | .ok _ => false)
+  -- The specification's view for that clearance: its own visible length, and
+  -- view-local entry identities.  It is told nothing of the drain generation,
+  -- which counts entries it cannot see (`auditReadStatus_partial_hides_generation`).
+  assertBool "the partial clearance's view is its OWN two entries"
+    (decide ((auditLogVisibleTo auditGenericCtx auditPartialReader
+      drainedState.declassificationAuditLog).length = 2))
+  -- Entry identity: view-local for a partial reader, global for a monitor.  The
+  -- identities differ exactly where hidden entries sit between visible ones:
   -- the partial reader's SECOND visible entry is the trail's THIRD.
-  assertBool "…and they differ exactly where hidden entries sit between visible ones"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader drainedState (.field 1 .timestamp 0),
-      auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader drainedState (.field 2 .timestamp 0) with
-     | .ok p, .ok m => decide (p = 1) && decide (m = 2) && decide (p ≠ m)
-     | _, _ => false)
+  assertBool "a partial reader's entry identity is its own index; a monitor's is the timestamp"
+    (match monitorRead drainedState (.field 2 .timestamp 0) with
+     | .ok m =>
+         let p := auditExportedFieldValue false 1 auditVisibleEntryLast .timestamp
+         decide (p = 1) && decide (m = 2)
+     | _ => false)
   -- Fail-closed on an index past the caller's own view.
   assertBool "NEGATIVE: an index past the caller's own view is refused"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader auditMixedState (.coreAndTrust 2) with
+    (match monitorRead auditMixedState (.coreAndTrust 3) with
      | .ok _ => false
      | .error e => decide (e = (KernelError.invalidArgument auditReadIndexWord)))
-  assertBool "…while the monitor, whose view is longer, reads the same index"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader auditMixedState (.coreAndTrust 2) with
+  assertBool "…while the last index of the view is read"
+    (match monitorRead auditMixedState (.coreAndTrust 2) with
      | .error _ => false
      | .ok _ => true)
-  -- The fail-closed width, exercised AT THE READER rather than at the pure
-  -- count function: an entry whose exported field is at the 2^128 bound is
-  -- REFUSED with `.auditFieldTooLarge` on both the count and the chunk arms.
-  -- (Constructible only by fixture — `auditFieldBound_unreachable_in_kernel`
-  -- is the arithmetic that no kernel-produced trail reaches it — but a
-  -- fail-closed arm no test drives is an arm whose failure mode is
-  -- unwitnessed.)
-  let hugeState : SystemState :=
+  -- The widest stamp an entry can hold, read AT THE READER: a stamp is a word,
+  -- so it always exports, in two chunks (`auditFieldBound_unreachable_in_kernel`).
+  let widestState : SystemState :=
     { niState with declassificationAudit :=
-        AuditRing.ofList [{ auditVisibleEntryFirst with timestamp := 2 ^ 128 }] }
-  assertBool "NEGATIVE: a field at the exported width is REFUSED at the reader, not truncated"
-    ((match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader hugeState (.fieldChunkCount 0 .timestamp) with
-      | .error e => decide (e = KernelError.auditFieldTooLarge)
-      | .ok _ => false) &&
-     (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader hugeState (.field 0 .timestamp 0) with
-      | .error e => decide (e = KernelError.auditFieldTooLarge)
-      | .ok _ => false))
-  -- …and the SAME entry read by a PARTIAL reader succeeds, because its
-  -- identity is the view-local index — the two-class rule doing real work on
-  -- the fail-closed boundary itself.
-  assertBool "…while a partial reader's view-local identity for it still exports"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader hugeState (.field 0 .timestamp 0) with
-     | .ok v => decide (v = 0)
-     | .error _ => false)
+        AuditRing.ofList [{ auditVisibleEntryFirst with stamp := 0xfffffffffffffffe }] }
+  assertBool "the widest stamp exports exactly, in two chunks"
+    (match monitorRead widestState (.fieldChunkCount 0 .timestamp),
+      monitorRead widestState (.field 0 .timestamp 0),
+      monitorRead widestState (.field 0 .timestamp 1) with
+     | .ok n, .ok lo, .ok hi =>
+         decide (n = 2) && decide (lo = 0xfffffffe) && decide (hi = 0xffffffff)
+     | _, _, _ => false)
+  -- …and the SAME entry in a PARTIAL reader's view names no stamp, because its
+  -- identity is the view-local index.
+  assertBool "…while a partial reader's view-local identity for it is its index"
+    (decide (auditExportedFieldValue false 0
+      { auditVisibleEntryFirst with stamp := 0xfffffffffffffffe } .timestamp = 0))
   -- A chunk index past the field's width is refused — the third fail-closed
   -- arm, distinct from an index past the view.
   assertBool "NEGATIVE: a chunk past the field's width is refused"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditMonitorReader auditMixedState (.field 0 .srcDomain 1) with
+    (match monitorRead auditMixedState (.field 0 .srcDomain 1) with
      | .error e => decide (e = (KernelError.invalidArgument auditReadChunkWord))
      | .ok _ => false)
   -- The live entry point's 2^64 guard, exercised for effect: at an epoch that
@@ -9202,9 +9219,9 @@ private def runAuditReaderClassChecks : IO Unit := do
   -- REFUSES rather than letting `toUInt64` silently wrap.  Core 1 runs the
   -- monitor, so without the guard this call would have returned a truncation.
   assertBool "NEGATIVE: the 2^64 boundary guard refuses rather than wraps"
-    (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    (match liveAuditRead auditMonitorLabeling c1
         .status
-        { auditMixedState with declassificationAudit := AuditRing.ofList auditMixedTrail (2 ^ 64) }
+        { auditMixedState with declassificationAudit := AuditRing.ofList auditMixedTrail (2 ^ 63) }
         with
      | .error e => decide (e = KernelError.auditFieldTooLarge)
      | .ok _ => false)
@@ -9270,8 +9287,7 @@ private def runAuditDrainChecks : IO Unit := do
   IO.println "--- §9.5 SM9.A.3 the drain ---"
   -- Core 1 runs `highCurrent`, whose embedded domain is the monitor clearance,
   -- so it is the deployment's monitor; core 0 runs a public subject.
-  let drainOnMonitor := auditDrainVisiblePrefix auditGenericCtx
-    auditMonitorLabeling.auditMonitorClearance c1 1 auditMixedState
+  let drainOnMonitor := liveAuditDrain auditMonitorLabeling c1 1 auditMixedState
   assertBool "the monitor drains a prefix and the trail shortens by exactly that many"
     (match drainOnMonitor with
      | .error _ => false
@@ -9283,12 +9299,26 @@ private def runAuditDrainChecks : IO Unit := do
      | .error _ => false
      | .ok (_, st) => decide (st.declassificationAuditLog = auditMixedTrail.drop 1))
   assertBool "…and a drain naming at least the trail's length clears it"
-    (match auditDrainVisiblePrefix auditGenericCtx
-        auditMonitorLabeling.auditMonitorClearance c1 99 auditMixedState with
+    (match liveAuditDrain auditMonitorLabeling c1 99 auditMixedState with
      | .error _ => false
      | .ok (n, st) =>
          decide (n = 0) && decide (st.declassificationAuditLog = []) &&
          decide (st.declassificationAuditEpoch = 3))
+  -- The epoch is a word, so a drain that would leave no room for a full trail's
+  -- stamps past it is refused, and the last epoch with room is reached exactly.
+  let lastEpoch : Nat := 2 ^ 64 - maxDeclassificationAuditEntries - 1
+  let drainAt := fun (epoch count : Nat) =>
+    liveAuditDrain auditMonitorLabeling c1 count
+      { auditMixedState with
+        declassificationAudit := AuditRing.ofList auditMixedTrail epoch }
+  assertBool "NEGATIVE: a drain past the epoch word's room is refused resourceExhausted"
+    (match drainAt lastEpoch 1 with
+     | .error e => decide (e = KernelError.resourceExhausted)
+     | .ok _ => false)
+  assertBool "…while a drain up to that room succeeds, and its epoch is exact"
+    (match drainAt (lastEpoch - 1) 1 with
+     | .ok (n, st) => decide (n = 2) && decide (st.declassificationAuditEpoch = lastEpoch)
+     | .error _ => false)
   -- PR #870 review (P1), the destruction guard at the transition itself: under
   -- the RAW low clearance, core 0's public subject passes the reflexive
   -- monitor gate — the review's exploit shape — and before the guard it would
@@ -9298,18 +9328,20 @@ private def runAuditDrainChecks : IO Unit := do
     (decide (auditMonitorAuthorized auditGenericCtx (some auditPartialReader)
        auditPartialReader = true) &&
      decide (auditDrainViewComplete auditGenericCtx auditMixedState c0 = false) &&
-     (match auditDrainVisiblePrefix auditGenericCtx (some auditPartialReader) c0 99
+     (match liveAuditDrain lowMonitorLabeling c0 99
         auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)))
-  -- …and the same call with the blind spot REMOVED proceeds: visibility is the
-  -- deciding input, not the caller's identity.
-  assertBool "…while the same caller drains a trail it fully sees"
-    (match auditDrainVisiblePrefix auditGenericCtx (some auditPartialReader) c0 99
+  -- …and the kernel validates the configured clearance, so a deployment naming
+  -- that clearance has no monitor at all: the same caller is refused a trail it
+  -- fully sees.
+  assertBool "NEGATIVE: …nor does it drain a trail it fully sees: its deployment has no monitor"
+    (decide (validatedAuditMonitorClearance lowMonitorLabeling = none) &&
+     (match liveAuditDrain lowMonitorLabeling c0 99
         { niState with declassificationAudit :=
             AuditRing.ofList [auditVisibleEntryFirst, auditVisibleEntryLast] } with
-     | .error _ => false
-     | .ok (n, st) => decide (n = 0) && decide (st.declassificationAuditLog = []))
+     | .error e => decide (e = KernelError.illegalAuthority)
+     | .ok _ => false))
   -- The returned length is the caller's OWN new visible length — on success
   -- the two coincide by the guard, so the return value cannot leak a hidden
   -- entry's existence even in a misconfigured deployment.
@@ -9326,10 +9358,10 @@ private def runAuditDrainChecks : IO Unit := do
   -- converse — unchanged registers mean no drain — and this is the positive
   -- half that keeps its premises demonstrably satisfiable.
   assertBool "a drain moves the monitor's status word at the UInt64 the caller holds"
-    (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    (match liveAuditRead auditMonitorLabeling c1
         .status auditMixedState, drainOnMonitor with
      | .ok (w0, _), .ok (_, stAfter) =>
-         (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+         (match liveAuditRead auditMonitorLabeling c1
              .status stAfter with
           | .ok (w1, _) => decide (w0.toUInt64 ≠ w1.toUInt64)
           | .error _ => false)
@@ -9338,13 +9370,11 @@ private def runAuditDrainChecks : IO Unit := do
   -- a prefix, not one entry.  A partial-visibility prefix drain would reveal the
   -- positions of hidden entries, and repeated drains would enumerate the layout.
   assertBool "NEGATIVE: a partially-cleared caller drains nothing at all"
-    (match auditDrainVisiblePrefix auditGenericCtx
-        auditMonitorLabeling.auditMonitorClearance c0 1 auditMixedState with
+    (match liveAuditDrain auditMonitorLabeling c0 1 auditMixedState with
      | .ok _ => false
      | .error e => decide (e = KernelError.illegalAuthority))
   assertBool "NEGATIVE: an unconfigured deployment cannot drain even from the monitor's core"
-    (match auditDrainVisiblePrefix (liftLegacyContext auditUnmonitoredLabeling)
-        auditUnmonitoredLabeling.auditMonitorClearance c1 1 auditMixedState with
+    (match liveAuditDrain auditUnmonitoredLabeling c1 1 auditMixedState with
      | .ok _ => false
      | .error e => decide (e = KernelError.illegalAuthority))
   -- The timestamp discipline survives the drain, which is the whole reason the
@@ -9363,8 +9393,7 @@ private def runAuditEpochChecks : IO Unit := do
      decide (declassificationTrailWellFormed (default : SystemState) = true))
   -- The headline: drain, then record, and the new entry's timestamp belongs to
   -- no surviving entry.
-  let afterDrain := auditDrainVisiblePrefix auditGenericCtx
-    auditMonitorLabeling.auditMonitorClearance c1 1 auditMixedState
+  let afterDrain := liveAuditDrain auditMonitorLabeling c1 1 auditMixedState
   assertBool "after a drain the next event's timestamp collides with NO surviving entry"
     (match afterDrain with
      | .error _ => false
@@ -9452,11 +9481,11 @@ private def runAuditLiveArmChecks : IO Unit := do
   -- partial view, which is the receiver of the drain-signal channel §9.9
   -- exhibits.
   assertBool "the live entry reads at the RUNNING subject's clearance — and serves monitors only"
-    ((match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    ((match liveAuditRead auditMonitorLabeling c1
         .status auditMixedState with
       | .ok (wMonitor, _) => decide (auditStatusVisibleLength wMonitor = 3)
       | .error _ => false) &&
-     (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+     (match liveAuditRead auditMonitorLabeling c0
         .status auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)))
@@ -9464,17 +9493,15 @@ private def runAuditLiveArmChecks : IO Unit := do
   -- partial clearance still computes a two-entry view — the refusal is the
   -- entry's monitor gate doing work, not the filter emptying.
   assertBool "NEGATIVE: the model reader still serves that clearance a 2-entry view — the entry's gate is what refuses"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader auditMixedState .status with
-     | .ok w => decide (auditStatusVisibleLength w = 2)
-     | .error _ => false)
+    (decide ((auditLogVisibleTo auditGenericCtx auditPartialReader
+      auditMixedState.declassificationAuditLog).length = 2))
   assertBool "NEGATIVE: an idle core cannot read — there is no subject whose clearance selects a view"
-    (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c2
+    (match liveAuditRead auditMonitorLabeling c2
         .status auditMixedState with
      | .ok _ => false
      | .error e => decide (e = KernelError.illegalState))
   assertBool "a read writes nothing at all"
-    (match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    (match liveAuditRead auditMonitorLabeling c1
         .status auditMixedState with
      | .error _ => false
      | .ok (_, st) => decide (st.declassificationAuditLog = auditMixedTrail) &&
@@ -9490,12 +9517,10 @@ private def runAuditLiveArmChecks : IO Unit := do
     { auditMonitorLabeling with auditMonitorClearance := some auditPartialReader }
   assertBool "NEGATIVE: a misconfigured deployment has no monitor at the live arm's inputs"
     (decide (validatedAuditMonitorClearance misconfigured = none) &&
-     (match auditReadFromCore (liftLegacyContext misconfigured)
-        (validatedAuditMonitorClearance misconfigured) c1 .status auditMixedState with
+     (match liveAuditRead misconfigured c1 .status auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)) &&
-     (match auditDrainVisiblePrefix (liftLegacyContext misconfigured)
-        (validatedAuditMonitorClearance misconfigured) c1 99 auditMixedState with
+     (match liveAuditDrain misconfigured c1 99 auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)))
   -- PR #870 review round 2: capability provisioning is an axis the labeling
@@ -9510,13 +9535,11 @@ private def runAuditLiveArmChecks : IO Unit := do
     { auditMonitorLabeling with auditMonitorClearance := none }
   assertBool "an unconfigured deployment refuses the read for EVERY caller — a provisioned capability opens nothing"
     (decide (validatedAuditMonitorClearance unconfigured = none) &&
-     (match auditReadFromCore (liftLegacyContext unconfigured)
-        (validatedAuditMonitorClearance unconfigured) c1 .status auditMixedState with
+     (match liveAuditRead unconfigured c1 .status auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)))
   assertBool "NEGATIVE: the refusal is the configuration's doing — the SAME read at the SAME state succeeds once a monitor is configured"
-    (match auditReadFromCore (liftLegacyContext auditMonitorLabeling)
-        (validatedAuditMonitorClearance auditMonitorLabeling) c1 .status auditMixedState with
+    (match liveAuditRead auditMonitorLabeling c1 .status auditMixedState with
      | .ok (w, _) => decide (auditStatusVisibleLength w = 3)
      | .error _ => false)
 
@@ -9564,7 +9587,7 @@ private def runAuditCapacityCliffChecks : IO Unit := do
     -- carries both components in one read, and the visible length is the whole
     -- trail because every entry is sourced at a domain the monitor dominates.
     let statusBefore :=
-      auditReadFromCore ctx auditMonitorLabeling.auditMonitorClearance c1 .status fullState
+      liveAuditRead auditMonitorLabeling c1 .status fullState
     assertBool "STEP 3: the monitor reads the full visible length and the epoch in ONE word"
       (match statusBefore with
        | .error _ => false
@@ -9574,13 +9597,13 @@ private def runAuditCapacityCliffChecks : IO Unit := do
     -- …and it reads a real entry's fields, at global identity (it dominates
     -- every source, so its `timestamp` is the global one rather than an index).
     assertBool "…and an entry's exported timestamp is its GLOBAL identity for a monitor"
-      (match auditReadFromCore ctx auditMonitorLabeling.auditMonitorClearance c1
+      (match liveAuditRead auditMonitorLabeling c1
           (.field 7 .timestamp 0) fullState with
        | .error _ => false
        | .ok (w, _) => decide (w = 7))
     -- STEP 4 — drain.  A monitor drains the whole visible prefix; the epoch
     -- advances by exactly what was removed.
-    let drained := auditDrainVisiblePrefix ctx auditMonitorLabeling.auditMonitorClearance c1
+    let drained := liveAuditDrain auditMonitorLabeling c1
       maxDeclassificationAuditEntries fullState
     assertBool "STEP 4: the monitor drains the trail; the epoch advances by what was removed"
       (match drained with
@@ -9621,19 +9644,18 @@ private def runAuditCapacityCliffChecks : IO Unit := do
       -- live entry, with the same error for both, so nothing in the cliff's
       -- recovery is observable below the monitor.
       assertBool "NEGATIVE: a partial reader could not have performed — or observed — any of this"
-        ((match auditDrainVisiblePrefix ctx auditMonitorLabeling.auditMonitorClearance c0
+        ((match liveAuditDrain auditMonitorLabeling c0
             maxDeclassificationAuditEntries fullState with
           | .ok _ => false
           | .error e => decide (e = KernelError.illegalAuthority)) &&
-         (match auditReadFromCore ctx auditMonitorLabeling.auditMonitorClearance c0
+         (match liveAuditRead auditMonitorLabeling c0
             .status fullState with
           | .ok _ => false
           | .error e => decide (e = KernelError.illegalAuthority)))
       -- …and an UNCONFIGURED deployment keeps the cliff, which is the
       -- conservative default rather than an oversight.
       assertBool "NEGATIVE: an unconfigured deployment still has the cliff — no monitor, no drain"
-        (match auditDrainVisiblePrefix (liftLegacyContext auditUnmonitoredLabeling)
-            auditUnmonitoredLabeling.auditMonitorClearance c1
+        (match liveAuditDrain auditUnmonitoredLabeling c1
             maxDeclassificationAuditEntries fullState with
          | .ok _ => false
          | .error e => decide (e = KernelError.illegalAuthority))
@@ -9652,56 +9674,49 @@ private def runAuditDrainSignalChecks : IO Unit := do
   IO.println "--- §9.9 PR #870 round 6: the drain-signal channel is receiver-free ---"
   -- THE CHANNEL, computed at the model reader: the monitor drains one entry
   -- (the first — public-sourced, an entry the partial reader sees), and the
-  -- partial clearance's model status word moves.  A monitor choosing whether
+  -- partial clearance's visible length moves.  A monitor choosing whether
   -- the drained prefix holds a visible entry transmits a bit per drain.
-  let drained := auditDrainVisiblePrefix auditGenericCtx
-    auditMonitorLabeling.auditMonitorClearance c1 1 auditMixedState
-  assertBool "a monitor's drain MOVES the partial clearance's model status word — the bit"
-    (match drained,
-       auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-         auditPartialReader auditMixedState .status with
-     | .ok (_, stAfter), .ok wBefore =>
-         (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-             auditPartialReader stAfter .status with
-          | .ok wAfter =>
-              decide (auditStatusVisibleLength wBefore = 2) &&
-              decide (auditStatusVisibleLength wAfter = 1) &&
-              decide (wBefore ≠ wAfter)
-          | .error _ => false)
-     | _, _ => false)
+  let drained := liveAuditDrain auditMonitorLabeling c1 1 auditMixedState
+  assertBool "a monitor's drain MOVES the partial clearance's visible length — the bit"
+    (match drained with
+     | .ok (_, stAfter) =>
+         let visible (st : SystemState) :=
+           (auditLogVisibleTo auditGenericCtx auditPartialReader st.declassificationAuditLog).length
+         decide (visible auditMixedState = 2) && decide (visible stAfter = 1)
+     | .error _ => false)
   -- THE EXCLUSION: the live entry refuses that receiver — before the drain and
   -- after it — so the bit has nowhere to land on the live path.
   assertBool "the live entry refuses the channel's receiver, before AND after the drain"
-    ((match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+    ((match liveAuditRead auditMonitorLabeling c0
         .status auditMixedState with
       | .ok _ => false
       | .error e => decide (e = KernelError.illegalAuthority)) &&
      (match drained with
       | .error _ => false
       | .ok (_, stAfter) =>
-          match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+          match liveAuditRead auditMonitorLabeling c0
               .status stAfter with
           | .ok _ => false
           | .error e => decide (e = KernelError.illegalAuthority)))
   -- The refusal class is the SAME as an unconfigured deployment's, so being
   -- refused as a non-monitor reveals nothing a caller does not already know.
   assertBool "…with the same error as an unconfigured deployment — the refusal reveals nothing"
-    (match auditReadFromCore auditGenericCtx none c0 .status auditMixedState,
-       auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c0
+    (match liveAuditRead auditUnmonitoredLabeling c0 .status auditMixedState,
+       liveAuditRead auditMonitorLabeling c0
          .status auditMixedState with
      | .error e₁, .error e₂ => decide (e₁ = e₂)
      | _, _ => false)
   -- THE POSITIVE CONTROL: the monitor reads on both sides of its own drain —
   -- exclusion removed the channel's receiver, not the facility.
   assertBool "the monitor still reads on both sides of its own drain"
-    ((match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+    ((match liveAuditRead auditMonitorLabeling c1
         .status auditMixedState with
       | .ok _ => true
       | .error _ => false) &&
      (match drained with
       | .error _ => false
       | .ok (_, stAfter) =>
-          match auditReadFromCore auditGenericCtx auditMonitorLabeling.auditMonitorClearance c1
+          match liveAuditRead auditMonitorLabeling c1
               .status stAfter with
           | .ok _ => true
           | .error _ => false))
@@ -9716,10 +9731,8 @@ private def runAuditDrainSignalChecks : IO Unit := do
   -- the model reader still serves the partial clearance, which is what makes
   -- `auditDrain_moves_partial_readers_status` statable at all.
   assertBool "NEGATIVE: the model reader still serves the partial clearance — the gate, not the filter, refuses"
-    (match auditReadWord auditGenericCtx auditMonitorLabeling.auditMonitorClearance
-        auditPartialReader auditMixedState .status with
-     | .ok _ => true
-     | .error _ => false)
+    (decide (0 < (auditLogVisibleTo auditGenericCtx auditPartialReader
+      auditMixedState.declassificationAuditLog).length))
 
 
 -- ============================================================================
@@ -10118,15 +10131,14 @@ private def runDeclassifiedSignalRefusalReceiverChecks : IO Unit := do
                  decide (r.requestedTarget = SeLe4n.CPtr.ofNat 2)
      | none => false)
   assertBool "a receiver-less slot answers chunk count 0, and its chunk read refuses"
-    (let mc := auditMonitorLabeling.auditMonitorClearance
-     let refusedState : SystemState :=
+    (let refusedState : SystemState :=
        Platform.FFI.recordSyscallRefusal niLabeling c1 (33 : UInt32) highCurrent
          .declassificationDenied (2 : UInt64) declassSeamState
-     (match auditReadWord auditGenericCtx mc auditMonitorReader refusedState
+     (match monitorRead refusedState
         (.refusalReceiverChunkCount 0) with
       | .ok n => decide (n = 0)
       | .error _ => false) &&
-     (match auditReadWord auditGenericCtx mc auditMonitorReader refusedState
+     (match monitorRead refusedState
         (.refusalReceiverChunk 0 0) with
       | .error e => decide (e = (KernelError.invalidArgument auditReadChunkWord))
       | .ok _ => false))
@@ -10671,13 +10683,13 @@ private def runTaintRetypeChecks : IO Unit := do
 which received hop 1's content and one of which did not. -/
 private def causalHopOne : DeclassificationEvent :=
   { srcDomain := declassSecret, dstDomain := declassMiddle, targetObject := declassTargetA,
-    authorizationBasis := .policyRule, timestamp := 0, originatingCore := c1,
+    authorizationBasis := .policyRule, stamp := 0, originatingCore := c1,
     actor := { subject := highCurrent, domain := declassSecret },
     predecessorWords := {} }
 
 private def causalHopTwo (tags : DeclassificationTaint) : DeclassificationEvent :=
   { srcDomain := declassMiddle, dstDomain := declassPublic, targetObject := declassTargetB,
-    authorizationBasis := .policyRule, timestamp := 1, originatingCore := c0,
+    authorizationBasis := .policyRule, stamp := 1, originatingCore := c0,
     actor := { subject := lowCurrent, domain := declassMiddle },
     predecessorWords := tags.toWords }
 
@@ -10807,7 +10819,7 @@ private def runCausalReaderChecks : IO Unit := do
     (match declassHop2 with
      | none => false
      | some (_, st₂) =>
-         match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+         match monitorRead
              st₂ (.chainNamesPredecessor 1) with
          | .ok w => decide (w = 1)
          | .error _ => false)
@@ -10818,7 +10830,7 @@ private def runCausalReaderChecks : IO Unit := do
     (match causalStrippedState with
      | none => false
      | some stripped =>
-         (match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+         (match monitorRead
              stripped (.chainNamesPredecessor 1) with
           | .ok w => decide (w = 0)
           | .error _ => false) &&
@@ -10829,7 +10841,7 @@ private def runCausalReaderChecks : IO Unit := do
     (match declassHop2 with
      | none => false
      | some (_, st₂) =>
-         match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+         match monitorRead
              st₂ (.chainNamesPredecessor 0) with
          | .error e => decide (e = (KernelError.invalidArgument auditReadIndexWord))
          | .ok _ => false)
@@ -10837,7 +10849,7 @@ private def runCausalReaderChecks : IO Unit := do
     (match declassHop2 with
      | none => false
      | some (_, st₂) =>
-         match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+         match monitorRead
              st₂ (.chainNamesPredecessor 9) with
          | .error e => decide (e = (KernelError.invalidArgument auditReadIndexWord))
          | .ok _ => false)
@@ -10852,7 +10864,7 @@ private def runCausalReaderChecks : IO Unit := do
          decide (declassificationChainCausal view) &&
          (List.range view.length).all (fun i =>
            i == 0 ||
-           (match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+           (match monitorRead
                st₂ (.chainNamesPredecessor i) with
             | .ok w => w == 1
             | .error _ => false)))
@@ -11122,14 +11134,14 @@ causalVerdict=\
 {match declassHop2 with
   | none => "no-run"
   | some (_, st₂) =>
-      match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+      match monitorRead
           st₂ (.chainNamesPredecessor 1) with
       | .ok w => toString w
       | .error _ => "refused"} \
 strippedReads={match causalStrippedState with
   | none => "no-run"
   | some stripped =>
-      match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+      match monitorRead
           stripped (.chainNamesPredecessor 1) with
       | .ok w => toString w
       | .error _ => "refused"} \
@@ -11220,8 +11232,7 @@ grep '^\\[smp-information-flow\\]' > {informationFlowTraceFixturePath}"
 /-- §13.1 fixture — a partial drain of the mixed trail: the monitor removes one
 entry, two survive (timestamps 1 and 2), and the epoch advances to 1. -/
 private def survivorDrainOutcome : Option SystemState :=
-  match auditDrainVisiblePrefix auditGenericCtx
-      auditMonitorLabeling.auditMonitorClearance c1 1 auditMixedState with
+  match liveAuditDrain auditMonitorLabeling c1 1 auditMixedState with
   | .ok (_, st) => some st
   | .error _ => none
 
@@ -11254,8 +11265,7 @@ private def cliffDrainedOutcome : Option SystemState :=
   match cliffFilledOutcome with
   | none => none
   | some st =>
-      match auditDrainVisiblePrefix (liftLegacyContext auditMonitorLabeling)
-          auditMonitorLabeling.auditMonitorClearance c1
+      match liveAuditDrain auditMonitorLabeling c1
           maxDeclassificationAuditEntries st with
       | .ok (_, st') => some st'
       | .error _ => none
@@ -11466,8 +11476,7 @@ atCapacityRefusal={match cliffFilledOutcome with
   | none => "fill-failed"}"
   , s!"[declassification-reader] cliff drain: preDrainVisible={match cliffFilledOutcome with
   | some st =>
-      match auditReadFromCore (liftLegacyContext auditMonitorLabeling)
-          auditMonitorLabeling.auditMonitorClearance c1 .status st with
+      match liveAuditRead auditMonitorLabeling c1 .status st with
       | .ok (w, _) => toString (auditStatusVisibleLength w)
       | .error _ => "refused"
   | none => "fill-failed"} \
@@ -11619,14 +11628,14 @@ saturatedStillLinks=\
   , s!"[declassification-taint] monitor verdict: word={match declassHop2 with
   | none => "no-run"
   | some (_, st₂) =>
-      match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+      match monitorRead
           st₂ (.chainNamesPredecessor 1) with
       | .ok w => toString w
       | .error _ => "refused"} \
 strippedWord={match causalStrippedState with
   | none => "no-run"
   | some stripped =>
-      match auditReadWord declassContext (some causalMonitorReader) causalMonitorReader
+      match monitorRead
           stripped (.chainNamesPredecessor 1) with
       | .ok w => toString w
       | .error _ => "refused"} \

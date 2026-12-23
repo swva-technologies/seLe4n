@@ -765,7 +765,6 @@
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.ordinary.elim",
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.toCtorIdx",
   "SeLe4n.Kernel.DomainFlowPolicy.allowAll",
-  "SeLe4n.Kernel.DomainFlowPolicy.linearOrder",
   "SeLe4n.Kernel.EnforcementClass.capabilityOnly.elim",
   "SeLe4n.Kernel.EnforcementClass.ctorElim",
   "SeLe4n.Kernel.EnforcementClass.ctorIdx",
@@ -1015,6 +1014,7 @@
   "SeLe4n.Kernel.SchedLinkFrame.modifyTcb._auto_1",
   "SeLe4n.Kernel.SchedLinkFrame.updateSchedContext._auto_1",
   "SeLe4n.Kernel.SchedLinkFrame.updateTcb._auto_1",
+  "SeLe4n.Kernel.SecurityDomain.instRepr",
   "SeLe4n.Kernel.SecurityDomain.instToString",
   "SeLe4n.Kernel.SendPayload.ctorElim",
   "SeLe4n.Kernel.SendPayload.ctorIdx",
@@ -1320,8 +1320,6 @@
   "SeLe4n.Kernel.instReprReplenishmentEntry.repr",
   "SeLe4n.Kernel.instReprSchedContextBinding",
   "SeLe4n.Kernel.instReprSchedContextBinding.repr",
-  "SeLe4n.Kernel.instReprSecurityDomain",
-  "SeLe4n.Kernel.instReprSecurityDomain.repr",
   "SeLe4n.Kernel.instReprSecurityLabel",
   "SeLe4n.Kernel.instReprSecurityLabel.repr",
   "SeLe4n.Kernel.instReprSignalDelivery",
@@ -3940,6 +3938,10 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
+   "constant": "SeLe4n.Kernel.DomainFlowPolicy.linearOrder",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Kernel.EndpointFlowPolicy.endpointPolicy",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4872,10 +4874,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.auditDrainVisiblePrefix",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.auditEntryVisibleTo",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4905,14 +4903,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.auditMonitorGate",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.auditReadFromCore",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.auditReadWord",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6556,10 +6546,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.instReprAccessRightSet",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.AccessRightSet.toList",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7133,6 +7119,10 @@
   },
   {
    "constant": "SeLe4n.Model.instReprAccessRight.repr",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.instReprAccessRightSet",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

@@ -118,46 +118,115 @@ theorem AuditRing.window_succ (r : AuditRing) (i n : Nat) :
   congr 1
   omega
 
+/-- A nonzero count is one more than its predecessor word. -/
+theorem wordCount_pred {n : UInt64} (h : ¬ n = 0) : (n - 1).toNat + 1 = n.toNat := by
+  have h0 : n.toNat ≠ 0 := fun h' => h (UInt64.toNat_inj.mp h')
+  have h1 : (1 : UInt64) ≤ n := by
+    rw [UInt64.le_iff_toNat_le, UInt64.toNat_one]; omega
+  rw [UInt64.toNat_sub_of_le _ _ h1, UInt64.toNat_one]
+  omega
+
+/-- The next position of a window that ends inside the word's range. -/
+theorem wordPosition_succ {i n : UInt64} (h : ¬ n = 0) (hB : i.toNat + n.toNat < 2 ^ 64) :
+    (i + 1).toNat = i.toNat + 1 := by
+  have := wordCount_pred h
+  rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
+
+/-- The rest of such a window ends inside the range as well. -/
+theorem wordWindow_rest {i n : UInt64} (h : ¬ n = 0) (hB : i.toNat + n.toNat < 2 ^ 64) :
+    (i + 1).toNat + (n - 1).toNat < 2 ^ 64 := by
+  have := wordCount_pred h
+  rw [wordPosition_succ h hB]
+  omega
+
+/-- A nonempty window by words: the entry read at the position's word, then the
+window from the next. -/
+theorem AuditRing.window_words (r : AuditRing) {i n : UInt64} (h : ¬ n = 0)
+    (hB : i.toNat + n.toNat < 2 ^ 64) :
+    r.window i.toNat n.toNat = r.entryAt i :: r.window (i + 1).toNat (n - 1).toNat := by
+  rw [← wordCount_pred h, window_succ, entryAt_eq, wordPosition_succ h hB]
+
+/-- The empty window by words. -/
+theorem AuditRing.window_words_zero (r : AuditRing) {i n : UInt64} (h : n = 0) :
+    r.window i.toNat n.toNat = [] := by
+  subst h; rfl
+
 /-- How many events the ring's window holds past `preLength`, when the trail
 was not drained since `preEpoch`; none otherwise. -/
-@[inline] def recordedCount (preEpoch preLength : Nat) (post : SystemState) : Nat :=
-  if preEpoch = post.declassificationAudit.epoch then
-    post.declassificationAudit.length - preLength
+@[inline] def recordedCount (preEpoch preLength : UInt64) (post : SystemState) : UInt64 :=
+  if preEpoch = post.declassificationAudit.epochWord ∧
+      preLength ≤ post.declassificationAudit.lengthWord then
+    post.declassificationAudit.lengthWord - preLength
   else 0
+
+/-- The recorded window ends at the ring's length, or is empty. -/
+theorem recordedCount_bound (preEpoch preLength : UInt64) (post : SystemState) :
+    preLength.toNat + (recordedCount preEpoch preLength post).toNat < 2 ^ 64 := by
+  unfold recordedCount
+  split
+  · next h =>
+    rw [UInt64.toNat_sub_of_le _ _ h.2]
+    have := UInt64.le_iff_toNat_le.mp h.2
+    have := post.declassificationAudit.lengthWord.toNat_lt
+    omega
+  · exact preLength.toNat_lt
 
 /-- The events a commit recorded are the ring's window past the pre-state's
 length (`recordedSince`, as compiled through `recordedSince_eq_ring`). -/
-theorem recordedSince_eq_window (preEpoch preLength : Nat) (post : SystemState) :
-    recordedSince preEpoch preLength post =
-      post.declassificationAudit.window preLength (recordedCount preEpoch preLength post) := by
+theorem recordedSince_eq_window (preEpoch preLength : UInt64) (post : SystemState) :
+    recordedSince preEpoch.toNat preLength.toNat post =
+      post.declassificationAudit.window preLength.toNat
+        (recordedCount preEpoch preLength post).toNat := by
   rw [recordedSince_eq_ring]
-  unfold recordedSinceOfRing recordedCount
-  split
-  · rfl
-  · rfl
+  unfold recordedSinceOfRing recordedCount AuditRing.epoch
+  simp only [UInt64.toNat_inj]
+  by_cases hE : preEpoch = post.declassificationAudit.epochWord
+  · rw [if_pos hE]
+    by_cases hL : preLength ≤ post.declassificationAudit.lengthWord
+    · rw [if_pos ⟨hE, hL⟩, UInt64.toNat_sub_of_le _ _ hL]
+      rfl
+    · rw [if_neg (fun h => hL h.2)]
+      have hN : post.declassificationAudit.length - preLength.toNat = 0 := by
+        have := mt UInt64.le_iff_toNat_le.mpr hL
+        show post.declassificationAudit.lengthWord.toNat - _ = 0
+        omega
+      show (List.range (post.declassificationAudit.length - preLength.toNat)).map _ = _
+      rw [hN]
+      rfl
+  · rw [if_neg hE, if_neg (fun h => hE h.1)]
+    rfl
 
 /-! ## The origination pass -/
+
+/-- An event's own tag set, written from its stamp's word. -/
+theorem singletonOfWord_stamp (e : DeclassificationEvent) :
+    TaintWords.singletonOfWord e.stamp = TaintWords.singletonWords e.timestamp :=
+  TaintWords.singletonOfWord_eq e.stamp
 
 /-- **The final origination pass over the window**, walked in place: each of
 the `n` events from position `i` tags its target, then its subject, with its
 timestamp — unless its target is the one key the downgrade released nothing at
 (`nrB`, `nrId`: the plan's `noRelease`), and skipping a key the commit cleared or
 bypassed (`exB`, `exId`).  The singletons reach the join as scalars
-(`TaintWords.singletonWordsFlat`). -/
+(`TaintWords.singletonOfWord`). -/
 def originateWindow (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (exB : Bool)
-    (exId : SeLe4n.ObjId) : Nat → Nat → SystemState → SystemState
-  | _, 0, s => s
-  | i, n + 1, s =>
-    let e := r.entry i
+    (exId : SeLe4n.ObjId) (i n : UInt64) (s : SystemState) : SystemState :=
+  if h : n = 0 then s
+  else
+    let e := r.entryAt i
     let s :=
       if nrB && e.targetObject == nrId then s
       else
         let s :=
           if exB && e.targetObject == exId then s
-          else joinTaintAt s e.targetObject (TaintWords.singletonWordsFlat e.timestamp)
+          else joinTaintAt s e.targetObject (TaintWords.singletonOfWord e.stamp)
         if exB && e.sourceSubject == exId then s
-        else joinTaintAt s e.sourceSubject (TaintWords.singletonWordsFlat e.timestamp)
-    originateWindow r nrB nrId exB exId (i + 1) n s
+        else joinTaintAt s e.sourceSubject (TaintWords.singletonOfWord e.stamp)
+    originateWindow r nrB nrId exB exId (i + 1) (n - 1) s
+  termination_by n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
 
 /-- The specification's final pass: the origination tags of `events`, those
 naming an excluded key dropped, each joined at its key. -/
@@ -194,15 +263,22 @@ theorem originateWindow_eq (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (e
     (exId : SeLe4n.ObjId) (noRelease excluded : List SeLe4n.ObjId)
     (hNr : ∀ x, noRelease.contains x = (nrB && x == nrId))
     (hEx : ∀ x, excluded.contains x = (exB && x == exId)) :
-    ∀ (n i : Nat) (s : SystemState),
+    ∀ (i n : UInt64) (s : SystemState), i.toNat + n.toNat < 2 ^ 64 →
       originateWindow r nrB nrId exB exId i n s =
-        originationPass noRelease excluded (r.window i n) s
-  | 0, _, _ => rfl
-  | n + 1, i, s => by
-      rw [AuditRing.window_succ, originationPass_cons]
+        originationPass noRelease excluded (r.window i.toNat n.toNat) s
+  | i, n, s, hB => by
       unfold originateWindow
-      simp only [hNr, hEx, TaintWords.singletonWordsFlat_eq]
-      exact originateWindow_eq r nrB nrId exB exId noRelease excluded hNr hEx n (i + 1) _
+      by_cases h : n = 0
+      · rw [dif_pos h, AuditRing.window_words_zero r h]
+        rfl
+      · rw [dif_neg h, AuditRing.window_words r h hB, originationPass_cons]
+        simp only [hNr, hEx, singletonOfWord_stamp]
+        exact originateWindow_eq r nrB nrId exB exId noRelease excluded hNr hEx (i + 1) (n - 1) _
+          (wordWindow_rest h hB)
+  termination_by _ n _ _ => n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
 
 /-! ## `.declassify`: origination alone -/
 
@@ -268,20 +344,23 @@ theorem declassifyBypassedTargets_contains (st : SystemState) (tid : SeLe4n.Thre
 /-- **The `.declassify`'s taint step, fused**: no flow and no clear, so the
 step is the window's origination, skipping the target the downgrade released
 nothing at (`declassifyTaintStep_eq`). -/
-@[inline] def declassifyTaintStep (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch preLength : Nat)
-    (post : SystemState) : SystemState :=
+@[inline] def declassifyTaintStep (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch : UInt64)
+    (preLength : UInt64) (post : SystemState) : SystemState :=
   originateWindow post.declassificationAudit nrB nrId false ⟨0⟩ preLength
     (recordedCount preEpoch preLength post) post
 
 theorem declassifyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassify)
-    (preEpoch preLength : Nat) (preTaint : TaintMap) (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
+    (preEpoch preLength : UInt64) (preTaint : TaintMap) (post : SystemState) :
+    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch.toNat preLength.toNat
+        preTaint
+        post =
       declassifyTaintStep (declassifyBypassB st (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps))
         (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) preEpoch preLength post := by
   unfold declassifyTaintStep
   rw [originateWindow_eq _ _ _ _ _ (declassifyBypassedTargets st tid decoded) []
-    (declassifyBypassedTargets_contains st tid decoded h) (fun _ => rfl),
+    (declassifyBypassedTargets_contains st tid decoded h) (fun _ => rfl)
+      _ _ _ (recordedCount_bound preEpoch preLength post),
     ← recordedSince_eq_window]
   simp only [applySyscallTaintAfter, syscallTaintPlan, contentFlowClass, h,
     syscallRecordsDeclassification, ↓reduceIte, applyTaintStep, List.foldl_nil, List.append_nil]
@@ -354,35 +433,43 @@ the words carried as ten scalars and handed to `cont` (`seedWordsFrom_eq`), so
 the seed builds no `TaintWords` and no list. -/
 @[specialize] def seedWordsFrom {α : Sort _} (r : AuditRing) (k : SeLe4n.ObjId)
     (cont : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      Nat → Bool → α) :
-    Nat → Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      Nat → Bool → α
-  | _, 0, a0, a1, a2, a3, a4, a5, a6, a7, ac, as => cont a0 a1 a2 a3 a4 a5 a6 a7 ac as
-  | i, n + 1, a0, a1, a2, a3, a4, a5, a6, a7, ac, as =>
-    let e := r.entry i
+      UInt64 → Bool → α)
+    (i n a0 a1 a2 a3 a4 a5 a6 a7 ac : UInt64) (as : Bool) : α :=
+  if h : n = 0 then cont a0 a1 a2 a3 a4 a5 a6 a7 ac as
+  else
+    let e := r.entryAt i
     let w : TaintWords := ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     let w := TaintWords.selectWords (e.targetObject == k)
-      (TaintWords.join w (TaintWords.singletonWordsFlat e.timestamp)) w
+      (TaintWords.join w (TaintWords.singletonOfWord e.stamp)) w
     let w := TaintWords.selectWords (e.sourceSubject == k)
-      (TaintWords.join w (TaintWords.singletonWordsFlat e.timestamp)) w
-    seedWordsFrom r k cont (i + 1) n w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6 w.tag7
-      w.count w.saturated
+      (TaintWords.join w (TaintWords.singletonOfWord e.stamp)) w
+    seedWordsFrom r k cont (i + 1) (n - 1) w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6
+      w.tag7 w.count w.saturated
+  termination_by n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
 
 theorem seedWordsFrom_eq {α : Sort _} (r : AuditRing) (k : SeLe4n.ObjId)
     (cont : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      Nat → Bool → α) :
-    ∀ (n i : Nat) (w : TaintWords),
+      UInt64 → Bool → α) :
+    ∀ (i n : UInt64) (w : TaintWords), i.toNat + n.toNat < 2 ^ 64 →
       seedWordsFrom r k cont i n w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6 w.tag7
           w.count w.saturated =
-        let v := seedWords k w (r.window i n)
+        let v := seedWords k w (r.window i.toNat n.toNat)
         cont v.tag0 v.tag1 v.tag2 v.tag3 v.tag4 v.tag5 v.tag6 v.tag7 v.count v.saturated
-  | 0, _, _ => rfl
-  | n + 1, i, w => by
-      rw [AuditRing.window_succ]
+  | i, n, w, hB => by
       unfold seedWordsFrom
-      simp only [TaintWords.selectWords_eq, TaintWords.singletonWordsFlat_eq,
-        TaintWords.mk_fields]
-      exact seedWordsFrom_eq r k cont n (i + 1) _
+      by_cases h : n = 0
+      · rw [dif_pos h, AuditRing.window_words_zero r h]
+        rfl
+      · rw [dif_neg h, AuditRing.window_words r h hB]
+        simp only [TaintWords.selectWords_eq, singletonOfWord_stamp, TaintWords.mk_fields]
+        exact seedWordsFrom_eq r k cont (i + 1) (n - 1) _ (wordWindow_rest h hB)
+  termination_by _ n _ _ => n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
 
 /-! ## `.declassifySignal`: a signal's flows, seeded, then origination -/
 
@@ -394,8 +481,8 @@ notification the delivery cleared or bypassed (`declassifySignalTaintStep_eq`).
 Its plan releases at every target (`declassifyBypassedTargets` is empty), so no
 event is dropped as a whole. -/
 @[inline] def declassifySignalTaintStep (tc : SignalTaintCase) (nid : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (wT wN : TaintWords) (preEpoch preLength : Nat)
-    (post : SystemState) : SystemState :=
+    (tid : SeLe4n.ThreadId) (wT wN : TaintWords) (preEpoch : UInt64)
+    (preLength : UInt64) (post : SystemState) : SystemState :=
   let r := post.declassificationAudit
   let n := recordedCount preEpoch preLength post
   seedWordsFrom r tid.toObjId (fun t0 t1 t2 t3 t4 t5 t6 t7 tn ts =>
@@ -420,18 +507,19 @@ words that decode to the source taint at the caller (`hT`) and at the
 notification its operand names (`hN`). -/
 theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassifySignal)
-    (preEpoch preLength : Nat) (P : TaintMap) (wT wN : TaintWords)
+    (preEpoch preLength : UInt64) (P : TaintMap) (wT wN : TaintWords)
     (hT : wT.decode = P tid.toObjId)
     (hN : wN.decode = P (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)))
     (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength P post =
+    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch.toNat preLength.toNat P post =
       declassifySignalTaintStep (signalTaintCaseOf st (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps))
         (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) tid wT wN preEpoch preLength
         post := by
   have hST := decode_seedWords tid.toObjId
-    (post.declassificationAudit.window preLength (recordedCount preEpoch preLength post)) wT P hT
+    (post.declassificationAudit.window preLength.toNat (recordedCount preEpoch preLength post).toNat) wT P hT
   unfold declassifySignalTaintStep
-  rw [seedWordsFrom_eq, seedWordsFrom_eq]
+  have hBd := recordedCount_bound preEpoch preLength post
+  rw [seedWordsFrom_eq _ _ _ _ _ _ hBd, seedWordsFrom_eq _ _ _ _ _ _ hBd]
   simp only [TaintWords.mk_fields]
   simp only [applySyscallTaintAfter, syscallTaintPlan, contentFlowClass, h,
     syscallRecordsDeclassification, ↓reduceIte, applyTaintStep, recordedSince_eq_window]
@@ -441,10 +529,10 @@ theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   generalize declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps = operand
   intro hN
   have hSN := decode_seedWords _
-    (post.declassificationAudit.window preLength (recordedCount preEpoch preLength post)) wN P hN
+    (post.declassificationAudit.window preLength.toNat (recordedCount preEpoch preLength post).toNat) wN P hN
   rcases operand with _ | cap
   · simp only [List.foldl_nil, List.append_nil, signalTaintCaseOf]
-    exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _).symm
+    exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _ hBd).symm
   · cases hTgt : cap.target with
     | object nid =>
       simp only [operandObjectId, capObjectId, hTgt] at hSN
@@ -454,21 +542,21 @@ theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       | stored =>
         simp only [List.foldl_cons, List.foldl_nil, List.append_nil,
           joinTaintAt_toWords_of_decode _ _ hST]
-        exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _).symm
+        exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _ hBd).symm
       | toWaiter w =>
         simp only [List.foldl_cons, List.foldl_nil, List.append_nil,
           joinTaintAt_toWords_of_decode _ _ hST, joinTaintAt_toWords_of_decode _ _ hSN]
         exact (originateWindow_eq _ _ _ _ _ [] [nid] (fun _ => rfl)
           (fun x => by rw [List.contains_cons, List.contains_nil, Bool.or_false, Bool.true_and])
-          _ _ _).symm
+          _ _ _ hBd).symm
       | toBound t =>
         simp only [List.foldl_cons, List.foldl_nil, List.nil_append,
           joinTaintAt_toWords_of_decode _ _ hST]
         exact (originateWindow_eq _ _ _ _ _ [] [nid] (fun _ => rfl)
           (fun x => by rw [List.contains_cons, List.contains_nil, Bool.or_false, Bool.true_and])
-          _ _ _).symm
+          _ _ _ hBd).symm
     | _ =>
       simp only [List.foldl_nil, List.append_nil, signalTaintCaseOf, signalTaintCaseOfCap, hTgt]
-      exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _).symm
+      exact (originateWindow_eq _ _ _ _ _ [] [] (fun _ => rfl) (fun _ => rfl) _ _ _ hBd).symm
 
 end SeLe4n.Kernel

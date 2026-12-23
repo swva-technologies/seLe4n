@@ -1164,8 +1164,8 @@ scalars, so each refusal site of an arm calls it once, the step compiled once
 rather than at every site, and no record is built
 (`replyRecvEntryRefusalStepW_fields`). -/
 @[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : UInt64) (awaited : Bool)
-    (tid : SeLe4n.ThreadId) (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool) (s : SystemState) : SystemState :=
+    (tid : SeLe4n.ThreadId) (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
+    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool) (s : SystemState) : SystemState :=
   replyRecvEntryRefusalTaintStep answered sourceCode awaited tid
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s
 

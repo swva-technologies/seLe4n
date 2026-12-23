@@ -62,7 +62,7 @@ admitted form does not take.  It matches on the syscall and runs that call's
 arm alone, and inlined at a caller naming the syscall the match folds, so each
 call's compiled path carries no other syscall's arm; an identifier
 `routedAudited` refuses never reaches the last branch. -/
-@[inline] def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (cap : Capability) : Kernel Unit :=
   match sid with
@@ -177,7 +177,7 @@ permits it, and the trail has room. -/
   (st.getObjectType? targetId).isSome &&
     !securityFlowsTo (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) &&
     ctx.declassifiesLabels (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) &&
-    decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)
+    st.declassificationAudit.hasRoom
 
 /-- **A downgrade's event written over the audit ring's next slot**
 (`AuditRing.recordEvent`, `DeclassificationEvent.overwrite`), stamped `ts` and
@@ -185,25 +185,30 @@ carrying the actor's taint words handed in as scalars.  Out of line, so the
 stamp and the words are read before the state is handed over
 (`recordEventInPlace_eq`). -/
 @[noinline] def recordEventInPlace (c : Concurrency.CoreId) (actorTid : SeLe4n.ThreadId)
-    (actorDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (ts : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
+    (actorDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (ts : UInt64) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (st : SystemState) : SystemState :=
   { st with
     declassificationAudit := st.declassificationAudit.recordEvent actorDomain dstDomain targetId
       ts c actorTid actorDomain a0 a1 a2 a3 a4 a5 a6 a7 ac as }
+
+/-- The next event's stamp, added up in words, is the specification's position. -/
+theorem epochWord_add_length (r : AuditRing) :
+    UInt64.ofNat (r.epoch + r.length) = r.epochWord + r.lengthWord := by
+  rw [UInt64.ofNat_add, AuditRing.epoch, AuditRing.length, UInt64.ofNat_toNat, UInt64.ofNat_toNat]
 
 /-- The in-place record is the ring's record of the event the state stamps. -/
 theorem recordEventInPlace_eq (c : Concurrency.CoreId) (actorTid : SeLe4n.ThreadId)
     (actorDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (w : TaintWords)
     (st : SystemState) :
     recordEventInPlace c actorTid actorDomain dstDomain targetId
-        (st.declassificationAudit.epoch + st.declassificationAudit.length)
+        (st.declassificationAudit.epochWord + st.declassificationAudit.lengthWord)
         w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6 w.tag7 w.count w.saturated st =
       { st with
         declassificationAudit := st.declassificationAudit.append
           (declassifyStoreEventWithTags c { subject := actorTid, domain := actorDomain }
             actorDomain dstDomain targetId w st) } := by
   unfold recordEventInPlace
-  rw [AuditRing.recordEvent_eq]
+  rw [AuditRing.recordEvent_eq, ← epochWord_add_length st.declassificationAudit]
   rfl
 
 /-- **An admitted downgrade's writes**: its event over the ring's next slot
@@ -212,7 +217,7 @@ stamp, the words and the bypass bit read before the state is handed over
 (`declassifyPerform_eq`). -/
 @[noinline] def declassifyPerform (c : Concurrency.CoreId) (actorTid : SeLe4n.ThreadId)
     (actorDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (nrB : Bool)
-    (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool) (st : SystemState) : SystemState :=
+    (epoch : UInt64) (len : UInt64) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool) (st : SystemState) : SystemState :=
   declassifyTaintStep nrB targetId epoch len
     (recordEventInPlace c actorTid actorDomain dstDomain targetId (epoch + len) a0 a1 a2 a3 a4 a5 a6 a7 ac as st)
 
@@ -222,15 +227,15 @@ theorem declassifyPerform_eq (c : Concurrency.CoreId) (actorTid : SeLe4n.ThreadI
     (actorDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (nrB : Bool)
     (st : SystemState) :
     declassifyPerform c actorTid actorDomain dstDomain targetId nrB
-        st.declassificationAudit.epoch st.declassificationAudit.length
+        st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
         (st.taintWordsAt actorTid.toObjId).tag0 (st.taintWordsAt actorTid.toObjId).tag1
         (st.taintWordsAt actorTid.toObjId).tag2 (st.taintWordsAt actorTid.toObjId).tag3
         (st.taintWordsAt actorTid.toObjId).tag4 (st.taintWordsAt actorTid.toObjId).tag5
         (st.taintWordsAt actorTid.toObjId).tag6 (st.taintWordsAt actorTid.toObjId).tag7
         (st.taintWordsAt actorTid.toObjId).count (st.taintWordsAt actorTid.toObjId).saturated
         st =
-      declassifyTaintStep nrB targetId st.declassificationAudit.epoch
-        st.declassificationAudit.length
+      declassifyTaintStep nrB targetId st.declassificationAudit.epochWord
+        st.declassificationAudit.lengthWord
         { st with
           declassificationAudit := st.declassificationAudit.append
             (declassifyStoreEvent c { subject := actorTid, domain := actorDomain } actorDomain
@@ -241,7 +246,7 @@ theorem declassifyPerform_eq (c : Concurrency.CoreId) (actorTid : SeLe4n.ThreadI
 /-- **WS-SX SX6.7: `.declassify`'s arm on the capability it releases into**,
 extra capability 0's: the downgrade into the object that capability names
 (`auditedArmSpec_declassify_trail`). -/
-@[inline] def declassifyTargetSpec (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
+noncomputable def declassifyTargetSpec (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (cap : Capability) : Kernel Unit :=
   match cap.target with
   | .object targetId =>
@@ -282,8 +287,8 @@ theorem auditedArmSpec_declassify_admitted (ctx : LabelingContext)
             { subject := actorTid, domain := embedLegacyLabel (ctx.threadLabelOf actorTid) }
             (embedLegacyLabel (ctx.threadLabelOf actorTid))
             (embedLegacyLabel (ctx.objectLabelOf targetId)) targetId st) }) := by
-  simp only [declassifyAdmitted, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
-    decide_eq_true_eq] at hA
+  simp only [declassifyAdmitted, AuditRing.hasRoom_eq, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
+    Bool.not_true, decide_eq_true_eq] at hA
   obtain ⟨⟨⟨hPresent, hFlow⟩, hDecl⟩, hRoom⟩ := hA
   obtain ⟨ty, hTy⟩ := Option.isSome_iff_exists.mp hPresent
   simp only [declassifyTargetSpec, hT,
@@ -335,7 +340,7 @@ theorem auditedArmSpec_declassify_refused (ctx : LabelingContext)
       by_cases hDecl : ctx.declassifiesLabels (ctx.threadLabelOf actorTid)
           (ctx.objectLabelOf targetId) = true
       · have hRoom : ¬ st.declassificationAudit.length < maxDeclassificationAuditEntries := by
-          intro h; simp [hFlow, hDecl, h] at hA
+          intro h; simp [hFlow, hDecl, h, AuditRing.hasRoom_eq] at hA
         simp only [declassifyTargetSpec,
           hT, declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
           declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
@@ -361,8 +366,9 @@ noncomputable def declassifyGeneralR (ctx : LabelingContext) (executingCore : Co
     | .error e => .error (e, st)
     | .ok ((), post) =>
         .ok ((), declassifyTaintStep (declassifyBypassB st (some cap)) (capObjectId cap)
-          st.declassificationAuditEpoch st.declassificationAudit.length post)
+          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord post)
 
+set_option compiler.extract_closed false in
 /-- **`.declassify` on the capability it releases into**: the admitted form —
 the event written over the ring's next slot in place — or its refusal, read
 before any write (`declassifyRefusal`), or the general one
@@ -377,8 +383,8 @@ before any write (`declassifyRefusal`), or the general one
           .ok ((), declassifyPerform executingCore actorTid
             (embedLegacyLabel (ctx.threadLabelOf actorTid))
             (embedLegacyLabel (ctx.objectLabelOf targetId)) targetId
-            (!declassifyTargetHoldsContent st targetId) st.declassificationAudit.epoch
-            st.declassificationAudit.length a0 a1 a2 a3 a4 a5 a6 a7 ac as st)
+            (!declassifyTargetHoldsContent st targetId) st.declassificationAudit.epochWord
+            st.declassificationAudit.lengthWord a0 a1 a2 a3 a4 a5 a6 a7 ac as st)
       else .error (declassifyRefusal ctx st actorTid targetId, st)
     | .object _, none => .error (.illegalState, st)
     | _, _ => .error (.invalidCapability 0, st)
@@ -474,6 +480,8 @@ theorem declassifyOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
+  rw [show st.declassificationAuditEpoch = st.declassificationAudit.epochWord.toNat from rfl,
+    show st.declassificationAudit.length = st.declassificationAudit.lengthWord.toNat from rfl]
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, hSid,
     syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     declassifyTaintStep_eq st tid decoded hSid,
@@ -538,23 +546,43 @@ theorem AuditRing.toList_eq_window (r : AuditRing) : r.toList = r.window 0 r.len
 
 /-- Whether every entry of the `n` from position `i` is visible to `reader`,
 walked in place (`auditWindowAllVisible_eq`). -/
-def auditWindowAllVisible (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing) :
-    Nat → Nat → Bool
-  | _, 0 => true
-  | i, n + 1 => auditEntryVisibleLegacy ctx reader (r.entry i) &&
-      auditWindowAllVisible ctx reader r (i + 1) n
+def auditWindowAllVisible (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+    (i n : UInt64) : Bool :=
+  if h : n = 0 then true
+  else auditEntryVisibleLegacy ctx reader (r.entryAt i) &&
+    auditWindowAllVisible ctx reader r (i + 1) (n - 1)
+  termination_by n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
 
 theorem auditWindowAllVisible_eq (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) : ∀ (n i : Nat),
-      auditWindowAllVisible ctx reader r i n = (r.window i n).all (auditEntryVisibleLegacy ctx reader)
-  | 0, _ => rfl
-  | n + 1, i => by
-      rw [AuditRing.window_succ, List.all_cons, ← auditWindowAllVisible_eq ctx reader r n (i + 1)]
-      rfl
+    (r : AuditRing) (i n : UInt64) (hB : i.toNat + n.toNat < 2 ^ 64) :
+      auditWindowAllVisible ctx reader r i n =
+        (r.window i.toNat n.toNat).all (auditEntryVisibleLegacy ctx reader) := by
+  unfold auditWindowAllVisible
+  by_cases h : n = 0
+  · rw [dif_pos h, AuditRing.window_words_zero r h]
+    rfl
+  · rw [dif_neg h, AuditRing.window_words r h hB, List.all_cons,
+      auditWindowAllVisible_eq ctx reader r (i + 1) (n - 1) (wordWindow_rest h hB)]
+  termination_by n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
+
+/-- Whether every entry of the trail is visible is the walk from position `0`. -/
+theorem auditWindowAllVisible_trail (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) :
+    auditWindowAllVisible ctx reader r 0 r.lengthWord =
+      r.toList.all (auditEntryVisibleLegacy ctx reader) := by
+  rw [auditWindowAllVisible_eq _ _ _ _ _ (by simpa using r.lengthWord.toNat_lt),
+    AuditRing.toList_eq_window]
+  rfl
 
 /-- How many of the `n` entries from position `i` are visible to `reader`, added
 to `acc`, walked in place (`auditWindowVisibleCount_eq`). -/
-def auditWindowVisibleCount (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing) :
+noncomputable def auditWindowVisibleCount (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing) :
     Nat → Nat → Nat → Nat
   | _, 0, acc => acc
   | i, n + 1, acc => auditWindowVisibleCount ctx reader r (i + 1) n
@@ -574,7 +602,7 @@ theorem auditWindowVisibleCount_eq (ctx : LabelingContext) (reader : SecurityDom
 /-- Where the `k`th entry visible to `reader` among the `n` from position `i`
 stands, as a code: `0` when there is none, `j + 1` when it is the entry at
 position `j` (`auditWindowFindVisible_eq`). -/
-def auditWindowFindVisible (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing) :
+noncomputable def auditWindowFindVisible (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing) :
     Nat → Nat → Nat → Nat
   | _, 0, _ => 0
   | i, n + 1, k =>
@@ -689,20 +717,54 @@ entry of the trail (`auditDrainViewComplete`, walked in place). -/
       cap.admitsRight (syscallRequiredRight .auditDrain) && auditClearanceDominates m &&
         DomainFlowPolicy.legacyLattice.canFlow m (embedLegacyLabel (ctx.threadLabelOf reader)) &&
         auditWindowAllVisible ctx (embedLegacyLabel (ctx.threadLabelOf reader))
-          st.declassificationAudit 0 st.declassificationAudit.length
+          st.declassificationAudit 0 st.declassificationAudit.lengthWord
   | _, _, _ => false
 
-/-- **An admitted drain's writes**: the trail's first `min count length` entries
-drained (`AuditRing.dropFront`) and the new length staged into the caller's
-return registers when it trapped with `Call`, nothing otherwise
+/-- How many entries a drain asked for `w` removes: `w`, or the whole trail
+when it holds fewer (`auditDrainRemoved_toNat`). -/
+@[inline] def auditDrainRemoved (w : UInt64) (r : AuditRing) : UInt64 :=
+  if w ≤ r.lengthWord then w else r.lengthWord
+
+theorem auditDrainRemoved_toNat (w : UInt64) (r : AuditRing) :
+    (auditDrainRemoved w r).toNat = min w.toNat r.length := by
+  unfold auditDrainRemoved AuditRing.length
+  by_cases h : w ≤ r.lengthWord
+  · rw [if_pos h, Nat.min_eq_left (UInt64.le_iff_toNat_le.mp h)]
+  · rw [if_neg h, Nat.min_eq_right (by have := mt UInt64.le_iff_toNat_le.mpr h; omega)]
+
+theorem auditDrainRemoved_le (w : UInt64) (r : AuditRing) :
+    (auditDrainRemoved w r).toNat ≤ r.length := by
+  rw [auditDrainRemoved_toNat]
+  exact Nat.min_le_right _ _
+
+/-- **An admitted drain's writes**: the trail's first `removed` entries drained
+(`AuditRing.dropFrontW`) and the new length staged into the caller's return
+registers when it trapped with `Call`, nothing otherwise
 (`Architecture.writeCallReturnWord`). -/
-@[noinline] def auditDrainPerform (tid : SeLe4n.ThreadId) (count : Nat) (st : SystemState) :
+@[noinline] def auditDrainPerform (tid : SeLe4n.ThreadId) (removed : UInt64) (st : SystemState) :
     SystemState :=
-  let len := st.declassificationAudit.length
-  let removed := min count len
-  let w := (len - removed).toUInt64
-  ({ st with declassificationAudit := st.declassificationAudit.dropFront removed }).updateTcb tid
+  let w := st.declassificationAudit.lengthWord - removed
+  ({ st with declassificationAudit := st.declassificationAudit.dropFrontW removed }).updateTcb tid
     (TCB.withCallReturnWord · w)
+
+/-- The drain's writes are the specification's: the trail without its first
+entries, and the length left. -/
+theorem auditDrainPerform_eq (tid : SeLe4n.ThreadId) (w : UInt64) (st : SystemState) :
+    auditDrainPerform tid (auditDrainRemoved w st.declassificationAudit) st =
+      ({ st with
+          declassificationAudit := st.declassificationAudit.dropFront
+            (min w.toNat st.declassificationAudit.length) }).updateTcb tid
+        (TCB.withCallReturnWord · (st.declassificationAudit.length -
+          min w.toNat st.declassificationAudit.length).toUInt64) := by
+  have hLe := auditDrainRemoved_le w st.declassificationAudit
+  have hW : st.declassificationAudit.lengthWord - auditDrainRemoved w st.declassificationAudit =
+      (st.declassificationAudit.length -
+        min w.toNat st.declassificationAudit.length).toUInt64 := by
+    rw [← auditDrainRemoved_toNat, AuditRing.length,
+      ← UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hLe)]
+    exact (UInt64.ofNat_toNat).symm
+  unfold auditDrainPerform
+  rw [AuditRing.dropFrontW_eq _ _ hLe, hW, auditDrainRemoved_toNat]
 
 /-- A configured clearance validates exactly when it dominates every subject
 label (`auditClearanceDominates`). -/
@@ -720,51 +782,21 @@ theorem validatedAuditMonitorClearance_eq (ctx : LabelingContext) (m : SecurityD
       exact absurd hAll.2.2.2 (hD ⟨⟨hAll.1, hAll.2.1⟩, hAll.2.2.1⟩)
     · rfl
 
-/-- Whether the number `n` is at most the word `w`, read without making `w` a
-number: a number past `2 ^ 64` is above every word (`natLeWord_eq`). -/
-@[inline] def natLeWord (n : Nat) (w : UInt64) : Bool :=
-  decide (n < 18446744073709551616) && n.toUInt64 ≤ w
-
-theorem natLeWord_eq (n : Nat) (w : UInt64) : natLeWord n w = decide (n ≤ w.toNat) := by
-  unfold natLeWord
-  by_cases h : n < 18446744073709551616
-  · have hR : n.toUInt64.toNat = n := by simp only [Nat.toUInt64_eq]; exact Nat.mod_eq_of_lt h
-    simp only [h, decide_true, Bool.true_and, UInt64.le_iff_toNat_le, hR]
-  · have hW := w.toNat_lt
-    simp only [h, decide_false, Bool.false_and, Bool.false_eq, decide_eq_false_iff_not]
-    omega
-
-/-- A drain's count, word `w`, against a trail of `len` entries: the trail's
-length when the word asks for all of it, read on the word, else the word.  The
-word is made a number only when it is below the length (`auditDrainCountW_min`),
-so a count at or above `2 ^ 63` is never one on a trail shorter than that. -/
-@[inline] def auditDrainCountW (len : Nat) (w : UInt64) : Nat :=
-  if natLeWord len w then len else w.toNat
-
-theorem auditDrainCountW_min (len : Nat) (w : UInt64) :
-    min (auditDrainCountW len w) len = min w.toNat len := by
-  unfold auditDrainCountW
-  rw [natLeWord_eq]
-  by_cases h : len ≤ w.toNat
-  · simp only [h, decide_true, ↓reduceIte, Nat.min_self]; omega
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
-
-/-- The drain performed with its count read on the word is the drain with the
-count made a number. -/
-theorem auditDrainPerform_countW (tid : SeLe4n.ThreadId) (w : UInt64) (st : SystemState) :
-    auditDrainPerform tid (auditDrainCountW st.declassificationAudit.length w) st =
-      auditDrainPerform tid w.toNat st := by
-  unfold auditDrainPerform
-  simp only [auditDrainCountW_min]
-
-/-- An admitted drain is the specification's. -/
+/-- An admitted drain is the specification's: its writes when the epoch's word has
+room for it, else `resourceExhausted`. -/
 theorem auditedArmSpec_auditDrain_admitted (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) (st : SystemState)
     (hTr : auditTruncated .auditDrain regs cap = false)
     (hA : auditDrainAdmitted ctx st executingCore cap = true) :
     auditedArmSpec ctx .auditDrain capAddr regs tid executingCore 0 cap st =
-      .ok ((), auditDrainPerform tid (auditedArgWord regs 0).toNat st) := by
+      if st.declassificationAudit.drainAdmittedW
+          (auditDrainRemoved (auditedArgWord regs 0) st.declassificationAudit) then
+        .ok ((), auditDrainPerform tid
+          (auditDrainRemoved (auditedArgWord regs 0) st.declassificationAudit) st)
+      else .error .resourceExhausted := by
+  rw [AuditRing.drainAdmittedW_eq _ _ (auditDrainRemoved_le _ _), auditDrainRemoved_toNat,
+    auditDrainPerform_eq]
   unfold auditDrainAdmitted at hA
   split at hA
   · next m reader hT hM hCur =>
@@ -772,7 +804,7 @@ theorem auditedArmSpec_auditDrain_admitted (ctx : LabelingContext) (capAddr : Se
     obtain ⟨⟨⟨hRight, hDom⟩, hMon⟩, hAll⟩ := hA
     have hL := Nat.not_lt.mpr (auditTruncated_false_le hTr hT hRight)
     have hV := validatedAuditMonitorClearance_eq_some ctx m hM hDom
-    rw [auditWindowAllVisible_eq, ← AuditRing.toList_eq_window, List.all_eq_true] at hAll
+    rw [auditWindowAllVisible_trail, List.all_eq_true] at hAll
     have hComplete : auditLogVisibleTo (liftLegacyContext ctx)
         (embedLegacyLabel (ctx.threadLabelOf reader)) st.declassificationAuditLog =
           st.declassificationAuditLog := by
@@ -789,8 +821,15 @@ theorem auditedArmSpec_auditDrain_admitted (ctx : LabelingContext) (capAddr : Se
       Except.pure, hV, auditDrainVisiblePrefix, auditMonitorGate, auditReaderDomain, hCur,
       Option.map_some, auditMonitorAuthorized, auditDrainViewComplete, liftLegacyContext_policy,
       liftLegacyContext_threadDomainOf, hComplete, hMon, decide_true, Bool.and_true]
-    rw [Architecture.writeCallReturnWord]
-    rfl
+    change _ = if st.declassificationAudit.drainAdmitted
+        (min (SeLe4n.RegValue.val ⟨auditedArgWord regs 0⟩) st.declassificationAudit.length) then
+          _ else _
+    by_cases hR : st.declassificationAudit.drainAdmitted
+        (min (SeLe4n.RegValue.val ⟨auditedArgWord regs 0⟩) st.declassificationAudit.length) = true
+    · simp only [hR, ↓reduceIte]
+      rw [Architecture.writeCallReturnWord]
+      rfl
+    · simp only [hR, Bool.false_eq_true, ↓reduceIte]
   · cases hA
 
 /-- **A drain the trail does not admit is refused `illegalAuthority`**, the
@@ -829,7 +868,7 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
             · simp [hDom] at hD
             · exact .inl hF
             · right
-              rw [auditWindowAllVisible_eq, ← AuditRing.toList_eq_window] at hV
+              rw [auditWindowAllVisible_trail] at hV
               simp only [decide_eq_false_iff_not]
               intro hEq
               have hAll : st.declassificationAuditLog.all
@@ -855,7 +894,7 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
 /-- An audit call's general form: the specification's arm, whose taint step is
 the identity (`auditTaintStep_eq`), every refusal carrying the state it was
 handed.  Inlined, so a caller naming the syscall runs that call's arm alone. -/
-@[inline] def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs : SeLe4n.RegisterFile)
+noncomputable def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
@@ -892,8 +931,10 @@ length written in place — or the general one (`auditDrainOperandArmR_eq`). -/
       if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
       else if auditTruncated .auditDrain regs cap then .error (.truncatedMessage, st)
       else if auditDrainAdmitted ctx st executingCore cap then
-        .ok ((), auditDrainPerform tid
-          (auditDrainCountW st.declassificationAudit.length (auditedArgWord regs 0)) st)
+        let removed := auditDrainRemoved (auditedArgWord regs 0) st.declassificationAudit
+        if st.declassificationAudit.drainAdmittedW removed then
+          .ok ((), auditDrainPerform tid removed st)
+        else .error (.resourceExhausted, st)
       else match cap.target with
         | .auditTrail _ => .error (.illegalAuthority, st)
         | _ => .error (.invalidCapability 0, st)
@@ -991,7 +1032,8 @@ theorem auditDrainOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
       split
       · next hA =>
         simp only [auditGeneralR, auditedArmSpec_auditDrain_admitted ctx decoded.capAddr regs tid
-          executingCore cap st (Bool.eq_false_iff.mpr hTr) hA, auditDrainPerform_countW]
+          executingCore cap st (Bool.eq_false_iff.mpr hTr) hA]
+        split <;> rfl
       · next hA =>
         cases hT : cap.target with
         | auditTrail code =>
@@ -1010,7 +1052,7 @@ theorem toNat_toUInt64_of_lt (v : Nat) (h : v < 18446744073709551616) :
   exact Nat.mod_eq_of_lt h
 
 /-- `auditFieldChunkCount?` by repeated division (`auditChunkCountN_eq_div`). -/
-@[inline] def auditChunkCountDiv (v : Nat) : Nat :=
+noncomputable def auditChunkCountDiv (v : Nat) : Nat :=
   if v < auditFieldChunkModulus then 1
   else if v / auditFieldChunkModulus < auditFieldChunkModulus then 2
   else if v / auditFieldChunkModulus / auditFieldChunkModulus < auditFieldChunkModulus then 3
@@ -1022,7 +1064,7 @@ theorem toNat_toUInt64_of_lt (v : Nat) (h : v < 18446744073709551616) :
 number below `2 ^ 64` (every value a field holds) is compared as its word, so
 a number past `2 ^ 63`, which the runtime holds as a big number, is never
 divided (`auditChunkCountN_eq_div`). -/
-@[inline] def auditChunkCountN (v : Nat) : Nat :=
+noncomputable def auditChunkCountN (v : Nat) : Nat :=
   if v < 18446744073709551616 then (if v.toUInt64 < 4294967296 then 1 else 2)
   else auditChunkCountDiv v
 
@@ -1058,84 +1100,47 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   · simp [h1, h2, h3, h4]
   · simp [h1, h2, h3, h4]
 
-/-- An entry's exported fields that are numbers: every field but the two ids,
-which are words (`auditExportedWord`). -/
-@[noinline] def auditExportedNat (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
-    Nat :=
+/-- A monitor's exported field, as its word: every field an entry records is one. -/
+@[inline] def auditExportedWord (e : DeclassificationEvent) (f : AuditReadField) : UInt64 :=
   match f with
-  | .targetObject | .actorSubject => index
-  | .srcDomain => e.srcDomain.id
-  | .dstDomain => e.dstDomain.id
-  | .timestamp => e.timestamp
-  | .actorDomain => e.actor.domain.id
-
-/-- Whether an exported field fits a word: an id always does. -/
-@[inline] def auditExportedFits (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
-    Bool :=
-  match f with
-  | .targetObject | .actorSubject => true
-  | f => decide (auditExportedNat index e f < 18446744073709551616)
-
-/-- An exported field that fits a word, as the word. -/
-@[inline] def auditExportedWord (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
-    UInt64 :=
-  match f with
+  | .srcDomain => e.srcDomain.word
+  | .dstDomain => e.dstDomain.word
   | .targetObject => e.targetObject.word
+  | .timestamp => e.stamp
   | .actorSubject => e.actor.subject.word
-  | f => (auditExportedNat index e f).toUInt64
+  | .actorDomain => e.actor.domain.word
 
-theorem auditExported_wide {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
-    (h : auditExportedFits index e f = false) :
-    auditExportedNat index e f = auditExportedFieldValue true index e f ∧
-      ¬ auditExportedFieldValue true index e f < 18446744073709551616 := by
-  cases f <;>
-    simp_all [auditExportedFits, auditExportedNat, auditExportedFieldValue]
+theorem auditExportedFieldValue_eq_word (index : Nat) (e : DeclassificationEvent)
+    (f : AuditReadField) :
+    auditExportedFieldValue true index e f = (auditExportedWord e f).toNat := by
+  cases f <;> rfl
 
-theorem auditExported_word {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
-    (h : auditExportedFits index e f = true) :
-    auditExportedFieldValue true index e f < 18446744073709551616 ∧
-      (auditExportedFieldValue true index e f).toUInt64 = auditExportedWord index e f := by
-  cases f
-  case targetObject =>
-    exact ⟨e.targetObject.word.toNat_lt, UInt64.ofNat_toNat⟩
-  case actorSubject =>
-    exact ⟨e.actor.subject.word.toNat_lt, UInt64.ofNat_toNat⟩
-  all_goals exact ⟨of_decide_eq_true h, rfl⟩
-
-/-- `auditChunkCountN` of a monitor's exported field, on the field's word, so
-an id field forms no number (`auditExportedChunkCount_eq`). -/
-@[inline] def auditExportedChunkCount (index : Nat) (e : DeclassificationEvent)
-    (f : AuditReadField) : Nat :=
-  if auditExportedFits index e f then
-    (if auditExportedWord index e f < 4294967296 then 1 else 2)
-  else auditChunkCountDiv (auditExportedNat index e f)
+/-- `auditChunkCountN` of a monitor's exported field, on the field's word
+(`auditExportedChunkCount_eq`): a word never needs more than two chunks. -/
+noncomputable def auditExportedChunkCount (e : DeclassificationEvent) (f : AuditReadField) : Nat :=
+  if auditExportedWord e f < 4294967296 then 1 else 2
 
 theorem auditExportedChunkCount_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
-    auditExportedChunkCount index e f =
-      auditChunkCountN (auditExportedFieldValue true index e f) := by
+    auditExportedChunkCount e f = auditChunkCountN (auditExportedFieldValue true index e f) := by
+  rw [auditExportedFieldValue_eq_word]
   unfold auditExportedChunkCount auditChunkCountN
-  cases h : auditExportedFits index e f with
-  | true =>
-    obtain ⟨h1, h2⟩ := auditExported_word h
-    simp only [h1, h2, ↓reduceIte]
-  | false =>
-    obtain ⟨h1, h2⟩ := auditExported_wide h
-    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+  rw [if_pos (auditExportedWord e f).toNat_lt]
+  simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A field's chunk count, read off the `index`th visible entry, as a code:
 `0` when the entry or the count is missing, `n + 1` for count `n`. -/
-@[inline] def auditFieldCountCode (ctx : LabelingContext) (reader : SecurityDomain)
+noncomputable def auditFieldCountCode (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (index : Nat) (f : AuditReadField) : Nat :=
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let n := auditExportedChunkCount index (r.entry j) f
+    let n := auditExportedChunkCount (r.entry j) f
     if n = 0 then 0 else n + 1
 
 /-- Chunk `i` of `v` in base `K` by repeated division: the four chunks a field
 exports never form the power `K ^ i`, a number past a word for `i ≥ 2`
 (`divChunk_eq`). -/
-@[inline] def divChunk (K v i : Nat) : Nat :=
+noncomputable def divChunk (K v i : Nat) : Nat :=
   match i with
   | 0 => v % K
   | 1 => v / K % K
@@ -1156,7 +1161,7 @@ theorem divChunk_eq (K v i : Nat) : divChunk K v i = v / K ^ i % K := by
 /-- `auditFieldChunk` without forming a power: a number below `2 ^ 64` read as
 its word's halves, so a number past `2 ^ 63` is never divided, and any other by
 repeated division (`auditFieldChunkCode_eq`). -/
-@[inline] def auditFieldChunkCode (v i : Nat) : Nat :=
+noncomputable def auditFieldChunkCode (v i : Nat) : Nat :=
   if v < 18446744073709551616 then
     if i = 0 then (v.toUInt64 &&& 0xffffffff).toNat
     else if i = 1 then (v.toUInt64 >>> 32).toNat
@@ -1198,47 +1203,42 @@ theorem auditFieldChunkCode_eq (v i : Nat) : auditFieldChunkCode v i = auditFiel
 
 /-- `auditFieldChunkCode` of a monitor's exported field, on the field's word
 (`auditExportedChunk_eq`). -/
-@[inline] def auditExportedChunk (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
+noncomputable def auditExportedChunk (e : DeclassificationEvent) (f : AuditReadField)
     (i : Nat) : Nat :=
-  if auditExportedFits index e f then
-    if i = 0 then (auditExportedWord index e f &&& 0xffffffff).toNat
-    else if i = 1 then (auditExportedWord index e f >>> 32).toNat
-    else 0
-  else divChunk auditFieldChunkModulus (auditExportedNat index e f) i
+  if i = 0 then (auditExportedWord e f &&& 0xffffffff).toNat
+  else if i = 1 then (auditExportedWord e f >>> 32).toNat
+  else 0
 
 theorem auditExportedChunk_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
     (i : Nat) :
-    auditExportedChunk index e f i =
+    auditExportedChunk e f i =
       auditFieldChunkCode (auditExportedFieldValue true index e f) i := by
+  rw [auditExportedFieldValue_eq_word]
+  have h1 : (auditExportedWord e f).toNat < 18446744073709551616 :=
+    (auditExportedWord e f).toNat_lt
   unfold auditExportedChunk auditFieldChunkCode
-  cases h : auditExportedFits index e f with
-  | true =>
-    obtain ⟨h1, h2⟩ := auditExported_word h
-    simp only [h1, h2, ↓reduceIte]
-    split
+  simp only [h1, ↓reduceIte, Nat.toUInt64_eq, UInt64.ofNat_toNat]
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  · next h4 =>
+    rw [divChunk_eq, Nat.div_eq_of_lt]
     · rfl
-    split
-    · rfl
-    split
-    · rfl
-    · next h4 =>
-      rw [divChunk_eq, Nat.div_eq_of_lt]
-      · rfl
-      · exact Nat.lt_of_lt_of_le h1 (Nat.le_trans (by decide : _ ≤ auditFieldChunkModulus ^ 2)
-          (Nat.pow_le_pow_right (by decide) (by omega)))
-  | false =>
-    obtain ⟨h1, h2⟩ := auditExported_wide h
-    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+    · exact Nat.lt_of_lt_of_le h1 (Nat.le_trans (by decide : _ ≤ auditFieldChunkModulus ^ 2)
+        (Nat.pow_le_pow_right (by decide) (by omega)))
 
 /-- A field's chunk, read off the `index`th visible entry, as a code: `0` when
 the entry is missing or the chunk is out of range, `w + 1` for word `w`. -/
-@[inline] def auditFieldWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+noncomputable def auditFieldWordCode (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (index chunk : Nat) (f : AuditReadField) : Nat :=
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let n := auditExportedChunkCount index (r.entry j) f
-    if n ≠ 0 ∧ chunk < n then auditExportedChunk index (r.entry j) f chunk + 1 else 0
+    let n := auditExportedChunkCount (r.entry j) f
+    if n ≠ 0 ∧ chunk < n then auditExportedChunk (r.entry j) f chunk + 1 else 0
 
 /-- `ByteArray.toList`'s loop is the array's list after the bytes it has
 consed. -/
@@ -1272,7 +1272,7 @@ theorem auditBytes_toList (bs : ByteArray) : bs.toList = bs.data.toList := by
   rw [auditBytes_toList_loop bs _ 0 [] rfl]; simp
 
 /-- Byte `i` of a string's UTF-8 encoding, `0` past its end, read in place. -/
-@[inline] def auditBasisByteAt (s : String) (i : Nat) : Nat :=
+noncomputable def auditBasisByteAt (s : String) (i : Nat) : Nat :=
   if h : i < s.utf8ByteSize then (s.getUTF8Byte ⟨i⟩ h).toNat else 0
 
 theorem auditBasisBytes_getD (e : DeclassificationEvent) (i : Nat) :
@@ -1298,7 +1298,7 @@ theorem auditBasisBytes_length (e : DeclassificationEvent) :
   simp only [Array.length_toList, String.utf8ByteSize, ByteArray.size]
 
 /-- `auditBasisChunkValue` of an entry's designation, read in place. -/
-@[inline] def auditBasisChunkCode (s : String) (i : Nat) : Nat :=
+noncomputable def auditBasisChunkCode (s : String) (i : Nat) : Nat :=
   auditBasisByteAt s (4 * i) + 256 * auditBasisByteAt s (4 * i + 1)
     + 65536 * auditBasisByteAt s (4 * i + 2) + 16777216 * auditBasisByteAt s (4 * i + 3)
 
@@ -1309,7 +1309,7 @@ theorem auditBasisChunkCode_eq (e : DeclassificationEvent) (i : Nat) :
   simp only [auditBasisBytes_getD]
 
 /-- An entry's designation byte count, as a code. -/
-@[inline] def auditBasisCountCode (ctx : LabelingContext) (reader : SecurityDomain)
+noncomputable def auditBasisCountCode (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (index : Nat) : Nat :=
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
@@ -1318,7 +1318,7 @@ theorem auditBasisChunkCode_eq (e : DeclassificationEvent) (i : Nat) :
     if n ≤ maxAuditDesignationBytes then n + 1 else 0
 
 /-- An entry's designation chunk, as a code. -/
-@[inline] def auditBasisWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+noncomputable def auditBasisWordCode (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (index chunk : Nat) : Nat :=
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
@@ -1333,7 +1333,7 @@ theorem auditBasisChunkCode_eq (e : DeclassificationEvent) (i : Nat) :
 `f` of its refusal, read off the slot's words: `f` is applied to a refusal
 literal on each side of the receiver flag, so inlined it reads the slot's fields
 and no record is built, nor carried to a join of the two sides. -/
-@[inline] def refusalSlotCode (rl : RefusalLedger) (slot : Nat)
+noncomputable def refusalSlotCode (rl : RefusalLedger) (slot : Nat)
     (f : DeclassificationRefusal → Nat) : Nat :=
   if h : slot < refusalRingSize then
     let s := rl.slots.get ⟨slot, h⟩
@@ -1346,7 +1346,7 @@ and no record is built, nor carried to a join of the two sides. -/
 field but the receiver): `f` of the slot's refusal with no receiver, a literal
 `f` inlined reads straight off the slot's words, so the read builds no record
 (`refusalScalarSlotCode_some`). -/
-@[inline] def refusalScalarSlotCode (rl : RefusalLedger) (slot : Nat)
+noncomputable def refusalScalarSlotCode (rl : RefusalLedger) (slot : Nat)
     (f : DeclassificationRefusal → Nat) : Nat :=
   if h : slot < refusalRingSize then
     let s := rl.slots.get ⟨slot, h⟩
@@ -1354,7 +1354,7 @@ field but the receiver): `f` of the slot's refusal with no receiver, a literal
   else 0
 
 /-- A word's chunk count: a word never needs more than two chunks. -/
-@[inline] def wordChunkCount (w : UInt64) : Nat := if w < 4294967296 then 1 else 2
+noncomputable def wordChunkCount (w : UInt64) : Nat := if w < 4294967296 then 1 else 2
 
 theorem auditChunkCountN_toNat (w : UInt64) : auditChunkCountN w.toNat = wordChunkCount w := by
   unfold auditChunkCountN wordChunkCount
@@ -1362,7 +1362,7 @@ theorem auditChunkCountN_toNat (w : UInt64) : auditChunkCountN w.toNat = wordChu
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A word's chunk `i`, read off its halves. -/
-@[inline] def wordChunk (w : UInt64) (i : Nat) : Nat :=
+noncomputable def wordChunk (w : UInt64) (i : Nat) : Nat :=
   if i = 0 then (w &&& 0xffffffff).toNat
   else if i = 1 then (w >>> 32).toNat
   else if i < 4 then 0
@@ -1376,7 +1376,7 @@ theorem auditFieldChunkCode_toNat (w : UInt64) (i : Nat) :
 
 /-- A refusal field's chunk count: the requested target read off its word, so an
 address past `2 ^ 63` builds no number (`refusalFieldCount_eq`). -/
-@[inline] def refusalFieldCount (r : DeclassificationRefusal) (f : RefusalReadField) : Nat :=
+noncomputable def refusalFieldCount (r : DeclassificationRefusal) (f : RefusalReadField) : Nat :=
   match f with
   | .requestedTarget => wordChunkCount r.requestedTarget.word
   | _ => auditChunkCountN (refusalExportedFieldValue r f)
@@ -1390,7 +1390,7 @@ theorem refusalFieldCount_eq (r : DeclassificationRefusal) (f : RefusalReadField
 
 /-- A refusal field's chunk, the requested target read off its word
 (`refusalFieldChunk_eq`). -/
-@[inline] def refusalFieldChunk (r : DeclassificationRefusal) (f : RefusalReadField)
+noncomputable def refusalFieldChunk (r : DeclassificationRefusal) (f : RefusalReadField)
     (chunk : Nat) : Nat :=
   match f with
   | .requestedTarget => wordChunk r.requestedTarget.word chunk
@@ -1404,12 +1404,12 @@ theorem refusalFieldChunk_eq (r : DeclassificationRefusal) (f : RefusalReadField
   · exact (auditFieldChunkCode_toNat _ _).symm
 
 /-- A refusal's field chunk count, as a code. -/
-@[inline] def refusalFieldCountCode (r : DeclassificationRefusal) (f : RefusalReadField) : Nat :=
+noncomputable def refusalFieldCountCode (r : DeclassificationRefusal) (f : RefusalReadField) : Nat :=
   let n := refusalFieldCount r f
   if n = 0 then 0 else n + 1
 
 /-- A refusal's field chunk, as a code. -/
-@[inline] def refusalFieldWordCode (r : DeclassificationRefusal) (f : RefusalReadField)
+noncomputable def refusalFieldWordCode (r : DeclassificationRefusal) (f : RefusalReadField)
     (chunk : Nat) : Nat :=
   let n := refusalFieldCount r f
   if n ≠ 0 ∧ chunk < n then refusalFieldChunk r f chunk + 1 else 0
@@ -1418,7 +1418,7 @@ theorem refusalFieldChunk_eq (r : DeclassificationRefusal) (f : RefusalReadField
 slot's refusal, the reason's discriminant read off the slot's code
 (`KernelError.toDiscriminant_ofPayloadWords`), so the error its words spell is
 never rebuilt (`refusalTagsSlotCode_eq`). -/
-@[inline] def refusalTagsSlotCode (rl : RefusalLedger) (slot : Nat) : Nat :=
+noncomputable def refusalTagsSlotCode (rl : RefusalLedger) (slot : Nat) : Nat :=
   if h : slot < refusalRingSize then
     let s := rl.slots.get ⟨slot, h⟩
     if s.occupied then
@@ -1440,7 +1440,7 @@ theorem refusalTagsSlotCode_eq (rl : RefusalLedger) (slot : Nat) :
   · rfl
 
 /-- A refusal's receiver chunk count, as a code (`1` for no receiver: count 0). -/
-@[inline] def refusalReceiverCountCode (r : DeclassificationRefusal) : Nat :=
+noncomputable def refusalReceiverCountCode (r : DeclassificationRefusal) : Nat :=
   match r.refusedReceiver with
   | none => 1
   | some receiver =>
@@ -1448,7 +1448,7 @@ theorem refusalTagsSlotCode_eq (rl : RefusalLedger) (slot : Nat) :
     if n = 0 then 0 else n + 1
 
 /-- A refusal's receiver chunk, as a code. -/
-@[inline] def refusalReceiverWordCode (r : DeclassificationRefusal) (chunk : Nat) : Nat :=
+noncomputable def refusalReceiverWordCode (r : DeclassificationRefusal) (chunk : Nat) : Nat :=
   match r.refusedReceiver with
   | none => 0
   | some receiver =>
@@ -1457,7 +1457,7 @@ theorem refusalTagsSlotCode_eq (rl : RefusalLedger) (slot : Nat) :
 
 /-- **Whether a later event names an earlier one**, read off the later event's
 snapshot words (`declassificationEventNames_eq_code`). -/
-@[inline] def auditEventNamesCode (later earlier : DeclassificationEvent) : Bool :=
+noncomputable def auditEventNamesCode (later earlier : DeclassificationEvent) : Bool :=
   later.predecessorWords.containsCode earlier.timestamp
 
 theorem declassificationEventNames_eq_code (later earlier : DeclassificationEvent) :
@@ -1465,7 +1465,7 @@ theorem declassificationEventNames_eq_code (later earlier : DeclassificationEven
   TaintWords.decode_contains_eq _ _
 
 /-- A causality verdict over two visible entries, as a code. -/
-@[inline] def auditChainCode (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+noncomputable def auditChainCode (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
     (later earlier : Nat) : Nat :=
   match auditWindowFindVisible ctx reader r 0 r.length later,
       auditWindowFindVisible ctx reader r 0 r.length earlier with
@@ -1476,7 +1476,7 @@ theorem declassificationEventNames_eq_code (later earlier : DeclassificationEven
 `w` the specification returns (`auditReadFastCode_spec`), `0` for a read the
 specification refuses.  Every opcode is read off the trail's live window and the
 refusal ledger's slots, so no view, designation, number or tag list is built. -/
-def auditReadFastCode (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
+noncomputable def auditReadFastCode (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
     (opcode index chunk : Nat) : Nat :=
   let r := st.declassificationAudit
   let rl := st.declassificationRefusals
@@ -1552,7 +1552,7 @@ theorem auditFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDom
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.fieldChunkCount index f) =
       .ok w := by
   unfold auditFieldCountCode at h
-  simp only [auditExportedChunkCount_eq] at h
+  simp only [auditExportedChunkCount_eq index] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1571,7 +1571,7 @@ theorem auditFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDoma
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .ok w := by
   unfold auditFieldWordCode at h
-  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
+  simp only [auditExportedChunkCount_eq index, auditExportedChunk_eq index] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1876,7 +1876,7 @@ walks the code takes, so a refused read builds nothing either. -/
 /-- The refusal of a read naming visible entry `index`: `invalidArgument` of
 the index word when the caller's view holds none, else `k` of the entry's
 position in the ring. -/
-@[inline] def auditEntryRefusal (ctx : LabelingContext) (reader : SecurityDomain)
+noncomputable def auditEntryRefusal (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (index : Nat) (k : Nat → KernelError) : KernelError :=
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => .invalidArgument auditReadIndexWord
@@ -1884,13 +1884,13 @@ position in the ring. -/
 
 /-- A chunk read's refusal once its value is found, given the value's chunk
 count: none (`0`, a value too wide to export) or a chunk past the last. -/
-@[inline] def auditChunkRefusal (n : Nat) : KernelError :=
+noncomputable def auditChunkRefusal (n : Nat) : KernelError :=
   if n = 0 then .auditFieldTooLarge else .invalidArgument auditReadChunkWord
 
 /-- The refusal of a read naming refusal-ledger slot `slot`: `invalidArgument`
 of the index word for a slot out of range or empty, else `k` of its refusal,
 read off the slot's words as `refusalSlotCode` reads them. -/
-@[inline] def refusalSlotRefusal (rl : RefusalLedger) (slot : Nat)
+noncomputable def refusalSlotRefusal (rl : RefusalLedger) (slot : Nat)
     (k : DeclassificationRefusal → KernelError) : KernelError :=
   if h : slot < refusalRingSize then
     let s := rl.slots.get ⟨slot, h⟩
@@ -1907,24 +1907,24 @@ chunk past the value's last or an entry pair out of order (`invalidArgument`
 of the chunk word), a value too wide to export (`auditFieldTooLarge`), or an
 opcode that names no read (`invalidSyscallArgument`).  The opcodes whose code
 is never `0` (the status words and the counters) take the last arm. -/
-def auditReadFastRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
+noncomputable def auditReadFastRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
     (opcode index chunk : Nat) : KernelError :=
   let r := st.declassificationAudit
   let rl := st.declassificationRefusals
   match opcode with
   | 1 | 2 | 3 | 4 | 21 | 22 | 10 => auditEntryRefusal ctx reader r index fun _ => .auditFieldTooLarge
   | 5 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .srcDomain)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .srcDomain)
   | 6 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .dstDomain)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .dstDomain)
   | 7 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .targetObject)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .targetObject)
   | 8 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .timestamp)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .timestamp)
   | 23 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorSubject)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .actorSubject)
   | 24 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorDomain)
+      auditChunkRefusal (auditExportedChunkCount (r.entry j) .actorDomain)
   | 9 | 14 | 27 => .invalidArgument auditReadIndexWord
   | 11 => auditEntryRefusal ctx reader r index fun j =>
       if (r.entry j).authorizationBasis.render.utf8ByteSize ≤ maxAuditDesignationBytes then
@@ -1946,38 +1946,6 @@ def auditReadFastRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st :
       else .invalidArgument auditReadChunkWord
   | _ => .invalidSyscallArgument
 
-/-- WS-SX SX53.3 part 2: **a refused read is never an internal code**: every
-refusal a read answers is an index, chunk or opcode refusal or a value too wide
-to export, whatever the ledger slot it reads holds.  The internal-code
-confinement check (`SeLe4n.Testing.InternalCodeConfinement`) stops at this
-read on the strength of this theorem: the read decodes a ledger slot's words
-into a refusal record (`RefusalSlot.reason`), and no reply it gives is that
-record's reason. -/
-theorem auditReadFastRefusal_not_internal (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode index chunk : Nat) :
-    (auditReadFastRefusal ctx reader st opcode index chunk).isInternal = false := by
-  have hC : ∀ n, (auditChunkRefusal n).isInternal = false := by
-    intro n; unfold auditChunkRefusal; split <;> rfl
-  have hE : ∀ k : Nat → KernelError, (∀ j, (k j).isInternal = false) →
-      (auditEntryRefusal ctx reader st.declassificationAudit index k).isInternal = false := by
-    intro k hk; unfold auditEntryRefusal; split
-    · rfl
-    · exact hk _
-  have hS : ∀ k : DeclassificationRefusal → KernelError, (∀ x, (k x).isInternal = false) →
-      (refusalSlotRefusal st.declassificationRefusals index k).isInternal = false := by
-    intro k hk; unfold refusalSlotRefusal; split
-    · dsimp only; split
-      · split <;> exact hk _
-      · rfl
-    · rfl
-  unfold auditReadFastRefusal
-  dsimp only
-  split
-  all_goals first
-    | rfl
-    | (apply hE; intro j; first | rfl | apply hC | (split <;> rfl))
-    | (apply hS; intro x; first | rfl | apply hC | (split <;> first | rfl | apply hC))
-    | (split <;> rfl)
 
 /-- An opcode from 30 names no read, and is refused as the decode refuses it. -/
 theorem auditReadFastRefusal_of_ge {ctx : LabelingContext} {reader : SecurityDomain}
@@ -1995,7 +1963,7 @@ theorem auditFieldCountCode_refused (ctx : LabelingContext) (m reader : Security
       .error (auditEntryRefusal ctx reader st.declassificationAudit index
         fun _ => .auditFieldTooLarge) := by
   unfold auditFieldCountCode at h
-  simp only [auditExportedChunkCount_eq] at h
+  simp only [auditExportedChunkCount_eq index] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
     auditEntryRefusal]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
@@ -2017,11 +1985,11 @@ theorem auditFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityD
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index fun j =>
         auditChunkRefusal
-          (auditExportedChunkCount index (st.declassificationAudit.entry j) f)) := by
+          (auditExportedChunkCount (st.declassificationAudit.entry j) f)) := by
   unfold auditFieldWordCode at h
-  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
+  simp only [auditExportedChunkCount_eq index, auditExportedChunk_eq index] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
-    auditEntryRefusal, auditChunkRefusal, auditExportedChunkCount_eq]
+    auditEntryRefusal, auditChunkRefusal, auditExportedChunkCount_eq index]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
     st.declassificationAudit.length index = v at h ⊢
   cases v with
@@ -2346,203 +2314,469 @@ theorem auditReadFastRefusal_spec (ctx : LabelingContext) (m reader : SecurityDo
     simp only [decodeAuditReadOp_none (Nat.le_add_left 30 n),
       auditReadFastRefusal_of_ge (Nat.le_add_left 30 n)]
 
-/-! ### A read's index and chunk words, read as words
+/-! ### The read in words
 
-An index or chunk word at or above `2 ^ 63` is a number the runtime holds as a
-big number, so `UInt64.toNat` of it allocates.  Every index the trail, the
-refusal ledger and a value's chunks answer to is below `2 ^ 32`, so a word at or
-above it is read as `2 ^ 32` (`auditWordIndex`), which every read answers as
-the word's own number (`auditReadFastCodeW_eq`, `auditReadFastRefusalW_eq`);
-the two reads that compare the words (opcodes 28 and 29) compare them as
-words. -/
+The compiled read: every index, chunk and value is a machine word, so no
+number past a word is formed and none is looked at.  Each code below answers
+the word's number exactly as the number codes above do, which is how the read
+reaches the specification (`auditReadWordCode_eq`, `auditReadWordRefusal_eq`). -/
 
-/-- A read's index or chunk word as a number: its own number below `2 ^ 32`,
-else `2 ^ 32`, past every index and chunk a read answers to. -/
-@[inline] def auditWordIndex (w : UInt64) : Nat :=
-  if w < 4294967296 then w.toNat else 4294967296
+/-- Where the `k`th entry visible to `reader` among the `n` from position `i`
+stands, in words: `0` when there is none, `j + 1` when it is the entry at
+position `j` (`auditWindowFindWord_toNat`). -/
+def auditWindowFindWord (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+    (i n k : UInt64) : UInt64 :=
+  if h : n = 0 then 0
+  else if auditEntryVisibleLegacy ctx reader (r.entryAt i) then
+    (if k = 0 then i + 1 else auditWindowFindWord ctx reader r (i + 1) (n - 1) (k - 1))
+  else auditWindowFindWord ctx reader r (i + 1) (n - 1) k
+  termination_by n.toNat
+  decreasing_by
+    all_goals
+      have := wordCount_pred h
+      omega
 
-theorem auditWordIndex_cases (w : UInt64) :
-    auditWordIndex w = w.toNat ∨ (4294967296 ≤ auditWordIndex w ∧ 4294967296 ≤ w.toNat) := by
-  unfold auditWordIndex
-  by_cases h : w < 4294967296
-  · exact .inl (if_pos h)
-  · rw [if_neg h]
-    refine .inr ⟨Nat.le_refl _, ?_⟩
-    have := mt UInt64.lt_iff_toNat_lt.mpr h
-    simp only [UInt64.reduceToNat] at this
-    omega
-
-/-- No visible entry stands past the walk's length. -/
-theorem auditWindowFindVisible_of_le (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) : ∀ (n i k : Nat), n ≤ k → auditWindowFindVisible ctx reader r i n k = 0
-  | 0, _, _, _ => rfl
-  | n + 1, i, k, h => by
+theorem auditWindowFindWord_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (i n k : UInt64) (hB : i.toNat + n.toNat < 2 ^ 64) :
+    (auditWindowFindWord ctx reader r i n k).toNat =
+      auditWindowFindVisible ctx reader r i.toNat n.toNat k.toNat := by
+  unfold auditWindowFindWord
+  by_cases h : n = 0
+  · subst h; rfl
+  · rw [dif_neg h, ← wordCount_pred h, AuditRing.entryAt_eq]
     unfold auditWindowFindVisible
     split
-    · rw [if_neg (by omega)]
-      exact auditWindowFindVisible_of_le ctx reader r n (i + 1) (k - 1) (by omega)
-    · exact auditWindowFindVisible_of_le ctx reader r n (i + 1) k (by omega)
+    · by_cases hk : k = 0
+      · subst hk
+        exact wordPosition_succ h hB
+      · have hk' : ¬ k.toNat = 0 := fun h' => hk (UInt64.toNat_inj.mp h')
+        rw [if_neg hk, if_neg hk',
+          auditWindowFindWord_toNat ctx reader r (i + 1) (n - 1) (k - 1) (wordWindow_rest h hB),
+          wordPosition_succ h hB, ← wordCount_pred hk, Nat.add_sub_cancel]
+    · rw [auditWindowFindWord_toNat ctx reader r (i + 1) (n - 1) k (wordWindow_rest h hB),
+        wordPosition_succ h hB]
+  termination_by n.toNat
+  decreasing_by
+    all_goals
+      have := wordCount_pred h
+      omega
 
-theorem auditWindowFindVisible_wide (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) {k : Nat} (h : 4294967296 ≤ k) :
-    auditWindowFindVisible ctx reader r 0 r.length k = 0 :=
-  auditWindowFindVisible_of_le ctx reader r _ _ _
-    (Nat.le_trans r.length_le (Nat.le_trans (by decide) h))
+/-- The trail's `k`th visible entry, found in words. -/
+@[inline] def auditTrailFindWord (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+    (k : UInt64) : UInt64 :=
+  auditWindowFindWord ctx reader r 0 r.lengthWord k
 
-theorem auditWindowFindVisible_wordIndex (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) (w : UInt64) :
-    auditWindowFindVisible ctx reader r 0 r.length (auditWordIndex w) =
-      auditWindowFindVisible ctx reader r 0 r.length w.toNat := by
-  rcases auditWordIndex_cases w with h | ⟨h1, h2⟩
-  · rw [h]
-  · rw [auditWindowFindVisible_wide ctx reader r h1, auditWindowFindVisible_wide ctx reader r h2]
+/-- The word find answers `0` where the number find does, and otherwise names
+the entry one below it. -/
+theorem auditTrailFindWord_cases (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (k : UInt64) :
+    (auditTrailFindWord ctx reader r k = 0 ∧
+      auditWindowFindVisible ctx reader r 0 r.length k.toNat = 0) ∨
+    (¬ auditTrailFindWord ctx reader r k = 0 ∧
+      auditWindowFindVisible ctx reader r 0 r.length k.toNat =
+        (auditTrailFindWord ctx reader r k - 1).toNat + 1) := by
+  have hN : (auditTrailFindWord ctx reader r k).toNat =
+      auditWindowFindVisible ctx reader r 0 r.length k.toNat :=
+    auditWindowFindWord_toNat ctx reader r 0 r.lengthWord k (by simpa using r.lengthWord.toNat_lt)
+  by_cases h : auditTrailFindWord ctx reader r k = 0
+  · exact .inl ⟨h, by rw [← hN, h]; rfl⟩
+  · exact .inr ⟨h, by rw [← hN, wordCount_pred h]⟩
 
-theorem refusalRingSize_not_wide {k : Nat} (h : 4294967296 ≤ k) : ¬ k < refusalRingSize := by
-  have : refusalRingSize = 32 := rfl
+/-- How many of the `n` entries from position `i` are visible to `reader`, added
+to `acc`, in words (`auditWindowCountWord_toNat`). -/
+def auditWindowCountWord (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+    (i n acc : UInt64) : UInt64 :=
+  if h : n = 0 then acc
+  else auditWindowCountWord ctx reader r (i + 1) (n - 1)
+    (if auditEntryVisibleLegacy ctx reader (r.entryAt i) then acc + 1 else acc)
+  termination_by n.toNat
+  decreasing_by
+    have := wordCount_pred h
+    omega
+
+theorem auditWindowCountWord_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (i n acc : UInt64) (hB : i.toNat + n.toNat < 2 ^ 64)
+    (hA : acc.toNat + n.toNat < 2 ^ 64) :
+    (auditWindowCountWord ctx reader r i n acc).toNat =
+      auditWindowVisibleCount ctx reader r i.toNat n.toNat acc.toNat := by
+  unfold auditWindowCountWord
+  by_cases h : n = 0
+  · subst h; rfl
+  · have hP := wordCount_pred h
+    have hS := wordPosition_succ h hA
+    rw [dif_neg h, ← wordCount_pred h, AuditRing.entryAt_eq]
+    unfold auditWindowVisibleCount
+    split
+    · rw [auditWindowCountWord_toNat ctx reader r (i + 1) (n - 1) (acc + 1)
+        (wordWindow_rest h hB) (wordWindow_rest h hA), wordPosition_succ h hB, hS]
+    · rw [auditWindowCountWord_toNat ctx reader r (i + 1) (n - 1) acc
+        (wordWindow_rest h hB) (by omega), wordPosition_succ h hB]
+  termination_by n.toNat
+  decreasing_by
+    all_goals
+      have := wordCount_pred h
+      omega
+
+/-- The count of a walk is at most the walk. -/
+theorem auditWindowVisibleCount_le (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (n i acc : Nat) :
+    auditWindowVisibleCount ctx reader r i n acc ≤ acc + n := by
+  rw [auditWindowVisibleCount_eq]
+  have := List.length_filter_le (auditEntryVisibleLegacy ctx reader) (r.window i n)
+  simp only [AuditRing.window, List.length_map, List.length_range] at this
+  simp only [AuditRing.window]
   omega
 
-theorem auditChunkCountN_le (v : Nat) : auditChunkCountN v ≤ 4 := by
-  rw [auditChunkCountN_eq_div]
-  unfold auditChunkCountDiv
-  split
-  · omega
-  split
-  · omega
-  split
-  · omega
-  split <;> omega
+/-- A word's chunk count as a code: a word never needs more than two chunks. -/
+@[inline] def wordChunkCountCode (v : UInt64) : UInt64 := if v < 4294967296 then 2 else 3
 
-theorem refusalFieldCount_le (r : DeclassificationRefusal) (f : RefusalReadField) :
-    refusalFieldCount r f ≤ 4 := by
-  rw [refusalFieldCount_eq]
-  exact auditChunkCountN_le _
+/-- A word's chunk `c` as a code: `0` past the last chunk. -/
+@[inline] def wordChunkCode (v c : UInt64) : UInt64 :=
+  if c = 0 then (v &&& 0xffffffff) + 1
+  else if c = 1 then (if v < 4294967296 then 0 else (v >>> 32) + 1)
+  else 0
 
-theorem auditFieldWordCode_wideChunk (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) (i : Nat) (f : AuditReadField) {c c' : Nat} (hc : 4294967296 ≤ c)
-    (hc' : 4294967296 ≤ c') :
-    auditFieldWordCode ctx reader r i c f = auditFieldWordCode ctx reader r i c' f := by
-  unfold auditFieldWordCode
+theorem auditChunkCountN_word (v : UInt64) :
+    auditChunkCountN v.toNat = if v < 4294967296 then 1 else 2 := by
+  unfold auditChunkCountN
+  rw [if_pos v.toNat_lt]
+  simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
+
+theorem wordChunkCountCode_toNat (v : UInt64) :
+    (wordChunkCountCode v).toNat = auditChunkCountN v.toNat + 1 := by
+  rw [auditChunkCountN_word]
+  unfold wordChunkCountCode
+  split <;> rfl
+
+/-- The low half of a word is the word's remainder by `2 ^ 32`. -/
+theorem wordLowHalf_toNat (v : UInt64) :
+    ((v &&& 0xffffffff) + 1).toNat = (v &&& 0xffffffff).toNat + 1 := by
+  have h : (v &&& 0xffffffff).toNat ≤ 0xffffffff := by
+    rw [UInt64.toNat_and]; exact Nat.and_le_right
+  rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
+
+theorem wordHighHalf_toNat (v : UInt64) :
+    ((v >>> 32) + 1).toNat = (v >>> 32).toNat + 1 := by
+  have h : (v >>> 32).toNat < 4294967296 := by
+    rw [UInt64.toNat_shiftRight]
+    show v.toNat >>> 32 < _
+    rw [Nat.shiftRight_eq_div_pow]
+    have := v.toNat_lt
+    omega
+  rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
+
+theorem wordChunkCode_toNat (v c : UInt64) :
+    (wordChunkCode v c).toNat =
+      if auditChunkCountN v.toNat ≠ 0 ∧ c.toNat < auditChunkCountN v.toNat then
+        auditFieldChunkCode v.toNat c.toNat + 1 else 0 := by
+  rw [auditChunkCountN_word]
+  unfold wordChunkCode auditFieldChunkCode
+  rw [if_pos v.toNat_lt]
+  simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
+  by_cases h0 : c = 0
+  · subst h0
+    rw [if_pos rfl, wordLowHalf_toNat]
+    split <;> simp
+  · have h0' : ¬ c.toNat = 0 := fun h => h0 (UInt64.toNat_inj.mp h)
+    rw [if_neg h0]
+    by_cases h1 : c = 1
+    · subst h1
+      rw [if_pos rfl]
+      split
+      · simp
+      · rw [wordHighHalf_toNat]; simp
+    · have h1' : ¬ c.toNat = 1 := fun h => h1 (UInt64.toNat_inj.mp h)
+      rw [if_neg h1, if_neg]
+      · rfl
+      · split <;> omega
+
+/-- A field's chunk count off the `index`th visible entry, in words. -/
+@[inline] def auditFieldCountWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) (f : AuditReadField) : UInt64 :=
+  let p := auditTrailFindWord ctx reader r index
+  if p = 0 then 0 else wordChunkCountCode (auditExportedWord (r.entryAt (p - 1)) f)
+
+theorem auditFieldCountWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) (f : AuditReadField) :
+    (auditFieldCountWordCode ctx reader r index f).toNat =
+      auditFieldCountCode ctx reader r index.toNat f := by
+  unfold auditFieldCountWordCode auditFieldCountCode
+  rcases auditTrailFindWord_cases ctx reader r index with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]; rfl
+  · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq, wordChunkCountCode_toNat,
+      auditExportedChunkCount_eq index.toNat, auditExportedFieldValue_eq_word]
+    rw [if_neg]
+    rw [auditChunkCountN_word]; split <;> omega
+
+/-- A field's chunk off the `index`th visible entry, in words. -/
+@[inline] def auditFieldChunkWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index chunk : UInt64) (f : AuditReadField) : UInt64 :=
+  let p := auditTrailFindWord ctx reader r index
+  if p = 0 then 0 else wordChunkCode (auditExportedWord (r.entryAt (p - 1)) f) chunk
+
+theorem auditFieldChunkWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index chunk : UInt64) (f : AuditReadField) :
+    (auditFieldChunkWordCode ctx reader r index chunk f).toNat =
+      auditFieldWordCode ctx reader r index.toNat chunk.toNat f := by
+  unfold auditFieldChunkWordCode auditFieldWordCode
+  rcases auditTrailFindWord_cases ctx reader r index with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]; rfl
+  · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq, wordChunkCode_toNat,
+      auditExportedChunkCount_eq index.toNat, auditExportedChunk_eq index.toNat,
+      auditExportedFieldValue_eq_word]
+
+/-- An entry's core and trust, packed in words, as a code. -/
+@[inline] def auditCoreAndTrustCode (e : DeclassificationEvent) : UInt64 :=
+  UInt64.ofNat e.originatingCore.val +
+    (if e.authorizationBasis.kernelVerifiable then 4294967296 else 0) + 1
+
+theorem auditCoreAndTrustCode_toNat (e : DeclassificationEvent) :
+    (auditCoreAndTrustCode e).toNat = auditCoreAndTrustWord e + 1 := by
+  have h := auditCoreAndTrustWord_core_fits e
+  unfold auditCoreAndTrustCode auditCoreAndTrustWord
+  simp only [show auditFieldChunkModulus = 4294967296 from rfl] at h ⊢
+  split <;>
+    simp only [UInt64.toNat_add, UInt64.toNat_ofNat', UInt64.reduceToNat] <;> omega
+
+/-- Byte `i` of a string's UTF-8 encoding, `0` past its end, at a word position
+below `2 ^ 32` (`auditBasisByteWord_toNat`). -/
+@[inline] def auditBasisByteWord (s : String) (i : UInt64) : UInt64 :=
+  if h : i.toUInt32.toNat < s.utf8ByteSize then (s.getUTF8Byte ⟨i.toUInt32.toNat⟩ h).toUInt64
+  else 0
+
+theorem auditBasisByteWord_toNat (s : String) (i : UInt64) (hi : i.toNat < 4294967296) :
+    (auditBasisByteWord s i).toNat = auditBasisByteAt s i.toNat := by
+  have h : i.toUInt32.toNat = i.toNat := by
+    rw [UInt64.toNat_toUInt32]; exact Nat.mod_eq_of_lt hi
+  unfold auditBasisByteWord auditBasisByteAt
+  simp only [h]
   split
+  · exact UInt8.toNat_toUInt64 _
   · rfl
-  · next j _ =>
-    have h4 := auditChunkCountN_le (auditExportedFieldValue true i (r.entry j) f)
-    rw [← auditExportedChunkCount_eq] at h4
-    dsimp only
-    rw [if_neg (fun h => absurd h.2 (by omega)), if_neg (fun h => absurd h.2 (by omega))]
 
-theorem auditBasisWordCode_wideChunk (ctx : LabelingContext) (reader : SecurityDomain)
-    (r : AuditRing) (i : Nat) {c c' : Nat} (hc : 4294967296 ≤ c) (hc' : 4294967296 ≤ c') :
-    auditBasisWordCode ctx reader r i c = auditBasisWordCode ctx reader r i c' := by
-  unfold auditBasisWordCode
+theorem auditBasisByteAt_lt (s : String) (i : Nat) : auditBasisByteAt s i < 256 := by
+  unfold auditBasisByteAt
   split
-  · rfl
-  · next j _ =>
-    dsimp only
+  · exact UInt8.toNat_lt_size _
+  · decide
+
+/-- A designation's chunk `c`, four bytes little-endian, in words, as a code. -/
+@[inline] def auditBasisChunkWordCode (s : String) (c : UInt64) : UInt64 :=
+  let p := 4 * c
+  auditBasisByteWord s p + 256 * auditBasisByteWord s (p + 1)
+    + 65536 * auditBasisByteWord s (p + 2) + 16777216 * auditBasisByteWord s (p + 3) + 1
+
+theorem auditBasisChunkWordCode_toNat (s : String) (c : UInt64) (hc : c.toNat < 64) :
+    (auditBasisChunkWordCode s c).toNat = auditBasisChunkCode s c.toNat + 1 := by
+  have h0 : (4 * c).toNat = 4 * c.toNat := by
+    rw [UInt64.toNat_mul, show (4 : UInt64).toNat = 4 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have h1 : (4 * c + 1).toNat = 4 * c.toNat + 1 := by
+    rw [UInt64.toNat_add, h0, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  have h2 : (4 * c + 2).toNat = 4 * c.toNat + 2 := by
+    rw [UInt64.toNat_add, h0, show (2 : UInt64).toNat = 2 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have h3 : (4 * c + 3).toNat = 4 * c.toNat + 3 := by
+    rw [UInt64.toNat_add, h0, show (3 : UInt64).toNat = 3 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have b0 := auditBasisByteAt_lt s (4 * c.toNat)
+  have b1 := auditBasisByteAt_lt s (4 * c.toNat + 1)
+  have b2 := auditBasisByteAt_lt s (4 * c.toNat + 2)
+  have b3 := auditBasisByteAt_lt s (4 * c.toNat + 3)
+  unfold auditBasisChunkWordCode auditBasisChunkCode
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.reduceToNat]
+  rw [auditBasisByteWord_toNat s _ (by omega), auditBasisByteWord_toNat s _ (by omega),
+    auditBasisByteWord_toNat s _ (by omega), auditBasisByteWord_toNat s _ (by omega),
+    h0, h1, h2, h3]
+  omega
+
+/-- An entry's designation byte count, in words. -/
+@[inline] def auditBasisCountWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) : UInt64 :=
+  let p := auditTrailFindWord ctx reader r index
+  if p = 0 then 0
+  else
+    let n := (r.entryAt (p - 1)).authorizationBasis.render.utf8ByteSize
+    if n ≤ maxAuditDesignationBytes then UInt64.ofNat n + 1 else 0
+
+theorem auditBasisCountWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) :
+    (auditBasisCountWordCode ctx reader r index).toNat =
+      auditBasisCountCode ctx reader r index.toNat := by
+  unfold auditBasisCountWordCode auditBasisCountCode
+  rcases auditTrailFindWord_cases ctx reader r index with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]; rfl
+  · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq]
     split
     · next hn =>
-      have hBasisChunks : auditBasisChunkCount (r.entry j).authorizationBasis.render.utf8ByteSize ≤ 64 := by
-        unfold auditBasisChunkCount
-        unfold maxAuditDesignationBytes at hn
-        omega
-      rw [if_neg (by omega), if_neg (by omega)]
+      unfold maxAuditDesignationBytes at hn
+      rw [UInt64.toNat_add, UInt64.toNat_ofNat', UInt64.toNat_one]
+      omega
     · rfl
 
-theorem refusalFieldWordCode_wideChunk (r : DeclassificationRefusal) (f : RefusalReadField)
-    {c c' : Nat} (hc : 4294967296 ≤ c) (hc' : 4294967296 ≤ c') :
-    refusalFieldWordCode r f c = refusalFieldWordCode r f c' := by
-  have h4 := refusalFieldCount_le r f
-  unfold refusalFieldWordCode
+/-- An entry's designation chunk, in words. -/
+@[inline] def auditBasisWordWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index chunk : UInt64) : UInt64 :=
+  let p := auditTrailFindWord ctx reader r index
+  if p = 0 then 0
+  else
+    let s := (r.entryAt (p - 1)).authorizationBasis.render
+    let n := s.utf8ByteSize
+    if n ≤ maxAuditDesignationBytes then
+      (if chunk < (UInt64.ofNat n + 3) >>> 2 then auditBasisChunkWordCode s chunk else 0)
+    else 0
+
+theorem auditBasisWordWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index chunk : UInt64) :
+    (auditBasisWordWordCode ctx reader r index chunk).toNat =
+      auditBasisWordCode ctx reader r index.toNat chunk.toNat := by
+  unfold auditBasisWordWordCode auditBasisWordCode
+  rcases auditTrailFindWord_cases ctx reader r index with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]; rfl
+  · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq]
+    generalize (r.entry (auditTrailFindWord ctx reader r index - 1).toNat).authorizationBasis.render
+      = s
+    split
+    · next hn =>
+      unfold maxAuditDesignationBytes at hn
+      have hC : ((UInt64.ofNat s.utf8ByteSize + 3) >>> 2).toNat =
+          auditBasisChunkCount s.utf8ByteSize := by
+        rw [UInt64.toNat_shiftRight, UInt64.toNat_add, UInt64.toNat_ofNat']
+        show ((s.utf8ByteSize % 2 ^ 64 + 3) % 2 ^ 64) >>> 2 = _
+        rw [Nat.shiftRight_eq_div_pow]
+        unfold auditBasisChunkCount
+        omega
+      have hC' : auditBasisChunkCount s.utf8ByteSize ≤ 64 := by
+        unfold auditBasisChunkCount; omega
+      simp only [UInt64.lt_iff_toNat_lt, hC]
+      split
+      · next hc => exact auditBasisChunkWordCode_toNat s chunk (by omega)
+      · rfl
+    · rfl
+
+/-- A refusal-ledger slot's code in words: `0` for a slot out of range or empty,
+else `f` of the slot's words. -/
+@[inline] def refusalSlotWordCode (rl : RefusalLedger) (slot : UInt64)
+    (f : RefusalSlot → UInt64) : UInt64 :=
+  if h : slot < 32 then
+    let s := rl.slots.get ⟨slot.toUInt32.toNat, by
+      have := UInt64.lt_iff_toNat_lt.mp h
+      rw [UInt64.toNat_toUInt32]
+      exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) this⟩
+    if s.occupied then f s else 0
+  else 0
+
+/-- A slot in range read by its word is the slot read by its number. -/
+theorem refusalSlot_word (rl : RefusalLedger) {slot : UInt64} (h : slot.toNat < refusalRingSize)
+    (h' : slot.toUInt32.toNat < refusalRingSize) :
+    rl.slots.get ⟨slot.toUInt32.toNat, h'⟩ = rl.slots.get ⟨slot.toNat, h⟩ := by
+  congr 2
+  rw [UInt64.toNat_toUInt32]
+  exact Nat.mod_eq_of_lt (Nat.lt_trans h (by decide))
+
+theorem refusalSlotWordCode_scalar (rl : RefusalLedger) (slot : UInt64)
+    (f : RefusalSlot → UInt64) (g : DeclassificationRefusal → Nat)
+    (hfg : ∀ s : RefusalSlot, (f s).toNat = g (s.toRefusalWith none)) :
+    (refusalSlotWordCode rl slot f).toNat = refusalScalarSlotCode rl slot.toNat g := by
+  unfold refusalSlotWordCode refusalScalarSlotCode
+  by_cases h : slot < 32
+  · have hN : slot.toNat < refusalRingSize := UInt64.lt_iff_toNat_lt.mp h
+    simp only [h, hN, ↓reduceDIte, refusalSlot_word rl hN]
+    split
+    · exact hfg _
+    · rfl
+  · have hN : ¬ slot.toNat < refusalRingSize := fun h' => h (UInt64.lt_iff_toNat_lt.mpr h')
+    simp only [h, hN, ↓reduceDIte]; rfl
+
+theorem refusalSlotWordCode_toNat (rl : RefusalLedger) (slot : UInt64)
+    (f : RefusalSlot → UInt64) (g : DeclassificationRefusal → Nat)
+    (hfg : ∀ s : RefusalSlot, (f s).toNat =
+      if s.receiverNamed then g (s.toRefusalWith (some s.receiver)) else g (s.toRefusalWith none)) :
+    (refusalSlotWordCode rl slot f).toNat = refusalSlotCode rl slot.toNat g := by
+  unfold refusalSlotWordCode refusalSlotCode
+  by_cases h : slot < 32
+  · have hN : slot.toNat < refusalRingSize := UInt64.lt_iff_toNat_lt.mp h
+    simp only [h, hN, ↓reduceDIte, refusalSlot_word rl hN]
+    split
+    · exact hfg _
+    · rfl
+  · have hN : ¬ slot.toNat < refusalRingSize := fun h' => h (UInt64.lt_iff_toNat_lt.mpr h')
+    simp only [h, hN, ↓reduceDIte]; rfl
+
+/-- A refusal field's word. -/
+@[inline] def refusalSlotFieldWord (s : RefusalSlot) (f : RefusalReadField) : UInt64 :=
+  match f with
+  | .subject => s.subject.word
+  | .subjectDomain => s.subjectDomain.word
+  | .requestedTarget => s.requestedTarget.word
+
+theorem refusalSlotFieldWord_eq (s : RefusalSlot) (rc : Option SeLe4n.ThreadId)
+    (f : RefusalReadField) :
+    refusalExportedFieldValue (s.toRefusalWith rc) f = (refusalSlotFieldWord s f).toNat := by
+  cases f <;> rfl
+
+theorem refusalFieldCountWord_toNat (s : RefusalSlot) (f : RefusalReadField) :
+    (wordChunkCountCode (refusalSlotFieldWord s f)).toNat =
+      refusalFieldCountCode (s.toRefusalWith none) f := by
+  unfold refusalFieldCountCode
+  rw [refusalFieldCount_eq, refusalSlotFieldWord_eq, wordChunkCountCode_toNat]
   dsimp only
-  rw [if_neg (fun h => absurd h.2 (by omega)), if_neg (fun h => absurd h.2 (by omega))]
+  rw [if_neg]
+  rw [auditChunkCountN_word]; split <;> omega
 
-theorem refusalReceiverWordCode_wideChunk (r : DeclassificationRefusal) {c c' : Nat}
-    (hc : 4294967296 ≤ c) (hc' : 4294967296 ≤ c') :
-    refusalReceiverWordCode r c = refusalReceiverWordCode r c' := by
-  unfold refusalReceiverWordCode
+theorem refusalFieldChunkWord_toNat (s : RefusalSlot) (f : RefusalReadField) (chunk : UInt64) :
+    (wordChunkCode (refusalSlotFieldWord s f) chunk).toNat =
+      refusalFieldWordCode (s.toRefusalWith none) f chunk.toNat := by
+  unfold refusalFieldWordCode
+  rw [refusalFieldCount_eq, refusalFieldChunk_eq, refusalSlotFieldWord_eq, wordChunkCode_toNat]
+
+set_option compiler.extract_closed false in
+/-- A refusal slot's three tags, packed in words, as a code. -/
+@[inline] def refusalTagsWordCode (s : RefusalSlot) : UInt64 :=
+  UInt64.ofNat s.originatingCore.val + 256 * (UInt64.ofNat s.syscall.toNat +
+    256 * UInt64.ofNat (KernelError.discriminantOfCode s.reasonCode)) + 1
+
+theorem refusalTagsWordCode_toNat (s : RefusalSlot) :
+    (refusalTagsWordCode s).toNat = refusalTagsWord (s.toRefusalWith none) + 1 := by
+  have hC := refusalTagSlots_bounds_core s.originatingCore
+  have hS := refusalTagSlots_bounds_syscall s.syscall
+  have hD : KernelError.discriminantOfCode s.reasonCode < 63 := by
+    rw [← KernelError.toDiscriminant_ofPayloadWords s.reasonCode 0 0 0 0 0]
+    exact KernelError.toDiscriminant_lt _
+  unfold refusalTagsWordCode
+  simp only [refusalTagsWord, RefusalSlot.toRefusalWith, RefusalSlot.reason,
+    KernelError.toDiscriminant_ofPayloadWords]
+  unfold refusalTagSlots at *
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat]
+  omega
+
+/-- A refusal's receiver chunk count, in words. -/
+@[inline] def refusalReceiverCountWordCode (s : RefusalSlot) : UInt64 :=
+  if s.receiverNamed then wordChunkCountCode s.receiver.word else 1
+
+theorem refusalReceiverCountWordCode_toNat (s : RefusalSlot) :
+    (refusalReceiverCountWordCode s).toNat =
+      if s.receiverNamed then refusalReceiverCountCode (s.toRefusalWith (some s.receiver))
+      else refusalReceiverCountCode (s.toRefusalWith none) := by
+  unfold refusalReceiverCountWordCode
   split
+  · rw [wordChunkCountCode_toNat]
+    show _ = if auditChunkCountN s.receiver.word.toNat = 0 then 0 else _
+    rw [if_neg]
+    · rfl
+    · rw [auditChunkCountN_word]; split <;> omega
   · rfl
-  · next receiver _ =>
-    have h4 := auditChunkCountN_le receiver.val
-    dsimp only
-    rw [if_neg (fun h => absurd h.2 (by omega)), if_neg (fun h => absurd h.2 (by omega))]
 
-/-- A read's code is the same for every index at or past `2 ^ 32`. -/
-theorem auditReadFastCode_wideIndex (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode : Nat) {i i' : Nat} (hi : 4294967296 ≤ i)
-    (hi' : 4294967296 ≤ i') (c : Nat) :
-    auditReadFastCode ctx reader st opcode i c = auditReadFastCode ctx reader st opcode i' c := by
-  have hF := auditWindowFindVisible_wide ctx reader st.declassificationAudit hi
-  have hF' := auditWindowFindVisible_wide ctx reader st.declassificationAudit hi'
-  have hS := refusalRingSize_not_wide hi
-  have hS' := refusalRingSize_not_wide hi'
-  have h0 : i ≠ 0 := by omega
-  have h0' : i' ≠ 0 := by omega
-  unfold auditReadFastCode
-  match opcode with
-  | 0 | 12 | 13 => rfl
-  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21
-  | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 =>
-    simp only [auditFieldCountCode, auditFieldWordCode, auditBasisCountCode, auditBasisWordCode,
-      refusalTagsSlotCode, refusalScalarSlotCode, refusalSlotCode, auditChainCode, hF, hF',
-      hS, hS', h0, h0', dite_false, ite_self]
-  | _ + 30 => rfl
+/-- A refusal's receiver chunk, in words. -/
+@[inline] def refusalReceiverChunkWordCode (s : RefusalSlot) (chunk : UInt64) : UInt64 :=
+  if s.receiverNamed then wordChunkCode s.receiver.word chunk else 0
 
-/-- A read's code is the same for every chunk at or past `2 ^ 32`, but for the
-two reads that compare the chunk with another number. -/
-theorem auditReadFastCode_wideChunk (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) {opcode : Nat} (hNotChain : opcode ≠ 28) (hNotArchived : opcode ≠ 29) (i : Nat)
-    {c c' : Nat} (hc : 4294967296 ≤ c) (hc' : 4294967296 ≤ c') :
-    auditReadFastCode ctx reader st opcode i c = auditReadFastCode ctx reader st opcode i c' := by
-  unfold auditReadFastCode
-  match opcode, hNotChain, hNotArchived with
-  | 28, h, _ => exact absurd rfl h
-  | 29, _, h => exact absurd rfl h
-  | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ | 8, _, _
-  | 9, _, _ | 10, _, _ | 11, _, _ | 12, _, _ | 13, _, _ | 14, _, _ | 15, _, _ | 16, _, _
-  | 17, _, _ | 18, _, _ | 19, _, _ | 20, _, _ | 21, _, _ | 22, _, _ | 23, _, _ | 24, _, _
-  | 25, _, _ | 26, _, _ | 27, _, _ =>
-    simp only [auditFieldWordCode_wideChunk (hc := hc) (hc' := hc'),
-      auditBasisWordCode_wideChunk (hc := hc) (hc' := hc'),
-      refusalFieldWordCode_wideChunk (hc := hc) (hc' := hc'),
-      refusalReceiverWordCode_wideChunk (hc := hc) (hc' := hc')]
-  | _ + 30, _, _ => rfl
-
-/-- A read's refusal is the same for every index at or past `2 ^ 32`, but for
-the two reads that compare the index with another number. -/
-theorem auditReadFastRefusal_wideIndex (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) {opcode : Nat} (hNotChain : opcode ≠ 28) (hNotArchived : opcode ≠ 29) {i i' : Nat}
-    (hi : 4294967296 ≤ i) (hi' : 4294967296 ≤ i') (c : Nat) :
-    auditReadFastRefusal ctx reader st opcode i c =
-      auditReadFastRefusal ctx reader st opcode i' c := by
-  have hF := auditWindowFindVisible_wide ctx reader st.declassificationAudit hi
-  have hF' := auditWindowFindVisible_wide ctx reader st.declassificationAudit hi'
-  have hS := refusalRingSize_not_wide hi
-  have hS' := refusalRingSize_not_wide hi'
-  unfold auditReadFastRefusal
-  match opcode, hNotChain, hNotArchived with
-  | 28, h, _ => exact absurd rfl h
-  | 29, _, h => exact absurd rfl h
-  | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ | 8, _, _
-  | 9, _, _ | 10, _, _ | 11, _, _ | 12, _, _ | 13, _, _ | 14, _, _ | 15, _, _ | 16, _, _
-  | 17, _, _ | 18, _, _ | 19, _, _ | 20, _, _ | 21, _, _ | 22, _, _ | 23, _, _ | 24, _, _
-  | 25, _, _ | 26, _, _ | 27, _, _ =>
-    simp only [auditEntryRefusal, refusalSlotRefusal, hF, hF', hS, hS', dite_false]
-  | _ + 30, _, _ => rfl
-
-/-- A read's refusal reads its chunk only in the two reads that compare it. -/
-theorem auditReadFastRefusal_anyChunk (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) {opcode : Nat} (hNotChain : opcode ≠ 28) (hNotArchived : opcode ≠ 29) (i c c' : Nat) :
-    auditReadFastRefusal ctx reader st opcode i c =
-      auditReadFastRefusal ctx reader st opcode i c' := by
-  unfold auditReadFastRefusal
-  match opcode, hNotChain, hNotArchived with
-  | 28, h, _ => exact absurd rfl h
-  | 29, _, h => exact absurd rfl h
-  | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ | 8, _, _
-  | 9, _, _ | 10, _, _ | 11, _, _ | 12, _, _ | 13, _, _ | 14, _, _ | 15, _, _ | 16, _, _
-  | 17, _, _ | 18, _, _ | 19, _, _ | 20, _, _ | 21, _, _ | 22, _, _ | 23, _, _ | 24, _, _
-  | 25, _, _ | 26, _, _ | 27, _, _ => rfl
-  | _ + 30, _, _ => rfl
+theorem refusalReceiverChunkWordCode_toNat (s : RefusalSlot) (chunk : UInt64) :
+    (refusalReceiverChunkWordCode s chunk).toNat =
+      if s.receiverNamed then
+        refusalReceiverWordCode (s.toRefusalWith (some s.receiver)) chunk.toNat
+      else refusalReceiverWordCode (s.toRefusalWith none) chunk.toNat := by
+  unfold refusalReceiverChunkWordCode
+  split
+  · exact wordChunkCode_toNat _ _
+  · rfl
 
 /-- Whether the taint the words name carries the number of word `x`, compared
 on the word (`taintWordsContainsWord_eq`). -/
@@ -2567,116 +2801,346 @@ theorem taintWordsContainsWord_eq (w : TaintWords) (x : UInt64) :
   unfold taintWordsContainsWord TaintWords.containsCode TaintWords.memCode
   simp only [hN]
 
-/-- **A monitor's audit read, its index and chunk read as words**: the code
-`auditReadFastCode` finds for the words' numbers (`auditReadFastCodeW_eq`),
-with no word made a number past `2 ^ 32`. -/
-@[inline] def auditReadFastCodeW (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode : Nat) (iw cw : UInt64) : Nat :=
-  if opcode = 28 then
-    if cw < iw then
-      auditChainCode ctx reader st.declassificationAudit (auditWordIndex iw) (auditWordIndex cw)
+/-- A causality verdict over two visible entries, in words: the later entry's
+snapshot words read for the earlier entry's stamp. -/
+@[inline] def auditChainWordCode (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
+    (later earlier : UInt64) : UInt64 :=
+  let p := auditTrailFindWord ctx reader r later
+  if p = 0 then 0
+  else
+    let q := auditTrailFindWord ctx reader r earlier
+    if q = 0 then 0
+    else if taintWordsContainsWord (r.entryAt (p - 1)).predecessorWords (r.entryAt (q - 1)).stamp
+      then 2 else 1
+
+theorem auditChainWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (later earlier : UInt64) :
+    (auditChainWordCode ctx reader r later earlier).toNat =
+      auditChainCode ctx reader r later.toNat earlier.toNat := by
+  unfold auditChainWordCode auditChainCode
+  rcases auditTrailFindWord_cases ctx reader r later with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]; rfl
+  · rcases auditTrailFindWord_cases ctx reader r earlier with ⟨h', hF'⟩ | ⟨h', hF'⟩
+    · simp only [h, h', hF, hF', ↓reduceIte]; rfl
+    · simp only [h, h', hF, hF', ↓reduceIte, AuditRing.entryAt_eq, taintWordsContainsWord_eq,
+        auditEventNamesCode, DeclassificationEvent.timestamp]
+      split <;> rfl
+
+/-- The trail's status word in words, as a code: the visible count beside the
+drained count, `0` when the drained count is too wide for its field. -/
+@[inline] def auditStatusWordCode (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) : UInt64 :=
+  if r.epochWord < 36028797018963968 then
+    auditWindowCountWord ctx reader r 0 r.lengthWord 0 + r.epochWord * 512 + 1
+  else 0
+
+/-- **A monitor's audit read, in words**, as a code: `w + 1` for the word `w`
+the specification returns, `0` for a read it refuses.  The refusal ledger's
+status word is computed apart (`refusalStatusWordAt`): it can fill the word, so
+it has no code. -/
+def auditReadWordCode (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
+    (opcode : Nat) (index chunk : UInt64) : UInt64 :=
+  let r := st.declassificationAudit
+  let rl := st.declassificationRefusals
+  match opcode with
+  | 0 => auditStatusWordCode ctx reader r
+  | 1 => auditFieldCountWordCode ctx reader r index .srcDomain
+  | 2 => auditFieldCountWordCode ctx reader r index .dstDomain
+  | 3 => auditFieldCountWordCode ctx reader r index .targetObject
+  | 4 => auditFieldCountWordCode ctx reader r index .timestamp
+  | 5 => auditFieldChunkWordCode ctx reader r index chunk .srcDomain
+  | 6 => auditFieldChunkWordCode ctx reader r index chunk .dstDomain
+  | 7 => auditFieldChunkWordCode ctx reader r index chunk .targetObject
+  | 8 => auditFieldChunkWordCode ctx reader r index chunk .timestamp
+  | 9 =>
+    let p := auditTrailFindWord ctx reader r index
+    if p = 0 then 0 else auditCoreAndTrustCode (r.entryAt (p - 1))
+  | 10 => auditBasisCountWordCode ctx reader r index
+  | 11 => auditBasisWordWordCode ctx reader r index chunk
+  | 13 => UInt64.ofNat rl.attemptCount.val + 65536 * UInt64.ofNat rl.droppedCount.val + 1
+  | 14 => refusalSlotWordCode rl index refusalTagsWordCode
+  | 15 => refusalSlotWordCode rl index fun s => wordChunkCountCode (refusalSlotFieldWord s .subject)
+  | 16 => refusalSlotWordCode rl index fun s =>
+      wordChunkCountCode (refusalSlotFieldWord s .subjectDomain)
+  | 17 => refusalSlotWordCode rl index fun s =>
+      wordChunkCountCode (refusalSlotFieldWord s .requestedTarget)
+  | 18 => refusalSlotWordCode rl index fun s =>
+      wordChunkCode (refusalSlotFieldWord s .subject) chunk
+  | 19 => refusalSlotWordCode rl index fun s =>
+      wordChunkCode (refusalSlotFieldWord s .subjectDomain) chunk
+  | 20 => refusalSlotWordCode rl index fun s =>
+      wordChunkCode (refusalSlotFieldWord s .requestedTarget) chunk
+  | 21 => auditFieldCountWordCode ctx reader r index .actorSubject
+  | 22 => auditFieldCountWordCode ctx reader r index .actorDomain
+  | 23 => auditFieldChunkWordCode ctx reader r index chunk .actorSubject
+  | 24 => auditFieldChunkWordCode ctx reader r index chunk .actorDomain
+  | 25 => refusalSlotWordCode rl index refusalReceiverCountWordCode
+  | 26 => refusalSlotWordCode rl index fun s => refusalReceiverChunkWordCode s chunk
+  | 27 => if index = 0 then 0 else auditChainWordCode ctx reader r index (index - 1)
+  | 28 => if chunk < index then auditChainWordCode ctx reader r index chunk else 0
+  | 29 =>
+    if chunk < r.epochWord then
+      let p := auditTrailFindWord ctx reader r index
+      if p = 0 then 0
+      else if taintWordsContainsWord (r.entryAt (p - 1)).predecessorWords chunk then 2 else 1
     else 0
-  else if opcode = 29 then
-    if natLeWord st.declassificationAudit.epoch cw then 0
-    else
-      match auditWindowFindVisible ctx reader st.declassificationAudit 0
-          st.declassificationAudit.length (auditWordIndex iw) with
-      | 0 => 0
-      | j + 1 =>
-        (if taintWordsContainsWord (st.declassificationAudit.entry j).predecessorWords cw then 1
-         else 0) + 1
-  else auditReadFastCode ctx reader st opcode (auditWordIndex iw) (auditWordIndex cw)
+  | _ => 0
 
-theorem auditReadFastCodeW_eq (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode : Nat) (iw cw : UInt64) :
-    auditReadFastCodeW ctx reader st opcode iw cw =
-      auditReadFastCode ctx reader st opcode iw.toNat cw.toNat := by
-  unfold auditReadFastCodeW
-  by_cases hNotChain : opcode = 28
-  · subst hNotChain
-    simp only [↓reduceIte]
-    show _ = if cw.toNat < iw.toNat then
-      auditChainCode ctx reader st.declassificationAudit iw.toNat cw.toNat else 0
-    by_cases hc : cw < iw
-    · simp only [hc, UInt64.lt_iff_toNat_lt.mp hc, ↓reduceIte, auditChainCode,
-        auditWindowFindVisible_wordIndex]
-    · simp only [hc, mt UInt64.lt_iff_toNat_lt.mpr hc, ↓reduceIte]
-  by_cases hNotArchived : opcode = 29
-  · subst hNotArchived
-    simp only [↓reduceIte, Nat.succ_ne_self, natLeWord_eq, auditWindowFindVisible_wordIndex,
-      taintWordsContainsWord_eq]
-    show _ = if cw.toNat < st.declassificationAudit.epoch then _ else 0
-    by_cases hc : cw.toNat < st.declassificationAudit.epoch
-    · simp only [hc, ↓reduceIte, Nat.not_le.mpr hc, decide_false, Bool.false_eq_true]
-    · simp only [hc, ↓reduceIte, Nat.not_lt.mp hc, decide_true]
-  simp only [hNotChain, hNotArchived, ↓reduceIte]
-  calc auditReadFastCode ctx reader st opcode (auditWordIndex iw) (auditWordIndex cw)
-      = auditReadFastCode ctx reader st opcode iw.toNat (auditWordIndex cw) := by
-        rcases auditWordIndex_cases iw with h | ⟨h1, h2⟩
-        · rw [h]
-        · exact auditReadFastCode_wideIndex ctx reader st opcode h1 h2 _
-    _ = auditReadFastCode ctx reader st opcode iw.toNat cw.toNat := by
-        rcases auditWordIndex_cases cw with h | ⟨h1, h2⟩
-        · rw [h]
-        · exact auditReadFastCode_wideChunk ctx reader st hNotChain hNotArchived _ h1 h2
+/-- **The word read is the number read**: the word code's number is the number
+code, for every opcode but the two status words; the trail's status is `0` just
+when its word is too wide, and the ledger's is computed apart. -/
+theorem auditReadWordCode_eq (ctx : LabelingContext) (reader : SecurityDomain)
+    (st : SystemState) (opcode : Nat) (h0 : opcode ≠ 0) (hTwelve : opcode ≠ 12)
+    (index chunk : UInt64) :
+    (auditReadWordCode ctx reader st opcode index chunk).toNat =
+      auditReadFastCode ctx reader st opcode index.toNat chunk.toNat := by
+  unfold auditReadWordCode auditReadFastCode
+  match opcode, h0, hTwelve with
+  | 0, h, _ => exact absurd rfl h
+  | 12, _, h => exact absurd rfl h
+  | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 21, _, _ | 22, _, _ =>
+    exact auditFieldCountWordCode_toNat ..
+  | 5, _, _ | 6, _, _ | 7, _, _ | 8, _, _ | 23, _, _ | 24, _, _ =>
+    exact auditFieldChunkWordCode_toNat ..
+  | 9, _, _ =>
+    dsimp only
+    rcases auditTrailFindWord_cases ctx reader st.declassificationAudit index with
+      ⟨h, hF⟩ | ⟨h, hF⟩
+    · simp only [h, hF, ↓reduceIte]; rfl
+    · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq, auditCoreAndTrustCode_toNat]
+  | 10, _, _ => exact auditBasisCountWordCode_toNat ..
+  | 11, _, _ => exact auditBasisWordWordCode_toNat ..
+  | 13, _, _ =>
+    have hA := st.declassificationRefusals.attemptCount.isLt
+    have hD := st.declassificationRefusals.droppedCount.isLt
+    simp only [refusalCountersWord, show maxRefusalCount = 65535 from rfl] at hA hD ⊢
+    simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat]
+    omega
+  | 14, _, _ =>
+    dsimp only
+    rw [refusalTagsSlotCode_eq]
+    exact refusalSlotWordCode_scalar _ _ _ _ refusalTagsWordCode_toNat
+  | 15, _, _ | 16, _, _ | 17, _, _ =>
+    exact refusalSlotWordCode_scalar _ _ _ _ fun s => refusalFieldCountWord_toNat s _
+  | 18, _, _ | 19, _, _ | 20, _, _ =>
+    exact refusalSlotWordCode_scalar _ _ _ _ fun s => refusalFieldChunkWord_toNat s _ _
+  | 25, _, _ =>
+    exact refusalSlotWordCode_toNat _ _ _ _ refusalReceiverCountWordCode_toNat
+  | 26, _, _ =>
+    exact refusalSlotWordCode_toNat _ _ _ (fun x => refusalReceiverWordCode x chunk.toNat)
+      fun s => refusalReceiverChunkWordCode_toNat s chunk
+  | 27, _, _ =>
+    dsimp only
+    by_cases h : index = 0
+    · subst h; rfl
+    · have hN : ¬ index.toNat = 0 := fun h' => h (UInt64.toNat_inj.mp h')
+      rw [if_neg h, if_neg hN, auditChainWordCode_toNat, ← wordCount_pred h, Nat.add_sub_cancel]
+  | 28, _, _ =>
+    simp only [UInt64.lt_iff_toNat_lt]
+    split
+    · exact auditChainWordCode_toNat ..
+    · rfl
+  | 29, _, _ =>
+    simp only [UInt64.lt_iff_toNat_lt]
+    show (if chunk.toNat < st.declassificationAudit.epoch then _ else _ : UInt64).toNat = _
+    split
+    · rcases auditTrailFindWord_cases ctx reader st.declassificationAudit index with
+        ⟨h, hF⟩ | ⟨h, hF⟩
+      · simp only [h, hF, ↓reduceIte]; rfl
+      · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq, taintWordsContainsWord_eq]
+        split <;> rfl
+    · rfl
+  | _ + 30, _, _ => rfl
 
-/-- **A monitor's refused read, its index and chunk read as words**: the
-refusal `auditReadFastRefusal` finds for the words' numbers
-(`auditReadFastRefusalW_eq`). -/
-@[inline] def auditReadFastRefusalW (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode : Nat) (iw cw : UInt64) : KernelError :=
-  if opcode = 28 then
-    if cw < iw then .invalidArgument auditReadIndexWord else .invalidArgument auditReadChunkWord
-  else if opcode = 29 then
-    if natLeWord st.declassificationAudit.epoch cw then .invalidArgument auditReadChunkWord
-    else .invalidArgument auditReadIndexWord
-  else auditReadFastRefusal ctx reader st opcode (auditWordIndex iw) 0
+/-- The trail's status word, computed in words: its code's number when the word
+fits a register, `0` when it does not. -/
+theorem auditStatusWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) :
+    (auditStatusWordCode ctx reader r).toNat =
+      if auditStatusWord (auditWindowVisibleCount ctx reader r 0 r.length 0) r.epoch < 2 ^ 64 then
+        auditStatusWord (auditWindowVisibleCount ctx reader r 0 r.length 0) r.epoch + 1
+      else 0 := by
+  have hL : r.lengthWord.toNat ≤ 256 := r.lengthWord_le
+  have hC := auditWindowCountWord_toNat ctx reader r 0 r.lengthWord 0
+    (by simpa using r.lengthWord.toNat_lt) (by simpa using r.lengthWord.toNat_lt)
+  have hLe := auditWindowVisibleCount_le ctx reader r r.length 0 0
+  have hC' : (auditWindowCountWord ctx reader r 0 r.lengthWord 0).toNat =
+      auditWindowVisibleCount ctx reader r 0 r.length 0 := hC
+  unfold auditStatusWordCode auditStatusWord auditStatusLengthSlots
+  simp only [UInt64.lt_iff_toNat_lt, UInt64.reduceToNat]
+  unfold AuditRing.epoch at *
+  unfold AuditRing.length at *
+  by_cases h : r.epochWord.toNat < 36028797018963968
+  · rw [if_pos h, if_pos (by omega)]
+    simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.reduceToNat, hC']
+    omega
+  · rw [if_neg h, if_neg (by omega)]
+    rfl
 
-theorem auditReadFastRefusalW_eq (ctx : LabelingContext) (reader : SecurityDomain)
-    (st : SystemState) (opcode : Nat) (iw cw : UInt64) :
-    auditReadFastRefusalW ctx reader st opcode iw cw =
-      auditReadFastRefusal ctx reader st opcode iw.toNat cw.toNat := by
-  unfold auditReadFastRefusalW
-  by_cases hNotChain : opcode = 28
-  · subst hNotChain
-    simp only [↓reduceIte]
-    show _ = if cw.toNat < iw.toNat then _ else _
-    by_cases hc : cw < iw
-    · simp only [hc, UInt64.lt_iff_toNat_lt.mp hc, ↓reduceIte]
-    · simp only [hc, mt UInt64.lt_iff_toNat_lt.mpr hc, ↓reduceIte]
-  by_cases hNotArchived : opcode = 29
-  · subst hNotArchived
-    simp only [↓reduceIte, Nat.succ_ne_self, natLeWord_eq]
-    show _ = if cw.toNat < st.declassificationAudit.epoch then _ else _
-    by_cases hc : cw.toNat < st.declassificationAudit.epoch
-    · simp only [hc, ↓reduceIte, Nat.not_le.mpr hc, decide_false, Bool.false_eq_true]
-    · simp only [hc, ↓reduceIte, Nat.not_lt.mp hc, decide_true]
-  simp only [hNotChain, hNotArchived, ↓reduceIte]
-  rw [auditReadFastRefusal_anyChunk ctx reader st hNotChain hNotArchived _ 0 cw.toNat]
-  rcases auditWordIndex_cases iw with h | ⟨h1, h2⟩
-  · rw [h]
-  · exact auditReadFastRefusal_wideIndex ctx reader st hNotChain hNotArchived h1 h2 _
+/-- The refusal ledger's status word, in words. -/
+@[inline] def refusalStatusWordAt (rl : RefusalLedger) : UInt64 :=
+  UInt64.ofNat rl.nextSlot.val + 32 * UInt64.ofNat rl.version
+
+/-- A ledger's status word fits a register exactly when its version is below
+`2 ^ 59`, and is then the word computed in words. -/
+theorem refusalStatusWord_fits_iff (rl : RefusalLedger) :
+    refusalStatusWord rl.nextSlot.val rl.version < 2 ^ 64 ↔ rl.version < 576460752303423488 := by
+  have h : rl.nextSlot.val < 32 := rl.nextSlot.isLt
+  unfold refusalStatusWord refusalRingSize
+  omega
+
+theorem refusalStatusWordAt_eq (rl : RefusalLedger) :
+    refusalStatusWordAt rl = (refusalStatusWord rl.nextSlot.val rl.version).toUInt64 := by
+  have h : rl.nextSlot.val < 32 := rl.nextSlot.isLt
+  apply UInt64.toNat_inj.mp
+  unfold refusalStatusWordAt refusalStatusWord refusalRingSize
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', UInt64.reduceToNat,
+    Nat.toUInt64_eq]
+  omega
+
+/-- A refused read naming visible entry `index`: the index word when the view
+holds none, else `e`. -/
+@[inline] def auditEntryWordRefusal (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) (e : KernelError) : KernelError :=
+  if auditTrailFindWord ctx reader r index = 0 then .invalidArgument auditReadIndexWord else e
+
+/-- A refused read naming a refusal-ledger slot: the index word for a slot out of
+range or empty, else `e`. -/
+@[inline] def refusalSlotWordRefusal (rl : RefusalLedger) (slot : UInt64) (e : KernelError) :
+    KernelError :=
+  if refusalSlotWordCode rl slot (fun _ => 1) = 0 then .invalidArgument auditReadIndexWord else e
+
+/-- **A monitor's refused read, in words** (`auditReadWordRefusal_eq`). -/
+def auditReadWordRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st : SystemState)
+    (opcode : Nat) (index chunk : UInt64) : KernelError :=
+  let r := st.declassificationAudit
+  let rl := st.declassificationRefusals
+  match opcode with
+  | 0 => .auditFieldTooLarge
+  | 1 | 2 | 3 | 4 | 21 | 22 | 10 => auditEntryWordRefusal ctx reader r index .auditFieldTooLarge
+  | 5 | 6 | 7 | 8 | 23 | 24 =>
+      auditEntryWordRefusal ctx reader r index (.invalidArgument auditReadChunkWord)
+  | 9 | 14 | 27 => .invalidArgument auditReadIndexWord
+  | 11 =>
+    let p := auditTrailFindWord ctx reader r index
+    if p = 0 then .invalidArgument auditReadIndexWord
+    else if (r.entryAt (p - 1)).authorizationBasis.render.utf8ByteSize ≤ maxAuditDesignationBytes
+      then .invalidArgument auditReadChunkWord
+    else .auditFieldTooLarge
+  | 15 | 16 | 17 | 25 => refusalSlotWordRefusal rl index .auditFieldTooLarge
+  | 18 | 19 | 20 | 26 => refusalSlotWordRefusal rl index (.invalidArgument auditReadChunkWord)
+  | 28 => if chunk < index then .invalidArgument auditReadIndexWord
+      else .invalidArgument auditReadChunkWord
+  | 29 => if chunk < r.epochWord then .invalidArgument auditReadIndexWord
+      else .invalidArgument auditReadChunkWord
+  | _ => .invalidSyscallArgument
+
+/-- WS-SX SX53.3 part 2: **a refused read is never an internal code**: every
+refusal a read answers is an index, chunk or opcode refusal or a value too wide
+to export, whatever the ledger slot it reads holds.  The internal-code
+confinement check (`SeLe4n.Testing.InternalCodeConfinement`) stops at this
+read on the strength of this theorem. -/
+theorem auditReadWordRefusal_not_internal (ctx : LabelingContext) (reader : SecurityDomain)
+    (st : SystemState) (opcode : Nat) (index chunk : UInt64) :
+    (auditReadWordRefusal ctx reader st opcode index chunk).isInternal = false := by
+  unfold auditReadWordRefusal auditEntryWordRefusal refusalSlotWordRefusal
+  dsimp only
+  split
+  all_goals first
+    | rfl
+    | (split <;> first | rfl | (split <;> rfl))
+
+/-- A chunk refusal of a word's value names the chunk word: a word always has a
+chunk count. -/
+theorem auditChunkRefusal_word (v : UInt64) :
+    auditChunkRefusal (auditChunkCountN v.toNat) = .invalidArgument auditReadChunkWord := by
+  unfold auditChunkRefusal
+  rw [if_neg]
+  rw [auditChunkCountN_word]; split <;> omega
+
+theorem auditEntryWordRefusal_eq (ctx : LabelingContext) (reader : SecurityDomain)
+    (r : AuditRing) (index : UInt64) (e : KernelError) (k : Nat → KernelError)
+    (hk : ∀ j, k j = e) :
+    auditEntryWordRefusal ctx reader r index e = auditEntryRefusal ctx reader r index.toNat k := by
+  unfold auditEntryWordRefusal auditEntryRefusal
+  rcases auditTrailFindWord_cases ctx reader r index with ⟨h, hF⟩ | ⟨h, hF⟩
+  · simp only [h, hF, ↓reduceIte]
+  · simp only [h, hF, ↓reduceIte, hk]
+
+theorem refusalSlotWordRefusal_eq (rl : RefusalLedger) (slot : UInt64) (e : KernelError)
+    (k : DeclassificationRefusal → KernelError)
+    (hk : ∀ s : RefusalSlot, k (s.toRefusalWith none) = e ∧
+      k (s.toRefusalWith (some s.receiver)) = e) :
+    refusalSlotWordRefusal rl slot e = refusalSlotRefusal rl slot.toNat k := by
+  unfold refusalSlotWordRefusal refusalSlotWordCode refusalSlotRefusal
+  by_cases h : slot < 32
+  · have hN : slot.toNat < refusalRingSize := UInt64.lt_iff_toNat_lt.mp h
+    simp only [h, hN, ↓reduceDIte, refusalSlot_word rl hN]
+    obtain ⟨hk0, hk1⟩ := hk (rl.slots.get ⟨slot.toNat, hN⟩)
+    cases (rl.slots.get ⟨slot.toNat, hN⟩).occupied with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte]
+    | true =>
+      simp only [↓reduceIte, hk0, hk1, ite_self]
+      rfl
+  · have hN : ¬ slot.toNat < refusalRingSize := fun h' => h (UInt64.lt_iff_toNat_lt.mpr h')
+    simp only [h, hN, ↓reduceDIte, ↓reduceIte]
+
+/-- **The word refusal is the number refusal**, for every opcode but the two
+status words. -/
+theorem auditReadWordRefusal_eq (ctx : LabelingContext) (reader : SecurityDomain)
+    (st : SystemState) (opcode : Nat) (h0 : opcode ≠ 0) (index chunk : UInt64) :
+    auditReadWordRefusal ctx reader st opcode index chunk =
+      auditReadFastRefusal ctx reader st opcode index.toNat chunk.toNat := by
+  have hE : ∀ (i : Nat) (f : AuditReadField) (j : Nat), auditChunkRefusal
+      (auditExportedChunkCount (st.declassificationAudit.entry j) f) =
+        .invalidArgument auditReadChunkWord := fun i f j => by
+    rw [auditExportedChunkCount_eq i, auditExportedFieldValue_eq_word, auditChunkRefusal_word]
+  have hR : ∀ (f : RefusalReadField) (s : RefusalSlot) (rc : Option SeLe4n.ThreadId),
+      auditChunkRefusal (refusalFieldCount (s.toRefusalWith rc) f) =
+        .invalidArgument auditReadChunkWord := fun f s rc => by
+    rw [refusalFieldCount_eq, refusalSlotFieldWord_eq, auditChunkRefusal_word]
+  unfold auditReadWordRefusal auditReadFastRefusal
+  match opcode, h0 with
+  | 0, h => exact absurd rfl h
+  | 1, _ | 2, _ | 3, _ | 4, _ | 21, _ | 22, _ | 10, _ =>
+    exact auditEntryWordRefusal_eq _ _ _ _ _ _ fun _ => rfl
+  | 5, _ | 6, _ | 7, _ | 8, _ | 23, _ | 24, _ =>
+    exact auditEntryWordRefusal_eq _ _ _ _ _ _ fun j => hE 0 _ j
+  | 9, _ | 12, _ | 13, _ | 14, _ | 27, _ => rfl
+  | 11, _ =>
+    unfold auditEntryRefusal
+    dsimp only
+    rcases auditTrailFindWord_cases ctx reader st.declassificationAudit index with
+      ⟨h, hF⟩ | ⟨h, hF⟩
+    · simp only [h, hF, ↓reduceIte]
+    · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq]
+  | 15, _ | 16, _ | 17, _ | 25, _ =>
+    exact refusalSlotWordRefusal_eq _ _ _ _ fun _ => ⟨rfl, rfl⟩
+  | 18, _ | 19, _ | 20, _ =>
+    exact refusalSlotWordRefusal_eq _ _ _ _ fun s => ⟨hR _ s none, hR _ s _⟩
+  | 26, _ =>
+    exact refusalSlotWordRefusal_eq _ _ _ _ fun s => ⟨rfl, auditChunkRefusal_word s.receiver.word⟩
+  | 28, _ =>
+    simp only [UInt64.lt_iff_toNat_lt]
+  | 29, _ =>
+    simp only [UInt64.lt_iff_toNat_lt]
+    rfl
+  | _ + 30, _ => rfl
 
 /-- **An admitted read's write**: the word staged into the caller's return
 registers when it trapped with `Call`, nothing otherwise
 (`Architecture.writeCallReturnWord`). -/
-@[noinline] def auditReadPerform (tid : SeLe4n.ThreadId) (w : Nat) (st : SystemState) :
+@[noinline] def auditReadPerform (tid : SeLe4n.ThreadId) (w : UInt64) (st : SystemState) :
     SystemState :=
-  st.updateTcb tid (TCB.withCallReturnWord · w.toUInt64)
-
-/-- The opcode, index and chunk of a read, from the caller's registers: the
-index and chunk read as words (`auditReadFastCodeW`). -/
-@[inline] def auditReadCode (ctx : LabelingContext) (readerDomain : SecurityDomain)
-    (st : SystemState) (regs : SeLe4n.RegisterFile) : Nat :=
-  auditReadFastCodeW ctx readerDomain st (auditedArgWord regs 0).toNat
-    (auditedArgWord regs 1) (auditedArgWord regs 2)
+  st.updateTcb tid (TCB.withCallReturnWord · w)
 
 /-- **A monitor's audit read on the trail, in place**: the read's right, its
 opcode (checked on the word), the configured clearance, the reader and the
-monitor gate, then the word its code computes staged in place, or the
-refusal its code finds (`auditReadFastRefusal`), each a closed constant, or a
-word too wide for the return register refused; equal to the specification's
-arm (`auditReadTrailR_eq`). -/
+monitor gate, then the word its code computes staged in place
+(`auditReadWordCode`; the refusal ledger's status word apart,
+`refusalStatusWordAt`), or the refusal the read finds (`auditReadWordRefusal`),
+each a closed constant; equal to the specification's arm
+(`auditReadTrailR_eq`). -/
 @[inline] def auditReadTrailR (ctx : LabelingContext) (regs : SeLe4n.RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
@@ -2692,13 +3156,19 @@ arm (`auditReadTrailR_eq`). -/
             | some reader =>
               if DomainFlowPolicy.legacyLattice.canFlow m
                   (embedLegacyLabel (ctx.threadLabelOf reader)) then
-                let code := auditReadCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st regs
-                if code = 0 then
-                  .error (auditReadFastRefusalW ctx (embedLegacyLabel (ctx.threadLabelOf reader))
-                    st (auditedArgWord regs 0).toNat (auditedArgWord regs 1)
-                    (auditedArgWord regs 2), st)
-                else if code - 1 < 2 ^ 64 then .ok ((), auditReadPerform tid (code - 1) st)
-                else .error (.auditFieldTooLarge, st)
+                let opcode := (auditedArgWord regs 0).toUInt32.toNat
+                if opcode = 12 then
+                  if st.declassificationRefusals.version < 576460752303423488 then
+                    .ok ((), auditReadPerform tid
+                      (refusalStatusWordAt st.declassificationRefusals) st)
+                  else .error (.auditFieldTooLarge, st)
+                else
+                  let code := auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+                    st opcode (auditedArgWord regs 1) (auditedArgWord regs 2)
+                  if code = 0 then
+                    .error (auditReadWordRefusal ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+                      st opcode (auditedArgWord regs 1) (auditedArgWord regs 2), st)
+                  else .ok ((), auditReadPerform tid (code - 1) st)
               else .error (.illegalAuthority, st)
           else .error (.illegalAuthority, st)
       else .error (.invalidSyscallArgument, st)
@@ -2752,22 +3222,60 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     | true =>
     have hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m)
         (embedLegacyLabel (ctx.threadLabelOf reader)) = true := hMon
-    simp only [hIs, ↓reduceIte, auditReadCode, auditReadFastCodeW_eq,
-      auditReadFastRefusalW_eq]
-    by_cases h0 : auditReadFastCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
-        (auditedArgWord regs 0).toNat (auditedArgWord regs 1).toNat
-        (auditedArgWord regs 2).toNat = 0
-    · have hR := auditReadFastRefusal_spec ctx m _ st _ _ _ hMon h0
-      simp only [hD] at hR
-      simp only [h0, ↓reduceIte, hR]
-    · obtain ⟨w, hw⟩ := Nat.exists_eq_succ_of_ne_zero h0
-      have hS := auditReadFastCode_spec ctx m _ st _ _ _ w hMon hw
-      simp only [hD] at hS
-      simp only [hw, Nat.add_one_ne_zero, ↓reduceIte, hS]
-      by_cases hFit : w < 2 ^ 64
-      · simp only [Nat.succ_sub_one, hFit, ↓reduceIte]
+    have hOpN : (auditedArgWord regs 0).toUInt32.toNat = (auditedArgWord regs 0).toNat := by
+      rw [UInt64.toNat_toUInt32]
+      exact Nat.mod_eq_of_lt (Nat.lt_trans hN (by decide))
+    simp only [hIs, ↓reduceIte, hOpN]
+    have hSpec := fun w => auditReadFastCode_spec ctx m _ st (auditedArgWord regs 0).toNat
+      (auditedArgWord regs 1).toNat (auditedArgWord regs 2).toNat w hMon
+    have hRef := auditReadFastRefusal_spec ctx m _ st (auditedArgWord regs 0).toNat
+      (auditedArgWord regs 1).toNat (auditedArgWord regs 2).toNat hMon
+    simp only [hD] at hSpec hRef
+    by_cases hTwelve : (auditedArgWord regs 0).toNat = 12
+    · have hS := hSpec (refusalStatusWord st.declassificationRefusals.nextSlot.val
+        st.declassificationRefusals.version) (by rw [hTwelve]; rfl)
+      simp only [hTwelve, ↓reduceIte, hS]
+      by_cases hV : st.declassificationRefusals.version < 576460752303423488
+      · simp only [hV, (refusalStatusWord_fits_iff _).mpr hV, ↓reduceIte, refusalStatusWordAt_eq]
         rfl
-      · simp only [Nat.succ_sub_one, hFit, ↓reduceIte]
+      · simp only [hV, mt (refusalStatusWord_fits_iff _).mp hV, ↓reduceIte]
+    simp only [hTwelve, ↓reduceIte]
+    by_cases hZ : (auditedArgWord regs 0).toNat = 0
+    · have hS := hSpec _ (by rw [hZ]; rfl)
+      have hW := auditStatusWordCode_toNat ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+        st.declassificationAudit
+      rw [hS]
+      simp only [hZ]
+      show (if auditStatusWordCode ctx _ st.declassificationAudit = 0 then _ else _) = _
+      by_cases hFit : auditStatusWord (auditWindowVisibleCount ctx
+          (embedLegacyLabel (ctx.threadLabelOf reader)) st.declassificationAudit 0
+          st.declassificationAudit.length 0) st.declassificationAudit.epoch < 2 ^ 64
+      · rw [if_pos hFit] at hW
+        have hNe : ¬ auditStatusWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+            st.declassificationAudit = 0 := fun h => by rw [h] at hW; cases hW
+        rw [if_neg hNe, if_pos hFit]
+        have hP := wordCount_pred hNe
+        rw [hW] at hP
+        rw [← UInt64.ofNat_toNat (x := auditReadWordCode _ _ _ _ _ _ - 1)]
+        rw [show (auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st 0
+          (auditedArgWord regs 1) (auditedArgWord regs 2) - 1).toNat = _ from Nat.succ.inj hP]
+        rfl
+      · rw [if_neg hFit] at hW
+        rw [if_pos (UInt64.toNat_inj.mp hW), if_neg hFit]
+        rfl
+    have hC := auditReadWordCode_eq ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
+      (auditedArgWord regs 0).toNat hZ hTwelve (auditedArgWord regs 1) (auditedArgWord regs 2)
+    rw [auditReadWordRefusal_eq _ _ _ _ hZ]
+    generalize auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
+      (auditedArgWord regs 0).toNat (auditedArgWord regs 1) (auditedArgWord regs 2) = code at hC ⊢
+    by_cases h0 : code = 0
+    · have hR := hRef (by rw [← hC, h0]; rfl)
+      simp only [h0, ↓reduceIte, hR]
+    · have hS := hSpec (code - 1).toNat (by rw [← hC, wordCount_pred h0])
+      simp only [h0, ↓reduceIte, hS, (code - 1).toNat_lt]
+      show _ = Except.ok ((), Architecture.writeCallReturnWord st tid (code - 1).toNat.toUInt64)
+      rw [show (code - 1).toNat.toUInt64 = code - 1 from UInt64.ofNat_toNat]
+      rfl
   · have hN : 30 ≤ (auditedArgWord regs 0).toNat := by
       have := mt UInt64.lt_iff_toNat_lt.mpr hOp
       simp only [UInt64.reduceToNat] at this
@@ -2835,7 +3343,7 @@ theorem auditReadOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecode
 signals**, extra capability 0's: the declassified signal of the notification it
 names with that capability's badge, the woken receiver's stash cleared and both
 deliveries staged (`auditedArmSpec_declassifySignal_trail`). -/
-@[inline] def declassifySignalTargetSpec (ctx : LabelingContext)
+noncomputable def declassifySignalTargetSpec (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (cap : Capability) : Kernel Unit :=
   match cap.target with
   | .object notifId =>
@@ -2885,7 +3393,7 @@ signalled state as the specification reads them (`recordDeclassifiedHops`). -/
   if hop then
     withTaintWordsAt st1 tid.toObjId fun c0 c1 c2 c3 c4 c5 c6 c7 cc cs =>
       recordEventInPlace c tid actorDomain notifDomain nid
-        (st1.declassificationAudit.epoch + st1.declassificationAudit.length) c0 c1 c2 c3 c4 c5 c6 c7 cc cs st1
+        (st1.declassificationAudit.epochWord + st1.declassificationAudit.lengthWord) c0 c1 c2 c3 c4 c5 c6 c7 cc cs st1
   else st1
 
 /-- **A stored `.declassifySignal`'s writes**: the badge stored in the
@@ -2896,8 +3404,8 @@ signal.  Out of line, so the words reach it as scalars, and returning the state
 alone, so no result record is built across the call. -/
 @[noinline] def declassifySignalStoredPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (hop : Bool) (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
+    (hop : Bool) (epoch : UInt64) (len : UInt64) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep .stored nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
@@ -2974,8 +3482,8 @@ the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalWokenPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
-    (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
+    (epoch : UInt64) (len : UInt64) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep (.toWaiter waiter) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
@@ -3006,9 +3514,9 @@ the caller's and the notification's words captured before the signal. -/
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
     (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (headCode tailCode : UInt64)
     (tag : QueuePPrevTag) (pprev next prev : UInt64)
-    (badge : SeLe4n.Badge) (hop : Bool) (epoch len : Nat)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
+    (badge : SeLe4n.Badge) (hop : Bool) (epoch len : UInt64)
+    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep (.toBound t) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
@@ -3117,7 +3625,7 @@ noncomputable def declassifySignalGeneralR (ctx : LabelingContext) (tid : SeLe4n
     | .ok ((), post) =>
         .ok ((), declassifySignalTaintStep (signalTaintCaseOf st (some cap)) (capObjectId cap) tid
           (st.taintWordsAt tid.toObjId) (st.taintWordsAt (capObjectId cap))
-          st.declassificationAuditEpoch st.declassificationAudit.length post)
+          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord post)
 
 /-- A `.declassifySignal` whose capability names no notification is the
 specification's refusal, with the error its code names. -/
@@ -3152,7 +3660,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
       | (_, .error e) => .error e
       | (st1, .ok _) =>
         if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
-            !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries) then
+            !st.declassificationAudit.hasRoom then
           .error .auditLogCapacityExceeded
         else .ok ((), donateToSignalled st (declassifySignalRecord executingCore signaler
           (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
@@ -3188,7 +3696,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
           liftLegacyContext_policy, legacyLattice_canFlow_embed,
           LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
           recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
-          hRoom1, hRoom, declassifySignalRecord, Bool.not_false, withTaintWordsAt_eq,
+          hRoom1, hRoom, AuditRing.hasRoom_eq, declassifySignalRecord, Bool.not_false, withTaintWordsAt_eq,
           decide_true, Bool.not_true, Bool.and_false]
         rw [recordEventInPlace_eq]
       · have hRoom1 : ¬ st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
@@ -3197,7 +3705,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
           liftLegacyContext_policy, legacyLattice_canFlow_embed,
           LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
           recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
-          hRoom1, hRoom, Bool.not_false, decide_false, Bool.true_and, Bool.not_false]
+          hRoom1, hRoom, AuditRing.hasRoom_eq, Bool.not_false, decide_false, Bool.true_and, Bool.not_false]
 
 
 
@@ -3207,7 +3715,7 @@ record: the refusal the specification answers after a signal that succeeds. -/
 @[inline] def declassifySignalAuditFull (ctx : LabelingContext) (st : SystemState)
     (signaler : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) : Bool :=
   !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
-    !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)
+    !st.declassificationAudit.hasRoom
 
 /-- The general form after a signal that succeeds: the trail's refusal when the
 hop is a downgrade with no room, else the record over the signalled state, the
@@ -3226,7 +3734,7 @@ theorem declassifySignalGeneralR_of_signal (ctx : LabelingContext) (tid : SeLe4n
       if declassifySignalAuditFull ctx st signaler nid then .error (.auditLogCapacityExceeded, st)
       else .ok ((), declassifySignalTaintStep (signalTaintCaseOf st (some cap)) nid tid
           (st.taintWordsAt tid.toObjId) (st.taintWordsAt nid)
-          st.declassificationAuditEpoch st.declassificationAudit.length
+          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
           (donateToSignalled st (declassifySignalRecord executingCore signaler
             (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
             nid (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) S) nid)) := by
@@ -3235,7 +3743,7 @@ theorem declassifySignalGeneralR_of_signal (ctx : LabelingContext) (tid : SeLe4n
     hT hCur hN hR, hS]
   simp only [declassifySignalAuditFull, capObjectId, hT]
   by_cases hF : (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
-      !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)) = true
+      !st.declassificationAudit.hasRoom) = true
   · rw [if_pos hF, if_pos hF]
   · rw [if_neg hF, if_neg hF]
 
@@ -3293,7 +3801,7 @@ specification (`declassifySignalTargetArmR_eq`). -/
                   (embedLegacyLabel (ctx.objectLabelOf nid)) nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
                   cap.signalBadge
                   (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
-                  st.declassificationAudit.epoch st.declassificationAudit.length
+                  st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
                   a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
             else .error (.objectNotFound, st)
           else
@@ -3318,7 +3826,7 @@ specification (`declassifySignalTargetArmR_eq`). -/
                         tcb.queuePPrevTag tcb.queuePPrevThread tcb.queueNextCode
                         tcb.queuePrevCode cap.signalBadge
                         (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
-                        st.declassificationAudit.epoch st.declassificationAudit.length
+                        st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
                         a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
                   else .error (queueRemoveRefusalError r, st)
                 | none => .error (.objectNotFound, st)
@@ -3335,7 +3843,7 @@ specification (`declassifySignalTargetArmR_eq`). -/
                   (embedLegacyLabel (ctx.objectLabelOf nid))
                   nid cap.signalBadge
                   (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
-                  st.declassificationAudit.epoch st.declassificationAudit.length
+                  st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
                   a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
         | none => .error (.objectNotFound, st)
     | .object _, none => .error (.illegalState, st)
@@ -3566,6 +4074,8 @@ theorem declassifySignalOperandArmR_eq (ctx : LabelingContext) (decoded : Syscal
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
+  rw [show st.declassificationAuditEpoch = st.declassificationAudit.epochWord.toNat from rfl,
+    show st.declassificationAudit.length = st.declassificationAudit.lengthWord.toNat from rfl]
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, hSid,
     syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     declassifySignalTaintStep_eq st tid decoded hSid _ _ _ _ _ (decode_taintWordsAt st tid.toObjId)

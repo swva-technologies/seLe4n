@@ -168,7 +168,8 @@ theorem declassificationPolicy_canDeclassify_iff (src dst : SeLe4n.Kernel.Securi
   obtain ⟨s⟩ := src
   obtain ⟨d⟩ := dst
   simp [declassificationPolicy, SeLe4n.Kernel.embedLegacyLabel,
-    SeLe4n.Kernel.SecurityLabel.kernelTrusted, SeLe4n.Kernel.SecurityLabel.highUntrusted]
+    SeLe4n.Kernel.SecurityLabel.kernelTrusted, SeLe4n.Kernel.SecurityLabel.highUntrusted,
+    SeLe4n.Kernel.SecurityDomain.id, ← UInt64.toNat_inj]
 
 /-- The exerciser's monitor clearance validates — it is the top — so its audit
     calls are not refused for want of a monitor. -/

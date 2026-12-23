@@ -564,7 +564,7 @@ so a protocol claiming to export any `Nat` cannot be honest — a value needing
 would need per-caller kernel state, which is not constructible (see
 `observerScopedGeneration_not_mountable`).  So the export is capped at
 `maxAuditFieldChunks` and **fails closed** above it.  `auditFieldBound_unreachable_in_kernel`
-states the concrete inequality that makes the cap unreachable in practice, and
+states that no recorded timestamp reaches the cap, and
 the reader still refuses rather than truncating, so the worst case is a refused
 read and never a silently wrong value.
 
@@ -581,7 +581,7 @@ def auditFieldChunkModulus : Nat := 4294967296
 
 /-- WS-SM SM9.A.2: the exported width, in chunks.  Four 32-bit chunks is 128
 bits (`auditFieldExportBound`), which `auditFieldBound_unreachable_in_kernel`
-shows no kernel-reachable value attains. -/
+shows no recorded timestamp attains. -/
 def maxAuditFieldChunks : Nat := 4
 
 /-- WS-SM SM9.A.2: `2^128`, the first value the reader refuses to export. -/
@@ -739,19 +739,15 @@ theorem auditReadField_reconstructs (v n : Nat)
 
 /-- WS-SM SM9.A.2: **the exported width is unreachable in the kernel.**
 
-The cap is arithmetic, not a hope — and this matters most for the timestamp,
-which is `epoch + index` over an epoch every drain advances, so "bounded in
-practice" is not available the way it is for object ids.  Reaching the cap would
-need `2^128` recorded downgrades; at one per nanosecond that is on the order of
-`10^22` years.  The reader still fails closed above it, so the worst case is a
-refused read rather than a silently truncated identity. -/
-theorem auditFieldBound_unreachable_in_kernel (epoch : Nat)
-    (hEpoch : epoch + maxDeclassificationAuditEntries < 2 ^ 128) :
-    ∀ i < maxDeclassificationAuditEntries,
-      (auditFieldChunkCount? (epoch + i)).isSome = true := by
-  intro i hi
+This matters most for the timestamp, which is `epoch + index` over an epoch every
+drain advances.  An entry's stamp is a machine word (`DeclassificationEvent.stamp`),
+and a drain that would leave no room for a later one is refused
+(`AuditRing.drainAdmitted`), so every timestamp has a chunk count and a read of it
+is never refused for its width. -/
+theorem auditFieldBound_unreachable_in_kernel (e : DeclassificationEvent) :
+    (auditFieldChunkCount? e.timestamp).isSome = true := by
   rw [auditFieldChunkCount?_isSome_iff]
-  omega
+  exact Nat.lt_trans e.stamp.toNat_lt (by decide)
 
 -- ============================================================================
 -- §3b  SM9.A.2 — the authorization basis's designation
@@ -797,7 +793,7 @@ def auditBasisByteOfChunk (chunkValue k : Nat) : Nat :=
   (chunkValue / 256 ^ k) % 256
 
 /-- WS-SM SM9.A.2: how many chunks a designation of `n` bytes occupies. -/
-def auditBasisChunkCount (n : Nat) : Nat := (n + 3) / 4
+noncomputable def auditBasisChunkCount (n : Nat) : Nat := (n + 3) / 4
 
 /-- WS-SM SM9.A.2 (**the designation's losslessness theorem**): extracting byte
 `j % 4` from chunk `j / 4` returns byte `j` of the designation, for every byte
@@ -863,7 +859,7 @@ theorem auditStatusLengthSlots_bounds_capacity :
 
 /-- WS-SM SM9.A.2: the status word — visible length in the low field, the drain
 generation above it. -/
-def auditStatusWord (visibleLength generation : Nat) : Nat :=
+noncomputable def auditStatusWord (visibleLength generation : Nat) : Nat :=
   visibleLength + generation * auditStatusLengthSlots
 
 /-- WS-SM SM9.A.2: decode the visible length. -/
@@ -1239,7 +1235,7 @@ theorem dominatingReader_sees_global_identity (index : Nat) (e : Declassificatio
 
 /-- WS-SM SM9.A.2: the core and the kernel-issued trust bit in one word.  Both
 components are structurally bounded, so this needs no chunk protocol. -/
-def auditCoreAndTrustWord (e : DeclassificationEvent) : Nat :=
+noncomputable def auditCoreAndTrustWord (e : DeclassificationEvent) : Nat :=
   e.originatingCore.val +
     auditFieldChunkModulus * (if e.authorizationBasis.kernelVerifiable then 1 else 0)
 
@@ -1293,7 +1289,7 @@ together, and both are bracketed by the version. -/
 
 /-- WS-SM SM9.B.10: the slot width of each bounded tag in a ring record's
 packed word — one byte each, which every tag fits with room to spare. -/
-def refusalTagSlots : Nat := 256
+@[inline] def refusalTagSlots : Nat := 256
 
 /-- WS-SM SM9.B.10: a core id fits a tag slot. -/
 theorem refusalTagSlots_bounds_core (c : CoreId) : c.val < refusalTagSlots := by
@@ -1360,7 +1356,7 @@ theorem refusalTagsWord_fits (r : DeclassificationRefusal) :
 
 /-- WS-SM SM9.B.10: the status word — the ring's next write position in the low
 field, the ledger's version above it. -/
-def refusalStatusWord (nextSlot version : Nat) : Nat :=
+noncomputable def refusalStatusWord (nextSlot version : Nat) : Nat :=
   nextSlot + version * refusalRingSize
 
 /-- WS-SM SM9.B.10: decode the write position. -/
@@ -1398,7 +1394,7 @@ theorem refusalStatusWord_fits (nextSlot version : Nat)
 /-- WS-SM SM9.B.10: the counters word — attempts in the low field, evictions
 above it.  Both components are `Fin`-bounded, so this word needs no premise at
 all. -/
-def refusalCountersWord (attempts dropped : Nat) : Nat :=
+noncomputable def refusalCountersWord (attempts dropped : Nat) : Nat :=
   attempts + dropped * (maxRefusalCount + 1)
 
 /-- WS-SM SM9.B.10: decode the attempt count. -/
@@ -1457,7 +1453,7 @@ Every arm resolves its index through `auditVisibleEntry?`, so an index past the
 end of the caller's own view is `.invalidArgument` and an entry the caller
 cannot see is indistinguishable from one that does not exist.  A value too wide
 to export is `.auditFieldTooLarge` — a refusal, never a truncation. -/
-def auditReadWord (ctx : GenericLabelingContext)
+noncomputable def auditReadWord (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
     (st : SystemState) (op : AuditReadOp) : Except KernelError Nat :=
   let isMonitor := auditMonitorAuthorized ctx monitorClearance reader
@@ -1923,35 +1919,38 @@ theorem auditReadStatus_global_generation_leaks :
   unfold auditStatusWord auditStatusLengthSlots
   decide
 
-/-- WS-SM SM9.A.2 (**why the per-observer drain token was not merely unbuilt but
-unbuildable**): there is no finite family of security domains to key per-observer
-state by.
+/-- A list shorter than `n`, `n` at most the word's `2 ^ 64` values, misses one of
+the first `n` domains. -/
+theorem securityDomain_missing_below (n : Nat) :
+    ∀ domains : List SecurityDomain, n ≤ 2 ^ 64 → domains.length < n →
+      ∃ k, k < n ∧ SecurityDomain.ofNat k ∉ domains := by
+  induction n with
+  | zero => intro l _ h; exact absurd h (Nat.not_lt_zero _)
+  | succ n ih =>
+    intro l hN hLen
+    by_cases hIn : SecurityDomain.ofNat n ∈ l
+    · have hErase := List.length_erase_of_mem hIn
+      have hPos : 0 < l.length := List.length_pos_of_mem hIn
+      obtain ⟨k, hk, hOut⟩ := ih (l.erase (SecurityDomain.ofNat n)) (by omega) (by omega)
+      refine ⟨k, by omega, fun hMem => hOut ?_⟩
+      have hNe : SecurityDomain.ofNat k ≠ SecurityDomain.ofNat n := fun h =>
+        absurd (SecurityDomain.ofNat_injective (by omega) (by omega) h) (by omega)
+      exact (List.mem_erase_of_ne hNe).mpr hMem
+    · exact ⟨n, by omega, hIn⟩
 
-`SecurityDomain.id` is an unbounded `Nat`, so for any list of domains a
-deployment might enumerate there is a domain outside it — hence no `Vector`
-indexed by reader, and no place to put an observer-scoped generation counter.
-The two-class rule of §4b is what replaces it: the generation a caller may see
-is the *global* epoch, and the gate decides whether it sees one at all. -/
-theorem observerScopedGeneration_not_mountable (domains : List SecurityDomain) :
-    ∃ d : SecurityDomain, d ∉ domains := by
-  refine ⟨⟨(domains.map (fun x => x.id)).foldr max 0 + 1⟩, ?_⟩
-  intro hMem
-  have hLe : ∀ (l : List SecurityDomain) (x : SecurityDomain), x ∈ l →
-      x.id ≤ (l.map (fun y => y.id)).foldr max 0 := by
-    intro l
-    induction l with
-    | nil => intro x hx; simp at hx
-    | cons a rest ih =>
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx'
-      · simp only [List.map_cons, List.foldr_cons]
-        exact Nat.le_max_left _ _
-      · have hRest := ih x hx'
-        simp only [List.map_cons, List.foldr_cons]
-        exact Nat.le_trans hRest (Nat.le_max_right _ _)
-  have := hLe domains _ hMem
-  simp only at this
-  omega
+/-- WS-SM SM9.A.2 (**why the per-observer drain token was not merely unbuilt but
+unbuildable**): no family of security domains smaller than the word's `2 ^ 64`
+values covers every observer.
+
+A domain is any machine word, so for any list of domains a deployment might
+enumerate there is a domain outside it — hence no `Vector` indexed by reader,
+and no place to put an observer-scoped generation counter.  The two-class rule
+of §4b is what replaces it: the generation a caller may see is the *global*
+epoch, and the gate decides whether it sees one at all. -/
+theorem observerScopedGeneration_not_mountable (domains : List SecurityDomain)
+    (hLen : domains.length < 2 ^ 64) : ∃ d : SecurityDomain, d ∉ domains :=
+  let ⟨k, _, hOut⟩ := securityDomain_missing_below _ domains (Nat.le_refl _) hLen
+  ⟨SecurityDomain.ofNat k, hOut⟩
 
 -- ============================================================================
 -- §5  SM9.A.3 — the drain
@@ -2023,14 +2022,22 @@ so surviving timestamps keep their identities and the next append cannot reuse
 one (`auditDrain_next_timestamp_fresh`).  Returns the new trail length, which
 for any caller the guard admits **is** its own new visible length
 (`auditDrain_returned_length_is_visible` — no longer conditional on an operator
-obligation). -/
-def auditDrainVisiblePrefix (ctx : GenericLabelingContext)
+obligation).
+
+The epoch is a machine word.  A drain that would carry a later stamp past it is
+refused with `.resourceExhausted` before anything is removed
+(`AuditRing.drainAdmitted`), as a mapping past its epoch's room is, so no stamp
+ever wraps onto one already issued. -/
+noncomputable def auditDrainVisiblePrefix (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId) (count : Nat) : Kernel Nat :=
   fun st =>
     if auditMonitorGate ctx monitorClearance st c && auditDrainViewComplete ctx st c then
       let removed := min count st.declassificationAudit.length
-      .ok (st.declassificationAudit.length - removed,
-           { st with declassificationAudit := st.declassificationAudit.dropFront removed })
+      if st.declassificationAudit.drainAdmitted removed then
+        .ok (st.declassificationAudit.length - removed,
+             { st with declassificationAudit := st.declassificationAudit.dropFront removed })
+      else
+        .error .resourceExhausted
     else
       .error .illegalAuthority
 
@@ -2052,6 +2059,22 @@ theorem auditDrain_unconfigured_denied (ctx : GenericLabelingContext)
   unfold auditMonitorGate
   cases auditReaderDomain ctx st c <;> rfl
 
+/-- A drain that succeeds had room in the epoch's word for what it removed. -/
+theorem auditDrain_room {ctx : GenericLabelingContext}
+    {monitorClearance : Option SecurityDomain} {c : CoreId} {count : Nat}
+    {st : SystemState} {n : Nat} {st' : SystemState}
+    (hStep : auditDrainVisiblePrefix ctx monitorClearance c count st = .ok (n, st')) :
+    st.declassificationAudit.drainAdmitted
+      (min count st.declassificationAuditLog.length) = true := by
+  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList]
+  unfold auditDrainVisiblePrefix at hStep
+  split at hStep
+  · dsimp only at hStep
+    split at hStep
+    · assumption
+    · cases hStep
+  · cases hStep
+
 /-- WS-SM SM9.A.3 (**the frame**): a successful drain writes the trail and the
 epoch and **nothing else** — not the object store, not the scheduler, not a
 single SM7 memory-model field — and passed **both** gates: the configured
@@ -2069,6 +2092,9 @@ theorem auditDrain_frame (ctx : GenericLabelingContext)
   unfold auditDrainVisiblePrefix at hStep
   split at hStep
   · rename_i hGate
+    dsimp only at hStep
+    split at hStep
+    case isFalse => cases hStep
     simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
     simp only [SystemState.declassificationAuditLog, AuditRing.length_toList]
     exact ⟨hStep.2.symm, hStep.1.symm, by simpa using hGate⟩
@@ -2129,7 +2155,7 @@ theorem auditDrain_returned_length_is_visible (ctx : GenericLabelingContext)
   show n = (auditLogVisibleTo ctx reader
     (st.declassificationAudit.dropFront
       (min count st.declassificationAuditLog.length)).toList).length
-  rw [AuditRing.toList_dropFront, hViewPost, List.length_drop, hn]
+  rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep), hViewPost, List.length_drop, hn]
 
 /-- WS-SM SM9.A.3: **a qualifying caller sees the whole trail.**
 
@@ -2647,7 +2673,8 @@ theorem auditDrain_preserves_wellFormed_at_epoch (ctx : GenericLabelingContext)
   show auditTimestampsFrom
     (st.declassificationAudit.dropFront (min count st.declassificationAuditLog.length)).epoch
     (st.declassificationAudit.dropFront (min count st.declassificationAuditLog.length)).toList = true
-  rw [AuditRing.toList_dropFront, AuditRing.epoch_dropFront]
+  rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep),
+    AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
   exact auditTimestampsFrom_drop _ _ _ hWF
 
 /-- WS-SM SM9.A.3: the epoch is **monotone** — a drain advances it, never
@@ -2659,8 +2686,9 @@ theorem auditDrain_monotone_epoch (ctx : GenericLabelingContext)
     st.declassificationAuditEpoch ≤ st'.declassificationAuditEpoch := by
   obtain ⟨hSt', -, -⟩ := auditDrain_frame ctx monitorClearance c count st n st' hStep
   subst hSt'
-  show st.declassificationAuditEpoch ≤
-    st.declassificationAuditEpoch + min count st.declassificationAuditLog.length
+  show st.declassificationAudit.epoch ≤ (st.declassificationAudit.dropFront
+    (min count st.declassificationAuditLog.length)).epoch
+  rw [AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
   omega
 
 /-- WS-SM SM9.A.3 (**the headline the epoch exists for**): after a drain, the
@@ -2705,12 +2733,14 @@ theorem auditDrain_fully_clears_for_dominating_reader (ctx : GenericLabelingCont
   refine ⟨?_, ?_, ?_⟩
   · show (st.declassificationAudit.dropFront
       (min count st.declassificationAuditLog.length)).toList = []
-    rw [AuditRing.toList_dropFront]
+    rw [AuditRing.toList_dropFront _ _ (auditDrain_room hStep)]
     simp only [hMin]
     exact List.drop_length
   · simp only [hn, hMin]; omega
-  · show st.declassificationAuditEpoch + min count st.declassificationAuditLog.length =
-      st.declassificationAuditEpoch + st.declassificationAuditLog.length
+  · show (st.declassificationAudit.dropFront
+      (min count st.declassificationAuditLog.length)).epoch =
+      st.declassificationAudit.epoch + st.declassificationAuditLog.length
+    rw [AuditRing.epoch_dropFront _ _ (auditDrain_room hStep)]
     simp only [hMin]
 
 /-- WS-SM SM9.A.3: the returned length never exceeds the pre-state trail's —
@@ -3081,8 +3111,8 @@ overwrite it — so a hidden write removes an entry from that reader's view,
 which is §3.7's obligation (b) violated directly.  The counters carry the same
 defect independently: a saturating global `attemptCount` moves on hidden
 activity, so returning it to a partial reader leaks the same bit even with the
-ring fixed.  Partitioning by domain does not type — `SecurityDomain.id` is an
-unbounded `Nat`, so there is no finite family of domains to give a ring each
+ring fixed.  Partitioning by domain does not type — a domain is any
+machine word, so there is no practical family of domains to give a ring each
 (`observerScopedGeneration_not_mountable`, again).
 
 So the ledger is readable **only** under the configured monitor clearance, and
@@ -3471,7 +3501,7 @@ base-`2^32` digit, and the ledger's counters and tags are `Fin`s
 turns "would silently wrap after 2^55 drains, or after 2^59 refusals" into a
 refused read (`auditReadFromCore_word_fits`) — one guard covering both, because
 it is applied to the word rather than to the arm that produced it. -/
-def auditReadFromCore (ctx : GenericLabelingContext)
+noncomputable def auditReadFromCore (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId)
     (op : AuditReadOp) : Kernel Nat :=
   fun st =>

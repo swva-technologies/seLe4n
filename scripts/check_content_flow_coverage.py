@@ -542,7 +542,7 @@ SELF_TEST_ROGUE_SRC = f"""
 private def {SELF_TEST_ROGUE} (t : SeLe4n.Model.TCB) : SeLe4n.Model.TCB :=
   {{ t with taintCount := (SeLe4n.Model.TCB.withTaintWords t {{}}).taintCount + 1 }}
 
-private def {SELF_TEST_ROGUE_MATCH} (t : SeLe4n.Model.TCB) (c : Nat) :
+private def {SELF_TEST_ROGUE_MATCH} (t : SeLe4n.Model.TCB) (c : UInt64) :
     SeLe4n.Model.TCB :=
   match t with
   | {{ taintCount := _, .. }} => {{ t with taintCount := c }}
@@ -630,7 +630,7 @@ def rebuild_plant_src() -> str:
         for i, f in enumerate(fields))
     return f"""
 private def {SELF_TEST_ROGUE_REBUILD} (n : SeLe4n.Model.Notification)
-    (c : Nat) : SeLe4n.Model.Notification :=
+    (c : UInt64) : SeLe4n.Model.Notification :=
   match n with
   | ⟨{binders}⟩ => SeLe4n.Model.Notification.mk {args}
 """

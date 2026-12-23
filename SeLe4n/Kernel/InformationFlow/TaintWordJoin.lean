@@ -186,6 +186,31 @@ theorem toUInt64_eq_iff {n : Nat} (h : n < UInt64.size) (t : UInt64) :
 
 namespace TaintWords
 
+/-- A count word is one of the eight below the tag bound, or at least it. -/
+theorem count_cases (c : UInt64) :
+    c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 ∨ 8 ≤ c.toNat := by
+  simp only [← UInt64.toNat_inj, UInt64.reduceToNat]
+  omega
+
+/-- What the comparisons of a count at or past the tag bound answer. -/
+theorem count_past {c : UInt64} (h : 8 ≤ c.toNat) :
+    (0 < c ∧ 1 < c ∧ 2 < c ∧ 3 < c ∧ 4 < c ∧ 5 < c ∧ 6 < c ∧ 7 < c) ∧
+      (¬ c ≤ 1 ∧ ¬ c ≤ 2 ∧ ¬ c ≤ 3 ∧ ¬ c ≤ 4 ∧ ¬ c ≤ 5 ∧ ¬ c ≤ 6 ∧ ¬ c ≤ 7) := by
+  simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.reduceToNat]
+  omega
+
+/-- A comparison with the count word of a bounded tag list is the comparison
+with its length. -/
+theorem lt_countWord {n : Nat} (hn : n ≤ maxTaintTags) (k : UInt64) :
+    (k < UInt64.ofNat n) = (k.toNat < n) := by
+  simp only [maxTaintTags] at hn
+  rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
+theorem le_countWord {n : Nat} (hn : n ≤ maxTaintTags) (k : UInt64) :
+    (k ≤ UInt64.ofNat n) = (k.toNat ≤ n) := by
+  simp only [maxTaintTags] at hn
+  rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
 /-- The words of the saturated taint (`top_toWords`). -/
 @[inline] def topWords : TaintWords := { saturated := true }
 
@@ -205,7 +230,7 @@ theorem decode_eq_empty_iff (w : TaintWords) :
     simp [DeclassificationTaint.empty, hc]
   · have hne : w.toList ≠ [] := by
       simp only [toList, ne_eq, List.take_eq_nil_iff, not_or]
-      exact ⟨hc, by simp⟩
+      exact ⟨fun h => hc (UInt64.toNat_inj.mp h), by simp⟩
     have hb : (w.count == 0) = false := by simpa using hc
     simp only [hb, Bool.false_and, Bool.false_eq_true, iff_false]
     split
@@ -296,8 +321,9 @@ theorem insertWords_toWords (T : DeclassificationTaint) (t : UInt64) :
     rw [hIns]
     unfold insertWords
     simp only [hsW, Bool.false_eq_true, ↓reduceIte]
-    simp only [DeclassificationTaint.toWords, slot_beq]
     have hb := T.tags_bounded
+    simp only [DeclassificationTaint.toWords, slot_beq, lt_countWord hb, le_countWord hb,
+      UInt64.reduceToNat]
     by_cases hm : t.toNat ∈ T.tags
     · have hD := (mem_iff_slots T.tags hb t.toNat).mp hm
       have hI := insertTag_of_mem T.tags t.toNat T.tags_canonical hm
@@ -329,26 +355,26 @@ makes on the tag list, made on the words. -/
   (decide (c ≤ 7) || decide (w.tag6 < w.tag7))
 
 theorem toList_of_count (w : TaintWords) :
-    w.toList = [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count :=
+    w.toList = [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count.toNat :=
   rfl
 
 theorem canonical_eq (w : TaintWords) :
     w.canonical = tagsCanonicalB (w.toList.map UInt64.toNat) := by
   rw [toList_of_count]
   unfold canonical
-  match w.count with
-  | 0 => rfl
-  | 1 => rfl
-  | 2 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt]
-  | 3 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt]
-  | 4 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
-  | 5 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
-  | 6 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
-  | 7 => simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
-  | n + 8 =>
+  rcases count_cases w.count with h | h | h | h | h | h | h | h | h
+  · rw [h]; simp [tagsCanonicalB]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
+  · rw [h]; simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc]
+  · simp only [(count_past h).2]
     simp [tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt, Bool.and_assoc,
-      List.take_of_length_le (by simp : [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6,
-        w.tag7].length ≤ n + 8)]
+      List.take_of_length_le (by simpa using h : [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5,
+        w.tag6, w.tag7].length ≤ w.count.toNat)]
 
 /-- Words that fail the check decode to the saturated taint. -/
 theorem decode_of_not_canonical {w : TaintWords} (h : w.canonical = false) :
@@ -371,18 +397,22 @@ theorem decode_toWords_of_canonical {w : TaintWords} (h : w.canonical = true) :
   unfold decode
   rw [dif_pos (by rw [← canonical_eq, h])]
   simp only [DeclassificationTaint.toWords, written, toList_of_count]
-  match w.count with
-  | 0 => simp
-  | 1 => simp
-  | 2 => simp
-  | 3 => simp
-  | 4 => simp
-  | 5 => simp
-  | 6 => simp
-  | 7 => simp
-  | n + 8 =>
-    simp [List.take_of_length_le (by simp : [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5,
-      w.tag6, w.tag7].length ≤ n + 8)]
+  rcases count_cases w.count with h | h | h | h | h | h | h | h | h
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · rw [h]; simp
+  · have hC : (if w.count ≤ 8 then w.count else 8) = 8 := by
+      split
+      · next h' => exact UInt64.toNat_inj.mp (Nat.le_antisymm (UInt64.le_iff_toNat_le.mp h') h)
+      · rfl
+    simp only [(count_past h).1, hC]
+    simp [List.take_of_length_le (by simpa using h : [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4,
+      w.tag5, w.tag6, w.tag7].length ≤ w.count.toNat)]
 
 theorem decode_tags_of_canonical {w : TaintWords} (h : w.canonical = true) :
     w.decode.tags = w.toList.map UInt64.toNat := by
@@ -451,18 +481,18 @@ theorem join_eq_impl : @join = @joinImpl := by
       cases hs : b.saturated
       · simp only [Bool.false_eq_true, ↓reduceIte]
         rw [← decode_toWords_of_canonical ha, toList_of_count]
-        match b.count with
-        | 0 => simp
-        | 1 => simp [insertWords_toWords]
-        | 2 => simp [insertWords_toWords]
-        | 3 => simp [insertWords_toWords]
-        | 4 => simp [insertWords_toWords]
-        | 5 => simp [insertWords_toWords]
-        | 6 => simp [insertWords_toWords]
-        | 7 => simp [insertWords_toWords]
-        | n + 8 =>
-          simp [insertWords_toWords, List.take_of_length_le (by simp : [b.tag0, b.tag1, b.tag2,
-            b.tag3, b.tag4, b.tag5, b.tag6, b.tag7].length ≤ n + 8)]
+        rcases count_cases b.count with h | h | h | h | h | h | h | h | h
+        · rw [h]; simp
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · rw [h]; simp [insertWords_toWords]
+        · simp only [(count_past h).1]
+          simp [insertWords_toWords, List.take_of_length_le (by simpa using h : [b.tag0, b.tag1,
+            b.tag2, b.tag3, b.tag4, b.tag5, b.tag6, b.tag7].length ≤ b.count.toNat)]
       · rfl
 
 /-- WS-ZA ZA5.12: **the words of a singleton taint**, written directly: one
@@ -491,7 +521,7 @@ condition is folded back into a choice of whole records, which builds them. -/
 @[noinline] def selectWord (c : Bool) (x y : UInt64) : UInt64 := if c then x else y
 
 /-- One of two counts (`selectWord`). -/
-@[noinline] def selectCount (c : Bool) (x y : Nat) : Nat := if c then x else y
+@[noinline] def selectCount (c : Bool) (x y : UInt64) : UInt64 := if c then x else y
 
 /-- One of two saturation bits (`selectWord`). -/
 @[noinline] def selectBit (c : Bool) (x y : Bool) : Bool := if c then x else y
@@ -582,21 +612,19 @@ theorem joinImpl_eq_flat (a b : TaintWords) : joinImpl a b = joinFlat a b := by
   funext a b
   rw [join_eq_impl, joinImpl_eq_flat]
 
-/-- WS-ZA ZA5.12: `singletonWords` as compiled: its two outcomes chosen field by
-field, so a fused origination's singleton reaches the join as scalars
-(`singletonWordsFlat_eq`). -/
-@[inline] def singletonWordsFlat (t : Nat) : TaintWords :=
-  selectWords (decide (t < UInt64.size)) { tag0 := t.toUInt64, count := 1 } topWords
+/-- The words of the tag set holding one stamp, from the stamp's word: a word is
+always in range, so no width is tested (`singletonOfWord_eq`). -/
+@[inline] def singletonOfWord (t : UInt64) : TaintWords := { tag0 := t, count := 1 }
 
-theorem singletonWordsFlat_eq (t : Nat) : singletonWordsFlat t = singletonWords t := by
-  unfold singletonWordsFlat singletonWords
-  rw [selectWords_eq]
-  by_cases h : t < UInt64.size <;> simp [h]
+theorem singletonOfWord_eq (t : UInt64) : singletonOfWord t = singletonWords t.toNat := by
+  unfold singletonOfWord singletonWords
+  rw [if_pos t.toNat_lt]
+  simp
 
 /-- The words a singleton is written as decode to the singleton. -/
-@[simp] theorem decode_singletonWordsFlat (t : Nat) :
-    (singletonWordsFlat t).decode = DeclassificationTaint.singleton t := by
-  rw [singletonWordsFlat_eq, singletonWords_eq, DeclassificationTaint.decode_toWords]
+@[simp] theorem decode_singletonOfWord (t : UInt64) :
+    (singletonOfWord t).decode = DeclassificationTaint.singleton t.toNat := by
+  rw [singletonOfWord_eq, singletonWords_eq, DeclassificationTaint.decode_toWords]
 
 /-- The words a join writes decode to the join of the operands' taints. -/
 @[simp] theorem decode_join (a b : TaintWords) :

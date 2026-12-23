@@ -340,7 +340,10 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
     cases h
     unfold auditDrainVisiblePrefix at hA
     split at hA
-    · cases hA
+    · dsimp only at hA
+      split at hA
+      case isFalse => cases hA
+      cases hA
       exact hW (.of_kept ((savedRegsKeptExcept.of_objects_eq rfl).trans
         (writeCallReturnWord_savedRegsKeptExcept _ tid _ hInv)) fun _ e => e ▸ hFr)
     · cases hA
