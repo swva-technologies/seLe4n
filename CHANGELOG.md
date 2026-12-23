@@ -1,3 +1,31 @@
+## v0.37.176 — Information-flow labels, stamps and the audit read as machine words (WS-SX SX53.3)
+
+The information-flow state and the audit syscalls hold and compute machine
+words. The no-allocation census's bignum total falls 1507 to 949; every other
+total is unchanged, no row is new, and the store-hold and compiled-reach pins
+do not grow.
+
+- **Security domains are words.** `SecurityDomain` holds a `UInt64`, and the
+  label tables, the flow checks, the taint words and the declassification
+  records read it as one.
+- **The audit trail counts in words.** An event's stamp, the ring's epoch and
+  its length are words, and a stamp always fits: the ring's type bounds the
+  epoch, so `epoch + length` never wraps.
+- **A drain is refused when the epoch has no room.** A drain that would carry a
+  later stamp past the word is refused `resourceExhausted` before anything is
+  removed (`AuditRing.drainAdmitted`), as a mapping past its epoch's room is.
+- **The audit read is computed in words.** The visible-entry search, the visible
+  count, each field's chunks, the basis string, the refusal ledger's slots and
+  the causality verdicts are read as words (`auditReadWordCode`,
+  `auditReadWordRefusal`), each proven the specification's answer. The number
+  forms are proof bridges and are not compiled.
+- **Taint joins count in words.** The recorded window, the seeded tags and a
+  taint row's length are words.
+- **Suites on the kernel's arms.** The information-flow suite's audit reads and
+  drains run the compiled arms a syscall runs. A partial reader is refused
+  there, so the rows that read through the specification's partial view now
+  check that view (`auditLogVisibleTo`) or the refusal.
+
 ## v0.37.175 — Capability slots as machine words (WS-SX SX53.3)
 
 A CNode's slots are one flat array of machine words, eight to a slot, as seL4's

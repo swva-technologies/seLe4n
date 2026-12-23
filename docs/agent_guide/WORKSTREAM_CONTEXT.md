@@ -2675,7 +2675,9 @@ code may assume:
   array (`CapArray`, `v0.37.175`): `CNode.cells`, `Capability.target` and any
   `Option Capability` are proof views, and compiled code passes a slot's words
   or its place, because a capability handed to an out-of-line function is
-  built on the heap.  A scheduling context names its
+  built on the heap.  Security domains, taint counts and the audit trail's
+  stamps, epoch and length are words too (`v0.37.176`), and the audit read
+  computes its answer in words.  A scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,

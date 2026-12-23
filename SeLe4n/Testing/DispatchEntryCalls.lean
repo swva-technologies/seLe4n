@@ -95,6 +95,20 @@ the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -
     RefusalCarrying Unit := fun st =>
   invocationOperandArmR ctx sid capAddr xc rf tid core operand st
 
+/-- `auditReadOperandArmR`, compiled once. -/
+@[noinline] def auditReadOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
+    RefusalCarrying Unit := fun st =>
+  auditReadOperandArmR ctx rf capAddr tid core operand st
+
+/-- `auditDrainOperandArmR`, compiled once. -/
+@[noinline] def auditDrainOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
+    RefusalCarrying Unit := fun st =>
+  auditDrainOperandArmR ctx rf capAddr tid core operand st
+
 /-- `syscallDispatchCrossCoreStep`, compiled once. -/
 @[noinline] def dispatchCrossCoreStep (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32)

@@ -62,7 +62,7 @@ admitted form does not take.  It matches on the syscall and runs that call's
 arm alone, and inlined at a caller naming the syscall the match folds, so each
 call's compiled path carries no other syscall's arm; an identifier
 `routedAudited` refuses never reaches the last branch. -/
-@[inline] def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (cap : Capability) : Kernel Unit :=
   match sid with
@@ -893,7 +893,7 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
 /-- An audit call's general form: the specification's arm, whose taint step is
 the identity (`auditTaintStep_eq`), every refusal carrying the state it was
 handed.  Inlined, so a caller naming the syscall runs that call's arm alone. -/
-@[inline] def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs : SeLe4n.RegisterFile)
+noncomputable def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) : RefusalCarrying Unit :=
   fun st =>

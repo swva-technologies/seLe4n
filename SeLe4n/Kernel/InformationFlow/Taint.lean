@@ -959,7 +959,7 @@ def canonicalCode (w : TaintWords) : Bool :=
 
 /-- WS-ZA ZA6.35: whether `t` is among the words in use, read off the words
 (`memCode_eq`). -/
-def memCode (w : TaintWords) (t : Nat) : Bool :=
+noncomputable def memCode (w : TaintWords) (t : Nat) : Bool :=
   (decide (0 < w.count) && wordNamesNat w.tag0 t) ||
   (decide (1 < w.count) && wordNamesNat w.tag1 t) ||
   (decide (2 < w.count) && wordNamesNat w.tag2 t) ||
@@ -991,7 +991,7 @@ theorem memCode_eq (w : TaintWords) (t : Nat) :
 /-- WS-ZA ZA6.35: **whether the taint the words name carries `t`**, read off the
 words (`decode_contains_eq`): a decode that would build the tag list is never
 run. -/
-@[inline] def containsCode (w : TaintWords) (t : Nat) : Bool :=
+noncomputable def containsCode (w : TaintWords) (t : Nat) : Bool :=
   if w.canonicalCode then w.saturated || w.memCode t else true
 
 theorem decode_contains_eq (w : TaintWords) (t : Nat) :

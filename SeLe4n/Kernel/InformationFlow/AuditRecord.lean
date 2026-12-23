@@ -883,7 +883,7 @@ theorem recordEvent_eq (r : AuditRing)
 window loses its first `k` entries; the slots are not written.  A drain past the
 word's room (`drainAdmitted`) leaves the ring as it is; the drain refuses before
 it reaches one. -/
-def dropFront (r : AuditRing) (k : Nat) : AuditRing :=
+noncomputable def dropFront (r : AuditRing) (k : Nat) : AuditRing :=
   if h : r.drainAdmitted k = true then
     ⟨r.slots, UInt64.ofNat (r.length - k), r.epochWord + UInt64.ofNat k,
       Nat.le_trans (Nat.mod_le _ _) (Nat.le_trans (Nat.sub_le _ _) r.length_le), by
@@ -985,7 +985,7 @@ theorem entriesFrom_eq_drop (r : AuditRing) (k : Nat) :
 
 /-- The empty ring with `epoch` entries drained before it; an epoch past the
 word's room reads as `0`. -/
-def emptyAt (epoch : Nat) : AuditRing :=
+@[inline] def emptyAt (epoch : Nat) : AuditRing :=
   if h : epoch + maxDeclassificationAuditEntries < 2 ^ 64 then
     ⟨empty.slots, 0, UInt64.ofNat epoch, by decide, by
       rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : epoch < 2 ^ 64)]; exact h⟩

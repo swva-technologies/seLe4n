@@ -793,7 +793,7 @@ def auditBasisByteOfChunk (chunkValue k : Nat) : Nat :=
   (chunkValue / 256 ^ k) % 256
 
 /-- WS-SM SM9.A.2: how many chunks a designation of `n` bytes occupies. -/
-def auditBasisChunkCount (n : Nat) : Nat := (n + 3) / 4
+noncomputable def auditBasisChunkCount (n : Nat) : Nat := (n + 3) / 4
 
 /-- WS-SM SM9.A.2 (**the designation's losslessness theorem**): extracting byte
 `j % 4` from chunk `j / 4` returns byte `j` of the designation, for every byte
@@ -859,7 +859,7 @@ theorem auditStatusLengthSlots_bounds_capacity :
 
 /-- WS-SM SM9.A.2: the status word — visible length in the low field, the drain
 generation above it. -/
-def auditStatusWord (visibleLength generation : Nat) : Nat :=
+noncomputable def auditStatusWord (visibleLength generation : Nat) : Nat :=
   visibleLength + generation * auditStatusLengthSlots
 
 /-- WS-SM SM9.A.2: decode the visible length. -/
@@ -1235,7 +1235,7 @@ theorem dominatingReader_sees_global_identity (index : Nat) (e : Declassificatio
 
 /-- WS-SM SM9.A.2: the core and the kernel-issued trust bit in one word.  Both
 components are structurally bounded, so this needs no chunk protocol. -/
-def auditCoreAndTrustWord (e : DeclassificationEvent) : Nat :=
+noncomputable def auditCoreAndTrustWord (e : DeclassificationEvent) : Nat :=
   e.originatingCore.val +
     auditFieldChunkModulus * (if e.authorizationBasis.kernelVerifiable then 1 else 0)
 
@@ -1289,7 +1289,7 @@ together, and both are bracketed by the version. -/
 
 /-- WS-SM SM9.B.10: the slot width of each bounded tag in a ring record's
 packed word — one byte each, which every tag fits with room to spare. -/
-def refusalTagSlots : Nat := 256
+@[inline] def refusalTagSlots : Nat := 256
 
 /-- WS-SM SM9.B.10: a core id fits a tag slot. -/
 theorem refusalTagSlots_bounds_core (c : CoreId) : c.val < refusalTagSlots := by
@@ -1356,7 +1356,7 @@ theorem refusalTagsWord_fits (r : DeclassificationRefusal) :
 
 /-- WS-SM SM9.B.10: the status word — the ring's next write position in the low
 field, the ledger's version above it. -/
-def refusalStatusWord (nextSlot version : Nat) : Nat :=
+noncomputable def refusalStatusWord (nextSlot version : Nat) : Nat :=
   nextSlot + version * refusalRingSize
 
 /-- WS-SM SM9.B.10: decode the write position. -/
@@ -1394,7 +1394,7 @@ theorem refusalStatusWord_fits (nextSlot version : Nat)
 /-- WS-SM SM9.B.10: the counters word — attempts in the low field, evictions
 above it.  Both components are `Fin`-bounded, so this word needs no premise at
 all. -/
-def refusalCountersWord (attempts dropped : Nat) : Nat :=
+noncomputable def refusalCountersWord (attempts dropped : Nat) : Nat :=
   attempts + dropped * (maxRefusalCount + 1)
 
 /-- WS-SM SM9.B.10: decode the attempt count. -/
@@ -1453,7 +1453,7 @@ Every arm resolves its index through `auditVisibleEntry?`, so an index past the
 end of the caller's own view is `.invalidArgument` and an entry the caller
 cannot see is indistinguishable from one that does not exist.  A value too wide
 to export is `.auditFieldTooLarge` — a refusal, never a truncation. -/
-def auditReadWord (ctx : GenericLabelingContext)
+noncomputable def auditReadWord (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
     (st : SystemState) (op : AuditReadOp) : Except KernelError Nat :=
   let isMonitor := auditMonitorAuthorized ctx monitorClearance reader
@@ -2028,7 +2028,7 @@ The epoch is a machine word.  A drain that would carry a later stamp past it is
 refused with `.resourceExhausted` before anything is removed
 (`AuditRing.drainAdmitted`), as a mapping past its epoch's room is, so no stamp
 ever wraps onto one already issued. -/
-def auditDrainVisiblePrefix (ctx : GenericLabelingContext)
+noncomputable def auditDrainVisiblePrefix (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId) (count : Nat) : Kernel Nat :=
   fun st =>
     if auditMonitorGate ctx monitorClearance st c && auditDrainViewComplete ctx st c then
@@ -3501,7 +3501,7 @@ base-`2^32` digit, and the ledger's counters and tags are `Fin`s
 turns "would silently wrap after 2^55 drains, or after 2^59 refusals" into a
 refused read (`auditReadFromCore_word_fits`) — one guard covering both, because
 it is applied to the word rather than to the arm that produced it. -/
-def auditReadFromCore (ctx : GenericLabelingContext)
+noncomputable def auditReadFromCore (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId)
     (op : AuditReadOp) : Kernel Nat :=
   fun st =>

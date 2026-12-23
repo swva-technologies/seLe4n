@@ -174,7 +174,7 @@ canonical statement is in the [specification](../spec/SELE4N_SPEC.md).
 seL4 uses a binary high/low partition. seLe4n generalizes to a parameterized N-domain framework with two complementary systems:
 
 - **Legacy `SecurityLabel`** — two-dimensional product label (confidentiality × integrity) with four fixed security classes, providing backward-compatible Bell-LaPadula/Biba semantics.
-- **Generic `SecurityDomain`** — Nat-indexed domain identifier with pluggable `DomainFlowPolicy` supporting arbitrary domain counts and custom flow relations (linear order, flat lattice, or application-specific policies).
+- **Generic `SecurityDomain`** — domain identifier held as a machine word with pluggable `DomainFlowPolicy` supporting arbitrary domain counts and custom flow relations (linear order, flat lattice, or application-specific policies).
 
 The legacy 2D system embeds into the generic N-domain system via `embedLegacyLabel` with a proven flow-preservation theorem. (The WS-G9-era fast-projection cluster — `computeObservableSet`, `projectStateFast`, `projectStateFast_eq` — was removed in W3-D; `projectState` in `Projection.lean` is the single projection path today.)
 
