@@ -2276,6 +2276,8 @@ theorem replyLookupRefusal_map {β γ : Type} (g : β → γ) (names : Bool) (ti
 @[inline] def replyRecvReplyAddr (rf : SeLe4n.RegisterFile) : SeLe4n.CPtr :=
   SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.replyReg)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`dispatchOperandCheckedR`, continued**: a refusal before the operand's
 resolution is handed to `kPre`; a resolution that fails as `syscallResolveCap`
 fails -- the address not resolving, or the slot holding no capability user
@@ -2462,6 +2464,8 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
           exact fun h => hX2 ⟨hN', h.symm⟩
       · exact .inl ⟨rfl, fun ke s' h => by cases h⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The one-overflow-word route's operand arm**: the configure's, the
 service register's or the CNode copy's, with its fifth word `w`, and the CNode
 mint's refusal short of its sixth; no other syscall is routed here

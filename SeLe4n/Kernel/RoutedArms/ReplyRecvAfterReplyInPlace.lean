@@ -1273,6 +1273,8 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
         extraCaps label st) rfl _ ke _
   · rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The after-reply route where the reply answers, `fb` where it does not**:
 `replyRecvAfterReplyOr` on the reply register's word, continued in the
 compiled route (`replyRecvAfterReplyRoute`) on the state it is handed. -/

@@ -114,6 +114,8 @@ theorem getTcb?_buffer_eq_view (st : SystemState) (t : SeLe4n.ThreadId) :
 
 /-! ## What a read of a buffer's words reads -/
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- What a read of a thread's IPC-buffer words reads of an object: a thread's
 buffer slot and buffer address, and a frame itself -- the reads of
 `ipcBufferViewOf` without the CNodes, which a word read does not look up. -/

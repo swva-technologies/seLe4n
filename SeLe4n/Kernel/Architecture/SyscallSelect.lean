@@ -209,6 +209,8 @@ capability.  `none` when the lookup fails or the slot is empty. -/
 `seL4_MessageInfo_t`), read as a number below `2 ^ 52`. -/
 @[inline] def msgInfoWordLabel (w : UInt64) : Nat := (w >>> 12).toNat
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The operation the trapped registers select** for the thread `tcb`
 (seL4's `handleSyscall`, then `handleInvocation`'s `decodeInvocation` or
 `handleRecv`'s capability switch): the syscall `x7` names (`Syscall.ofWord?`),
@@ -224,6 +226,8 @@ the capability's type. -/
         (invokedCapType st tcb (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord regs layout.capPtrReg)))
         (msgInfoWordLabel (SeLe4n.readRegWord regs layout.msgInfoReg))
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The internal code of the selected operation**, the number the router and
 the decode branch on (`SyscallId.toNat`); `SyscallId.encodingBound`, which names
 no operation, when nothing is selected, so the decode refuses the call

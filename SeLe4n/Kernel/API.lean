@@ -266,6 +266,8 @@ theorem SyscallGate.lookupSlot_congr_getCNode? (gate : SyscallGate)
   | none => rfl
   | some root => exact lookupSlotFrom_congr_getCNode? st₁ st₂ hCNode root gate.capAddr
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `SyscallGate.lookupSlot` in continuation form (`lookupSlotFromK`). -/
 @[inline] def SyscallGate.lookupSlotK {α : Type} (gate : SyscallGate) (st : SystemState)
     (onErr : UInt64 → UInt64 → UInt64 → UInt64 → α)
@@ -423,6 +425,8 @@ capability is returned to it (`syscallLookedUpCap`). -/
   | error e => rfl
   | ok cap => dsimp only; split <;> rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The one resolution of an argument capability**: `syscallLookupCap` on the
 argument's gate, its refusals renumbered for argument capability `capNumber`
 (`KernelError.forArgumentCap`; `i + 1` for argument capability `i`, seL4's
@@ -499,6 +503,8 @@ def replySlotUsable (st : @& SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.
         | .replyCap rid => rid.word != 0
         | _ => false
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `lookupReplyCap` in continuation form (`lookupReplyCapK_eq`): its lookup
 fault handed on as its four words, so the entry re-checks a receive's reply
 capability without building a result. -/
@@ -1110,6 +1116,8 @@ reads it: its TCB's first space cell. -/
   | some (.tcb t) => t.cspaceRootCap
   | _ => none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The gate a thread's own syscall reads its reply capability through: its
 CSpace root, the reply authority (`lookupReplyCap` reads nothing else of a
 gate but its caller and root, `lookupReplyCap_congr`). -/
@@ -1883,6 +1891,8 @@ noncomputable def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDeco
   | some (replyAddr, lf) => if ke = .failedLookup false lf then some (replyAddr, lf) else none
   | none => none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `receiveReplyFaults` for a refusal handed on as its discriminant and
 payload words, in continuation form: only a refusal whose words are a
 `failedLookup` with the receive phase's `false` word re-runs the reply lookup,
@@ -2406,6 +2416,8 @@ is the authority whose maximum controlled priority bounds the new value. -/
       | some _ => validateThreadIdArg (⟨id.word⟩ : SeLe4n.ThreadId)
     | _ => .error (.invalidCapability 1)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-SX SX6.4 (D11)**: the authority of a SetPriority or SetMCPriority —
 the caller's extra capability 0 (`authCap?`, seL4's `excaprefs[0]`; none is
 `truncatedMessage`), resolved as a slot through the caller's CSpace, then
@@ -3066,6 +3078,8 @@ def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
           | .ok frameSlot => .ok (frameSlot, frameCap, frame)
       | _ => .error (.invalidCapability vspaceMapFrameCapNumber)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **WS-BP BP7.1 (`v0.36.11`): the slot a capability address names in the
 caller's own CSpace**, with the capability it holds and the object that
 capability names — the one resolution of a capability the caller holds, which
@@ -3231,6 +3245,8 @@ def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
   | some fhAddr, some cnAddr, some vrAddr => resolveSetSpaceAt callerTid cnAddr vrAddr fhAddr args st
   | _, _, _ => .error .truncatedMessage
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveCallerCapSlot` in continuation form: the slot is resolved through
 `lookupSlotK` and handed on as its CNode's and slot's words, so no gate, slot
 reference or result triple is built (`resolveCallerCapSlotK_eq`); a failed
@@ -3286,6 +3302,8 @@ theorem resolveCallerCapSlotK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
             cases cap.target <;> rfl
           · simp only [hIdle, hR, Bool.false_eq_true, ↓reduceIte]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: `resolveCallerCapObject` in continuation form —
 `resolveCallerCapSlotK` with the slot's words dropped, so the two continuation
 forms share one resolution as their direct forms do; no gate, slot reference,
@@ -3377,6 +3395,8 @@ theorem resolveDeclassifyTarget_ok (tid : SeLe4n.ThreadId) (xc : Nat) (st : Syst
         resolveCallerCapObject_ok tid addr declassifyTargetRight st cap oid hR
       exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveDeclassifyTarget` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair or result cell is built
 (`resolveDeclassifyTargetK_eq`). -/
@@ -3404,6 +3424,8 @@ theorem resolveDeclassifyTargetK_eq {α : Type} (tid : SeLe4n.ThreadId) (xc : Na
     | error e => rfl
     | ok r => obtain ⟨_, _⟩ := r; rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveDeclassifySignalTarget` in continuation form
 (`resolveDeclassifySignalTargetK_eq`). -/
 @[inline] def resolveDeclassifySignalTargetK {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
@@ -3487,6 +3509,8 @@ theorem resolveServiceEndpoint_ok (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc 
         exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt, hK⟩
       · rw [if_neg hK] at h; cases h
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveServiceEndpoint` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair or result cell is built
 (`resolveServiceEndpointK_eq`). -/
@@ -3543,6 +3567,8 @@ theorem serviceEndpointArm_ok {sid : SyscallId} {tid : SeLe4n.ThreadId} {xc : Na
   | error e => rw [hR] at h; cases h
   | ok p => obtain ⟨c, e⟩ := p; rw [hR] at h; exact ⟨c, e, rfl, h⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.4: `resolveSchedControlConfigureTarget` in continuation form,
 through `lookupSlotK`: no gate, slot reference, capability pair or result cell is
 built, so the configure's resolution allocates nothing
@@ -3615,6 +3641,8 @@ theorem resolveSchedControlConfigureTargetK_eq {α : Type} (callerTid : SeLe4n.T
               · rfl
           | _ => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: `resolveSetSpaceAt` in continuation form, through `lookupSlotK`,
 the three source slots handed on as words (`resolveSetSpaceAtK_eq`). -/
 @[inline] def resolveSetSpaceAtK {α : Type} (callerTid : SeLe4n.ThreadId)
@@ -3683,6 +3711,8 @@ theorem resolveSetSpaceAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
           · simp only [hV, Bool.not_false, ↓reduceIte]
       · simp only [hC, Bool.not_false, ↓reduceIte]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.4: `resolveVSpaceMapFrame` in continuation form: the frame
 capability's slot is resolved once, through `lookupSlotK`, and
 handed on as its CNode and slot, so no gate, slot reference, capability pair or
@@ -3824,6 +3854,8 @@ def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index 
           | .error e => .error e
           | .ok dst => .ok (src, dst)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveIssuingSlotsAt` in continuation form: the walks are `lookupSlotK`'s
 and `lookupSlotForCNodeOpK`'s, each slot handed on as words, so no slot
 reference or pair is built (`resolveIssuingSlotsAtK_eq`). -/
@@ -3950,6 +3982,8 @@ def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : S
           | some e => .error e
           | none => .ok (src, { cnode := cnodeId, slot := SeLe4n.Slot.ofNat offset })
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `retypeDestinationCNode` in continuation form: the walk is
 `lookupSlotForCNodeOpK`'s and the CNode is handed on as words, so no slot
 reference, option or pair is built (`retypeDestinationCNodeK_eq`).  The root is
@@ -4015,6 +4049,8 @@ theorem retypeDestinationCNodeK_eq {α : Type} (rootCap? : Option Capability)
             | object id => exact absurd hc (target_ne_object hT id)
             | _ => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveRetypeSlots` in continuation form: the walks are `lookupSlotK`'s and
 `retypeDestinationCNodeK`'s, each slot handed on as words, so no slot reference
 or pair is built (`resolveRetypeSlotsK_eq`). -/
@@ -4354,6 +4390,8 @@ noncomputable def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr roo
       | .error f => .error (.failedLookup false f)
       | .ok rootRef => .ok (parent, SystemState.lookupSlotCap st rootRef)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveMakePoolSlots` in continuation form (`resolveMakePoolSlotsK_eq`):
 the untyped's and the root's slots handed on, the root's capability read where
 it is used.  Its one caller answers with the refusal itself, so a failed lookup's
@@ -5317,6 +5355,8 @@ def resolvePageMapOperands (tid : SeLe4n.ThreadId) (frameCPtr rootCPtr : SeLe4n.
           | .error e => .error e
           | .ok args => .ok (rootId, args)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolvePageMapOperands` in continuation form, through
 `resolveCallerCapObjectK`: no capability pair, root pair or result pair is
 built (`resolvePageMapOperandsK_eq`). -/

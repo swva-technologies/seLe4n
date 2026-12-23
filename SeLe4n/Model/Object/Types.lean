@@ -638,10 +638,14 @@ set_option compiler.extract_closed false in
 @[csimp] theorem TCB.ipcBufferCap_eq_w : @TCB.ipcBufferCap = @TCB.ipcBufferCapW :=
   funext fun t => (t.capAtSlot_spaceCaps TCB.ipcBufferSlot (by decide)).symm
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The thread's CSpace root**: the object its CSpace root slot names. -/
 @[reducible, inline] def TCB.cspaceRoot (t : TCB) : SeLe4n.ObjId :=
   TCB.spaceCellObject t.cspaceRootCap
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The thread's VSpace root**: the object its VSpace root slot names. -/
 @[reducible, inline] def TCB.vspaceRoot (t : TCB) : SeLe4n.ObjId :=
   TCB.spaceCellObject t.vspaceRootCap

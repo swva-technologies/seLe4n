@@ -677,6 +677,8 @@ capability for only has three words read that the step never uses. -/
     | none => 0
   else 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The second thread whose receive path a reply-receive's transfers read**:
 on a reply-receive, the caller the reply capability in the reply register
 (`x6`, seL4-MCS `replyRegister`; the decode's `replyCPtr`) answers (`replyAnsweredCaller?`, the
