@@ -285,7 +285,7 @@ theorem untypedRecordsChild_iff (st : SystemState) (w x : SeLe4n.ObjId) :
 
 /-- The most slots `recorderAbove` climbs before the store is searched instead: a
 fixed bound, so no derivation tree lengthens the climb. -/
-def recorderClimb : Nat := 64
+noncomputable def recorderClimb : Nat := 64
 
 /-- **The recorder among the slots a slot is reached from**, as a word (the id
 of the untyped, `0` for none): the climb follows each slot's previous link, which
@@ -322,10 +322,19 @@ def recorderInStore (st : SystemState) (x : SeLe4n.ObjId) : UInt64 :=
 /-- **The untyped recording `x`**, read before the capability in slot `slot` of
 `cnode` is destroyed, as a word: the slots before and above it
 first (`recorderAbove`), then the store (`recorderInStore`). -/
-@[inline] def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
+noncomputable def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) : UInt64 :=
   let w := recorderAbove st x recorderClimb cnode slot
   if w != 0 then w else recorderInStore st x
+
+/-- `recorderWord` with the bound as a literal, so the image holds no constant for
+it; `recorderClimb` is the one owner (`recorderWord_eq_literal`). -/
+@[inline] def recorderWordLiteral (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) : UInt64 :=
+  let w := recorderAbove st x 64 cnode slot
+  if w != 0 then w else recorderInStore st x
+
+@[csimp] theorem recorderWord_eq_literal : @recorderWord = @recorderWordLiteral := rfl
 
 theorem recorderAbove_spec (st : SystemState) (x : SeLe4n.ObjId) :
     ∀ (n : Nat) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot),
