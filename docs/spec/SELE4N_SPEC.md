@@ -5773,8 +5773,9 @@ boot untyped and requires the one it finds to be an untyped capability
 
 The kernel reads finality off the slot's links (`SystemState.capIsFinal`,
 `Model/CapabilityFinality.lean`): its capability is compared by object id
-(`Capability.namesObjectWord`) with the capabilities in the slots its parent,
-first-child, `prev` and `next` words name, word reads and comparisons only.
+(`Capability.namesObjectWord`) with the capabilities in the slots its
+first-child, `prev` and `next` words name (`prev` and `next` name its parent at
+the ends of a sibling run), word reads and comparisons only.
 The specification stays "no other slot names the object"
 (`SystemState.capFinalSpec`), and the two are equal under the capability bundle
 (`capIsFinal_iff_capFinalSpec`, from `SystemState.capIsFinal_iff_of_shape`):
@@ -6327,22 +6328,26 @@ whose exits (finished, stopped at a preemption point, stuck) are continuations;
 the delete syscall (`cspaceDeleteSlotZombie`) and the revoke
 (`cspaceRevokePerformAt`) are the loop at fixed exits (`deleteLoop`,
 `deleteLoopK_eq`).  A delete that finalises and retires nothing keeps the
-in-place fast path.  Otherwise the loop runs passes, each starting again from
-the slot (`zombieSlotClass`): a pass finalises a thread it stands on that is
-not yet finalised (`finaliseFinalObject`, seL4's `finaliseCap`), deletes the
-object's next slot through the finalising delete when that slot is a leaf and
-looks at the object again, and goes down when the slot's capability names an
-object that still holds capabilities.  A pass ends when the object it stands on
-holds none, or with a thread the finalisation refuses deleted from the slot it
-stands on.  The way down is bounded by one more than the store holds
-(`zombieDepth`), and the bound never binds on a state the capability bundle
-holds in (`deleteLoopK_depth_never_binds`): a pass goes down only through a
-final capability, so the slot naming each object it reaches is the one it came
-through and it visits no object twice (`zombiePath_fresh`).  The slot keeps its
-capability while the passes run, as seL4's Zombie does, and nothing is carried
-from one pass to the next, so the preemption point sits between units; the slot
-is deleted last.  **The bound:** a unit is one write step (a revoke child's
-plain delete, a leaf's delete, a finalisation or a slot's final delete); the
+in-place fast path.  Otherwise each turn of the loop runs one unit
+(`deleteUnit`) from the slot down (`deleteUnitAt`, `zombieSlotClass`): it
+finalises a thread that is not yet finalised (`finaliseFinalObject`, seL4's
+`finaliseCap`), or deletes the object's next slot through the finalising delete
+when that slot is a leaf, or goes down when the slot's capability names an
+object that still holds capabilities.  Since `v0.37.178` a unit goes down
+through at most eight objects (`deleteDescentLimit`).  A deeper object is
+brought up instead, as seL4's `reduceZombie` brings up any nested one
+(`capSwapForDelete`): the two slots exchange capabilities
+(`SystemState.exchangeSlots`), so the inner object then holds its own last
+capability and what it held is one object closer to the top.  Before that a
+pass walked every level again after each unit, uncounted, so one call on a
+chain of nested CNodes did work proportional to its depth.  An object nested
+deeper than eight, or on a cycle, can therefore be left holding its own
+capability, as in seL4: nothing reaches it, and revoking its untyped deletes
+it.  The slot keeps its capability while the units run, as seL4's Zombie does,
+and nothing is carried from one unit to the next, so the preemption point sits
+between units; the slot is deleted last.  **The bound:** a unit is one write step (a revoke child's
+plain delete, a leaf's delete, a finalisation, an exchange or a slot's final
+delete), every turn that does not end the loop runs exactly one, and the
 loop counts them from 0 at each call and stops, its writes committed, after 100
 units or when the next unit could overrun the per-syscall ledger
 (`deletePreemptAfter`), unless that unit reached the goal (a revoke's source
@@ -6351,13 +6356,13 @@ while work remains (`deletePreemptionExit`); the arm answers the internal code
 `preempted`, the seam answers `.restarts`, and the thread re-issues the
 syscall.  The loop's exits push a code onto the state's report word and the arm
 pops it (`deleteExitReported`, `deleteRunOfReport`, joined to the loop at fixed
-exits by `@[csimp]`), so no exit builds a result on the heap.  No fuel bounds the
-loop: every move runs a unit or goes to a lower phase.  **Progress:** every
-unit only empties slots (`deleteLoop_slotsShrink`, each step a
-`FinalisingDeleteChain`, which gains a `finalise` step), and a run that spends
-a unit lowers the pair of occupied capability slots and unfinalised threads
-(`deleteMeasureLt`, well-founded; `deleteLoopK_progress`,
-`Capability/Invariant/Preservation/DeleteProgress.lean`), so a preempted run is
+exits by `@[csimp]`), so no exit builds a result on the heap.  The loop ends
+because it counts at most 100 turns.  **Progress:** no unit fills an empty slot
+(`SlotsShrink`, each step a `FinalisingDeleteChain`), and every unit lowers a
+well-founded measure (`deleteMeasureLt`, `deleteUnit_lower`): the occupied
+slots, then the unfinalised threads, then the slots whose capability names
+another object than the one holding it, which an exchange lowers
+(`Capability/Invariant/Preservation/DeleteProgress.lean`), so a preempted run is
 below its start (`zombieDeleteRunR_preempted_lower`,
 `cspaceRevokeRunR_preempted_lower`) and restarts end.  On every state the
 capability bundle holds in the loop never takes its stuck exit
@@ -9935,7 +9940,7 @@ splices the child out of the tree, its own children moving up to the source, so
 the loop reaches every descendant; the loop has no fuel and stops at a
 preemption point after 100 units (WS-SX SX53.3 part 2).  Every step is a
 finalising delete, so each destroyed frame capability's mapping goes with it,
-and the chain theorem (`deleteLoop_slotsShrink`, `FinalisingDeleteChain`)
+and the chain theorem (`FinalisingDeleteChain`)
 carries every invariant a single delete preserves.  The general revocation this replaced (a
 materialized descendant walk with a batch teardown afterwards) and its strict,
 streaming and transactional variants were removed with it.
@@ -10015,13 +10020,19 @@ revoke's detach restore the full form.
 part 4), as seL4's mapping database.  The tree is its edge list
 (`CapDerivationTree.edges`), with `parentOf` and `childrenOf` read off it; the
 child and parent index maps are gone.  Each CNode slot holds four links, its
-parent, first child, previous and next sibling, as two words each in
+first and last child and its previous and next slot, as two words each in
 `CNode.links` (a CNode word and a slot word, 0 for none), and a capability
 bundle conjunct says they agree with the tree (`cdtLinksAgree`,
-`LinksAgree`): a slot's parent link is its tree parent, its first-child link the
-newest of its children, and its sibling links its neighbours among its parent's
-children.  Every tree update is paired with its link writes
-(`SystemState.cdtAddChild`, `cdtSplice`, `cdtMove`), each writing
+`LinksAgree`): a slot's first-child link is the newest of its children and its
+last-child link the oldest, and its previous and next links are its neighbours
+among its parent's children, or the parent itself at either end of that run.  No
+slot but the two at the ends names its parent (since `v0.37.178`), so every tree
+update writes a fixed number of links however many children the slot has, as
+seL4's `cteMove` and `emptySlot` touch a slot's neighbours alone: at most five
+for a delete, six for a move and ten slots for an exchange.  The parent
+link every slot held before made a delete or a move of a slot with n children
+write n links in one unit.  Every tree update is paired with its link writes
+(`SystemState.cdtAddChild`, `cdtSplice`, `cdtMove`, `cdtExchange`), each writing
 only the link words of the slots the step touches and proven to keep the
 agreement (`cdtAddChild_agree` and its siblings); a splice of a slot outside
 every CNode is the identity.  The executable reads walk the links:
@@ -10187,7 +10198,7 @@ never exhausted first.  Three things that chain records:
   (`TCB.pendingCapsDropped`: every other field equal, registers kept,
   capability array shorter), which both conjuncts survive.
 - The loop's induction is **predicate-free and lives beside its definition**
-  (`deleteLoop_slotsShrink`, `FinalisingDeleteChain`), so the capability
+  (`FinalisingDeleteChain`), so the capability
   bundle's argument, the IPC bundle's and the teardown's are one answer rather
   than three: each discharges its property for one finalising delete.
 - The arm declares **no static lock footprint**, and that is a decision: the

@@ -8,7 +8,6 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 import Lean
 import SeLe4n
 import SeLe4n.Platform.Staged
-import SeLe4n.Testing.BootEntryContract
 import SeLe4n.Testing.NoAllocationAnalysis
 import SeLe4n.Testing.NoAllocationPins
 import SeLe4n.Testing.NoAllocationWitnesses
@@ -40,20 +39,6 @@ namespace SeLe4n.Testing.NoAllocationCensus
 
 open Lean Elab Command
 open SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.NoAllocationAnalysis
-
-/-- The kernel entries: each `@[export]` of the kernel image's modules, less the
-boot entries. -/
-def entries (env : Environment) : Array Name := Id.run do
-  let image := (moduleClosure env #[`SeLe4n, `SeLe4n.Platform.Staged]).filter
-    fun m => m.getRoot == `SeLe4n && !(`SeLe4n.Testing).isPrefixOf m
-  let boot := SeLe4n.Testing.BootEntryContract.bootEntries.map (·.symbol)
-  let names := env.header.moduleNames
-  let mut roots := #[]
-  for i in [0:names.size] do
-    if image.contains names[i]! then
-      for (n, sym) in exportAttr.ext.getModuleEntries env i do
-        unless boot.contains sym do roots := roots.push n
-  return roots
 
 /-- The failing classes a walk from `root` alone finds, each once, sorted. -/
 def classesFrom (all : Std.HashMap Name IR.Decl) (root : Name) : List String :=
@@ -91,7 +76,7 @@ run_cmd Command.liftTermElabM do
   unless (reconcile #[("fresh", "a", 1)] #[("fresh", "a", 1), ("fresh", "a", 1)]).size == 1 do
     failures := failures.push "witness reconcile: a doubled pin row passed"
   -- the kernel
-  let roots := entries env
+  let roots := kernelEntries env
   if roots.isEmpty then
     throwError "no-allocation census: no kernel entry was derived; a failed derivation is not an empty one"
   let (seen, s) := walk all roots

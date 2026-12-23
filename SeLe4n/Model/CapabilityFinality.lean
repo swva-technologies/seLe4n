@@ -84,15 +84,16 @@ two words name, read in place. -/
     | some k => k.namesObjectWord o
     | none => false
 
-/-- **No neighbour of `r` names the object word `o`**: neither its parent, its
-first child, nor its previous or next sibling. -/
+/-- **No neighbour of `r` names the object word `o`**: neither its first child,
+nor the slots its previous and next links name (a sibling, or its parent at
+either end of the sibling run). -/
 @[inline] def linksMissObject (st : SystemState) (r : SlotRef) (o : UInt64) : Bool :=
-  !st.linkNamesObject r .parent o && !st.linkNamesObject r .firstChild o &&
-    !st.linkNamesObject r .prev o && !st.linkNamesObject r .next o
+  !st.linkNamesObject r .firstChild o && !st.linkNamesObject r .prev o &&
+    !st.linkNamesObject r .next o
 
 /-- **Whether the capability in slot `slot` of `cnode` is final** (seL4's
-`isFinalCapability`): no slot its four derivation links name holds a capability
-naming the same object.  An empty slot and the audit-trail capability, which
+`isFinalCapability`): no slot its first-child, previous and next links name holds
+a capability naming the same object.  An empty slot and the audit-trail capability, which
 names nothing, are final.  It takes the slot's two words, so a caller builds no
 address record.  Equal to `capFinalSpec` under the capability bundle. -/
 def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : Bool :=
@@ -131,25 +132,27 @@ theorem linkNamesObject_iff (st : SystemState) (r : SlotRef) (f : LinkField) (o 
 
 theorem linksMissObject_iff (st : SystemState) (r : SlotRef) (o : SeLe4n.ObjId) :
     st.linksMissObject r o.word = true ↔
-      ∀ f x, st.slotLinkAt r f = some x → ¬ namesAt st.slotCapAt x o := by
+      ∀ f, f ≠ .lastChild → ∀ x, st.slotLinkAt r f = some x → ¬ namesAt st.slotCapAt x o := by
   unfold linksMissObject
   simp only [Bool.and_eq_true, Bool.not_eq_true', ← Bool.not_eq_true, linkNamesObject_iff]
   constructor
-  · rintro ⟨⟨⟨hp, hc⟩, hv⟩, hn⟩ f x hx hxo
+  · rintro ⟨⟨hc, hv⟩, hn⟩ f hf x hx hxo
     cases f
-    · exact hp ⟨x, hx, hxo⟩
+    · exact hf rfl
     · exact hc ⟨x, hx, hxo⟩
     · exact hn ⟨x, hx, hxo⟩
     · exact hv ⟨x, hx, hxo⟩
   · intro h
-    exact ⟨⟨⟨fun ⟨x, hx, hxo⟩ => h _ x hx hxo, fun ⟨x, hx, hxo⟩ => h _ x hx hxo⟩,
-      fun ⟨x, hx, hxo⟩ => h _ x hx hxo⟩, fun ⟨x, hx, hxo⟩ => h _ x hx hxo⟩
+    exact ⟨⟨fun ⟨x, hx, hxo⟩ => h _ (by decide) x hx hxo,
+      fun ⟨x, hx, hxo⟩ => h _ (by decide) x hx hxo⟩,
+      fun ⟨x, hx, hxo⟩ => h _ (by decide) x hx hxo⟩
 
 /-- **The reader is the link-level statement**: `capIsFinal` holds exactly when
-no slot a link of `r` names holds a capability naming the object `r`'s does. -/
+no slot a link of `r` but its last-child link names holds a capability naming the
+object `r`'s does. -/
 theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
     st.capIsFinal r.cnode r.slot = true ↔ ∀ o, namesAt st.slotCapAt r o →
-      ∀ f x, st.slotLinkAt r f = some x → ¬ namesAt st.slotCapAt x o := by
+      ∀ f, f ≠ .lastChild → ∀ x, st.slotLinkAt r f = some x → ¬ namesAt st.slotCapAt x o := by
   unfold capIsFinal
   cases hc : st.slotCapAt r with
   | none => simp [namesAt, hc]
@@ -230,7 +233,8 @@ theorem linksFinal_iff_of_shape {L : LinkView} {cdt : CapDerivationTree}
     (hL : LinksAgree L cdt) (hS : TreeShapeOver cdt cap present ut off)
     (hC : ∀ r, cdt.mentions r → cap r ≠ none) (hWF : cdt.edgeWellFounded)
     {r : SlotRef} {o : SeLe4n.ObjId} (hr : namesAt cap r o) :
-    (∀ f x, L r f = some x → ¬ namesAt cap x o) ↔ ∀ r', r' ≠ r → ¬ namesAt cap r' o := by
+    (∀ f, f ≠ .lastChild → ∀ x, L r f = some x → ¬ namesAt cap x o) ↔
+      ∀ r', r' ≠ r → ¬ namesAt cap r' o := by
   have capOf : ∀ {x}, namesAt cap x o → cap x ≠ none := fun ⟨c, hc, _⟩ => by simp [hc]
   constructor
   · intro hN r' hne hr'
@@ -246,37 +250,67 @@ theorem linksFinal_iff_of_shape {L : LinkView} {cdt : CapDerivationTree}
         cdt.siblingsOf r = M := fun hM hrM => by
       rcases hM with rfl | ⟨y, -, rfl⟩
       · exact siblingsOf_of_mem_roots hL hP.oneChain hrM
-      · exact hL.siblingsOf_of_mem_children hrM
+      · exact hL.tree.siblingsOf_of_mem_children hrM
     rcases (hS.sameObjectContiguous P hP o).neighbour (memP hr) hr (memP hr') hr' hne with
       ⟨X, x, Y, hPe, hx⟩ | ⟨X, x, Y, hPe, hx⟩
-    · rcases hP.forest.pred_cases hP.nodup hPe with ⟨hrx, -⟩ | ⟨M, hM, q, hq, hqx, hqr⟩
-      · exact hN .parent x (by rw [hL.parent]; exact (mem_childrenOf_iff_parentOf hL.childrenUnique x r).mp hrx) hx
+    · rcases hP.forest.pred_cases hP.nodup hPe with ⟨hrx, hhd⟩ | ⟨M, hM, q, hq, hqx, hqr⟩
+      · -- the slot before is the parent, which a first child's previous link names
+        refine hN .prev (by decide) x ?_ hx
+        have hp : SlotList.predIn (cdt.childrenOf x) r = none := by
+          cases he : SlotList.predIn (cdt.childrenOf x) r with
+          | none => rfl
+          | some w =>
+            have h1 := (hL.tree.next_eq_some_iff w r).mpr
+            have h2 := (hL.tree.firstChild_eq_some_iff x r).mp hhd
+            have h3 := h2.2
+            rw [hL.tree.prev, hL.tree.siblingsOf_of_mem_children hrx, he] at h3
+            cases h3
+        rw [hL.prev, hL.tree.siblingsOf_of_mem_children hrx, hp,
+          (mem_childrenOf_iff_parentOf hL.childrenUnique x r).mp hrx]
+        rfl
       · have hrM : r ∈ M := Classical.byContradiction fun hn => by
           rw [SlotList.predIn_of_not_mem hn] at hq; cases hq
-        have hLq : L r .prev = some q := by rw [hL.prev, hSib hM hrM]; exact hq
-        refine hN .prev q hLq ?_
+        have hLq : L r .prev = some q := by rw [hL.prev, hSib hM hrM, hq]; rfl
+        refine hN .prev (by decide) q hLq ?_
         rcases hqx with rfl | hd
         · exact hx
         · exact names_up_of_shape hS hC hr hd hx hqr
-    · rcases hP.forest.succ_cases hP.nodup hPe with hh | ⟨-, hs | ⟨y, -, hry, hs | ⟨-, hnd⟩⟩⟩
-      · exact hN .firstChild x (by rw [hL.firstChild]; exact hh) hx
+    · rcases hP.forest.succ_cases hP.nodup hPe with hh | ⟨-, hs | ⟨y, -, hry, hs | ⟨hsn, hnd⟩⟩⟩
+      · exact hN .firstChild (by decide) x (by rw [hL.firstChild]; exact hh) hx
       · have hrM : r ∈ cdt.rootChains.flatten := Classical.byContradiction fun hn => by
           rw [SlotList.succIn_of_not_mem hn] at hs; cases hs
-        exact hN .next x (by rw [hL.next, hSib (.inl rfl) hrM]; exact hs) hx
-      · exact hN .next x (by rw [hL.next, hL.siblingsOf_of_mem_children hry]; exact hs) hx
-      · refine hN .parent y (by rw [hL.parent]; exact (mem_childrenOf_iff_parentOf hL.childrenUnique y r).mp hry) ?_
+        exact hN .next (by decide) x (by rw [hL.next, hSib (.inl rfl) hrM, hs]; rfl) hx
+      · exact hN .next (by decide) x
+          (by rw [hL.next, hL.tree.siblingsOf_of_mem_children hry, hs]; rfl) hx
+      · -- `r` ends its sibling run, so its next link names the parent
+        refine hN .next (by decide) y (by
+          rw [hL.next, hL.tree.siblingsOf_of_mem_children hry, hsn,
+            (mem_childrenOf_iff_parentOf hL.childrenUnique y r).mp hry]
+          rfl) ?_
         exact Classical.byContradiction fun hy => hnd (belowOf hry hr hy x hx)
-  · intro hN f x hx
+  · intro hN f _ x hx
     refine hN x ?_
     rintro rfl
+    have hP := hL.parentOf_ne_self_of_wf hWF x
     cases f with
-    | parent => exact hL.parentOf_ne_self_of_wf hWF x (by rw [← hL.parent]; exact hx)
+    | lastChild =>
+      rw [hL.lastChild] at hx
+      obtain ⟨e, he, hp, hc⟩ := childrenOf_to_edge cdt x x (List.mem_of_getLast? hx)
+      exact edgeWellFounded_no_self_edge hWF he (hp.trans hc.symm)
     | firstChild =>
       rw [hL.firstChild] at hx
       obtain ⟨e, he, hp, hc⟩ := childrenOf_to_edge cdt x x (List.mem_of_mem_head? hx)
       exact edgeWellFounded_no_self_edge hWF he (hp.trans hc.symm)
-    | next => exact hL.next_ne_self x hx
-    | prev => exact hL.prev_ne_self x hx
+    | next =>
+      rw [hL.next] at hx
+      rcases Option.or_eq_some_iff.mp hx with e | ⟨-, e⟩
+      · exact hL.tree.next_ne_self x ((hL.tree.next x).trans e)
+      · exact hP e
+    | prev =>
+      rw [hL.prev] at hx
+      rcases Option.or_eq_some_iff.mp hx with e | ⟨-, e⟩
+      · exact hL.tree.prev_ne_self x ((hL.tree.prev x).trans e)
+      · exact hP e
 
 /-- **The reader is the specification under the shape**: `capIsFinal` holds
 exactly when no other slot names the object `r`'s capability names. -/

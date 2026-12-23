@@ -170,11 +170,8 @@ theorem transferFrame_linkAddChild (s : SystemState) (p c : SlotRef) :
   have step : ∀ (t : SystemState) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64),
       transferFrame t s → transferFrame (t.setSlotLinkWords o sl f c w) s :=
     fun t o sl f c w h => (transferFrame_setSlotLinkWords t o sl f c w).trans h
-  split
-  · exact step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _
-      (transferFrame.refl s))))
-  · exact step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _
-      (step _ _ _ _ _ _ (transferFrame.refl s)))))
+  split <;> exact step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _ (step _ _ _ _ _ _
+    (transferFrame.refl s))))
 
 theorem transferFrame_cdtAddChild (s : SystemState) (p c : SlotRef) (op : DerivationOp) :
     transferFrame (s.cdtAddChild p c op) s := by

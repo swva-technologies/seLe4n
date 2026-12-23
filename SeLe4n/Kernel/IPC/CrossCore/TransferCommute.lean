@@ -167,16 +167,11 @@ theorem linkAddChild_mapTcbInPlace (Z : SystemState) (p c : SlotRef) :
   unfold SystemState.linkAddChild
   simp only [slotLinkNodeWord_mapTcbInPlace_blind hG, slotLinkSlotWord_mapTcbInPlace_blind hG]
   rw [setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _]
-  generalize Z.setSlotLinkWords c.cnode c.slot .parent p.cnode.word p.slot.word
-    = Zp
+  generalize Z.setSlotLinkWords c.cnode c.slot .next _ _ = Zp
   rw [setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _]
-  generalize Zp.setSlotLinkWords c.cnode c.slot .next _ _ = Zq
-  rw [setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _]
-  generalize Zq.setSlotLinkWords c.cnode c.slot .prev 0 0 = Zr
-  split
-  · exact setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _
-  · rw [setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _,
-      setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _]
+  generalize Zp.setSlotLinkWords c.cnode c.slot .prev _ _ = Zq
+  split <;> rw [setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _,
+    setSlotLinkWords_mapTcbInPlace hG x _ _ _ _ _ _]
 
 theorem cdtAddChild_mapTcbInPlace (Z : SystemState) (p c : SlotRef) (op : DerivationOp) :
     (Z.mapTcbInPlace x G).cdtAddChild p c op = (Z.cdtAddChild p c op).mapTcbInPlace x G := by

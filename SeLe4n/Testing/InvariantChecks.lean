@@ -679,16 +679,27 @@ def objectLinkSlots (st : SystemState) : List SlotRef :=
     | _ => acc
 
 /-- **The derivation edges the slot links name**, as (parent, child) pairs read
-from the stored words: one for each slot (`objectLinkSlots`) whose parent link
-is set.  Since WS-ZA ZA5.3 part 5 the tree's edges are a ghost, so tests read
+from the stored words: for each slot (`objectLinkSlots`) with a first child, that
+child and the slots after it along the next links up to the one that names the
+slot again.  Since WS-ZA ZA5.3 part 5 the tree's edges are a ghost, so tests read
 the tree through the links that agree with it (`LinksAgree`). -/
 def linkedDerivationEdges (st : SystemState) : List (SlotRef × SlotRef) :=
-  (objectLinkSlots st).filterMap fun r => (st.slotLinkAt r .parent).map (·, r)
+  let slots := objectLinkSlots st
+  let fuel := slots.length + 1
+  slots.flatMap fun p =>
+    match st.slotLinkAt p .firstChild with
+    | none => []
+    | some c => (st.slotLinkAt.walk p fuel (some c)).map (p, ·)
+
+/-- **The parent the links give `r`**: the slot whose children along the links
+include it. -/
+def linkedParent (st : SystemState) (r : SlotRef) : Option SlotRef :=
+  ((linkedDerivationEdges st).find? (·.2 == r)).map (·.1)
 
 /-- Whether the slot links place `r` in the derivation tree: it has a parent, a
 child or a sibling. -/
 def linkMentions (st : SystemState) (r : SlotRef) : Bool :=
-  (st.slotLinkAt r .parent).isSome || (st.slotLinkAt r .firstChild).isSome ||
+  (st.slotLinkAt r .lastChild).isSome || (st.slotLinkAt r .firstChild).isSome ||
     (st.slotLinkAt r .next).isSome || (st.slotLinkAt r .prev).isSome
 
 /-- Every slot that holds a derivation link (`objectLinkSlots`, `linkMentions`). -/
@@ -697,55 +708,58 @@ def linkedSlots (st : SystemState) : List SlotRef :=
 
 /-- Runtime check of the derivation links each slot holds (seL4's mapping
 database), read from the stored words alone: since WS-ZA ZA5.3 part 5 the tree
-they agree with (`LinksAgree`) is a ghost.  The tree is the parent links
+they agree with (`LinksAgree`) is a ghost.  The tree is the child runs
 (`linkedDerivationEdges`); every other link must agree with it.  Read over every
 slot of the object store, a CNode's or a thread's (`objectLinkSlots`):
 
-- at each linked slot, the links agree locally: a next sibling names this slot
-  as its previous one and shares its parent, a previous sibling names this slot
-  as its next one, a slot with no previous sibling is its parent's first child,
-  and a first child names this slot as its parent and has no previous sibling;
+- at each linked slot, every link is answered: the slot its next link names has
+  it as its previous slot or, being its parent, as its last child; the slot its
+  previous link names has it as its next slot or, being its parent, as its first
+  child; its first child's previous link and its last child's next link name it;
+  and it has a first child exactly when it has a last one;
 - the slots with no parent form sibling chains: the chains from the linked
-  slots with no parent and no previous sibling end, repeat no slot between
+  slots with no parent and no previous slot end, repeat no slot between
   them, and list every linked slot with no parent (the boot builds one chain;
   a parentless slot no chain lists is a root alone, as `LinksAgree` allows);
 - every linked slot, and every slot a link names, holds a capability
   (`cdtCompleteness`);
 - each linked slot's parent chain reaches a root within one step per linked slot
   (`cdtAcyclicity`);
-- for every slot that is named as a parent or names a first child, the chain
-  from its first child along the next links ends, repeats no slot, and lists
-  exactly the slots whose parent link names it, so the link walks a revoke takes
-  find every child;
-- the tree's edge bound covers the parent links, since the link walks and the
+- for every slot with a first child, the chain from it along the next links up
+  to the slot itself repeats no slot and ends at the slot's last child, and no
+  slot lies in two such chains, so the link walk a revoke takes finds every child;
+- the tree's edge bound covers the child runs, since the link walks and the
   revoke loop take their fuel from it. -/
 private def cdtLinksConsistentCheck (st : SystemState) : List (String × Bool) :=
   let L := st.slotLinkAt
   let linked := linkedSlots st
   let edges := linkedDerivationEdges st
+  let parentOf : Std.HashMap SlotRef SlotRef :=
+    edges.foldl (fun m e => m.insert e.2 e.1) {}
   let consistentAt (r : SlotRef) : Bool :=
-    let up := L r .parent
     (match L r .next with
-      | some s => L s .prev == some r && L s .parent == up
+      | some s => L s .prev == some r || L s .lastChild == some r
       | none => true) &&
     (match L r .prev with
-      | some s => L s .next == some r
-      | none => match up with
-        | some p => L p .firstChild == some r
-        | none => true) &&
+      | some s => L s .next == some r || L s .firstChild == some r
+      | none => true) &&
     (match L r .firstChild with
-      | some c => L c .parent == some r && (L c .prev).isNone
-      | none => true)
+      | some c => L c .prev == some r
+      | none => true) &&
+    (match L r .lastChild with
+      | some c => L c .next == some r
+      | none => true) &&
+    (L r .firstChild).isSome == (L r .lastChild).isSome
   let occupied (r : SlotRef) : Bool := (st.slotCapAt r).isSome
   let namedOccupied (r : SlotRef) : Bool :=
-    [LinkField.parent, .firstChild, .next, .prev].all fun f =>
+    [LinkField.lastChild, .firstChild, .next, .prev].all fun f =>
       match L r f with
       | some x => occupied x
       | none => true
   let fuel := linked.length + 1
   let parentChainEnds (r : SlotRef) : Bool :=
     (List.range fuel).foldl (fun (cur : Option SlotRef) _ =>
-      cur.bind fun x => L x .parent) (some r) |>.isNone
+      cur.bind fun x => parentOf[x]?) (some r) |>.isNone
   let chainWalk (start : Option SlotRef) : Option (List SlotRef) :=
     let step := fun (acc : Option SlotRef × List SlotRef) (_ : Nat) =>
       match acc.1 with
@@ -753,26 +767,22 @@ private def cdtLinksConsistentCheck (st : SystemState) : List (String × Bool) :
       | none => acc
     let (rest, seen) := (List.range fuel).foldl step (start, [])
     if rest.isNone then some seen.reverse else none
-  let childWalk (p : SlotRef) : Option (List SlotRef) := chainWalk (L p .firstChild)
-  let roots := linked.filter fun r => (L r .parent).isNone
+  let roots := linked.filter fun r => parentOf[r]?.isNone
   let rootChains : Bool :=
     let walks := (roots.filter fun r => (L r .prev).isNone).map fun h => chainWalk (some h)
     if walks.all Option.isSome then
       let walk := walks.flatMap (·.getD [])
       walk.Nodup && walk.length == roots.length && walk.all roots.contains
     else false
-  let parents : List SlotRef :=
-    (edges.map (·.1) ++ linked.filter fun r => (L r .firstChild).isSome).eraseDups
-  let listsChildren (p : SlotRef) : Bool :=
-    let children := edges.filterMap fun e => if e.1 == p then some e.2 else none
-    match childWalk p with
-    | some walk => walk.Nodup && walk.length == children.length && walk.all children.contains
-    | none => false
+  let runEnds (p : SlotRef) : Bool :=
+    let run := L.walk p fuel (L p .firstChild)
+    run.Nodup && run.getLast? == L p .lastChild
   [("cdt slot links fit together as a tree", linked.all consistentAt),
    ("cdt roots form sibling chains", rootChains),
    ("cdt linked slots hold capabilities", linked.all fun r => occupied r && namedOccupied r),
    ("cdt slot links form no cycle", linked.all parentChainEnds),
-   ("cdt child chains list each parent's children", parents.all listsChildren),
+   ("cdt child chains list each parent's children",
+     linked.all runEnds && parentOf.size == edges.length),
    ("cdt edge bound covers the slot links", edges.length ≤ st.cdt.edgeBound)]
 
 def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :

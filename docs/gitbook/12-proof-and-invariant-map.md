@@ -111,7 +111,7 @@ chain, an untyped capability with room left has no descendant naming its
 untyped, and everything carved from an untyped lies below every capability to
 it; since `v0.36.131` the slots naming one object form one contiguous preorder
 run (seL4's `mdb_chunked`), so the kernel reads a capability's finality off its
-four derivation links (`capIsFinal`, seL4's `isFinalCapability`), proven equal
+derivation links (`capIsFinal`, seL4's `isFinalCapability`), proven equal
 under the bundle to "no other slot names the object"; since `v0.36.132` a
 delete or revoke that destroys the final capability to a frame, page table,
 address-space root or childless untyped retires the object, keeping the bundle

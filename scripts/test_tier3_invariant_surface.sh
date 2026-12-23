@@ -5465,7 +5465,7 @@ run_check "INVARIANT" rg -n -U '  \| \.cspaceRevoke \| \.tcbSetSpace\n  \| \.irq
 run_check "INVARIANT" rg -n '^theorem schedLockSet_capabilityDestroyOnCore_coversWrites_of_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/SyscallSchedContainment.lean
 run_check "INVARIANT" rg -n '^noncomputable def finalObjectWritesCores($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def cspaceDeleteSlotFinalisingCores($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n '^theorem cspaceDeleteSlotZombie_of_class_zero($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^theorem cspaceDeleteSlotZombie_of_leaf($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem zombieSlotClass_eq_zero_of_cores_nil($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem cspaceDeleteSlotFinalising_framed_of_cores_nil($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalisedObject_framed_of_quiet($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
@@ -5646,12 +5646,12 @@ run_check "INVARIANT" rg -n '^theorem deleteLoopK_legal ' SeLe4n/Kernel/Capabili
 run_check "INVARIANT" rg -n '^theorem deleteLoop_legal ' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
 # v0.37.116: a zombie delete the loop does not stop deletes its slot, and its
 # pass's way down never binds; the next-slot choice every pass reads.
-run_check "INVARIANT" rg -n -U '  if cspaceDeleteAdmitted ⟨cnode, slot⟩ st then cspaceDeletePerformAt cnode slot st\n  else deleteLoop executingCore cnode slot false cnode slot 0 2 0 0 cnode slot 0 st$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^  else deleteUnitAt ec 8 zc zs \(zombieSlotClass st zc zs\) st$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^theorem zombieDelete_legal [^\n]*(\n[^\n]*){0,2}\n    zombieDeleteIllegal ec cnode slot st = false ∧' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
 run_check "INVARIANT" rg -n '^theorem cspaceRevokeRunR_not_stuck ' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
-run_check "INVARIANT" rg -n '^theorem deleteLoop_slotsShrink ' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
-run_check "INVARIANT" rg -n -U '^theorem deleteLoopK_depth_never_binds [^\n]*(\n[^\n]*){0,4}\n    deleteLoopK done stopped illegal ec src srcSlot revoking zc zs units 1 \(zombieDepth st\) budget\n        zc zs \(zombieSlotClass st zc zs zc zs\) st =\n      deleteLoopK done stopped illegal ec src srcSlot revoking zc zs units 1 \(zombieDepth st \+ m\)' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
-run_check "INVARIANT" rg -n '^theorem zombiePath_fresh ' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
+run_check "INVARIANT" rg -n '^theorem zombieDeleteSlot_shrink ' SeLe4n/Kernel/Capability/Invariant/Preservation/ZombieTermination.lean
+run_check "INVARIANT" rg -n '^theorem exchangeSlots_lower ' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
+run_check "INVARIANT" rg -n '^theorem deleteUnit_lower ' SeLe4n/Kernel/Capability/Invariant/Preservation/DeleteProgress.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.ZombieTermination$' SeLe4n/Kernel/Capability/Invariant/Preservation.lean
 # v0.37.116: the delete loop's restarts end: every stopped run commits a state
 # below the one it was handed, in a well-founded order (slots holding a
@@ -20760,11 +20760,11 @@ run_check "INVARIANT" rg -n '^          else if !objectIdInAddressSpace st\.mach
 # and the local revoke do the same for each slot they destroy.
 run_check "INVARIANT" rg -n '^def spliceNode($|[ ({:\[\]])' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem spliceNode_edgeWellFounded($|[ ({:\[\]])' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n '^theorem spliceNode \(h : LinksAgree L cdt\) \(n : SlotRef\)$' SeLe4n/Model/Object/DerivationLinks.lean
+run_check "INVARIANT" rg -n '^theorem spliceNode \(h : LinksAgree L cdt\) \(n : SlotRef\) \(hs : cdt\.parentOf n ≠ some n\) :$' SeLe4n/Model/Object/DerivationLinks.lean
 # v0.36.106: the capability bundle carries the slot links' agreement with the
 # tree; since v0.36.111 the revoke reads the source's first-child link.
 run_check "INVARIANT" rg -n -U '    cnodeCapGeometry st ∧ st\.objects\.invExt ∧ capTargetKindBacked st ∧\n    cdtLinksAgree st ∧ SystemState\.CapTreeShape st$' SeLe4n/Kernel/Capability/Invariant/Defs.lean
-run_check "INVARIANT" rg -n -U '^  \| 3 =>\n    if revoking then\n      let fc := st\.slotLinkNodeWord src srcSlot \.firstChild$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '  if revoking then ⟨st\.slotLinkNodeWord src srcSlot \.firstChild⟩ else src$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem linkDescendantsOf_eq($|[ ({:\[\]])' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def spliceDeletedCdtNode($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
 run_check "INVARIANT" rg -n -U '    \| \.ok \(\(\), st.\) => \.ok \(\(\), spliceDeletedCdtNode st. addr\)' SeLe4n/Kernel/Capability/Operations.lean
@@ -20791,15 +20791,15 @@ run_negative_check "INVARIANT" rg -n 'CdtNodeId|cdtNodeSlot|cdtSlotNode|cdtNextN
 # place; the slots with no parent form one sibling chain; the tree's preorder
 # (`TreeOrder`) is kept by every tree write; and the boot links its capabilities,
 # a thread's space slots derived from the CNode slots naming the same target.
-run_check "INVARIANT" rg -n '^theorem spliceNode_links \(h : LinksAgree L cdt\) \(n : SlotRef\) \(hs : cdt\.parentOf n ≠ some n\) :$' SeLe4n/Model/Object/DerivationLinks.lean
-run_check "INVARIANT" rg -n '^theorem moveNode_links \(h : LinksAgree L cdt\) \(old new : SlotRef\)' SeLe4n/Model/Object/DerivationLinks.lean
+run_check "INVARIANT" rg -n '^theorem exchangeNodes \(h : LinksAgree L cdt\) \(a b : SlotRef\) :$' SeLe4n/Model/Object/DerivationExchange.lean
+run_check "INVARIANT" rg -n '^theorem moveNode \(h : LinksAgree L cdt\) \(old new : SlotRef\)' SeLe4n/Model/Object/DerivationLinks.lean
 run_check "INVARIANT" rg -n '^theorem appendRoot \(h : LinksAgree L cdt\) \{r : SlotRef\} \(hr : ¬ cdt\.mentions r\)' SeLe4n/Model/Object/DerivationLinks.lean
 run_check "INVARIANT" rg -n -U '^structure TreeOrder \(cdt : CapDerivationTree\) \(P : List SlotRef\) : Prop where\n  forest : ForestOrder cdt\.childrenOf cdt\.rootChains\.flatten P\n  nodup : P\.Nodup\n  complete : ∀ x, cdt\.mentions x → x ∈ P\n  oneChain : cdt\.rootChains\.length ≤ 1$' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n '^theorem spliceNode \(h : TreeOrder cdt P\)' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n '^theorem moveNode \(h : TreeOrder cdt P\)' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n '^theorem addEdge \(h : TreeOrder cdt P\)' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n '^theorem appendRoot \(h : TreeOrder cdt P\)' SeLe4n/Model/Object/DerivationOrder.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def cdtSplice \(st : SystemState\) \(n : SlotRef\) : SystemState :=\n  let k := st\.cdt\.edgeBound \+ 1\n  \(st\.modifyCdt \(·\.spliceNode n\)\)\.linkSpliceNode n\.cnode n\.slot k$' SeLe4n/Model/SlotLinks.lean
+run_check "INVARIANT" rg -n -U '^@\[inline\] def cdtSplice \(st : SystemState\) \(n : SlotRef\) : SystemState :=\n  \(st\.modifyCdt \(·\.spliceNode n\)\)\.linkSpliceNode n\.cnode n\.slot$' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n -U '^@\[inline\] def cdtAppendRoot \(st : SystemState\) \(t : Option SlotRef\) \(r : SlotRef\) : SystemState :=\n  \(st\.modifyCdt \(·\.appendRoot r\)\)\.linkAppendRoot t r$' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^theorem cdtSplice_agree \{st : SystemState\}' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^theorem cdtMove_agree \{st : SystemState\}' SeLe4n/Model/SlotLinks.lean

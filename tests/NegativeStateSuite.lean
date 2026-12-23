@@ -270,9 +270,9 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
     } |>.withDerivationEdges [(moveParentSlot, slot0, .copy), (slot0, moveChildSlot, .mint)]
   let (_, moveState) ← expectOkSt "cspaceMove moves the source's tree position"
     (SeLe4n.Kernel.cspaceMove slot0 moveDst moveSeed)
-  if moveState.slotLinkAt moveDst .parent = some moveParentSlot ∧
+  if linkedParent moveState moveDst = some moveParentSlot ∧
       moveState.linkChildrenOf moveDst = [moveChildSlot] ∧
-      moveState.slotLinkAt slot0 .parent = none ∧
+      linkedParent moveState slot0 = none ∧
       moveState.linkChildrenOf slot0 = [] then
     IO.println "positive check passed [cspaceMove carries the source's parent and children to dst]"
   else
@@ -289,7 +289,7 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
     } |>.withDerivationEdges [(moveParentSlot, moveDst, .copy)]
   let (_, deletedMoveDst) ← expectOkSt "cspaceDeleteSlot removes a leaf from the tree"
     (SeLe4n.Kernel.cspaceDeleteSlot moveDst leafDeleteSeed)
-  if deletedMoveDst.slotLinkAt moveDst .parent = none ∧
+  if linkedParent deletedMoveDst moveDst = none ∧
       deletedMoveDst.linkChildrenOf moveParentSlot = [] ∧
       (linkedDerivationEdges deletedMoveDst).isEmpty then
     IO.println "positive check passed [cspaceDeleteSlot takes the slot's edges out of the tree]"
@@ -307,9 +307,9 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
     } |>.withDerivationEdges [(bearingParent, slot0, .copy), (slot0, childOfBearing, .mint)]
   let (_, splicedSt) ← expectOkSt "cspaceDeleteSlot deletes a slot with CDT children"
     (SeLe4n.Kernel.cspaceDeleteSlot slot0 childBearingSeed)
-  if splicedSt.slotLinkAt childOfBearing .parent = some bearingParent ∧
+  if linkedParent splicedSt childOfBearing = some bearingParent ∧
       splicedSt.linkChildrenOf slot0 = [] ∧
-      splicedSt.slotLinkAt slot0 .parent = none ∧
+      linkedParent splicedSt slot0 = none ∧
       (linkedDerivationEdges splicedSt).contains (bearingParent, childOfBearing) then
     IO.println "positive check passed [cspaceDeleteSlot splices a parent slot out of the tree]"
   else
@@ -1536,22 +1536,22 @@ private def runSlotLinkAgreementChecks : IO Unit := do
     match st.getCNode? wideId with
     | some cn => { st with objects := st.objects.insert wideId (.cnode (cn.setLinkWords s f c w)) }
     | none => st
-  expectBool "a stray parent link at a slot its parent does not list is refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent wideId.word 3)) true
+  expectBool "a stray previous link at a slot its target does not name is refused"
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .prev wideId.word 3)) true
   expectBool "a next link its target does not answer is refused"
-    (linkCheckFails (withLink seed childSlot.slot .next wideId.word 3)) true
+    (linkCheckFails (withLink seed childSlot.slot .next wideId.word 65000)) true
   expectBool "a slot word alone, with no CNode word, is no link and is not refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent 0 3)) false
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .prev 0 3)) false
 
 /-- PR #958 review: the runtime link check refuses link shapes that agree
 locally but break the tree's other invariants: a pair of empty slots linked as
-parent and child (`cdtCompleteness`), a slot that is its own parent and first
-child (`cdtAcyclicity`), more parent links than the tree's edge bound, which
-fuels the link walks and the revoke loop, a sibling ring whose parent's child
-chain does not reach it, and a self loop in a CNode the object list omits (the
-check reads the whole store).  Each keeps the local agreements and breaks the
-relation its check names; all but the extra edge also add a parent link past the
-edge bound, so the bound check fails with them. -/
+parent and child (`cdtCompleteness`), two slots each the other's parent
+(`cdtAcyclicity`), a slot that is its own parent, whose child run is empty, more
+children than the tree's edge bound, which fuels the link walks and the revoke
+loop, a sibling ring no chain reaches, and a self loop in a CNode the object list
+omits (the check reads the whole store).  Each keeps the local agreements and
+breaks the relation its check names; a new parent and child also pass the edge
+bound, so the bound check fails with them. -/
 private def runSlotLinkShapeChecks : IO Unit := do
   let expectBool (label : String) (actual expected : Bool) : IO Unit :=
     if actual == expected then IO.println s!"positive check passed [{label}]"
@@ -1560,56 +1560,60 @@ private def runSlotLinkShapeChecks : IO Unit := do
   let rootSlot : SlotRef := { cnode := cnId, slot := SeLe4n.Slot.ofNat 3 }
   let childSlot : SlotRef := { cnode := cnId, slot := SeLe4n.Slot.ofNat 5 }
   let spareSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 9
+  let otherSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 11
   let cap : Capability :=
     (Capability.of (.object endpointId) (AccessRightSet.ofList [.read]))
   let seed : SystemState := {
     baseState with
       objects := baseState.objects.insert cnId (.cnode (CNode.ofList 8
-        [(rootSlot.slot, cap), (childSlot.slot, cap), (spareSlot, cap)]))
+        [(rootSlot.slot, cap), (childSlot.slot, cap), (spareSlot, cap), (otherSlot, cap)]))
       cdt := CapDerivationTree.empty
   } |>.withDerivationEdges [(rootSlot, childSlot, .copy)]
   let ids := cnId :: invariantObjectIds
   let failing (st : SystemState) : List String :=
     ((stateInvariantChecksFor ids st).filter (fun c => !c.2 && c.1.startsWith "cdt ")).map (·.1)
-  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (o : SeLe4n.ObjId)
-      (w : SeLe4n.Slot) : SystemState :=
+  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (w : SeLe4n.Slot) :
+      SystemState :=
     match st.getCNode? cnId with
     | some cn =>
-      let cn' := cn.setLinkWords s f o.word w.word
+      let cn' := cn.setLinkWords s f cnId.word w.word
       { st with objects := st.objects.insert cnId (.cnode cn') }
     | none => st
+  -- `c` as the only child of `p`, in the four links that say so
+  let onlyChild (st : SystemState) (p c : SeLe4n.Slot) : SystemState :=
+    withLink (withLink (withLink (withLink st p .firstChild c) p .lastChild c) c .prev p) c .next p
   expectBool "control: a populated one-edge tree passes every link check"
     ((failing seed).isEmpty) true
-  expectBool "control: the fixture's edge bound is exactly its parent links"
+  expectBool "control: the fixture's edge bound is exactly its child runs"
     ((linkedDerivationEdges seed).length == seed.cdt.edgeBound) true
   let emptyA := SeLe4n.Slot.ofNat 100
   let emptyB := SeLe4n.Slot.ofNat 101
-  let emptyPair := withLink (withLink seed emptyA .parent cnId emptyB) emptyB .firstChild cnId emptyA
+  let emptyPair := onlyChild seed emptyB emptyA
   expectBool "two empty slots linked as parent and child fail the occupancy and bound checks"
     (failing emptyPair ==
       ["cdt linked slots hold capabilities", "cdt edge bound covers the slot links"]) true
-  let selfLoop := withLink (withLink seed spareSlot .parent cnId spareSlot) spareSlot .firstChild
-    cnId spareSlot
-  expectBool "a slot that is its own parent and first child fails the cycle and bound checks"
-    (failing selfLoop ==
+  let mutualPair := onlyChild (onlyChild seed spareSlot otherSlot) otherSlot spareSlot
+  expectBool "two slots each the other's parent fail the cycle and bound checks"
+    (failing mutualPair ==
       ["cdt slot links form no cycle", "cdt edge bound covers the slot links"]) true
+  let selfLoop := onlyChild seed spareSlot spareSlot
+  expectBool "a slot that is its own parent and first child fails the root and child-chain checks"
+    (failing selfLoop ==
+      ["cdt roots form sibling chains", "cdt child chains list each parent's children"]) true
   let extraEdge :=
-    withLink (withLink (withLink (withLink seed rootSlot.slot .firstChild cnId spareSlot)
-      spareSlot .parent cnId rootSlot.slot) spareSlot .next cnId childSlot.slot)
-      childSlot.slot .prev cnId spareSlot
-  expectBool "a second parent link past the edge bound fails only the bound check"
+    withLink (withLink (withLink (withLink seed rootSlot.slot .firstChild spareSlot)
+      spareSlot .prev rootSlot.slot) spareSlot .next childSlot.slot) childSlot.slot .prev spareSlot
+  expectBool "a second child past the edge bound fails only the bound check"
     (failing extraEdge == ["cdt edge bound covers the slot links"]) true
-  let ring :=
-    withLink (withLink (withLink seed spareSlot .parent cnId childSlot.slot) spareSlot .next cnId
-      spareSlot) spareSlot .prev cnId spareSlot
-  expectBool "a sibling ring under a parent with no first child fails the child-chain and bound checks"
-    (failing ring ==
-      ["cdt child chains list each parent's children", "cdt edge bound covers the slot links"]) true
+  let ring := withLink (withLink seed spareSlot .next spareSlot) spareSlot .prev spareSlot
+  expectBool "a sibling ring no chain of roots reaches fails only the root check"
+    (failing ring == ["cdt roots form sibling chains"]) true
   let unlisted :=
     ((stateInvariantChecksFor invariantObjectIds selfLoop).filter
       (fun c => !c.2 && c.1.startsWith "cdt ")).map (·.1)
-  expectBool "a self loop in a CNode the object list omits still fails the cycle and bound checks"
-    (unlisted == ["cdt slot links form no cycle", "cdt edge bound covers the slot links"]) true
+  expectBool "a self loop in a CNode the object list omits still fails the same checks"
+    (unlisted ==
+      ["cdt roots form sibling chains", "cdt child chains list each parent's children"]) true
 
 /-- The revoke's delete run, compiled once here so the suite does not inline the
 arm's pop of the loop's report into its helper. -/
@@ -4683,6 +4687,63 @@ private def runDeepNestingDeleteChecks : IO Unit := do
         throw <| IO.userError s!"a chain of {n} CNodes must be retired whole"
   IO.println "positive check passed [a deep chain of CNodes is deleted in bounded calls]"
 
+/-- **A step on a slot with many derived capabilities rewrites a fixed number of
+links**, as seL4's mapping-database updates do.  A family of `n` children hangs
+from a slot that itself lies between two siblings.  Deleting that slot writes the
+links of five slots (itself, its two siblings, its first and last child), moving
+it writes those of six (the destination too), and exchanging it with a sibling
+at most ten, for a family of 2, 40 or 900 alike.  The children keep their order,
+and every link check holds of the states after. -/
+private def runWideFamilyLinkChecks : IO Unit := do
+  let cnId : SeLe4n.ObjId := ⟨5170⟩
+  let at' (i : Nat) : SlotRef := { cnode := cnId, slot := SeLe4n.Slot.ofNat i }
+  let cap : Capability := Capability.of (.object endpointId) (AccessRightSet.ofList [.read])
+  let top := at' 0
+  let before := at' 1
+  let family := at' 2
+  let after := at' 3
+  let spare := at' 4
+  let child (i : Nat) : SlotRef := at' (10 + i)
+  for n in [2, 40, 900] do
+    let kids := (List.range n).map child
+    -- a new child goes first, so the edges are added last child first
+    let edges : List (SlotRef × SlotRef) := [(top, after), (top, family), (top, before)] ++ kids.reverse.map ((family, ·))
+    let seed : SystemState := {
+      baseState with
+        objects := baseState.objects.insert cnId (.cnode (CNode.ofList 10
+          (([top, before, family, after] ++ kids).map fun (r : SlotRef) => (r.slot, cap))))
+        cdt := CapDerivationTree.empty
+    } |>.withDerivationEdges (edges.map fun (e : SlotRef × SlotRef) => (e.1, e.2, .copy))
+    let linksOf (s : SystemState) (r : SlotRef) : List (Option SlotRef) :=
+      [LinkField.lastChild, .firstChild, .next, .prev].map (s.slotLinkAt r)
+    let rewritten (s : SystemState) : Nat :=
+      ((List.range 1024).filter fun i => linksOf s (at' i) != linksOf seed (at' i)).length
+    let sound (s : SystemState) : Bool :=
+      ((stateInvariantChecksFor (cnId :: invariantObjectIds) s).filter
+        (fun c => !c.2 && c.1.startsWith "cdt ")).isEmpty
+    expectCond "wide-family" s!"control: a family of {n} children is linked in order"
+      (sound seed && seed.linkChildrenOf family == kids &&
+        seed.linkChildrenOf top == [before, family, after])
+    let (_, deleted) ← expectOkSt s!"delete a slot with {n} children"
+      (SeLe4n.Kernel.cspaceDeleteSlot family seed)
+    expectCond "wide-family" s!"deleting a slot with {n} children rewrites five slots' links"
+      (rewritten deleted == 5)
+    expectCond "wide-family" s!"the {n} children take the deleted slot's place in order"
+      (sound deleted && deleted.linkChildrenOf top == before :: (kids ++ [after]))
+    let (_, moved) ← expectOkSt s!"move a slot with {n} children"
+      (SeLe4n.Kernel.cspaceMove family spare seed)
+    expectCond "wide-family" s!"moving a slot with {n} children rewrites six slots' links"
+      (rewritten moved == 6)
+    expectCond "wide-family" s!"the {n} children follow the moved slot in order"
+      (sound moved && moved.linkChildrenOf spare == kids &&
+        moved.linkChildrenOf top == [before, spare, after])
+    let exchanged := seed.cdtExchange family after
+    expectCond "wide-family" s!"exchanging a slot with {n} children rewrites at most ten slots' links"
+      (rewritten exchanged ≤ 10)
+    expectCond "wide-family" s!"the {n} children follow the exchanged slot in order"
+      (sound exchanged && exchanged.linkChildrenOf after == kids &&
+        exchanged.linkChildrenOf top == [before, after, family])
+
 /-- WS-ZA ZA6.32: **a line the board does not have is refused before any
 write**, as seL4's `Arch_checkIRQ` refuses an IRQ above `maxIRQ`.  On a board
 of 288 lines (QEMU `virt`), the acknowledge of line 300 is `.invalidIrq` and
@@ -4796,5 +4857,6 @@ def main : IO Unit := do
   SeLe4n.Testing.runWSRR8CSpaceSlotRangeChecks
   SeLe4n.Testing.runZombieDeleteCompletesChecks
   SeLe4n.Testing.runDeepNestingDeleteChecks
+  SeLe4n.Testing.runWideFamilyLinkChecks
   SeLe4n.Testing.runUntypedRetireSpliceChecks
   SeLe4n.Testing.runOffBoardInterruptLineChecks

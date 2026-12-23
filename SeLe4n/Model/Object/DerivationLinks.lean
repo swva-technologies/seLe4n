@@ -12,21 +12,29 @@ import SeLe4n.Model.Object.Structures
 /-!
 # Derivation links (WS-ZA ZA5.3 part 4)
 
-Each slot holds the slot addresses of its parent, its first child and its next
-and previous siblings, as seL4's `cte_t` holds its mapping-database node.  This
+Each slot holds the slot addresses of its first and last children and of its
+next and previous siblings; a last child's next link and a first child's previous
+link name the parent (a threaded tree).  So a slot's place among the others is
+spelled by its neighbours alone, as in seL4's mapping database, and every tree
+operation writes a fixed number of links however many children a slot has.  This
 module states, over any link reading `L : SlotRef → LinkField → Option SlotRef`,
-what it means for the links to encode a derivation tree (`LinksAgree`), proves
-that the executable sibling walk reads a node's children, and proves that each
-tree operation's link writes keep the agreement.  A CNode holds its slots' links
+what it means for the links to encode a derivation tree (`LinksAgree`), and
+proves that each tree operation's link writes keep the agreement.  The proofs go
+through the tree's own five relations of a slot (`TreeView`, `TreeAgrees`), which
+name every parent; the stored links are that reading threaded
+(`TreeView.thread`).  A CNode holds its slots' links
 as words (`CNode.linkAt`, `CNode.setLinkWords`); the state-level reading
 (`SystemState.slotLinkAt`) instantiates `L`.
 -/
 
 namespace SeLe4n.Model
 
-/-- The four derivation links a slot holds. -/
+/-- **The four derivation links a slot holds**: its first and its last child, and
+its next and its previous sibling, where a last child's next link and a first
+child's previous link name the parent.  No slot but those two names its parent,
+so no step has to rewrite every child of a slot to give them another. -/
 inductive LinkField where
-  | parent | firstChild | next | prev
+  | lastChild | firstChild | next | prev
   deriving Repr, DecidableEq
 
 /-- A reading of every slot's links. -/
@@ -57,7 +65,7 @@ namespace LinkField
 
 /-- The word offset of a link within its slot's `slotLinkWords` words. -/
 @[inline] def offset : LinkField → Nat
-  | .parent => 0 | .firstChild => 2 | .next => 4 | .prev => 6
+  | .lastChild => 0 | .firstChild => 2 | .next => 4 | .prev => 6
 
 end LinkField
 
@@ -133,14 +141,14 @@ theorem setLinkWordAt_eq (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt6
 /-- The CNode word of link `f` of slot `s` in link words `a` (0 when it has no
 target). -/
 @[inline] def nodeWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
-  | .parent => linkWordAt a s 0 0 rfl (by decide)
+  | .lastChild => linkWordAt a s 0 0 rfl (by decide)
   | .firstChild => linkWordAt a s 2 16 rfl (by decide)
   | .next => linkWordAt a s 4 32 rfl (by decide)
   | .prev => linkWordAt a s 6 48 rfl (by decide)
 
 /-- The slot word of link `f` of slot `s` in link words `a`. -/
 @[inline] def slotWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
-  | .parent => linkWordAt a s 1 8 rfl (by decide)
+  | .lastChild => linkWordAt a s 1 8 rfl (by decide)
   | .firstChild => linkWordAt a s 3 24 rfl (by decide)
   | .next => linkWordAt a s 5 40 rfl (by decide)
   | .prev => linkWordAt a s 7 56 rfl (by decide)
@@ -149,7 +157,7 @@ target). -/
 @[inline] def writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     WordArray :=
   match f with
-  | .parent => setLinkWordAt (setLinkWordAt a s 0 0 rfl (by decide) c) s 1 8 rfl (by decide) w
+  | .lastChild => setLinkWordAt (setLinkWordAt a s 0 0 rfl (by decide) c) s 1 8 rfl (by decide) w
   | .firstChild => setLinkWordAt (setLinkWordAt a s 2 16 rfl (by decide) c) s 3 24 rfl (by decide) w
   | .next => setLinkWordAt (setLinkWordAt a s 4 32 rfl (by decide) c) s 5 40 rfl (by decide) w
   | .prev => setLinkWordAt (setLinkWordAt a s 6 48 rfl (by decide) c) s 7 56 rfl (by decide) w
@@ -888,105 +896,60 @@ theorem siblingsOf_eq_of_mem {cdt : CapDerivationTree} (hU : cdt.childrenUnique)
 end CapDerivationTree
 
 
-/-- **The links encode the tree, in seL4's order.**  Each slot's parent link is
-its parent in the tree, its first-child link the newest of its children, and its
-next and previous links its neighbours among its siblings (`siblingsOf`): its
-parent's children, newest first, or, for a slot with no parent, its root chain.
-No slot is the child of two edges, the root chains list each slot at most once,
-and none of them has a parent.  A slot the tree does not name therefore holds no
-link at all. -/
-structure LinksAgree (L : LinkView) (cdt : CapDerivationTree) : Prop where
+/-- The five relations of a slot in the tree: its parent, its first and last
+children, and its neighbours among its siblings. -/
+inductive TreeField where
+  | parent | firstChild | lastChild | next | prev
+  deriving Repr, DecidableEq
+
+/-- A reading of every slot's place in the tree. -/
+abbrev TreeView := SlotRef → TreeField → Option SlotRef
+
+/-- **`T` reads the tree, in seL4's order.**  Each slot's parent is its parent in
+the tree, its first child the newest of its children and its last child the
+oldest, and its next and previous siblings its neighbours among its siblings
+(`siblingsOf`): its parent's children, newest first, or, for a slot with no
+parent, its root chain.  No slot is the child of two edges, the root chains list
+each slot at most once, and none of them has a parent.  A slot the tree does not
+name therefore has no place at all. -/
+structure TreeAgrees (T : TreeView) (cdt : CapDerivationTree) : Prop where
   childrenUnique : cdt.childrenUnique
   rootsNodup : cdt.rootChains.flatten.Nodup
   rootsParentless : cdt.rootsParentless
-  parent : ∀ r, L r .parent = cdt.parentOf r
-  firstChild : ∀ p, L p .firstChild = (cdt.childrenOf p).head?
-  next : ∀ r, L r .next = SlotList.succIn (cdt.siblingsOf r) r
-  prev : ∀ r, L r .prev = SlotList.predIn (cdt.siblingsOf r) r
-
-namespace LinkView
-
-/-- The slots reached from `cur` along next links, at most `fuel` of them: the
-executable reading of a sibling chain. -/
-def walk (L : LinkView) : Nat → Option SlotRef → List SlotRef
-  | 0, _ => []
-  | _ + 1, none => []
-  | n + 1, some w => w :: walk L n (L w .next)
-
-/-- The walk reads only the next links of the slots it visits. -/
-theorem walk_congr {L L' : LinkView} :
-    ∀ (n : Nat) (a : Option SlotRef), (∀ w ∈ walk L n a, L' w .next = L w .next) →
-      walk L' n a = walk L n a
-  | 0, _, _ => rfl
-  | _ + 1, none, _ => rfl
-  | n + 1, some w, h => by
-    simp only [walk] at h ⊢
-    rw [h w (List.mem_cons_self ..),
-      walk_congr n _ (fun v hv => h v (List.mem_cons_of_mem _ hv))]
-
-/-- Each slot the walk visits is its start or some slot's next link. -/
-theorem mem_walk {L : LinkView} :
-    ∀ {n : Nat} {a : Option SlotRef} {w : SlotRef}, w ∈ walk L n a →
-      a = some w ∨ ∃ v, L v .next = some w
-  | 0, _, _, h => by cases h
-  | _ + 1, none, _, h => by cases h
-  | n + 1, some v, w, h => by
-    simp only [walk, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact .inl rfl
-    · rcases mem_walk h with h | h
-      · exact .inr ⟨v, h⟩
-      · exact .inr h
-
-/-- Following next links from a duplicate-free list's head reads the list, when
-each element's next link is its successor and the fuel covers the list. -/
-theorem walk_of_succ {L : LinkView} :
-    ∀ {l : List SlotRef} {n : Nat}, l.Nodup → (∀ w ∈ l, L w .next = SlotList.succIn l w) →
-      l.length ≤ n → walk L n l.head? = l
-  | [], n, _, _, _ => by cases n <;> rfl
-  | a :: l, n, hnd, hs, hn => by
-    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
-    have ⟨haL, hnd'⟩ := List.nodup_cons.mp hnd
-    simp only [List.head?_cons, walk]
-    have ha := hs a (List.mem_cons_self ..)
-    simp only [SlotList.succIn_cons, if_true] at ha
-    rw [ha]
-    refine congrArg (a :: ·) (walk_of_succ hnd' (fun w hw => ?_) (by simp at hn; omega))
-    have := hs w (List.mem_cons_of_mem _ hw)
-    have haw : ¬ a = w := fun e => haL (e ▸ hw)
-    rw [SlotList.succIn_cons, if_neg haw] at this
-    exact this
-
-end LinkView
+  parent : ∀ r, T r .parent = cdt.parentOf r
+  firstChild : ∀ p, T p .firstChild = (cdt.childrenOf p).head?
+  lastChild : ∀ p, T p .lastChild = (cdt.childrenOf p).getLast?
+  next : ∀ r, T r .next = SlotList.succIn (cdt.siblingsOf r) r
+  prev : ∀ r, T r .prev = SlotList.predIn (cdt.siblingsOf r) r
 
 theorem CapDerivationTree.childrenOf_length_le (cdt : CapDerivationTree) (p : SlotRef) :
     (cdt.childrenOf p).length ≤ cdt.edges.length := by
   unfold childrenOf; rw [List.length_map]; exact List.length_filter_le _ _
 
-namespace LinksAgree
+namespace TreeAgrees
 
 open CapDerivationTree
 
-variable {L : LinkView} {cdt : CapDerivationTree}
+variable {T : TreeView} {cdt : CapDerivationTree}
 
-theorem siblingsOf_nodup (h : LinksAgree L cdt) (r : SlotRef) : (cdt.siblingsOf r).Nodup :=
+theorem siblingsOf_nodup (h : TreeAgrees T cdt) (r : SlotRef) : (cdt.siblingsOf r).Nodup :=
   CapDerivationTree.siblingsOf_nodup h.childrenUnique h.rootsNodup r
 
-theorem mem_siblingsOf_self (h : LinksAgree L cdt) (r : SlotRef) : r ∈ cdt.siblingsOf r :=
+theorem mem_siblingsOf_self (h : TreeAgrees T cdt) (r : SlotRef) : r ∈ cdt.siblingsOf r :=
   CapDerivationTree.mem_siblingsOf_self h.childrenUnique r
 
-theorem siblingsOf_eq_of_mem (h : LinksAgree L cdt) {r x : SlotRef} (hx : x ∈ cdt.siblingsOf r) :
+theorem siblingsOf_eq_of_mem (h : TreeAgrees T cdt) {r x : SlotRef} (hx : x ∈ cdt.siblingsOf r) :
     cdt.siblingsOf x = cdt.siblingsOf r :=
   CapDerivationTree.siblingsOf_eq_of_mem h.childrenUnique h.rootsNodup h.rootsParentless hx
 
 /-- A child's siblings are its parent's children. -/
-theorem siblingsOf_of_mem_children (h : LinksAgree L cdt) {p r : SlotRef}
+theorem siblingsOf_of_mem_children (h : TreeAgrees T cdt) {p r : SlotRef}
     (hr : r ∈ cdt.childrenOf p) : cdt.siblingsOf r = cdt.childrenOf p :=
   siblingsOf_of_parent ((mem_childrenOf_iff_parentOf h.childrenUnique p r).mp hr)
 
 /-- **`x` follows `r` exactly when `r` precedes `x`.** -/
-theorem next_eq_some_iff (h : LinksAgree L cdt) (r x : SlotRef) :
-    L r .next = some x ↔ L x .prev = some r := by
+theorem next_eq_some_iff (h : TreeAgrees T cdt) (r x : SlotRef) :
+    T r .next = some x ↔ T x .prev = some r := by
   rw [h.next, h.prev]
   constructor
   · intro e
@@ -997,8 +960,8 @@ theorem next_eq_some_iff (h : LinksAgree L cdt) (r x : SlotRef) :
     exact (SlotList.succIn_eq_iff_predIn (h.siblingsOf_nodup x)).mpr e
 
 /-- **`x` is `p`'s first child** exactly when `p` is its parent and nothing precedes it. -/
-theorem firstChild_eq_some_iff (h : LinksAgree L cdt) (p x : SlotRef) :
-    L p .firstChild = some x ↔ L x .parent = some p ∧ L x .prev = none := by
+theorem firstChild_eq_some_iff (h : TreeAgrees T cdt) (p x : SlotRef) :
+    T p .firstChild = some x ↔ T x .parent = some p ∧ T x .prev = none := by
   rw [h.firstChild, h.parent, h.prev]
   constructor
   · intro e
@@ -1011,22 +974,45 @@ theorem firstChild_eq_some_iff (h : LinksAgree L cdt) (p x : SlotRef) :
     rw [h.siblingsOf_of_mem_children hx] at e2
     exact (SlotList.predIn_eq_none_iff hx).mp e2
 
-theorem parent_eq_some_iff (h : LinksAgree L cdt) (r p : SlotRef) :
-    L r .parent = some p ↔ r ∈ cdt.childrenOf p := by
+/-- **`x` is `p`'s last child** exactly when `p` is its parent and nothing follows it. -/
+theorem lastChild_eq_some_iff (h : TreeAgrees T cdt) (p x : SlotRef) :
+    T p .lastChild = some x ↔ T x .parent = some p ∧ T x .next = none := by
+  rw [h.lastChild, h.parent, h.next]
+  have hnd := childrenOf_nodup h.childrenUnique p
+  constructor
+  · intro e
+    have hx := List.mem_of_getLast? e
+    refine ⟨(mem_childrenOf_iff_parentOf h.childrenUnique p x).mp hx, ?_⟩
+    rw [h.siblingsOf_of_mem_children hx]
+    exact (SlotList.succIn_eq_none_iff hnd hx).mpr e
+  · rintro ⟨e1, e2⟩
+    have hx := (mem_childrenOf_iff_parentOf h.childrenUnique p x).mpr e1
+    rw [h.siblingsOf_of_mem_children hx] at e2
+    exact (SlotList.succIn_eq_none_iff hnd hx).mp e2
+
+/-- Siblings have one parent. -/
+theorem parent_of_next (h : TreeAgrees T cdt) {r x : SlotRef} (e : T r .next = some x) :
+    T x .parent = T r .parent := by
+  rw [h.next] at e
+  have hx := SlotList.succIn_mem e
+  rw [h.parent, h.parent]
+  unfold siblingsOf at hx
+  cases hP : cdt.parentOf r with
+  | some p => rw [hP] at hx; exact (mem_childrenOf_iff_parentOf h.childrenUnique p x).mp hx
+  | none =>
+    rw [hP] at hx
+    rcases SlotList.mem_chainOf hx with hm | rfl
+    · exact h.rootsParentless x hm
+    · exact hP
+
+/-- A slot has a first child exactly when it has a last one. -/
+theorem firstChild_eq_none_iff (h : TreeAgrees T cdt) (p : SlotRef) :
+    T p .firstChild = none ↔ T p .lastChild = none := by
+  rw [h.firstChild, h.lastChild, List.head?_eq_none_iff, List.getLast?_eq_none_iff]
+
+theorem parent_eq_some_iff (h : TreeAgrees T cdt) (r p : SlotRef) :
+    T r .parent = some p ↔ r ∈ cdt.childrenOf p := by
   rw [h.parent, mem_childrenOf_iff_parentOf h.childrenUnique]
-
-/-- **The children walk reads the tree's children**, with any fuel at least
-their number (the tree's edge count is one). -/
-theorem walk_children (h : LinksAgree L cdt) (p : SlotRef) {n : Nat}
-    (hn : (cdt.childrenOf p).length ≤ n) : L.walk n (L p .firstChild) = cdt.childrenOf p := by
-  rw [h.firstChild]
-  refine LinkView.walk_of_succ (childrenOf_nodup h.childrenUnique p) (fun w hw => ?_) hn
-  rw [h.next, h.siblingsOf_of_mem_children hw]
-
-/-- The walk from a slot's first child, with fuel the tree's edge count, reads its children. -/
-theorem walk_firstChild (h : LinksAgree L cdt) (n : SlotRef) {k : Nat}
-    (hk : cdt.edges.length ≤ k) : L.walk k (L n .firstChild) = cdt.childrenOf n :=
-  h.walk_children n (Nat.le_trans (cdt.childrenOf_length_le n) hk)
 
 /-- A slot outside the tree has itself alone for siblings. -/
 theorem siblingsOf_of_not_mentions {r : SlotRef} (hn : ¬ cdt.mentions r) :
@@ -1035,11 +1021,12 @@ theorem siblingsOf_of_not_mentions {r : SlotRef} (hn : ¬ cdt.mentions r) :
   exact SlotList.chainOf_of_not_mem (not_root_of_not_mentions hn)
 
 /-- **A slot the tree does not name holds no link.** -/
-theorem none_of_not_mentions (h : LinksAgree L cdt) {r : SlotRef} (hn : ¬ cdt.mentions r)
-    (f : LinkField) : L r f = none := by
+theorem none_of_not_mentions (h : TreeAgrees T cdt) {r : SlotRef} (hn : ¬ cdt.mentions r)
+    (f : TreeField) : T r f = none := by
   cases f
   · rw [h.parent r, parentOf_of_not_mentions hn]
   · rw [h.firstChild r, childrenOf_of_not_mentions hn]; rfl
+  · rw [h.lastChild r, childrenOf_of_not_mentions hn]; rfl
   · rw [h.next r, siblingsOf_of_not_mentions hn]; simp [SlotList.succIn]
   · rw [h.prev r, siblingsOf_of_not_mentions hn]; simp [SlotList.predIn, SlotList.predAux]
 
@@ -1059,21 +1046,24 @@ theorem mentions_of_sibling {r x : SlotRef} (hx : x ∈ cdt.siblingsOf r) (hxr :
     · exact absurd e hxr
 
 /-- A slot's successor or predecessor is not itself. -/
-theorem next_ne_self (h : LinksAgree L cdt) (r : SlotRef) : L r .next ≠ some r := by
+theorem next_ne_self (h : TreeAgrees T cdt) (r : SlotRef) : T r .next ≠ some r := by
   rw [h.next]; exact SlotList.succIn_ne_self (h.siblingsOf_nodup r)
 
-theorem prev_ne_self (h : LinksAgree L cdt) (r : SlotRef) : L r .prev ≠ some r := by
+theorem prev_ne_self (h : TreeAgrees T cdt) (r : SlotRef) : T r .prev ≠ some r := by
   rw [h.prev]; exact SlotList.predIn_ne_self (h.siblingsOf_nodup r)
 
 /-- **Every link names a slot the tree names.** -/
-theorem target_mentions (h : LinksAgree L cdt) {r : SlotRef} {f : LinkField} {x : SlotRef}
-    (hx : L r f = some x) : cdt.mentions x := by
+theorem target_mentions (h : TreeAgrees T cdt) {r : SlotRef} {f : TreeField} {x : SlotRef}
+    (hx : T r f = some x) : cdt.mentions x := by
   cases f
   · rw [h.parent r] at hx
     obtain ⟨e, he, hp, -⟩ := (parentOf_eq_some_iff h.childrenUnique x r).mp hx
     exact .inl ⟨e, he, .inl hp⟩
   · rw [h.firstChild r] at hx
     obtain ⟨e, he, -, hc⟩ := (mem_childrenOf cdt r x).mp (List.mem_of_mem_head? hx)
+    exact .inl ⟨e, he, .inr hc⟩
+  · rw [h.lastChild r] at hx
+    obtain ⟨e, he, -, hc⟩ := (mem_childrenOf cdt r x).mp (List.mem_of_getLast? hx)
     exact .inl ⟨e, he, .inr hc⟩
   · have hne : x ≠ r := fun e => h.next_ne_self r (e ▸ hx)
     rw [h.next r] at hx
@@ -1084,81 +1074,71 @@ theorem target_mentions (h : LinksAgree L cdt) {r : SlotRef} {f : LinkField} {x 
 
 /-- **An empty tree agrees with links that are all empty**: the state the
 default state starts from. -/
-theorem of_empty {L' : LinkView} {t : CapDerivationTree} (hE : t.edges = [])
-    (hR : t.rootChains = []) (hL : ∀ r f, L' r f = none) : LinksAgree L' t := by
+theorem of_empty {T' : TreeView} {t : CapDerivationTree} (hE : t.edges = [])
+    (hR : t.rootChains = []) (hL : ∀ r f, T' r f = none) : TreeAgrees T' t := by
   have hn : ∀ r, ¬ t.mentions r := by
     rintro r (⟨e, he, -⟩ | hr)
     · rw [hE] at he; cases he
     · rw [hR] at hr; cases hr
   refine ⟨by unfold CapDerivationTree.childrenUnique; rw [hE]; exact List.nodup_nil,
     (by rw [hR]; exact List.nodup_nil), (fun r hr => by rw [hR] at hr; cases hr),
-    fun r => ?_, fun p => ?_, fun r => ?_, fun r => ?_⟩
+    fun r => ?_, fun p => ?_, fun p => ?_, fun r => ?_, fun r => ?_⟩
   · rw [hL, parentOf_of_not_mentions (hn r)]
+  · rw [hL, childrenOf_of_not_mentions (hn p)]; rfl
   · rw [hL, childrenOf_of_not_mentions (hn p)]; rfl
   · rw [hL, siblingsOf_of_not_mentions (hn r)]; simp [SlotList.succIn]
   · rw [hL, siblingsOf_of_not_mentions (hn r)]; simp [SlotList.predIn, SlotList.predAux]
 
 /-- An acyclic tree has no node that is its own parent. -/
-theorem parentOf_ne_self_of_wf (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
+theorem parentOf_ne_self_of_wf (h : TreeAgrees T cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
     cdt.parentOf n ≠ some n := fun hp => by
   obtain ⟨e, he, hpe, hce⟩ := (parentOf_eq_some_iff h.childrenUnique n n).mp hp
   exact edgeWellFounded_no_self_edge hWF he (hpe.trans hce.symm)
 
-end LinksAgree
+end TreeAgrees
 
-namespace LinkView
+namespace TreeView
 
-/-- **Link a new first child** `c` under `p`, as `addEdge p c` adds it: `c`
-takes `p` as parent and `p`'s old first child as next sibling, that sibling
-takes `c` as previous, and `p`'s first child becomes `c`. -/
-def addChild (L : LinkView) (p c : SlotRef) : LinkView :=
-  let f0 := L p .firstChild
-  let L1 := ((L.set c .parent (some p)).set c .next f0).set c .prev none
-  let L2 := match f0 with
-    | some x => L1.set x .prev (some c)
-    | none => L1
-  L2.set p .firstChild (some c)
+/-- **The places after `addEdge p c`**: `c` is `p`'s first child, before the old
+first one, and `p`'s last child too when it had none. -/
+def addChild (T : TreeView) (p c : SlotRef) : TreeView := fun r f =>
+  match f with
+  | .parent => if r = c then some p else T r .parent
+  | .firstChild => if r = p then some c else T r .firstChild
+  | .lastChild => if r = p then (T p .lastChild).or (some c) else T r .lastChild
+  | .next => if r = c then T p .firstChild else T r .next
+  | .prev => if T p .firstChild = some r then some c else if r = c then none else T r .prev
 
-theorem addChild_parent (L : LinkView) (p c r : SlotRef) :
-    L.addChild p c r .parent = if r = c then some p else L r .parent := by
-  unfold addChild; cases L p .firstChild <;> by_cases h : r = c <;> simp [set, h]
+theorem addChild_parent (T : TreeView) (p c r : SlotRef) :
+    T.addChild p c r .parent = if r = c then some p else T r .parent := rfl
 
-theorem addChild_firstChild (L : LinkView) (p c r : SlotRef) :
-    L.addChild p c r .firstChild = if r = p then some c else L r .firstChild := by
-  unfold addChild; cases L p .firstChild <;> by_cases h : r = p <;> simp [set, h]
+theorem addChild_firstChild (T : TreeView) (p c r : SlotRef) :
+    T.addChild p c r .firstChild = if r = p then some c else T r .firstChild := rfl
 
-theorem addChild_next (L : LinkView) (p c r : SlotRef) :
-    L.addChild p c r .next = if r = c then L p .firstChild else L r .next := by
-  unfold addChild; cases hf : L p .firstChild <;> by_cases h : r = c <;> simp [set, h]
+theorem addChild_lastChild (T : TreeView) (p c r : SlotRef) :
+    T.addChild p c r .lastChild =
+      if r = p then (T p .lastChild).or (some c) else T r .lastChild := rfl
 
-theorem addChild_prev (L : LinkView) (p c r : SlotRef) :
-    L.addChild p c r .prev =
-      if L p .firstChild = some r then some c else if r = c then none else L r .prev := by
-  unfold addChild
-  cases hf : L p .firstChild with
-  | none => by_cases h : r = c <;> simp [set, h]
-  | some x =>
-    by_cases hx : r = x
-    · subst hx; simp [set]
-    · have hx' : ¬ x = r := fun e => hx e.symm
-      by_cases h : r = c
-      · subst h; simp [set, hx, hx']
-      · simp [set, h, hx, hx']
+theorem addChild_next (T : TreeView) (p c r : SlotRef) :
+    T.addChild p c r .next = if r = c then T p .firstChild else T r .next := rfl
 
-end LinkView
+theorem addChild_prev (T : TreeView) (p c r : SlotRef) :
+    T.addChild p c r .prev =
+      if T p .firstChild = some r then some c else if r = c then none else T r .prev := rfl
 
-namespace LinksAgree
+end TreeView
 
-open CapDerivationTree LinkView
+namespace TreeAgrees
 
-variable {L : LinkView} {cdt : CapDerivationTree}
+open CapDerivationTree TreeView
 
-/-- **Adding an edge to a slot outside the tree**, with `addChild`'s link
-writes, keeps the links agreeing: the new slot becomes its source's first
+variable {T : TreeView} {cdt : CapDerivationTree}
+
+/-- **Adding an edge to a slot outside the tree** gives `addChild`'s places: the new slot becomes its source's first
 child, which is right after the source in the tree's preorder. -/
-theorem addChild (h : LinksAgree L cdt) {p c : SlotRef} (op : DerivationOp)
+theorem addChild (h : TreeAgrees T cdt) {p c : SlotRef} (op : DerivationOp)
     (hc : ¬ cdt.mentions c) (hpc : p ≠ c) :
-    LinksAgree (L.addChild p c) (cdt.addEdge p c op) := by
+    TreeAgrees (T.addChild p c) (cdt.addEdge p c op) := by
   have hU := h.childrenUnique
   have hcN : cdt.parentOf c = none := parentOf_of_not_mentions hc
   have hNotChild : ∀ q, c ∉ cdt.childrenOf q := not_mem_childrenOf_of_not_mentions hc
@@ -1186,7 +1166,8 @@ theorem addChild (h : LinksAgree L cdt) {p c : SlotRef} (op : DerivationOp)
       by_cases hq : q = p
       · simp [hq]
       · simp [hq]
-  refine ⟨hU', h.rootsNodup, fun r hr => ?_, fun r => ?_, fun q => ?_, fun r => ?_, fun r => ?_⟩
+  refine ⟨hU', h.rootsNodup, fun r hr => ?_, fun r => ?_, fun q => ?_, fun q => ?_, fun r => ?_,
+    fun r => ?_⟩
   · have hrc : r ≠ c := fun e => hcR (e ▸ hr)
     rw [parentOf_addEdge, if_neg hrc]; exact h.rootsParentless r hr
   · rw [addChild_parent, parentOf_addEdge]
@@ -1197,6 +1178,11 @@ theorem addChild (h : LinksAgree L cdt) {p c : SlotRef} (op : DerivationOp)
     by_cases hq : q = p
     · simp [hq]
     · simp only [if_neg hq]; exact h.firstChild q
+  · rw [addChild_lastChild, childrenOf_addEdge]
+    by_cases hq : q = p
+    · subst hq; rw [if_pos rfl, if_pos rfl, h.lastChild, List.getLast?_cons]
+      cases (cdt.childrenOf q).getLast? <;> rfl
+    · simp only [if_neg hq]; exact h.lastChild q
   · rw [addChild_next]
     by_cases hr : r = c
     · subst hr
@@ -1223,29 +1209,22 @@ theorem addChild (h : LinksAgree L cdt) {p c : SlotRef} (op : DerivationOp)
           rw [SlotList.predIn_cons, if_neg (Ne.symm hr), if_neg hhd, siblingsOf_of_parent hP]
         · rfl
 
-end LinksAgree
+end TreeAgrees
 
-namespace LinkView
+namespace TreeView
 
-/-- **Link `r` after `t` in a root chain** (`t` the chain's last slot, if any),
-as `appendRoot r` lays it: `r` takes `t` as previous and `t` takes `r` as next. -/
-def appendRoot (L : LinkView) (t : Option SlotRef) (r : SlotRef) : LinkView :=
-  match t with
-  | some x => (L.set r .prev (some x)).set x .next (some r)
-  | none => L
+/-- **The places after `appendRoot r`**, `t` the root chain's last slot, if any:
+`r` comes after `t`. -/
+def appendRoot (T : TreeView) (t : Option SlotRef) (r : SlotRef) : TreeView := fun x f =>
+  if f = .prev ∧ x = r ∧ t.isSome then t
+  else if f = .next ∧ some x = t then some r else T x f
 
-theorem appendRoot_apply (L : LinkView) (t : Option SlotRef) (r x : SlotRef) (f : LinkField) :
-    L.appendRoot t r x f =
+theorem appendRoot_apply (T : TreeView) (t : Option SlotRef) (r x : SlotRef) (f : TreeField) :
+    T.appendRoot t r x f =
       if f = .prev ∧ x = r ∧ t.isSome then t
-      else if f = .next ∧ some x = t then some r else L x f := by
-  unfold appendRoot
-  cases t with
-  | none => simp
-  | some y =>
-    simp only [set]
-    by_cases h1 : x = y <;> by_cases h2 : x = r <;> cases f <;> simp [h1, h2]
+      else if f = .next ∧ some x = t then some r else T x f := rfl
 
-end LinkView
+end TreeView
 
 
 namespace CapDerivationTree
@@ -1332,18 +1311,18 @@ theorem appendRoot_edgeWellFounded {cdt : CapDerivationTree} (h : cdt.edgeWellFo
 
 end CapDerivationTree
 
-namespace LinksAgree
+namespace TreeAgrees
 
-open CapDerivationTree LinkView
+open CapDerivationTree TreeView
 
-variable {L : LinkView} {cdt : CapDerivationTree}
+variable {T : TreeView} {cdt : CapDerivationTree}
 
 /-- **Appending a slot outside the tree to the first root chain**, linked after
 the chain's last slot `t`, keeps the links agreeing: how boot lays its
 capabilities in one chain. -/
-theorem appendRoot (h : LinksAgree L cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
+theorem appendRoot (h : TreeAgrees T cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
     {t : Option SlotRef} (ht : t = cdt.firstChain.getLast?) :
-    LinksAgree (L.appendRoot t r) (cdt.appendRoot r) := by
+    TreeAgrees (T.appendRoot t r) (cdt.appendRoot r) := by
   have hrR : r ∉ cdt.rootChains.flatten := not_root_of_not_mentions hr
   have hFl := cdt.rootChains_flatten_eq
   have hND := h.rootsNodup
@@ -1408,7 +1387,8 @@ theorem appendRoot (h : LinksAgree L cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
   have hDnd0 : cdt.firstChain.Nodup := hDnd.sublist (List.sublist_append_left ..)
   have htD : ∀ x, t = some x → x ∈ cdt.firstChain := fun x e => by
     rw [ht] at e; exact List.mem_of_getLast? e
-  refine ⟨h.childrenUnique, hND', fun x hx => ?_, fun x => ?_, fun p => ?_, fun x => ?_, fun x => ?_⟩
+  refine ⟨h.childrenUnique, hND', fun x hx => ?_, fun x => ?_, fun p => ?_, fun p => ?_,
+    fun x => ?_, fun x => ?_⟩
   · rw [parentOf_appendRoot]
     rw [hC, List.flatten_cons] at hx
     rcases List.mem_append.mp hx with hx | hx
@@ -1420,6 +1400,8 @@ theorem appendRoot (h : LinksAgree L cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
     exact h.parent x
   · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, if_false]
     exact h.firstChild p
+  · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, if_false]
+    exact h.lastChild p
   · rw [appendRoot_apply, hSib]
     simp only [reduceCtorEq, false_and, if_false, true_and]
     by_cases hx : cdt.parentOf x = none ∧ (x = r ∨ x ∈ cdt.firstChain)
@@ -1461,85 +1443,8 @@ theorem appendRoot (h : LinksAgree L cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
       simp only [hxr, false_and, if_false, reduceCtorEq]
       exact h.prev x
 
-end LinksAgree
+end TreeAgrees
 
-namespace LinkView
-
-/-- **Unlink `n` from its siblings**, as `removeNode n` drops its parent edge:
-its previous sibling (or, when it was the first child, its parent) takes its next
-sibling, that sibling takes its previous one, and `n` keeps no parent or
-sibling link. -/
-def unlinkChild (L : LinkView) (n : SlotRef) : LinkView :=
-  let pr := L n .prev
-  let nx := L n .next
-  let L1 := match pr with
-    | some x => L.set x .next nx
-    | none => match L n .parent with
-      | some p => L.set p .firstChild nx
-      | none => L
-  let L2 := match nx with
-    | some y => L1.set y .prev pr
-    | none => L1
-  ((L2.set n .parent none).set n .next none).set n .prev none
-
-theorem unlinkChild_parent (L : LinkView) (n r : SlotRef) :
-    L.unlinkChild n r .parent = if r = n then none else L r .parent := by
-  unfold unlinkChild
-  cases L n .prev <;> cases L n .next <;> cases L n .parent <;> by_cases h : r = n <;>
-    simp [set, h]
-
-theorem unlinkChild_firstChild (L : LinkView) (n r : SlotRef) :
-    L.unlinkChild n r .firstChild =
-      if L n .prev = none ∧ L n .parent = some r then L n .next else L r .firstChild := by
-  unfold unlinkChild
-  cases L n .prev <;> cases L n .next <;> cases hp : L n .parent <;> simp [set] <;>
-    simp only [@eq_comm _ r]
-
-theorem unlinkChild_next (L : LinkView) (n r : SlotRef) :
-    L.unlinkChild n r .next =
-      if r = n then none else if L n .prev = some r then L n .next else L r .next := by
-  unfold unlinkChild
-  by_cases h : r = n
-  · subst h; cases L r .prev <;> cases L r .next <;> cases L r .parent <;> simp [set]
-  · cases hpr : L n .prev <;> cases L n .next <;> cases L n .parent <;> simp [set, h] <;>
-      simp only [@eq_comm _ r]
-
-theorem unlinkChild_prev (L : LinkView) (n r : SlotRef) :
-    L.unlinkChild n r .prev =
-      if r = n then none else if L n .next = some r then L n .prev else L r .prev := by
-  unfold unlinkChild
-  by_cases h : r = n
-  · subst h; cases L r .prev <;> cases L r .next <;> cases L r .parent <;> simp [set]
-  · cases L n .prev <;> cases hnx : L n .next <;> cases L n .parent <;> simp [set, h] <;>
-      simp only [@eq_comm _ r]
-
-/-- Unlinking names no slot the links did not name. -/
-theorem unlinkChild_target {L : LinkView} {n r : SlotRef} {f : LinkField} {x : SlotRef}
-    (h : L.unlinkChild n r f = some x) : ∃ v g, L v g = some x := by
-  cases f
-  · rw [unlinkChild_parent] at h; split at h
-    · cases h
-    · exact ⟨_, _, h⟩
-  · rw [unlinkChild_firstChild] at h; split at h <;> exact ⟨_, _, h⟩
-  · rw [unlinkChild_next] at h; split at h
-    · cases h
-    · split at h <;> exact ⟨_, _, h⟩
-  · rw [unlinkChild_prev] at h; split at h
-    · cases h
-    · split at h <;> exact ⟨_, _, h⟩
-
-/-- **Clear all four links of `n`.** -/
-def clearLinks (L : LinkView) (n : SlotRef) : LinkView :=
-  (((L.set n .parent none).set n .firstChild none).set n .next none).set n .prev none
-
-theorem clearLinks_apply (L : LinkView) (n r : SlotRef) (f : LinkField) :
-    L.clearLinks n r f = if r = n then none else L r f := by
-  unfold clearLinks
-  by_cases h : r = n
-  · subst h; cases f <;> simp [set]
-  · simp [set, h]
-
-end LinkView
 
 
 /-! ### The tree after a splice
@@ -2013,35 +1918,37 @@ theorem siblingsOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
 
 end CapDerivationTree
 
-namespace LinkView
+namespace TreeView
 
 /-- **The links after splicing `n` out**, slot by slot, given `n`'s children
 `K`: `n` holds none; each of `K` has `n`'s parent; `K` sits between `n`'s
 previous and next siblings (`n`'s parent's first child, when `n` was it); every
 other link is as it was. -/
-def spliceView (L : LinkView) (n : SlotRef) (K : List SlotRef) : LinkView := fun r f =>
+def spliceView (T : TreeView) (n : SlotRef) (K : List SlotRef) : TreeView := fun r f =>
   if r = n then none
   else match f with
-    | .parent => if r ∈ K then L n .parent else L r .parent
+    | .parent => if r ∈ K then T n .parent else T r .parent
     | .firstChild =>
-      if L n .prev = none ∧ L n .parent = some r then K.head?.or (L n .next) else L r .firstChild
+      if T n .prev = none ∧ T n .parent = some r then K.head?.or (T n .next) else T r .firstChild
+    | .lastChild =>
+      if T n .next = none ∧ T n .parent = some r then K.getLast?.or (T n .prev) else T r .lastChild
     | .next =>
-      if K.getLast? = some r then L n .next
-      else if L n .prev = some r then K.head?.or (L n .next) else L r .next
+      if K.getLast? = some r then T n .next
+      else if T n .prev = some r then K.head?.or (T n .next) else T r .next
     | .prev =>
-      if K.head? = some r then L n .prev
-      else if L n .next = some r then K.getLast?.or (L n .prev) else L r .prev
+      if K.head? = some r then T n .prev
+      else if T n .next = some r then K.getLast?.or (T n .prev) else T r .prev
 
-end LinkView
+end TreeView
 
-namespace LinksAgree
+namespace TreeAgrees
 
-open CapDerivationTree LinkView
+open CapDerivationTree TreeView
 
-variable {L : LinkView} {cdt : CapDerivationTree}
+variable {T : TreeView} {cdt : CapDerivationTree}
 
 /-- `n`'s children are not its siblings. -/
-theorem children_not_siblings (h : LinksAgree L cdt) {n : SlotRef}
+theorem children_not_siblings (h : TreeAgrees T cdt) {n : SlotRef}
     (hs : cdt.parentOf n ≠ some n) {x : SlotRef} (hx : x ∈ cdt.childrenOf n) :
     x ∉ cdt.siblingsOf n := fun hS => by
   have e1 := h.siblingsOf_of_mem_children hx
@@ -2052,9 +1959,9 @@ theorem children_not_siblings (h : LinksAgree L cdt) {n : SlotRef}
 /-- **Splicing a node out** keeps the links agreeing: its children take its
 place among its siblings, in their order, and its parent's first child is the
 first of them when it was the first. -/
-theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
+theorem spliceNode (h : TreeAgrees T cdt) (n : SlotRef)
     (hs : cdt.parentOf n ≠ some n) :
-    LinksAgree (L.spliceView n (cdt.childrenOf n)) (cdt.spliceNode n) := by
+    TreeAgrees (T.spliceView n (cdt.childrenOf n)) (cdt.spliceNode n) := by
   have hU := h.childrenUnique
   have hnd := h.rootsNodup
   have hR := h.rootsParentless
@@ -2062,8 +1969,8 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
   obtain ⟨a, b, hSab, hna, hnb, hrep⟩ :=
     replaceSlot_split hSnd (h.mem_siblingsOf_self n)
   have hS' : cdt.spliceSiblings n = a ++ cdt.childrenOf n ++ b := hrep _
-  have hpr : L n .prev = a.getLast? := by rw [h.prev, hSab, SlotList.predIn_mid hna]
-  have hnx : L n .next = b.head? := by rw [h.next, hSab, SlotList.succIn_mid hna]
+  have hpr : T n .prev = a.getLast? := by rw [h.prev, hSab, SlotList.predIn_mid hna]
+  have hnx : T n .next = b.head? := by rw [h.next, hSab, SlotList.succIn_mid hna]
   have hab : ∀ x ∈ a, x ∉ b := fun x hxa hxb => by
     rw [hSab] at hSnd
     exact (List.nodup_append.mp hSnd).2.2 x hxa x (List.mem_cons_of_mem _ hxb) rfl
@@ -2089,13 +1996,14 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
     rw [← hSab]; exact hrep m
   have hnxB : ∀ x, b.head? = some x → x ∈ b := fun x e => List.mem_of_mem_head? e
   refine ⟨childrenUnique_spliceNode hU hs, rootsNodup_spliceNode hU hnd hR n,
-    rootsParentless_spliceNode hU hR hs, fun r => ?_, fun p => ?_, fun r => ?_, fun r => ?_⟩
+    rootsParentless_spliceNode hU hR hs, fun r => ?_, fun p => ?_, fun p => ?_, fun r => ?_,
+    fun r => ?_⟩
   · -- parent
-    show (if r = n then none else if r ∈ cdt.childrenOf n then L n .parent else L r .parent) = _
+    show (if r = n then none else if r ∈ cdt.childrenOf n then T n .parent else T r .parent) = _
     rw [parentOf_spliceNode hU hs, h.parent, h.parent]
   · -- first child
-    show (if p = n then none else if L n .prev = none ∧ L n .parent = some p then
-      (cdt.childrenOf n).head?.or (L n .next) else L p .firstChild) = _
+    show (if p = n then none else if T n .prev = none ∧ T n .parent = some p then
+      (cdt.childrenOf n).head?.or (T n .next) else T p .firstChild) = _
     rw [childrenOf_spliceNode hU hs]
     by_cases hpn : p = n
     · rw [if_pos hpn, if_pos hpn]; rfl
@@ -2112,9 +2020,27 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
           | cons x a => rfl
       · simp only [hup, and_false, if_false]
         rw [replaceSlot_of_not_mem fun hm => hup ((mem_childrenOf_iff_parentOf hU p n).mp hm)]
+  · -- last child
+    show (if p = n then none else if T n .next = none ∧ T n .parent = some p then
+      (cdt.childrenOf n).getLast?.or (T n .prev) else T p .lastChild) = _
+    rw [childrenOf_spliceNode hU hs]
+    by_cases hpn : p = n
+    · rw [if_pos hpn, if_pos hpn]; rfl
+    · rw [if_neg hpn, if_neg hpn, h.parent, hpr, hnx, h.lastChild]
+      by_cases hup : cdt.parentOf n = some p
+      · have hSp : cdt.childrenOf p = a ++ n :: b := by rw [← siblingsOf_of_parent hup, hSab]
+        rw [hSp, hrep']
+        cases b with
+        | nil => simp [List.getLast?_append, hup]
+        | cons x b =>
+          simp only [List.head?_cons, reduceCtorEq, false_and, if_false, List.getLast?_append,
+            List.getLast?_cons]
+          rfl
+      · simp only [hup, and_false, if_false]
+        rw [replaceSlot_of_not_mem fun hm => hup ((mem_childrenOf_iff_parentOf hU p n).mp hm)]
   · -- next
-    show (if r = n then none else if (cdt.childrenOf n).getLast? = some r then L n .next
-      else if L n .prev = some r then (cdt.childrenOf n).head?.or (L n .next) else L r .next) = _
+    show (if r = n then none else if (cdt.childrenOf n).getLast? = some r then T n .next
+      else if T n .prev = some r then (cdt.childrenOf n).head?.or (T n .next) else T r .next) = _
     by_cases hrn : r = n
     · rw [if_pos hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.succIn]
     · rw [if_neg hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
@@ -2151,8 +2077,8 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
           if_neg (fun e => hrS (List.mem_append_left _ (List.mem_append_left _ (hprA r e)))),
           h.next]
   · -- prev
-    show (if r = n then none else if (cdt.childrenOf n).head? = some r then L n .prev
-      else if L n .next = some r then (cdt.childrenOf n).getLast?.or (L n .prev) else L r .prev) = _
+    show (if r = n then none else if (cdt.childrenOf n).head? = some r then T n .prev
+      else if T n .next = some r then (cdt.childrenOf n).getLast?.or (T n .prev) else T r .prev) = _
     by_cases hrn : r = n
     · rw [if_pos hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.predIn, SlotList.predAux]
     · rw [if_neg hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
@@ -2187,7 +2113,7 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef)
           if_neg (fun e => hrS (List.mem_append_right _ (hnxB r e))), h.prev]
 
 /-- An acyclic tree has no node whose parent is a child of it. -/
-theorem parent_not_child_of_wf (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
+theorem parent_not_child_of_wf (h : TreeAgrees T cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
     ∀ c ∈ cdt.childrenOf n, cdt.parentOf n ≠ some c := fun c hc hp => by
   obtain ⟨e₁, he₁, hp₁, hc₁⟩ := (mem_childrenOf cdt n c).mp hc
   obtain ⟨e₂, he₂, hp₂, hc₂⟩ := (parentOf_eq_some_iff h.childrenUnique c n).mp hp
@@ -2197,193 +2123,11 @@ theorem parent_not_child_of_wf (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded
     | 1, _ => exact ⟨e₂, he₂, hp₂, hc₂⟩⟩
 
 /-- **Splicing a node out of an acyclic tree** keeps the links agreeing. -/
-theorem spliceNode_of_wf (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
-    LinksAgree (L.spliceView n (cdt.childrenOf n)) (cdt.spliceNode n) :=
+theorem spliceNode_of_wf (h : TreeAgrees T cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
+    TreeAgrees (T.spliceView n (cdt.childrenOf n)) (cdt.spliceNode n) :=
   h.spliceNode n (h.parentOf_ne_self_of_wf hWF n)
 
-end LinksAgree
-
-
-namespace LinkView
-
-/-- **Re-parent a run of children and close it onto `nx`**: each of `K` takes
-`up` as parent, and the last of them takes `nx` as next, `nx` taking it as
-previous.  The link writes of a splice's child run, in run order. -/
-def spliceRun (up nx : Option SlotRef) : List SlotRef → LinkView → LinkView
-  | [], L => L
-  | [x], L =>
-    let L1 := (L.set x .parent up).set x .next nx
-    match nx with
-    | some y => L1.set y .prev (some x)
-    | none => L1
-  | x :: y :: rest, L => spliceRun up nx (y :: rest) (L.set x .parent up)
-
-theorem spliceRun_parent (up nx : Option SlotRef) :
-    ∀ (K : List SlotRef) (L : LinkView) (r : SlotRef),
-      spliceRun up nx K L r .parent = if r ∈ K then up else L r .parent
-  | [], _, _ => by simp [spliceRun]
-  | [x], L, r => by
-    unfold spliceRun
-    cases nx <;> by_cases h : r = x <;> simp [set, h]
-  | x :: y :: rest, L, r => by
-    unfold spliceRun
-    rw [spliceRun_parent up nx (y :: rest)]
-    by_cases h : r = x
-    · subst h; simp [set]
-    · simp [set, h]
-
-theorem spliceRun_firstChild (up nx : Option SlotRef) :
-    ∀ (K : List SlotRef) (L : LinkView) (r : SlotRef),
-      spliceRun up nx K L r .firstChild = L r .firstChild
-  | [], _, _ => rfl
-  | [x], L, r => by unfold spliceRun; cases nx <;> simp [set]
-  | x :: y :: rest, L, r => by
-    unfold spliceRun; rw [spliceRun_firstChild up nx (y :: rest)]; simp [set]
-
-theorem spliceRun_next (up nx : Option SlotRef) :
-    ∀ (K : List SlotRef) (L : LinkView) (r : SlotRef),
-      spliceRun up nx K L r .next = if K.getLast? = some r then nx else L r .next
-  | [], _, _ => by simp [spliceRun]
-  | [x], L, r => by
-    unfold spliceRun
-    by_cases h : r = x
-    · subst h; cases nx <;> simp [set]
-    · have h' : x ≠ r := Ne.symm h
-      cases nx <;> simp [set, h, h']
-  | x :: y :: rest, L, r => by
-    unfold spliceRun
-    rw [spliceRun_next up nx (y :: rest)]
-    have : (x :: y :: rest).getLast? = (y :: rest).getLast? := by
-      simp [List.getLast?_cons]
-    rw [this]; simp [set]
-
-theorem spliceRun_prev (up nx : Option SlotRef) :
-    ∀ (K : List SlotRef) (L : LinkView) (r : SlotRef),
-      spliceRun up nx K L r .prev = if nx = some r ∧ K ≠ [] then K.getLast? else L r .prev
-  | [], _, _ => by simp [spliceRun]
-  | [x], L, r => by
-    unfold spliceRun
-    cases nx with
-    | none => simp [set]
-    | some y =>
-      by_cases h : r = y
-      · subst h; simp
-      · have h' : y ≠ r := Ne.symm h
-        simp [set, h, h']
-  | x :: y :: rest, L, r => by
-    unfold spliceRun
-    rw [spliceRun_prev up nx (y :: rest)]
-    have : (x :: y :: rest).getLast? = (y :: rest).getLast? := by
-      simp [List.getLast?_cons]
-    rw [this]; simp [set]
-
-/-- **The link writes of `spliceNode n`**, given `n`'s children `K`: with none,
-unlink `n`; else the first of `K` takes `n`'s previous sibling as previous, that
-sibling (or, when `n` was first, `n`'s parent) takes it as next (first child),
-the run is re-parented and closed onto `n`'s next sibling, and `n`'s links are
-cleared. -/
-def spliceLinks (L : LinkView) (n : SlotRef) (K : List SlotRef) : LinkView :=
-  match K with
-  | [] => L.unlinkChild n
-  | c :: _ =>
-    let L1 := L.set c .prev (L n .prev)
-    let L2 := match L n .prev with
-      | some p => L1.set p .next (some c)
-      | none => match L n .parent with
-        | some u => L1.set u .firstChild (some c)
-        | none => L1
-    (L2.spliceRun (L n .parent) (L n .next) K).clearLinks n
-
-end LinkView
-
-namespace LinksAgree
-
-open CapDerivationTree LinkView
-
-variable {L : LinkView} {cdt : CapDerivationTree}
-
-/-- **The splice's link writes give the spliced links.** -/
-theorem spliceLinks_eq (h : LinksAgree L cdt) {n : SlotRef} (hs : cdt.parentOf n ≠ some n) :
-    L.spliceLinks n (cdt.childrenOf n) = L.spliceView n (cdt.childrenOf n) := by
-  have hup : L n .parent ≠ some n := by rw [h.parent]; exact hs
-  have hnxK : ∀ x, L n .next = some x → x ∉ cdt.childrenOf n := fun x e hx => by
-    rw [h.next] at e
-    exact h.children_not_siblings hs hx (SlotList.succIn_mem e)
-  funext r f
-  cases hK : cdt.childrenOf n with
-  | nil =>
-    have hfc : L n .firstChild = none := by rw [h.firstChild, hK]; rfl
-    show L.unlinkChild n r f = (if r = n then none else _)
-    cases f
-    · rw [unlinkChild_parent]; simp
-    · rw [unlinkChild_firstChild]
-      by_cases hrn : r = n
-      · subst hrn; simp only [if_true]
-        rw [if_neg (fun hc => hup hc.2)]; exact hfc
-      · simp [hrn]
-    · rw [unlinkChild_next]; simp
-    · rw [unlinkChild_prev]; simp
-  | cons c K' =>
-    show ((match L n .prev with
-      | some p => (L.set c .prev (L n .prev)).set p .next (some c)
-      | none => match L n .parent with
-        | some u => (L.set c .prev (L n .prev)).set u .firstChild (some c)
-        | none => L.set c .prev (L n .prev)).spliceRun (L n .parent) (L n .next) (c :: K')).clearLinks
-          n r f = (if r = n then none else _)
-    rw [clearLinks_apply]
-    by_cases hrn : r = n
-    · rw [if_pos hrn, if_pos hrn]
-    · rw [if_neg hrn, if_neg hrn]
-      have hcK : c ∈ cdt.childrenOf n := by rw [hK]; exact List.mem_cons_self ..
-      cases f
-      · rw [spliceRun_parent]
-        split
-        · rfl
-        · cases L n .prev <;> cases L n .parent <;> simp [LinkView.set]
-      · rw [spliceRun_firstChild]
-        cases hp : L n .prev with
-        | some p => simp [LinkView.set]
-        | none =>
-          cases hu : L n .parent with
-          | none => simp [LinkView.set]
-          | some u =>
-            by_cases hru : r = u
-            · subst hru; simp [LinkView.set]
-            · have h' : u ≠ r := Ne.symm hru
-              simp [LinkView.set, hru, h']
-      · rw [spliceRun_next]
-        split
-        · rfl
-        · cases hp : L n .prev with
-          | none => cases L n .parent <;> simp [LinkView.set]
-          | some p =>
-            by_cases hrp : r = p
-            · subst hrp; simp [LinkView.set]
-            · have h' : p ≠ r := Ne.symm hrp
-              simp [LinkView.set, hrp, h']
-      · rw [spliceRun_prev]
-        have hne : (c :: K') ≠ [] := List.cons_ne_nil _ _
-        by_cases hrc : r = c
-        · subst hrc
-          have : L n .next ≠ some r := fun e => hnxK r e hcK
-          simp only [List.head?_cons, if_true, this, false_and, if_false]
-          cases L n .prev <;> cases L n .parent <;> simp [LinkView.set]
-        · have : (c :: K').head? ≠ some r := by simp [Ne.symm hrc]
-          rw [if_neg this]
-          by_cases hnx : L n .next = some r
-          · rw [if_pos ⟨hnx, hne⟩, if_pos hnx]
-            cases hl : (c :: K').getLast? with
-            | none => simp at hl
-            | some z => rfl
-          · rw [if_neg (fun hc => hnx hc.1), if_neg hnx]
-            cases L n .prev <;> cases L n .parent <;> simp [LinkView.set, hrc]
-
-/-- **Splicing a node out**, with its link writes, keeps the links agreeing. -/
-theorem spliceNode_links (h : LinksAgree L cdt) (n : SlotRef) (hs : cdt.parentOf n ≠ some n) :
-    LinksAgree (L.spliceLinks n (cdt.childrenOf n)) (cdt.spliceNode n) := by
-  rw [h.spliceLinks_eq hs]; exact h.spliceNode n hs
-
-end LinksAgree
+end TreeAgrees
 
 
 /-! ### The tree after a move
@@ -2580,27 +2324,27 @@ end move
 
 end CapDerivationTree
 
-namespace LinkView
+namespace TreeView
 
 /-- **The links after moving `old` to `new`**, slot by slot: `old` holds none;
 every other slot holds the links of its name before the move (`new`'s are
 `old`'s), each naming `new` where it named `old`. -/
-def renameView (L : LinkView) (old new : SlotRef) : LinkView := fun r f =>
+def renameView (T : TreeView) (old new : SlotRef) : TreeView := fun r f =>
   if r = old then none
-  else (L (CapDerivationTree.renameSlot new old r) f).map (CapDerivationTree.renameSlot old new)
+  else (T (CapDerivationTree.renameSlot new old r) f).map (CapDerivationTree.renameSlot old new)
 
-end LinkView
+end TreeView
 
-namespace LinksAgree
+namespace TreeAgrees
 
-open CapDerivationTree LinkView
+open CapDerivationTree TreeView
 
-variable {L : LinkView} {cdt : CapDerivationTree}
+variable {T : TreeView} {cdt : CapDerivationTree}
 
 /-- **Moving a node to a slot outside the tree** keeps the links agreeing: the
 moved slot takes the old one's place, its neighbours and children naming it. -/
-theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.mentions new)
-    (hon : old ≠ new) : LinksAgree (L.renameView old new) (cdt.moveNode old new) := by
+theorem moveNode (h : TreeAgrees T cdt) (old new : SlotRef) (hnew : ¬ cdt.mentions new)
+    (hon : old ≠ new) : TreeAgrees (T.renameView old new) (cdt.moveNode old new) := by
   have hU := h.childrenUnique
   have hnd := h.rootsNodup
   -- renaming is injective on a slot's siblings, for every name but `old`
@@ -2614,8 +2358,8 @@ theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.menti
       · exact hnew (hxe ▸ mentions_of_sibling hx hxs)
     exact renameSlot_inj hxn hs e
   refine ⟨childrenUnique_moveNode hU hnew, rootsNodup_moveNode hnd hnew,
-    rootsParentless_moveNode h.rootsParentless hnew hon, fun r => ?_, fun p => ?_, fun r => ?_,
-    fun r => ?_⟩
+    rootsParentless_moveNode h.rootsParentless hnew hon, fun r => ?_, fun p => ?_, fun p => ?_,
+    fun r => ?_, fun r => ?_⟩
   · show (if r = old then none else _) = _
     rw [parentOf_moveNode hnew hon, h.parent]
   · show (if p = old then none else _) = _
@@ -2623,6 +2367,11 @@ theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.menti
     split
     · rfl
     · rw [h.firstChild, List.head?_map]
+  · show (if p = old then none else _) = _
+    rw [childrenOf_moveNode hnew hon]
+    split
+    · rfl
+    · rw [h.lastChild, List.getLast?_map]
   · show (if r = old then none else _) = _
     rw [siblingsOf_moveNode hU hnd hnew hon]
     split
@@ -2640,69 +2389,339 @@ theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.menti
       have e := (SlotList.predIn_map _ (hInj r)).symm
       rwa [renameSlot_forth hr] at e
 
-end LinksAgree
+end TreeAgrees
 
+/-! ### The stored links -/
+
+namespace TreeView
+
+/-- **A reading of the tree, threaded**: what the four stored links hold.  A
+slot's first and last children; and its next and previous siblings, or, past
+either end of its siblings, its parent. -/
+def thread (T : TreeView) : LinkView := fun r f =>
+  match f with
+  | .firstChild => T r .firstChild
+  | .lastChild => T r .lastChild
+  | .next => (T r .next).or (T r .parent)
+  | .prev => (T r .prev).or (T r .parent)
+
+end TreeView
+
+/-- **A slot's place in the tree, read off the tree.** -/
+noncomputable def CapDerivationTree.places (cdt : CapDerivationTree) : TreeView := fun r f =>
+  match f with
+  | .parent => cdt.parentOf r
+  | .firstChild => (cdt.childrenOf r).head?
+  | .lastChild => (cdt.childrenOf r).getLast?
+  | .next => SlotList.succIn (cdt.siblingsOf r) r
+  | .prev => SlotList.predIn (cdt.siblingsOf r) r
+
+/-- **The links encode the tree, in seL4's order.**  Each slot's first-child link
+names the newest of its children and its last-child link the oldest, and its next
+and previous links its neighbours among its siblings (`siblingsOf`), or its parent
+past either end: its parent's children, newest first, or, for a slot with no
+parent, its root chain.  No slot is the child of two edges, the root chains list
+each slot at most once, and none of them has a parent.  A slot the tree does not
+name therefore holds no link at all. -/
+structure LinksAgree (L : LinkView) (cdt : CapDerivationTree) : Prop where
+  childrenUnique : cdt.childrenUnique
+  rootsNodup : cdt.rootChains.flatten.Nodup
+  rootsParentless : cdt.rootsParentless
+  firstChild : ∀ p, L p .firstChild = (cdt.childrenOf p).head?
+  lastChild : ∀ p, L p .lastChild = (cdt.childrenOf p).getLast?
+  next : ∀ r, L r .next = (SlotList.succIn (cdt.siblingsOf r) r).or (cdt.parentOf r)
+  prev : ∀ r, L r .prev = (SlotList.predIn (cdt.siblingsOf r) r).or (cdt.parentOf r)
+
+theorem TreeAgrees.links {T : TreeView} {cdt : CapDerivationTree} (h : TreeAgrees T cdt) :
+    LinksAgree T.thread cdt :=
+  ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.firstChild, h.lastChild,
+    fun r => by show (T r .next).or (T r .parent) = _; rw [h.next, h.parent],
+    fun r => by show (T r .prev).or (T r .parent) = _; rw [h.prev, h.parent]⟩
 
 namespace LinkView
 
-/-- **The link writes of `moveNode old new`**, given `old`'s children `K`: `new`
-takes `old`'s four links; `old`'s previous sibling (or, when `old` was first,
-its parent) and next sibling name `new` instead; each child takes `new` as
-parent; `old`'s links are cleared. -/
-def moveLinks (L : LinkView) (old new : SlotRef) (K : List SlotRef) : LinkView :=
-  let up := L old .parent
-  let pr := L old .prev
-  let nx := L old .next
-  let L1 := (((L.set new .parent up).set new .firstChild (L old .firstChild)).set new .next nx).set
-    new .prev pr
-  let L2 := match pr with
-    | some p => L1.set p .next (some new)
-    | none => match up with
-      | some u => L1.set u .firstChild (some new)
-      | none => L1
-  let L3 := match nx with
-    | some x => L2.set x .prev (some new)
-    | none => L2
-  (K.foldl (fun L x => L.set x .parent (some new)) L3).clearLinks old
+/-- The slots reached from `cur` along next links up to the parent `p`, at most
+`fuel` of them: the executable reading of `p`'s children. -/
+def walk (L : LinkView) (p : SlotRef) : Nat → Option SlotRef → List SlotRef
+  | 0, _ => []
+  | _ + 1, none => []
+  | n + 1, some w => if w = p then [] else w :: walk L p n (L w .next)
 
-theorem foldl_set_parent (v : Option SlotRef) :
-    ∀ (K : List SlotRef) (L : LinkView) (r : SlotRef) (f : LinkField),
-      K.foldl (fun L x => L.set x .parent v) L r f = if f = .parent ∧ r ∈ K then v else L r f
-  | [], _, _, _ => by simp
-  | x :: K, L, r, f => by
-    rw [List.foldl_cons, foldl_set_parent v K]
-    by_cases hf : f = .parent
-    · subst hf
-      by_cases hr : r = x
-      · subst hr; simp [set]
-      · simp [set, hr]
-    · simp [set, hf]
-
-theorem moveLinks_apply (L : LinkView) (old new : SlotRef) (K : List SlotRef)
-    (hN : ∀ f, L old f ≠ some new) (r : SlotRef) (f : LinkField) :
-    L.moveLinks old new K r f =
-      if r = old then none
-      else if f = .parent ∧ r ∈ K then some new
-      else if r = new then L old f
-      else if f = .next ∧ L old .prev = some r then some new
-      else if f = .firstChild ∧ L old .prev = none ∧ L old .parent = some r then some new
-      else if f = .prev ∧ L old .next = some r then some new
-      else L r f := by
-  unfold moveLinks
-  simp only [clearLinks_apply, foldl_set_parent]
-  by_cases hro : r = old
-  · simp [hro]
-  rw [if_neg hro, if_neg hro]
-  by_cases hk : f = .parent ∧ r ∈ K
-  · rw [if_pos hk, if_pos hk]
-  rw [if_neg hk, if_neg hk]
-  have hP := hN .prev
-  have hX := hN .next
-  have hU := hN .parent
-  cases hp : L old .prev <;> cases hx : L old .next <;> cases hu : L old .parent <;>
-    by_cases hrn : r = new <;> cases f <;> simp_all [set] <;> grind
+/-- Following next links from a duplicate-free list's head reads the list, when
+each element's next link is its successor, or `p` for the last, and the fuel
+covers the list. -/
+theorem walk_of_succ {L : LinkView} {p : SlotRef} :
+    ∀ {l : List SlotRef} {n : Nat}, l.Nodup → p ∉ l →
+      (∀ w ∈ l, L w .next = (SlotList.succIn l w).or (some p)) →
+      l.length ≤ n → walk L p n (l.head?.or (some p)) = l
+  | [], n, _, _, _, _ => by cases n <;> simp [walk]
+  | a :: l, n, hnd, hp, hs, hn => by
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
+    have ⟨haL, hnd'⟩ := List.nodup_cons.mp hnd
+    have hap : a ≠ p := fun e => hp (e ▸ List.mem_cons_self ..)
+    simp only [List.head?_cons, Option.some_or, walk, if_neg hap]
+    have ha := hs a (List.mem_cons_self ..)
+    simp only [SlotList.succIn_cons, if_true] at ha
+    rw [ha]
+    refine congrArg (a :: ·) (walk_of_succ hnd' (fun h => hp (List.mem_cons_of_mem _ h))
+      (fun w hw => ?_) (by simp at hn; omega))
+    have := hs w (List.mem_cons_of_mem _ hw)
+    have haw : ¬ a = w := fun e => haL (e ▸ hw)
+    rw [SlotList.succIn_cons, if_neg haw] at this
+    exact this
 
 end LinkView
+
+namespace LinksAgree
+
+open CapDerivationTree
+
+variable {L : LinkView} {cdt : CapDerivationTree}
+
+/-- The tree's own reading of itself. -/
+theorem tree (h : LinksAgree L cdt) : TreeAgrees cdt.places cdt :=
+  ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+    fun _ => rfl, fun _ => rfl⟩
+
+/-- **The links are the tree's reading of itself, threaded.** -/
+theorem eq_thread (h : LinksAgree L cdt) : L = cdt.places.thread := by
+  funext r f
+  cases f
+  · exact h.lastChild r
+  · exact h.firstChild r
+  · exact h.next r
+  · exact h.prev r
+
+/-- The children walk from a slot's first child, with fuel the tree's edge
+count, reads its children. -/
+theorem walk_firstChild (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded) (p : SlotRef) {k : Nat}
+    (hk : cdt.edges.length ≤ k) : L.walk p k (L p .firstChild) = cdt.childrenOf p := by
+  have hU := h.childrenUnique
+  have hp : p ∉ cdt.childrenOf p :=
+    not_mem_childrenOf_self hU (h.tree.parentOf_ne_self_of_wf hWF p)
+  have key := LinkView.walk_of_succ (L := L) (p := p) (n := k) (childrenOf_nodup hU p) hp
+    (fun w hw => by
+      rw [h.next, h.tree.siblingsOf_of_mem_children hw,
+        (mem_childrenOf_iff_parentOf hU p w).mp hw])
+    (Nat.le_trans (cdt.childrenOf_length_le p) hk)
+  rw [h.firstChild]
+  cases hc : cdt.childrenOf p with
+  | nil => cases k <;> rfl
+  | cons a l => rw [hc] at key; simpa using key
+
+/-- **A slot the tree does not name holds no link.** -/
+theorem none_of_not_mentions (h : LinksAgree L cdt) {r : SlotRef} (hn : ¬ cdt.mentions r)
+    (f : LinkField) : L r f = none := by
+  have hN := fun g => h.tree.none_of_not_mentions hn g
+  rw [h.eq_thread]
+  cases f <;> simp [TreeView.thread, hN]
+
+/-- **Every link names a slot the tree names.** -/
+theorem target_mentions (h : LinksAgree L cdt) {r : SlotRef} {f : LinkField} {x : SlotRef}
+    (hx : L r f = some x) : cdt.mentions x := by
+  rw [h.eq_thread] at hx
+  cases f
+  · exact h.tree.target_mentions (f := .lastChild) hx
+  · exact h.tree.target_mentions (f := .firstChild) hx
+  · rcases Option.or_eq_some_iff.mp hx with e | ⟨-, e⟩ <;> exact h.tree.target_mentions e
+  · rcases Option.or_eq_some_iff.mp hx with e | ⟨-, e⟩ <;> exact h.tree.target_mentions e
+
+/-- **An empty tree agrees with links that are all empty**: the state the
+default state starts from. -/
+theorem of_empty {L' : LinkView} {t : CapDerivationTree} (hE : t.edges = [])
+    (hR : t.rootChains = []) (hL : ∀ r f, L' r f = none) : LinksAgree L' t := by
+  have h := (TreeAgrees.of_empty (T' := fun _ _ => none) hE hR (fun _ _ => rfl)).links
+  have e : L' = TreeView.thread (fun _ _ => none) := by
+    funext r f; rw [hL]; cases f <;> rfl
+  rw [e]; exact h
+
+/-- An acyclic tree has no node that is its own parent. -/
+theorem parentOf_ne_self_of_wf (h : LinksAgree L cdt) (hWF : cdt.edgeWellFounded) (n : SlotRef) :
+    cdt.parentOf n ≠ some n := h.tree.parentOf_ne_self_of_wf hWF n
+
+end LinksAgree
+
+/-! ### The link writes
+
+Each writes a fixed number of links. -/
+
+namespace LinkView
+
+/-- **Slot `n` is a first child**: the slot its previous link names, its parent
+then, names it as its first child. -/
+def isFirst (L : LinkView) (n : SlotRef) : Bool :=
+  match L n .prev with
+  | some p => decide (L p .firstChild = some n)
+  | none => false
+
+/-- **Slot `n` is a last child**: the slot its next link names, its parent then,
+names it as its last child. -/
+def isLast (L : LinkView) (n : SlotRef) : Bool :=
+  match L n .next with
+  | some x => decide (L x .lastChild = some n)
+  | none => false
+
+/-- The link that leads to a slot from the one before it, `p` its previous link
+and `first` whether that names its parent, takes `v`. -/
+def setBefore (L : LinkView) (p : Option SlotRef) (first : Bool) (v : Option SlotRef) : LinkView :=
+  match p with
+  | none => L
+  | some q => if first then L.set q .firstChild v else L.set q .next v
+
+/-- The link that leads to a slot from the one after it, `x` its next link and
+`last` whether that names its parent, takes `v`. -/
+def setAfter (L : LinkView) (x : Option SlotRef) (last : Bool) (v : Option SlotRef) : LinkView :=
+  match x with
+  | none => L
+  | some q => if last then L.set q .lastChild v else L.set q .prev v
+
+theorem setBefore_apply (L : LinkView) (p : Option SlotRef) (first : Bool) (v : Option SlotRef)
+    (r : SlotRef) (f : LinkField) :
+    L.setBefore p first v r f =
+      if p = some r ∧ f = (if first then .firstChild else .next) then v else L r f := by
+  unfold setBefore
+  cases p <;> cases first <;> simp [set, @eq_comm _ r]
+
+theorem setAfter_apply (L : LinkView) (x : Option SlotRef) (last : Bool) (v : Option SlotRef)
+    (r : SlotRef) (f : LinkField) :
+    L.setAfter x last v r f =
+      if x = some r ∧ f = (if last then .lastChild else .prev) then v else L r f := by
+  unfold setAfter
+  cases x <;> cases last <;> simp [set, @eq_comm _ r]
+
+/-- Slot `r` holds the four links `P`. -/
+def setAll (L : LinkView) (r : SlotRef) (P : LinkField → Option SlotRef) : LinkView :=
+  (((L.set r .lastChild (P .lastChild)).set r .firstChild (P .firstChild)).set r .next (P .next)).set
+    r .prev (P .prev)
+
+theorem setAll_apply (L : LinkView) (q : SlotRef) (P : LinkField → Option SlotRef) (r : SlotRef)
+    (f : LinkField) : L.setAll q P r f = if r = q then P f else L r f := by
+  unfold setAll
+  by_cases h : r = q <;> cases f <;> simp [set, h]
+
+/-- **The link writes of `addEdge p c`**: `c` becomes `p`'s first child, before
+the old first one, or its only child when it had none. -/
+def addChild (L : LinkView) (p c : SlotRef) : LinkView :=
+  let L1 := (L.set c .next ((L p .firstChild).or (some p))).set c .prev (some p)
+  let L2 := match L p .firstChild with
+    | some x => L1.set x .prev (some c)
+    | none => L1.set p .lastChild (some c)
+  L2.set p .firstChild (some c)
+
+/-- **The link writes of `appendRoot r`**, `t` the root chain's last slot, if any. -/
+def appendRoot (L : LinkView) (t : Option SlotRef) (r : SlotRef) : LinkView :=
+  match t with
+  | some x => (L.set r .prev (some x)).set x .next (some r)
+  | none => L
+
+/-- **The link writes of `spliceNode n`**: `n`'s first and last children take its
+place between the slot before it and the slot after it, whichever those are; with
+no children, those two take each other, or nothing when both are its parent.
+`n`'s own links are cleared. -/
+def spliceLinks (L : LinkView) (n : SlotRef) : LinkView :=
+  let p := L n .prev
+  let x := L n .next
+  let a := L.isFirst n
+  let b := L.isLast n
+  let L1 := match L n .firstChild with
+    | some f => L.set f .prev p
+    | none => L
+  let L2 := match L n .lastChild with
+    | some l => L1.set l .next x
+    | none => L1
+  let L3 := L2.setBefore p a ((L n .firstChild).or (if a && b then none else x))
+  let L4 := L3.setAfter x b ((L n .lastChild).or (if a && b then none else p))
+  L4.setAll n (fun _ => none)
+
+/-- **The four links that lead to `n`** name `v` instead: from its first and last
+children, and from the slots before and after it. -/
+def renameLinksTo (L : LinkView) (P : LinkField → Option SlotRef) (first last : Bool)
+    (v : SlotRef) : LinkView :=
+  let L1 := match P .firstChild with
+    | some f => L.set f .prev (some v)
+    | none => L
+  let L2 := match P .lastChild with
+    | some l => L1.set l .next (some v)
+    | none => L1
+  (L2.setBefore (P .prev) first (some v)).setAfter (P .next) last (some v)
+
+theorem renameLinksTo_apply (L : LinkView) (P : LinkField → Option SlotRef) (first last : Bool)
+    (v r : SlotRef) (f : LinkField) :
+    L.renameLinksTo P first last v r f =
+      if P .firstChild = some r ∧ f = .prev ∨ P .lastChild = some r ∧ f = .next ∨
+          P .prev = some r ∧ f = (if first then .firstChild else .next) ∨
+          P .next = some r ∧ f = (if last then .lastChild else .prev) then some v
+      else L r f := by
+  unfold renameLinksTo
+  simp only [setAfter_apply, setBefore_apply]
+  cases P .firstChild <;> cases P .lastChild <;> simp only [set] <;> grind
+
+/-- **The link writes of `moveNode old new`**: the links that lead to `old` lead
+to `new`, `new` takes `old`'s four links, and `old`'s are cleared. -/
+def moveLinks (L : LinkView) (old new : SlotRef) : LinkView :=
+  ((L.renameLinksTo (L old) (L.isFirst old) (L.isLast old) new).setAll new (L old)).setAll old
+    (fun _ => none)
+
+/-- The links after exchanging `a` and `b`, slot by slot: each slot holds its
+partner's links, each naming the partner of the slot it named. -/
+def swapView (L : LinkView) (a b : SlotRef) : LinkView := fun r f =>
+  (L (CapDerivationTree.swapSlot a b r) f).map (CapDerivationTree.swapSlot a b)
+
+/-- **The link writes of exchanging `a` and `b`**: the links that lead to each
+lead to the other, and each takes the other's four links, exchanged. -/
+def exchangeLinks (L : LinkView) (a b : SlotRef) : LinkView :=
+  let L1 := L.renameLinksTo (L a) (L.isFirst a) (L.isLast a) b
+  let L2 := L1.renameLinksTo (L b) (L.isFirst b) (L.isLast b) a
+  (L2.setAll a (L.swapView a b a)).setAll b (L.swapView a b b)
+
+end LinkView
+
+namespace TreeAgrees
+
+open CapDerivationTree
+
+variable {T : TreeView} {cdt : CapDerivationTree}
+
+/-- **Which slot's first-child, last-child, next and previous links name `n`**:
+the slot before `n` by its first-child link when `n` is a first child and by its
+next link otherwise, the slot after it likewise, and `n`'s last and first
+children by their next and previous links. -/
+theorem thread_names_iff (h : TreeAgrees T cdt) (n r : SlotRef) (f : LinkField) :
+    T.thread r f = some n ↔
+      T.thread n .firstChild = some r ∧ f = .prev ∨ T.thread n .lastChild = some r ∧ f = .next ∨
+        T.thread n .prev = some r ∧ f = (if T.thread.isFirst n then .firstChild else .next) ∨
+        T.thread n .next = some r ∧ f = (if T.thread.isLast n then .lastChild else .prev) := by
+  have N := h.next_eq_some_iff
+  have F := h.firstChild_eq_some_iff
+  have La := h.lastChild_eq_some_iff
+  have hFi : T.thread.isFirst n = decide (T n .prev = none ∧ T n .parent ≠ none) := by
+    unfold LinkView.isFirst TreeView.thread
+    simp only [F]
+    cases hp : T n .prev <;> cases hu : T n .parent <;> simp
+  have hLa : T.thread.isLast n = decide (T n .next = none ∧ T n .parent ≠ none) := by
+    unfold LinkView.isLast TreeView.thread
+    simp only [La]
+    cases hp : T n .next <;> cases hu : T n .parent <;> simp
+  rw [hFi, hLa]
+  have e1 := F n r
+  have e2 := La n r
+  have e3 := F r n
+  have e4 := La r n
+  have e5 := N r n
+  have e6 := N n r
+  cases f <;> simp only [TreeView.thread, Option.or_eq_some_iff] <;> grind
+
+end TreeAgrees
+
+private theorem map_renameSlot (old new : SlotRef) (v : Option SlotRef) :
+    v.map (CapDerivationTree.renameSlot old new) = if v = some old then some new else v := by
+  cases v with
+  | none => rfl
+  | some y =>
+    unfold CapDerivationTree.renameSlot
+    by_cases h : y = old
+    · subst h; simp
+    · simp [h]
 
 namespace LinksAgree
 
@@ -2710,59 +2729,190 @@ open CapDerivationTree LinkView
 
 variable {L : LinkView} {cdt : CapDerivationTree}
 
-theorem map_renameSlot (old new : SlotRef) (v : Option SlotRef) :
-    v.map (renameSlot old new) = if v = some old then some new else v := by
-  cases v with
-  | none => rfl
-  | some y =>
-    unfold renameSlot
-    by_cases h : y = old
-    · subst h; simp
-    · simp [h]
+/-- **The links that name `n`** (`TreeAgrees.thread_names_iff`). -/
+theorem names_iff (h : LinksAgree L cdt) (n r : SlotRef) (f : LinkField) :
+    L r f = some n ↔
+      L n .firstChild = some r ∧ f = .prev ∨ L n .lastChild = some r ∧ f = .next ∨
+        L n .prev = some r ∧ f = (if L.isFirst n then .firstChild else .next) ∨
+        L n .next = some r ∧ f = (if L.isLast n then .lastChild else .prev) := by
+  rw [h.eq_thread]; exact h.tree.thread_names_iff n r f
 
-/-- **The move's link writes give the moved links.** -/
-theorem moveLinks_eq (h : LinksAgree L cdt) {old new : SlotRef} (hnew : ¬ cdt.mentions new)
-    (hon : old ≠ new) (hs : cdt.parentOf old ≠ some old) :
-    L.moveLinks old new (cdt.childrenOf old) = L.renameView old new := by
-  have hU := h.childrenUnique
-  have hNoNew : ∀ r f, L r f ≠ some new := fun r f e => hnew (h.target_mentions e)
-  have hnK : new ∉ cdt.childrenOf old := not_mem_childrenOf_of_not_mentions hnew old
-  have hOld : ∀ f, L old f ≠ some old := by
-    intro f
-    cases f
-    · rw [h.parent]; exact hs
-    · rw [h.firstChild]; intro e
-      exact not_mem_childrenOf_self hU hs (List.mem_of_mem_head? e)
-    · exact h.next_ne_self old
-    · exact h.prev_ne_self old
-  funext r f
-  rw [moveLinks_apply _ _ _ _ (fun f e => hNoNew old f e)]
-  unfold renameView
-  by_cases hro : r = old
-  · simp [hro]
-  rw [if_neg hro, if_neg hro]
-  by_cases hrn : r = new
-  · subst hrn
-    have hσ : renameSlot r old r = old := by simp [renameSlot]
-    rw [hσ, map_renameSlot, if_neg (hOld f), if_neg (fun hc => hnK hc.2), if_pos rfl]
-  · have hσ : renameSlot new old r = r := by simp [renameSlot, hrn]
-    rw [hσ, map_renameSlot, if_neg hrn]
-    cases f
-    · simp only [true_and, reduceCtorEq, false_and, if_false]
-      simp only [h.parent_eq_some_iff]
-    · simp only [true_and, reduceCtorEq, false_and, if_false]
-      simp only [h.firstChild_eq_some_iff r old, and_comm]
-    · simp only [true_and, reduceCtorEq, false_and, if_false]
-      simp only [h.next_eq_some_iff r old]
-    · simp only [true_and, reduceCtorEq, false_and, if_false]
-      simp only [← h.next_eq_some_iff old r]
+/-- **Adding an edge to a slot outside the tree**, with its link writes, keeps
+the links agreeing: the new slot becomes its source's first child, which is right
+after the source in the tree's preorder. -/
+theorem addChild (h : LinksAgree L cdt) {p c : SlotRef} (op : DerivationOp)
+    (hc : ¬ cdt.mentions c) (hpc : p ≠ c) : LinksAgree (L.addChild p c) (cdt.addEdge p c op) := by
+  have hT := h.tree
+  have hN := fun g => hT.none_of_not_mentions hc g
+  have hNo : ∀ r g, cdt.places r g ≠ some c := fun r g e => hc (hT.target_mentions e)
+  have F := hT.firstChild_eq_some_iff p
+  have E := hT.firstChild_eq_none_iff p
+  have key : L.addChild p c = (cdt.places.addChild p c).thread := by
+    rw [h.eq_thread]
+    funext r f
+    generalize cdt.places = T at *
+    unfold LinkView.addChild TreeView.addChild TreeView.thread
+    cases hf : T p .firstChild with
+    | none =>
+      have hl := E.mp hf
+      have h1 := hN .next; have h2 := hN .prev; have h3 := hN .parent
+      have hcp : c ≠ p := Ne.symm hpc
+      by_cases hrc : r = c <;> by_cases hrp : r = p <;> cases f <;>
+        simp_all [LinkView.set]
+    | some x =>
+      have hl : T p .lastChild ≠ none := fun e => by rw [E.mpr e] at hf; cases hf
+      have hx := (F x).mp hf
+      have hxc : x ≠ c := fun e => hNo p .firstChild (e ▸ hf)
+      have h1 := hN .next; have h2 := hN .prev; have h3 := hN .parent
+      have hcp : c ≠ p := Ne.symm hpc
+      obtain ⟨l, hl⟩ := Option.ne_none_iff_exists'.mp hl
+      by_cases hrc : r = c
+      · subst hrc; cases f <;> simp [LinkView.set, hcp, Ne.symm hxc, hxc, hN]
+      · by_cases hrx : r = x
+        · subst hrx; cases f <;> simp +contextual [LinkView.set, hrc, hx.1, hl]
+        · have : ¬ x = r := Ne.symm hrx
+          cases f <;> simp +contextual [LinkView.set, hrc, hrx, this, hl]
+  rw [key]; exact (hT.addChild op hc hpc).links
+
+/-- **Appending a slot outside the tree to the first root chain**, linked after
+the chain's last slot `t`, keeps the links agreeing: how boot lays its
+capabilities in one chain. -/
+theorem appendRoot (h : LinksAgree L cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
+    {t : Option SlotRef} (ht : t = cdt.firstChain.getLast?) :
+    LinksAgree (L.appendRoot t r) (cdt.appendRoot r) := by
+  have hT := h.tree
+  have hN := fun g => hT.none_of_not_mentions hr g
+  have key : L.appendRoot t r = (cdt.places.appendRoot t r).thread := by
+    rw [h.eq_thread]
+    have hRoot : ∀ x, t = some x → cdt.places x .parent = none := fun x e =>
+      h.rootsParentless x (by
+        rw [CapDerivationTree.rootChains_flatten_eq]
+        exact List.mem_append_left _ (List.mem_of_getLast? (ht ▸ e)))
+    funext x f
+    generalize cdt.places = T at *
+    unfold LinkView.appendRoot TreeView.appendRoot TreeView.thread
+    cases t with
+    | none => cases f <;> simp
+    | some y =>
+      have := hRoot y rfl
+      cases f <;> simp only [LinkView.set] <;> grind
+  rw [key]; exact (hT.appendRoot hr ht).links
+
+/-- **Splicing a node out**, with its link writes, keeps the links agreeing: its
+children take its place among its siblings, in their order. -/
+theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef) (hs : cdt.parentOf n ≠ some n) :
+    LinksAgree (L.spliceLinks n) (cdt.spliceNode n) := by
+  have hT := h.tree
+  have key : L.spliceLinks n = (cdt.places.spliceView n (cdt.childrenOf n)).thread := by
+    have hFi := h.names_iff n
+    have hK : ∀ r, r ∈ cdt.childrenOf n ↔ cdt.places r .parent = some n := fun r =>
+      (hT.parent_eq_some_iff r n).symm
+    have hh : (cdt.childrenOf n).head? = cdt.places n .firstChild := rfl
+    have hg : (cdt.childrenOf n).getLast? = cdt.places n .lastChild := rfl
+    have hsp : cdt.places n .parent ≠ some n := hs
+    have N := hT.next_eq_some_iff
+    have F := hT.firstChild_eq_some_iff
+    have La := hT.lastChild_eq_some_iff
+    have E := hT.firstChild_eq_none_iff n
+    have P := fun r x => hT.parent_of_next (r := r) (x := x)
+    rw [h.eq_thread]
+    generalize cdt.places = T at *
+    have hA : T.thread.isFirst n = decide (T n .prev = none ∧ T n .parent ≠ none) := by
+      unfold LinkView.isFirst TreeView.thread
+      simp only [F]
+      cases hp : T n .prev <;> cases hu : T n .parent <;> simp
+    have hB : T.thread.isLast n = decide (T n .next = none ∧ T n .parent ≠ none) := by
+      unfold LinkView.isLast TreeView.thread
+      simp only [La]
+      cases hp : T n .next <;> cases hu : T n .parent <;> simp
+    funext r f
+    unfold LinkView.spliceLinks
+    simp only [setAll_apply, setAfter_apply, setBefore_apply, hA, hB]
+    unfold TreeView.spliceView TreeView.thread
+    simp only [hh, hg, hK]
+    by_cases hrn : r = n
+    · simp [hrn]; cases f <;> rfl
+    have N1 := N n r
+    have N2 := N r n
+    have F1 := F n r
+    have F2 := F r n
+    have L1 := La n r
+    have L2 := La r n
+    have P1 := P n r
+    have P2 := P r n
+    clear P La F N hsp hg hh hK hA hB hFi hT
+    unfold LinkView.set
+    cases f <;> simp only [if_neg hrn]
+    · clear N1 N2 F1 F2 L1 L2 P1 P2 E
+      cases hfc : T n .firstChild <;> cases hlc : T n .lastChild <;> cases hp : T n .prev <;>
+        cases hx : T n .next <;> cases hu : T n .parent <;>
+        simp
+    · clear N1 N2 F1 F2 L1 L2 P1 P2 E
+      cases hfc : T n .firstChild <;> cases hlc : T n .lastChild <;> cases hp : T n .prev <;>
+        cases hx : T n .next <;> cases hu : T n .parent <;>
+        simp
+    · clear F1 F2 L2
+      cases hfc : T n .firstChild <;> cases hlc : T n .lastChild <;> cases hp : T n .prev <;>
+        cases hx : T n .next <;> cases hu : T n .parent <;>
+        simp only [hfc, hlc, hp, hx, hu] at N1 N2 L1 P1 P2 E <;> simp at N1 N2 L1 P1 P2 E ⊢
+      all_goals (cases hrx : T r .next <;> cases hru : T r .parent <;>
+        simp only [hrx, hru] at N1 N2 L1 P1 P2 ⊢ <;> simp at N1 N2 L1 P1 P2 ⊢ <;> grind)
+    · clear L1 F2 L2
+      cases hfc : T n .firstChild <;> cases hlc : T n .lastChild <;> cases hp : T n .prev <;>
+        cases hx : T n .next <;> cases hu : T n .parent <;>
+        simp only [hfc, hlc, hp, hx, hu] at N1 N2 F1 P1 P2 E <;> simp at N1 N2 F1 P1 P2 E ⊢
+      all_goals (cases hrx : T r .prev <;> cases hru : T r .parent <;>
+        simp only [hrx, hru] at N1 N2 F1 P1 P2 ⊢ <;> simp at N1 N2 F1 P1 P2 ⊢ <;> grind)
+  rw [key]; exact (hT.spliceNode n hs).links
 
 /-- **Moving a node to a slot outside the tree**, with its link writes, keeps
-the links agreeing. -/
-theorem moveNode_links (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.mentions new)
+the links agreeing: the moved slot takes the old one's place. -/
+theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.mentions new)
     (hon : old ≠ new) (hs : cdt.parentOf old ≠ some old) :
-    LinksAgree (L.moveLinks old new (cdt.childrenOf old)) (cdt.moveNode old new) := by
-  rw [h.moveLinks_eq hnew hon hs]; exact h.moveNode old new hnew hon
+    LinksAgree (L.moveLinks old new) (cdt.moveNode old new) := by
+  have hT := h.tree
+  have hOld : ∀ f, L old f ≠ some old := by
+    intro f
+    rw [h.eq_thread]
+    have h1 := hT.next_ne_self old
+    have h2 := hT.prev_ne_self old
+    have h3 := hT.firstChild_eq_some_iff old old
+    have h4 := hT.lastChild_eq_some_iff old old
+    have h5 : cdt.places old .parent ≠ some old := hs
+    cases f
+    · exact fun e => h5 (h4.mp e).1
+    · exact fun e => h5 (h3.mp e).1
+    · exact fun e => (Option.or_eq_some_iff.mp e).elim h1 (h5 ·.2)
+    · exact fun e => (Option.or_eq_some_iff.mp e).elim h2 (h5 ·.2)
+  have key : L.moveLinks old new = (cdt.places.renameView old new).thread := by
+    have hv : (cdt.places.renameView old new).thread = fun r f =>
+        if r = old then none
+        else (L (renameSlot new old r) f).map (renameSlot old new) := by
+      rw [h.eq_thread]
+      funext r f
+      unfold TreeView.renameView TreeView.thread
+      by_cases hr : r = old
+      · cases f <;> simp [hr]
+      · cases f <;> simp only [if_neg hr] <;>
+          first
+            | rfl
+            | (cases cdt.places (renameSlot new old r) .next <;> rfl)
+            | (cases cdt.places (renameSlot new old r) .prev <;> rfl)
+    rw [hv]
+    funext r f
+    unfold LinkView.moveLinks
+    simp only [setAll_apply, renameLinksTo_apply]
+    by_cases hro : r = old
+    · simp [hro]
+    rw [if_neg hro, if_neg hro]
+    by_cases hrn : r = new
+    · subst hrn
+      have hσ : renameSlot r old r = old := by simp [renameSlot]
+      rw [if_pos rfl, hσ, map_renameSlot, if_neg (hOld f)]
+    · have hσ : renameSlot new old r = r := by simp [renameSlot, hrn]
+      rw [if_neg hrn, hσ, map_renameSlot]
+      simp only [← h.names_iff old r f]
+  rw [key]; exact (hT.moveNode old new hnew hon).links
 
 end LinksAgree
 

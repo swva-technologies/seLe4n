@@ -141,57 +141,32 @@ theorem TreeOrder.exchangeNodes {P : List SlotRef} (h : TreeOrder cdt P) (a b : 
 
 end CapDerivationTree
 
-namespace LinkView
+namespace TreeAgrees
 
-/-- The links after exchanging `a` and `b`, slot by slot: each slot holds its
-partner's links, each naming the partner of the slot it named. -/
-def swapView (L : LinkView) (a b : SlotRef) : LinkView := fun r f =>
-  (L (CapDerivationTree.swapSlot a b r) f).map (CapDerivationTree.swapSlot a b)
+open CapDerivationTree
 
-/-- The previous sibling (or, for a first child, the parent) and the next
-sibling of a slot whose links were `P` name `v`. -/
-def renameNeighbours (L : LinkView) (P : LinkField → Option SlotRef) (v : SlotRef) : LinkView :=
-  let L1 := match P .prev with
-    | some p => L.set p .next (some v)
-    | none => match P .parent with
-      | some u => L.set u .firstChild (some v)
-      | none => L
-  match P .next with
-  | some x => L1.set x .prev (some v)
-  | none => L1
+variable {T : TreeView} {cdt : CapDerivationTree}
 
-theorem renameNeighbours_apply (L : LinkView) (P : LinkField → Option SlotRef) (v r : SlotRef)
-    (f : LinkField) :
-    L.renameNeighbours P v r f =
-      if f = .next ∧ P .prev = some r then some v
-      else if f = .firstChild ∧ P .prev = none ∧ P .parent = some r then some v
-      else if f = .prev ∧ P .next = some r then some v
-      else L r f := by
-  unfold renameNeighbours
-  cases hp : P .prev <;> cases hx : P .next <;> cases hu : P .parent <;>
-    cases f <;> simp [set] <;> grind
+/-- **Exchanging two slots' places** exchanges the tree's relations. -/
+theorem exchangeNodes (h : TreeAgrees T cdt) (a b : SlotRef) :
+    TreeAgrees (fun r f => (T (swapSlot a b r) f).map (swapSlot a b))
+      (cdt.exchangeNodes a b) := by
+  refine ⟨childrenUnique_exchangeNodes h.childrenUnique, rootsNodup_exchangeNodes h.rootsNodup,
+    rootsParentless_exchangeNodes h.rootsParentless, fun r => ?_, fun p => ?_, fun p => ?_,
+    fun r => ?_, fun r => ?_⟩
+  · rw [parentOf_exchangeNodes, ← h.parent]
+  · rw [childrenOf_exchangeNodes, List.head?_map, ← h.firstChild]
+  · rw [childrenOf_exchangeNodes, List.getLast?_map, ← h.lastChild]
+  · rw [siblingsOf_exchangeNodes h.rootsNodup]
+    have e := SlotList.succIn_map (swapSlot a b) (l := cdt.siblingsOf (swapSlot a b r))
+      (r := swapSlot a b r) (fun x _ e => swapSlot_inj e)
+    rw [swapSlot_swapSlot] at e; rw [e, ← h.next]
+  · rw [siblingsOf_exchangeNodes h.rootsNodup]
+    have e := SlotList.predIn_map (swapSlot a b) (l := cdt.siblingsOf (swapSlot a b r))
+      (r := swapSlot a b r) (fun x _ e => swapSlot_inj e)
+    rw [swapSlot_swapSlot] at e; rw [e, ← h.prev]
 
-/-- Slot `r` holds the four links `P`. -/
-def setAll (L : LinkView) (r : SlotRef) (P : LinkField → Option SlotRef) : LinkView :=
-  (((L.set r .parent (P .parent)).set r .firstChild (P .firstChild)).set r .next (P .next)).set
-    r .prev (P .prev)
-
-theorem setAll_apply (L : LinkView) (q : SlotRef) (P : LinkField → Option SlotRef) (r : SlotRef)
-    (f : LinkField) : L.setAll q P r f = if r = q then P f else L r f := by
-  unfold setAll
-  by_cases h : r = q <;> cases f <;> simp [set, h]
-
-/-- **The link writes of exchanging `a` and `b`**, given their children `Ka` and
-`Kb`: the children of each take the other as parent, the neighbours of each name
-the other, and each takes the other's four links, exchanged. -/
-def exchangeLinks (L : LinkView) (a b : SlotRef) (Ka Kb : List SlotRef) : LinkView :=
-  let L1 := Ka.foldl (fun L x => L.set x .parent (some b)) L
-  let L2 := Kb.foldl (fun L x => L.set x .parent (some a)) L1
-  let L3 := L2.renameNeighbours (L a) b
-  let L4 := L3.renameNeighbours (L b) a
-  (L4.setAll a (L.swapView a b a)).setAll b (L.swapView a b b)
-
-end LinkView
+end TreeAgrees
 
 namespace LinksAgree
 
@@ -202,26 +177,27 @@ variable {L : LinkView} {cdt : CapDerivationTree}
 /-- **Exchanging two slots' places** keeps the links agreeing. -/
 theorem exchangeNodes (h : LinksAgree L cdt) (a b : SlotRef) :
     LinksAgree (L.swapView a b) (cdt.exchangeNodes a b) := by
-  refine ⟨childrenUnique_exchangeNodes h.childrenUnique, rootsNodup_exchangeNodes h.rootsNodup,
-    rootsParentless_exchangeNodes h.rootsParentless, fun r => ?_, fun p => ?_, fun r => ?_,
-    fun r => ?_⟩
-  · rw [parentOf_exchangeNodes, ← h.parent]; rfl
-  · rw [childrenOf_exchangeNodes, List.head?_map, ← h.firstChild]; rfl
-  · rw [siblingsOf_exchangeNodes h.rootsNodup]
-    have e := SlotList.succIn_map (swapSlot a b) (l := cdt.siblingsOf (swapSlot a b r))
-      (r := swapSlot a b r) (fun x _ e => swapSlot_inj e)
-    rw [swapSlot_swapSlot] at e; rw [e, ← h.next]; rfl
-  · rw [siblingsOf_exchangeNodes h.rootsNodup]
-    have e := SlotList.predIn_map (swapSlot a b) (l := cdt.siblingsOf (swapSlot a b r))
-      (r := swapSlot a b r) (fun x _ e => swapSlot_inj e)
-    rw [swapSlot_swapSlot] at e; rw [e, ← h.prev]; rfl
+  have key := (h.tree.exchangeNodes a b).links
+  have e : L.swapView a b =
+      TreeView.thread (fun r f => (cdt.places (swapSlot a b r) f).map (swapSlot a b)) := by
+    funext r f
+    unfold swapView TreeView.thread
+    rw [h.eq_thread]
+    cases f
+    · rfl
+    · rfl
+    · simp only [TreeView.thread]
+      cases cdt.places (swapSlot a b r) .next <;> rfl
+    · simp only [TreeView.thread]
+      cases cdt.places (swapSlot a b r) .prev <;> rfl
+  rw [e]; exact key
 
 /-- **The exchange's link writes give the exchanged links.** -/
 theorem exchangeLinks_eq (h : LinksAgree L cdt) (a b : SlotRef) :
-    L.exchangeLinks a b (cdt.childrenOf a) (cdt.childrenOf b) = L.swapView a b := by
+    L.exchangeLinks a b = L.swapView a b := by
   funext r f
   unfold exchangeLinks
-  simp only [setAll_apply, renameNeighbours_apply, foldl_set_parent]
+  simp only [setAll_apply, renameLinksTo_apply]
   by_cases hb : r = b
   · rw [if_pos hb, hb]
   rw [if_neg hb]
@@ -230,46 +206,18 @@ theorem exchangeLinks_eq (h : LinksAgree L cdt) (a b : SlotRef) :
   rw [if_neg ha]
   unfold swapView
   rw [swapSlot_of_ne ha hb]
-  have hm : ∀ v : Option SlotRef, v.map (swapSlot a b) =
-      if v = some a then some b else if v = some b then some a else v := by
-    intro v
-    cases v with
-    | none => rfl
-    | some y =>
-      simp only [Option.map_some, swapSlot, Option.some.injEq]
-      by_cases hya : y = a
-      · simp [hya]
-      · by_cases hyb : y = b
-        · subst hyb; simp [hya]
-        · simp [hya, hyb]
-  rw [hm]
-  cases f
-  · have hOne : r ∈ cdt.childrenOf a → r ∈ cdt.childrenOf b → a = b := fun h1 h2 =>
-      Option.some.inj (((mem_childrenOf_iff_parentOf h.childrenUnique a r).mp h1).symm.trans
-        ((mem_childrenOf_iff_parentOf h.childrenUnique b r).mp h2))
-    simp only [true_and, reduceCtorEq, false_and, if_false, h.parent_eq_some_iff]
-    grind
-  · have hOne : L r .firstChild = some a → L r .firstChild = some b → a = b := fun h1 h2 =>
-      Option.some.inj (h1.symm.trans h2)
-    simp only [h.firstChild_eq_some_iff] at hOne
-    simp only [true_and, reduceCtorEq, false_and, if_false, h.firstChild_eq_some_iff]
-    grind
-  · have hOne : L r .next = some a → L r .next = some b → a = b := fun h1 h2 =>
-      Option.some.inj (h1.symm.trans h2)
-    simp only [h.next_eq_some_iff] at hOne
-    simp only [true_and, reduceCtorEq, false_and, if_false, h.next_eq_some_iff]
-    grind
-  · have hOne : L r .prev = some a → L r .prev = some b → a = b := fun h1 h2 =>
-      Option.some.inj (h1.symm.trans h2)
-    simp only [← h.next_eq_some_iff] at hOne
-    simp only [true_and, reduceCtorEq, false_and, if_false, ← h.next_eq_some_iff]
-    grind
+  simp only [← h.names_iff]
+  cases L r f with
+  | none => simp
+  | some y =>
+    simp only [Option.map_some, swapSlot, Option.some.injEq]
+    by_cases hya : y = a <;> by_cases hyb : y = b <;> simp [hya, hyb]
+    exact Eq.symm
 
 /-- **Exchanging two slots' places**, with its link writes, keeps the links
 agreeing. -/
 theorem exchangeNodes_links (h : LinksAgree L cdt) (a b : SlotRef) :
-    LinksAgree (L.exchangeLinks a b (cdt.childrenOf a) (cdt.childrenOf b))
-      (cdt.exchangeNodes a b) := by
+    LinksAgree (L.exchangeLinks a b) (cdt.exchangeNodes a b) := by
   rw [h.exchangeLinks_eq]; exact h.exchangeNodes a b
 
 end LinksAgree

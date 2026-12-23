@@ -283,20 +283,24 @@ theorem untypedRecordsChild_iff (st : SystemState) (w x : SeLe4n.ObjId) :
   | some o =>
     cases o <;> simp [SystemState.getUntyped?, h, childListRecords_iff]
 
-/-- **The recorder among a slot's ancestors**, as a word (the id
-of the untyped, `0` for none): the slot's parent is read from its two parent link
-words, and the first ancestor whose capability names an untyped recording `x`
-gives the answer.  `fuel` bounds the climb; the kernel passes one more than the
-tree's edge bound.  Word reads only. -/
+/-- The most slots `recorderAbove` climbs before the store is searched instead: a
+fixed bound, so no derivation tree lengthens the climb. -/
+def recorderClimb : Nat := 64
+
+/-- **The recorder among the slots a slot is reached from**, as a word (the id
+of the untyped, `0` for none): the climb follows each slot's previous link, which
+names the sibling before it or, for a first child, its parent, and the first of
+them whose capability names an untyped recording `x` gives the answer.  At most
+`fuel` slots, `recorderClimb` in the kernel.  Word reads only. -/
 def recorderAbove (st : SystemState) (x : SeLe4n.ObjId) :
     Nat → SeLe4n.ObjId → SeLe4n.Slot → UInt64
   | 0, _, _ => 0
   | n + 1, cnode, slot =>
-    let pc := st.slotLinkNodeWord cnode slot .parent
+    let pc := st.slotLinkNodeWord cnode slot .prev
     if pc = 0 then 0
     else
       let pn : SeLe4n.ObjId := ⟨pc⟩
-      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .parent⟩
+      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .prev⟩
       match st.slotCapAt ⟨pn, ps⟩ with
       | some k =>
         match k.target with
@@ -316,11 +320,11 @@ def recorderInStore (st : SystemState) (x : SeLe4n.ObjId) : UInt64 :=
       | _ => 0
 
 /-- **The untyped recording `x`**, read before the capability in slot `slot` of
-`cnode` is destroyed, as a word: the slot's ancestors first
-(`recorderAbove`), then the store (`recorderInStore`). -/
+`cnode` is destroyed, as a word: the slots before and above it
+first (`recorderAbove`), then the store (`recorderInStore`). -/
 @[inline] def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) : UInt64 :=
-  let w := recorderAbove st x (st.cdt.edgeBound + 1) cnode slot
+  let w := recorderAbove st x recorderClimb cnode slot
   if w != 0 then w else recorderInStore st x
 
 theorem recorderAbove_spec (st : SystemState) (x : SeLe4n.ObjId) :
@@ -423,16 +427,16 @@ theorem recorderWord_spec (st : SystemState) (x cnode : SeLe4n.ObjId) (slot : Se
   unfold recorderWord
   dsimp only
   obtain ⟨hS1, hS0⟩ := recorderInStore_spec st x hInv
-  by_cases hA : recorderAbove st x (st.cdt.edgeBound + 1) cnode slot = 0
+  by_cases hA : recorderAbove st x recorderClimb cnode slot = 0
   · simp only [hA, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     refine ⟨fun hne => ?_, hS0⟩
     rcases hS1 with h | ⟨w, hw, hr⟩
     · exact absurd h hne
     · rw [hw]; simpa using hr
-  · simp only [show (recorderAbove st x (st.cdt.edgeBound + 1) cnode slot != 0) = true by
+  · simp only [show (recorderAbove st x recorderClimb cnode slot != 0) = true by
       simpa using hA, ↓reduceIte]
     refine ⟨fun _ => ?_, fun h => absurd h hA⟩
-    rcases recorderAbove_spec st x (st.cdt.edgeBound + 1) cnode slot with h | ⟨w, hw, hr⟩
+    rcases recorderAbove_spec st x recorderClimb cnode slot with h | ⟨w, hw, hr⟩
     · exact absurd h hA
     · rw [hw]; simpa using hr
 

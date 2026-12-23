@@ -3612,7 +3612,7 @@ code may assume:
 
   (4) **The loop's induction is predicate-free and lives beside its
   definition.**  A run of the loop is a chain of finalising deletes
-  (`deleteLoop_slotsShrink`, `FinalisingDeleteChain`), so the capability
+  (`FinalisingDeleteChain`), so the capability
   bundle's argument, the IPC bundle's and the teardown's are one answer: a new
   property of the revoke is proven for one finalising delete and lifted through
   `cspaceRevokeCdtFinalising_closed`.
