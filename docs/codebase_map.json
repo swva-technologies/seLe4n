@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel27",
-      "commit_sha": "232af4f3c809c31297c4159a9eab7d81dbc70c80",
-      "tree_sha": "0933689d95875318855bbbf1b540f709bbd5e826",
-      "committed_at_utc": "2026-12-23T09:42:35+00:00"
+      "commit_sha": "761453b27dbc0ef0bf7d004469fe3202876a768b",
+      "tree_sha": "207ac079c3dbe3a529587b17387fc1eccb179e64",
+      "committed_at_utc": "2026-12-23T09:55:44+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "067f34a19d5456549c4cad7c9661f54e6d69030479ace3f8b74be477a690c84c"
+    "source_digest": "9a9064dd9b543a513dc633df9f52b0af516ce862af751b1f28f877e293c762e4"
   },
   "summary": {
     "module_count": 880,
-    "declaration_count": 44229
+    "declaration_count": 44225
   },
   "readme_sync": {
     "version": "0.37.176",
     "lean_toolchain": "v4.28.0",
     "production_files": 806,
-    "production_loc": 775346,
+    "production_loc": 775302,
     "test_files": 74,
     "test_loc": 96202,
-    "proved_theorem_lemma_decls": 29372,
+    "proved_theorem_lemma_decls": 29369,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -315109,7 +315109,7 @@
     {
       "module": "SeLe4n.Kernel.InformationFlow.AuditRecord",
       "path": "SeLe4n/Kernel/InformationFlow/AuditRecord.lean",
-      "declaration_count": 129,
+      "declaration_count": 126,
       "declarations": [
         {
           "kind": "structure",
@@ -315138,20 +315138,10 @@
           ]
         },
         {
-          "kind": "theorem",
-          "name": "id_lt",
-          "full_name": "SeLe4n.Kernel.SecurityDomain.id_lt",
-          "line": 53,
-          "called": [
-            "SeLe4n.Kernel.SecurityDomain",
-            "SeLe4n.Kernel.SecurityDomain.id"
-          ]
-        },
-        {
           "kind": "def",
           "name": "lowest",
           "full_name": "SeLe4n.Kernel.SecurityDomain.lowest",
-          "line": 56,
+          "line": 53,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ]
@@ -315160,7 +315150,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Kernel.SecurityDomain.ofNat",
-          "line": 59,
+          "line": 56,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ]
@@ -315169,7 +315159,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Kernel.SecurityDomain.toNat",
-          "line": 62,
+          "line": 59,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityDomain.id"
@@ -315179,7 +315169,7 @@
           "kind": "instance",
           "name": "instRepr",
           "full_name": "SeLe4n.Kernel.SecurityDomain.instRepr",
-          "line": 64,
+          "line": 61,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityDomain.id"
@@ -315189,7 +315179,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Kernel.SecurityDomain.instToString",
-          "line": 67,
+          "line": 64,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityDomain.id"
@@ -315199,7 +315189,7 @@
           "kind": "theorem",
           "name": "toNat_ofNat",
           "full_name": "SeLe4n.Kernel.SecurityDomain.toNat_ofNat",
-          "line": 72,
+          "line": 69,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.id",
             "SeLe4n.Kernel.SecurityDomain.ofNat",
@@ -315210,7 +315200,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.Kernel.SecurityDomain.ofNat_toNat",
-          "line": 77,
+          "line": 74,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityDomain.id",
@@ -315222,7 +315212,7 @@
           "kind": "theorem",
           "name": "ofNat_injective",
           "full_name": "SeLe4n.Kernel.SecurityDomain.ofNat_injective",
-          "line": 81,
+          "line": 78,
           "called": [
             "SeLe4n.Kernel.SecurityDomain.ofNat",
             "SeLe4n.Kernel.SecurityDomain.toNat_ofNat"
@@ -315232,7 +315222,7 @@
           "kind": "theorem",
           "name": "ext",
           "full_name": "SeLe4n.Kernel.SecurityDomain.ext",
-          "line": 86,
+          "line": 83,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityDomain.id"
@@ -315242,7 +315232,7 @@
           "kind": "instance",
           "name": "instEquivBEqSecurityDomain",
           "full_name": "SeLe4n.Kernel.instEquivBEqSecurityDomain",
-          "line": 92,
+          "line": 89,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ]
@@ -315251,7 +315241,7 @@
           "kind": "instance",
           "name": "instLawfulBEqSecurityDomain",
           "full_name": "SeLe4n.Kernel.instLawfulBEqSecurityDomain",
-          "line": 94,
+          "line": 91,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ]
@@ -315260,7 +315250,7 @@
           "kind": "instance",
           "name": "instLawfulHashableSecurityDomain",
           "full_name": "SeLe4n.Kernel.instLawfulHashableSecurityDomain",
-          "line": 98,
+          "line": 95,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ]
@@ -315269,21 +315259,21 @@
           "kind": "inductive",
           "name": "DeclassificationBasis",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis",
-          "line": 118,
+          "line": 115,
           "called": []
         },
         {
           "kind": "structure",
           "name": "RenderedDeclassificationBasis",
           "full_name": "SeLe4n.Kernel.RenderedDeclassificationBasis",
-          "line": 137,
+          "line": 134,
           "called": []
         },
         {
           "kind": "def",
           "name": "render",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.render",
-          "line": 156,
+          "line": 153,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis"
           ]
@@ -315292,7 +315282,7 @@
           "kind": "def",
           "name": "kernelVerifiable",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
-          "line": 168,
+          "line": 165,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis"
           ]
@@ -315301,7 +315291,7 @@
           "kind": "theorem",
           "name": "render_policyRule",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.render_policyRule",
-          "line": 174,
+          "line": 171,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.render"
@@ -315311,7 +315301,7 @@
           "kind": "theorem",
           "name": "render_integratorOverride",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.render_integratorOverride",
-          "line": 178,
+          "line": 175,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.render"
@@ -315321,7 +315311,7 @@
           "kind": "theorem",
           "name": "kernelVerifiable_iff_policyRule",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable_iff_policyRule",
-          "line": 185,
+          "line": 182,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable"
@@ -315331,7 +315321,7 @@
           "kind": "theorem",
           "name": "render_not_injective",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.render_not_injective",
-          "line": 199,
+          "line": 196,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.render"
@@ -315341,7 +315331,7 @@
           "kind": "def",
           "name": "renderTagged",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.renderTagged",
-          "line": 204,
+          "line": 201,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
@@ -315353,7 +315343,7 @@
           "kind": "theorem",
           "name": "renderTagged_kernelIssued",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.renderTagged_kernelIssued",
-          "line": 209,
+          "line": 206,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
@@ -315364,7 +315354,7 @@
           "kind": "theorem",
           "name": "renderTagged_designation",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.renderTagged_designation",
-          "line": 214,
+          "line": 211,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.render",
@@ -315375,7 +315365,7 @@
           "kind": "theorem",
           "name": "renderTagged_injective",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.renderTagged_injective",
-          "line": 224,
+          "line": 221,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
@@ -315388,7 +315378,7 @@
           "kind": "theorem",
           "name": "renderTagged_kernelIssued_iff_policyRule",
           "full_name": "SeLe4n.Kernel.DeclassificationBasis.renderTagged_kernelIssued_iff_policyRule",
-          "line": 233,
+          "line": 230,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable_iff_policyRule",
@@ -315399,7 +315389,7 @@
           "kind": "structure",
           "name": "DeclassificationActor",
           "full_name": "SeLe4n.Kernel.DeclassificationActor",
-          "line": 257,
+          "line": 254,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.ThreadId"
@@ -315409,7 +315399,7 @@
           "kind": "structure",
           "name": "DeclassificationEvent",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent",
-          "line": 288,
+          "line": 285,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DeclassificationActor",
@@ -315423,7 +315413,7 @@
           "kind": "def",
           "name": "DeclassificationEvent.timestamp",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.timestamp",
-          "line": 385,
+          "line": 382,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent"
           ]
@@ -315432,14 +315422,14 @@
           "kind": "theorem",
           "name": "DeclassificationEvent.timestamp_ofNat",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.timestamp_ofNat",
-          "line": 388,
+          "line": 385,
           "called": []
         },
         {
           "kind": "abbrev",
           "name": "DeclassificationEvent.predecessorTags",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.predecessorTags",
-          "line": 394,
+          "line": 391,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.TaintWords.decode"
@@ -315449,7 +315439,7 @@
           "kind": "abbrev",
           "name": "DeclassificationEvent.sourceSubject",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.sourceSubject",
-          "line": 408,
+          "line": 405,
           "called": [
             "SeLe4n.Kernel.DeclassificationActor",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315461,7 +315451,7 @@
           "kind": "theorem",
           "name": "declassificationEvent_sourceSubject_is_actor",
           "full_name": "SeLe4n.Kernel.declassificationEvent_sourceSubject_is_actor",
-          "line": 414,
+          "line": 411,
           "called": [
             "SeLe4n.Kernel.DeclassificationActor",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315473,7 +315463,7 @@
           "kind": "def",
           "name": "declassificationEventNames",
           "full_name": "SeLe4n.Kernel.declassificationEventNames",
-          "line": 424,
+          "line": 421,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DeclassificationEvent.predecessorTags",
@@ -315485,7 +315475,7 @@
           "kind": "abbrev",
           "name": "DeclassificationAuditLog",
           "full_name": "SeLe4n.Kernel.DeclassificationAuditLog",
-          "line": 429,
+          "line": 426,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent"
           ]
@@ -315494,7 +315484,7 @@
           "kind": "def",
           "name": "recordDeclassification",
           "full_name": "SeLe4n.Kernel.recordDeclassification",
-          "line": 432,
+          "line": 429,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent"
@@ -315504,7 +315494,7 @@
           "kind": "theorem",
           "name": "recordDeclassification_preserves_existing",
           "full_name": "SeLe4n.Kernel.recordDeclassification_preserves_existing",
-          "line": 438,
+          "line": 435,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315515,7 +315505,7 @@
           "kind": "theorem",
           "name": "recordDeclassification_contains_new",
           "full_name": "SeLe4n.Kernel.recordDeclassification_contains_new",
-          "line": 445,
+          "line": 442,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315526,7 +315516,7 @@
           "kind": "theorem",
           "name": "recordDeclassification_length",
           "full_name": "SeLe4n.Kernel.recordDeclassification_length",
-          "line": 451,
+          "line": 448,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315537,7 +315527,7 @@
           "kind": "theorem",
           "name": "declassificationEvent_originatingCore_valid",
           "full_name": "SeLe4n.Kernel.declassificationEvent_originatingCore_valid",
-          "line": 465,
+          "line": 462,
           "called": [
             "SeLe4n.Kernel.Concurrency.numCores",
             "SeLe4n.Kernel.DeclassificationEvent"
@@ -315547,7 +315537,7 @@
           "kind": "theorem",
           "name": "declassificationEvent_originatingCore_mem_allCores",
           "full_name": "SeLe4n.Kernel.declassificationEvent_originatingCore_mem_allCores",
-          "line": 474,
+          "line": 471,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -315558,7 +315548,7 @@
           "kind": "theorem",
           "name": "declassificationAuditLog_originatingCores_valid",
           "full_name": "SeLe4n.Kernel.declassificationAuditLog_originatingCores_valid",
-          "line": 482,
+          "line": 479,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.DeclassificationAuditLog",
@@ -315569,14 +315559,14 @@
           "kind": "def",
           "name": "maxDeclassificationAuditEntries",
           "full_name": "SeLe4n.Kernel.maxDeclassificationAuditEntries",
-          "line": 529,
+          "line": 526,
           "called": []
         },
         {
           "kind": "def",
           "name": "auditLogBounded",
           "full_name": "SeLe4n.Kernel.auditLogBounded",
-          "line": 534,
+          "line": 531,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.maxDeclassificationAuditEntries"
@@ -315586,14 +315576,14 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 538,
+          "line": 535,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "auditLogBounded_nil",
           "full_name": "SeLe4n.Kernel.auditLogBounded_nil",
-          "line": 542,
+          "line": 539,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditLogBounded"
@@ -315603,7 +315593,7 @@
           "kind": "theorem",
           "name": "maxDeclassificationAuditEntries_pos",
           "full_name": "SeLe4n.Kernel.maxDeclassificationAuditEntries_pos",
-          "line": 547,
+          "line": 544,
           "called": [
             "SeLe4n.Kernel.maxDeclassificationAuditEntries"
           ]
@@ -315612,7 +315602,7 @@
           "kind": "def",
           "name": "DeclassificationEvent.vacant",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.vacant",
-          "line": 552,
+          "line": 549,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -315625,7 +315615,7 @@
           "kind": "structure",
           "name": "AuditRing",
           "full_name": "SeLe4n.Kernel.AuditRing",
-          "line": 582,
+          "line": 579,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.maxDeclassificationAuditEntries"
@@ -315635,7 +315625,7 @@
           "kind": "def",
           "name": "epoch",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch",
-          "line": 601,
+          "line": 598,
           "called": [
             "SeLe4n.Kernel.AuditRing"
           ]
@@ -315644,7 +315634,7 @@
           "kind": "def",
           "name": "length",
           "full_name": "SeLe4n.Kernel.AuditRing.length",
-          "line": 605,
+          "line": 602,
           "called": [
             "SeLe4n.Kernel.AuditRing"
           ]
@@ -315653,7 +315643,7 @@
           "kind": "theorem",
           "name": "length_le",
           "full_name": "SeLe4n.Kernel.AuditRing.length_le",
-          "line": 607,
+          "line": 604,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -315664,7 +315654,7 @@
           "kind": "theorem",
           "name": "toNat_lengthWord_succ",
           "full_name": "SeLe4n.Kernel.AuditRing.toNat_lengthWord_succ",
-          "line": 611,
+          "line": 608,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -315675,7 +315665,7 @@
           "kind": "def",
           "name": "hasRoom",
           "full_name": "SeLe4n.Kernel.AuditRing.hasRoom",
-          "line": 619,
+          "line": 616,
           "called": [
             "SeLe4n.Kernel.AuditRing"
           ]
@@ -315684,7 +315674,7 @@
           "kind": "theorem",
           "name": "hasRoom_eq",
           "full_name": "SeLe4n.Kernel.AuditRing.hasRoom_eq",
-          "line": 621,
+          "line": 618,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.hasRoom",
@@ -315693,31 +315683,10 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "stampAt",
-          "full_name": "SeLe4n.Kernel.AuditRing.stampAt",
-          "line": 628,
-          "called": [
-            "SeLe4n.Kernel.AuditRing"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "toNat_stampAt",
-          "full_name": "SeLe4n.Kernel.AuditRing.toNat_stampAt",
-          "line": 630,
-          "called": [
-            "SeLe4n.Kernel.AuditRing",
-            "SeLe4n.Kernel.AuditRing.epoch",
-            "SeLe4n.Kernel.AuditRing.stampAt",
-            "SeLe4n.Kernel.maxDeclassificationAuditEntries"
-          ]
-        },
-        {
           "kind": "theorem",
           "name": "epoch_add_length_lt",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_add_length_lt",
-          "line": 638,
+          "line": 624,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -315729,7 +315698,7 @@
           "kind": "def",
           "name": "drainAdmitted",
           "full_name": "SeLe4n.Kernel.AuditRing.drainAdmitted",
-          "line": 644,
+          "line": 630,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -315740,7 +315709,7 @@
           "kind": "def",
           "name": "slotOf",
           "full_name": "SeLe4n.Kernel.AuditRing.slotOf",
-          "line": 648,
+          "line": 634,
           "called": [
             "SeLe4n.Kernel.maxDeclassificationAuditEntries"
           ]
@@ -315749,7 +315718,7 @@
           "kind": "theorem",
           "name": "slotOf_lt",
           "full_name": "SeLe4n.Kernel.AuditRing.slotOf_lt",
-          "line": 650,
+          "line": 636,
           "called": [
             "SeLe4n.Kernel.AuditRing.slotOf",
             "SeLe4n.Kernel.maxDeclassificationAuditEntries",
@@ -315760,7 +315729,7 @@
           "kind": "theorem",
           "name": "slotOf_ne",
           "full_name": "SeLe4n.Kernel.AuditRing.slotOf_ne",
-          "line": 655,
+          "line": 641,
           "called": [
             "SeLe4n.Kernel.AuditRing.slotOf",
             "SeLe4n.Kernel.maxDeclassificationAuditEntries"
@@ -315770,7 +315739,7 @@
           "kind": "def",
           "name": "entry",
           "full_name": "SeLe4n.Kernel.AuditRing.entry",
-          "line": 663,
+          "line": 649,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -315783,7 +315752,7 @@
           "kind": "def",
           "name": "slotWord",
           "full_name": "SeLe4n.Kernel.AuditRing.slotWord",
-          "line": 668,
+          "line": 654,
           "called": [
             "SeLe4n.Kernel.AuditRing"
           ]
@@ -315792,7 +315761,7 @@
           "kind": "theorem",
           "name": "slotWord_toNat",
           "full_name": "SeLe4n.Kernel.AuditRing.slotWord_toNat",
-          "line": 671,
+          "line": 657,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -315805,7 +315774,7 @@
           "kind": "def",
           "name": "entryAt",
           "full_name": "SeLe4n.Kernel.AuditRing.entryAt",
-          "line": 680,
+          "line": 666,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.slotOf_lt",
@@ -315818,7 +315787,7 @@
           "kind": "theorem",
           "name": "entryAt_eq",
           "full_name": "SeLe4n.Kernel.AuditRing.entryAt_eq",
-          "line": 687,
+          "line": 673,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -315834,7 +315803,7 @@
           "kind": "def",
           "name": "toList",
           "full_name": "SeLe4n.Kernel.AuditRing.toList",
-          "line": 697,
+          "line": 683,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -315846,7 +315815,7 @@
           "kind": "theorem",
           "name": "length_toList",
           "full_name": "SeLe4n.Kernel.AuditRing.length_toList",
-          "line": 700,
+          "line": 686,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -315857,7 +315826,7 @@
           "kind": "theorem",
           "name": "getElem_toList",
           "full_name": "SeLe4n.Kernel.AuditRing.getElem_toList",
-          "line": 703,
+          "line": 689,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -315869,7 +315838,7 @@
           "kind": "theorem",
           "name": "bounded",
           "full_name": "SeLe4n.Kernel.AuditRing.bounded",
-          "line": 708,
+          "line": 694,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length_le",
@@ -315881,7 +315850,7 @@
           "kind": "def",
           "name": "empty",
           "full_name": "SeLe4n.Kernel.AuditRing.empty",
-          "line": 714,
+          "line": 700,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.DeclassificationEvent.vacant"
@@ -315891,7 +315860,7 @@
           "kind": "theorem",
           "name": "toList_empty",
           "full_name": "SeLe4n.Kernel.AuditRing.toList_empty",
-          "line": 717,
+          "line": 703,
           "called": [
             "SeLe4n.Kernel.AuditRing.empty",
             "SeLe4n.Kernel.AuditRing.length",
@@ -315902,7 +315871,7 @@
           "kind": "theorem",
           "name": "epoch_empty",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_empty",
-          "line": 719,
+          "line": 705,
           "called": [
             "SeLe4n.Kernel.AuditRing.empty",
             "SeLe4n.Kernel.AuditRing.epoch"
@@ -315912,7 +315881,7 @@
           "kind": "def",
           "name": "append",
           "full_name": "SeLe4n.Kernel.AuditRing.append",
-          "line": 725,
+          "line": 711,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -315928,7 +315897,7 @@
           "kind": "theorem",
           "name": "epoch_append",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_append",
-          "line": 731,
+          "line": 717,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -315940,7 +315909,7 @@
           "kind": "theorem",
           "name": "length_append",
           "full_name": "SeLe4n.Kernel.AuditRing.length_append",
-          "line": 736,
+          "line": 722,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -315956,7 +315925,7 @@
           "kind": "theorem",
           "name": "toList_append",
           "full_name": "SeLe4n.Kernel.AuditRing.toList_append",
-          "line": 744,
+          "line": 730,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -315977,7 +315946,7 @@
           "kind": "def",
           "name": "SeLe4n.Kernel.DeclassificationActor.overwrite",
           "full_name": "SeLe4n.Kernel.DeclassificationActor.overwrite",
-          "line": 770,
+          "line": 756,
           "called": [
             "SeLe4n.Kernel.DeclassificationActor",
             "SeLe4n.Kernel.SecurityDomain",
@@ -315988,7 +315957,7 @@
           "kind": "theorem",
           "name": "SeLe4n.Kernel.DeclassificationActor.overwrite_eq",
           "full_name": "SeLe4n.Kernel.DeclassificationActor.overwrite_eq",
-          "line": 774,
+          "line": 760,
           "called": [
             "SeLe4n.Kernel.DeclassificationActor",
             "SeLe4n.Kernel.DeclassificationActor.overwrite",
@@ -316000,7 +315969,7 @@
           "kind": "def",
           "name": "SeLe4n.Kernel.TaintWords.overwrite",
           "full_name": "SeLe4n.Kernel.TaintWords.overwrite",
-          "line": 781,
+          "line": 767,
           "called": [
             "SeLe4n.Kernel.TaintWords"
           ]
@@ -316009,7 +315978,7 @@
           "kind": "theorem",
           "name": "SeLe4n.Kernel.TaintWords.overwrite_eq",
           "full_name": "SeLe4n.Kernel.TaintWords.overwrite_eq",
-          "line": 785,
+          "line": 771,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.overwrite"
@@ -316019,7 +315988,7 @@
           "kind": "def",
           "name": "SeLe4n.Kernel.DeclassificationEvent.overwrite",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.overwrite",
-          "line": 797,
+          "line": 783,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DeclassificationActor.overwrite",
@@ -316034,7 +316003,7 @@
           "kind": "theorem",
           "name": "SeLe4n.Kernel.DeclassificationEvent.overwrite_eq",
           "full_name": "SeLe4n.Kernel.DeclassificationEvent.overwrite_eq",
-          "line": 810,
+          "line": 796,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DeclassificationActor.overwrite_eq",
@@ -316050,7 +316019,7 @@
           "kind": "def",
           "name": "recordEventSlots",
           "full_name": "SeLe4n.Kernel.AuditRing.recordEventSlots",
-          "line": 828,
+          "line": 814,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316064,7 +316033,7 @@
           "kind": "def",
           "name": "recordEvent",
           "full_name": "SeLe4n.Kernel.AuditRing.recordEvent",
-          "line": 840,
+          "line": 826,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.recordEventSlots",
@@ -316080,7 +316049,7 @@
           "kind": "theorem",
           "name": "recordEvent_eq",
           "full_name": "SeLe4n.Kernel.AuditRing.recordEvent_eq",
-          "line": 854,
+          "line": 840,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316104,7 +316073,7 @@
           "kind": "def",
           "name": "dropFront",
           "full_name": "SeLe4n.Kernel.AuditRing.dropFront",
-          "line": 886,
+          "line": 872,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316117,7 +316086,7 @@
           "kind": "theorem",
           "name": "epoch_dropFront",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_dropFront",
-          "line": 897,
+          "line": 883,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316130,7 +316099,7 @@
           "kind": "theorem",
           "name": "length_dropFront",
           "full_name": "SeLe4n.Kernel.AuditRing.length_dropFront",
-          "line": 905,
+          "line": 891,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316142,7 +316111,7 @@
           "kind": "def",
           "name": "drainAdmittedW",
           "full_name": "SeLe4n.Kernel.AuditRing.drainAdmittedW",
-          "line": 913,
+          "line": 899,
           "called": [
             "SeLe4n.Kernel.AuditRing"
           ]
@@ -316151,7 +316120,7 @@
           "kind": "theorem",
           "name": "drainAdmittedW_eq",
           "full_name": "SeLe4n.Kernel.AuditRing.drainAdmittedW_eq",
-          "line": 916,
+          "line": 902,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316166,7 +316135,7 @@
           "kind": "def",
           "name": "dropFrontW",
           "full_name": "SeLe4n.Kernel.AuditRing.dropFrontW",
-          "line": 931,
+          "line": 917,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmittedW",
@@ -316179,7 +316148,7 @@
           "kind": "theorem",
           "name": "mk_congr",
           "full_name": "SeLe4n.Kernel.AuditRing.mk_congr",
-          "line": 945,
+          "line": 931,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316190,7 +316159,7 @@
           "kind": "theorem",
           "name": "dropFrontW_eq",
           "full_name": "SeLe4n.Kernel.AuditRing.dropFrontW_eq",
-          "line": 950,
+          "line": 936,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316205,7 +316174,7 @@
           "kind": "theorem",
           "name": "toList_dropFront",
           "full_name": "SeLe4n.Kernel.AuditRing.toList_dropFront",
-          "line": 963,
+          "line": 949,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.drainAdmitted",
@@ -316221,7 +316190,7 @@
           "kind": "def",
           "name": "entriesFrom",
           "full_name": "SeLe4n.Kernel.AuditRing.entriesFrom",
-          "line": 975,
+          "line": 961,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -316233,7 +316202,7 @@
           "kind": "theorem",
           "name": "entriesFrom_eq_drop",
           "full_name": "SeLe4n.Kernel.AuditRing.entriesFrom_eq_drop",
-          "line": 978,
+          "line": 964,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entriesFrom",
@@ -316245,7 +316214,7 @@
           "kind": "def",
           "name": "emptyAt",
           "full_name": "SeLe4n.Kernel.AuditRing.emptyAt",
-          "line": 988,
+          "line": 974,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.empty",
@@ -316256,7 +316225,7 @@
           "kind": "theorem",
           "name": "length_emptyAt",
           "full_name": "SeLe4n.Kernel.AuditRing.length_emptyAt",
-          "line": 994,
+          "line": 980,
           "called": [
             "SeLe4n.Kernel.AuditRing.emptyAt",
             "SeLe4n.Kernel.AuditRing.length"
@@ -316266,7 +316235,7 @@
           "kind": "theorem",
           "name": "epoch_emptyAt",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_emptyAt",
-          "line": 997,
+          "line": 983,
           "called": [
             "SeLe4n.Kernel.AuditRing.emptyAt",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -316277,7 +316246,7 @@
           "kind": "def",
           "name": "ofList",
           "full_name": "SeLe4n.Kernel.AuditRing.ofList",
-          "line": 1006,
+          "line": 992,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316289,7 +316258,7 @@
           "kind": "theorem",
           "name": "toList_foldl_append",
           "full_name": "SeLe4n.Kernel.AuditRing.toList_foldl_append",
-          "line": 1009,
+          "line": 995,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316306,7 +316275,7 @@
           "kind": "theorem",
           "name": "epoch_foldl_append",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_foldl_append",
-          "line": 1022,
+          "line": 1008,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316318,7 +316287,7 @@
           "kind": "theorem",
           "name": "toList_ofList",
           "full_name": "SeLe4n.Kernel.AuditRing.toList_ofList",
-          "line": 1028,
+          "line": 1014,
           "called": [
             "SeLe4n.Kernel.AuditRing.length",
             "SeLe4n.Kernel.AuditRing.length_emptyAt",
@@ -316333,7 +316302,7 @@
           "kind": "theorem",
           "name": "epoch_ofList",
           "full_name": "SeLe4n.Kernel.AuditRing.epoch_ofList",
-          "line": 1036,
+          "line": 1022,
           "called": [
             "SeLe4n.Kernel.AuditRing.epoch",
             "SeLe4n.Kernel.AuditRing.epoch_emptyAt",
@@ -316347,7 +316316,7 @@
           "kind": "def",
           "name": "recordDeclassificationChecked",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked",
-          "line": 1051,
+          "line": 1037,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316360,7 +316329,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_isSome_iff",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_isSome_iff",
-          "line": 1059,
+          "line": 1045,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -316374,7 +316343,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_eq_record",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_eq_record",
-          "line": 1068,
+          "line": 1054,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316390,7 +316359,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_eq_none",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_eq_none",
-          "line": 1078,
+          "line": 1064,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -316405,7 +316374,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_toList",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_toList",
-          "line": 1086,
+          "line": 1072,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.append",
@@ -316422,7 +316391,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_preserves_bounded",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_preserves_bounded",
-          "line": 1100,
+          "line": 1086,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.bounded",
@@ -316436,7 +316405,7 @@
           "kind": "theorem",
           "name": "recordDeclassificationChecked_records",
           "full_name": "SeLe4n.Kernel.recordDeclassificationChecked_records",
-          "line": 1108,
+          "line": 1094,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -316453,7 +316422,7 @@
           "kind": "def",
           "name": "auditTimestampsFrom",
           "full_name": "SeLe4n.Kernel.auditTimestampsFrom",
-          "line": 1154,
+          "line": 1140,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog"
           ]
@@ -316462,7 +316431,7 @@
           "kind": "def",
           "name": "declassificationAuditLogWellFormed",
           "full_name": "SeLe4n.Kernel.declassificationAuditLogWellFormed",
-          "line": 1181,
+          "line": 1167,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampsFrom"
@@ -316472,7 +316441,7 @@
           "kind": "theorem",
           "name": "auditTimestampsFrom_iff",
           "full_name": "SeLe4n.Kernel.auditTimestampsFrom_iff",
-          "line": 1186,
+          "line": 1172,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampsFrom"
@@ -316482,7 +316451,7 @@
           "kind": "theorem",
           "name": "declassificationAuditLogWellFormed_iff",
           "full_name": "SeLe4n.Kernel.declassificationAuditLogWellFormed_iff",
-          "line": 1215,
+          "line": 1201,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampsFrom_iff",
@@ -316493,7 +316462,7 @@
           "kind": "theorem",
           "name": "declassificationAuditLogWellFormed_nil",
           "full_name": "SeLe4n.Kernel.declassificationAuditLogWellFormed_nil",
-          "line": 1222,
+          "line": 1208,
           "called": [
             "SeLe4n.Kernel.declassificationAuditLogWellFormed"
           ]
@@ -316502,7 +316471,7 @@
           "kind": "theorem",
           "name": "auditTimestampsFrom_nil",
           "full_name": "SeLe4n.Kernel.auditTimestampsFrom_nil",
-          "line": 1227,
+          "line": 1213,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampsFrom"
@@ -316512,7 +316481,7 @@
           "kind": "theorem",
           "name": "auditTimestampsFrom_append",
           "full_name": "SeLe4n.Kernel.auditTimestampsFrom_append",
-          "line": 1232,
+          "line": 1218,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316524,7 +316493,7 @@
           "kind": "theorem",
           "name": "auditTimestampsFrom_drop",
           "full_name": "SeLe4n.Kernel.auditTimestampsFrom_drop",
-          "line": 1249,
+          "line": 1235,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampsFrom",
@@ -316535,7 +316504,7 @@
           "kind": "theorem",
           "name": "recordDeclassification_preserves_timestampsFrom",
           "full_name": "SeLe4n.Kernel.recordDeclassification_preserves_timestampsFrom",
-          "line": 1266,
+          "line": 1252,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316549,7 +316518,7 @@
           "kind": "theorem",
           "name": "recordDeclassification_preserves_wellFormed",
           "full_name": "SeLe4n.Kernel.recordDeclassification_preserves_wellFormed",
-          "line": 1279,
+          "line": 1265,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316563,7 +316532,7 @@
           "kind": "theorem",
           "name": "declassificationAuditLog_timestamp_identifies_event",
           "full_name": "SeLe4n.Kernel.declassificationAuditLog_timestamp_identifies_event",
-          "line": 1299,
+          "line": 1285,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -316576,7 +316545,7 @@
           "kind": "def",
           "name": "auditTimestampWitness",
           "full_name": "SeLe4n.Kernel.auditTimestampWitness",
-          "line": 1316,
+          "line": 1302,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DeclassificationEvent.vacant"
@@ -316586,7 +316555,7 @@
           "kind": "theorem",
           "name": "preEpochTimestamp_reused_after_drain",
           "full_name": "SeLe4n.Kernel.preEpochTimestamp_reused_after_drain",
-          "line": 1334,
+          "line": 1320,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.auditTimestampWitness",
@@ -356402,7 +356371,7 @@
           "kind": "def",
           "name": "insert",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.insert",
-          "line": 357,
+          "line": 358,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.top",
@@ -356416,7 +356385,7 @@
           "kind": "theorem",
           "name": "insert_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.insert_saturated",
-          "line": 371,
+          "line": 372,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.insert",
@@ -356427,7 +356396,7 @@
           "kind": "theorem",
           "name": "contains_insert_self",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_insert_self",
-          "line": 376,
+          "line": 377,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356439,7 +356408,7 @@
           "kind": "theorem",
           "name": "contains_insert_of_contains",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_insert_of_contains",
-          "line": 390,
+          "line": 391,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356452,7 +356421,7 @@
           "kind": "theorem",
           "name": "insert_not_saturated_iff",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.insert_not_saturated_iff",
-          "line": 408,
+          "line": 409,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.insert",
@@ -356465,7 +356434,7 @@
           "kind": "theorem",
           "name": "insert_tags_of_not_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.insert_tags_of_not_saturated",
-          "line": 425,
+          "line": 426,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.insert",
@@ -356477,7 +356446,7 @@
           "kind": "theorem",
           "name": "contains_insert_iff_of_not_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_insert_iff_of_not_saturated",
-          "line": 435,
+          "line": 436,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356492,7 +356461,7 @@
           "kind": "def",
           "name": "join",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join",
-          "line": 456,
+          "line": 457,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.insert",
@@ -356503,7 +356472,7 @@
           "kind": "theorem",
           "name": "join_empty",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_empty",
-          "line": 462,
+          "line": 463,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.empty",
@@ -356514,7 +356483,7 @@
           "kind": "theorem",
           "name": "join_top_right",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_top_right",
-          "line": 466,
+          "line": 467,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -356525,7 +356494,7 @@
           "kind": "theorem",
           "name": "foldl_saturated_of_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.foldl_saturated_of_saturated",
-          "line": 470,
+          "line": 471,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.insert",
@@ -356537,7 +356506,7 @@
           "kind": "theorem",
           "name": "contains_foldl_insert_of_contains",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_foldl_insert_of_contains",
-          "line": 481,
+          "line": 482,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356549,7 +356518,7 @@
           "kind": "theorem",
           "name": "contains_foldl_insert_of_mem",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_foldl_insert_of_mem",
-          "line": 492,
+          "line": 493,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356562,7 +356531,7 @@
           "kind": "theorem",
           "name": "foldl_contains_subset",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.foldl_contains_subset",
-          "line": 508,
+          "line": 509,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356576,7 +356545,7 @@
           "kind": "theorem",
           "name": "contains_join_of_left",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_join_of_left",
-          "line": 532,
+          "line": 533,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356588,7 +356557,7 @@
           "kind": "theorem",
           "name": "contains_join_of_right",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_join_of_right",
-          "line": 541,
+          "line": 542,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356601,7 +356570,7 @@
           "kind": "theorem",
           "name": "contains_join_of_or",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_join_of_or",
-          "line": 552,
+          "line": 553,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356614,7 +356583,7 @@
           "kind": "theorem",
           "name": "contains_join_iff_of_not_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_join_iff_of_not_saturated",
-          "line": 564,
+          "line": 565,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356628,7 +356597,7 @@
           "kind": "def",
           "name": "covers",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers",
-          "line": 591,
+          "line": 592,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains"
@@ -356638,7 +356607,7 @@
           "kind": "theorem",
           "name": "covers_sound",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_sound",
-          "line": 596,
+          "line": 597,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356651,7 +356620,7 @@
           "kind": "theorem",
           "name": "covers_refl",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_refl",
-          "line": 610,
+          "line": 611,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356662,7 +356631,7 @@
           "kind": "theorem",
           "name": "covers_trans",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_trans",
-          "line": 618,
+          "line": 619,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356674,7 +356643,7 @@
           "kind": "theorem",
           "name": "covers_top",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_top",
-          "line": 641,
+          "line": 642,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356686,7 +356655,7 @@
           "kind": "theorem",
           "name": "covers_empty",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_empty",
-          "line": 646,
+          "line": 647,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers",
@@ -356697,7 +356666,7 @@
           "kind": "theorem",
           "name": "join_saturated_of_left",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_saturated_of_left",
-          "line": 651,
+          "line": 652,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.foldl_saturated_of_saturated",
@@ -356709,7 +356678,7 @@
           "kind": "theorem",
           "name": "covers_join_left",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_join_left",
-          "line": 661,
+          "line": 662,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356723,7 +356692,7 @@
           "kind": "theorem",
           "name": "covers_join_right",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_join_right",
-          "line": 670,
+          "line": 671,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356737,7 +356706,7 @@
           "kind": "theorem",
           "name": "covers_join_of_covers",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.covers_join_of_covers",
-          "line": 694,
+          "line": 695,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356752,7 +356721,7 @@
           "kind": "def",
           "name": "singleton",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.singleton",
-          "line": 713,
+          "line": 714,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.empty",
@@ -356763,7 +356732,7 @@
           "kind": "theorem",
           "name": "contains_singleton_self",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_singleton_self",
-          "line": 716,
+          "line": 717,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.contains",
             "SeLe4n.Kernel.DeclassificationTaint.contains_insert_self",
@@ -356775,7 +356744,7 @@
           "kind": "theorem",
           "name": "contains_singleton_iff",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_singleton_iff",
-          "line": 722,
+          "line": 723,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356791,7 +356760,7 @@
           "kind": "def",
           "name": "ofList",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.ofList",
-          "line": 732,
+          "line": 733,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.empty",
@@ -356802,7 +356771,7 @@
           "kind": "theorem",
           "name": "contains_ofList_of_mem",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.contains_ofList_of_mem",
-          "line": 736,
+          "line": 737,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.contains",
             "SeLe4n.Kernel.DeclassificationTaint.contains_foldl_insert_of_mem",
@@ -356814,7 +356783,7 @@
           "kind": "theorem",
           "name": "taint_bounded_structurally",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taint_bounded_structurally",
-          "line": 747,
+          "line": 748,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.maxTaintTags"
@@ -356824,7 +356793,7 @@
           "kind": "theorem",
           "name": "taintSaturate_over_approximates",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintSaturate_over_approximates",
-          "line": 761,
+          "line": 762,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356837,7 +356806,7 @@
           "kind": "theorem",
           "name": "join_saturated_covers_all",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_saturated_covers_all",
-          "line": 770,
+          "line": 771,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains_of_saturated",
@@ -356849,7 +356818,7 @@
           "kind": "def",
           "name": "taintEquiv",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintEquiv",
-          "line": 779,
+          "line": 780,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers"
@@ -356859,7 +356828,7 @@
           "kind": "theorem",
           "name": "taintEquiv_contains",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintEquiv_contains",
-          "line": 782,
+          "line": 783,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -356871,7 +356840,7 @@
           "kind": "theorem",
           "name": "taintEquiv_refl",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintEquiv_refl",
-          "line": 793,
+          "line": 794,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.taintEquiv"
@@ -356881,7 +356850,7 @@
           "kind": "theorem",
           "name": "taintEquiv_symm",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintEquiv_symm",
-          "line": 797,
+          "line": 798,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.taintEquiv"
@@ -356891,7 +356860,7 @@
           "kind": "theorem",
           "name": "taintEquiv_trans",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.taintEquiv_trans",
-          "line": 803,
+          "line": 804,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers_trans",
@@ -356902,7 +356871,7 @@
           "kind": "theorem",
           "name": "join_comm_equiv",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_comm_equiv",
-          "line": 816,
+          "line": 817,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers_join_left",
@@ -356916,7 +356885,7 @@
           "kind": "theorem",
           "name": "join_comm_equiv_of_saturated",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_comm_equiv_of_saturated",
-          "line": 831,
+          "line": 832,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -356928,7 +356897,7 @@
           "kind": "theorem",
           "name": "join_idem_equiv",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_idem_equiv",
-          "line": 838,
+          "line": 839,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers_join_left",
@@ -356942,7 +356911,7 @@
           "kind": "theorem",
           "name": "join_assoc_equiv",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.join_assoc_equiv",
-          "line": 844,
+          "line": 845,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.covers_join_left",
@@ -356957,14 +356926,14 @@
           "kind": "def",
           "name": "tagsAboveB",
           "full_name": "SeLe4n.Kernel.tagsAboveB",
-          "line": 869,
+          "line": 870,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "tagsAboveB_iff",
           "full_name": "SeLe4n.Kernel.tagsAboveB_iff",
-          "line": 873,
+          "line": 874,
           "called": [
             "SeLe4n.Kernel.tagsAbove",
             "SeLe4n.Kernel.tagsAboveB"
@@ -356974,7 +356943,7 @@
           "kind": "def",
           "name": "tagsCanonicalB",
           "full_name": "SeLe4n.Kernel.tagsCanonicalB",
-          "line": 878,
+          "line": 879,
           "called": [
             "SeLe4n.Kernel.tagsAboveB"
           ]
@@ -356983,7 +356952,7 @@
           "kind": "theorem",
           "name": "tagsCanonicalB_iff",
           "full_name": "SeLe4n.Kernel.tagsCanonicalB_iff",
-          "line": 882,
+          "line": 883,
           "called": [
             "SeLe4n.Kernel.tagsAboveB_iff",
             "SeLe4n.Kernel.tagsCanonical",
@@ -356994,14 +356963,14 @@
           "kind": "structure",
           "name": "TaintWords",
           "full_name": "SeLe4n.Kernel.TaintWords",
-          "line": 892,
+          "line": 893,
           "called": []
         },
         {
           "kind": "def",
           "name": "toList",
           "full_name": "SeLe4n.Kernel.TaintWords.toList",
-          "line": 911,
+          "line": 912,
           "called": [
             "SeLe4n.Kernel.TaintWords"
           ]
@@ -357010,7 +356979,7 @@
           "kind": "theorem",
           "name": "toList_length_le",
           "full_name": "SeLe4n.Kernel.TaintWords.toList_length_le",
-          "line": 914,
+          "line": 915,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.toList",
@@ -357021,7 +356990,7 @@
           "kind": "def",
           "name": "decode",
           "full_name": "SeLe4n.Kernel.TaintWords.decode",
-          "line": 922,
+          "line": 923,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.top",
@@ -357036,7 +357005,7 @@
           "kind": "theorem",
           "name": "decode_default",
           "full_name": "SeLe4n.Kernel.TaintWords.decode_default",
-          "line": 932,
+          "line": 933,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintWords",
@@ -357047,14 +357016,14 @@
           "kind": "def",
           "name": "wordNamesNat",
           "full_name": "SeLe4n.Kernel.TaintWords.wordNamesNat",
-          "line": 936,
+          "line": 937,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "wordNamesNat_iff",
           "full_name": "SeLe4n.Kernel.TaintWords.wordNamesNat_iff",
-          "line": 939,
+          "line": 940,
           "called": [
             "SeLe4n.Kernel.TaintWords.wordNamesNat"
           ]
@@ -357063,7 +357032,7 @@
           "kind": "def",
           "name": "canonicalCode",
           "full_name": "SeLe4n.Kernel.TaintWords.canonicalCode",
-          "line": 951,
+          "line": 952,
           "called": [
             "SeLe4n.Kernel.TaintWords"
           ]
@@ -357072,7 +357041,7 @@
           "kind": "def",
           "name": "memCode",
           "full_name": "SeLe4n.Kernel.TaintWords.memCode",
-          "line": 962,
+          "line": 963,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.wordNamesNat"
@@ -357082,7 +357051,7 @@
           "kind": "theorem",
           "name": "canonicalCode_eq",
           "full_name": "SeLe4n.Kernel.TaintWords.canonicalCode_eq",
-          "line": 972,
+          "line": 973,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.canonicalCode",
@@ -357095,7 +357064,7 @@
           "kind": "theorem",
           "name": "memCode_eq",
           "full_name": "SeLe4n.Kernel.TaintWords.memCode_eq",
-          "line": 980,
+          "line": 981,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.memCode",
@@ -357108,7 +357077,7 @@
           "kind": "def",
           "name": "containsCode",
           "full_name": "SeLe4n.Kernel.TaintWords.containsCode",
-          "line": 994,
+          "line": 995,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.canonicalCode",
@@ -357119,7 +357088,7 @@
           "kind": "theorem",
           "name": "decode_contains_eq",
           "full_name": "SeLe4n.Kernel.TaintWords.decode_contains_eq",
-          "line": 997,
+          "line": 998,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.contains",
             "SeLe4n.Kernel.DeclassificationTaint.contains_top",
@@ -357134,7 +357103,7 @@
           "kind": "def",
           "name": "toWords",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.toWords",
-          "line": 1013,
+          "line": 1014,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.TaintWords"
@@ -357144,7 +357113,7 @@
           "kind": "theorem",
           "name": "toWords_toList",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.toWords_toList",
-          "line": 1026,
+          "line": 1027,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -357156,7 +357125,7 @@
           "kind": "theorem",
           "name": "decode_toWords",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.decode_toWords",
-          "line": 1048,
+          "line": 1049,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -357171,7 +357140,7 @@
           "kind": "theorem",
           "name": "empty_toWords",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.empty_toWords",
-          "line": 1059,
+          "line": 1060,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.DeclassificationTaint.toWords"
@@ -357181,7 +357150,7 @@
           "kind": "theorem",
           "name": "toWords_injective",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.toWords_injective",
-          "line": 1062,
+          "line": 1063,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.decode_toWords",
@@ -357192,7 +357161,7 @@
           "kind": "def",
           "name": "wordsAgree",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.wordsAgree",
-          "line": 1068,
+          "line": 1069,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -357203,7 +357172,7 @@
           "kind": "theorem",
           "name": "wordsAgree_iff",
           "full_name": "SeLe4n.Kernel.DeclassificationTaint.wordsAgree_iff",
-          "line": 1071,
+          "line": 1072,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -357215,7 +357184,7 @@
           "kind": "theorem",
           "name": "taintWordsSaturate_over_approximates",
           "full_name": "SeLe4n.Kernel.taintWordsSaturate_over_approximates",
-          "line": 1081,
+          "line": 1082,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.contains",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -357229,7 +357198,7 @@
           "kind": "abbrev",
           "name": "TaintMap",
           "full_name": "SeLe4n.Kernel.TaintMap",
-          "line": 1106,
+          "line": 1107,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.ObjId"
@@ -357239,7 +357208,7 @@
           "kind": "def",
           "name": "empty",
           "full_name": "SeLe4n.Kernel.TaintMap.empty",
-          "line": 1111,
+          "line": 1112,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintMap"
@@ -357249,7 +357218,7 @@
           "kind": "def",
           "name": "set",
           "full_name": "SeLe4n.Kernel.TaintMap.set",
-          "line": 1114,
+          "line": 1115,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.TaintMap",
@@ -357260,7 +357229,7 @@
           "kind": "def",
           "name": "joinAt",
           "full_name": "SeLe4n.Kernel.TaintMap.joinAt",
-          "line": 1120,
+          "line": 1121,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -357272,7 +357241,7 @@
           "kind": "def",
           "name": "clearAt",
           "full_name": "SeLe4n.Kernel.TaintMap.clearAt",
-          "line": 1128,
+          "line": 1129,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintMap",
@@ -357283,7 +357252,7 @@
           "kind": "theorem",
           "name": "empty_apply",
           "full_name": "SeLe4n.Kernel.TaintMap.empty_apply",
-          "line": 1131,
+          "line": 1132,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintMap.empty",
@@ -357294,7 +357263,7 @@
           "kind": "theorem",
           "name": "set_self",
           "full_name": "SeLe4n.Kernel.TaintMap.set_self",
-          "line": 1133,
+          "line": 1134,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.TaintMap",
@@ -357306,7 +357275,7 @@
           "kind": "theorem",
           "name": "set_ne",
           "full_name": "SeLe4n.Kernel.TaintMap.set_ne",
-          "line": 1137,
+          "line": 1138,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.TaintMap",
@@ -357318,7 +357287,7 @@
           "kind": "theorem",
           "name": "joinAt_self",
           "full_name": "SeLe4n.Kernel.TaintMap.joinAt_self",
-          "line": 1141,
+          "line": 1142,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -357331,7 +357300,7 @@
           "kind": "theorem",
           "name": "joinAt_ne",
           "full_name": "SeLe4n.Kernel.TaintMap.joinAt_ne",
-          "line": 1145,
+          "line": 1146,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.TaintMap",
@@ -357343,7 +357312,7 @@
           "kind": "theorem",
           "name": "joinAt_eq_of_join_eq",
           "full_name": "SeLe4n.Kernel.TaintMap.joinAt_eq_of_join_eq",
-          "line": 1150,
+          "line": 1151,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.join",
@@ -357357,7 +357326,7 @@
           "kind": "theorem",
           "name": "clearAt_self",
           "full_name": "SeLe4n.Kernel.TaintMap.clearAt_self",
-          "line": 1158,
+          "line": 1159,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintMap",
@@ -357369,7 +357338,7 @@
           "kind": "theorem",
           "name": "clearAt_ne",
           "full_name": "SeLe4n.Kernel.TaintMap.clearAt_ne",
-          "line": 1162,
+          "line": 1163,
           "called": [
             "SeLe4n.Kernel.TaintMap",
             "SeLe4n.Kernel.TaintMap.clearAt",
@@ -357380,7 +357349,7 @@
           "kind": "theorem",
           "name": "clearAt_eq_of_empty",
           "full_name": "SeLe4n.Kernel.TaintMap.clearAt_eq_of_empty",
-          "line": 1168,
+          "line": 1169,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.empty",
             "SeLe4n.Kernel.TaintMap",
@@ -357393,7 +357362,7 @@
           "kind": "theorem",
           "name": "contains_joinAt_of_contains",
           "full_name": "SeLe4n.Kernel.TaintMap.contains_joinAt_of_contains",
-          "line": 1177,
+          "line": 1178,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -357408,7 +357377,7 @@
           "kind": "theorem",
           "name": "contains_joinAt_of_source",
           "full_name": "SeLe4n.Kernel.TaintMap.contains_joinAt_of_source",
-          "line": 1186,
+          "line": 1187,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -357422,7 +357391,7 @@
           "kind": "theorem",
           "name": "contains_clearAt_self",
           "full_name": "SeLe4n.Kernel.TaintMap.contains_clearAt_self",
-          "line": 1193,
+          "line": 1194,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.contains",
             "SeLe4n.Kernel.DeclassificationTaint.contains_empty",
@@ -407945,7 +407914,7 @@
     {
       "module": "SeLe4n.Kernel.RefusalCarryingDeclassification",
       "path": "SeLe4n/Kernel/RefusalCarryingDeclassification.lean",
-      "declaration_count": 238,
+      "declaration_count": 237,
       "declarations": [
         {
           "kind": "def",
@@ -410033,27 +410002,9 @@
         },
         {
           "kind": "theorem",
-          "name": "auditReadFastRefusal_not_internal",
-          "full_name": "SeLe4n.Kernel.auditReadFastRefusal_not_internal",
-          "line": 1955,
-          "called": [
-            "SeLe4n.Kernel.DeclassificationRefusal",
-            "SeLe4n.Kernel.LabelingContext",
-            "SeLe4n.Kernel.SecurityDomain",
-            "SeLe4n.Kernel.auditChunkRefusal",
-            "SeLe4n.Kernel.auditEntryRefusal",
-            "SeLe4n.Kernel.auditReadFastRefusal",
-            "SeLe4n.Kernel.refusalSlotRefusal",
-            "SeLe4n.Model.KernelError",
-            "SeLe4n.Model.KernelError.isInternal",
-            "SeLe4n.Model.SystemState"
-          ]
-        },
-        {
-          "kind": "theorem",
           "name": "auditReadFastRefusal_of_ge",
           "full_name": "SeLe4n.Kernel.auditReadFastRefusal_of_ge",
-          "line": 1982,
+          "line": 1950,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.SecurityDomain",
@@ -410065,7 +410016,7 @@
           "kind": "theorem",
           "name": "auditFieldCountCode_refused",
           "full_name": "SeLe4n.Kernel.auditFieldCountCode_refused",
-          "line": 1989,
+          "line": 1957,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -410090,7 +410041,7 @@
           "kind": "theorem",
           "name": "auditFieldWordCode_refused",
           "full_name": "SeLe4n.Kernel.auditFieldWordCode_refused",
-          "line": 2012,
+          "line": 1980,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -410118,7 +410069,7 @@
           "kind": "theorem",
           "name": "auditBasisCountCode_refused",
           "full_name": "SeLe4n.Kernel.auditBasisCountCode_refused",
-          "line": 2039,
+          "line": 2007,
           "called": [
             "SeLe4n.Kernel.AuditRing.entry",
             "SeLe4n.Kernel.AuditRing.length",
@@ -410139,7 +410090,7 @@
           "kind": "theorem",
           "name": "auditBasisWordCode_refused",
           "full_name": "SeLe4n.Kernel.auditBasisWordCode_refused",
-          "line": 2060,
+          "line": 2028,
           "called": [
             "SeLe4n.Kernel.AuditRing.entry",
             "SeLe4n.Kernel.AuditRing.length",
@@ -410162,7 +410113,7 @@
           "kind": "theorem",
           "name": "refusalSlot_codeRefusal",
           "full_name": "SeLe4n.Kernel.refusalSlot_codeRefusal",
-          "line": 2088,
+          "line": 2056,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -410183,7 +410134,7 @@
           "kind": "theorem",
           "name": "refusalScalarSlotCode_eq_slotCode",
           "full_name": "SeLe4n.Kernel.refusalScalarSlotCode_eq_slotCode",
-          "line": 2116,
+          "line": 2084,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -410195,7 +410146,7 @@
           "kind": "theorem",
           "name": "refusalSlotRead_absent",
           "full_name": "SeLe4n.Kernel.refusalSlotRead_absent",
-          "line": 2134,
+          "line": 2102,
           "called": [
             "SeLe4n.Kernel.AuditReadOp",
             "SeLe4n.Kernel.LabelingContext",
@@ -410214,7 +410165,7 @@
           "kind": "theorem",
           "name": "refusalFieldCountCode_refused",
           "full_name": "SeLe4n.Kernel.refusalFieldCountCode_refused",
-          "line": 2152,
+          "line": 2120,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.RefusalLedger.slotView_eq",
@@ -410239,7 +410190,7 @@
           "kind": "theorem",
           "name": "refusalFieldWordCode_refused",
           "full_name": "SeLe4n.Kernel.refusalFieldWordCode_refused",
-          "line": 2176,
+          "line": 2144,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.RefusalLedger.slotView_eq",
@@ -410266,7 +410217,7 @@
           "kind": "theorem",
           "name": "refusalReceiverCountCode_refused",
           "full_name": "SeLe4n.Kernel.refusalReceiverCountCode_refused",
-          "line": 2203,
+          "line": 2171,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.RefusalLedger.slotView_eq",
@@ -410287,7 +410238,7 @@
           "kind": "theorem",
           "name": "refusalReceiverWordCode_refused",
           "full_name": "SeLe4n.Kernel.refusalReceiverWordCode_refused",
-          "line": 2228,
+          "line": 2196,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.RefusalLedger.slotView_eq",
@@ -410310,7 +410261,7 @@
           "kind": "theorem",
           "name": "auditReadFastRefusal_spec",
           "full_name": "SeLe4n.Kernel.auditReadFastRefusal_spec",
-          "line": 2265,
+          "line": 2233,
           "called": [
             "SeLe4n.Kernel.AuditRing.epoch",
             "SeLe4n.Kernel.AuditRing.length",
@@ -410351,7 +410302,7 @@
           "kind": "def",
           "name": "auditWindowFindWord",
           "full_name": "SeLe4n.Kernel.auditWindowFindWord",
-          "line": 2358,
+          "line": 2326,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt",
@@ -410366,7 +410317,7 @@
           "kind": "theorem",
           "name": "auditWindowFindWord_toNat",
           "full_name": "SeLe4n.Kernel.auditWindowFindWord_toNat",
-          "line": 2370,
+          "line": 2338,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt_eq",
@@ -410384,7 +410335,7 @@
           "kind": "def",
           "name": "auditTrailFindWord",
           "full_name": "SeLe4n.Kernel.auditTrailFindWord",
-          "line": 2396,
+          "line": 2364,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.LabelingContext",
@@ -410396,7 +410347,7 @@
           "kind": "theorem",
           "name": "auditTrailFindWord_cases",
           "full_name": "SeLe4n.Kernel.auditTrailFindWord_cases",
-          "line": 2402,
+          "line": 2370,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length",
@@ -410413,7 +410364,7 @@
           "kind": "def",
           "name": "auditWindowCountWord",
           "full_name": "SeLe4n.Kernel.auditWindowCountWord",
-          "line": 2418,
+          "line": 2386,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt",
@@ -410428,7 +410379,7 @@
           "kind": "theorem",
           "name": "auditWindowCountWord_toNat",
           "full_name": "SeLe4n.Kernel.auditWindowCountWord_toNat",
-          "line": 2428,
+          "line": 2396,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt_eq",
@@ -410446,7 +410397,7 @@
           "kind": "theorem",
           "name": "auditWindowVisibleCount_le",
           "full_name": "SeLe4n.Kernel.auditWindowVisibleCount_le",
-          "line": 2452,
+          "line": 2420,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.window",
@@ -410461,21 +410412,21 @@
           "kind": "def",
           "name": "wordChunkCountCode",
           "full_name": "SeLe4n.Kernel.wordChunkCountCode",
-          "line": 2462,
+          "line": 2430,
           "called": []
         },
         {
           "kind": "def",
           "name": "wordChunkCode",
           "full_name": "SeLe4n.Kernel.wordChunkCode",
-          "line": 2465,
+          "line": 2433,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "auditChunkCountN_word",
           "full_name": "SeLe4n.Kernel.auditChunkCountN_word",
-          "line": 2470,
+          "line": 2438,
           "called": [
             "SeLe4n.Kernel.auditChunkCountN"
           ]
@@ -410484,7 +410435,7 @@
           "kind": "theorem",
           "name": "wordChunkCountCode_toNat",
           "full_name": "SeLe4n.Kernel.wordChunkCountCode_toNat",
-          "line": 2476,
+          "line": 2444,
           "called": [
             "SeLe4n.Kernel.auditChunkCountN",
             "SeLe4n.Kernel.auditChunkCountN_word",
@@ -410495,21 +410446,21 @@
           "kind": "theorem",
           "name": "wordLowHalf_toNat",
           "full_name": "SeLe4n.Kernel.wordLowHalf_toNat",
-          "line": 2483,
+          "line": 2451,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "wordHighHalf_toNat",
           "full_name": "SeLe4n.Kernel.wordHighHalf_toNat",
-          "line": 2489,
+          "line": 2457,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "wordChunkCode_toNat",
           "full_name": "SeLe4n.Kernel.wordChunkCode_toNat",
-          "line": 2499,
+          "line": 2467,
           "called": [
             "SeLe4n.Kernel.auditChunkCountN",
             "SeLe4n.Kernel.auditChunkCountN_word",
@@ -410523,7 +410474,7 @@
           "kind": "def",
           "name": "auditFieldCountWordCode",
           "full_name": "SeLe4n.Kernel.auditFieldCountWordCode",
-          "line": 2525,
+          "line": 2493,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing",
@@ -410539,7 +410490,7 @@
           "kind": "theorem",
           "name": "auditFieldCountWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditFieldCountWordCode_toNat",
-          "line": 2530,
+          "line": 2498,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing",
@@ -410559,7 +410510,7 @@
           "kind": "def",
           "name": "auditFieldChunkWordCode",
           "full_name": "SeLe4n.Kernel.auditFieldChunkWordCode",
-          "line": 2543,
+          "line": 2511,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing",
@@ -410575,7 +410526,7 @@
           "kind": "theorem",
           "name": "auditFieldChunkWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditFieldChunkWordCode_toNat",
-          "line": 2548,
+          "line": 2516,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing",
@@ -410595,7 +410546,7 @@
           "kind": "def",
           "name": "auditCoreAndTrustCode",
           "full_name": "SeLe4n.Kernel.auditCoreAndTrustCode",
-          "line": 2560,
+          "line": 2528,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
             "SeLe4n.Kernel.DeclassificationEvent"
@@ -410605,7 +410556,7 @@
           "kind": "theorem",
           "name": "auditCoreAndTrustCode_toNat",
           "full_name": "SeLe4n.Kernel.auditCoreAndTrustCode_toNat",
-          "line": 2564,
+          "line": 2532,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.auditCoreAndTrustCode",
@@ -410618,14 +410569,14 @@
           "kind": "def",
           "name": "auditBasisByteWord",
           "full_name": "SeLe4n.Kernel.auditBasisByteWord",
-          "line": 2574,
+          "line": 2542,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "auditBasisByteWord_toNat",
           "full_name": "SeLe4n.Kernel.auditBasisByteWord_toNat",
-          "line": 2578,
+          "line": 2546,
           "called": [
             "SeLe4n.Kernel.auditBasisByteAt",
             "SeLe4n.Kernel.auditBasisByteWord"
@@ -410635,7 +410586,7 @@
           "kind": "theorem",
           "name": "auditBasisByteAt_lt",
           "full_name": "SeLe4n.Kernel.auditBasisByteAt_lt",
-          "line": 2588,
+          "line": 2556,
           "called": [
             "SeLe4n.Kernel.auditBasisByteAt"
           ]
@@ -410644,7 +410595,7 @@
           "kind": "def",
           "name": "auditBasisChunkWordCode",
           "full_name": "SeLe4n.Kernel.auditBasisChunkWordCode",
-          "line": 2595,
+          "line": 2563,
           "called": [
             "SeLe4n.Kernel.auditBasisByteWord"
           ]
@@ -410653,7 +410604,7 @@
           "kind": "theorem",
           "name": "auditBasisChunkWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditBasisChunkWordCode_toNat",
-          "line": 2600,
+          "line": 2568,
           "called": [
             "SeLe4n.Kernel.auditBasisByteAt_lt",
             "SeLe4n.Kernel.auditBasisByteWord_toNat",
@@ -410665,7 +410616,7 @@
           "kind": "def",
           "name": "auditBasisCountWordCode",
           "full_name": "SeLe4n.Kernel.auditBasisCountWordCode",
-          "line": 2622,
+          "line": 2590,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt",
@@ -410679,7 +410630,7 @@
           "kind": "theorem",
           "name": "auditBasisCountWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditBasisCountWordCode_toNat",
-          "line": 2630,
+          "line": 2598,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt_eq",
@@ -410695,7 +410646,7 @@
           "kind": "def",
           "name": "auditBasisWordWordCode",
           "full_name": "SeLe4n.Kernel.auditBasisWordWordCode",
-          "line": 2646,
+          "line": 2614,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt",
@@ -410710,7 +410661,7 @@
           "kind": "theorem",
           "name": "auditBasisWordWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditBasisWordWordCode_toNat",
-          "line": 2657,
+          "line": 2625,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -410730,7 +410681,7 @@
           "kind": "def",
           "name": "refusalSlotWordCode",
           "full_name": "SeLe4n.Kernel.refusalSlotWordCode",
-          "line": 2687,
+          "line": 2655,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.RefusalSlot"
@@ -410740,7 +410691,7 @@
           "kind": "theorem",
           "name": "refusalSlot_word",
           "full_name": "SeLe4n.Kernel.refusalSlot_word",
-          "line": 2698,
+          "line": 2666,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.refusalRingSize"
@@ -410750,7 +410701,7 @@
           "kind": "theorem",
           "name": "refusalSlotWordCode_scalar",
           "full_name": "SeLe4n.Kernel.refusalSlotWordCode_scalar",
-          "line": 2705,
+          "line": 2673,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -410766,7 +410717,7 @@
           "kind": "theorem",
           "name": "refusalSlotWordCode_toNat",
           "full_name": "SeLe4n.Kernel.refusalSlotWordCode_toNat",
-          "line": 2719,
+          "line": 2687,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -410782,7 +410733,7 @@
           "kind": "def",
           "name": "refusalSlotFieldWord",
           "full_name": "SeLe4n.Kernel.refusalSlotFieldWord",
-          "line": 2735,
+          "line": 2703,
           "called": [
             "SeLe4n.Kernel.RefusalReadField",
             "SeLe4n.Kernel.RefusalSlot"
@@ -410792,7 +410743,7 @@
           "kind": "theorem",
           "name": "refusalSlotFieldWord_eq",
           "full_name": "SeLe4n.Kernel.refusalSlotFieldWord_eq",
-          "line": 2741,
+          "line": 2709,
           "called": [
             "SeLe4n.Kernel.RefusalReadField",
             "SeLe4n.Kernel.RefusalSlot",
@@ -410807,7 +410758,7 @@
           "kind": "theorem",
           "name": "refusalFieldCountWord_toNat",
           "full_name": "SeLe4n.Kernel.refusalFieldCountWord_toNat",
-          "line": 2746,
+          "line": 2714,
           "called": [
             "SeLe4n.Kernel.RefusalReadField",
             "SeLe4n.Kernel.RefusalSlot",
@@ -410825,7 +410776,7 @@
           "kind": "theorem",
           "name": "refusalFieldChunkWord_toNat",
           "full_name": "SeLe4n.Kernel.refusalFieldChunkWord_toNat",
-          "line": 2755,
+          "line": 2723,
           "called": [
             "SeLe4n.Kernel.RefusalReadField",
             "SeLe4n.Kernel.RefusalSlot",
@@ -410843,7 +410794,7 @@
           "kind": "def",
           "name": "refusalTagsWordCode",
           "full_name": "SeLe4n.Kernel.refusalTagsWordCode",
-          "line": 2762,
+          "line": 2731,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Model.KernelError.discriminantOfCode",
@@ -410854,7 +410805,7 @@
           "kind": "theorem",
           "name": "refusalTagsWordCode_toNat",
           "full_name": "SeLe4n.Kernel.refusalTagsWordCode_toNat",
-          "line": 2766,
+          "line": 2735,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Kernel.RefusalSlot.reason",
@@ -410873,7 +410824,7 @@
           "kind": "def",
           "name": "refusalReceiverCountWordCode",
           "full_name": "SeLe4n.Kernel.refusalReceiverCountWordCode",
-          "line": 2781,
+          "line": 2750,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Kernel.wordChunkCountCode",
@@ -410884,7 +410835,7 @@
           "kind": "theorem",
           "name": "refusalReceiverCountWordCode_toNat",
           "full_name": "SeLe4n.Kernel.refusalReceiverCountWordCode_toNat",
-          "line": 2784,
+          "line": 2753,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Kernel.RefusalSlot.toRefusalWith",
@@ -410900,7 +410851,7 @@
           "kind": "def",
           "name": "refusalReceiverChunkWordCode",
           "full_name": "SeLe4n.Kernel.refusalReceiverChunkWordCode",
-          "line": 2798,
+          "line": 2767,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Kernel.wordChunkCode",
@@ -410911,7 +410862,7 @@
           "kind": "theorem",
           "name": "refusalReceiverChunkWordCode_toNat",
           "full_name": "SeLe4n.Kernel.refusalReceiverChunkWordCode_toNat",
-          "line": 2801,
+          "line": 2770,
           "called": [
             "SeLe4n.Kernel.RefusalSlot",
             "SeLe4n.Kernel.RefusalSlot.toRefusalWith",
@@ -410924,7 +410875,7 @@
           "kind": "def",
           "name": "taintWordsContainsWord",
           "full_name": "SeLe4n.Kernel.taintWordsContainsWord",
-          "line": 2813,
+          "line": 2782,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.canonicalCode"
@@ -410934,7 +410885,7 @@
           "kind": "theorem",
           "name": "taintWordsContainsWord_eq",
           "full_name": "SeLe4n.Kernel.taintWordsContainsWord_eq",
-          "line": 2826,
+          "line": 2795,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.containsCode",
@@ -410947,7 +410898,7 @@
           "kind": "def",
           "name": "auditChainWordCode",
           "full_name": "SeLe4n.Kernel.auditChainWordCode",
-          "line": 2836,
+          "line": 2805,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt",
@@ -410961,7 +410912,7 @@
           "kind": "theorem",
           "name": "auditChainWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditChainWordCode_toNat",
-          "line": 2846,
+          "line": 2815,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.entryAt_eq",
@@ -410979,7 +410930,7 @@
           "kind": "def",
           "name": "auditStatusWordCode",
           "full_name": "SeLe4n.Kernel.auditStatusWordCode",
-          "line": 2861,
+          "line": 2830,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.LabelingContext",
@@ -410991,7 +410942,7 @@
           "kind": "def",
           "name": "auditReadWordCode",
           "full_name": "SeLe4n.Kernel.auditReadWordCode",
-          "line": 2871,
+          "line": 2840,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.SecurityDomain",
@@ -411018,7 +410969,7 @@
           "kind": "theorem",
           "name": "auditReadWordCode_eq",
           "full_name": "SeLe4n.Kernel.auditReadWordCode_eq",
-          "line": 2922,
+          "line": 2891,
           "called": [
             "SeLe4n.Kernel.AuditRing.entryAt_eq",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -411054,7 +411005,7 @@
           "kind": "theorem",
           "name": "auditStatusWordCode_toNat",
           "full_name": "SeLe4n.Kernel.auditStatusWordCode_toNat",
-          "line": 2987,
+          "line": 2956,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.epoch",
@@ -411075,7 +411026,7 @@
           "kind": "def",
           "name": "refusalStatusWordAt",
           "full_name": "SeLe4n.Kernel.refusalStatusWordAt",
-          "line": 3011,
+          "line": 2980,
           "called": [
             "SeLe4n.Kernel.RefusalLedger"
           ]
@@ -411084,7 +411035,7 @@
           "kind": "theorem",
           "name": "refusalStatusWord_fits_iff",
           "full_name": "SeLe4n.Kernel.refusalStatusWord_fits_iff",
-          "line": 3016,
+          "line": 2985,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.refusalRingSize",
@@ -411095,7 +411046,7 @@
           "kind": "theorem",
           "name": "refusalStatusWordAt_eq",
           "full_name": "SeLe4n.Kernel.refusalStatusWordAt_eq",
-          "line": 3022,
+          "line": 2991,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.refusalRingSize",
@@ -411107,7 +411058,7 @@
           "kind": "def",
           "name": "auditEntryWordRefusal",
           "full_name": "SeLe4n.Kernel.auditEntryWordRefusal",
-          "line": 3033,
+          "line": 3002,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.LabelingContext",
@@ -411121,7 +411072,7 @@
           "kind": "def",
           "name": "refusalSlotWordRefusal",
           "full_name": "SeLe4n.Kernel.refusalSlotWordRefusal",
-          "line": 3039,
+          "line": 3008,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.auditReadIndexWord",
@@ -411133,7 +411084,7 @@
           "kind": "def",
           "name": "auditReadWordRefusal",
           "full_name": "SeLe4n.Kernel.auditReadWordRefusal",
-          "line": 3044,
+          "line": 3013,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.SecurityDomain",
@@ -411151,7 +411102,7 @@
           "kind": "theorem",
           "name": "auditReadWordRefusal_not_internal",
           "full_name": "SeLe4n.Kernel.auditReadWordRefusal_not_internal",
-          "line": 3073,
+          "line": 3042,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.SecurityDomain",
@@ -411165,7 +411116,7 @@
           "kind": "theorem",
           "name": "auditChunkRefusal_word",
           "full_name": "SeLe4n.Kernel.auditChunkRefusal_word",
-          "line": 3085,
+          "line": 3054,
           "called": [
             "SeLe4n.Kernel.auditChunkCountN",
             "SeLe4n.Kernel.auditChunkCountN_word",
@@ -411177,7 +411128,7 @@
           "kind": "theorem",
           "name": "auditEntryWordRefusal_eq",
           "full_name": "SeLe4n.Kernel.auditEntryWordRefusal_eq",
-          "line": 3091,
+          "line": 3060,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.LabelingContext",
@@ -411192,7 +411143,7 @@
           "kind": "theorem",
           "name": "refusalSlotWordRefusal_eq",
           "full_name": "SeLe4n.Kernel.refusalSlotWordRefusal_eq",
-          "line": 3100,
+          "line": 3069,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -411210,7 +411161,7 @@
           "kind": "theorem",
           "name": "auditReadWordRefusal_eq",
           "full_name": "SeLe4n.Kernel.auditReadWordRefusal_eq",
-          "line": 3120,
+          "line": 3089,
           "called": [
             "SeLe4n.Kernel.AuditReadField",
             "SeLe4n.Kernel.AuditRing.entry",
@@ -411242,7 +411193,7 @@
           "kind": "def",
           "name": "auditReadPerform",
           "full_name": "SeLe4n.Kernel.auditReadPerform",
-          "line": 3163,
+          "line": 3132,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.updateTcb",
@@ -411254,7 +411205,7 @@
           "kind": "def",
           "name": "auditReadTrailR",
           "full_name": "SeLe4n.Kernel.auditReadTrailR",
-          "line": 3174,
+          "line": 3143,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DomainFlowPolicy",
@@ -411280,7 +411231,7 @@
           "kind": "theorem",
           "name": "auditReadTrailR_eq",
           "full_name": "SeLe4n.Kernel.auditReadTrailR_eq",
-          "line": 3209,
+          "line": 3178,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat_lt",
@@ -411344,7 +411295,7 @@
           "kind": "def",
           "name": "auditReadOperandArmR",
           "full_name": "SeLe4n.Kernel.auditReadOperandArmR",
-          "line": 3320,
+          "line": 3289,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411363,7 +411314,7 @@
           "kind": "theorem",
           "name": "auditReadOperandArmR_eq",
           "full_name": "SeLe4n.Kernel.auditReadOperandArmR_eq",
-          "line": 3336,
+          "line": 3305,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",
             "SeLe4n.Kernel.AuditRing.length",
@@ -411403,7 +411354,7 @@
           "kind": "def",
           "name": "declassifySignalTargetSpec",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetSpec",
-          "line": 3376,
+          "line": 3345,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411420,7 +411371,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_trail",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_trail",
-          "line": 3390,
+          "line": 3359,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411441,7 +411392,7 @@
           "kind": "def",
           "name": "declassifySignalRecord",
           "full_name": "SeLe4n.Kernel.declassifySignalRecord",
-          "line": 3420,
+          "line": 3389,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411458,7 +411409,7 @@
           "kind": "def",
           "name": "declassifySignalStoredPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalStoredPerform",
-          "line": 3435,
+          "line": 3404,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411475,7 +411426,7 @@
           "kind": "theorem",
           "name": "taintWordsAt_mapTcbInPlace_withMessageSlots",
           "full_name": "SeLe4n.Kernel.taintWordsAt_mapTcbInPlace_withMessageSlots",
-          "line": 3447,
+          "line": 3416,
           "called": [
             "SeLe4n.Model.IpcMessage",
             "SeLe4n.Model.SystemState",
@@ -411494,7 +411445,7 @@
           "kind": "theorem",
           "name": "declassifySignalRecord_mapTcbInPlace",
           "full_name": "SeLe4n.Kernel.declassifySignalRecord_mapTcbInPlace",
-          "line": 3461,
+          "line": 3430,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SecurityDomain",
@@ -411514,7 +411465,7 @@
           "kind": "theorem",
           "name": "declassifySignalRecord_objects",
           "full_name": "SeLe4n.Kernel.declassifySignalRecord_objects",
-          "line": 3475,
+          "line": 3444,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SecurityDomain",
@@ -411529,7 +411480,7 @@
           "kind": "def",
           "name": "declassifySignalWokenWrites",
           "full_name": "SeLe4n.Kernel.declassifySignalWokenWrites",
-          "line": 3488,
+          "line": 3457,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411546,7 +411497,7 @@
           "kind": "theorem",
           "name": "declassifySignalWoken_eq_writes",
           "full_name": "SeLe4n.Kernel.declassifySignalWoken_eq_writes",
-          "line": 3497,
+          "line": 3466,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411568,7 +411519,7 @@
           "kind": "def",
           "name": "declassifySignalWokenPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalWokenPerform",
-          "line": 3512,
+          "line": 3481,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411584,7 +411535,7 @@
           "kind": "def",
           "name": "declassifySignalBoundWrites",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundWrites",
-          "line": 3530,
+          "line": 3499,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411605,7 +411556,7 @@
           "kind": "def",
           "name": "declassifySignalBoundPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundPerform",
-          "line": 3543,
+          "line": 3512,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -411622,7 +411573,7 @@
           "kind": "theorem",
           "name": "notificationSignalWaiter?_of_boundDeliveryTarget",
           "full_name": "SeLe4n.Kernel.notificationSignalWaiter?_of_boundDeliveryTarget",
-          "line": 3557,
+          "line": 3526,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalWaiter?",
@@ -411636,7 +411587,7 @@
           "kind": "def",
           "name": "declassifySignalHopRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalHopRefused",
-          "line": 3574,
+          "line": 3543,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.declassifiesLabels",
@@ -411648,7 +411599,7 @@
           "kind": "def",
           "name": "declassifySignalPresentRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused",
-          "line": 3585,
+          "line": 3554,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.objectLabelOf",
@@ -411664,7 +411615,7 @@
           "kind": "theorem",
           "name": "declassifySignalPresentRefused_true",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused_true",
-          "line": 3591,
+          "line": 3560,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.objectLabelOf",
@@ -411681,7 +411632,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusal",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal",
-          "line": 3607,
+          "line": 3576,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?",
@@ -411693,7 +411644,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusalError",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusalError",
-          "line": 3613,
+          "line": 3582,
           "called": [
             "SeLe4n.Model.KernelError"
           ]
@@ -411702,7 +411653,7 @@
           "kind": "theorem",
           "name": "declassifySignalAbsentRefusal_ne_zero",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal_ne_zero",
-          "line": 3616,
+          "line": 3585,
           "called": [
             "SeLe4n.Kernel.declassifySignalAbsentRefusal",
             "SeLe4n.Model.SystemState",
@@ -411714,7 +411665,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_planRefused",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_planRefused",
-          "line": 3625,
+          "line": 3594,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411746,7 +411697,7 @@
           "kind": "def",
           "name": "declassifySignalGeneralR",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR",
-          "line": 3650,
+          "line": 3619,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411764,7 +411715,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_absent",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_absent",
-          "line": 3662,
+          "line": 3631,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411787,7 +411738,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_authorized",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_authorized",
-          "line": 3679,
+          "line": 3648,
           "called": [
             "SeLe4n.Kernel.AuditRing.hasRoom",
             "SeLe4n.Kernel.AuditRing.hasRoom_eq",
@@ -411841,7 +411792,7 @@
           "kind": "def",
           "name": "declassifySignalAuditFull",
           "full_name": "SeLe4n.Kernel.declassifySignalAuditFull",
-          "line": 3745,
+          "line": 3714,
           "called": [
             "SeLe4n.Kernel.AuditRing.hasRoom",
             "SeLe4n.Kernel.LabelingContext",
@@ -411857,7 +411808,7 @@
           "kind": "theorem",
           "name": "declassifySignalGeneralR_of_signal",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR_of_signal",
-          "line": 3753,
+          "line": 3722,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.hasRoom",
@@ -411895,7 +411846,7 @@
           "kind": "theorem",
           "name": "declassifySignalGeneralR_of_signal_error",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR_of_signal_error",
-          "line": 3782,
+          "line": 3751,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411921,7 +411872,7 @@
           "kind": "def",
           "name": "declassifySignalTargetArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR",
-          "line": 3808,
+          "line": 3777,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -411955,7 +411906,7 @@
           "kind": "theorem",
           "name": "declassifySignalTargetArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR_eq",
-          "line": 3886,
+          "line": 3855,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -412019,7 +411970,7 @@
           "kind": "def",
           "name": "declassifySignalOperandArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR",
-          "line": 4056,
+          "line": 4025,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -412039,7 +411990,7 @@
           "kind": "theorem",
           "name": "resolveDeclassifySignalTarget_ok",
           "full_name": "SeLe4n.Kernel.resolveDeclassifySignalTarget_ok",
-          "line": 4072,
+          "line": 4041,
           "called": [
             "SeLe4n.Kernel.callerExtraCapAddr?",
             "SeLe4n.Kernel.resolveDeclassifySignalTarget",
@@ -412056,7 +412007,7 @@
           "kind": "theorem",
           "name": "declassifySignalOperandArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR_eq",
-          "line": 4092,
+          "line": 4061,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",
             "SeLe4n.Kernel.AuditRing",
@@ -412109,7 +412060,7 @@
           "kind": "def",
           "name": "auditedOperandArmR",
           "full_name": "SeLe4n.Kernel.auditedOperandArmR",
-          "line": 4147,
+          "line": 4116,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -412129,7 +412080,7 @@
           "kind": "def",
           "name": "dispatchAuditedCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR",
-          "line": 4163,
+          "line": 4132,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -412146,7 +412097,7 @@
           "kind": "theorem",
           "name": "dispatchAuditedCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR_eq",
-          "line": 4169,
+          "line": 4138,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.routedAudited",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",

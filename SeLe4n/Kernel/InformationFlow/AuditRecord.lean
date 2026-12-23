@@ -49,9 +49,6 @@ namespace SecurityDomain
 /-- The domain's number. -/
 @[inline] def id (d : SecurityDomain) : Nat := d.word.toNat
 
-/-- A domain's number fits a machine word. -/
-theorem id_lt (d : SecurityDomain) : d.id < 2 ^ 64 := d.word.toNat_lt
-
 /-- The public (lowest) domain. -/
 def lowest : SecurityDomain := ⟨0⟩
 
@@ -623,17 +620,6 @@ theorem hasRoom_eq (r : AuditRing) :
   simp only [hasRoom, length, maxDeclassificationAuditEntries, UInt64.lt_iff_toNat_lt,
     UInt64.reduceToNat]
 
-/-- The stamp of a position within the capacity: the epoch plus the position,
-which never wraps (`epoch_room`). -/
-@[inline] def stampAt (r : AuditRing) (i : UInt64) : UInt64 := r.epochWord + i
-
-theorem toNat_stampAt (r : AuditRing) (i : UInt64)
-    (h : i.toNat ≤ maxDeclassificationAuditEntries) :
-    (r.stampAt i).toNat = r.epoch + i.toNat := by
-  have := r.epoch_room
-  simp only [stampAt, epoch, UInt64.toNat_add]
-  exact Nat.mod_eq_of_lt (by omega)
-
 /-- Every stamp up to the window's end fits the word. -/
 theorem epoch_add_length_lt (r : AuditRing) : r.epoch + r.length < 2 ^ 64 := by
   have h1 := r.epoch_room
@@ -641,7 +627,7 @@ theorem epoch_add_length_lt (r : AuditRing) : r.epoch + r.length < 2 ^ 64 := by
   simp only [epoch]; omega
 
 /-- Whether draining `k` entries keeps every later stamp inside the word. -/
-@[inline] def drainAdmitted (r : AuditRing) (k : Nat) : Bool :=
+noncomputable def drainAdmitted (r : AuditRing) (k : Nat) : Bool :=
   decide (r.epoch + k + maxDeclassificationAuditEntries < 2 ^ 64)
 
 /-- WS-ZA ZA5.10: the slot of the entry stamped `t`. -/

@@ -2,8 +2,8 @@
 
 The information-flow state and the audit syscalls hold and compute machine
 words. The no-allocation census's bignum total falls 1507 to 949; every other
-total is unchanged, no row is new, and the store-hold and compiled-reach pins
-do not grow.
+total is unchanged and no row is new. The compiled-reach pins fall from 2529 to 2527 and
+from 1289 to 1287.
 
 - **Security domains are words.** `SecurityDomain` holds a `UInt64`, and the
   label tables, the flow checks, the taint words and the declassification
@@ -25,6 +25,8 @@ do not grow.
   drains run the compiled arms a syscall runs. A partial reader is refused
   there, so the rows that read through the specification's partial view now
   check that view (`auditLogVisibleTo`) or the refusal.
+- **A smaller image.** The linked image keeps 2012 functions no kernel entry
+  runs, from 2018: the specification's audit reads are no longer compiled.
 
 ## v0.37.175 — Capability slots as machine words (WS-SX SX53.3)
 

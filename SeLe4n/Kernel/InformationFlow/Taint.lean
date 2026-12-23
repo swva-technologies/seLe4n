@@ -346,6 +346,7 @@ theorem contains_iff_mem {T : DeclassificationTaint} (h : T.saturated = false) (
     T.contains t = true ↔ t ∈ T.tags := by
   simp [contains, h]
 
+set_option compiler.extract_closed false in
 /-- WS-SM SM9.D.1: **add one identity.**
 
 Saturates rather than evicting when the bound is reached, and collapses a
