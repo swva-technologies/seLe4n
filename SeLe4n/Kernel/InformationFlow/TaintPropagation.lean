@@ -1755,7 +1755,7 @@ theorem taintWordTag7_eq (o : KernelObject) : taintWordTag7 o = o.taintWords.tag
   cases o <;> rfl
 
 /-- One field of an object's taint words, read on its own (`taintWordCount_eq`). -/
-@[inline] def taintWordCount (o : KernelObject) : Nat :=
+@[inline] def taintWordCount (o : KernelObject) : UInt64 :=
   match o with
   | .tcb t => t.taintCount
   | .notification n => n.taintCount
@@ -1786,7 +1786,7 @@ the one object, so the compiler has no branch to share the arm between and
 builds no closure over the words. -/
 @[inline] def withTaintWordsAt {α : Sort _} (s : SystemState) (k : SeLe4n.ObjId)
     (f : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      Nat → Bool → α) : α :=
+      UInt64 → Bool → α) : α :=
   let o := taintSourceObjectAt s k
   f (taintWordTag0 o) (taintWordTag1 o) (taintWordTag2 o) (taintWordTag3 o) (taintWordTag4 o)
     (taintWordTag5 o) (taintWordTag6 o) (taintWordTag7 o) (taintWordCount o)
@@ -1795,7 +1795,7 @@ builds no closure over the words. -/
 /-- The capture hands `f` the fields of the words stored at `k`. -/
 theorem withTaintWordsAt_eq {α : Sort _} (s : SystemState) (k : SeLe4n.ObjId)
     (f : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      Nat → Bool → α) :
+      UInt64 → Bool → α) :
     withTaintWordsAt s k f =
       f (s.taintWordsAt k).tag0 (s.taintWordsAt k).tag1 (s.taintWordsAt k).tag2
         (s.taintWordsAt k).tag3 (s.taintWordsAt k).tag4 (s.taintWordsAt k).tag5
@@ -1822,7 +1822,7 @@ is the table write's own argument, so the write is specialised to it and no
 closure over the words is built — inlined into an arm, the rewrite was floated
 above the arm as a closure the generic table write then called. -/
 @[noinline] def _root_.SeLe4n.Model.SystemState.joinTaintScalarsAt (s : SystemState)
-    (k : SeLe4n.ObjId) (t0 t1 t2 t3 t4 t5 t6 t7 : UInt64) (c : Nat) (sat : Bool) :
+    (k : SeLe4n.ObjId) (t0 t1 t2 t3 t4 t5 t6 t7 : UInt64) (c : UInt64) (sat : Bool) :
     SystemState :=
   s.mapObjectAt k (·.joinTaintScalars t0 t1 t2 t3 t4 t5 t6 t7 c sat)
 

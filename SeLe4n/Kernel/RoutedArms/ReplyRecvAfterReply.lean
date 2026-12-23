@@ -418,8 +418,8 @@ function of its own. -/
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kRefused : KernelError → SystemState → β)
     (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β) : β :=
+      UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+      UInt64 → UInt64 → UInt64 → Bool → KernelError → SystemState → β) : β :=
   match operand with
   | none => kRefused (.invalidCapability 0) st
   | some cap =>
@@ -455,8 +455,8 @@ theorem replyRecvOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
     (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β)
+      UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+      UInt64 → UInt64 → UInt64 → Bool → KernelError → SystemState → β)
     (hR : ∀ e s, kRefused e s = kErr e s)
     (hS : ∀ n c w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as e s,
       kStep n c w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as e s =
@@ -501,8 +501,8 @@ theorem replyRecvLongOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
     (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
-      UInt64 → UInt64 → Nat → Bool → KernelError → SystemState → β)
+      UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+      UInt64 → UInt64 → UInt64 → Bool → KernelError → SystemState → β)
     (hR : ∀ e s, kRefused e s = kErr e s)
     (hS : ∀ n c w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as e s,
       kStep n c w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as e s =
@@ -613,8 +613,8 @@ exit rather than copied into each (`replyRecvRoutedRefusal_eq`). -/
         Bool)
     (length extraCaps label : Nat)
     (answered sourceCode : UInt64) (awaited : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
+    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (noCap : Bool) (e : KernelError) (s : SystemState) : SystemState :=
   noCapRefusalW noCap (entryReportPushOk 1)
     (fun d w0 w1 w2 w3 w4 s' => replyRecvRoutedRefusalW tid rf d w0 w1 w2 w3 w4
@@ -648,8 +648,8 @@ theorem replyRecvRoutedRefusal_eq (ctx : LabelingContext)
         Bool)
     (length extraCaps label : Nat)
     (answered sourceCode : UInt64) (awaited : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
+    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (noCap : Bool) (e : KernelError) (s : SystemState) :
     replyRecvRoutedRefusal ctx executingCore tid capWord rf rh rn rg rz long length extraCaps label
         answered sourceCode awaited b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as

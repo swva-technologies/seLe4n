@@ -678,13 +678,13 @@ private def row_addressOutOfBounds_vaddr : KernelErrorRejection :=
 (WS-SX SX6.3, D6 retired the map's permissions-word refusal: seL4's rights and
 attributes words are total.) -/
 private def row_invalidSyscallArgument_auditOpcode : KernelErrorRejection :=
-  { syscall       := "auditReadFastRefusal"
+  { syscall       := "auditReadWordRefusal"
     expectedError := .invalidSyscallArgument
     scenarioTag   := "AN11A.5.invalidSyscallArgument.bad_audit_opcode"
     scenarioDesc  := "X5-E: an audit-read opcode from 30 names no read and" ++
                      " yields .invalidSyscallArgument"
     runScenario   := fun _ =>
-      .error (SeLe4n.Kernel.auditReadFastRefusal SeLe4n.Kernel.defaultLabelingContext
+      .error (SeLe4n.Kernel.auditReadWordRefusal SeLe4n.Kernel.defaultLabelingContext
         default (default : SystemState) 30 0 0) }
 
 /-- Row: the production map wrapper rejects a physical address at or above the

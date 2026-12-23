@@ -10170,7 +10170,7 @@ and the audit epoch and trail length read before the arm. -/
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
-    (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch : UInt64) (preLength : Nat) : Kernel Unit :=
+    (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch preLength : UInt64) : Kernel Unit :=
   fun st =>
     match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
     | .error e => .error e
@@ -10185,9 +10185,9 @@ and the audit epoch and trail length — all read before the arm. -/
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
     (taintCase : SignalTaintCase) (nid : SeLe4n.ObjId)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool)
-    (preEpoch : UInt64) (preLength : Nat) : Kernel Unit :=
+    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
+    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
+    (preEpoch preLength : UInt64) : Kernel Unit :=
   fun st =>
     match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
     | .error e => .error e
@@ -10223,7 +10223,7 @@ step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
         dispatchCheckedArmThenDeclassifyTaint ctx decoded tid executingCore gate
           (decodedExtraCapsFault? st tid decoded)
           (declassifyBypassB st operand) (operandObjectId operand)
-          st.declassificationAudit.epochWord st.declassificationAudit.length st
+          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord st
     | .declassifySignal =>
         let operand := declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
         let nid := operandObjectId operand
@@ -10233,7 +10233,7 @@ step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
           (decodedExtraCapsFault? st tid decoded)
           (signalTaintCaseOf st operand) nid a0 a1 a2 a3 a4 a5 a6 a7 ac as
           b0 b1 b2 b3 b4 b5 b6 b7 bc bs
-          st.declassificationAudit.epochWord st.declassificationAudit.length st
+          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord st
     | .auditRead | .auditDrain =>
         dispatchCheckedArmOnly ctx decoded tid executingCore gate (decodedExtraCapsFault? st tid decoded) st
     | _ =>

@@ -899,7 +899,7 @@ structure TaintWords where
   tag6 : UInt64 := 0
   tag7 : UInt64 := 0
   /-- How many of the tag words are in use, from `tag0`. -/
-  count : Nat := 0
+  count : UInt64 := 0
   /-- Tainted by everything: the top of the order. -/
   saturated : Bool := false
   deriving Repr, DecidableEq
@@ -909,7 +909,7 @@ namespace TaintWords
 /-- WS-ZA ZA5.11: the tag words in use, in order — the computable view the
 proofs read the words through. -/
 def toList (w : TaintWords) : List UInt64 :=
-  [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count
+  [w.tag0, w.tag1, w.tag2, w.tag3, w.tag4, w.tag5, w.tag6, w.tag7].take w.count.toNat
 
 theorem toList_length_le (w : TaintWords) : w.toList.length ≤ maxTaintTags := by
   simp only [toList, List.length_take, List.length_cons, List.length_nil, maxTaintTags]
@@ -971,18 +971,22 @@ def memCode (w : TaintWords) (t : Nat) : Bool :=
 
 theorem canonicalCode_eq (w : TaintWords) :
     tagsCanonicalB (w.toList.map UInt64.toNat) = w.canonicalCode := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, n, s⟩ := w
-  rcases n with _|_|_|_|_|_|_|_|n <;>
-    simp [toList, canonicalCode, tagsCanonicalB, tagsAboveB, UInt64.lt_iff_toNat_lt,
-      Bool.and_assoc]
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, c, s⟩ := w
+  simp only [toList, canonicalCode, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le,
+    UInt64.reduceToNat]
+  generalize c.toNat = n
+  rcases n with _|_|_|_|_|_|_|_|n <;> simp [tagsCanonicalB, tagsAboveB, Bool.and_assoc]
 
 theorem memCode_eq (w : TaintWords) (t : Nat) :
     decide (t ∈ w.toList.map UInt64.toNat) = w.memCode t := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, n, s⟩ := w
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, c, s⟩ := w
   have h : ∀ x, wordNamesNat x t = decide (x.toNat = t) := fun x => by
     rw [Bool.eq_iff_iff, wordNamesNat_iff, decide_eq_true_iff]
-  rcases n with _|_|_|_|_|_|_|_|n <;>
-    simp [toList, memCode, h, Bool.or_assoc, eq_comm]
+  rw [Bool.eq_iff_iff]
+  simp only [toList, memCode, h, UInt64.lt_iff_toNat_lt, UInt64.reduceToNat, Bool.or_eq_true,
+    Bool.and_eq_true, decide_eq_true_eq]
+  generalize c.toNat = n
+  rcases n with _|_|_|_|_|_|_|_|n <;> simp [or_assoc, eq_comm]
 
 /-- WS-ZA ZA6.35: **whether the taint the words name carries `t`**, read off the
 words (`decode_contains_eq`): a decode that would build the tag list is never
@@ -1015,7 +1019,7 @@ def toWords (T : DeclassificationTaint) : TaintWords where
   tag5 := (T.tags.getD 5 0).toUInt64
   tag6 := (T.tags.getD 6 0).toUInt64
   tag7 := (T.tags.getD 7 0).toUInt64
-  count := T.tags.length
+  count := UInt64.ofNat T.tags.length
   saturated := T.saturated
 
 /-- WS-ZA ZA5.11: the words of a taint, read back as numbers, are its tags. -/

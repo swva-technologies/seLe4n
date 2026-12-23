@@ -1381,7 +1381,8 @@ theorem chainCausal_not_table_derived :
             causalWitnessSubject.toObjId
             (·.withTaintWords (DeclassificationTaint.singleton 0).toWords),
           rfl, SystemState.mapObjectAt_objectsAgreeOffTaint _ _ _
-            (KernelObject.eraseTaint_withTaintWords · _), rfl, rfl, ?_⟩
+            (KernelObject.eraseTaint_withTaintWords · _), rfl,
+          by decide +kernel, ?_⟩
   decide +kernel
 
 /-- WS-SM SM9.D.14 (**`chainCausal_not_table_derived`**, loss half): a **retype**

@@ -6874,16 +6874,17 @@ run_check "INVARIANT" rg -n -U '^def resolveFaultHandler [^\n]*(\n([ \t][^\n]*)?
 run_negative_check "INVARIANT" rg -n 'setThreadFaultHandlerOp|resolveFaultHandlerCPtr|faultHandlerSet\b|faultHandlerWord|\.tcbSetFaultHandler' SeLe4n
 run_negative_check "INVARIANT" rg -n 'setThreadFaultHandlerAdmitted|faultHandlerResolves' SeLe4n
 # A refused audit read answers from the read's own code in place
-# (`auditReadFastRefusal`, proven the specification's refusal), not through
+# (`auditReadWordRefusal`, proven the specification's refusal), not through
 # the specification's payload fallback.
 run_check "INVARIANT" rg -n '^@\[inline\] def auditReadTrailR($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_check "INVARIANT" rg -n -U 'if code = 0 then\n\s*\.error \(auditReadFastRefusalW ctx' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-# A read's index and chunk are read as words: no word past `2 ^ 63` is made a
-# number.
-run_check "INVARIANT" rg -n -U '^@\[inline\] def auditReadCode[^\n]*\n[^\n]*\n\s*auditReadFastCodeW ctx readerDomain st \(auditedArgWord regs 0\)\.toNat\n\s*\(auditedArgWord regs 1\) \(auditedArgWord regs 2\)$' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_check "INVARIANT" rg -n '^theorem auditReadFastCodeW_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_check "INVARIANT" rg -n '^theorem auditReadFastRefusalW_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_negative_check "INVARIANT" rg -n 'auditReadFastCode ctx readerDomain st|\.error \(auditReadFastRefusal ctx \(embedLegacyLabel' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n -U 'if code = 0 then\n\s*\.error \(auditReadWordRefusal ctx' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+# A read is computed in words: its index, chunk and value are never numbers, and
+# the number codes are proof bridges no code is generated for.
+run_check "INVARIANT" rg -n '^theorem auditReadWordCode_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n '^theorem auditReadWordRefusal_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n -U 'let code := auditReadWordCode ctx \(embedLegacyLabel \(ctx\.threadLabelOf reader\)\)\n\s*st opcode \(auditedArgWord regs 1\) \(auditedArgWord regs 2\)$' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n '^noncomputable def auditReadFastCode ' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n '^noncomputable def auditReadFastRefusal ' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n '^theorem auditReadTrailR_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n '^theorem auditReadFastRefusal_spec($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n -U '\| \.auditTrail _ => auditReadTrailR ctx regs tid executingCore cap st' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
@@ -6892,9 +6893,8 @@ run_negative_check "INVARIANT" rg -n 'auditReadAdmitted' SeLe4n
 # count is read on the word.
 run_check "INVARIANT" rg -n '^theorem auditedArmSpec_auditDrain_refused($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n -U 'else match cap\.target with\n\s*\| \.auditTrail _ => \.error \(\.illegalAuthority, st\)' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_check "INVARIANT" rg -n -U '\.ok \(\(\), auditDrainPerform tid\n\s*\(auditDrainCountW st\.declassificationAudit\.length \(auditedArgWord regs 0\)\) st\)' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_check "INVARIANT" rg -n '^theorem auditDrainPerform_countW($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
-run_negative_check "INVARIANT" rg -n 'auditDrainPerform tid \(auditedArgWord regs 0\)\.toNat st\)$' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n -U 'let removed := auditDrainRemoved \(auditedArgWord regs 0\) st\.declassificationAudit\n\s*if st\.declassificationAudit\.drainAdmittedW removed then\n\s*\.ok \(\(\), auditDrainPerform tid removed st\)' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n '^theorem auditDrainPerform_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 # On a live state no object-table resize is due.
 # WS-SX SX6.5: the standalone fault-handler install is retired (seL4-MCS's
 # `TCB_SetSpace` installs the fault endpoint), its number reserved.
@@ -13400,7 +13400,7 @@ run_check "INVARIANT" rg -n -U '^#assert_internal_codes_confined\n  entries \[Se
 run_check "INVARIANT" rg -n -U '^  exits \[SeLe4n\.Kernel\.deleteRunPreempted, SeLe4n\.Kernel\.deleteRunStuck\]\n  loops \[SeLe4n\.Kernel\.deleteLoopK, SeLe4n\.Kernel\.zombieDeleteRunK\]$' SeLe4n/Testing/InternalCodeConfinement.lean
 run_check "INVARIANT" rg -n '^  preemptible SeLe4n\.Kernel\.invocationPreemptible$' SeLe4n/Testing/InternalCodeConfinement.lean
 run_check "INVARIANT" rg -n '^tier1_targets\+=\(SeLe4n\.Testing\.InternalCodeConfinement\)$' scripts/test_tier1_build.sh
-run_check "INVARIANT" rg -n -U '^theorem auditReadFastRefusal_not_internal [^\n]*\n[^\n]*\n    \(auditReadFastRefusal ctx reader st opcode index chunk\)\.isInternal = false :=' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n -U '^theorem auditReadWordRefusal_not_internal [^\n]*\n[^\n]*\n    \(auditReadWordRefusal ctx reader st opcode index chunk\)\.isInternal = false :=' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n -U '^    \(h : auditReadWord ctx monitorClearance reader st op = \.error e\) : e\.isInternal = false :=' SeLe4n/Kernel/InformationFlow/AuditRead.lean
 run_negative_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Architecture\.DecoderArity$' SeLe4n/Kernel SeLe4n/Platform SeLe4n/Model SeLe4n.lean
 run_check "INVARIANT" rg -n 'pub fn endpoint_call\(dest: CPtr, msg: &IpcMessage\) -> KernelResult<\(Badge, SyscallResponse\)>' rust/sele4n-sys/src/ipc.rs

@@ -431,6 +431,6 @@ a refusal record, and each form of it is trusted by its theorem. -/
   loops [SeLe4n.Kernel.deleteLoopK, SeLe4n.Kernel.zombieDeleteRunK]
   arms [SeLe4n.Model.SyscallId.cspaceDelete, SeLe4n.Model.SyscallId.cspaceRevoke,
     SeLe4n.Model.SyscallId.irqHandlerClear, SeLe4n.Model.SyscallId.tcbSetSpace]
-  trusted [SeLe4n.Kernel.auditReadFastRefusal_not_internal,
+  trusted [SeLe4n.Kernel.auditReadWordRefusal_not_internal,
     SeLe4n.Kernel.auditReadWord_error_not_internal]
   preemptible SeLe4n.Kernel.invocationPreemptible

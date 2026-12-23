@@ -2847,7 +2847,7 @@ def serviceGuarantees : List Name := [
 
 /-- Syscall entry and dispatch, and the cross-subsystem invariant. -/
 def dispatchGuarantees : List Name := [
-  ``SeLe4n.Kernel.auditReadFastRefusal_not_internal,
+  ``SeLe4n.Kernel.auditReadWordRefusal_not_internal,
   ``SeLe4n.Kernel.auditReadWord_error_not_internal,
   ``SeLe4n.Kernel.SecurityDomain.ext,
   ``SeLe4n.Kernel.SecurityDomain.ofNat_toNat,
