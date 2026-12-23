@@ -3,7 +3,7 @@
 Every time the scheduler keeps or computes is a machine word: the clock, a
 refill's release, a budget, a period, the consumed time and the release queue's
 keys. The no-allocation census's bignum total falls 949 to 825 and its fresh total
-350 to 323; one bignum row is renamed (the admission sum, 6 to 1) and none
+350 to 322; one bignum row is renamed (the admission sum, 6 to 1) and none
 grows.
 
 - **Time arithmetic.** `SeLe4n/TimeWord.lean` adds, subtracts and takes the

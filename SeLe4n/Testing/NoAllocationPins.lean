@@ -401,7 +401,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.writeReceiverMessageFrame", 4),
   ("fresh", "SeLe4n.Model.KernelError.failedLookupBuilt", 7),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Kernel.holdDeliveredBody.spec_0.spec_0", 1),
-  ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.timerTickOnCore.spec_0.spec_0.spec_1", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.storeReplyWithImpl._at_.SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl.spec_0.spec_0.spec_1.spec_5", 4),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.storeUntypedWithImpl._at_.SeLe4n.Kernel.untypedRetypePerformCode.spec_3.spec_6.spec_10.spec_14", 2),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.storeVSpaceRootWith._at_.SeLe4n.Kernel.pageTableMapPerformCells.spec_1.spec_2.spec_4.spec_7", 3),

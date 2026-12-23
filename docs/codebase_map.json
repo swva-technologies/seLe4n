@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel28",
-      "commit_sha": "5d689d5b021e5614c648d89a76bcffe796763991",
-      "tree_sha": "6f47050060cf463032342ddf7500a6974a62067d",
-      "committed_at_utc": "2026-12-23T12:35:02+00:00"
+      "commit_sha": "d9139f91c636f9048682d76218f0ce67c089e5ec",
+      "tree_sha": "fc12d3c3398777525733fefd8f062a130fc3bcdf",
+      "committed_at_utc": "2026-12-23T15:20:35+00:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "fd94e5fa784d0e376f41b0884bf745dfd27562e640b9a3f412af1a863997e50e"
+    "source_digest": "4574b479c2d90e40b7eb72a4da4b9e361d8184bd8a79cdfbe00798bf49cc6970"
   },
   "summary": {
     "module_count": 882,
-    "declaration_count": 44315
+    "declaration_count": 44316
   },
   "readme_sync": {
     "version": "0.37.177",
     "lean_toolchain": "v4.28.0",
     "production_files": 808,
-    "production_loc": 776274,
+    "production_loc": 776281,
     "test_files": 74,
     "test_loc": 96201,
     "proved_theorem_lemma_decls": 29420,
@@ -468521,14 +468521,14 @@
           "kind": "def",
           "name": "maxRefillsWord",
           "full_name": "SeLe4n.Kernel.maxRefillsWord",
-          "line": 161,
+          "line": 164,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "maxRefillsWord_toNat",
           "full_name": "SeLe4n.Kernel.maxRefillsWord_toNat",
-          "line": 163,
+          "line": 166,
           "called": [
             "SeLe4n.Kernel.maxRefillsWord",
             "SeLe4n.Kernel.maxReplenishments"
@@ -468538,21 +468538,21 @@
           "kind": "def",
           "name": "configureMinRefills",
           "full_name": "SeLe4n.Kernel.configureMinRefills",
-          "line": 168,
+          "line": 171,
           "called": []
         },
         {
           "kind": "def",
           "name": "minRefillsWord",
           "full_name": "SeLe4n.Kernel.minRefillsWord",
-          "line": 171,
+          "line": 174,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "minRefillsWord_toNat",
           "full_name": "SeLe4n.Kernel.minRefillsWord_toNat",
-          "line": 173,
+          "line": 176,
           "called": [
             "SeLe4n.Kernel.configureMinRefills",
             "SeLe4n.Kernel.minRefillsWord"
@@ -468562,7 +468562,7 @@
           "kind": "def",
           "name": "coreWord",
           "full_name": "SeLe4n.Kernel.coreWord",
-          "line": 176,
+          "line": 179,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId"
           ]
@@ -468571,7 +468571,7 @@
           "kind": "theorem",
           "name": "coreWord_toNat",
           "full_name": "SeLe4n.Kernel.coreWord_toNat",
-          "line": 178,
+          "line": 181,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord"
@@ -468581,7 +468581,7 @@
           "kind": "theorem",
           "name": "eq_coreWord_iff",
           "full_name": "SeLe4n.Kernel.eq_coreWord_iff",
-          "line": 183,
+          "line": 186,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord",
@@ -468592,7 +468592,7 @@
           "kind": "theorem",
           "name": "coreWord_inj",
           "full_name": "SeLe4n.Kernel.coreWord_inj",
-          "line": 187,
+          "line": 190,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord",
@@ -468604,7 +468604,7 @@
           "kind": "def",
           "name": "noReleaseCoreWord",
           "full_name": "SeLe4n.Kernel.noReleaseCoreWord",
-          "line": 192,
+          "line": 195,
           "called": [
             "SeLe4n.Kernel.Concurrency.numCores"
           ]
@@ -468613,7 +468613,7 @@
           "kind": "theorem",
           "name": "noReleaseCoreWord_toNat",
           "full_name": "SeLe4n.Kernel.noReleaseCoreWord_toNat",
-          "line": 194,
+          "line": 197,
           "called": [
             "SeLe4n.Kernel.Concurrency.numCores",
             "SeLe4n.Kernel.noReleaseCoreWord"
@@ -468623,7 +468623,7 @@
           "kind": "theorem",
           "name": "coreWord_lt_none",
           "full_name": "SeLe4n.Kernel.coreWord_lt_none",
-          "line": 198,
+          "line": 201,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord",
@@ -468636,7 +468636,7 @@
           "kind": "theorem",
           "name": "noReleaseCoreWord_le_coreWord",
           "full_name": "SeLe4n.Kernel.noReleaseCoreWord_le_coreWord",
-          "line": 202,
+          "line": 205,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord",
@@ -468648,7 +468648,7 @@
           "kind": "theorem",
           "name": "noReleaseCoreWord_eq_coreWord",
           "full_name": "SeLe4n.Kernel.noReleaseCoreWord_eq_coreWord",
-          "line": 206,
+          "line": 209,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.coreWord",
@@ -468660,7 +468660,7 @@
           "kind": "def",
           "name": "configureMaxExtraRefills",
           "full_name": "SeLe4n.Kernel.configureMaxExtraRefills",
-          "line": 214,
+          "line": 217,
           "called": [
             "SeLe4n.Kernel.configureMinRefills",
             "SeLe4n.Kernel.maxReplenishments"
@@ -468670,7 +468670,7 @@
           "kind": "structure",
           "name": "ReplenishmentEntry",
           "full_name": "SeLe4n.Kernel.ReplenishmentEntry",
-          "line": 218,
+          "line": 221,
           "called": [
             "SeLe4n.Kernel.Budget"
           ]
@@ -468679,7 +468679,7 @@
           "kind": "instance",
           "name": "instBEqReplenishmentEntry",
           "full_name": "SeLe4n.Kernel.instBEqReplenishmentEntry",
-          "line": 227,
+          "line": 230,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry"
           ]
@@ -468688,7 +468688,7 @@
           "kind": "inductive",
           "name": "ReplyStackLink",
           "full_name": "SeLe4n.Kernel.ReplyStackLink",
-          "line": 247,
+          "line": 250,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.SchedContextId"
@@ -468698,7 +468698,7 @@
           "kind": "def",
           "name": "frame?",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frame?",
-          "line": 257,
+          "line": 260,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.ReplyId"
@@ -468708,7 +468708,7 @@
           "kind": "def",
           "name": "head?",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.head?",
-          "line": 262,
+          "line": 265,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.SchedContextId"
@@ -468718,7 +468718,7 @@
           "kind": "theorem",
           "name": "frame?_frame",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frame?_frame",
-          "line": 266,
+          "line": 269,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.frame?",
@@ -468729,7 +468729,7 @@
           "kind": "theorem",
           "name": "frame?_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frame?_head",
-          "line": 268,
+          "line": 271,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.frame?",
@@ -468740,7 +468740,7 @@
           "kind": "theorem",
           "name": "head?_frame",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.head?_frame",
-          "line": 270,
+          "line": 273,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.head?",
@@ -468751,7 +468751,7 @@
           "kind": "theorem",
           "name": "head?_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.head?_head",
-          "line": 272,
+          "line": 275,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.head?",
@@ -468762,7 +468762,7 @@
           "kind": "def",
           "name": "frameCode",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frameCode",
-          "line": 279,
+          "line": 282,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink"
           ]
@@ -468771,7 +468771,7 @@
           "kind": "def",
           "name": "headCode",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.headCode",
-          "line": 284,
+          "line": 287,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink"
           ]
@@ -468780,7 +468780,7 @@
           "kind": "def",
           "name": "ofCodes",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes",
-          "line": 290,
+          "line": 293,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink"
           ]
@@ -468789,7 +468789,7 @@
           "kind": "theorem",
           "name": "ofCodes_zero",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_zero",
-          "line": 293,
+          "line": 296,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink.ofCodes"
           ]
@@ -468798,7 +468798,7 @@
           "kind": "theorem",
           "name": "frameCode_none",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frameCode_none",
-          "line": 294,
+          "line": 297,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink.frameCode"
           ]
@@ -468807,7 +468807,7 @@
           "kind": "theorem",
           "name": "frameCode_frame",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frameCode_frame",
-          "line": 295,
+          "line": 298,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.frameCode",
@@ -468818,7 +468818,7 @@
           "kind": "theorem",
           "name": "frameCode_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.frameCode_head",
-          "line": 296,
+          "line": 299,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.frameCode",
@@ -468829,7 +468829,7 @@
           "kind": "theorem",
           "name": "headCode_none",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.headCode_none",
-          "line": 297,
+          "line": 300,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink.headCode"
           ]
@@ -468838,7 +468838,7 @@
           "kind": "theorem",
           "name": "headCode_frame",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.headCode_frame",
-          "line": 298,
+          "line": 301,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.headCode",
@@ -468849,7 +468849,7 @@
           "kind": "theorem",
           "name": "headCode_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.headCode_head",
-          "line": 299,
+          "line": 302,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.headCode",
@@ -468860,7 +468860,7 @@
           "kind": "theorem",
           "name": "ofCodes_frame",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_frame",
-          "line": 301,
+          "line": 304,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.ofCodes",
@@ -468871,7 +468871,7 @@
           "kind": "theorem",
           "name": "ofCodes_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_head",
-          "line": 305,
+          "line": 308,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.ofCodes",
@@ -468882,7 +468882,7 @@
           "kind": "theorem",
           "name": "ofCodes_eq_head_iff",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_eq_head_iff",
-          "line": 311,
+          "line": 314,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.ofCodes",
@@ -468893,7 +468893,7 @@
           "kind": "theorem",
           "name": "ofCodes_eq_frame_iff",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_eq_frame_iff",
-          "line": 325,
+          "line": 328,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.ofCodes",
@@ -468904,7 +468904,7 @@
           "kind": "theorem",
           "name": "ofCodes_eq_none_iff",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.ofCodes_eq_none_iff",
-          "line": 339,
+          "line": 342,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink.ofCodes"
           ]
@@ -468913,7 +468913,7 @@
           "kind": "theorem",
           "name": "word_ne_zero_of_ofCodes_head",
           "full_name": "SeLe4n.Kernel.ReplyStackLink.word_ne_zero_of_ofCodes_head",
-          "line": 346,
+          "line": 349,
           "called": [
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.ReplyStackLink.ofCodes",
@@ -468924,7 +468924,7 @@
           "kind": "structure",
           "name": "SchedContext",
           "full_name": "SeLe4n.Kernel.SchedContext",
-          "line": 373,
+          "line": 376,
           "called": [
             "SeLe4n.Kernel.Budget",
             "SeLe4n.Kernel.Period",
@@ -468937,7 +468937,7 @@
           "kind": "def",
           "name": "SchedContext.boundThread",
           "full_name": "SeLe4n.Kernel.SchedContext.boundThread",
-          "line": 492,
+          "line": 495,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.ThreadId",
@@ -468948,7 +468948,7 @@
           "kind": "def",
           "name": "SchedContext.scReply",
           "full_name": "SeLe4n.Kernel.SchedContext.scReply",
-          "line": 499,
+          "line": 502,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.ReplyId",
@@ -468959,7 +468959,7 @@
           "kind": "def",
           "name": "SchedContext.notification",
           "full_name": "SeLe4n.Kernel.SchedContext.notification",
-          "line": 506,
+          "line": 509,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.ObjId",
@@ -468970,7 +468970,7 @@
           "kind": "def",
           "name": "SchedContext.addConsumed",
           "full_name": "SeLe4n.Kernel.SchedContext.addConsumed",
-          "line": 513,
+          "line": 516,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.timeAdd"
@@ -468980,7 +468980,7 @@
           "kind": "def",
           "name": "SchedContext.updateConsumed",
           "full_name": "SeLe4n.Kernel.SchedContext.updateConsumed",
-          "line": 521,
+          "line": 524,
           "called": [
             "SeLe4n.Kernel.SchedContext"
           ]
@@ -468989,7 +468989,7 @@
           "kind": "def",
           "name": "refillTailCapacity",
           "full_name": "SeLe4n.Kernel.refillTailCapacity",
-          "line": 525,
+          "line": 528,
           "called": [
             "SeLe4n.Kernel.maxReplenishments"
           ]
@@ -468998,14 +468998,14 @@
           "kind": "def",
           "name": "refillTailCapacityWord",
           "full_name": "SeLe4n.Kernel.refillTailCapacityWord",
-          "line": 528,
+          "line": 531,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "refillTailCapacityWord_toNat",
           "full_name": "SeLe4n.Kernel.refillTailCapacityWord_toNat",
-          "line": 530,
+          "line": 533,
           "called": [
             "SeLe4n.Kernel.refillTailCapacity",
             "SeLe4n.Kernel.refillTailCapacityWord"
@@ -469015,7 +469015,7 @@
           "kind": "def",
           "name": "SchedContext.refillLimit",
           "full_name": "SeLe4n.Kernel.SchedContext.refillLimit",
-          "line": 540,
+          "line": 543,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.maxRefillsWord",
@@ -469027,7 +469027,7 @@
           "kind": "theorem",
           "name": "SchedContext.refillLimit_toNat",
           "full_name": "SeLe4n.Kernel.SchedContext.refillLimit_toNat",
-          "line": 543,
+          "line": 546,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillLimit",
@@ -469042,7 +469042,7 @@
           "kind": "theorem",
           "name": "SchedContext.refillLimit_le",
           "full_name": "SeLe4n.Kernel.SchedContext.refillLimit_le",
-          "line": 552,
+          "line": 555,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillLimit",
@@ -469054,7 +469054,7 @@
           "kind": "theorem",
           "name": "SchedContext.minRefills_le_refillLimit",
           "full_name": "SeLe4n.Kernel.SchedContext.minRefills_le_refillLimit",
-          "line": 556,
+          "line": 559,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillLimit",
@@ -469067,7 +469067,7 @@
           "kind": "def",
           "name": "SchedContext.tailSlot",
           "full_name": "SeLe4n.Kernel.SchedContext.tailSlot",
-          "line": 562,
+          "line": 565,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext"
@@ -469077,7 +469077,7 @@
           "kind": "def",
           "name": "SchedContext.setTailSlot",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot",
-          "line": 575,
+          "line": 578,
           "called": [
             "SeLe4n.Kernel.Budget",
             "SeLe4n.Kernel.ReplenishmentEntry",
@@ -469088,7 +469088,7 @@
           "kind": "def",
           "name": "SchedContext.refillTail",
           "full_name": "SeLe4n.Kernel.SchedContext.refillTail",
-          "line": 588,
+          "line": 591,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469100,7 +469100,7 @@
           "kind": "def",
           "name": "SchedContext.replenishments",
           "full_name": "SeLe4n.Kernel.SchedContext.replenishments",
-          "line": 594,
+          "line": 597,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469111,7 +469111,7 @@
           "kind": "theorem",
           "name": "SchedContext.replenishments_mk_self",
           "full_name": "SeLe4n.Kernel.SchedContext.replenishments_mk_self",
-          "line": 602,
+          "line": 605,
           "called": [
             "SeLe4n.Kernel.Budget",
             "SeLe4n.Kernel.Period",
@@ -469124,7 +469124,7 @@
           "kind": "theorem",
           "name": "SchedContext.replenishments_of_present",
           "full_name": "SeLe4n.Kernel.SchedContext.replenishments_of_present",
-          "line": 613,
+          "line": 616,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillTail",
@@ -469135,7 +469135,7 @@
           "kind": "theorem",
           "name": "SchedContext.replenishments_of_not_present",
           "full_name": "SeLe4n.Kernel.SchedContext.replenishments_of_not_present",
-          "line": 620,
+          "line": 623,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.replenishments"
@@ -469145,7 +469145,7 @@
           "kind": "theorem",
           "name": "SchedContext.refillTail_of_count_zero",
           "full_name": "SeLe4n.Kernel.SchedContext.refillTail_of_count_zero",
-          "line": 625,
+          "line": 628,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillTail"
@@ -469155,7 +469155,7 @@
           "kind": "def",
           "name": "SchedContext.writeTail",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail",
-          "line": 630,
+          "line": 633,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469166,7 +469166,7 @@
           "kind": "def",
           "name": "SchedContext.withReplenishments",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments",
-          "line": 636,
+          "line": 639,
           "called": [
             "SeLe4n.Kernel.Budget",
             "SeLe4n.Kernel.ReplenishmentEntry",
@@ -469178,7 +469178,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_scId",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_scId",
-          "line": 644,
+          "line": 647,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469189,7 +469189,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_budget",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_budget",
-          "line": 648,
+          "line": 651,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469200,7 +469200,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_period",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_period",
-          "line": 652,
+          "line": 655,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469211,7 +469211,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_badge",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_badge",
-          "line": 656,
+          "line": 659,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469222,7 +469222,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_sporadic",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_sporadic",
-          "line": 660,
+          "line": 663,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469233,7 +469233,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_budgetRemaining",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_budgetRemaining",
-          "line": 664,
+          "line": 667,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469244,7 +469244,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_periodStart",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_periodStart",
-          "line": 668,
+          "line": 671,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469255,7 +469255,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_boundThreadCode",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_boundThreadCode",
-          "line": 672,
+          "line": 675,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469266,7 +469266,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_scReplyCode",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_scReplyCode",
-          "line": 676,
+          "line": 679,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469277,7 +469277,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_scReply",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_scReply",
-          "line": 680,
+          "line": 683,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469290,7 +469290,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_isActive",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_isActive",
-          "line": 684,
+          "line": 687,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469301,7 +469301,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_releaseNextCode",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_releaseNextCode",
-          "line": 688,
+          "line": 691,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469312,7 +469312,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_releaseCoreCode",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_releaseCoreCode",
-          "line": 692,
+          "line": 695,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469323,7 +469323,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_releaseAt",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_releaseAt",
-          "line": 696,
+          "line": 699,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469334,7 +469334,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_refillHeadPresent",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_refillHeadPresent",
-          "line": 700,
+          "line": 703,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469345,7 +469345,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_refillHeadAmount",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_refillHeadAmount",
-          "line": 704,
+          "line": 707,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469356,7 +469356,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_refillHeadEligibleAt",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_refillHeadEligibleAt",
-          "line": 708,
+          "line": 711,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469367,7 +469367,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_refillTailCount",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_refillTailCount",
-          "line": 712,
+          "line": 715,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469378,7 +469378,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_scId",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_scId",
-          "line": 716,
+          "line": 719,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469390,7 +469390,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_budget",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_budget",
-          "line": 722,
+          "line": 725,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469402,7 +469402,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_period",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_period",
-          "line": 728,
+          "line": 731,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469414,7 +469414,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_badge",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_badge",
-          "line": 734,
+          "line": 737,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469426,7 +469426,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_sporadic",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_sporadic",
-          "line": 740,
+          "line": 743,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469438,7 +469438,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_budgetRemaining",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_budgetRemaining",
-          "line": 746,
+          "line": 749,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469450,7 +469450,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_periodStart",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_periodStart",
-          "line": 752,
+          "line": 755,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469462,7 +469462,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_boundThreadCode",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_boundThreadCode",
-          "line": 758,
+          "line": 761,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469474,7 +469474,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_scReplyCode",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_scReplyCode",
-          "line": 764,
+          "line": 767,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469486,7 +469486,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_scReply",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_scReply",
-          "line": 770,
+          "line": 773,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469499,7 +469499,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_isActive",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_isActive",
-          "line": 774,
+          "line": 777,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469511,7 +469511,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_releaseNextCode",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_releaseNextCode",
-          "line": 780,
+          "line": 783,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469523,7 +469523,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_releaseCoreCode",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_releaseCoreCode",
-          "line": 786,
+          "line": 789,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469535,7 +469535,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_releaseAt",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_releaseAt",
-          "line": 792,
+          "line": 795,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469547,7 +469547,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_refillHeadPresent",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_refillHeadPresent",
-          "line": 798,
+          "line": 801,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469559,7 +469559,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_refillHeadAmount",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_refillHeadAmount",
-          "line": 804,
+          "line": 807,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469571,7 +469571,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_refillHeadEligibleAt",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_refillHeadEligibleAt",
-          "line": 810,
+          "line": 813,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469583,7 +469583,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_refillTailCount",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_refillTailCount",
-          "line": 816,
+          "line": 819,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469595,7 +469595,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_scId",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_scId",
-          "line": 822,
+          "line": 825,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469606,7 +469606,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_budget",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_budget",
-          "line": 826,
+          "line": 829,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469617,7 +469617,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_period",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_period",
-          "line": 830,
+          "line": 833,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469628,7 +469628,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_badge",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_badge",
-          "line": 834,
+          "line": 837,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469639,7 +469639,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_sporadic",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_sporadic",
-          "line": 838,
+          "line": 841,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469650,7 +469650,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_budgetRemaining",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_budgetRemaining",
-          "line": 842,
+          "line": 845,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469661,7 +469661,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_periodStart",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_periodStart",
-          "line": 846,
+          "line": 849,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469672,7 +469672,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_boundThreadCode",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_boundThreadCode",
-          "line": 850,
+          "line": 853,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469683,7 +469683,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_scReplyCode",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_scReplyCode",
-          "line": 854,
+          "line": 857,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469694,7 +469694,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_scReply",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_scReply",
-          "line": 858,
+          "line": 861,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469707,7 +469707,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_isActive",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_isActive",
-          "line": 862,
+          "line": 865,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469718,7 +469718,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_releaseNextCode",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_releaseNextCode",
-          "line": 866,
+          "line": 869,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469729,7 +469729,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_releaseCoreCode",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_releaseCoreCode",
-          "line": 870,
+          "line": 873,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469740,7 +469740,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_releaseAt",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_releaseAt",
-          "line": 874,
+          "line": 877,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469751,7 +469751,7 @@
           "kind": "theorem",
           "name": "SchedContext.tailSlot_setTailSlot",
           "full_name": "SeLe4n.Kernel.SchedContext.tailSlot_setTailSlot",
-          "line": 879,
+          "line": 882,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469764,7 +469764,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_tailSlot_lt",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_tailSlot_lt",
-          "line": 891,
+          "line": 894,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469778,7 +469778,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_tailSlot",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_tailSlot",
-          "line": 904,
+          "line": 907,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469793,7 +469793,7 @@
           "kind": "theorem",
           "name": "SchedContext.tailSlot_of_slots_eq",
           "full_name": "SeLe4n.Kernel.SchedContext.tailSlot_of_slots_eq",
-          "line": 923,
+          "line": 926,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.tailSlot"
@@ -469803,7 +469803,7 @@
           "kind": "theorem",
           "name": "SchedContext.setTailSlot_self",
           "full_name": "SeLe4n.Kernel.SchedContext.setTailSlot_self",
-          "line": 938,
+          "line": 941,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.setTailSlot",
@@ -469815,7 +469815,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_append",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_append",
-          "line": 945,
+          "line": 948,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469826,7 +469826,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_range'_self",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_range'_self",
-          "line": 955,
+          "line": 958,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.setTailSlot_self",
@@ -469839,7 +469839,7 @@
           "kind": "theorem",
           "name": "SchedContext.writeTail_refillTail",
           "full_name": "SeLe4n.Kernel.SchedContext.writeTail_refillTail",
-          "line": 967,
+          "line": 970,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillTail",
@@ -469851,7 +469851,7 @@
           "kind": "theorem",
           "name": "SchedContext.withReplenishments_replenishments",
           "full_name": "SeLe4n.Kernel.SchedContext.withReplenishments_replenishments",
-          "line": 976,
+          "line": 979,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469868,7 +469868,7 @@
           "kind": "theorem",
           "name": "SchedContext.replenishments_length_le",
           "full_name": "SeLe4n.Kernel.SchedContext.replenishments_length_le",
-          "line": 1004,
+          "line": 1007,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillTail",
@@ -469881,7 +469881,7 @@
           "kind": "theorem",
           "name": "SchedContext.length_filter_replenishments_le",
           "full_name": "SeLe4n.Kernel.SchedContext.length_filter_replenishments_le",
-          "line": 1013,
+          "line": 1016,
           "called": [
             "SeLe4n.Kernel.ReplenishmentEntry",
             "SeLe4n.Kernel.SchedContext",
@@ -469894,7 +469894,7 @@
           "kind": "theorem",
           "name": "SchedContext.refillTail_length",
           "full_name": "SeLe4n.Kernel.SchedContext.refillTail_length",
-          "line": 1020,
+          "line": 1023,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.refillTail",
@@ -469905,7 +469905,7 @@
           "kind": "def",
           "name": "wellFormed",
           "full_name": "SeLe4n.Kernel.SchedContext.wellFormed",
-          "line": 1032,
+          "line": 1035,
           "called": [
             "SeLe4n.Kernel.Budget.val",
             "SeLe4n.Kernel.Period.isPositive",
@@ -469919,7 +469919,7 @@
           "kind": "def",
           "name": "bandwidth",
           "full_name": "SeLe4n.Kernel.SchedContext.bandwidth",
-          "line": 1043,
+          "line": 1046,
           "called": [
             "SeLe4n.Kernel.Bandwidth",
             "SeLe4n.Kernel.SchedContext"
@@ -469929,7 +469929,7 @@
           "kind": "def",
           "name": "utilizationPerMille",
           "full_name": "SeLe4n.Kernel.SchedContext.utilizationPerMille",
-          "line": 1047,
+          "line": 1050,
           "called": [
             "SeLe4n.Kernel.Bandwidth.utilization",
             "SeLe4n.Kernel.SchedContext",
@@ -469940,7 +469940,7 @@
           "kind": "def",
           "name": "empty",
           "full_name": "SeLe4n.Kernel.SchedContext.empty",
-          "line": 1056,
+          "line": 1059,
           "called": [
             "SeLe4n.Kernel.Budget.zero",
             "SeLe4n.Kernel.Period.default",
@@ -469952,7 +469952,7 @@
           "kind": "instance",
           "name": "instInhabited",
           "full_name": "SeLe4n.Kernel.SchedContext.instInhabited",
-          "line": 1063,
+          "line": 1066,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.empty"
@@ -469962,7 +469962,7 @@
           "kind": "inductive",
           "name": "SchedContextBinding",
           "full_name": "SeLe4n.Kernel.SchedContextBinding",
-          "line": 1078,
+          "line": 1081,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId"
@@ -469972,7 +469972,7 @@
           "kind": "def",
           "name": "isDonated",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.isDonated",
-          "line": 1089,
+          "line": 1092,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -469981,7 +469981,7 @@
           "kind": "theorem",
           "name": "isDonated_unbound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.isDonated_unbound",
-          "line": 1093,
+          "line": 1096,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.isDonated"
@@ -469991,7 +469991,7 @@
           "kind": "theorem",
           "name": "isDonated_bound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.isDonated_bound",
-          "line": 1094,
+          "line": 1097,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.isDonated",
@@ -470002,7 +470002,7 @@
           "kind": "theorem",
           "name": "isDonated_donated",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.isDonated_donated",
-          "line": 1096,
+          "line": 1099,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.isDonated",
@@ -470014,7 +470014,7 @@
           "kind": "def",
           "name": "scId?",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scId?",
-          "line": 1100,
+          "line": 1103,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.SchedContextId"
@@ -470024,7 +470024,7 @@
           "kind": "def",
           "name": "ownScId?",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?",
-          "line": 1137,
+          "line": 1140,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.SchedContextId"
@@ -470034,7 +470034,7 @@
           "kind": "theorem",
           "name": "ownScId?_eq_scId?_of_isSome",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?_eq_scId?_of_isSome",
-          "line": 1145,
+          "line": 1148,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownScId?",
@@ -470046,7 +470046,7 @@
           "kind": "theorem",
           "name": "ownScId?_bound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?_bound",
-          "line": 1151,
+          "line": 1154,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownScId?",
@@ -470057,7 +470057,7 @@
           "kind": "theorem",
           "name": "ownScId?_donated",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?_donated",
-          "line": 1156,
+          "line": 1159,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownScId?",
@@ -470069,7 +470069,7 @@
           "kind": "theorem",
           "name": "ownScId?_unbound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?_unbound",
-          "line": 1161,
+          "line": 1164,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownScId?"
@@ -470079,7 +470079,7 @@
           "kind": "theorem",
           "name": "eq_bound_of_ownScId?",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.eq_bound_of_ownScId?",
-          "line": 1169,
+          "line": 1172,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownScId?",
@@ -470090,7 +470090,7 @@
           "kind": "theorem",
           "name": "ownScId?_eq_some_iff",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownScId?_eq_some_iff",
-          "line": 1175,
+          "line": 1178,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.eq_bound_of_ownScId?",
@@ -470102,7 +470102,7 @@
           "kind": "def",
           "name": "isBound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.isBound",
-          "line": 1181,
+          "line": 1184,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470111,7 +470111,7 @@
           "kind": "def",
           "name": "scCode",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scCode",
-          "line": 1195,
+          "line": 1198,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470120,7 +470120,7 @@
           "kind": "def",
           "name": "ownerCode",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownerCode",
-          "line": 1201,
+          "line": 1204,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470129,7 +470129,7 @@
           "kind": "def",
           "name": "ofCodes",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes",
-          "line": 1206,
+          "line": 1209,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470138,7 +470138,7 @@
           "kind": "theorem",
           "name": "ofCodes_eq_unbound_iff",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes_eq_unbound_iff",
-          "line": 1211,
+          "line": 1214,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ofCodes"
@@ -470148,7 +470148,7 @@
           "kind": "def",
           "name": "codesNamed",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.codesNamed",
-          "line": 1219,
+          "line": 1222,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470157,7 +470157,7 @@
           "kind": "theorem",
           "name": "ofCodes_codes",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes_codes",
-          "line": 1224,
+          "line": 1227,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.codesNamed",
@@ -470170,7 +470170,7 @@
           "kind": "theorem",
           "name": "ofCodes_codes_unbound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes_codes_unbound",
-          "line": 1234,
+          "line": 1237,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
@@ -470182,7 +470182,7 @@
           "kind": "theorem",
           "name": "ofCodes_eq_donated",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes_eq_donated",
-          "line": 1239,
+          "line": 1242,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
@@ -470196,7 +470196,7 @@
           "kind": "theorem",
           "name": "scId?_ofCodes_of_ne_zero",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_of_ne_zero",
-          "line": 1251,
+          "line": 1254,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scId?"
@@ -470206,7 +470206,7 @@
           "kind": "theorem",
           "name": "scId?_ofCodes_eq_some_iff",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_eq_some_iff",
-          "line": 1258,
+          "line": 1261,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scId?",
@@ -470220,7 +470220,7 @@
           "kind": "theorem",
           "name": "scId?_ofCodes_val_ne_zero",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_val_ne_zero",
-          "line": 1269,
+          "line": 1272,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scId?",
@@ -470234,7 +470234,7 @@
           "kind": "theorem",
           "name": "scId?_ofCodes_word_ne_zero",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_word_ne_zero",
-          "line": 1274,
+          "line": 1277,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scId?",
@@ -470247,7 +470247,7 @@
           "kind": "theorem",
           "name": "ownerCode_bound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownerCode_bound",
-          "line": 1278,
+          "line": 1281,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownerCode",
@@ -470258,7 +470258,7 @@
           "kind": "theorem",
           "name": "ownerCode_unbound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownerCode_unbound",
-          "line": 1279,
+          "line": 1282,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ownerCode"
@@ -470268,7 +470268,7 @@
           "kind": "theorem",
           "name": "scCode_unbound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scCode_unbound",
-          "line": 1280,
+          "line": 1283,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode"
@@ -470278,7 +470278,7 @@
           "kind": "theorem",
           "name": "scCode_bound",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scCode_bound",
-          "line": 1281,
+          "line": 1284,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -470289,7 +470289,7 @@
           "kind": "theorem",
           "name": "ofCodes_zero",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ofCodes_zero",
-          "line": 1283,
+          "line": 1286,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.ofCodes"
@@ -470299,7 +470299,7 @@
           "kind": "theorem",
           "name": "scCode_ofCodes",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes",
-          "line": 1285,
+          "line": 1288,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scCode"
@@ -470309,7 +470309,7 @@
           "kind": "theorem",
           "name": "ownerCode_ofCodes_of_ne_zero",
           "full_name": "SeLe4n.Kernel.SchedContextBinding.ownerCode_ofCodes_of_ne_zero",
-          "line": 1292,
+          "line": 1295,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.ownerCode"
@@ -470319,7 +470319,7 @@
           "kind": "instance",
           "name": "instInhabitedSchedContextBinding",
           "full_name": "SeLe4n.Kernel.instInhabitedSchedContextBinding",
-          "line": 1301,
+          "line": 1304,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470328,7 +470328,7 @@
           "kind": "instance",
           "name": "instBEqSchedContextBinding",
           "full_name": "SeLe4n.Kernel.instBEqSchedContextBinding",
-          "line": 1304,
+          "line": 1307,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding"
           ]
@@ -470337,7 +470337,7 @@
           "kind": "instance",
           "name": "instBEqSchedContext",
           "full_name": "SeLe4n.Kernel.instBEqSchedContext",
-          "line": 1317,
+          "line": 1320,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.boundThread",
@@ -487388,7 +487388,7 @@
     {
       "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
       "path": "SeLe4n/Kernel/Scheduler/Operations/Core.lean",
-      "declaration_count": 286,
+      "declaration_count": 287,
       "declarations": [
         {
           "kind": "theorem",
@@ -489675,18 +489675,29 @@
         },
         {
           "kind": "def",
+          "name": "tickChargedObject",
+          "full_name": "SeLe4n.Kernel.tickChargedObject",
+          "line": 2269,
+          "called": [
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.SystemState.mapSchedContextObject",
+            "SeLe4n.timeSub"
+          ]
+        },
+        {
+          "kind": "def",
           "name": "timerTickBudgetOnCoreImpl",
           "full_name": "SeLe4n.Kernel.timerTickBudgetOnCoreImpl",
-          "line": 2269,
+          "line": 2275,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.budgetExhaustOnCore",
             "SeLe4n.Kernel.sliceExpireOnCore",
+            "SeLe4n.Kernel.tickChargedObject",
             "SeLe4n.MachineState",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContextWitnessed?",
             "SeLe4n.Model.SystemState.getTcb?",
-            "SeLe4n.Model.SystemState.mapSchedContextObject",
             "SeLe4n.Model.SystemState.mapTcbObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.Model.TCB",
@@ -489701,7 +489712,7 @@
           "kind": "theorem",
           "name": "timerTickBudgetOnCore_eq_impl",
           "full_name": "SeLe4n.Kernel.timerTickBudgetOnCore_eq_impl",
-          "line": 2290,
+          "line": 2295,
           "called": [
             "SeLe4n.Kernel.effectiveSchedParams_eq_parts",
             "SeLe4n.Kernel.timerTickBudgetOnCore",
@@ -489723,7 +489734,7 @@
           "kind": "def",
           "name": "timerTickChargeCurrentOnCore",
           "full_name": "SeLe4n.Kernel.timerTickChargeCurrentOnCore",
-          "line": 2343,
+          "line": 2348,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.timerTickBudgetOnCore",
@@ -489736,7 +489747,7 @@
           "kind": "theorem",
           "name": "timerTickChargeCurrentOnCore_eq",
           "full_name": "SeLe4n.Kernel.timerTickChargeCurrentOnCore_eq",
-          "line": 2350,
+          "line": 2355,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.timerTickBudgetOnCore",
@@ -489752,7 +489763,7 @@
           "kind": "theorem",
           "name": "timerTickChargeCurrentOnCore_none",
           "full_name": "SeLe4n.Kernel.timerTickChargeCurrentOnCore_none",
-          "line": 2357,
+          "line": 2362,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.timerTickChargeCurrentOnCore",
@@ -489766,7 +489777,7 @@
           "kind": "def",
           "name": "rescheduleIfPendingOnCore",
           "full_name": "SeLe4n.Kernel.rescheduleIfPendingOnCore",
-          "line": 2368,
+          "line": 2373,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.handleRescheduleOnCoreState",
@@ -489778,7 +489789,7 @@
           "kind": "def",
           "name": "timerTickOnCore",
           "full_name": "SeLe4n.Kernel.timerTickOnCore",
-          "line": 2407,
+          "line": 2412,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.processReplenishmentsDueOnCore",
@@ -489795,7 +489806,7 @@
           "kind": "def",
           "name": "timerTickOnCorePrepared",
           "full_name": "SeLe4n.Kernel.timerTickOnCorePrepared",
-          "line": 2435,
+          "line": 2440,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.processReplenishmentsDueOnCore",
@@ -489808,7 +489819,7 @@
           "kind": "theorem",
           "name": "timerTickOnCore_eq_prepared",
           "full_name": "SeLe4n.Kernel.timerTickOnCore_eq_prepared",
-          "line": 2447,
+          "line": 2452,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.rescheduleIfPendingOnCore",
@@ -489824,7 +489835,7 @@
           "kind": "theorem",
           "name": "timerTickOnCore_cases",
           "full_name": "SeLe4n.Kernel.timerTickOnCore_cases",
-          "line": 2460,
+          "line": 2465,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.rescheduleIfPendingOnCore",
@@ -489844,7 +489855,7 @@
           "kind": "theorem",
           "name": "rescheduleIfPendingOnCore_of",
           "full_name": "SeLe4n.Kernel.rescheduleIfPendingOnCore_of",
-          "line": 2491,
+          "line": 2496,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.handleRescheduleOnCoreState",
@@ -489856,7 +489867,7 @@
           "kind": "theorem",
           "name": "timerTickOnCore_of",
           "full_name": "SeLe4n.Kernel.timerTickOnCore_of",
-          "line": 2502,
+          "line": 2507,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.handleRescheduleOnCoreState",
@@ -489873,7 +489884,7 @@
           "kind": "def",
           "name": "yieldChargeOnCore",
           "full_name": "SeLe4n.Kernel.yieldChargeOnCore",
-          "line": 2534,
+          "line": 2539,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.effectiveSchedParams",
@@ -489892,7 +489903,7 @@
           "kind": "def",
           "name": "yieldOnCore",
           "full_name": "SeLe4n.Kernel.yieldOnCore",
-          "line": 2558,
+          "line": 2563,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.scheduleEffectiveOnCore",
@@ -489906,7 +489917,7 @@
           "kind": "def",
           "name": "requeueOutgoingQueue",
           "full_name": "SeLe4n.Kernel.requeueOutgoingQueue",
-          "line": 2571,
+          "line": 2576,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.RunQueue",
@@ -489922,7 +489933,7 @@
           "kind": "def",
           "name": "requeueOutgoingOnCore",
           "full_name": "SeLe4n.Kernel.requeueOutgoingOnCore",
-          "line": 2587,
+          "line": 2592,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.saveOutgoingContextOnCore",
@@ -489937,7 +489948,7 @@
           "kind": "theorem",
           "name": "requeueOutgoingOnCore_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.requeueOutgoingOnCore_objectsAgreeOffRunLinks",
-          "line": 2601,
+          "line": 2606,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueOutgoingOnCore",
@@ -489951,7 +489962,7 @@
           "kind": "theorem",
           "name": "requeueOutgoingOnCore_machine",
           "full_name": "SeLe4n.Kernel.requeueOutgoingOnCore_machine",
-          "line": 2613,
+          "line": 2618,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueOutgoingOnCore",
@@ -489964,7 +489975,7 @@
           "kind": "theorem",
           "name": "requeueOutgoingOnCore_scheduler",
           "full_name": "SeLe4n.Kernel.requeueOutgoingOnCore_scheduler",
-          "line": 2626,
+          "line": 2631,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueOutgoingOnCore",
@@ -489981,7 +489992,7 @@
           "kind": "def",
           "name": "switchDomainOnCore",
           "full_name": "SeLe4n.Kernel.switchDomainOnCore",
-          "line": 2652,
+          "line": 2657,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueOutgoingOnCore",
@@ -489997,7 +490008,7 @@
           "kind": "def",
           "name": "scheduleDomainOnCore",
           "full_name": "SeLe4n.Kernel.scheduleDomainOnCore",
-          "line": 2698,
+          "line": 2703,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.decrementDomainTimeOnCore",
@@ -490013,7 +490024,7 @@
           "kind": "theorem",
           "name": "scheduleDomainOnCore_singleDomain_inert",
           "full_name": "SeLe4n.Kernel.scheduleDomainOnCore_singleDomain_inert",
-          "line": 2716,
+          "line": 2721,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.scheduleDomainOnCore",
@@ -490025,7 +490036,7 @@
           "kind": "def",
           "name": "switchDomainOnCoreState",
           "full_name": "SeLe4n.Kernel.switchDomainOnCoreState",
-          "line": 2727,
+          "line": 2732,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueOutgoingOnCore",
@@ -490040,7 +490051,7 @@
           "kind": "theorem",
           "name": "switchDomainOnCore_eq_state",
           "full_name": "SeLe4n.Kernel.switchDomainOnCore_eq_state",
-          "line": 2741,
+          "line": 2746,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.switchDomainOnCore",
@@ -490054,7 +490065,7 @@
           "kind": "def",
           "name": "scheduleDomainOnCoreState",
           "full_name": "SeLe4n.Kernel.scheduleDomainOnCoreState",
-          "line": 2754,
+          "line": 2759,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.decrementDomainTimeOnCore",
@@ -490069,7 +490080,7 @@
           "kind": "theorem",
           "name": "scheduleDomainOnCore_eq_state",
           "full_name": "SeLe4n.Kernel.scheduleDomainOnCore_eq_state",
-          "line": 2762,
+          "line": 2767,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.scheduleDomainOnCore",
@@ -490084,7 +490095,7 @@
           "kind": "def",
           "name": "threadRunningOnSomeCore",
           "full_name": "SeLe4n.Kernel.threadRunningOnSomeCore",
-          "line": 2800,
+          "line": 2805,
           "called": [
             "SeLe4n.Kernel.runningOnSomeCore",
             "SeLe4n.Model.SystemState",
@@ -490095,7 +490106,7 @@
           "kind": "def",
           "name": "threadQueuedOnSomeCore",
           "full_name": "SeLe4n.Kernel.threadQueuedOnSomeCore",
-          "line": 2812,
+          "line": 2817,
           "called": [
             "SeLe4n.Kernel.runnableOnSomeCore",
             "SeLe4n.Model.SystemState",
@@ -490106,7 +490117,7 @@
           "kind": "theorem",
           "name": "threadRunningOnSomeCore_eq_runningOnSomeCore",
           "full_name": "SeLe4n.Kernel.threadRunningOnSomeCore_eq_runningOnSomeCore",
-          "line": 2818,
+          "line": 2823,
           "called": [
             "SeLe4n.Kernel.runningOnSomeCore",
             "SeLe4n.Kernel.threadRunningOnSomeCore",
@@ -490118,7 +490129,7 @@
           "kind": "theorem",
           "name": "threadQueuedOnSomeCore_eq_runnableOnSomeCore",
           "full_name": "SeLe4n.Kernel.threadQueuedOnSomeCore_eq_runnableOnSomeCore",
-          "line": 2823,
+          "line": 2828,
           "called": [
             "SeLe4n.Kernel.runnableOnSomeCore",
             "SeLe4n.Kernel.threadQueuedOnSomeCore",
@@ -490130,7 +490141,7 @@
           "kind": "def",
           "name": "inferThreadState",
           "full_name": "SeLe4n.Kernel.inferThreadState",
-          "line": 2854,
+          "line": 2859,
           "called": [
             "SeLe4n.Kernel.isIdleThreadId",
             "SeLe4n.Kernel.threadQueuedOnSomeCore",
@@ -490146,7 +490157,7 @@
           "kind": "def",
           "name": "syncThreadStates",
           "full_name": "SeLe4n.Kernel.syncThreadStates",
-          "line": 2870,
+          "line": 2875,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Model.ObjectStore.fold",
@@ -490157,7 +490168,7 @@
           "kind": "def",
           "name": "threadStateConsistent",
           "full_name": "SeLe4n.Kernel.threadStateConsistent",
-          "line": 2885,
+          "line": 2890,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Model.SystemState",
@@ -490169,7 +490180,7 @@
           "kind": "def",
           "name": "threadInactiveFlagConsistent",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent",
-          "line": 2917,
+          "line": 2922,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Model.SystemState",
@@ -490181,7 +490192,7 @@
           "kind": "theorem",
           "name": "threadStateConsistent_implies_threadInactiveFlagConsistent",
           "full_name": "SeLe4n.Kernel.threadStateConsistent_implies_threadInactiveFlagConsistent",
-          "line": 2924,
+          "line": 2929,
           "called": [
             "SeLe4n.Kernel.threadInactiveFlagConsistent",
             "SeLe4n.Kernel.threadStateConsistent",
@@ -490192,7 +490203,7 @@
           "kind": "theorem",
           "name": "inferThreadState_running_of_currentOnCore",
           "full_name": "SeLe4n.Kernel.inferThreadState_running_of_currentOnCore",
-          "line": 2934,
+          "line": 2939,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -490209,7 +490220,7 @@
           "kind": "theorem",
           "name": "inferThreadState_ready_of_runQueueOnCore",
           "full_name": "SeLe4n.Kernel.inferThreadState_ready_of_runQueueOnCore",
-          "line": 2945,
+          "line": 2950,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -490227,7 +490238,7 @@
           "kind": "theorem",
           "name": "threadRunningOnSomeCore_eq_bootCore_of_secondaries_quiescent",
           "full_name": "SeLe4n.Kernel.threadRunningOnSomeCore_eq_bootCore_of_secondaries_quiescent",
-          "line": 2964,
+          "line": 2969,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -490243,7 +490254,7 @@
           "kind": "theorem",
           "name": "threadQueuedOnSomeCore_eq_bootCore_of_secondaries_quiescent",
           "full_name": "SeLe4n.Kernel.threadQueuedOnSomeCore_eq_bootCore_of_secondaries_quiescent",
-          "line": 2983,
+          "line": 2988,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -490259,7 +490270,7 @@
           "kind": "theorem",
           "name": "inferThreadState_eq_bootCore_of_secondaries_quiescent",
           "full_name": "SeLe4n.Kernel.inferThreadState_eq_bootCore_of_secondaries_quiescent",
-          "line": 3003,
+          "line": 3008,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -490279,7 +490290,7 @@
           "kind": "def",
           "name": "threadPlacedOnSomeCore",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore",
-          "line": 3041,
+          "line": 3046,
           "called": [
             "SeLe4n.Kernel.threadQueuedOnSomeCore",
             "SeLe4n.Kernel.threadRunningOnSomeCore",
@@ -490291,7 +490302,7 @@
           "kind": "theorem",
           "name": "inferThreadState_eq_inactive_iff",
           "full_name": "SeLe4n.Kernel.inferThreadState_eq_inactive_iff",
-          "line": 3044,
+          "line": 3049,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Kernel.isIdleThreadId",
@@ -490308,7 +490319,7 @@
           "kind": "theorem",
           "name": "threadInactiveFlagConsistent_of_frame",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent_of_frame",
-          "line": 3056,
+          "line": 3061,
           "called": [
             "SeLe4n.Kernel.inferThreadState_eq_inactive_iff",
             "SeLe4n.Kernel.threadInactiveFlagConsistent",
@@ -490323,7 +490334,7 @@
           "kind": "theorem",
           "name": "threadInactiveFlagConsistent_of_frame_placing",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent_of_frame_placing",
-          "line": 3070,
+          "line": 3075,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Kernel.inferThreadState_eq_inactive_iff",
@@ -490343,7 +490354,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_congr_at",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_congr_at",
-          "line": 3111,
+          "line": 3116,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -490361,7 +490372,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_congr",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_congr",
-          "line": 3129,
+          "line": 3134,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
@@ -490376,7 +490387,7 @@
           "kind": "theorem",
           "name": "threadRunningOnSomeCore_of_currentOnCore",
           "full_name": "SeLe4n.Kernel.threadRunningOnSomeCore_of_currentOnCore",
-          "line": 3136,
+          "line": 3141,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -490391,7 +490402,7 @@
           "kind": "theorem",
           "name": "objects_insert_tcb_frame",
           "full_name": "SeLe4n.Kernel.objects_insert_tcb_frame",
-          "line": 3144,
+          "line": 3149,
           "called": [
             "SeLe4n.Model.ObjectStore.getElem?_insert_ne",
             "SeLe4n.Model.ObjectStore.getElem?_insert_self",
@@ -490407,7 +490418,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_save_and_reenqueue",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_save_and_reenqueue",
-          "line": 3166,
+          "line": 3171,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
@@ -490435,7 +490446,7 @@
           "kind": "theorem",
           "name": "threadInactiveFlagConsistent_save_and_reenqueue",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent_save_and_reenqueue",
-          "line": 3197,
+          "line": 3202,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.objects_insert_tcb_frame",
@@ -490462,7 +490473,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore_preserves_threadInactiveFlagConsistent",
           "full_name": "SeLe4n.Kernel.preemptCurrentOnCore_preserves_threadInactiveFlagConsistent",
-          "line": 3221,
+          "line": 3226,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490477,7 +490488,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_eq_true_iff",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_eq_true_iff",
-          "line": 3239,
+          "line": 3244,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -490496,7 +490507,7 @@
           "kind": "theorem",
           "name": "threadQueuedOnSomeCore_eq_true_iff",
           "full_name": "SeLe4n.Kernel.threadQueuedOnSomeCore_eq_true_iff",
-          "line": 3254,
+          "line": 3259,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -490511,7 +490522,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_of_scheduler_eq",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_of_scheduler_eq",
-          "line": 3265,
+          "line": 3270,
           "called": [
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
             "SeLe4n.Kernel.threadPlacedOnSomeCore_congr",
@@ -490525,7 +490536,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_updateTcb",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_updateTcb",
-          "line": 3274,
+          "line": 3279,
           "called": [
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
             "SeLe4n.Kernel.threadPlacedOnSomeCore_of_scheduler_eq",
@@ -490542,7 +490553,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_dispatch_ne",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_dispatch_ne",
-          "line": 3289,
+          "line": 3294,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
@@ -490569,7 +490580,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_dispatch_self",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_dispatch_self",
-          "line": 3339,
+          "line": 3344,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.threadPlacedOnSomeCore",
@@ -490585,7 +490596,7 @@
           "kind": "theorem",
           "name": "threadInactiveFlagConsistent_dispatch",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent_dispatch",
-          "line": 3354,
+          "line": 3359,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.inferThreadState",
@@ -490611,7 +490622,7 @@
           "kind": "theorem",
           "name": "threadInactiveFlagConsistent_congr",
           "full_name": "SeLe4n.Kernel.threadInactiveFlagConsistent_congr",
-          "line": 3375,
+          "line": 3380,
           "called": [
             "SeLe4n.Kernel.threadInactiveFlagConsistent",
             "SeLe4n.Kernel.threadInactiveFlagConsistent_of_frame",
@@ -490625,7 +490636,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore_threadPlacedOnSomeCore",
           "full_name": "SeLe4n.Kernel.preemptCurrentOnCore_threadPlacedOnSomeCore",
-          "line": 3387,
+          "line": 3392,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490640,7 +490651,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore_objects_frame",
           "full_name": "SeLe4n.Kernel.preemptCurrentOnCore_objects_frame",
-          "line": 3402,
+          "line": 3407,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.objects_insert_tcb_frame",
@@ -490663,7 +490674,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore_outgoing_queued",
           "full_name": "SeLe4n.Kernel.preemptCurrentOnCore_outgoing_queued",
-          "line": 3434,
+          "line": 3439,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.isIdleThreadId",
@@ -490685,7 +490696,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_preserves_threadInactiveFlagConsistent",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_preserves_threadInactiveFlagConsistent",
-          "line": 3461,
+          "line": 3466,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.inferThreadState",
@@ -490720,7 +490731,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_ok_scheduler",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_ok_scheduler",
-          "line": 3533,
+          "line": 3538,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490737,7 +490748,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_ok_objects",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_ok_objects",
-          "line": 3568,
+          "line": 3573,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490752,7 +490763,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_ok_threadPlacedOnSomeCore",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_ok_threadPlacedOnSomeCore",
-          "line": 3581,
+          "line": 3586,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490772,7 +490783,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_preserves_threadPlacedOnSomeCore",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_preserves_threadPlacedOnSomeCore",
-          "line": 3602,
+          "line": 3607,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.isIdleThreadId",
@@ -490796,7 +490807,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_preserves_unplaced",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_preserves_unplaced",
-          "line": 3630,
+          "line": 3635,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490816,7 +490827,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore_mem_runQueueOnCore_self",
           "full_name": "SeLe4n.Kernel.preemptCurrentOnCore_mem_runQueueOnCore_self",
-          "line": 3651,
+          "line": 3656,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.preemptCurrentOnCore",
@@ -490834,7 +490845,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore_preserves_not_dispatchable_onCore",
           "full_name": "SeLe4n.Kernel.switchToThreadOnCore_preserves_not_dispatchable_onCore",
-          "line": 3686,
+          "line": 3691,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.RunQueue.mem_remove",
@@ -490858,7 +490869,7 @@
           "kind": "theorem",
           "name": "threadPlacedOnSomeCore_eq_isSome_placedCoreOf?",
           "full_name": "SeLe4n.Kernel.threadPlacedOnSomeCore_eq_isSome_placedCoreOf?",
-          "line": 3711,
+          "line": 3716,
           "called": [
             "SeLe4n.Kernel.placedCoreOf?",
             "SeLe4n.Kernel.placedCoreOf?_isSome_iff",
@@ -490873,7 +490884,7 @@
           "kind": "def",
           "name": "migrateSchedContextReplenishment",
           "full_name": "SeLe4n.Kernel.migrateSchedContextReplenishment",
-          "line": 3779,
+          "line": 3784,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.replenishQueueOnCore",
@@ -490890,7 +490901,7 @@
           "kind": "def",
           "name": "migrateReplenishmentWrite",
           "full_name": "SeLe4n.Kernel.migrateReplenishmentWrite",
-          "line": 3801,
+          "line": 3806,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.replenishQueueOnCore",
@@ -490905,7 +490916,7 @@
           "kind": "def",
           "name": "migrateSchedContextReplenishmentImpl",
           "full_name": "SeLe4n.Kernel.migrateSchedContextReplenishmentImpl",
-          "line": 3817,
+          "line": 3822,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateReplenishmentWrite",
@@ -490919,7 +490930,7 @@
           "kind": "theorem",
           "name": "migrateSchedContextReplenishment_eq_impl",
           "full_name": "SeLe4n.Kernel.migrateSchedContextReplenishment_eq_impl",
-          "line": 3823,
+          "line": 3828,
           "called": [
             "SeLe4n.Kernel.migrateReplenishmentWrite",
             "SeLe4n.Kernel.migrateSchedContextReplenishment",
@@ -490930,7 +490941,7 @@
           "kind": "theorem",
           "name": "runMoveOnCore_scheduler",
           "full_name": "SeLe4n.Kernel.runMoveOnCore_scheduler",
-          "line": 3833,
+          "line": 3838,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.runQueueOnCore",
@@ -490952,7 +490963,7 @@
           "kind": "def",
           "name": "migrateRunQueueOnAffinityChange",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
-          "line": 3859,
+          "line": 3864,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.markReschedulePendingOnCore",
@@ -490968,7 +490979,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_objectsAgreeOffRunLinks",
-          "line": 3882,
+          "line": 3887,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -490983,7 +490994,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_preserves_objects_invExt",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_preserves_objects_invExt",
-          "line": 3897,
+          "line": 3902,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -490998,7 +491009,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_machine",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_machine",
-          "line": 3911,
+          "line": 3916,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -491010,7 +491021,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_replenishQueueOnCore",
-          "line": 3930,
+          "line": 3935,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -491024,7 +491035,7 @@
           "kind": "def",
           "name": "vacateForAffinityChange",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange",
-          "line": 3965,
+          "line": 3970,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.currentOnCore",
@@ -491038,7 +491049,7 @@
           "kind": "def",
           "name": "requeueVacatedOnNewHome",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome",
-          "line": 3976,
+          "line": 3981,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.markReschedulePendingOnCore",
@@ -491052,7 +491063,7 @@
           "kind": "def",
           "name": "affinityRunningElsewhere",
           "full_name": "SeLe4n.Kernel.affinityRunningElsewhere",
-          "line": 3990,
+          "line": 3995,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState",
@@ -491066,7 +491077,7 @@
           "kind": "theorem",
           "name": "affinityRunningElsewhere_eq",
           "full_name": "SeLe4n.Kernel.affinityRunningElsewhere_eq",
-          "line": 3997,
+          "line": 4002,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.affinityRunningElsewhere",
@@ -491080,7 +491091,7 @@
           "kind": "theorem",
           "name": "affinityRunningElsewhere_false",
           "full_name": "SeLe4n.Kernel.affinityRunningElsewhere_false",
-          "line": 4008,
+          "line": 4013,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -491095,7 +491106,7 @@
           "kind": "def",
           "name": "setThreadCpuAffinityWithMigration",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityWithMigration",
-          "line": 4052,
+          "line": 4057,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -491123,7 +491134,7 @@
           "kind": "def",
           "name": "affinityUnbindMarker",
           "full_name": "SeLe4n.Kernel.affinityUnbindMarker",
-          "line": 4091,
+          "line": 4096,
           "called": [
             "SeLe4n.Kernel.Concurrency.numCores"
           ]
@@ -491132,7 +491143,7 @@
           "kind": "def",
           "name": "decodeAffinity",
           "full_name": "SeLe4n.Kernel.decodeAffinity",
-          "line": 4098,
+          "line": 4103,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.numCores",
@@ -491146,7 +491157,7 @@
           "kind": "def",
           "name": "setThreadCpuAffinityOnCore",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityOnCore",
-          "line": 4123,
+          "line": 4128,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -491160,7 +491171,7 @@
           "kind": "def",
           "name": "setThreadCpuAffinityOp",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityOp",
-          "line": 4138,
+          "line": 4143,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -491174,7 +491185,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinityOnCore_state_core_independent",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityOnCore_state_core_independent",
-          "line": 4147,
+          "line": 4152,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.setThreadCpuAffinityOnCore",
@@ -491187,7 +491198,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinityOp_eq_onCore_state",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityOp_eq_onCore_state",
-          "line": 4157,
+          "line": 4162,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -491202,7 +491213,7 @@
           "kind": "def",
           "name": "nthCoreSome",
           "full_name": "SeLe4n.Kernel.nthCoreSome",
-          "line": 4173,
+          "line": 4178,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId"
           ]
@@ -491211,7 +491222,7 @@
           "kind": "theorem",
           "name": "nthCoreSome_allCoresSome",
           "full_name": "SeLe4n.Kernel.nthCoreSome_allCoresSome",
-          "line": 4178,
+          "line": 4183,
           "called": [
             "SeLe4n.Kernel.Concurrency.numCores",
             "SeLe4n.Kernel.allCoresSome",
@@ -491222,7 +491233,7 @@
           "kind": "def",
           "name": "decodeAffinityK",
           "full_name": "SeLe4n.Kernel.decodeAffinityK",
-          "line": 4191,
+          "line": 4196,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.numCores",
@@ -491237,7 +491248,7 @@
           "kind": "theorem",
           "name": "decodeAffinityK_eq",
           "full_name": "SeLe4n.Kernel.decodeAffinityK_eq",
-          "line": 4197,
+          "line": 4202,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.numCores",
@@ -491253,7 +491264,7 @@
           "kind": "def",
           "name": "setAffinityAdmitted",
           "full_name": "SeLe4n.Kernel.setAffinityAdmitted",
-          "line": 4213,
+          "line": 4218,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -491271,7 +491282,7 @@
           "kind": "def",
           "name": "setAffinityPerform",
           "full_name": "SeLe4n.Kernel.setAffinityPerform",
-          "line": 4230,
+          "line": 4235,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -491291,7 +491302,7 @@
           "kind": "def",
           "name": "runsOnCoreCode",
           "full_name": "SeLe4n.Kernel.runsOnCoreCode",
-          "line": 4248,
+          "line": 4253,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState",
@@ -491305,7 +491316,7 @@
           "kind": "theorem",
           "name": "runsOnCoreCode_iff",
           "full_name": "SeLe4n.Kernel.runsOnCoreCode_iff",
-          "line": 4251,
+          "line": 4256,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.currentOnCore_beq_some",
@@ -491319,7 +491330,7 @@
           "kind": "theorem",
           "name": "vacateTest_iff",
           "full_name": "SeLe4n.Kernel.vacateTest_iff",
-          "line": 4257,
+          "line": 4262,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.runsOnCoreCode",
@@ -491333,7 +491344,7 @@
           "kind": "def",
           "name": "vacatedScheduler",
           "full_name": "SeLe4n.Kernel.vacatedScheduler",
-          "line": 4266,
+          "line": 4271,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState",
@@ -491345,7 +491356,7 @@
           "kind": "def",
           "name": "vacateForAffinityChangeImpl",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChangeImpl",
-          "line": 4272,
+          "line": 4277,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.runsOnCoreCode",
@@ -491358,7 +491369,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_eq_impl",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_eq_impl",
-          "line": 4278,
+          "line": 4283,
           "called": [
             "SeLe4n.Kernel.vacateForAffinityChange",
             "SeLe4n.Kernel.vacateForAffinityChangeImpl",
@@ -491370,7 +491381,7 @@
           "kind": "def",
           "name": "setAffinityPerformImpl",
           "full_name": "SeLe4n.Kernel.setAffinityPerformImpl",
-          "line": 4288,
+          "line": 4293,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -491390,7 +491401,7 @@
           "kind": "theorem",
           "name": "setAffinityPerform_eq_impl",
           "full_name": "SeLe4n.Kernel.setAffinityPerform_eq_impl",
-          "line": 4304,
+          "line": 4309,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.determineTargetCore",
@@ -491404,7 +491415,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_objects",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_objects",
-          "line": 4315,
+          "line": 4320,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491416,7 +491427,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_machine",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_machine",
-          "line": 4320,
+          "line": 4325,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491428,7 +491439,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_getTcb?",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_getTcb?",
-          "line": 4325,
+          "line": 4330,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491442,7 +491453,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_replenishQueueOnCore",
-          "line": 4331,
+          "line": 4336,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491455,7 +491466,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_replenishQueueOnCore",
-          "line": 4337,
+          "line": 4342,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491470,7 +491481,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_objectsAgreeOffRunLinks",
-          "line": 4351,
+          "line": 4356,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491484,7 +491495,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_preserves_objects_invExt",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_preserves_objects_invExt",
-          "line": 4361,
+          "line": 4366,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491498,7 +491509,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_machine",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_machine",
-          "line": 4371,
+          "line": 4376,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491510,7 +491521,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_objectsAgreeOffRunLinks",
-          "line": 4381,
+          "line": 4386,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491524,7 +491535,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_determineTargetCore",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_determineTargetCore",
-          "line": 4386,
+          "line": 4391,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.determineTargetCore",
@@ -491539,7 +491550,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_getSchedContext?",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_getSchedContext?",
-          "line": 4393,
+          "line": 4398,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491554,7 +491565,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_runQueueOnCore",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_runQueueOnCore",
-          "line": 4400,
+          "line": 4405,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491567,7 +491578,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_runQueueRefined",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_runQueueRefined",
-          "line": 4407,
+          "line": 4412,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491583,7 +491594,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_currentOnCore",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_currentOnCore",
-          "line": 4416,
+          "line": 4421,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -491596,7 +491607,7 @@
           "kind": "theorem",
           "name": "migrateRunQueueOnAffinityChange_queuedOn",
           "full_name": "SeLe4n.Kernel.migrateRunQueueOnAffinityChange_queuedOn",
-          "line": 4429,
+          "line": 4434,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -491614,7 +491625,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_currentOnCore",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_currentOnCore",
-          "line": 4460,
+          "line": 4465,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491627,7 +491638,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_queuedOn_ne",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_queuedOn_ne",
-          "line": 4472,
+          "line": 4477,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491642,7 +491653,7 @@
           "kind": "theorem",
           "name": "requeueVacatedOnNewHome_queuedOn_self",
           "full_name": "SeLe4n.Kernel.requeueVacatedOnNewHome_queuedOn_self",
-          "line": 4485,
+          "line": 4490,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.requeueVacatedOnNewHome",
@@ -491657,7 +491668,7 @@
           "kind": "theorem",
           "name": "vacateForAffinityChange_currentOnCore",
           "full_name": "SeLe4n.Kernel.vacateForAffinityChange_currentOnCore",
-          "line": 4502,
+          "line": 4507,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.vacateForAffinityChange",
@@ -491673,7 +491684,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinity_getTcb?_view",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinity_getTcb?_view",
-          "line": 4520,
+          "line": 4525,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.setThreadCpuAffinity",
@@ -491692,7 +491703,7 @@
           "kind": "theorem",
           "name": "affinityChange_placement_of_mid",
           "full_name": "SeLe4n.Kernel.affinityChange_placement_of_mid",
-          "line": 4539,
+          "line": 4544,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.migrateRunQueueOnAffinityChange",
@@ -491719,7 +491730,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinityWithMigration_ok_shape",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityWithMigration_ok_shape",
-          "line": 4599,
+          "line": 4604,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -491747,7 +491758,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinityOnCore_of_admitted",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityOnCore_of_admitted",
-          "line": 4654,
+          "line": 4659,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -491771,7 +491782,7 @@
           "kind": "def",
           "name": "setAffinityRefusalAt",
           "full_name": "SeLe4n.Kernel.setAffinityRefusalAt",
-          "line": 4682,
+          "line": 4687,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -491790,7 +491801,7 @@
           "kind": "theorem",
           "name": "setThreadCpuAffinityWithMigration_of_refused",
           "full_name": "SeLe4n.Kernel.setThreadCpuAffinityWithMigration_of_refused",
-          "line": 4696,
+          "line": 4701,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",

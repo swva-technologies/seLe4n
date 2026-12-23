@@ -157,8 +157,11 @@ seL4 uses MIN_REFILLS=2, MAX_REFILLS varies. We use 8 as a balance
 between precision and proof complexity. -/
 def maxReplenishments : Nat := 8
 
-/-- `maxReplenishments`, as the word the kernel compares. -/
-@[inline] def maxRefillsWord : UInt64 := 8
+/-- `maxReplenishments`, as the word the kernel compares.  It takes a defaulted
+unit argument, as the constants' words below do: an inline function leaves only
+its literal at each use, where a constant would also be a global the kernel image
+initialises at boot. -/
+@[inline] def maxRefillsWord (_ : Unit := ()) : UInt64 := 8
 
 theorem maxRefillsWord_toNat : maxRefillsWord.toNat = maxReplenishments := rfl
 
@@ -168,7 +171,7 @@ beyond its extra ones (`invokeSchedControl_ConfigureFlags` is handed
 def configureMinRefills : Nat := 2
 
 /-- `configureMinRefills`, as the word the kernel compares. -/
-@[inline] def minRefillsWord : UInt64 := 2
+@[inline] def minRefillsWord (_ : Unit := ()) : UInt64 := 2
 
 theorem minRefillsWord_toNat : minRefillsWord.toNat = configureMinRefills := rfl
 
@@ -189,7 +192,7 @@ theorem coreWord_inj {c d : SeLe4n.Kernel.Concurrency.CoreId} : coreWord c = cor
 
 /-- The word a context's `releaseCoreCode` holds on no core's release queue: one
 past the last core. -/
-@[inline] def noReleaseCoreWord : UInt64 := UInt64.ofNat SeLe4n.Kernel.Concurrency.numCores
+@[inline] def noReleaseCoreWord (_ : Unit := ()) : UInt64 := UInt64.ofNat SeLe4n.Kernel.Concurrency.numCores
 
 theorem noReleaseCoreWord_toNat :
     noReleaseCoreWord.toNat = SeLe4n.Kernel.Concurrency.numCores := rfl
@@ -525,7 +528,7 @@ this kernel's time is in ticks, so one register always holds the count. -/
 def refillTailCapacity : Nat := maxReplenishments - 1
 
 /-- `refillTailCapacity`, as the word the kernel compares. -/
-@[inline] def refillTailCapacityWord : UInt64 := 7
+@[inline] def refillTailCapacityWord (_ : Unit := ()) : UInt64 := 7
 
 theorem refillTailCapacityWord_toNat : refillTailCapacityWord.toNat = refillTailCapacity := rfl
 

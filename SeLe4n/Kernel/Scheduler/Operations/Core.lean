@@ -2263,6 +2263,12 @@ noncomputable def timerTickBudgetOnCore (st : SystemState) (c : CoreId) (tid : S
           (SystemState.rewriteAdmissible_schedContext hSc sc'), false)
     | none => (st, false)
 
+/-- The object a tick's charge leaves at a running thread's scheduling context:
+one unit charged, run up to the time `now`.  A named function of `now` alone, so
+the tick's store update carries nothing else to it. -/
+def tickChargedObject (now : UInt64) : KernelObject → KernelObject :=
+  SystemState.mapSchedContextObject fun s => s.chargeBudget (timeSub now 1) 1 now
+
 /-- WS-ZA ZA6.2: the compiled `timerTickBudgetOnCore`.  The two arms that
 decrement a counter write it in its slot (`modifyObject`) rather than
 re-inserting a copy of the object, so the store is updated in place. -/
@@ -2283,8 +2289,7 @@ re-inserting a copy of the object, so the store is updated in place. -/
         (budgetExhaustOnCore st c tid (tcb.boostedPriority, tcb.deadline, tcb.domain)
           scId sc hSc 1, true)
       else
-        (st.modifyObject scId.toObjId
-          (SystemState.mapSchedContextObject fun s => s.chargeBudget (timeSub now 1) 1 now), false)
+        (st.modifyObject scId.toObjId (tickChargedObject now), false)
     | none => (st, false)
 
 @[csimp] theorem timerTickBudgetOnCore_eq_impl :
