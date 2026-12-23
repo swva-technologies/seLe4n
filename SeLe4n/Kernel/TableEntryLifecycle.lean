@@ -799,6 +799,20 @@ theorem cspaceDeleteSlotFinalising_preserves_tableEntriesAgree (ec : Concurrency
   exact retireFinalisedObject_preserves_tableEntriesAgree ec _ _ st2 hI2
     (finaliseDestroyedCapabilities_retireUnnamed ec addr hW hRefs hD hF) hA2
 
+/-- **An exchange of two slots keeps every table link**: it writes CNodes and
+threads where they stand, then derivation links. -/
+theorem exchangeSlots_tableLinksKept {st : SystemState} (hInv : st.objects.invExt)
+    (a b : SlotRef) : tableLinksKept st (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed (tableLinksKept st) ?_ (fun _ _ h => h)
+    (fun s s' hI hQ hR => hQ.trans (tableLinksKept_of_agree (hR.agree hI))) hInv a b
+    (tableLinksKept_of_objects rfl)
+  intro s s' r o cap hI hQ hO hH _ hS
+  exact hQ.trans (tableLinksKept_store hI
+    (fun pt e => by rw [hO] at e; cases e; simp [KernelObject.holdsSlots] at hH)
+    (fun x hx => by cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.insertSlotCap])
+    (fun x hx => by cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.insertSlotCap])
+    hS)
+
 /-- What the delete loops carry: the teardown's well-formedness, every slot's
 table recorded, and the agreement. -/
 private def tableEntriesCarried (s : SystemState) : Prop :=
@@ -818,24 +832,30 @@ private theorem tableEntriesCarried_finalise (target : UInt64) (s : SystemState)
     tableEntriesAgree_of_tableLinksKept
       (tableLinksKept_of_finaliseWriteAny (finaliseFinalObject_frame target s hQ.1.1).write) hQ.2.2⟩
 
+private theorem tableEntriesCarried_exchange (a b : SlotRef) (s : SystemState)
+    (hQ : tableEntriesCarried s) (_ : s.slotNamesHolder a) (_ : s.slotNamesHolder b) :
+    tableEntriesCarried (s.exchangeSlots a b) :=
+  ⟨(exchangeSlots_teardown hQ.1 a b).1, (exchangeSlots_coverage hQ.1.1 a b).2 hQ.2.1,
+    tableEntriesAgree_of_tableLinksKept (exchangeSlots_tableLinksKept hQ.1.1 a b) hQ.2.2⟩
+
 /-- **The zombie delete keeps the table entries agreeing with the table
-links**: each of its steps is a finalising delete or an object's
-finalisation. -/
+links**: each of its steps is a finalising delete, an object's
+finalisation or an exchange of two slots. -/
 theorem cspaceDeleteSlotZombie_preserves_tableEntriesAgree (ec : Concurrency.CoreId)
     (addr : CSpaceAddr) {st st' : SystemState} (hW : teardownWellFormed st)
     (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st)
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : tableEntriesAgree st' :=
   (cspaceDeleteSlotZombie_closed tableEntriesCarried (tableEntriesCarried_delete ec)
-    tableEntriesCarried_finalise ⟨hW, hRefs, hA⟩ h).2.2
+    tableEntriesCarried_finalise tableEntriesCarried_exchange ⟨hW, hRefs, hA⟩ h).2.2
 
 /-- **The finalising revocation keeps the table entries agreeing with the table
-links**: each of its steps is a finalising delete or an object's
-finalisation. -/
+links**: each of its steps is a finalising delete, an object's
+finalisation or an exchange of two slots. -/
 theorem cspaceRevokeCdtFinalising_preserves_tableEntriesAgree (ec : Concurrency.CoreId)
     (addr : CSpaceAddr) {st st' : SystemState} (hW : teardownWellFormed st)
     (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st)
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : tableEntriesAgree st' :=
   (cspaceRevokeCdtFinalising_closed tableEntriesCarried (tableEntriesCarried_delete ec)
-    tableEntriesCarried_finalise ⟨hW, hRefs, hA⟩ h).2.2
+    tableEntriesCarried_finalise tableEntriesCarried_exchange ⟨hW, hRefs, hA⟩ h).2.2
 
 end SeLe4n.Kernel

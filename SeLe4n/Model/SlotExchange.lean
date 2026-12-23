@@ -544,6 +544,47 @@ theorem exchangeSlots_decompose {st : SystemState} (hInv : st.objects.invExt) {a
     slotFilled_eq_store hOb' hHb' ca.withoutMapping, ?_⟩
   unfold exchangeSlots; rw [ha, hb]
 
+/-- **Whatever each step of an exchange keeps, the exchange keeps**: the store of
+a slot-holding object with one of its slots filled, a new derivation tree, and
+writes of derivation links. -/
+theorem exchangeSlots_closed (Q : SystemState → Prop)
+    (hStore : ∀ (s s' : SystemState) (r : SlotRef) (o : KernelObject) (cap : Capability),
+      s.objects.invExt → Q s → s.objects[r.cnode]? = some o → o.holdsSlots = true →
+        o.hasSlot r.slot →
+        storeObject r.cnode (o.insertSlotCap r.slot cap) s = .ok ((), s') → Q s')
+    (hCdt : ∀ (s : SystemState) (t : CapDerivationTree), Q s → Q { s with cdt := t })
+    (hLink : ∀ s s' : SystemState, s.objects.invExt → Q s → linkReach s s' → Q s')
+    {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) (hQ : Q st) :
+    Q (st.exchangeSlots a b) := by
+  cases ha : st.slotCapAt a with
+  | none => unfold exchangeSlots; rw [ha]; exact hQ
+  | some ca =>
+    cases hb : st.slotCapAt b with
+    | none => unfold exchangeSlots; rw [ha, hb]; exact hQ
+    | some cb =>
+      obtain ⟨oa, st1, ob, st2, hOa, hHa, hSa, h1, hOb, hHb, hSb, h2, hE⟩ :=
+        exchangeSlots_decompose hInv ha hb
+      have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv h1
+      have hI2 := storeObject_preserves_objects_invExt _ _ _ _ hI1 h2
+      rw [hE]
+      exact hLink { st2 with cdt := st2.cdt.exchangeNodes a b } _ hI2
+        (hCdt _ _ (hStore _ _ b _ _ hI1 (hStore _ _ a _ _ hInv hQ hOa hHa hSa h1) hOb hHb hSb h2))
+        (cdtExchange_reach st2 a b)
+
+/-- The exchange keeps the object table well formed. -/
+theorem exchangeSlots_invExt {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    (st.exchangeSlots a b).objects.invExt :=
+  exchangeSlots_closed (·.objects.invExt)
+    (fun _ _ _ _ _ hI _ _ _ _ hS => storeObject_preserves_objects_invExt _ _ _ _ hI hS)
+    (fun _ _ h => h) (fun _ _ _ h hR => hR.invExt h) hInv a b hInv
+
+/-- **Slot `r` names an object that holds slots**: what the delete loop knows of
+each of the two slots it exchanges, so neither capability is a frame's, a
+reply's or an endpoint's. -/
+def slotNamesHolder (st : SystemState) (r : SlotRef) : Prop :=
+  ∃ c x o, st.slotCapAt r = some c ∧ c.namedObject = some x ∧ st.objects[x]? = some o ∧
+    o.holdsSlots = true
+
 end SystemState
 
 end SeLe4n.Model

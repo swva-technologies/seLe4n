@@ -22,14 +22,15 @@ than the one it started from in a well-founded order (`deleteMeasureLt`), so no
 thread can livelock in its own delete.
 
 * The measure is lexicographic: first the slots holding a capability
-  (`occupiedSlots`), then the threads not yet finalised (`unfinalisedThreads`).
-* A unit that deletes a slot empties one occupied slot and fills none
-  (`SlotsShrink`), so the first part falls.  A thread's finalisation writes no
-  slot and keeps every finalised thread finalised (`finaliseThread_keepsFinalised`),
-  and the loop goes down past the thread only once it is finalised, so the
-  second part falls with the first unchanged.  The units that write nothing (an
-  exhausted pass, a revoked child already gone) run only once a lower state has
-  been reached (`deleteLoopK_progress`).
+  (`occupiedSlots`), then the threads not yet finalised (`unfinalisedThreads`),
+  then the capabilities that name an object other than the one they stand in
+  (`foreignSlots`).
+* Every unit lowers it (`deleteUnit_lower`).  A slot's delete empties one occupied
+  slot and fills none (`SlotsShrink`).  A thread's finalisation writes no slot and
+  finalises the thread, keeping every finalised thread finalised
+  (`finaliseThread_keepsFinalised`).  An exchange occupies as many slots and
+  changes no thread, and puts the inner object's last capability in that object
+  (`exchangeSlots_lower`).
 * So a stopped run, which has run at least one unit, leaves a lower state
   (`deleteLoop_stops_lower`, `zombieDeleteRun_stops_lower`,
   `cspaceRevokePerformAt_stops_lower`), and the order is well-founded
@@ -44,6 +45,46 @@ open SeLe4n.Model
 -- §1  The store's keys, each once
 -- ============================================================================
 
+/-- How many slots the object at `x` has: a CNode's slot count, a thread's four. -/
+noncomputable def objectSlotCount (st : SystemState) (x : SeLe4n.ObjId) : Nat :=
+  match st.getObject? x with
+  | some (.cnode cn) => cn.slotCount
+  | some (.tcb _) => 4
+  | _ => 0
+
+/-- **Every slot holding a capability lies below the object's slot count**
+(`objectSlotCount`): a CNode's cells, a thread's four slots. -/
+theorem objectSlotCount_bound (st : SystemState) (x : SeLe4n.ObjId) :
+    ∀ i : SeLe4n.Slot, st.slotCapAt ⟨x, i⟩ ≠ none → i.toNat < objectSlotCount st x := by
+  intro i hi
+  unfold SystemState.slotCapAt at hi
+  unfold objectSlotCount
+  cases hO : st.getObject? x with
+  | none => rw [hO] at hi; exact absurd rfl hi
+  | some o =>
+    rw [hO] at hi
+    cases o with
+    | cnode cn =>
+      dsimp only
+      have := (cnode_slotCap_ne_none_iff cn i.val_lt).1
+        (by rw [show SeLe4n.Slot.ofNat i.val = i from SeLe4n.Slot.ofNat_val i]; exact hi)
+      exact Nat.lt_of_lt_of_eq (SlotOccupancy.occupied_lt this) cn.cells_size
+    | tcb t =>
+      dsimp only
+      simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hi
+      by_cases h2 : i.toNat < 4
+      · exact h2
+      · rw [dif_neg h2] at hi; exact absurd rfl hi
+    | _ => exact absurd rfl hi
+
+/-- **The store's keys**, one per stored object. -/
+noncomputable def objectKeys (st : SystemState) : List SeLe4n.ObjId := st.objects.keys
+
+/-- Every object in the store is under a key. -/
+theorem mem_objectKeys {st : SystemState} {x : SeLe4n.ObjId} {o : KernelObject}
+    (h : st.getObject? x = some o) : x ∈ objectKeys st :=
+  ObjectStore.mem_keys h
+
 /-- **The store's keys are each listed once.** -/
 theorem objectKeys_nodup {st : SystemState} (hInv : st.objects.invExt) :
     (objectKeys st).Nodup :=
@@ -54,10 +95,10 @@ theorem objectKeys_nodup {st : SystemState} (hInv : st.objects.invExt) :
 -- ============================================================================
 
 /-- **The slots holding a capability**, each once: every slot of every object
-in the store below its slot count (`zombieObjectSlots`) that holds one. -/
+in the store below its slot count (`objectSlotCount`) that holds one. -/
 noncomputable def occupiedSlots (st : SystemState) : List SlotRef :=
   (objectKeys st).flatMap fun x =>
-    ((List.range (zombieObjectSlots st x)).filter fun k =>
+    ((List.range (objectSlotCount st x)).filter fun k =>
       (st.slotCapAt ⟨x, SeLe4n.Slot.ofNat k⟩).isSome).map
         fun k => (⟨x, SeLe4n.Slot.ofNat k⟩ : SlotRef)
 
@@ -73,7 +114,7 @@ theorem mem_occupiedSlots {st : SystemState} {r : SlotRef} :
     simpa [Option.isSome_iff_ne_none] using this
   · intro h
     obtain ⟨x, i⟩ := r
-    have hB := zombieObjectSlots_bound st x i h
+    have hB := objectSlotCount_bound st x i h
     have hO : ∃ o, st.getObject? x = some o := by
       unfold SystemState.slotCapAt at h
       cases hO : st.getObject? x with
@@ -90,8 +131,8 @@ theorem occupiedSlots_nodup {st : SystemState} (hInv : st.objects.invExt) :
     (occupiedSlots st).Nodup := by
   unfold occupiedSlots
   refine List.pairwise_flatMap.2 ⟨fun x _ => ?_, ?_⟩
-  · have hW : zombieObjectSlots st x ≤ 2 ^ 64 := by
-      unfold zombieObjectSlots
+  · have hW : objectSlotCount st x ≤ 2 ^ 64 := by
+      unfold objectSlotCount
       split
       · next cn _ => exact cn.slots_le_word
       · decide
@@ -136,39 +177,37 @@ theorem unfinalisedThreads_nodup {st : SystemState} (hInv : st.objects.invExt) :
     (unfinalisedThreads st).Nodup :=
   (objectKeys_nodup hInv).filter _
 
+/-- **The slots holding a capability that does not name the object they stand
+in**: what an exchange has one fewer of. -/
+noncomputable def foreignSlots (st : SystemState) : List SlotRef :=
+  open Classical in (occupiedSlots st).filter fun r =>
+    decide (¬ SystemState.namesAt st.slotCapAt r r.cnode)
+
+theorem mem_foreignSlots {st : SystemState} {r : SlotRef} :
+    r ∈ foreignSlots st ↔
+      st.slotCapAt r ≠ none ∧ ¬ SystemState.namesAt st.slotCapAt r r.cnode := by
+  unfold foreignSlots
+  rw [List.mem_filter, mem_occupiedSlots]
+  exact and_congr_right fun _ => @decide_eq_true_iff _ (_)
+
+theorem foreignSlots_nodup {st : SystemState} (hInv : st.objects.invExt) :
+    (foreignSlots st).Nodup :=
+  (occupiedSlots_nodup hInv).filter _
+
 /-- WS-SX SX53.3 part 2: **the delete loop's measure falls from `a` to `b`**:
-fewer slots hold a capability, or as many and fewer threads are not yet
-finalised. -/
+fewer slots hold a capability; or as many and fewer threads are not yet
+finalised; or as many of both and fewer capabilities name an object other than
+the one they stand in. -/
 def deleteMeasureLt (a b : SystemState) : Prop :=
   (occupiedSlots b).length < (occupiedSlots a).length ∨
     ((occupiedSlots b).length = (occupiedSlots a).length ∧
-      (unfinalisedThreads b).length < (unfinalisedThreads a).length)
+      ((unfinalisedThreads b).length < (unfinalisedThreads a).length ∨
+        ((unfinalisedThreads b).length = (unfinalisedThreads a).length ∧
+          (foreignSlots b).length < (foreignSlots a).length)))
 
-/-- WS-SX SX53.3 part 2: **the delete loop's measure does not rise from `a` to
-`b`.** -/
-def deleteMeasureLe (a b : SystemState) : Prop :=
-  (occupiedSlots b).length < (occupiedSlots a).length ∨
-    ((occupiedSlots b).length = (occupiedSlots a).length ∧
-      (unfinalisedThreads b).length ≤ (unfinalisedThreads a).length)
-
-namespace deleteMeasureLe
-
-theorem refl (a : SystemState) : deleteMeasureLe a a := .inr ⟨rfl, Nat.le_refl _⟩
-
-theorem trans {a b c : SystemState} (h₁ : deleteMeasureLe a b) (h₂ : deleteMeasureLe b c) :
-    deleteMeasureLe a c := by unfold deleteMeasureLe at *; omega
-
-theorem trans_lt {a b c : SystemState} (h₁ : deleteMeasureLe a b) (h₂ : deleteMeasureLt b c) :
-    deleteMeasureLt a c := by unfold deleteMeasureLe deleteMeasureLt at *; omega
-
-end deleteMeasureLe
-
-theorem deleteMeasureLt.le {a b : SystemState} (h : deleteMeasureLt a b) : deleteMeasureLe a b := by
-  unfold deleteMeasureLe deleteMeasureLt at *; omega
-
-theorem deleteMeasureLt.trans_le {a b c : SystemState} (h₁ : deleteMeasureLt a b)
-    (h₂ : deleteMeasureLe b c) : deleteMeasureLt a c := by
-  unfold deleteMeasureLe deleteMeasureLt at *; omega
+theorem deleteMeasureLt.trans {a b c : SystemState} (h₁ : deleteMeasureLt a b)
+    (h₂ : deleteMeasureLt b c) : deleteMeasureLt a c := by
+  unfold deleteMeasureLt at *; omega
 
 /-- WS-SX SX53.3 part 2: **the delete loop's restarts end**: the order its
 stopped runs descend in is well-founded, so a chain of restarts, each from the
@@ -176,10 +215,11 @@ state the last committed, is finite. -/
 theorem deleteMeasureLt_wellFounded :
     WellFounded (fun b a : SystemState => deleteMeasureLt a b) := by
   have h := InvImage.wf (fun s : SystemState => ((occupiedSlots s).length,
-    (unfinalisedThreads s).length)) (Prod.lex Nat.lt_wfRel Nat.lt_wfRel).wf
+    (unfinalisedThreads s).length, (foreignSlots s).length))
+    (Prod.lex Nat.lt_wfRel (Prod.lex Nat.lt_wfRel Nat.lt_wfRel)).wf
   refine Subrelation.wf (fun {b a} hab => ?_) h
-  show Prod.Lex _ _ _ _
-  rw [Prod.lex_def]
+  show Prod.Lex _ (Prod.Lex _ _) _ _
+  rw [Prod.lex_def, Prod.lex_def]
   exact hab
 
 -- ============================================================================
@@ -233,24 +273,24 @@ theorem unfinalisedThreads_length_lt {st st' : SystemState} (hInv' : st'.objects
   have := List.length_pos_of_mem hx
   omega
 
-/-- **A finalising delete of an occupied slot lowers the measure** and keeps
+/-- **A finalising delete of an occupied slot leaves fewer occupied** and keeps
 what every unit keeps: it empties its slot and fills none. -/
 theorem cspaceDeleteSlotFinalising_lower {ec : Concurrency.CoreId} {c : CSpaceAddr}
     {st st' : SystemState} (hQ : deleteProgressCarrier st)
     (hD : cspaceDeleteSlotFinalising ec c st = .ok ((), st'))
     (hO : st.slotCapAt ⟨c.cnode, c.slot⟩ ≠ none) :
-    deleteProgressCarrier st' ∧ deleteMeasureLt st st' := by
+    deleteProgressCarrier st' ∧ (occupiedSlots st').length < (occupiedSlots st).length := by
   obtain ⟨hB', h0, -⟩ := cspaceDeleteSlotFinalising_slots ec c hQ.1 hD
   have hR' := cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c st st' hQ.2 hD
-  exact ⟨⟨hB', hR'⟩, .inl (occupiedSlots_length_lt hR'.2.1.2.1
-    (cspaceDeleteSlotFinalising_shrink ec c hQ.1 hD) hO h0)⟩
+  exact ⟨⟨hB', hR'⟩, occupiedSlots_length_lt hR'.2.1.2.1
+    (cspaceDeleteSlotFinalising_shrink ec c hQ.1 hD) hO h0⟩
 
-/-- **One slot's delete in the loop, of an occupied slot, lowers the measure.** -/
+/-- **One slot's delete in the loop, of an occupied slot, leaves fewer occupied.** -/
 theorem zombieDeleteSlot_lower (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) {st : SystemState} (hQ : deleteProgressCarrier st)
     (hO : st.slotCapAt ⟨cnode, slot⟩ ≠ none) :
     deleteProgressCarrier (zombieDeleteSlot ec cnode slot st) ∧
-      deleteMeasureLt st (zombieDeleteSlot ec cnode slot st) := by
+      (occupiedSlots (zombieDeleteSlot ec cnode slot st)).length < (occupiedSlots st).length := by
   have hA := cspaceDeleteFinalisingAdmitted_of_occupied (addr := ⟨cnode, slot⟩) hO
   unfold zombieDeleteSlot
   rw [if_pos hA]
@@ -262,55 +302,7 @@ theorem cspaceDeletePerformAt_lower (ec : Concurrency.CoreId) {cnode : SeLe4n.Ob
     (hA : cspaceDeleteAdmitted ⟨cnode, slot⟩ st = true) (hO : st.slotCapAt ⟨cnode, slot⟩ ≠ none) :
     deleteProgressCarrier (cspaceDeletePerformAt cnode slot st) ∧
       deleteMeasureLt st (cspaceDeletePerformAt cnode slot st) :=
-  cspaceDeleteSlotFinalising_lower hQ (cspaceDeleteSlotFinalising_of_admitted (ec := ec) hA) hO
-
-/-- **A slot of class `1`, read**: its final capability names a thread not yet
-finalised. -/
-theorem zombieSlotClass_eq_one {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
-    {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
-    (h : zombieSlotClass st root rootSlot cnode slot = 1) :
-    ∃ x t, slotRetireTarget st cnode slot = x.word ∧ st.getObject? x = some (.tcb t) ∧
-      zombieThreadFinalised st t = false := by
-  unfold zombieSlotClass at h
-  dsimp only at h
-  split at h
-  · cases h
-  · next hT =>
-    refine ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId), ?_⟩
-    have ht : slotRetireTarget st cnode slot =
-        (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId).word := rfl
-    revert h
-    cases st.getObject? (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) with
-    | none => intro h; cases h
-    | some o =>
-      dsimp only
-      split
-      · intro h; cases h
-      · next hk =>
-        cases o with
-        | tcb t =>
-          dsimp only
-          split
-          · intro h; omega
-          · next hF => intro _; exact ⟨t, ht, rfl, by simpa using hF⟩
-        | _ => intro h; dsimp only at h; omega
-
-/-- **A slot of class at least `2` names no thread not yet finalised**: the
-object at its retire target, when a thread, is finalised. -/
-theorem zombieSlotClass_two_le_finalised {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
-    {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot} {x : SeLe4n.ObjId}
-    {t : TCB} (h : 2 ≤ zombieSlotClass st root rootSlot cnode slot)
-    (hT : slotRetireTarget st cnode slot = x.word) (hO : st.getObject? x = some (.tcb t)) :
-    zombieThreadFinalised st t = true := by
-  unfold zombieSlotClass at h
-  simp only [hT, hO] at h
-  split at h
-  · omega
-  · split at h
-    · omega
-    · split at h
-      · next hF => exact hF
-      · omega
+  cspaceDeleteSlotFinalising_lower hQ (cspaceDeleteSlotFinalising_of_admitted (ec := ec) hA) hO |>.imp id .inl
 
 /-- **The finalisation of a thread's slot target is the thread's**, or nothing
 when the thread's table back-links are not clear. -/
@@ -368,22 +360,19 @@ theorem unfinalisedThreads_of_kept {st st1 : SystemState} (hW : finaliseWriteAny
       · have := hKept.2 _ hh; rw [htid, hF0.2] at this; cases this
     simp [hq'', hH] at hF'
 
-/-- **The finalisation the loop runs at a slot of class `1`** keeps what every
-unit keeps, writes no slot and does not raise the measure; when the slot's class
-is at least `2` after it, the thread it names is finalised, so the measure has
-fallen. -/
-theorem finaliseFinalObject_lower {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
-    {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
-    (hQ : deleteProgressCarrier st) (h1 : zombieSlotClass st root rootSlot cnode slot = 1) :
+/-- **A thread's finalisation keeps what every unit keeps and writes no slot**;
+when the slot's class is `holder` after it, the thread the slot names is
+finalised, so the measure has fallen. -/
+theorem finaliseFinalObject_lower {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hQ : deleteProgressCarrier st) (h1 : zombieSlotClass st cnode slot = .thread) :
     deleteProgressCarrier (finaliseFinalObject (slotRetireTarget st cnode slot) st) ∧
       (∀ r, (finaliseFinalObject (slotRetireTarget st cnode slot) st).slotCapAt r =
         st.slotCapAt r) ∧
-      deleteMeasureLe st (finaliseFinalObject (slotRetireTarget st cnode slot) st) ∧
-      (2 ≤ zombieSlotClass (finaliseFinalObject (slotRetireTarget st cnode slot) st) root
-          rootSlot cnode slot →
+      (zombieSlotClass (finaliseFinalObject (slotRetireTarget st cnode slot) st) cnode slot =
+          .holder →
         deleteMeasureLt st (finaliseFinalObject (slotRetireTarget st cnode slot) st)) := by
-  obtain ⟨x, t, hT, hO, hF⟩ := zombieSlotClass_eq_one h1
-  obtain ⟨x0, -, hT0, hn0, -⟩ := zombieSlotClass_ne_zero hQ.1 (by rw [h1]; decide)
+  obtain ⟨x, t, hT, hO, hF⟩ := zombieSlotClass_thread h1
+  obtain ⟨x0, -, hT0, hn0, -⟩ := zombieSlotClass_ne_leaf hQ.1 (by rw [h1]; decide)
   have hx0 : x0 = x := by
     have : x0.word = x.word := hT0.symm.trans hT
     cases x0; cases x; exact congrArg _ this
@@ -402,31 +391,183 @@ theorem finaliseFinalObject_lower {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   have hInv1 : st1.objects.invExt := hR1.2.1.2.1
   have hSub := unfinalisedThreads_of_kept hW hKept
   have hL1 := occupiedSlots_length_eq hQ.invExt hInv1 hE1
-  have hL2 := nodup_length_le (unfinalisedThreads_nodup hInv1) (k := unfinalisedThreads st) hSub
-  refine ⟨⟨hB1, hR1⟩, hE1, .inr ⟨hL1, hL2⟩, fun h2 => .inr ⟨hL1, ?_⟩⟩
+  refine ⟨⟨hB1, hR1⟩, hE1, fun h2 => .inr ⟨hL1, .inl ?_⟩⟩
   refine unfinalisedThreads_length_lt hInv1 hSub (mem_unfinalisedThreads.2 ⟨t, hO, hF⟩) ?_
   intro hx
   obtain ⟨t1, hO1, hF1⟩ := mem_unfinalisedThreads.1 hx
-  obtain ⟨x', -, hT', hn', -⟩ := zombieSlotClass_ne_zero (root := root) (rootSlot := rootSlot)
-    (cnode := cnode) (slot := slot) hB1 (by omega)
+  obtain ⟨x', -, hT', hn', -⟩ := zombieSlotClass_ne_leaf hB1 (by rw [h2]; decide)
   have hxx : x' = x0 := namesAt_unique ((SystemState.namesAt_of_eq (hE1 _)).1 hn') hn0
   subst hxx
-  rw [zombieSlotClass_two_le_finalised h2 hT' hO1] at hF1
+  rw [zombieSlotClass_holder_finalised h2 hT' hO1] at hF1
   cases hF1
 
-/-- **A slot of nonzero class names an object with a slot left to empty**, so a
-pass's fresh budget (`zombieObjectSlots`) is not `0`. -/
-theorem zombieObjectSlots_pos_of_class {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
-    {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
-    (hB : capabilityInvariantBundle st) (h : zombieSlotClass st root rootSlot cnode slot ≠ 0) :
-    0 < zombieObjectSlots st (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) := by
-  obtain ⟨x, o, hT, -, -, hO, hN, -⟩ := zombieSlotClass_ne_zero hB h
-  rw [show (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) = x by rw [hT]]
-  rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, -, hs, -⟩
-  · exact absurd h0 hN
-  have := zombieObjectSlots_bound st x (SeLe4n.Slot.ofNat k)
-    (by unfold SystemState.slotCapAt; rw [hO]; exact hs)
+/-- **The unit at a thread lowers the measure**: the thread is finalised, or, were
+it not, its slot is emptied. -/
+theorem zombieFinaliseSlot_lower (ec : Concurrency.CoreId) {st : SystemState}
+    {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot} (hQ : deleteProgressCarrier st)
+    (h1 : zombieSlotClass st cnode slot = .thread) :
+    deleteProgressCarrier (zombieFinaliseSlot ec cnode slot st) ∧
+      deleteMeasureLt st (zombieFinaliseSlot ec cnode slot st) := by
+  obtain ⟨hQ1, hE1, hL⟩ := finaliseFinalObject_lower hQ h1
+  unfold zombieFinaliseSlot
+  dsimp only
+  split
+  · next h2 => exact ⟨hQ1, hL h2⟩
+  · have hO : (finaliseFinalObject (slotRetireTarget st cnode slot) st).slotCapAt
+        ⟨cnode, slot⟩ ≠ none := by
+      rw [hE1]; exact slotCapAt_ne_none_of_class hQ.1 (by rw [h1]; decide)
+    obtain ⟨hQ2, hS⟩ := zombieDeleteSlot_lower ec cnode slot hQ1 hO
+    refine ⟨hQ2, .inl ?_⟩
+    rw [← occupiedSlots_length_eq hQ.invExt hQ1.invExt hE1]
+    exact hS
+
+/-- **An exchange keeps every thread's finalisation**: no thread's links and no
+core's hold are written. -/
+theorem exchangeSlots_unfinalisedThreads {st : SystemState} (hInv : st.objects.invExt)
+    (a b : SlotRef) :
+    ∀ y ∈ unfinalisedThreads (st.exchangeSlots a b), y ∈ unfinalisedThreads st := by
+  have hK : ∀ t' t : TCB, t'.tid = t.tid → threadLinksQuiescent t' = threadLinksQuiescent t →
+      ∀ s : SystemState, s.scheduler = st.scheduler → s.machine = st.machine →
+        zombieThreadFinalised s t' = zombieThreadFinalised st t := by
+    intro t' t e1 e2 s e3 e4
+    unfold zombieThreadFinalised threadHeldOnSomeCore threadCurrentOnSomeCore
+    rw [e1, e2, e3, e4]
+  have hQ := SystemState.exchangeSlots_closed
+    (fun s => s.scheduler = st.scheduler ∧ s.machine = st.machine ∧
+      ∀ (y : SeLe4n.ObjId) (t' : TCB), s.objects[y]? = some (.tcb t') →
+        ∃ t, st.objects[y]? = some (.tcb t) ∧ t'.tid = t.tid ∧
+          threadLinksQuiescent t' = threadLinksQuiescent t)
+    (by
+      intro s s' r o cap hI hs hO hH _ hS
+      refine ⟨(storeObject_scheduler_eq s s' _ _ hS).trans hs.1,
+        (storeObject_machine_eq s s' _ _ hS).trans hs.2.1, fun y t' hy => ?_⟩
+      by_cases hc : y = r.cnode
+      · subst hc
+        rw [storeObject_objects_eq s s' _ _ hI hS] at hy
+        cases o with
+        | tcb t =>
+          obtain ⟨t0, h0, e1, e2⟩ := hs.2.2 _ t hO
+          cases hy
+          exact ⟨t0, h0, e1, e2⟩
+        | _ => simp [KernelObject.holdsSlots, KernelObject.insertSlotCap] at hH hy
+      · rw [storeObject_objects_ne s s' _ y _ hc hI hS] at hy
+        exact hs.2.2 y t' hy)
+    (fun _ _ h => h)
+    (by
+      intro s s' hI hs hR
+      have hF := hR.fields
+      refine ⟨(by rw [hF]; exact hs.1), (by rw [hF]; exact hs.2.1), fun y t' hy => ?_⟩
+      obtain ⟨t, ht, e1, e2⟩ : ∃ t, s.objects[y]? = some (.tcb t) ∧ t'.tid = t.tid ∧
+          threadLinksQuiescent t' = threadLinksQuiescent t := by
+        have e := (hR.agree hI y).map_withoutLinks
+        rw [hy] at e
+        cases hO : s.objects[y]? with
+        | none => rw [hO] at e; cases e
+        | some o =>
+          rw [hO] at e
+          simp only [Option.map_some, Option.some.injEq] at e
+          cases o with
+          | tcb t =>
+            simp only [KernelObject.withoutLinks, KernelObject.tcb.injEq] at e
+            exact ⟨t, rfl, (congrArg TCB.tid e :), (congrArg threadLinksQuiescent e :)⟩
+          | _ => cases e
+      obtain ⟨t0, h0, e3, e4⟩ := hs.2.2 y t ht
+      exact ⟨t0, h0, e1.trans e3, e2.trans e4⟩)
+    hInv a b ⟨rfl, rfl, fun _ t h => ⟨t, h, rfl, rfl⟩⟩
+  intro y hy
+  obtain ⟨t', hO', hF'⟩ := mem_unfinalisedThreads.1 hy
+  obtain ⟨t, hO, e1, e2⟩ := hQ.2.2 y t' hO'
+  exact mem_unfinalisedThreads.2 ⟨t, hO, by rw [← hK t' t e1 e2 _ hQ.1 hQ.2.1]; exact hF'⟩
+
+/-- **An exchange lowers the measure** when the first slot names the second's
+holder, stands elsewhere, and is the only slot naming it: the same number of
+slots are occupied and no thread stops being finalised, and the holder's own
+capability is now in the holder. -/
+theorem exchangeSlots_lower {st : SystemState} (hQ : deleteProgressCarrier st) {a b : SlotRef}
+    (hab : b ≠ a) (hn : SystemState.namesAt st.slotCapAt a b.cnode) (hf : st.capFinalSpec a)
+    (hne : a.cnode ≠ b.cnode) (hb : st.slotCapAt b ≠ none) :
+    deleteProgressCarrier (st.exchangeSlots a b) ∧
+      deleteMeasureLt st (st.exchangeSlots a b) := by
+  have ha : st.slotCapAt a ≠ none := by
+    obtain ⟨c, hc, -⟩ := hn; rw [hc]; exact Option.some_ne_none c
+  have hR1 := exchangeSlots_preserves_reachableDeleteBundle hQ.2 a b
+  have hInv1 : (st.exchangeSlots a b).objects.invExt := hR1.2.1.2.1
+  refine ⟨⟨exchangeSlots_preserves_capabilityInvariantBundle hQ.1 a b, hR1⟩, ?_⟩
+  have hS := exchangeSlots_slotCapAt_shape hQ.invExt ha hb
+  have hOcc : ∀ r, (st.exchangeSlots a b).slotCapAt r ≠ none ↔
+      st.slotCapAt (CapDerivationTree.swapSlot a b r) ≠ none := fun r => (hS r).isSome
+  have hNm : ∀ r x, SystemState.namesAt (st.exchangeSlots a b).slotCapAt r x ↔
+      SystemState.namesAt st.slotCapAt (CapDerivationTree.swapSlot a b r) x := fun r x =>
+    namesAt_of_sameShape (hS r)
+  have hU := nodup_length_le (unfinalisedThreads_nodup hInv1) (k := unfinalisedThreads st)
+    (exchangeSlots_unfinalisedThreads hQ.invExt a b)
+  generalize st.exchangeSlots a b = st1 at hInv1 hOcc hNm hU ⊢
+  have hSw := CapDerivationTree.swapSlot_swapSlot a b
+  have hMem : ∀ r, r ∈ occupiedSlots st1 ↔
+      r ∈ (occupiedSlots st).map (CapDerivationTree.swapSlot a b) := fun r => by
+    rw [CapDerivationTree.mem_map_swapSlot, mem_occupiedSlots, mem_occupiedSlots, hOcc]
+  have hL1 := nodup_length_le (occupiedSlots_nodup hInv1) fun r h => (hMem r).1 h
+  have hL2 := nodup_length_le (CapDerivationTree.nodup_map_swapSlot (occupiedSlots_nodup hQ.invExt))
+    fun r h => (hMem r).2 h
+  rw [List.length_map] at hL1 hL2
+  have hAf : a ∈ foreignSlots st := mem_foreignSlots.2 ⟨ha, fun h => hne (namesAt_unique h hn)⟩
+  have hF := nodup_length_le (foreignSlots_nodup hInv1)
+    (k := ((foreignSlots st).erase a).map (CapDerivationTree.swapSlot a b)) fun r hr => by
+      obtain ⟨h1, h2⟩ := mem_foreignSlots.1 hr
+      rw [hOcc] at h1
+      rw [hNm] at h2
+      rw [CapDerivationTree.mem_map_swapSlot]
+      by_cases hrb : r = b
+      · subst hrb
+        rw [CapDerivationTree.swapSlot_right] at h2
+        exact absurd hn h2
+      by_cases hra : r = a
+      · subst hra
+        rw [CapDerivationTree.swapSlot_left]
+        exact (List.mem_erase_of_ne hab).2 (mem_foreignSlots.2 ⟨hb, hf _ hn _ hab⟩)
+      · rw [CapDerivationTree.swapSlot_of_ne hra hrb] at h1 h2 ⊢
+        exact (List.mem_erase_of_ne hra).2 (mem_foreignSlots.2 ⟨h1, h2⟩)
+  rw [List.length_map, List.length_erase_of_mem hAf] at hF
+  have := List.length_pos_of_mem hAf
+  unfold deleteMeasureLt
   omega
+
+/-- **A unit from a slot down lowers the measure.**  Below the top the unit came
+down through a slot naming this one's object (`hP`), so the slot's own capability,
+its object's last, names another object, as an exchange needs. -/
+theorem deleteUnitAt_lower (ec : Concurrency.CoreId) (depth : UInt64) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) {st : SystemState} (hQ : deleteProgressCarrier st)
+    (hO : st.slotCapAt ⟨cnode, slot⟩ ≠ none)
+    (hP : depth = 0 → ∃ p, p ≠ ⟨cnode, slot⟩ ∧ SystemState.namesAt st.slotCapAt p cnode) :
+    deleteProgressCarrier (deleteUnitAt ec depth cnode slot (zombieSlotClass st cnode slot) st) ∧
+      deleteMeasureLt st (deleteUnitAt ec depth cnode slot (zombieSlotClass st cnode slot) st) := by
+  generalize hc : zombieSlotClass st cnode slot = cls
+  fun_induction deleteUnitAt ec depth cnode slot cls st
+  case case1 => exact (zombieDeleteSlot_lower ec _ _ hQ hO).imp id .inl
+  case case2 => exact zombieFinaliseSlot_lower ec hQ hc
+  all_goals
+    obtain ⟨y, o, hT, hn, hf, -, hs, hne⟩ := zombieSlotClass_ne_leaf hQ.1 (by rw [hc]; decide)
+    rw [← show (⟨slotRetireTarget _ _ _⟩ : SeLe4n.ObjId) = y from congrArg SeLe4n.ObjId.mk hT]
+      at hn hs hne
+  case case3 => exact (zombieDeleteSlot_lower ec _ _ hQ hs).imp id .inl
+  case case4 =>
+    obtain ⟨p, hpne, hpn⟩ := hP rfl
+    refine exchangeSlots_lower hQ hne hn hf (fun e => ?_) hs
+    dsimp only at e
+    rw [e] at hpn
+    exact hf _ hn p hpne hpn
+  case case5 ih =>
+    exact ih hs (fun _ => ⟨_, hne.symm, hn⟩) rfl
+
+/-- **One unit of the delete loop, on an occupied goal slot, lowers the measure**
+and keeps what every unit keeps. -/
+theorem deleteUnit_lower (ec : Concurrency.CoreId) (zc : SeLe4n.ObjId) (zs : SeLe4n.Slot)
+    {st : SystemState} (hQ : deleteProgressCarrier st) (hO : st.slotCapAt ⟨zc, zs⟩ ≠ none) :
+    deleteProgressCarrier (deleteUnit ec zc zs st) ∧ deleteMeasureLt st (deleteUnit ec zc zs st) := by
+  unfold deleteUnit
+  split
+  · next hA => exact cspaceDeletePerformAt_lower ec hQ hA hO
+  · exact deleteUnitAt_lower ec 8 zc zs hQ hO (fun h => absurd h (by decide))
 
 -- ============================================================================
 -- §4  Every stopped run of the loop lowers the measure
@@ -434,214 +575,35 @@ theorem zombieObjectSlots_pos_of_class {root : SeLe4n.ObjId} {rootSlot : SeLe4n.
 
 /-- WS-SX SX53.3 part 2: **every run of the delete loop that stops leaves a
 state below the one it started from** (`s0`), on a state every unit's carrier
-holds in.  The loop counts a unit after every write step and stops only after
-one, so it is enough that each unit it counts has lowered the measure by the
-time it is counted: a slot's delete empties an occupied slot (a pass stands only
-on a slot of nonzero class, looks next only at a slot its object holds, and a
-revoked child the source names is occupied); a finalisation that lets the pass
-go down has finalised the thread its slot names; the units that write nothing
-(a pass whose budget is spent, a revoked child already gone) come only after a
-unit that has.  The run's invariant says so: the measure has not risen since
-`s0`, and has fallen once a unit has run, once a pass's budget is spent, and
-before a revocation's final delete of a slot already empty. -/
+holds in: the loop stops only after a unit, and every unit lowers the measure
+(`deleteUnit_lower`). -/
 theorem deleteLoopK_progress (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
-    (srcSlot : SeLe4n.Slot) (revoking : Bool) (s0 : SystemState) :
-    ∀ (zc : SeLe4n.ObjId) (zs : SeLe4n.Slot) (units ph depth budget : Nat)
-      (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (cls : Nat) (st : SystemState),
-      deleteProgressCarrier st → deleteMeasureLe s0 st →
-      (1 ≤ units → deleteMeasureLt s0 st) →
-      (ph = 1 → cls ≠ 0 ∧ cls = zombieSlotClass st zc zs cnode slot) →
-      (ph = 1 → budget = 0 → deleteMeasureLt s0 st) →
-      (revoking = true → ph ≠ 3 → deleteMeasureLt s0 st ∨ st.slotCapAt ⟨zc, zs⟩ ≠ none) →
-      deleteLoopK (fun _ => True) (fun s => deleteMeasureLt s0 s) (fun _ => True) ec src srcSlot
-        revoking zc zs units ph depth budget cnode slot cls st := by
-  intro zc zs units ph depth budget cnode slot cls st hQ hLe hU1 h1 hB0 hR6
-  by_cases hU : deleteWorkUnitLimit ≤ units
-  · rw [deleteLoopK.eq_def, dif_pos hU]
-    exact deletePreemptionExit_of (fun _ => trivial) (hU1 (by unfold deleteWorkUnitLimit at hU; omega))
-  obtain hph | hph | hph | hph | hph : ph = 0 ∨ ph = 1 ∨ ph = 2 ∨ ph = 3 ∨ 4 ≤ ph := by omega
-  · -- the slot's own final delete
-    rw [hph, deleteLoopK.eq_def, dif_neg hU]
-    try dsimp only
-    split
-    · next hO =>
-      obtain ⟨hQ2, hLt2⟩ := zombieDeleteSlot_lower ec zc zs hQ (Option.isSome_iff_ne_none.1 hO)
-      have hLt := hLe.trans_lt hLt2
-      split
-      · exact deletePreemptionExit_of (fun _ => trivial) hLt
-      · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 3 0 0 cnode slot 0 _ hQ2
-          hLt.le (fun _ => hLt) (fun h => by cases h) (fun h => by cases h)
-          (fun _ h => absurd rfl h)
-    · next hO =>
-      split
-      · next hR =>
-        try dsimp only
-        split
-        · trivial
-        · have hLt : deleteMeasureLt s0 st := by
-            rcases hR6 hR (by omega) with h | h
-            · exact h
-            · exact absurd (Option.isSome_iff_ne_none.2 h) hO
-          split
-          · exact deletePreemptionExit_of (fun _ => trivial) hLt
-          · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 3 0 0 cnode slot 0 st hQ
-              hLt.le (fun _ => hLt) (fun h => by cases h) (fun h => by cases h)
-              (fun _ h => absurd rfl h)
-      · trivial
-  · -- inside a pass
-    rw [hph, deleteLoopK.eq_def, dif_neg hU]
-    obtain ⟨hc, hcls⟩ := h1 hph
-    have hOcc : st.slotCapAt ⟨cnode, slot⟩ ≠ none := slotCapAt_ne_none_of_class hQ.1 (hcls ▸ hc)
-    try dsimp only
-    split
-    · split
-      · obtain ⟨hQ2, hLt2⟩ := zombieDeleteSlot_lower ec cnode slot hQ hOcc
-        have hLt := hLe.trans_lt hLt2
-        try dsimp only
-        split
-        · exact deletePreemptionExit_of (fun _ => trivial) hLt
-        · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 2 0 0 _ _ 0 _ hQ2 hLt.le
-            (fun _ => hLt) (fun h => by cases h) (fun h => by cases h) (fun _ _ => .inl hLt)
-      · trivial
-    · have hLt := hB0 hph rfl
-      split
-      · exact deletePreemptionExit_of (fun _ => trivial) hLt
-      · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 2 0 0 _ _ 0 st hQ hLt.le
-          (fun _ => hLt) (fun h => by cases h) (fun h => by cases h) (fun _ _ => .inl hLt)
-    · split
-      · next h0 => exact absurd h0 hc
-      · try dsimp only
-        have hst1 : deleteProgressCarrier
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st) ∧
-            (∀ r, (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st
-              else st).slotCapAt r = st.slotCapAt r) ∧
-            deleteMeasureLe st
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st) ∧
-            (cls = 1 → 2 ≤ zombieSlotClass
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st)
-              zc zs cnode slot → deleteMeasureLt st
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st)) := by
-          split
-          · next h1' =>
-            obtain ⟨a, b, c, d⟩ := finaliseFinalObject_lower (root := zc) (rootSlot := zs) hQ
-              (hcls.symm.trans h1')
-            exact ⟨a, b, c, fun _ => d⟩
-          · next h1' => exact ⟨hQ, fun _ => rfl, .refl st, fun h => absurd h h1'⟩
-        have hc1 : (if cls = 1 then zombieSlotClass
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st)
-              zc zs cnode slot else cls) =
-            zombieSlotClass
-              (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st else st)
-              zc zs cnode slot := by
-          split
-          · rfl
-          · exact hcls
-        rw [hc1]
-        generalize (if cls = 1 then finaliseFinalObject (slotRetireTarget st cnode slot) st
-          else st) = st1 at hst1 ⊢
-        obtain ⟨hQ1, hE1, hLe1, hFin⟩ := hst1
-        have hLe01 := hLe.trans hLe1
-        split
-        · split
-          · have hO1 : st1.slotCapAt ⟨cnode, slot⟩ ≠ none := by rw [hE1]; exact hOcc
-            obtain ⟨hQ2, hLt2⟩ := zombieDeleteSlot_lower ec cnode slot hQ1 hO1
-            have hLt := hLe01.trans_lt hLt2
-            split
-            · exact deletePreemptionExit_of (fun _ => trivial) hLt
-            · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 2 0 0 _ _ 0 _ hQ2
-                hLt.le (fun _ => hLt) (fun h => by cases h) (fun h => by cases h)
-                (fun _ _ => .inl hLt)
-          · trivial
-        · next hlt =>
-          split
-          · split
-            · trivial
-            · have hO2 := slotCapAt_ne_none_of_next (root := zc) (rootSlot := zs) hQ1.1 hlt
-              obtain ⟨hQ2, hLt2⟩ := zombieDeleteSlot_lower ec _ _ hQ1 hO2
-              have hLt := hLe01.trans_lt hLt2
-              split
-              · exact deletePreemptionExit_of (fun _ => trivial) hLt
-              · split
-                · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 2 0 0 _ _ 0 _ hQ2
-                    hLt.le (fun _ => hLt) (fun h => by cases h) (fun h => by cases h)
-                    (fun _ _ => .inl hLt)
-                · next hc2 =>
-                  exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 1 _ _ _ _ _ _ hQ2
-                    hLt.le (fun _ => hLt) (fun _ => ⟨hc2, rfl⟩) (fun _ _ => hLt)
-                    (fun _ _ => .inl hLt)
-          · next hj =>
-            have hPos := zombieObjectSlots_pos_of_class (root := zc) (rootSlot := zs) hQ1.1 hj
-            split
-            · next hcls1 =>
-              have hLt := hLe.trans_lt (hFin hcls1 (by omega))
-              split
-              · exact deletePreemptionExit_of (fun _ => trivial) hLt
-              · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 1 _ _ _ _ _ _ hQ1
-                  hLt.le (fun _ => hLt) (fun _ => ⟨hj, rfl⟩) (fun _ h => by omega)
-                  (fun _ _ => .inl hLt)
-            · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 1 _ _ _ _ _ _ hQ1 hLe01
-                (fun h => (hU1 h).trans_le hLe1) (fun _ => ⟨hj, rfl⟩) (fun _ h => by omega)
-                (fun hr _ => (hR6 hr (by omega)).imp (fun h => h.trans_le hLe1)
-                  (fun h => by rw [hE1]; exact h))
-  · -- a pass's head
-    rw [hph, deleteLoopK.eq_def, dif_neg hU]
-    try dsimp only
-    split
-    · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 0 0 0 _ _ 0 st hQ hLe hU1
-        (fun h => by cases h) (fun h => by cases h) (fun hr _ => hR6 hr (by omega))
-    · next hc =>
-      have hPos := zombieObjectSlots_pos_of_class (root := zc) (rootSlot := zs) hQ.1 hc
-      exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 1 _ _ _ _ _ st hQ hLe hU1
-        (fun _ => ⟨hc, rfl⟩) (fun _ h => by omega) (fun hr _ => hR6 hr (by omega))
-  · -- the revocation's head
-    rw [hph, deleteLoopK.eq_def, dif_neg hU]
-    try dsimp only
-    split
-    · split
-      · trivial
-      · next hfc =>
-        split
-        · next hD =>
-          have hO := slotCapAt_ne_none_of_firstChild hQ.1 ⟨hfc, rfl, rfl⟩
-          obtain ⟨hQ2, hLt2⟩ := cspaceDeletePerformAt_lower ec hQ hD hO
-          have hLt := hLe.trans_lt hLt2
-          split
-          · exact deletePreemptionExit_of (fun _ => trivial) hLt
-          · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 3 0 0 cnode slot 0 _ hQ2
-              hLt.le (fun _ => hLt) (fun h => by cases h) (fun h => by cases h)
-              (fun _ h => absurd rfl h)
-        · exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 2 0 0 _ _ 0 st hQ hLe hU1
-            (fun h => by cases h) (fun h => by cases h)
-            (fun _ _ => .inr (slotCapAt_ne_none_of_firstChild hQ.1 ⟨hfc, rfl, rfl⟩))
-    · trivial
-  · -- past the phases: the slot's own final delete, as at phase `0`
-    rw [show ph = (ph - 4) + 4 by omega, deleteLoopK_phase_past]
-    exact deleteLoopK_progress ec src srcSlot revoking s0 _ _ _ 0 depth budget cnode slot cls st
-      hQ hLe hU1 (fun h => by cases h) (fun h => by cases h) (fun hr _ => hR6 hr (by omega))
-  termination_by _ _ units ph depth budget =>
-    (deleteWorkUnitLimit - units, deletePhaseRank ph, depth, budget)
-  decreasing_by
-    all_goals simp_wf
-    all_goals first
-      | (apply Prod.Lex.left; omega)
-      | (apply Prod.Lex.right; apply Prod.Lex.right; apply Prod.Lex.left; omega)
-      | (apply Prod.Lex.right; apply Prod.Lex.left; simp [deletePhaseRank]; done)
-      | (apply Prod.Lex.right; apply Prod.Lex.left; unfold deletePhaseRank; split <;> split <;> omega)
-      | (subst_vars; apply Prod.Lex.right; apply Prod.Lex.right; apply Prod.Lex.left; omega)
+    (srcSlot : SeLe4n.Slot) (revoking : Bool) (s0 : SystemState) (units : UInt64)
+    (st : SystemState) (hQ : deleteProgressCarrier st)
+    (hS : st = s0 ∧ units = 0 ∨ deleteMeasureLt s0 st) :
+    deleteLoopK (fun _ => True) (fun s => deleteMeasureLt s0 s) (fun _ => True) ec src srcSlot
+      revoking units st := by
+  fun_induction deleteLoopK (fun _ : SystemState => True) (fun s => deleteMeasureLt s0 s)
+    (fun _ => True) ec src srcSlot revoking units st
+  case case1 => trivial
+  case case2 => trivial
+  case case3 => trivial
+  case case4 h => exact hS.resolve_left fun e => h.1 e.2
+  case case5 h1 h2 h3 ih =>
+    obtain ⟨hQ1, hL⟩ := deleteUnit_lower ec _ _ hQ
+      (fun e => h2 (Option.isNone_iff_eq_none.2 e))
+    refine ih hQ1 (.inr ?_)
+    rcases hS with ⟨rfl, -⟩ | h
+    · exact hL
+    · exact h.trans hL
 
 /-- WS-SX SX53.3 part 2: **a run of the delete loop that stops leaves a lower
-state**: from a revocation's head (phase `3`) or a delete's pass head (phase
-`2`), with no unit counted yet, on a state every unit's carrier holds in. -/
+state**, with no unit counted yet, on a state every unit's carrier holds in. -/
 theorem deleteLoop_stops_lower (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
-    (srcSlot : SeLe4n.Slot) (revoking : Bool) (zc : SeLe4n.ObjId) (zs : SeLe4n.Slot)
-    (ph : Nat) (hph : ph = 2 ∨ ph = 3) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot)
-    {st : SystemState} (hQ : deleteProgressCarrier st)
-    (hR : revoking = true → ph = 2 → st.slotCapAt ⟨zc, zs⟩ ≠ none)
-    (hS : deleteLoopStops ec src srcSlot revoking zc zs 0 ph 0 0 cnode slot 0 st = true) :
-    deleteMeasureLt st (deleteLoop ec src srcSlot revoking zc zs 0 ph 0 0 cnode slot 0 st) := by
-  have hK := deleteLoopK_progress ec src srcSlot revoking st zc zs 0 ph 0 0 cnode slot 0 st hQ
-    (.refl st) (fun h => absurd h (by decide)) (fun h => by omega) (fun h => by omega)
-    (fun hr h3 => .inr (hR hr (by omega)))
+    (srcSlot : SeLe4n.Slot) (revoking : Bool) {st : SystemState} (hQ : deleteProgressCarrier st)
+    (hS : deleteLoopStops ec src srcSlot revoking 0 st = true) :
+    deleteMeasureLt st (deleteLoop ec src srcSlot revoking 0 st) := by
+  have hK := deleteLoopK_progress ec src srcSlot revoking st 0 st hQ (.inl ⟨rfl, rfl⟩)
   rw [deleteLoopK_eq, if_pos hS] at hK
   exact hK
 
@@ -655,19 +617,21 @@ theorem zombieDeleteRun_stops_lower (ec : Concurrency.CoreId) (cnode : SeLe4n.Ob
   unfold zombieDeleteRun
   split at hS
   · cases hS
-  · next hA =>
-    rw [if_neg hA]
-    exact deleteLoop_stops_lower ec cnode slot false cnode slot 2 (.inl rfl) cnode slot hQ
-      (fun h => by cases h) hS
+  next hA =>
+  rw [if_neg hA]
+  split at hS
+  · cases hS
+  next hL =>
+  rw [if_neg hL]
+  exact deleteLoop_stops_lower ec cnode slot false hQ hS
 
 /-- WS-SX SX53.3 part 2: **a revocation that stops leaves a lower state**, on a
 state every unit's carrier holds in. -/
 theorem cspaceRevokePerformAt_stops_lower (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) {st : SystemState} (hQ : deleteProgressCarrier st)
-    (hS : deleteLoopStops ec cnode slot true cnode slot 0 3 0 0 cnode slot 0 st = true) :
+    (hS : deleteLoopStops ec cnode slot true 0 st = true) :
     deleteMeasureLt st (cspaceRevokePerformAt ec cnode slot st) :=
-  deleteLoop_stops_lower ec cnode slot true cnode slot 3 (.inr rfl) cnode slot hQ
-    (fun _ h => by cases h) hS
+  deleteLoop_stops_lower ec cnode slot true hQ hS
 
 /-- WS-SX SX53.3 part 2: **a zombie delete's arm answers `preempted` only with
 a lower state**: the state it commits for the restart is below the one it was

@@ -580,6 +580,64 @@ theorem slotRetireTarget_of_empty {st : SystemState} {cnode : SeLe4n.ObjId}
     slotRetireTarget st cnode slot = 0 := by
   unfold slotRetireTarget; rw [h]
 
+/-- **What a nonzero retire word names**: the slot's capability names the
+target (`Capability.namedObject`: by `.object`, as a reply capability's reply,
+or as an ASID pool capability's pool object), and the capability is final as the
+store reads it (`SystemState.capIsFinal`). -/
+theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hT : slotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
+      st.capIsFinal cnode slot = true := by
+  unfold slotRetireTarget at hT ⊢
+  cases hL : st.slotCapAt ⟨cnode, slot⟩ with
+  | none => rw [hL] at hT; exact absurd rfl hT
+  | some c =>
+    rw [hL] at hT
+    dsimp only at hT ⊢
+    cases hTg : c.target with
+    | object x =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | replyCap r =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
+    | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | asidPool _ =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
+    | irqHandler l =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+
 /-- **The kind a final delete retires is the kind its capability names**, as
 seL4's `finaliseCap` dispatches on the capability's type: the target was named
 by an `.object` capability, or is a reply, a CNode or an ASID pool named by a

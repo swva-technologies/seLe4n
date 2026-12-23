@@ -215,8 +215,8 @@ the delete is the slot emptied, after which the copy's checks hold
 
 /-- **Whether the line's node slot holds a notification capability**: its
 capability names a notification object.  Its delete then finalises at most that
-notification, which holds no capability, so the zombie loop has no pass to run
-(`zombieSlotClass` is `0`) and the delete's teardown has no page or table to
+notification, which holds no capability, so the zombie loop does not run
+(`zombieSlotClass` is `leaf`) and the delete's teardown has no page or table to
 take out. -/
 @[inline] def irqNodeHoldsNotificationCap (st : SystemState) (line : Nat) : Bool :=
   match st.slotCapAt ⟨irqNodeId line, irqNodeSlot⟩ with
@@ -609,8 +609,8 @@ theorem irqNodeHoldsNotificationCap_parts {st : SystemState} {line : Nat}
     | _ => rw [ht] at h; cases h
 
 /-- **The zombie delete of a slot holding a notification capability is one
-finalising delete**: a notification holds no capability, so the loop runs no
-pass (`zombieSlotClass` is `0`), and the capability names no page or table, so
+finalising delete**: a notification holds no capability, so the loop does not
+run (`zombieSlotClass` is `leaf`), and the capability names no page or table, so
 the delete's teardown has nothing to take out. -/
 theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : SystemState}
     {line : Nat} (hC : cnodeInvoked (irqNodeId line) st = true)
@@ -628,7 +628,7 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
   split
   · rfl
   · next hD =>
-    have hCls : zombieSlotClass st (irqNodeId line) irqNodeSlot (irqNodeId line) irqNodeSlot = 0 := by
+    have hCls : zombieSlotClass st (irqNodeId line) irqNodeSlot = .leaf := by
       unfold zombieSlotClass slotRetireTarget
       rw [hc]
       simp only [ht]
@@ -640,10 +640,7 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
       · simp
     rw [show (irqNodeAddr line).cnode = irqNodeId line from rfl,
       show (irqNodeAddr line).slot = irqNodeSlot from rfl,
-      deleteLoop_pass_class_zero (by decide) hCls, deleteLoop_final_delete (by decide)
-        (slotCapAt_isSome_of_not_deleteAdmitted
-          (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked (addr := ⟨irqNodeId line, irqNodeSlot⟩) hC)
-          (by simpa using hD))]
+      if_pos hCls]
     unfold zombieDeleteSlot
     rw [if_pos (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked
       (addr := ⟨irqNodeId line, irqNodeSlot⟩) hC)]

@@ -587,6 +587,7 @@ theorem copyThreadSpacesZombie_preserves_capabilityInvariantBundle (ec : Concurr
   copyThreadSpacesZombie_closed capabilityInvariantBundle
     (fun c s s' hs hD => cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle ec c s s' hs hD)
     (fun d s hs => finaliseFinalObject_preserves_capabilityInvariantBundle d s hs)
+    (fun a b _ hs _ _ => exchangeSlots_preserves_capabilityInvariantBundle hs a b)
     (fun _ _ hs hS => copyThreadSpaces_preserves_capabilityInvariantBundle ec hs hS)
     hInv hStep
 

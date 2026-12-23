@@ -594,9 +594,6 @@ structure donationReadAgreement (st st' : SystemState) : Prop where
   scExists : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext),
     st.objects[oid]? = some (.schedContext sc) →
     ∃ sc', st'.objects[oid]? = some (.schedContext sc')
-  /-- every badged post-state slot capability sat in that slot before (the
-  slot contents `capabilityBadgesWellFormed` reads) -/
-  slotsBack : badgedSlotsBack st st'
   /-- every slot holds the same notification-binding codes, which
   `notificationBindingReciprocal` reads -/
   bindingCodes : sameNotificationBindings st st'
@@ -611,7 +608,6 @@ theorem refl (st : SystemState) : donationReadAgreement st st :=
    fun _ _ => Iff.rfl,
    fun _ _ => Iff.rfl,
    fun _ sc h => ⟨sc, h⟩,
-   badgedSlotsBack.refl st,
    sameNotificationBindings.refl st⟩
 
 /-- Transitivity — chain two donation stores. -/
@@ -640,7 +636,6 @@ theorem trans {st st' st'' : SystemState}
     intro oid sc h
     obtain ⟨sc', h'⟩ := h1.scExists oid sc h
     exact h2.scExists oid sc' h'
-  slotsBack := h1.slotsBack.trans h2.slotsBack
   bindingCodes := h1.bindingCodes.trans h2.bindingCodes
 
 end donationReadAgreement
@@ -657,7 +652,7 @@ theorem donationReadAgreement_of_schedContextStore
   have hAt := storeObject_objects_eq st st' scKey _ hObjInv hStore
   have hNe : ∀ (oid : SeLe4n.ObjId), oid ≠ scKey → st'.objects[oid]? = st.objects[oid]? :=
     fun oid h => storeObject_objects_ne st st' scKey oid _ h hObjInv hStore
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro oid tx hx
     by_cases hEq : oid = scKey
     · rw [hEq, hAt] at hx; cases hx
@@ -694,8 +689,6 @@ theorem donationReadAgreement_of_schedContextStore
     by_cases hEq : oid = scKey
     · exact ⟨scNew, by rw [hEq, hAt]⟩
     · exact ⟨sc, by rw [hNe oid hEq]; exact h⟩
-  · exact badgedSlotsBack.of_slotCap_back
-      (slotCap_back_of_storeObject hObjInv hPre hStore (funext fun _ => rfl))
   · exact sameNotificationBindings.of_storeObject hObjInv hStore (by rw [hPre]; rfl)
 
 /-- WS-RR RR2.5: the general TCB-field-update constructor — a state that rewrites
@@ -718,13 +711,9 @@ theorem donationReadAgreement_of_tcbFieldUpdateAgree
     (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      newTcb.spaceSlotCap sl = some c → c.badge = some b →
-        oldTcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     donationReadAgreement st st' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro oid tx hx
     by_cases hEq : oid = key
     · rw [hEq, hAt] at hx
@@ -771,13 +760,6 @@ theorem donationReadAgreement_of_tcbFieldUpdateAgree
     by_cases hEq : oid = key
     · rw [hEq, hPre] at h; cases h
     · exact ⟨sc, by rw [hFrame oid hEq]; exact h⟩
-  · intro oid o' sl c b h hL hB
-    by_cases hEq : oid = key
-    · rw [hEq, hAt] at h; cases h
-      rcases hSlots sl c b hL hB with h | h
-      · exact ⟨oid, .tcb oldTcb, sl, c, by rw [hEq]; exact hPre, h, hB⟩
-      · exact h
-    · rw [hFrame oid hEq] at h; exact ⟨oid, o', sl, c, h, hL, hB⟩
   · intro oid
     by_cases hEq : oid = key
     · rw [hEq, hAt, hPre]
@@ -798,14 +780,10 @@ theorem donationReadAgreement_of_tcbFieldUpdate
     (hBudget : newTcb.timeoutBudget = oldTcb.timeoutBudget)
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      newTcb.spaceSlotCap sl = some c → c.badge = some b →
-        oldTcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     donationReadAgreement st st' :=
   donationReadAgreement_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hPre hAt hFrame hIpc
-    (pendingMessageReadAgrees_of_eq hMsg) hNext hPrev hPPrev hBudget hReply hStash hSlots hBnc
+    (pendingMessageReadAgrees_of_eq hMsg) hNext hPrev hPPrev hBudget hReply hStash hBnc
 
 /-- WS-RR RR2.5: a `storeObject` replacing one TCB with another that differs
 **only** in `schedContextBinding` establishes the read agreement. -/
@@ -843,7 +821,7 @@ theorem donationReadAgreement_of_headClear
     (hObjInv : st.objects.invExt)
     (h : storeDonationHeadClear head? st = .ok st') :
     donationReadAgreement st st' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, storeDonationHeadClear_tcb_backward hObjInv h oid tx hx,
         rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -878,10 +856,6 @@ theorem donationReadAgreement_of_headClear
       · rw [hEq, hRead] at hSc; cases hSc
       · rw [storeObject_objects_ne st st' rid.toObjId oid _ hEq hObjInv hS]; exact hSc
   · rcases storeDonationHeadClear_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
-    · exact badgedSlotsBack.refl _
-    · exact badgedSlotsBack.of_slotCap_back
-        (slotCap_back_of_storeObject hObjInv hRead hS (funext fun _ => rfl))
-  · rcases storeDonationHeadClear_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
     · exact sameNotificationBindings.refl _
     · exact sameNotificationBindings.of_storeObject hObjInv hS (by rw [hRead]; rfl)
 
@@ -893,7 +867,7 @@ theorem donationReadAgreement_of_reHead
     (hObjInv : st.objects.invExt)
     (h : storeReplyReHead scId head? st = .ok st') :
     donationReadAgreement st st' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, storeReplyReHead_tcb_backward hObjInv h oid tx hx,
         rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -928,10 +902,6 @@ theorem donationReadAgreement_of_reHead
       · rw [hEq, hRead] at hSc; cases hSc
       · rw [storeObject_objects_ne st st' rid.toObjId oid _ hEq hObjInv hS]; exact hSc
   · rcases storeReplyReHead_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
-    · exact badgedSlotsBack.refl _
-    · exact badgedSlotsBack.of_slotCap_back
-        (slotCap_back_of_storeObject hObjInv hRead hS (funext fun _ => rfl))
-  · rcases storeReplyReHead_cases h with rfl | ⟨rid, r, _, hRead, hS⟩
     · exact sameNotificationBindings.refl _
     · exact sameNotificationBindings.of_storeObject hObjInv hS (by rw [hRead]; rfl)
 
@@ -962,7 +932,7 @@ theorem donationReadAgreement_of_replyStackStore
     (hCaller : r'.caller = r.caller) (hStasher : r'.stasherCode = r.stasherCode) :
     donationReadAgreement st st' := by
   have hRaw := (SystemState.getReply?_eq_some_iff st rid r).mp hPre
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun oid tx hx =>
       ⟨tx, (storeObject_replyAt_objects_tcb_iff st st' rid r _ hPre hObjInv hS oid tx).mp hx,
         rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -990,8 +960,6 @@ theorem donationReadAgreement_of_replyStackStore
     by_cases hEq : oid = rid.toObjId
     · rw [hEq, hRaw] at hSc; cases hSc
     · rw [storeObject_objects_ne st st' rid.toObjId oid _ hEq hObjInv hS]; exact hSc
-  · exact badgedSlotsBack.of_slotCap_back
-      (slotCap_back_of_storeObject hObjInv hRaw hS (funext fun _ => rfl))
   · exact sameNotificationBindings.of_storeObject hObjInv hS (by rw [hRaw]; rfl)
 
 /-- `v0.35.4`: **the donation push's two Reply writes establish the read
@@ -1028,7 +996,6 @@ theorem donationReadAgreement_of_objects_eq {st s s' : SystemState}
   scExists := fun oid sc hSc => by
     obtain ⟨sc', hSc'⟩ := h.scExists oid sc hSc
     exact ⟨sc', by rw [hObjs]; exact hSc'⟩
-  slotsBack := fun oid o' sl c b h' => h.slotsBack oid o' sl c b (by rw [← hObjs]; exact h')
   bindingCodes := fun k => by rw [hObjs]; exact h.bindingCodes k
 
 /-- WS-RR RR2.5: `donateSchedContext` establishes the read agreement — its three
@@ -1131,12 +1098,12 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
     (hBudgetTransfer : donationBudgetTransfer st')
     (hOwnerUnique : donationOwnerUnique st') :
     ipcInvariantFull st' := by
-  obtain ⟨hBwd, hFwd, hNT, hRC, hRS, hSC, hSlots, hCodes⟩ := hAgree
+  obtain ⟨hBwd, hFwd, hNT, hRC, hRS, hSC, hCodes⟩ := hAgree
   -- The core driver reads a strictly narrower agreement than the one above.
   have hCore : ipcInvariantCore st' := by
     refine ipcInvariantCore_of_nonBindingAgreements st st'
       (ipcInvariantCoreNonDonation_of_exceptDonationOwner hInv) hNT hSC
-      (fun s tx h => ?_) (fun s ty h => ?_) hSlots
+      (fun s tx h => ?_) (fun s ty h => ?_)
       hAcyclic hOwnerValid hBudgetTransfer
     · obtain ⟨ty, h1, e1, e2, e3, e4, e5, e6, _, _⟩ := hBwd s tx h
       exact ⟨ty, h1, congrArg _ e1, e2, e3, e4, e5, e6⟩
@@ -1254,14 +1221,10 @@ theorem ipcInvariantFull_of_tcbFieldUpdateAgree
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBind : newTcb.schedContextBinding = oldTcb.schedContextBinding)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      newTcb.spaceSlotCap sl = some c → c.badge = some b →
-        oldTcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' := by
   have hAgree := donationReadAgreement_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hPre hAt
-    hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hSlots hBnc
+    hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBnc
   -- Backward transport of a post-state TCB, *with* its binding.
   have hBwd : ∀ (oid : SeLe4n.ObjId) (tx : TCB), st'.objects[oid]? = some (.tcb tx) →
       ∃ ty, st.objects[oid]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
@@ -1331,15 +1294,10 @@ theorem ipcInvariantFull_of_tcbFieldUpdate
     (hReply : newTcb.replyObject = oldTcb.replyObject)
     (hStash : newTcb.pendingReceiveReply = oldTcb.pendingReceiveReply)
     (hBind : newTcb.schedContextBinding = oldTcb.schedContextBinding)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      newTcb.spaceSlotCap sl = some c → c.badge = some b →
-        oldTcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : newTcb.boundNotificationCode = oldTcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' :=
   ipcInvariantFull_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hInv hPre hAt hFrame hIpc
-    (pendingMessageReadAgrees_of_eq hMsg) hNext hPrev hPPrev hBudget hReply hStash hBind
-    hSlots hBnc
+    (pendingMessageReadAgrees_of_eq hMsg) hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
 
 /-- WS-ZA ZA4.4: a write of one thread's notification-queue links preserves the
 whole bundle: no conjunct reads those links. -/

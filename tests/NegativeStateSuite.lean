@@ -4522,14 +4522,15 @@ private def runWSRR8CSpaceSlotRangeChecks : IO Unit := do
 slot** (WS-ZA ZA5.4 parts 26 and 35): CNode 10's slot 0 holds the last capability
 to CNode 11, whose slot 2 names endpoint 12 and slot 3 names CNode 15, which
 names endpoint 13.  The delete empties CNode 15 and CNode 11, retires both, and
-deletes the slot (`zombieDeleteRun`, the delete loop from the slot's pass head,
-which never takes its illegal exit there, `zombieDelete_legal`, and here runs
-fewer units than a call's limit, so it is not stopped).
-The same holds when the graph below the slot is cyclic: CNode 11's slot 5 holds
-the last capability to CNode 10 itself, the loop's own CNode, which the loop
-passes over when it reaches it (its own slot is the cycle seL4's Zombie
-breaks); that capability is deleted as a leaf, CNode 10 is kept (it still holds
-the loop's slot), and the slot is deleted. -/
+deletes the slot (`zombieDeleteRun`, the delete loop, which never takes its
+illegal exit there, `zombieDelete_legal`, and here runs fewer units than a call's
+limit, so it is not stopped).
+The slot is deleted too when the graph below it is cyclic: CNode 11's slot 5
+holds the last capability to CNode 10 itself, the deleted slot's own CNode.  The
+unit that goes round the cycle ends in a slot exchange, as seL4's
+`capSwapForDelete`: CNode 11 then holds its own last capability and is left to its
+untyped's revocation, the deleted slot names CNode 10, and its delete retires
+CNode 10. -/
 private def runZombieDeleteCompletesChecks : IO Unit := do
   let rootId : SeLe4n.ObjId := ⟨10⟩
   let innerId : SeLe4n.ObjId := ⟨11⟩
@@ -4552,7 +4553,7 @@ private def runZombieDeleteCompletesChecks : IO Unit := do
       |>.buildChecked)
   let st := build innerCaps
   let root : SeLe4n.Kernel.CSpaceAddr := { cnode := rootId, slot := SeLe4n.Slot.ofNat 0 }
-  unless SeLe4n.Kernel.zombieSlotClass st rootId root.slot rootId root.slot != 0 do
+  unless SeLe4n.Kernel.zombieSlotClass st rootId root.slot != .leaf do
     throw <| IO.userError "the fixture's root slot must name a CNode holding a capability"
   unless deleteRunFinished (zombieRunOutOfLine rootId root.slot st) do
     throw <| IO.userError "the zombie delete must end at its goal in one call"
@@ -4563,15 +4564,15 @@ private def runZombieDeleteCompletesChecks : IO Unit := do
   IO.println "positive check passed [a zombie delete empties and retires the CNodes below its slot]"
   -- A cycle back to the loop's own CNode.
   let stC := build (innerCaps ++ [(SeLe4n.Slot.ofNat 5, (Capability.of (.object rootId) rw))])
-  unless SeLe4n.Kernel.zombieSlotClass stC rootId root.slot rootId root.slot != 0 do
+  unless SeLe4n.Kernel.zombieSlotClass stC rootId root.slot != .leaf do
     throw <| IO.userError "the cyclic fixture's root slot must name a CNode holding a capability"
   unless deleteRunFinished (zombieRunOutOfLine rootId root.slot stC) do
     throw <| IO.userError "the zombie delete through a cycle must end at its goal in one call"
   let fullC := SeLe4n.Kernel.zombieDeleteRun bootCoreId rootId root.slot stC
-  unless (fullC.slotCapAt root).isNone && (fullC.getObject? innerId).isNone &&
-      (fullC.getObject? deepId).isNone && (fullC.getObject? rootId).isSome do
+  unless (fullC.slotCapAt root).isNone && (fullC.getObject? rootId).isNone &&
+      ((fullC.slotCapAt ⟨innerId, SeLe4n.Slot.ofNat 5⟩).bind (·.namedObject)) == some innerId do
     throw <| IO.userError
-      "the zombie delete through a cycle to its own CNode must delete the slot and keep that CNode"
+      "the zombie delete through a cycle must delete the slot, retire its CNode and break the cycle"
   IO.println "positive check passed [a zombie delete ends on a cycle through its own CNode]"
   -- A space change whose old CSpace root is the last capability to CNode 11
   -- deletes it through the zombie loop: CNode 11 is emptied and retired, and
@@ -4606,8 +4607,7 @@ private def runZombieDeleteCompletesChecks : IO Unit := do
   match SeLe4n.Kernel.validateThreadIdArg (SeLe4n.ThreadId.ofNat 6) with
   | .error _ => throw <| IO.userError "thread 6 must validate"
   | .ok vtid =>
-    unless SeLe4n.Kernel.zombieSlotClass stS tId SeLe4n.Model.TCB.cspaceRootSlot tId
-        SeLe4n.Model.TCB.cspaceRootSlot != 0 do
+    unless SeLe4n.Kernel.zombieSlotClass stS tId SeLe4n.Model.TCB.cspaceRootSlot != .leaf do
       throw <| IO.userError "the thread's old CSpace root must name a CNode holding a capability"
     let fhSrc : SeLe4n.Kernel.CSpaceAddr := { cnode := rootId, slot := SeLe4n.Slot.ofNat 7 }
     match SeLe4n.Kernel.copyThreadSpacesZombie bootCoreId stS vtid cnSrc vrSrc 0 fhSrc with
@@ -4623,6 +4623,65 @@ private def runZombieDeleteCompletesChecks : IO Unit := do
             "the space change must empty and retire the old CSpace root and name the new one"
     IO.println "positive check passed [a space change deletes its old root through the zombie loop]"
   IO.println "all zombie delete checks passed"
+
+/-- The delete loop's unit, compiled once here as `zombieRunOutOfLine` is. -/
+@[noinline] private def deleteUnitOutOfLine (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot)
+    (st : SystemState) : SystemState :=
+  SeLe4n.Kernel.deleteUnit bootCoreId cnode slot st
+
+/-- Re-issue a zombie delete until it finishes, at most `fuel` times: the number
+of calls it took and the state it left. -/
+private def zombieDeleteCalls (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+    Nat → Nat → SystemState → Option (Nat × SystemState)
+  | 0, _, _ => none
+  | fuel + 1, calls, st =>
+    match zombieRunOutOfLine cnode slot st with
+    | .ok ((), st') => some (calls + 1, st')
+    | .error (.preempted, st') => zombieDeleteCalls cnode slot fuel (calls + 1) st'
+    | .error _ => none
+
+/-- **A delete's cost per call does not grow with how deep the caller nests.**
+CNode 10's slot 0 starts a chain of `n` CNodes, each holding the last capability
+to the next.  One unit writes at most three objects of the store whatever `n` is,
+and the whole delete ends within one call for every hundred CNodes and one more,
+so no call walks the chain again from its top.  A chain within
+`deleteDescentLimit` is retired whole; in a deeper one each CNode the slot
+exchanges brought up holds its own capability, as under seL4. -/
+private def runDeepNestingDeleteChecks : IO Unit := do
+  let rw : AccessRightSet := AccessRightSet.ofList [.read, .write, .grant]
+  let slot0 := SeLe4n.Slot.ofNat 0
+  let root : SeLe4n.ObjId := ⟨10⟩
+  let link (i : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (100 + i)
+  let chain (n : Nat) : SystemState := Id.run do
+    let mut b := BootstrapBuilder.empty.withObject root
+      (.cnode (CNode.ofList 1 [(slot0, Capability.of (.object (link 0)) rw)]))
+    for i in [0:n] do
+      let caps := if i + 1 < n then [(slot0, Capability.of (.object (link (i + 1))) rw)] else []
+      b := b.withObject (link i) (.cnode (CNode.ofList 1 caps))
+    return b.buildChecked
+  for n in [4, 64, 400] do
+    let st := chain n
+    let st1 := deleteUnitOutOfLine root slot0 st
+    let holding (s : SystemState) (x : SeLe4n.ObjId) : Option SeLe4n.ObjId :=
+      (s.slotCapAt ⟨x, slot0⟩).bind (·.namedObject)
+    let changed := ((List.range n).filter fun i =>
+      holding st1 (link i) != holding st (link i) ||
+        (st1.getObject? (link i)).isNone).length
+    unless changed ≤ 3 do
+      throw <| IO.userError s!"one unit on a chain of {n} CNodes changed {changed} of them"
+    match zombieDeleteCalls root slot0 (n + 2) 0 st with
+    | none => throw <| IO.userError s!"the delete of a chain of {n} CNodes must finish"
+    | some (calls, st') =>
+      unless calls ≤ n / 100 + 1 do
+        throw <| IO.userError s!"the delete of a chain of {n} CNodes took {calls} calls"
+      unless (st'.slotCapAt ⟨root, slot0⟩).isNone do
+        throw <| IO.userError s!"the delete of a chain of {n} CNodes must empty its slot"
+      let left := (List.range n).filter fun i => (st'.getObject? (link i)).isSome
+      unless left.all (fun i => holding st' (link i) == some (link i)) do
+        throw <| IO.userError s!"every CNode left of a chain of {n} must hold its own capability"
+      if n ≤ 8 && !left.isEmpty then
+        throw <| IO.userError s!"a chain of {n} CNodes must be retired whole"
+  IO.println "positive check passed [a deep chain of CNodes is deleted in bounded calls]"
 
 /-- WS-ZA ZA6.32: **a line the board does not have is refused before any
 write**, as seL4's `Arch_checkIRQ` refuses an IRQ above `maxIRQ`.  On a board
@@ -4736,5 +4795,6 @@ def main : IO Unit := do
   SeLe4n.Testing.runR5EOrphanedSchedContextChecks
   SeLe4n.Testing.runWSRR8CSpaceSlotRangeChecks
   SeLe4n.Testing.runZombieDeleteCompletesChecks
+  SeLe4n.Testing.runDeepNestingDeleteChecks
   SeLe4n.Testing.runUntypedRetireSpliceChecks
   SeLe4n.Testing.runOffBoardInterruptLineChecks

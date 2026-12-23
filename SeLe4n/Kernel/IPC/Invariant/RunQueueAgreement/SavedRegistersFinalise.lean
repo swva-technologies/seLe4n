@@ -936,6 +936,26 @@ theorem of_cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : s
   exact k1.trans ((of_objects_eq (pre := stC) (post := { stC with cdt := stC.cdt.spliceNode addr })
     rfl).trans (of_linkReach (spliceDeletedCdtNode_reach stC addr) hIC))
 
+/-- **An exchange of two slots**: two slot-holding objects refilled, the tree,
+then slot links. -/
+theorem of_exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    savedRegsKeptExcept W st (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed (savedRegsKeptExcept W st) ?_
+    (fun _ _ h => h.trans (of_objects_eq rfl)) (fun _ _ hI h hR => h.trans (of_linkReach hR hI))
+    hInv a b (.refl st)
+  intro s s' r o cap hI h hO hH _ hS
+  refine h.trans (of_slotsTcb fun k => ?_)
+  by_cases hk : k = r.cnode
+  · subst hk
+    have hE := storeObject_objects_eq' s _ _ _ hI hS
+    cases o with
+    | cnode cn =>
+      refine .inr (.inl ⟨fun x hx => (by rw [hO] at hx; cases hx), fun x hx => ?_⟩)
+      rw [hE] at hx; cases hx
+    | tcb t => exact .inr (.inr ⟨t, _, hO, hE, rfl⟩)
+    | _ => simp [KernelObject.holdsSlots] at hH
+  · exact .inl (storeObject_objects_ne s s' _ k _ hk hI hS)
+
 /-- A write of VSpace roots and page-table entries alone. -/
 theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (h : vspaceObjectOnlyWrite st st') :
     savedRegsKeptExcept W st st' :=
@@ -1107,6 +1127,15 @@ theorem finalise (B : FinaliseCensusBase st) (d : UInt64) {s : SystemState}
     savedRegsKeptOffCore_extend hQ.2.2 (finaliseFinalObject_stepCovers e d s hQ.1.2.1.2.1).1 hC.1
       (fun t => (finaliseFinalObject_savedRegsWrittenFree B hQ.2.1 hQ.1.2 d t).imp_right .inl)⟩
 
+/-- An exchange of two slots extends the chain: it writes no saved register. -/
+theorem exchange (a b : SlotRef) {s : SystemState} (hQ : finaliseCensusChain e st s) :
+    finaliseCensusChain e st (s.exchangeSlots a b) :=
+  have hC := hQ.1.exchange a b
+  ⟨hC, readyEntry_stage hQ.2.1 (exchangeSlots_runQueueStage s a b),
+    savedRegsKeptOffCore_extend hQ.2.2 (exchangeSlots_stepCovers e hQ.1.2.1.2.1 a b).1 hC.1
+      (fun t => .inl (savedRegsKeptExcept.of_exchangeSlots (W := fun _ => False)
+        hQ.1.2.1.2.1 a b t id))⟩
+
 end finaliseCensusChain
 
 /-- WS-ZA ZA6.24: **the zombie delete writes the saved registers of no thread
@@ -1116,7 +1145,7 @@ theorem cspaceDeleteSlotZombie_savedRegsKeptOffCore {e ec : CoreId} {addr : CSpa
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : savedRegsKeptOffCore e st st' :=
   (cspaceDeleteSlotZombie_closed (finaliseCensusChain e st)
     (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d)
-    (.start hB) h).2.2
+    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).2.2
 
 /-- WS-ZA ZA6.24: **the finalising revocation writes the saved registers of no
 thread another core holds**, one finalising delete at a time. -/
@@ -1125,6 +1154,6 @@ theorem cspaceRevokeCdtFinalising_savedRegsKeptOffCore {e ec : CoreId} {addr : C
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : savedRegsKeptOffCore e st st' :=
   (cspaceRevokeCdtFinalising_closed (finaliseCensusChain e st)
     (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d)
-    (.start hB) h).2.2
+    (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) h).2.2
 
 end SeLe4n.Kernel

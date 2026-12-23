@@ -1284,6 +1284,21 @@ theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : U
   ⟨stepCovers_trans hQ.1 (finaliseFinalObject_stepCovers e d s hQ.2.1.2.1).1,
     finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ.2⟩
 
+/-- **An exchange of two slots covers**: it moves no key input, no scheduler field
+and no register bank. -/
+theorem exchangeSlots_stepCovers (e : CoreId) {st : SystemState} (hInv : st.objects.invExt)
+    (a b : SlotRef) : stepCovers e st (st.exchangeSlots a b) ∧
+      (st.exchangeSlots a b).objects.invExt :=
+  (exchangeSlots_keyFrame hInv a b).stepCoversInv
+    (hRes := by rw [exchangeSlots_machine hInv])
+    (hBank := banksKeptOffCore_of_eq (by rw [exchangeSlots_machine hInv]))
+
+/-- An exchange inside a loop extends the coverage and keeps the bundle. -/
+theorem coversWithDeleteBundle.exchange {e : CoreId} {st s : SystemState} (a b : SlotRef)
+    (hQ : coversWithDeleteBundle e st s) : coversWithDeleteBundle e st (s.exchangeSlots a b) :=
+  ⟨stepCovers_trans hQ.1 (exchangeSlots_stepCovers e hQ.2.1.2.1 a b).1,
+    exchangeSlots_preserves_finalisingDeleteBundle hQ.2 a b⟩
+
 /-- WS-ZA ZA5.4 part 23: **the finalising revocation covers**, one finalising
 delete at a time. -/
 theorem cspaceRevokeCdtFinalising_stepCovers (e ec : CoreId) (addr : CSpaceAddr)
@@ -1292,6 +1307,7 @@ theorem cspaceRevokeCdtFinalising_stepCovers (e ec : CoreId) (addr : CSpaceAddr)
     stepCovers e st st' ∧ st'.objects.invExt :=
   have h := cspaceRevokeCdtFinalising_closed (coversWithDeleteBundle e st)
     (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+    (fun a b _ hQ _ _ => hQ.exchange a b)
     ⟨stepCovers_refl e st, hB⟩ hStep
   ⟨h.1, h.2.1.2.1⟩
 
@@ -1303,6 +1319,7 @@ theorem cspaceDeleteSlotZombie_stepCovers (e ec : CoreId) (addr : CSpaceAddr)
     stepCovers e st st' ∧ st'.objects.invExt :=
   have h := cspaceDeleteSlotZombie_closed (coversWithDeleteBundle e st)
     (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+    (fun a b _ hQ _ _ => hQ.exchange a b)
     ⟨stepCovers_refl e st, hB⟩ hStep
   ⟨h.1, h.2.1.2.1⟩
 
@@ -1317,10 +1334,12 @@ theorem copyThreadSpacesZombie_stepCovers (e ec : CoreId) (st st' : SystemState)
   · exact copyThreadSpaces_stepCovers e ec st st' vtid cnSrc vrSrc cnData fhSrc hB.1.2.1 hB.1.1 hB.2
       h1
   · have h := hR.closed (coversWithDeleteBundle e st)
-      (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d) ⟨stepCovers_refl e st, hB⟩
+      (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) ⟨stepCovers_refl e st, hB⟩
     exact ⟨h.1, h.2.1.2.1⟩
   · have h := hR.closed (coversWithDeleteBundle e st)
-      (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d) ⟨stepCovers_refl e st, hB⟩
+      (fun _ _ _ hQ hD => hQ.delete hD) (fun d _ hQ => hQ.finalise d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) ⟨stepCovers_refl e st, hB⟩
     exact stepCoversInv_trans h.1
       (copyThreadSpaces_stepCovers e ec s st' vtid cnSrc vrSrc cnData fhSrc h.2.1.2.1 h.2.1.1 h.2.2
         h2)

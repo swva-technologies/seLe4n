@@ -418,6 +418,23 @@ theorem finaliseFinalObject_preserves_coverage (target : UInt64) (st : SystemSta
     fun hT => tableRefsRecorded_of_frame hT (fun oid R h => (hFr.write.roots_iff oid R).1 h)
       fun oid pt hp => hFr.write.keeps hp (not_finaliseWritableAny_pageTable pt)⟩
 
+/-- **An exchange of two slots keeps both facts**: it writes CNodes and threads
+where they stand, then derivation links. -/
+theorem exchangeSlots_coverage {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    (mappingsCovered st → mappingsCovered (st.exchangeSlots a b)) ∧
+      (tableRefsRecorded st → tableRefsRecorded (st.exchangeSlots a b)) := by
+  refine SystemState.exchangeSlots_closed (fun s => (mappingsCovered st → mappingsCovered s) ∧
+    (tableRefsRecorded st → tableRefsRecorded s)) ?_ (fun _ _ h => h) ?_ hInv a b ⟨id, id⟩
+  · intro s s' r o cap hI hQ hO hH _ hS
+    have k := coverage_store hI
+      (fun pt e => by rw [hO] at e; cases e; simp [KernelObject.holdsSlots] at hH)
+      (fun x hx => by
+        cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.insertSlotCap]) hS
+    exact ⟨k.1 ∘ hQ.1, k.2 ∘ hQ.2⟩
+  · intro s s' hI hQ hR
+    have k := coverage_of_agree (hR.agree hI)
+    exact ⟨k.1 ∘ hQ.1, k.2 ∘ hQ.2⟩
+
 /-- What the delete loops carry: the teardown's well-formedness with both
 facts. -/
 private def coverageCarried (s : SystemState) : Prop :=
@@ -434,25 +451,31 @@ private theorem coverageCarried_finalise (target : UInt64) (s : SystemState)
   let k := finaliseFinalObject_preserves_coverage target s hQ.1.1
   ⟨(finaliseFinalObject_preserves_teardownWellFormed target s hQ.1).1, k.1 hQ.2.1, k.2 hQ.2.2⟩
 
+private theorem coverageCarried_exchange (a b : SlotRef) (s : SystemState)
+    (hQ : coverageCarried s) (_ : s.slotNamesHolder a) (_ : s.slotNamesHolder b) :
+    coverageCarried (s.exchangeSlots a b) :=
+  let k := exchangeSlots_coverage hQ.1.1 a b
+  ⟨(exchangeSlots_teardown hQ.1 a b).1, k.1 hQ.2.1, k.2 hQ.2.2⟩
+
 /-- **The zombie delete keeps every mapping's tables and every slot's
-record**: each of its steps is a finalising delete or an object's
-finalisation. -/
+record**: each of its steps is a finalising delete, an object's
+finalisation or an exchange of two slots. -/
 theorem cspaceDeleteSlotZombie_preserves_coverage (ec : Concurrency.CoreId) (addr : CSpaceAddr)
     {st st' : SystemState} (hW : teardownWellFormed st) (hC : mappingsCovered st)
     (hT : tableRefsRecorded st) (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
     mappingsCovered st' ∧ tableRefsRecorded st' :=
   (cspaceDeleteSlotZombie_closed coverageCarried (coverageCarried_delete ec)
-    coverageCarried_finalise ⟨hW, hC, hT⟩ h).2
+    coverageCarried_finalise coverageCarried_exchange ⟨hW, hC, hT⟩ h).2
 
 /-- **The finalising revocation keeps every mapping's tables and every slot's
-record**: each of its steps is a finalising delete or an object's
-finalisation. -/
+record**: each of its steps is a finalising delete, an object's
+finalisation or an exchange of two slots. -/
 theorem cspaceRevokeCdtFinalising_preserves_coverage (ec : Concurrency.CoreId) (addr : CSpaceAddr)
     {st st' : SystemState} (hW : teardownWellFormed st) (hC : mappingsCovered st)
     (hT : tableRefsRecorded st) (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) :
     mappingsCovered st' ∧ tableRefsRecorded st' :=
   (cspaceRevokeCdtFinalising_closed coverageCarried (coverageCarried_delete ec)
-    coverageCarried_finalise ⟨hW, hC, hT⟩ h).2
+    coverageCarried_finalise coverageCarried_exchange ⟨hW, hC, hT⟩ h).2
 
 /-- **The live `.vspaceUnmap` arm keeps every mapping's tables**: its objects
 are those of the page-table erase (`vspaceUnmapPage`), which removes a

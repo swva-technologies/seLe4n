@@ -1162,6 +1162,23 @@ theorem setIrqLineSignal_runQueueStage (st : SystemState) (line : Nat) (signal :
     (by rw [Architecture.setIrqLineSignal_scheduler])
     (by rw [Architecture.setIrqLineSignal_scheduler])
 
+/-- An exchange of two slots: two slot-holding objects refilled, the tree, then
+links; none holds run-queue state. -/
+theorem exchangeSlots_runQueueStage (st : SystemState) (a b : SlotRef) :
+    RunQueueStage st (st.exchangeSlots a b) := by
+  refine RunQueueStage.of_invExt fun hInv => ?_
+  refine SystemState.exchangeSlots_closed (RunQueueStage st) ?_
+    (fun s t h => h.trans (withCdt_runQueueStage s t))
+    (fun _ _ _ h hR => h.trans (RunQueueStage.of_linkReach hR)) hInv a b (RunQueueStage.refl st)
+  intro s s' r o cap _ h hO hH _ hS
+  refine h.trans ?_
+  cases o with
+  | cnode cn => exact RunQueueStage.storeObject_nonTcb hS hO (fun _ e => by cases e) (fun _ e => by cases e)
+  | tcb t =>
+    exact storeObject_tcbOver_runQueueStage (tid := .ofObjId r.cnode) (old := t)
+      ((SystemState.getTcb?_eq_some_iff s _ t).mpr hO) hS (fun _ => rfl)
+  | _ => simp [KernelObject.holdsSlots] at hH
+
 /-- A node's retire writes the tree's issued lines and the mask alone (stated
 through the line's state change: the frame tactics on the retire's own form
 recurse too deep in the kernel). -/
@@ -1198,6 +1215,7 @@ theorem cspaceRevokeCdtFinalising_runQueueEntryStage {ec : Concurrency.CoreId}
   cspaceRevokeCdtFinalising_closed (SystemState.RunQueueEntryStage st)
     (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
     (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
+    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
     ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
 
 /-- `.tcbSetSpace` through the zombie delete keeps the run queues in agreement:
@@ -1210,6 +1228,7 @@ theorem copyThreadSpacesZombie_runQueueEntryStage {ec : Concurrency.CoreId}
   copyThreadSpacesZombie_closed (SystemState.RunQueueEntryStage st)
     (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
     (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
+    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
     (fun _ _ hQ hS => hQ.trans (RunQueueStage.entry (copyThreadSpaces_runQueueStage hS)))
     ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
 
@@ -1220,6 +1239,7 @@ theorem cspaceDeleteSlotZombie_runQueueEntryStage {ec : Concurrency.CoreId}
   cspaceDeleteSlotZombie_closed (SystemState.RunQueueEntryStage st)
     (fun _ _ _ hQ hD => hQ.trans (cspaceDeleteSlotFinalising_runQueueEntryStage hD))
     (fun d s hQ => hQ.trans (finaliseFinalObject_runQueueEntryStage d s))
+    (fun a b s hQ _ _ => hQ.trans (exchangeSlots_runQueueStage s a b).entry)
     ⟨SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩ h
 
 /-! ### Page tables and the untyped carve -/

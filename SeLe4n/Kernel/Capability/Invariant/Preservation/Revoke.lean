@@ -6,6 +6,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
+import SeLe4n.Kernel.Capability.Invariant.Preservation.Exchange
 import SeLe4n.Kernel.Capability.Invariant.Preservation.BadgeIpcCapsAndCdtMaps
 import SeLe4n.Kernel.Capability.FrameFinalise
 
@@ -383,64 +384,6 @@ theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (ta
       (fun r => (retireTargetsIrqNode_irqNodeId hNode).symm ▸ hNamed r))
     (retireIrqNode_objects _ _) (retireIrqNode_cdt _ _)
 
-/-- **What a nonzero retire word names**: the slot's capability names the
-target (`Capability.namedObject`: by `.object`, as a reply capability's reply,
-or as an ASID pool capability's pool object), and the capability is final as the
-store reads it (`SystemState.capIsFinal`). -/
-theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
-    (hT : slotRetireTarget st cnode slot ≠ 0) :
-    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
-      c.namedObject = some (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
-      st.capIsFinal cnode slot = true := by
-  unfold slotRetireTarget at hT ⊢
-  cases hL : st.slotCapAt ⟨cnode, slot⟩ with
-  | none => rw [hL] at hT; exact absurd rfl hT
-  | some c =>
-    rw [hL] at hT
-    dsimp only at hT ⊢
-    cases hTg : c.target with
-    | object x =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
-      · exact absurd rfl hT
-    | replyCap r =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
-      · exact absurd rfl hT
-    | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
-    | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
-    | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
-    | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
-    | asidPool _ =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
-      · exact absurd rfl hT
-    | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
-    | irqHandler l =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
-      · exact absurd rfl hT
-
 /-- **What a nonzero retire word names, under the capability bundle**: the
 target's final capability (`slotRetireTarget_names`, `capIsFinal_iff_capFinalSpec`). -/
 theorem slotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
@@ -582,6 +525,7 @@ theorem cspaceRevokeCdtFinalising_preserves_capabilityInvariantBundle
   cspaceRevokeCdtFinalising_closed capabilityInvariantBundle
     (fun c s s' hs hD => cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle ec c s s' hs hD)
     (fun d s hs => finaliseFinalObject_preserves_capabilityInvariantBundle d s hs)
+    (fun a b _ hs _ _ => exchangeSlots_preserves_capabilityInvariantBundle hs a b)
     hInv h
 
 /-- **The zombie delete keeps the capability invariants**: it is a chain of
@@ -594,6 +538,7 @@ theorem cspaceDeleteSlotZombie_preserves_capabilityInvariantBundle
   cspaceDeleteSlotZombie_closed capabilityInvariantBundle
     (fun c s s' hs hD => cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle ec c s s' hs hD)
     (fun d s hs => finaliseFinalObject_preserves_capabilityInvariantBundle d s hs)
+    (fun a b _ hs _ _ => exchangeSlots_preserves_capabilityInvariantBundle hs a b)
     hInv h
 
 -- ============================================================================

@@ -719,6 +719,99 @@ theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : UInt64) (s
     (finaliseFinalObject_preserves_teardownWellFormed target st h.2.1).1,
     finaliseFinalObject_preserves_liveMappingsRecorded target st h.2.1.1 h.2.2⟩
 
+/-- **Filling a slot in place with a capability that records no mapping draws
+every thread slot from the pre-state.** -/
+theorem insertSlotCap_threadSlotsDrawnFrom {st st' : SystemState} {a : SlotRef}
+    {o : KernelObject} {cap : Capability} (hInv : st.objects.invExt)
+    (hO : st.objects[a.cnode]? = some o) (hs : o.hasSlot a.slot) (hM : cap.mapping = none)
+    (hS : storeObject a.cnode (o.insertSlotCap a.slot cap) st = .ok ((), st')) :
+    SystemState.threadSlotsDrawnFrom st st' := by
+  refine SystemState.threadSlotsDrawnFrom.of_key a.cnode
+    (fun j hj => storeObject_objects_ne _ _ _ j _ hj hInv hS) fun t' hT s c hc => ?_
+  rw [storeObject_objects_eq _ _ _ _ hInv hS] at hT
+  have hE := KernelObject.slotCap_insertSlotCap hs cap s
+  rw [Option.some.inj hT, show (KernelObject.tcb t').slotCap s = some c from hc] at hE
+  split at hE
+  · cases hE; exact .inl hM
+  · cases o with
+    | tcb t => exact .inr ⟨t, hO, hE.symm⟩
+    | _ => cases hT
+
+/-- **An exchange of two slots whose capabilities name slot holders keeps the
+mappings recorded.**  seL4's `capSwapForDelete` moves zombies, which map no
+page; the exchange drops both records, and neither was a live mapping's, since a
+record is a frame capability's. -/
+theorem exchangeSlots_preserves_liveMappingsRecorded {st : SystemState} {a b : SlotRef}
+    (hInv : st.objects.invExt) (hA : st.slotNamesHolder a) (hB : st.slotNamesHolder b)
+    (hL : st.liveMappingsRecorded) : (st.exchangeSlots a b).liveMappingsRecorded := by
+  obtain ⟨ca, xa, oxa, ha, hNa, hXa, hHxa⟩ := hA
+  obtain ⟨cb, xb, oxb, hb, hNb, hXb, hHxb⟩ := hB
+  obtain ⟨oa, st1, ob, st2, hOa, hHa, hSa, h1, hOb, hHb, hSb, h2, hE⟩ :=
+    SystemState.exchangeSlots_decompose hInv ha hb
+  have F1 := SlotRefilled.of_store hInv hOa hHa hSa h1
+  have F2 := SlotRefilled.of_store F1.invExt hOb hHb hSb h2
+  have hV : ∀ {o : KernelObject}, o.holdsSlots = true → o.mappingView = (none, none, none) := by
+    intro o h; cases o <;> first | rfl | simp [KernelObject.holdsSlots] at h
+  have hP : ∀ {s : SystemState} {r : SlotRef} {o : KernelObject}, s.objects[r.cnode]? = some o →
+      o.holdsSlots = true → ∀ {s' : SystemState} {c : Capability}, s.objects.invExt →
+      storeObject r.cnode (o.insertSlotCap r.slot c) s = .ok ((), s') →
+      SystemState.asidBindingsSub s s' := fun hO hH _ _ hI hS =>
+    .of_pools_eq (storeObject_asidPools hS) (storeObject_asidPoolView hS hI
+      (SystemState.asidPoolAt?_of_kind hO (by
+        rename_i o _ _; cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.objectType]))
+      (by rename_i o _ _; cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.objectType,
+        KernelObject.insertSlotCap]))
+  have w1 := storeObject_slotWriteObjects hInv h1 hOa (hV hHa)
+    (hV (by rw [KernelObject.holdsSlots_insertSlotCap]; exact hHa))
+  have w2 := storeObject_slotWriteObjects F1.invExt h2 hOb (hV hHb)
+    (hV (by rw [KernelObject.holdsSlots_insertSlotCap]; exact hHb))
+  have w : ∀ j : SeLe4n.ObjId, st2.objects[j]? = st.objects[j]? ∨
+      ∃ pre post : KernelObject, st.objects[j]? = some pre ∧ st2.objects[j]? = some post ∧
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none) := by
+    intro j
+    rcases w2 j with e2 | ⟨p2, q2, hpNext, hq2, vp2, vq2⟩ <;>
+      rcases w1 j with e1 | ⟨p1, q1, hpFirst, hq1, vp1, vq1⟩
+    · exact .inl (e2.trans e1)
+    · exact .inr ⟨p1, q1, hpFirst, e2.trans hq1, vp1, vq1⟩
+    · exact .inr ⟨p2, q2, e1 ▸ hpNext, hq2, vp2, vq2⟩
+    · exact .inr ⟨p1, q2, hpFirst, hq2, vp1, vq2⟩
+  -- A record's slot is neither exchanged slot: its capability names a frame.
+  have hNe : ∀ {r : SlotRef} {c cap : Capability} {x fid : SeLe4n.ObjId} {o : KernelObject}
+      {f : FrameObject}, st.slotCapAt r = some c → c.namedObject = some x →
+      st.objects[x]? = some o → o.holdsSlots = true → st.slotCapAt r = some cap →
+      cap.target = .object fid → st.objects[fid]? = some (.frame f) → False := by
+    intro r c cap x fid o f hc hx hO hH hcap ht hf
+    rw [hc] at hcap; cases hcap
+    have : x = fid := by
+      have hN : c.namedObject = some fid := by simp [Capability.namedObject, ht]
+      rw [hx] at hN; exact Option.some.inj hN
+    subst this
+    rw [hO] at hf; cases hf
+    simp [KernelObject.holdsSlots] at hH
+  have hK : SystemState.mappingRecordsKept st st2 := by
+    rintro asid v p q e ⟨r, cap, fid, f, hc, ht, hf, hbase, hq, hm⟩
+    have hra : r ≠ a := fun e => by subst e; exact hNe ha hNa hXa hHxa hc ht hf
+    have hrb : r ≠ b := fun e => by subst e; exact hNe hb hNb hXb hHxb hc ht hf
+    refine ⟨r, cap, fid, f, ?_, ht, ?_, hbase, hq, hm⟩
+    · rw [F2.slotCapAt, if_neg hrb, F1.slotCapAt, if_neg hra]; exact hc
+    · rcases w fid with e' | ⟨pre, post, hpre, -, hv, -⟩
+      · exact e'.trans hf
+      · rw [hf] at hpre; cases hpre; simp [KernelObject.mappingView] at hv
+  have hL2 : st2.liveMappingsRecorded := hL.of_slotWriteKept w hK
+    ((insertSlotCap_threadSlotsDrawnFrom hInv hOa hSa rfl h1).trans
+      (insertSlotCap_threadSlotsDrawnFrom F1.invExt hOb hSb rfl h2))
+    ((hP hOa hHa hInv h1).trans (hP hOb hHb F1.invExt h2))
+  rw [hE]
+  exact SystemState.liveMappingsRecorded.of_linkReach (SystemState.cdtExchange_reach st2 a b)
+    F2.invExt (SystemState.liveMappingsRecorded.of_objects_eq (st := st2) rfl
+      (.of_objects_eq rfl rfl) hL2)
+
+theorem exchangeSlots_preserves_mappingRecordsCarried (a b : SlotRef) (st : SystemState)
+    (h : mappingRecordsCarried st) (hA : st.slotNamesHolder a) (hB : st.slotNamesHolder b) :
+    mappingRecordsCarried (st.exchangeSlots a b) :=
+  ⟨exchangeSlots_preserves_capabilityInvariantBundle h.1 a b, (exchangeSlots_teardown h.2.1 a b).1,
+    exchangeSlots_preserves_liveMappingsRecorded h.2.1.1 hA hB h.2.2⟩
+
 /-- **The finalising revocation keeps every live mapping recorded**: a run of
 finalising deletes (`cspaceRevokeCdtFinalising_closed`). -/
 theorem cspaceRevokeCdtFinalising_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
@@ -728,7 +821,8 @@ theorem cspaceRevokeCdtFinalising_preserves_liveMappingsRecorded (ec : Concurren
     st'.liveMappingsRecorded :=
   (cspaceRevokeCdtFinalising_closed mappingRecordsCarried
     (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
-    finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
+    finaliseFinalObject_preserves_mappingRecordsCarried
+    exchangeSlots_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
 
 /-- **The zombie delete keeps every live mapping recorded**: a chain of
 finalising deletes and finalisations (`cspaceDeleteSlotZombie_closed`). -/
@@ -739,6 +833,7 @@ theorem cspaceDeleteSlotZombie_preserves_liveMappingsRecorded (ec : Concurrency.
     st'.liveMappingsRecorded :=
   (cspaceDeleteSlotZombie_closed mappingRecordsCarried
     (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
-    finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
+    finaliseFinalObject_preserves_mappingRecordsCarried
+    exchangeSlots_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
 
 end SeLe4n.Kernel
