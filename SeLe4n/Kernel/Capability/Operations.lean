@@ -234,6 +234,8 @@ capability on as its words, so it builds none. -/
   decreasing_by
     exact UInt8.lt_iff_toNat_lt.mp (UInt8.not_le.mp fun h => _h (Or.inr h))
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **One level of the walk, answered**: the level the CNode `id` resolves under
 `guard` with `nBits` left, as `resolveAddressBits` answers it, its fault to
 `onErr` as its four words and its slot to `onOk`.  A CNode capability in the slot
@@ -747,6 +749,8 @@ theorem lookupSlotFromK_eq {α : Type} (root : Capability) (cptr : SeLe4n.CPtr)
   | error f => rfl
   | ok r => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `lookupSlotFrom` as compiled: the continuation form, its answer built at the
 end. -/
 @[inline] def lookupSlotFromImpl (root : Capability) (cptr : SeLe4n.CPtr) (st : SystemState) :
@@ -762,6 +766,8 @@ end. -/
   | error f => exact congrArg Except.error (LookupFault.ofWords_word f).symm
   | ok r => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The guard size of the caller's CSpace root capability (its first space
 cell), 0 when it holds none. -/
 def rootCapGuardSize (tcb : TCB) : Nat :=
@@ -769,6 +775,8 @@ def rootCapGuardSize (tcb : TCB) : Nat :=
   | some root => root.cnodeGuardSize.toNat
   | none => 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **seL4's `lookupSlot`** (`src/kernel/cspace.c`): the slot a thread's
 address names, resolved at the word's 64 bits from the thread's CSpace root
 capability (`TCB.spaceCells` slot 0, seL4's `tcbCTable`; `lookupSlotFrom`).
@@ -934,17 +942,25 @@ theorem lookupSlotForCNodeOpK_eq {α : Type} (isSource : Bool) (root : Capabilit
           exact congrArg onErr
             (KernelError.failedLookupOfWords_word isSource (.depthMismatch rem.toUInt8 0))
 
-/-- `lookupSlotForCNodeOp` as compiled: the continuation form, its answer built
-at the end. -/
+/-- `lookupSlotForCNodeOp` as compiled: the continuation form's walk, its
+refusal built out of line (`KernelError.failedLookupBuilt`) and its answer at
+the end. -/
 def lookupSlotForCNodeOpImpl (isSource : Bool) (root : Capability) (cptr : SeLe4n.CPtr)
     (depth : Nat) (st : SystemState) : Except KernelError SlotRef :=
-  lookupSlotForCNodeOpK isSource root cptr depth st .error
-    (fun cnode slot => .ok { cnode, slot })
+  if !isCNodeCap st root then .error (.failedLookupBuilt isSource 1 0 0 0)
+  else if depth < 1 ∨ 64 < depth then .error (.rangeError 1 64)
+  else
+    resolveAddressBitsK root cptr depth.toUInt8 st
+      (fun t a b c => .error (.failedLookupBuilt isSource t a b c))
+      (fun cnode slot rem =>
+        if rem = 0 then .ok { cnode, slot }
+        else .error (.failedLookupBuilt isSource 3 rem.toUInt64 0 0))
 
 @[csimp] theorem lookupSlotForCNodeOp_eq_impl :
     @lookupSlotForCNodeOp = @lookupSlotForCNodeOpImpl := by
   funext isSource root cptr depth st
-  unfold lookupSlotForCNodeOpImpl
+  show _ = lookupSlotForCNodeOpK isSource root cptr depth st Except.error
+    (fun cnode slot => Except.ok (⟨cnode, slot⟩ : SlotRef))
   rw [lookupSlotForCNodeOpK_eq]
   cases lookupSlotForCNodeOp isSource root cptr depth st <;> rfl
 
@@ -3069,6 +3085,8 @@ that is a reply object, and the destination is admitted
    | none => false) &&
   cspaceDstAdmitted dst st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.3: **`mintReplyCapWithCdt`'s writes**, in place. -/
 @[inline] def mintReplyCapPerform (src dst : CSpaceAddr) (st : SystemState) : SystemState :=
   match SystemState.lookupSlotCap st src with
@@ -3171,6 +3189,8 @@ back unchanged, or as just written, by the source's write
    | none => false) &&
   cspaceDstAdmitted dst st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.3: **`cspaceMove`'s writes**, in place: the capability into the
 destination's slot, the source's slot emptied, and the source's edges moved to
 the destination (`CapDerivationTree.moveNode`). -/

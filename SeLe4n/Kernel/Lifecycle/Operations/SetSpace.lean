@@ -86,9 +86,8 @@ the core delete's clear, `threadSlotCleared`, then the splice out of the
 derivation tree, `copyIntoThreadSlot_delete`), and the capability the source slot
 then holds is copied in (`TCB.spaceCopyOf`, masked by `rights`) with the
 derivation edge from the source.  A source that no longer holds a capability
-inserts nothing, as `checkCapAt` does.  Out of line, on words, so a caller builds
-no slot record; no capability is built. -/
-@[noinline] def threadSlotCopied (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
+inserts nothing, as `checkCapAt` does.  Compiled as `threadSlotCopiedImpl`. -/
+noncomputable def threadSlotCopied (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) : SystemState :=
   let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
     { cnode := tid.toObjId, slot := slot }
@@ -97,6 +96,34 @@ no slot record; no capability is built. -/
   | some cap =>
     (stD.updateTcb tid (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data))).cdtAddChild
       { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
+
+/-- A thread's space slot filled with a capability given as its words, the thread
+rewritten in its cell.  Out of line and on words, so no capability crosses into
+the write. -/
+@[noinline] def putSpaceCapWords (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
+    (w0 w1 w2 w3 w4 w5 w6 : UInt64) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : SystemState :=
+  st.updateTcb tid (·.insertSpaceCapWords slot w0 w1 w2 w3 w4 w5 w6 hw)
+
+/-- `threadSlotCopied` as compiled: the copy handed to the write as words
+(`putSpaceCapWords`).  Out of line, on words, so a caller builds no slot record;
+no capability is built. -/
+@[noinline] def threadSlotCopiedImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+    (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
+    (rights : AccessRightSet) (data : UInt64) : SystemState :=
+  let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    { cnode := tid.toObjId, slot := slot }
+  match SystemState.lookupSlotCap stD { cnode := srcCNode, slot := srcSlot } with
+  | none => stD
+  | some cap =>
+    let c := TCB.spaceCopyOf cap rights data
+    (putSpaceCapWords stD tid slot c.head c.targetWord c.badgeWord.word c.mapVaddr.word c.mapEpoch
+      c.freeIndexWord c.cnodeGuard ⟨some c, c.slotWordsOf⟩).cdtAddChild
+      { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
+
+@[csimp] theorem threadSlotCopied_eq_impl : @threadSlotCopied = @threadSlotCopiedImpl := by
+  funext st tid slot srcCNode srcSlot rights data
+  unfold threadSlotCopied threadSlotCopiedImpl putSpaceCapWords
+  simp only [TCB.insertSpaceCapWords_eq]
 
 /-- **The delete `threadSlotCopied` begins with is the slot delete**: on a stored
 thread, `cspaceDeleteSlot` of its slot is the core delete's clear and the splice. -/

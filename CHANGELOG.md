@@ -4,7 +4,7 @@ A CNode's slots are one flat array of machine words, eight to a slot, as seL4's
 `cte_t` array is, and a thread's four space slots are another. The compiled
 kernel reads and writes those words, so no path builds a capability record to
 look at it. The no-allocation census falls: bignum 2904 to 1507, fresh 402 to
-351, boxedWord 50 to 35, indirect 1 to 0 (arrayGrowth 22 unchanged).
+350, boxedWord 50 to 35, indirect 1 to 0 (arrayGrowth 22 unchanged).
 
 - **The slot codec.** `Capability` is a record of words and flags; `target` is a
   proof view. `Model/Object/CapWords.lean` encodes it in seven words with an
@@ -22,8 +22,12 @@ look at it. The no-allocation census falls: bignum 2904 to 1507, fresh 402 to
   slot operand lookups, the retype destination, the target and rights checks,
   the capability transfer, the receive paths, fault delivery, the zombie scan
   and the IPC buffer alignment test read words, each joined to its
-  specification by an equality. Refusal reports are built out of line, once
-  (`failedLookupOfWords`, `regionExhausted`).
+  specification by an equality. An arm that reports a refused lookup takes its
+  words apart where they are read and builds nothing; a resolver that hands the
+  refusal on builds it in one place (`failedLookupBuilt`).
+- **Object sizes.** A retyped CNode of radix 2 builds 8 cells, 784 bytes (was
+  21, 1008): one array for all its slots, no cell per slot. A reply builds 5
+  cells, 144 bytes (was 6, 168).
 - **A reply delivers badge 0**, as seL4's `doReplyTransfer` does. A reply
   delivered the reply capability's own badge before.
 - **A transfer reads each capability from its slot** as it reaches it, as
@@ -32,8 +36,8 @@ look at it. The no-allocation census falls: bignum 2904 to 1507, fresh 402 to
   `resolveAddressBitsK` (`resolveAddressBitsCompiled`); the specifications no
   compiled path runs are `noncomputable`.
 - **New census rows** are renamed or shared forms: `zeroPageAt`,
-  `capStepsInfoSummed`, `threadSlotCopied`, `failedLookupOfWords`,
-  `regionExhausted`, `capFaultOfLookupWords`, `lookupSlotForCNodeOpImpl` and
+  `capStepsInfoSummed`, `threadSlotCopiedImpl`, `failedLookupBuilt`,
+  `capFaultOfLookupWords`, `lookupSlotForCNodeOpImpl` and
   `asidControlMakePoolWalkRefusalAt`.
 
 ## v0.37.174 — Ids, slots, links and capability targets as machine words (WS-SX SX53.3)

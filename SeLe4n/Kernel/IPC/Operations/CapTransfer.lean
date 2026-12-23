@@ -44,6 +44,8 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 open SeLe4n.Kernel.Architecture.IpcBufferRead in
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- A word of a receiver's IPC buffer, as the kernel reads it there (the
 entry's words ahead of the model's memory, `userWordAt`), the buffer looked up
 as a receiver's (seL4's `lookupIPCBuffer(true, receiver)`, whose answer
@@ -61,6 +63,8 @@ lies in that one frame (`ipcBufferWords_within_alignment`). -/
 @[inline] def receiverHasBuffer (st : SystemState) (tcb : TCB) : Bool :=
   (ipcBufferWordPAddrIn? (lookupIPCBuffer true st tcb) 0).isSome
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The slot a receive path names** (seL4's `getReceiveSlots`): the
 `receiveCNode` word looked up in the receiver's CSpace (`lookupCap`, through
 `lookupSlot`) names a capability from which `receiveIndex` resolves exactly

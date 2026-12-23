@@ -37,6 +37,8 @@ open SeLe4n.Model
 
 /-! ## What an IPC-buffer read reads -/
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- What an IPC-buffer read reads of an object: a thread's buffer slot and
 buffer address, a frame itself -- and a CNode itself, which a capability
 transfer's lookups read (the receive slot the buffer names, the sender's

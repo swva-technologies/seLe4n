@@ -202,7 +202,7 @@ bytes, which every security label shares.
           -- The free index read once, for the check and for the bytes left.
           let idx := retypeFreeIndexWord st src utCap
           if !carveFits ty size count ut idx then
-            some (.regionExhausted (untypedMemoryLeftAt ut idx))
+            some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
           else if ut.isDevice && !ty.deviceBackable then some .untypedDeviceRestriction
           else if size < objectTypeAllocSize ty then some .untypedAllocSizeTooSmall
           else if drawableObjIds st.idPools untypedId < count then
@@ -212,7 +212,7 @@ bytes, which every security label shares.
             | some e => some e
             | none =>
               if !heapOk then
-                some (.regionExhausted (untypedMemoryLeftAt ut idx))
+                some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
               else none
     | _ => some (.invalidCapability 0)
 

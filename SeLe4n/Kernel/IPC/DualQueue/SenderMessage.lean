@@ -195,6 +195,8 @@ kernel may read the buffer; `none` where the buffer does not resolve. -/
     (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord i)).map
     fun pa => SeLe4n.CPtr.ofWord (Architecture.IpcBufferRead.userWordAt st.machine pa)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The extra capability addresses a sender names** (seL4's
 `lookupExtraCaps` reading `getExtraCPtr`): the first `count` words of its IPC
 buffer's `caps_or_badges`.  A sender whose buffer the kernel may not read names
@@ -228,6 +230,8 @@ theorem senderExtraCapAddrs_getElem?_zero {st : SystemState} {tcb : TCB} {count 
       | none => simp [List.mapM_cons, h0, hr] at ha
       | some l => simp [List.mapM_cons, h0, hr] at ha; rw [ha]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **One extra capability an invocation names, looked up** (seL4's
 `lookupCapAndSlot` inside `lookupExtraCaps`): the slot the address resolves to
 in the caller's CSpace and the capability it holds, `none` for an empty slot
@@ -546,6 +550,8 @@ theorem extraCapsLookupFault?_zero (st : SystemState) (tcb : TCB) :
     extraCapsLookupFault? st tcb 0 = none := by
   simp only [extraCapsLookupFault?, lookupExtraCaps_zero]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA4.7: **the capabilities a sender's frame asks to transfer**, as the
 CSpace root capability and the addresses it resolves (at 64 bits) -- or
 `none` when it transfers nothing: no grant right, a frame that does not decode,

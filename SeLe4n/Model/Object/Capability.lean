@@ -85,7 +85,7 @@ deriving DecidableEq
 
 namespace AccessRightSet
 
-instance : Repr AccessRightSet where
+instance _root_.SeLe4n.Model.instReprAccessRightSet : Repr AccessRightSet where
   reprPrec s _ := "{ word := " ++ repr s.word ++ " }"
 
 /-- The empty rights set (no permissions). -/
@@ -576,7 +576,7 @@ mapping record, a zero free index and no guard. -/
   { targetTag := target.tagWord, targetWord := target.word, rights,
     targetTag_lt := target.tagWord_lt }
 
-@[inline] instance : Inhabited Capability := ⟨of default default⟩
+@[inline] instance _root_.SeLe4n.Model.instInhabitedCapability : Inhabited Capability := ⟨of default default⟩
 
 theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :=
   CapTarget.tagWord_ofTagWords cap.targetTag_lt _
@@ -1108,6 +1108,8 @@ nothing else. -/
 def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
   (Capability.of (.asidPool pool) (AccessRightSet.ofList [.write]))
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
 require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/

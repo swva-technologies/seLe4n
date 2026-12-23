@@ -781,6 +781,8 @@ its CSpace; any that does not read or resolve fails the whole request. -/
   if count ≤ 2 then k a0 b0 a1 b1 a1 b1 else
   extraCapRefK st sv sb root 2 kFail fun a2 b2 => k a0 b0 a1 b1 a2 b2
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **seL4's `transferCaps`, in place**, for a sender (its buffer words `sv`, `sb`
 and CSpace root `sroot`) naming `count` extra capabilities and a receiver (`rv`,
 `rb`, `rroot`), of a message sent on `ep`: everything

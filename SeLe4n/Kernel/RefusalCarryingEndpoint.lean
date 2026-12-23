@@ -1681,6 +1681,8 @@ enqueued (`enqueueAdmits`) and every write stays in place
   | some t => enqueueAdmits t && enqueuesInPlaceCode st endpointId sender tailCode
   | none => false
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA4.7: the checked send arm (`dispatchWithCapChecked`'s `.send` case)
 for a sender whose saved registers `rf` hold a message of `len` words and no
 capability addresses, refusing in the state it was handed
@@ -3996,6 +3998,8 @@ extra capabilities. -/
         rt.bufferFrame rt.bufferRights rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize)
     | none => .error (.objectNotFound, st)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The checked send arm for a sender whose frame asks to transfer
 capabilities, refusing in the state it was handed
 (`endpointSendCapsCheckedArmR_eq`).  The flow gate is asked first, as the
@@ -5385,6 +5389,8 @@ theorem resolveRecvReplyIdRootR_rootOfWords (st : SystemState) (tid : SeLe4n.Thr
   unfold resolveRecvReplyIdRootR lookupReplyCap syscallLookupCap syscallResolveCap
   simp only [SyscallGate.lookupSlot_rootOfWords]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `resolveRecvReplyIdRootR` at the caller's own CSpace root. -/
 @[inline] def resolveRecvReplyIdR (st : SystemState) (tid : SeLe4n.ThreadId)
     (canReply : Bool) (replyAddr : SeLe4n.CPtr) : Except KernelError (Option SeLe4n.ReplyId) :=

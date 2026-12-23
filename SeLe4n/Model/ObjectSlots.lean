@@ -99,6 +99,19 @@ in place, so filling a slot builds nothing. -/
 @[csimp] theorem insertSpaceCap_eq_w : @insertSpaceCap = @insertSpaceCapW := by
   funext t s cap; unfold insertSpaceCap insertSpaceCapW; rw [CapArray.putSlot_eq]
 
+/-- `insertSpaceCap` given the slot's words, so a caller that has them builds no
+capability; `hw` says they are a capability's (`insertSpaceCapWords_eq`). -/
+@[inline] def insertSpaceCapWords (t : TCB) (s : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
+    (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : TCB :=
+  { t with spaceCaps := t.spaceCaps.putWordsIn 4 rfl s w0 w1 w2 w3 w4 w5 w6 hw }
+
+theorem insertSpaceCapWords_eq (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
+    t.insertSpaceCapWords s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word
+      cap.mapEpoch cap.freeIndexWord cap.cnodeGuard ⟨some cap, cap.slotWordsOf⟩ =
+      t.insertSpaceCap s cap := by
+  unfold insertSpaceCapWords insertSpaceCap
+  rw [CapArray.putWordsIn_eq _ _ _ _ _ _ _ _ _ _ _ _ cap.slotWordsOf]
+
 @[simp] theorem removeSpaceCap_spaceCells (t : TCB) (s : SeLe4n.Slot) :
     (t.removeSpaceCap s).spaceCells = t.spaceCells.setIfInBounds s.toNat none :=
   t.spaceCells_put _ _

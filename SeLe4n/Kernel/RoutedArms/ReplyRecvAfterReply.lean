@@ -596,6 +596,8 @@ reply's resolution. -/
       label s
     fun _ => entryReportLookupAtW p t a b c s
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The routed reply-receive's refusal**: the refusal told apart first, each
 error with a payload down to its words (`noCapRefusalW`), so the join point a
 routed arm's refusals meet at is specialised per constructor and builds

@@ -601,6 +601,8 @@ theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
 @[reducible] noncomputable def TCB.cspaceRootCap (t : TCB) : Option Capability :=
   t.spaceCells[0]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `TCB.cspaceRootCap` as compiled: the slot's words decoded. -/
 @[inline] def TCB.cspaceRootCapW (t : TCB) : Option Capability :=
   capAtSlot t.spaceCaps.words TCB.cspaceRootSlot
@@ -613,6 +615,8 @@ theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
 @[reducible] noncomputable def TCB.vspaceRootCap (t : TCB) : Option Capability :=
   t.spaceCells[1]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `TCB.vspaceRootCap` as compiled: the slot's words decoded. -/
 @[inline] def TCB.vspaceRootCapW (t : TCB) : Option Capability :=
   capAtSlot t.spaceCaps.words TCB.vspaceRootSlot
@@ -625,6 +629,8 @@ theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
 @[reducible] noncomputable def TCB.ipcBufferCap (t : TCB) : Option Capability :=
   t.spaceCells[2]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `TCB.ipcBufferCap` as compiled: the slot's words decoded. -/
 @[inline] def TCB.ipcBufferCapW (t : TCB) : Option Capability :=
   capAtSlot t.spaceCaps.words TCB.ipcBufferSlot
@@ -725,6 +731,8 @@ slot is empty. -/
 @[reducible] noncomputable def TCB.faultHandlerCap (t : TCB) : Option Capability :=
   t.spaceCells[3]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `TCB.faultHandlerCap` as compiled: the slot's words decoded. -/
 @[inline] def TCB.faultHandlerCapW (t : TCB) : Option Capability :=
   capAtSlot t.spaceCaps.words TCB.faultHandlerSlot
@@ -970,6 +978,8 @@ theorem TCB.ipcStateCode_eq_one_iff (t : TCB) :
 @[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.queuePrevCode
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The back-pointer, read from its tag and thread word (`TCB.queuePPrevTag`,
 `TCB.queuePPrevThread`). -/
 @[inline] def TCB.queuePPrev (t : TCB) : Option QueuePPrev :=

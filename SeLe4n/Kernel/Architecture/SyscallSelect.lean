@@ -195,6 +195,8 @@ theorem selectOperation_label_independent_ipc (sys : Syscall) (k : KernelObjectT
       sys.selectOperation (some (.object (some k))) l₂ := by
   rcases hk with rfl | rfl <;> cases sys <;> rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The capability type an address names** for the thread `tcb`: seL4's
 `lookupSlot` at 64 bits from the thread's CSpace root, then the slot's
 capability.  `none` when the lookup fails or the slot is empty. -/

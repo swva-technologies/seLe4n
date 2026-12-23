@@ -370,6 +370,8 @@ theorem routedLong_length {sTcb : TCB} {capAddr : SeLe4n.CPtr} {mi : MessageInfo
   · obtain ⟨h1, h2, -⟩ := decodeSyscallArgsFromState_of_routedCallLong default ⟨0⟩ _ _ 32 capAddr mi hR
     exact ⟨h1, h2⟩
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **Every overflow slot reads**, asked of slot 0: the buffer is in one frame,
 so every slot reads where slot 0 does (`ipcBufferOverflowReadable`).  Read as
 the entry reads it (`ipcBufferReadMrK`), so the answer builds no `Except` cell

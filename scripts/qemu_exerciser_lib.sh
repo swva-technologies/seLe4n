@@ -331,9 +331,14 @@ for driver in drivers:
         # 168 bytes (was 9, 224), a scheduling context 5, 360 bytes (was 7,
         # 400) and an untyped 5, 136 bytes (was 6, 152).  A thread's record
         # gains the replier word of its IPC state: 2256 bytes (was 2248).
+        # WS-SX SX53.3 (word slots): a capability is words, in a CNode's slot
+        # array or a reply's record.  A CNode builds one array for its slots
+        # and one for each of its link and occupancy tables, never a cell for
+        # a slot: 8 cells, 784 bytes (was 21, 1008).  A reply names its
+        # capability's target by words: 5 cells, 144 bytes (was 6, 168).
         carve_cells = {
-            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (6, 168),
-            "tcb/0": (23, 2256), "sched-context/7": (5, 360), "cnode/2": (21, 1008),
+            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (5, 144),
+            "tcb/0": (23, 2256), "sched-context/7": (5, 360), "cnode/2": (8, 784),
             "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (6, 12424),
             "untyped/12": (5, 136), "untyped/13": (5, 136),
             "asid-pool/0": (6, 8304),

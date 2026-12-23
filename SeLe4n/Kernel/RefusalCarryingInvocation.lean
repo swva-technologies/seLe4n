@@ -40,6 +40,8 @@ open SeLe4n.Model
 open Architecture.SyscallArgDecode
 open Architecture.RegisterDecode (routedInvocation)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `callerExtraCapAddr?` in continuation form: the address goes to `kSome`
 and its absence to `kNone`, so no `Option` is built (`callerExtraCapAddrK_eq`).
 The buffer is looked up as a sender's (`lookupIPCBuffer`, `bufferFrameBaseK`)

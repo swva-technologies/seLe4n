@@ -62,6 +62,8 @@ addressable empty slot of a CNode, seL4's `ensureEmptySlot`). -/
 @[inline] def irqControlGetAdmitted (st : SystemState) (dst : CSpaceAddr) (line : Nat) : Bool :=
   (irqControlLineRefusal st line).isNone && cspaceDstAdmitted dst st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`seL4_IRQControl_Get`'s writes**, in place: the line put at `IRQSignal`
 (`setIRQState`), then the handler capability installed at `dst` as a derivation
 child of the interrupt-control capability's slot `control` (`cteInsert`). -/

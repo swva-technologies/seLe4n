@@ -626,6 +626,8 @@ words the step never uses.  A code, so the entry builds no `Option`. -/
     | none => 0
   else 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The thread whose receive path a capability transfer reads** (seL4's
 `getReceiveSlots` on the receiver's IPC buffer), as a link word (the thread's id, 0 for
 none): the caller itself on a receive or a reply-receive, on a send or a call

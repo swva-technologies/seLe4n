@@ -1066,13 +1066,16 @@ theorem carveOccBytes_toNat (rw : Nat) (h : rw ≤ 57) :
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
 /-- The compiled carve: the empty slots written as one block of zero words, so no
-per-slot function is built or called (`carvedCNode_eq_impl`). -/
+per-slot function is built or called (`carvedCNode_eq_impl`).  The slots and the
+links are the same zero words, which the compiler makes once; `unshare` gives the
+slots their own copy, so the first capability stored writes in place. -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
   let radixWidth := min radixBits 57
   { radixWidth := radixWidth
     caps := CapArray.ofZeros (WordArray.zerosW (64 * 2 ^ radixWidth)
-        ((64 : UInt64) <<< radixWidth.toUInt64))
-      (WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _)))
+        ((64 : UInt64) <<< radixWidth.toUInt64)).unshare
+      ((WordArray.unshare_eq _).trans
+        (WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))))
     radixWidth_le := Nat.min_le_right _ _
     links := WordArray.zerosW (64 * 2 ^ radixWidth)
       ((64 : UInt64) <<< radixWidth.toUInt64)
@@ -1098,7 +1101,7 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
   simp only [slotArrayOf_nil, CapArray.ofZeros_eq,
     WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
-    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)),
+    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)), WordArray.unshare_eq,
     SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
   refine CNode.ext_of_fields rfl ?_ rfl rfl rfl
   exact (CapArray.view_ofCells _ (by simp)).trans (CapArray.view_empty _).symm
@@ -1600,10 +1603,15 @@ words and builds no slot reference. -/
 theorem untypedRetypeDstRefusal_eq (dst : CSpaceAddr) (st : SystemState) :
     untypedRetypeDstRefusal dst st = cspaceDstRefusal dst st := rfl
 
+/-- The bytes a region of `size` bytes has left past `idx`.  Out of line, so the
+refusal that carries them is built once, not once for each side of the test. -/
+@[noinline] def regionBytesLeft (size idx : UInt64) : UInt64 :=
+  if idx ≤ size then size - idx else 0
+
 /-- The bytes an untyped has left past free index word `idx`: its size less
 the index, and none when the index lies past it. -/
 @[inline] def untypedMemoryLeftAt (ut : UntypedObject) (idx : UInt64) : UInt64 :=
-  if idx ≤ ut.regionSizeWord then ut.regionSizeWord - idx else 0
+  regionBytesLeft ut.regionSizeWord idx
 
 /-- **The bytes an untyped has left for a retype** through the capability
 `utCap` in slot `src`: its region past the free index the carve starts from
@@ -1658,8 +1666,8 @@ one). -/
             -- The free index read once, for the check and for the bytes left.
             let idx := retypeFreeIndexWord st src utCap
             if !carveFits ty size 1 ut idx then
-              .regionExhausted (untypedMemoryLeftAt ut idx)
-            else if !heapOk then .regionExhausted (untypedMemoryLeftAt ut idx)
+              .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
+            else if !heapOk then .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
             else .illegalState
     | _ => .invalidCapability 0
 

@@ -1025,6 +1025,8 @@ theorem notificationWaitCheckedArmR_eq (ctx : LabelingContext)
     simp only [RefusalCarrying.ofKernel, hN, Bool.false_eq_true, ↓reduceIte, completeSignalArm]
   | _ => rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The wait's taint step from the capability its operand resolved to: the
 notification's taint — its words `wN`, captured before the arm — moves to the
 waiter and the notification's is cleared (`syscallTaintPlan`'s

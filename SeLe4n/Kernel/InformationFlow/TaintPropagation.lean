@@ -430,6 +430,8 @@ Inert *and* non-originating: an arm that records a downgrade is not inert in the
 sense that matters here, whatever its content-flow class. -/
 def TaintPlan.inert : TaintPlan := {}
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-SM SM9.D.7: **the operand capability, resolved the way the dispatch
 resolves it.**
 

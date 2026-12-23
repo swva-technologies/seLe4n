@@ -152,6 +152,8 @@ theorem ipcStateCarried_migrateSchedContextReplenishment (s : SystemState)
 -- §1  The handler lookup, in continuation form
 -- ============================================================================
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **`resolveFaultHandler` in continuation form**: the capability in the
 thread's fault-handler slot, the refusal to `onErr`, the handler's endpoint and
 capability to `onOk`, so a caller that matches the result at once builds no

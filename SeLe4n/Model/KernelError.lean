@@ -397,8 +397,9 @@ Every resolution refusal the entry delivers as a fault is one of these two. -/
 
 /-- **The refusal of a lookup that failed with the words `t w1 w2 w3`** (seL4's
 `seL4_FailedLookup`), `wasSource` naming the source side of a CNode operation.
-Out of line, so every compiled resolver builds its refusal in this one place. -/
-@[noinline] def KernelError.failedLookupOfWords (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+Inline, and a resolver gives a constant type word at each refusal, so an arm that
+reports the refusal takes its words apart and builds nothing. -/
+@[inline] def KernelError.failedLookupOfWords (wasSource : Bool) (t w1 w2 w3 : UInt64) :
     KernelError :=
   .failedLookup wasSource (LookupFault.ofWords t w1 w2 w3)
 
@@ -407,11 +408,15 @@ Out of line, so every compiled resolver builds its refusal in this one place. -/
       .failedLookup wasSource f := by
   rw [KernelError.failedLookupOfWords, LookupFault.ofWords_word]
 
-/-- **The refusal of a retype its region cannot hold** (seL4's
-`seL4_NotEnoughMemory`), carrying the bytes left.  Out of line, so the retype's
-two capacity checks build it in one place. -/
-@[noinline, reducible] def KernelError.regionExhausted (memoryLeft : UInt64) : KernelError :=
-  .untypedRegionExhausted memoryLeft
+/-- `failedLookupOfWords` built out of line, for a compiled resolver that hands
+its refusal on as a value (`failedLookupBuilt_eq`): one place builds it. -/
+@[noinline] def KernelError.failedLookupBuilt (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError :=
+  KernelError.failedLookupOfWords wasSource t w1 w2 w3
+
+@[simp] theorem KernelError.failedLookupBuilt_eq (wasSource : Bool) (t w1 w2 w3 : UInt64) :
+    KernelError.failedLookupBuilt wasSource t w1 w2 w3 =
+      KernelError.failedLookupOfWords wasSource t w1 w2 w3 := rfl
 
 /-- **The refusal of a lookup on an invoked capability** (seL4's `lookup_fault`
 under `wasSource = 0`), from its four words. -/

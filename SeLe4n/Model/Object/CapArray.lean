@@ -361,6 +361,12 @@ theorem putWordsAt_eq (a : WordArray) (s : Slot) (o : Option Capability) :
       (capSlotWord o 4) (capSlotWord o 5) (capSlotWord o 6) = putCapAt a s.toNat o := by
   simp only [putWordsAt, setSlotWordAt_eq, putCapAt, Nat.add_zero]
 
+/-- `putWordsAt` for a slot below `m`; nothing at or past it.  Out of line, so
+the record that holds the slots is rewritten on one path and keeps its cell. -/
+@[noinline] def putWordsBelow (a : WordArray) (m : UInt64) (s : Slot)
+    (w0 w1 w2 w3 w4 w5 w6 : UInt64) : WordArray :=
+  if s.word < m then putWordsAt a s w0 w1 w2 w3 w4 w5 w6 else a
+
 /-- The seven words are those of a slot holding `o`. -/
 def SlotWordsOf (o : Option Capability) (w0 w1 w2 w3 w4 w5 w6 : UInt64) : Prop :=
   w0 = capSlotWord o 0 ∧ w1 = capSlotWord o 1 ∧ w2 = capSlotWord o 2 ∧ w3 = capSlotWord o 3 ∧
@@ -397,21 +403,6 @@ theorem putWords_eq (a : CapArray n) (s : Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h
   simp only [putWords, putWordsAt_eq, put, if_pos hs]
 
-/-- Slot `s` filled with `cap`, in place; nothing past the end.  `m` is the slot
-count as the word the slot is compared with. -/
-@[inline] def putSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot)
-    (cap : Capability) : CapArray n :=
-  if h : s.word < m then
-    a.putWords s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word cap.mapEpoch
-      cap.freeIndexWord cap.cnodeGuard (hm ▸ UInt64.lt_iff_toNat_lt.mp h) ⟨some cap, cap.slotWordsOf⟩
-  else a
-
-/-- Slot `s` emptied, in place: its words zeroed; nothing past the end. -/
-@[inline] def clearSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) : CapArray n :=
-  if h : s.word < m then
-    a.putWords s 0 0 0 0 0 0 0 (hm ▸ UInt64.lt_iff_toNat_lt.mp h) ⟨none, slotWordsOf_none⟩
-  else a
-
 theorem put_of_le (a : CapArray n) {i : Nat} (h : n ≤ i) (o : Option Capability) :
     a.put i o = a := by
   have : ¬ i < n := by omega
@@ -421,19 +412,55 @@ theorem le_slot_of_not_lt {m : UInt64} (hm : m.toNat = n) {s : Slot} (h : ¬ s.w
     n ≤ s.toNat := by
   rw [UInt64.lt_iff_toNat_lt, hm] at h; exact Nat.le_of_not_lt h
 
-theorem putSlot_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) (cap : Capability) :
-    a.putSlot m hm s cap = a.put s.toNat (some cap) := by
-  unfold putSlot
+theorem putWordsBelow_eq_put (a : CapArray n) {m : UInt64} (hm : m.toNat = n) (s : Slot)
+    {w0 w1 w2 w3 w4 w5 w6 : UInt64} {o : Option Capability}
+    (h : SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) :
+    putWordsBelow a.words m s w0 w1 w2 w3 w4 w5 w6 = (a.put s.toNat o).words := by
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h
+  unfold putWordsBelow
   split
-  · exact putWords_eq _ _ _ _ _ _ _ _ _ _ _ cap.slotWordsOf
-  · next h => exact (a.put_of_le (le_slot_of_not_lt hm h) _).symm
+  · next h =>
+    have hs : s.toNat < n := by rw [← hm]; exact UInt64.lt_iff_toNat_lt.mp h
+    simp only [putWordsAt_eq, put, if_pos hs]
+  · next h => rw [a.put_of_le (le_slot_of_not_lt hm h)]
+
+/-- `put` compiled for a record that holds the slots: the bounds test and the
+seven stores in one call (`putWordsBelow`), nothing past the end.  `m` is the
+slot count as the word the slot is compared with. -/
+@[inline] def putWordsIn (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot)
+    (w0 w1 w2 w3 w4 w5 w6 : UInt64) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) :
+    CapArray n where
+  words := putWordsBelow a.words m s w0 w1 w2 w3 w4 w5 w6
+  size_eq := by
+    obtain ⟨o, h⟩ := hw
+    rw [putWordsBelow_eq_put a hm s h]; exact (a.put s.toNat o).size_eq
+  canon := by
+    obtain ⟨o, h⟩ := hw
+    rw [putWordsBelow_eq_put a hm s h]; exact (a.put s.toNat o).canon
+
+theorem putWordsIn_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot)
+    (w0 w1 w2 w3 w4 w5 w6 : UInt64) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6)
+    {o : Option Capability} (h : SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) :
+    a.putWordsIn m hm s w0 w1 w2 w3 w4 w5 w6 hw = a.put s.toNat o := by
+  simp only [putWordsIn, putWordsBelow_eq_put a hm s h]
+
+/-- Slot `s` filled with `cap`, in place; nothing past the end. -/
+@[inline] def putSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot)
+    (cap : Capability) : CapArray n :=
+  a.putWordsIn m hm s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word cap.mapEpoch
+    cap.freeIndexWord cap.cnodeGuard ⟨some cap, cap.slotWordsOf⟩
+
+/-- Slot `s` emptied, in place: its words zeroed; nothing past the end. -/
+@[inline] def clearSlot (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) : CapArray n :=
+  a.putWordsIn m hm s 0 0 0 0 0 0 0 ⟨none, slotWordsOf_none⟩
+
+theorem putSlot_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) (cap : Capability) :
+    a.putSlot m hm s cap = a.put s.toNat (some cap) :=
+  a.putWordsIn_eq m hm s _ _ _ _ _ _ _ _ cap.slotWordsOf
 
 theorem clearSlot_eq (a : CapArray n) (m : UInt64) (hm : m.toNat = n) (s : Slot) :
-    a.clearSlot m hm s = a.put s.toNat none := by
-  unfold clearSlot
-  split
-  · exact putWords_eq _ _ _ _ _ _ _ _ _ _ _ slotWordsOf_none
-  · next h => exact (a.put_of_le (le_slot_of_not_lt hm h) _).symm
+    a.clearSlot m hm s = a.put s.toNat none :=
+  a.putWordsIn_eq m hm s _ _ _ _ _ _ _ _ slotWordsOf_none
 
 end CapArray
 

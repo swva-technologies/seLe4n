@@ -245,6 +245,8 @@ caller's CSpace root CNode, read by the lock footprints. -/
 @[reducible, inline] def SyscallGate.cspaceRoot (gate : SyscallGate) : SeLe4n.ObjId :=
   TCB.spaceCellObject gate.cspaceRootCap
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The slot the gate's address names, resolved at 64 bits from its root
 capability (`lookupSlotFrom`); a gate with no root capability is
 `invalidRoot`.  For the gate a thread's syscall builds this is `lookupSlot`
@@ -338,6 +340,8 @@ def syscallResolveCap (gate : SyscallGate) : Kernel Capability :=
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
         else .ok (cap, st)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The capability `syscallResolveCap` resolves, without the state it was read
 from, so its result is the lookup's own cell. -/
 @[inline] def syscallResolvedCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
@@ -350,6 +354,8 @@ from, so its result is the lookup's own cell. -/
       if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0)
       else .ok cap
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `syscallResolveCap` as compiled: the state is the caller's own, so only the
 capability is returned to it (`syscallResolvedCap`). -/
 @[inline] def syscallResolveCapImpl (gate : SyscallGate) : Kernel Capability :=
@@ -389,6 +395,8 @@ noncomputable def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
       then .ok (cap, st')
       else .error .illegalAuthority
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The capability `syscallLookupCap` resolves, without the state it was read
 from, so its result is the resolution's own cell. -/
 @[inline] def syscallLookedUpCap (gate : SyscallGate) (st : SystemState) : Except KernelError Capability :=
@@ -396,6 +404,8 @@ from, so its result is the resolution's own cell. -/
   | .error e => .error e
   | .ok cap => if cap.admitsRight gate.requiredRight then .ok cap else .error .illegalAuthority
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `syscallLookupCap` as compiled: the state is the caller's own, so only the
 capability is returned to it (`syscallLookedUpCap`). -/
 @[inline] def syscallLookupCapImpl (gate : SyscallGate) : Kernel Capability :=
@@ -1091,6 +1101,8 @@ def resolveReplyRecvReply (gate : SyscallGate) (decoded : SyscallDecodeResult)
           | some prevCaller => .ok (some (rid, prevCaller, none, rcap.rights.mem .grant))
           | none => .ok none
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The CSpace root capability of the calling thread, as the syscall gate
 reads it: its TCB's first space cell. -/
 @[inline] def callerCspaceRoot (st : SystemState) (tid : SeLe4n.ThreadId) : Option Capability :=
@@ -2122,6 +2134,8 @@ noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (x
         if receiveGateRefuses sid gate.callerId st cap then .error (gate.capAddr, .invalidCapability 0)
         else .ok ()
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `syscallOperandLookup` as compiled, on the caller's TCB and in continuation
 form (`syscallOperandLookupK_eq`): a failed lookup handed on as its address and
 its fault's words, the receive gate's refusal and the pass on their own
@@ -4342,7 +4356,8 @@ noncomputable def resolveMakePoolSlots (callerTid : SeLe4n.ThreadId) (utAddr roo
 
 /-- `resolveMakePoolSlots` in continuation form (`resolveMakePoolSlotsK_eq`):
 the untyped's and the root's slots handed on, the root's capability read where
-it is used. -/
+it is used.  Its one caller answers with the refusal itself, so a failed lookup's
+is built out of line (`KernelError.failedLookupBuilt`). -/
 @[inline] def resolveMakePoolSlotsK {α : Type} (callerTid : SeLe4n.ThreadId)
     (utAddr rootAddr : SeLe4n.CPtr) (st : SystemState) (onErr : KernelError → α)
     (onOk : CSpaceAddr → CSpaceAddr → α) : α :=
@@ -4350,10 +4365,10 @@ it is used. -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb utAddr st
-      (fun t a b c => onErr (.lookupRefused t a b c))
+      (fun t a b c => onErr (.failedLookupBuilt false t a b c))
       fun pCnode pSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.lookupRefused t a b c))
+          (fun t a b c => onErr (.failedLookupBuilt false t a b c))
           fun rCnode rSlot =>
             onOk { cnode := pCnode, slot := pSlot } { cnode := rCnode, slot := rSlot }
 
@@ -4369,7 +4384,8 @@ theorem resolveMakePoolSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
   cases st.getTcb? callerTid with
   | none => rfl
   | some callerTcb =>
-    simp only [lookupSlotK_eq, KernelError.lookupRefused_word]
+    simp only [lookupSlotK_eq, KernelError.failedLookupBuilt_eq,
+      KernelError.failedLookupOfWords_word]
     cases lookupSlot callerTcb utAddr st with
     | error f => rfl
     | ok parent =>

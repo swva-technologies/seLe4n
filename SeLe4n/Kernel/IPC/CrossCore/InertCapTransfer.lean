@@ -239,6 +239,8 @@ theorem receivePathAbsentW_eq (st : SystemState) (tcb : TCB) (c i d : UInt64) :
           simp only
           cases SystemState.lookupSlotCap st ⟨ref'.cnode, ref'.slot⟩ <;> rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The receiver's buffer names no receive slot, decided in place
 (`receiveSlotAbsentW_eq`). -/
 @[inline] def receiveSlotAbsentW (st : SystemState) (tcb : TCB) : Bool :=

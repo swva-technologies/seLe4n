@@ -366,6 +366,8 @@ theorem syscallOperandLookup_rootOfWords (sid : SyscallId) (tid : SeLe4n.ThreadI
   rw [syscallResolveCap_rootOfWords]
   rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The receive's endpoint read on a state, its refusal built where it is
 returned** (`replyRecvReceiveEndpoint` on `replyRecvOperandGate`,
 `replyRecvReceiveEndpointR_eq`): no gate and no capability is built. -/
@@ -373,7 +375,7 @@ returned** (`replyRecvReceiveEndpoint` on `replyRecvOperandGate`,
     (root? : Option Capability) (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (s : SystemState) :
     Except KernelError SeLe4n.ObjId :=
   replyRecvSlotK root? capAddr s
-    (fun t a b c => .error (.lookupRefused t a b c))
+    (fun t a b c => .error (.failedLookupBuilt false t a b c))
     (fun _ => .error (.invalidCapability 0))
     fun cap =>
       if !syscallTargetAccepted .replyRecv s cap then .error .invalidCapabilityZero
@@ -399,7 +401,7 @@ theorem replyRecvReceiveEndpointR_eq (ctx : LabelingContext) (root? : Option Cap
     dsimp only
     rw [lookupSlotFromK_eq]
     cases lookupSlotFrom root capAddr s with
-    | error f => simp only [KernelError.lookupRefused_word]
+    | error f => simp only [KernelError.failedLookupBuilt_eq, KernelError.failedLookupOfWords_word]
     | ok ref =>
       dsimp only
       cases SystemState.lookupSlotCap s ref with
@@ -1133,6 +1135,8 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
   · rw [if_neg hG, replyRecvAfterReplyRunW_eq ctx rh rn rg rz _ _ tid executingCore rid c grant rf long len
       extraCaps label st hShort hLong hLongW hAns hFlow]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **Whether a reply-receive's reply answers a caller, its answer handed on**
 (`replyRecvAnsweringReply?` through the caller's gate, in continuation form):
 `k` on the reply object, the caller it answers, the reply's badge and grant
