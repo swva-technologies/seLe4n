@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel29",
-      "commit_sha": "5b3ee8a9db1ede2970504bb0786b190c14edd5a8",
-      "tree_sha": "73d44275cce9502d89405397aff881f939ae3095",
-      "committed_at_utc": "2026-12-23T19:30:35+00:00"
+      "commit_sha": "a124cccc9cfb5201ee583d874cf06b0283fb5e2b",
+      "tree_sha": "94f99268cf31af74ca368d7ec803e82225f213cd",
+      "committed_at_utc": "2026-12-23T21:34:25+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "8ef1d04a4451c00f65db0db07fe2c0d30167a9a944ff036aee1b7e81d1ccffe2"
+    "source_digest": "d7deb47b2b3df34b12ce023406e033343788623702def6fa89254bcb17403519"
   },
   "summary": {
     "module_count": 889,
@@ -649378,15 +649378,17 @@
           "kind": "def",
           "name": "reconcileLoops",
           "full_name": "SeLe4n.Testing.LoopBoundCensus.reconcileLoops",
-          "line": 40,
+          "line": 41,
           "called": []
         },
         {
           "kind": "def",
           "name": "isNumber",
           "full_name": "SeLe4n.Testing.LoopBoundCensus.isNumber",
-          "line": 52,
-          "called": []
+          "line": 53,
+          "called": [
+            "SeLe4n.Testing.DeclarationKind.bodyBearing"
+          ]
         },
         {
           "kind": "def",

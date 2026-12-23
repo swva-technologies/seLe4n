@@ -7,6 +7,7 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 -/
 import SeLe4n
 import SeLe4n.Platform.Staged
+import SeLe4n.Testing.DeclarationKind
 import SeLe4n.Testing.LoopAnalysis
 import SeLe4n.Testing.LoopBounds
 import SeLe4n.Testing.LoopWitnesses
@@ -50,9 +51,8 @@ def reconcileLoops (found rows : Array String) : Array String := Id.run do
 
 /-- Whether `n` is a number the kernel's modules define. -/
 def isNumber (env : Environment) (n : Name) : Bool :=
-  match env.find? n with
-  | some (.defnInfo d) => d.type.isConstOf ``Nat || d.type.isConstOf ``UInt64
-  | _ => false
+  (env.find? n).any fun c =>
+    DeclarationKind.bodyBearing c && (c.type.isConstOf ``Nat || c.type.isConstOf ``UInt64)
 
 /-- Each witness and the loops it must show. -/
 def witnessLoops : List (Name × Array String) :=
