@@ -1097,6 +1097,9 @@ def runInformationFlowChecks : IO Unit := do
 
   IO.println "all WS-F3 information-flow completeness checks passed"
 
+/-- The enforcement bridge, the checked wrappers and the covert-channel guards.
+Apart from `runInformationFlowChecks` so each compiles within the C-function budget. -/
+def runEnforcementBridgeChecks : IO Unit := do
   -- ========================================================================
   -- WS-H8: Enforcement-NI Bridge & Missing Wrappers
   -- ========================================================================
@@ -1909,5 +1912,6 @@ def main : IO Unit := do
   if !ok then
     throw <| IO.userError "InformationFlowSuite: AK6 sub-tests failed"
   SeLe4n.Testing.runInformationFlowChecks
+  SeLe4n.Testing.runEnforcementBridgeChecks
   SeLe4n.Testing.runTwoWayGateChecks
   SeLe4n.Testing.runServiceRegistryFlowChecks
