@@ -969,6 +969,7 @@ theorem entriesFrom_eq_drop (r : AuditRing) (k : Nat) :
     rw [List.getElem_drop, getElem_toList]
     simp [entriesFrom]
 
+set_option compiler.extract_closed false in
 /-- The empty ring with `epoch` entries drained before it; an epoch past the
 word's room reads as `0`. -/
 @[inline] def emptyAt (epoch : Nat) : AuditRing :=
@@ -985,6 +986,7 @@ theorem epoch_emptyAt (n : Nat) (h : n + maxDeclassificationAuditEntries < 2 ^ 6
   simp only [emptyAt, h, ↓reduceDIte, epoch]
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : n < 2 ^ 64)]
 
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.10: the ring holding `l` with `epoch` entries drained before it —
 the trail a test or a witness names as a list.  An epoch past the word's room
 reads as `0`.  Entries past the capacity are

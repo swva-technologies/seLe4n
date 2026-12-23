@@ -368,6 +368,7 @@ noncomputable def declassifyGeneralR (ctx : LabelingContext) (executingCore : Co
         .ok ((), declassifyTaintStep (declassifyBypassB st (some cap)) (capObjectId cap)
           st.declassificationAudit.epochWord st.declassificationAudit.lengthWord post)
 
+set_option compiler.extract_closed false in
 /-- **`.declassify` on the capability it releases into**: the admitted form —
 the event written over the ring's next slot in place — or its refusal, read
 before any write (`declassifyRefusal`), or the general one
@@ -3342,7 +3343,7 @@ theorem auditReadOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecode
 signals**, extra capability 0's: the declassified signal of the notification it
 names with that capability's badge, the woken receiver's stash cleared and both
 deliveries staged (`auditedArmSpec_declassifySignal_trail`). -/
-@[inline] def declassifySignalTargetSpec (ctx : LabelingContext)
+noncomputable def declassifySignalTargetSpec (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (cap : Capability) : Kernel Unit :=
   match cap.target with
   | .object notifId =>

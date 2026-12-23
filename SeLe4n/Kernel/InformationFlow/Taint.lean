@@ -932,6 +932,7 @@ def decode (w : TaintWords) : DeclassificationTaint :=
 /-- WS-ZA ZA5.11: carved words name no provenance. -/
 @[simp] theorem decode_default : ({} : TaintWords).decode = DeclassificationTaint.empty := rfl
 
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.35: whether word `x` is the identity `t`, read without widening `x`
 to a number. -/
 @[inline] def wordNamesNat (x : UInt64) (t : Nat) : Bool :=
