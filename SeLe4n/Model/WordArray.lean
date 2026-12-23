@@ -604,27 +604,35 @@ namespace WordVec
 
 variable {n : Nat}
 
+/-- Word `i` of the array, out of line.  It takes no length, so a caller holds
+no length value that nothing reads. -/
+@[noinline] def readAt (a : WordArray) (i : Nat) : UInt64 :=
+  a.getRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.toUInt64
+
+/-- Word `i` of the array written in place, out of line (see `readAt`). -/
+@[noinline] def writeAt (a : WordArray) (i : Nat) (x : UInt64) : WordArray :=
+  a.setRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.toUInt64 x
+
 /-- Word `i`, read in place. -/
-@[noinline, irreducible] def get (v : WordVec n) (i : Fin n) : UInt64 :=
-  v.arr.getRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.val.toUInt64
+@[inline, irreducible] def get (v : WordVec n) (i : Fin n) : UInt64 := readAt v.arr i.val
 
 theorem toUInt64_toNat_of_lt {i : Nat} (h : i < 2 ^ 64) : i.toUInt64.toNat = i := by
   rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt h
 
 theorem get_eq (v : WordVec n) (i : Fin n) : v.get i = v.arr.get i.val := by
-  unfold get; rw [WordArray.getRecW_eq]; unfold WordArray.getRec
+  unfold get readAt; rw [WordArray.getRecW_eq]; unfold WordArray.getRec
   have := i.isLt; have := v.bound
   rw [toUInt64_toNat_of_lt (by omega)]; simp
 
 /-- Write word `i` in place. -/
-@[noinline, irreducible] def set (v : WordVec n) (i : Nat) (x : UInt64) (_h : i < n) : WordVec n :=
-  ⟨v.arr.setRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.toUInt64 x, by
-    rw [WordArray.setRecW_eq]; unfold WordArray.setRec; rw [WordArray.bytes_size_set]
+@[inline, irreducible] def set (v : WordVec n) (i : Nat) (x : UInt64) (_h : i < n) : WordVec n :=
+  ⟨writeAt v.arr i x, by
+    unfold writeAt; rw [WordArray.setRecW_eq]; unfold WordArray.setRec; rw [WordArray.bytes_size_set]
     exact v.size_eq, v.bound⟩
 
 theorem set_arr (v : WordVec n) (i : Nat) (x : UInt64) (h : i < n) :
     (v.set i x h).arr = v.arr.set i x := by
-  unfold set; dsimp only; rw [WordArray.setRecW_eq]; unfold WordArray.setRec
+  unfold set writeAt; dsimp only; rw [WordArray.setRecW_eq]; unfold WordArray.setRec
   have := v.bound
   rw [toUInt64_toNat_of_lt (by omega)]; simp
 
