@@ -3533,6 +3533,87 @@ theorem moveNode_mentions (cdt : CapDerivationTree) (old new : SlotRef) (ref : S
     obtain ⟨x, hx, hxr⟩ := List.mem_map.mp hx'
     exact conclude x hxr (.inr (List.mem_flatten.mpr ⟨c, hc, hx⟩))
 
+/-! ### Exchanging two slots' places
+
+seL4's `cteSwap` exchanges two occupied slots: each capability goes to the other
+slot and keeps its place in the mapping database, so the tree is the old one
+with the two slots' names exchanged. -/
+
+/-- `a` and `b` exchanged, every other slot itself. -/
+@[inline] def swapSlot (a b r : SlotRef) : SlotRef :=
+  if r = a then b else if r = b then a else r
+
+@[simp] theorem swapSlot_left (a b : SlotRef) : swapSlot a b a = b := by simp [swapSlot]
+
+@[simp] theorem swapSlot_right (a b : SlotRef) : swapSlot a b b = a := by
+  unfold swapSlot; by_cases h : b = a <;> simp [h]
+
+theorem swapSlot_of_ne {a b r : SlotRef} (ha : r ≠ a) (hb : r ≠ b) : swapSlot a b r = r := by
+  simp [swapSlot, ha, hb]
+
+/-- The exchange undoes itself. -/
+@[simp] theorem swapSlot_swapSlot (a b r : SlotRef) : swapSlot a b (swapSlot a b r) = r := by
+  by_cases ha : r = a
+  · subst ha; simp
+  · by_cases hb : r = b
+    · subst hb; simp
+    · rw [swapSlot_of_ne ha hb, swapSlot_of_ne ha hb]
+
+theorem swapSlot_inj {a b x y : SlotRef} (h : swapSlot a b x = swapSlot a b y) : x = y := by
+  have := congrArg (swapSlot a b) h; simpa using this
+
+theorem swapSlot_eq_iff {a b x y : SlotRef} : swapSlot a b x = y ↔ x = swapSlot a b y :=
+  ⟨fun h => by rw [← h, swapSlot_swapSlot], fun h => by rw [h, swapSlot_swapSlot]⟩
+
+/-- An edge with `a` and `b` exchanged at both ends. -/
+def swapEdge (a b : SlotRef) (e : CapDerivationEdge) : CapDerivationEdge :=
+  { parent := swapSlot a b e.parent, child := swapSlot a b e.child, op := e.op }
+
+/-- **Exchange the places of slots `a` and `b`** in the tree: the two names are
+exchanged in every edge and root chain, so each slot takes the other's parent,
+children and place among its siblings. -/
+def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree :=
+  CapDerivationTree.mk (cdt.edgesGhost.map (·.map (swapEdge a b)))
+    (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.edgeBound
+    (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
+
+@[simp] theorem exchangeNodes_issuedIrqLines (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).issuedIrqLines = cdt.issuedIrqLines := rfl
+
+@[simp] theorem exchangeNodes_edges_eq (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).edges = cdt.edges.map (swapEdge a b) := by
+  unfold edges exchangeNodes; exact SeLe4n.Erased.out_map _ _
+
+theorem exchangeNodes_rootChains (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).rootChains = cdt.rootChains.map (·.map (swapSlot a b)) := by
+  unfold rootChains exchangeNodes; exact SeLe4n.Erased.out_map _ _
+
+@[simp] theorem exchangeNodes_edgeBound (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).edgeBound = cdt.edgeBound := rfl
+
+/-- **Exchanging two slots keeps the tree acyclic.** -/
+theorem exchangeNodes_edgeWellFounded (cdt : CapDerivationTree) (a b : SlotRef)
+    (hWF : cdt.edgeWellFounded) : (cdt.exchangeNodes a b).edgeWellFounded :=
+  edgeWellFounded_of_map cdt _ (swapSlot a b) hWF fun e' he' => by
+    rw [exchangeNodes_edges_eq] at he'
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
+    exact ⟨e, he, (swapSlot_swapSlot a b _).symm, (swapSlot_swapSlot a b _).symm⟩
+
+/-- The exchanged tree names a slot exactly when the old one named its partner. -/
+theorem exchangeNodes_mentions (cdt : CapDerivationTree) (a b r : SlotRef) :
+    (cdt.exchangeNodes a b).mentions r ↔ cdt.mentions (swapSlot a b r) := by
+  unfold mentions
+  rw [exchangeNodes_edges_eq, exchangeNodes_rootChains, ← List.map_flatten]
+  have hR : (∃ x ∈ cdt.rootChains.flatten, swapSlot a b x = r) ↔
+      swapSlot a b r ∈ cdt.rootChains.flatten := by
+    simp only [swapSlot_eq_iff, exists_eq_right]
+  rw [List.mem_map, hR]
+  refine or_congr ⟨?_, ?_⟩ .rfl
+  · rintro ⟨e', he', h⟩
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
+    exact ⟨e, he, h.imp swapSlot_eq_iff.mp swapSlot_eq_iff.mp⟩
+  · rintro ⟨e, he, h⟩
+    exact ⟨_, List.mem_map_of_mem he, h.imp swapSlot_eq_iff.mpr swapSlot_eq_iff.mpr⟩
 
 -- ============================================================================
 -- T4-G: descendantsOf fuel sufficiency
