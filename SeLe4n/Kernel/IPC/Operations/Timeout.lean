@@ -619,7 +619,7 @@ theorem timeoutThread_succeeds_under_preconditions
 
 Checks whether a thread was timed out by the scheduler during a prior
 blocking receive. The actual timeout is applied asynchronously by
-`timeoutBlockedThreads` in the timer tick path (`timerTickBudget`), which
+`timeoutBlockedThreads` in the timer tick path (`timerTickBudgetOnCore`), which
 sets `timedOut := true` and resets ipcState to `.ready`.
 
 AG8-A: Detection uses explicit `tcb.timedOut ∧ tcb.ipcState = .ready` check,

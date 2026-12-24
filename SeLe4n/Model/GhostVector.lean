@@ -38,7 +38,7 @@ variable {α : Type u} {β : Type v} {n : Nat}
 noncomputable def out (g : GhostVector α n) : Vector α n := g.ghost.out
 
 /-- Keep `v` as ghost state. -/
-@[inline] def ofVector (v : Vector α n) : GhostVector α n := ⟨Erased.mk v⟩
+@[macro_inline] def ofVector (v : Vector α n) : GhostVector α n := ⟨Erased.mk v⟩
 
 @[simp] theorem out_ofVector (v : Vector α n) : (ofVector v).out = v := Erased.out_mk v
 
@@ -47,7 +47,7 @@ noncomputable def out (g : GhostVector α n) : Vector α n := g.ghost.out
 
 /-- The vector itself, sealed again: a proof-only computation of `g` handed to
 this runs no code, since what `Erased.mk` is given is erased. -/
-@[inline] def sealed (g : GhostVector α n) : GhostVector α n := ofVector g.out
+@[macro_inline] def sealed (g : GhostVector α n) : GhostVector α n := ofVector g.out
 
 @[simp] theorem sealed_eq (g : GhostVector α n) : g.sealed = g := ofVector_out g
 
@@ -55,7 +55,7 @@ this runs no code, since what `Erased.mk` is given is erased. -/
 noncomputable def get (g : GhostVector α n) (i : Fin n) : α := g.out.get i
 
 /-- Slot `i` replaced by `x`; computes nothing. -/
-@[inline] def set (g : GhostVector α n) (i : Nat) (x : α) (h : i < n) : GhostVector α n :=
+@[macro_inline] def set (g : GhostVector α n) (i : Nat) (x : α) (h : i < n) : GhostVector α n :=
   ofVector (g.out.set i x h)
 
 /-- `x` in every slot. -/

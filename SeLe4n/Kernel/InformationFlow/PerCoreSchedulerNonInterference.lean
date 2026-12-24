@@ -24,9 +24,8 @@ import SeLe4n.Kernel.InterruptEntry
 # The per-core scheduler steps inside the non-interference step relation
 
 WS-ZA ZA6.30.  The per-core step relation of `NonInterferencePerCore`
-(`KernelOperation`, `kernelOperationPerCoreNiTheorem`) covers the single-core
-`timerTick` and `handleYield`; the steps the per-core kernel runs in their place
-had no low-equivalence theorem.  This module proves one for each:
+(`KernelOperation`, `kernelOperationPerCoreNiTheorem`) names no scheduler step;
+this module proves a low-equivalence theorem for each one the kernel runs:
 
 * the per-core tick (`timerTickOnCore`), with its parts: the replenishment
   drain (`processReplenishmentsDueOnCore`), the charge
@@ -41,10 +40,12 @@ had no low-equivalence theorem.  This module proves one for each:
 * the reschedule SGI (`handleRescheduleSgiOnCore`, `perCoreRescheduleStep`),
   the residency settle (`settleResidencyOnCore`, `deferResidentElsewhere`) and
   the reschedule entry's committed state, which is also the secondary core's
-  entry (`secondaryKernelMain`).
+  entry (`secondaryKernelMain`);
+* the domain switch (`switchDomainOnCore`), in two-sided form, since it changes
+  the domain slots every observer sees.
 
-Each theorem is one-sided, as the relation's other constructors are: the step
-leaves every core's view unchanged when what it touches is hidden.  §9 adds the
+Each other theorem is one-sided, as the relation's other constructors are: the
+step leaves every core's view unchanged when what it touches is hidden.  §9 adds the
 steps to the per-core step relation (`PerCoreNonInterferenceStep`) and re-anchors
 the coverage count over the extended taxonomy (`PerCoreOperation`).
 -/
@@ -657,6 +658,134 @@ theorem perCoreRescheduleStep_lowEquivalent (st : SystemState) (coreId : UInt64)
   · rename_i hc
     exact handleRescheduleOnCoreState_lowEquivalent st _ (h hc)
   · exact lowEquivalent_smp_refl st
+
+/-- **The domain switch's save and re-enqueue of a hidden current thread** is
+invisible on every core. -/
+theorem requeueOutgoingOnCore_lowEquivalent (st : SystemState) (c : CoreId)
+    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c) :
+    lowEquivalent_smp ctx observer (requeueOutgoingOnCore st c) st := by
+  have hSave := saveOutgoingContextOnCore_lowEquivalent (ctx := ctx) (observer := observer) st c hInv
+  unfold requeueOutgoingOnCore; dsimp only
+  split
+  · exact hSave
+  · rename_i tid hC
+    split
+    · rename_i tcb _
+      split
+      · rename_i hA
+        have hCode : ∀ y, ((saveOutgoingContextOnCore st c).getTcb? y).map TCB.runCoreCode =
+            (st.getTcb? y).map TCB.runCoreCode := by
+          intro y; unfold saveOutgoingContextOnCore; split
+          · rfl
+          · exact SystemState.updateTcb_runCoreCode _ _
+              (fun outTcb => { outTcb with registerContext := st.machine.regsOnCore c })
+              (fun _ => rfl) hInv y
+        have hA' : (saveOutgoingContextOnCore st c).runEnqueueAdmits c tid = true := by
+          rw [SystemState.runEnqueueAdmits_congr (hCode tid) c]; exact hA
+        rw [← SystemState.runEnqueueOnCore_of_admits tcb.priority hA']
+        exact lowEquivalent_smp_trans (runEnqueueOnCore_lowEquivalent _ c tid _ (hCur tid hC)) hSave
+      · exact hSave
+    · exact hSave
+
+/-- Core `c`'s three domain slots written: the active domain, what is left of
+its slice and its place in the schedule. -/
+def withDomainSlotsOnCore (st : SystemState) (c : CoreId) (d : SeLe4n.DomainId)
+    (len idx : Nat) : SystemState :=
+  { st with scheduler := ((st.scheduler.setActiveDomainOnCore c d).setDomainTimeRemainingOnCore
+      c len).setDomainScheduleIndexOnCore c idx }
+
+/-- Two runs that write the same values into core `c`'s domain slots stay
+indistinguishable on every core. -/
+theorem withDomainSlotsOnCore_lowEquivalent_pair {s₁ s₂ : SystemState}
+    (hLow : lowEquivalent_smp ctx observer s₁ s₂) (c : CoreId) (d : SeLe4n.DomainId)
+    (len idx : Nat) :
+    lowEquivalent_smp ctx observer (withDomainSlotsOnCore s₁ c d len idx)
+      (withDomainSlotsOnCore s₂ c d len idx) := by
+  intro c'
+  have hView : ∀ s : SystemState,
+      projectStateOnCore ctx observer (withDomainSlotsOnCore s c d len idx) c' =
+        { projectStateOnCore ctx observer s c' with
+          activeDomain := if c = c' then d else s.scheduler.activeDomainOnCore c'
+          domainTimeRemaining := if c = c' then len else s.scheduler.domainTimeRemainingOnCore c'
+          domainScheduleIndex := if c = c' then idx else s.scheduler.domainScheduleIndexOnCore c' } := by
+    intro s
+    refine Eq.trans (b := { projectStateOnCore ctx observer s c' with
+      activeDomain := (withDomainSlotsOnCore s c d len idx).scheduler.activeDomainOnCore c'
+      domainTimeRemaining :=
+        (withDomainSlotsOnCore s c d len idx).scheduler.domainTimeRemainingOnCore c'
+      domainScheduleIndex :=
+        (withDomainSlotsOnCore s c d len idx).scheduler.domainScheduleIndexOnCore c' }) rfl ?_
+    unfold withDomainSlotsOnCore
+    by_cases hc : c = c'
+    · subst hc
+      simp only [if_pos, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
+        SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self,
+        SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self,
+        SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self]
+    · simp only [if_neg hc, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
+        SchedulerState.setActiveDomainOnCore_activeDomainOnCore_ne _ _ _ _ hc,
+        SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
+        SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_ne _ _ _ _ hc,
+        SchedulerState.setActiveDomainOnCore_domainTimeRemainingOnCore,
+        SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_ne _ _ _ _ hc,
+        SchedulerState.setDomainTimeRemainingOnCore_domainScheduleIndexOnCore,
+        SchedulerState.setActiveDomainOnCore_domainScheduleIndexOnCore]
+  have hP : projectStateOnCore ctx observer s₁ c' = projectStateOnCore ctx observer s₂ c' := hLow c'
+  have hA : s₁.scheduler.activeDomainOnCore c' = s₂.scheduler.activeDomainOnCore c' :=
+    congrArg ObservableState.activeDomain hP
+  have hT : s₁.scheduler.domainTimeRemainingOnCore c' = s₂.scheduler.domainTimeRemainingOnCore c' :=
+    congrArg ObservableState.domainTimeRemaining hP
+  have hI : s₁.scheduler.domainScheduleIndexOnCore c' = s₂.scheduler.domainScheduleIndexOnCore c' :=
+    congrArg ObservableState.domainScheduleIndex hP
+  show projectStateOnCore ctx observer _ c' = projectStateOnCore ctx observer _ c'
+  rw [hView s₁, hView s₂, hP, hA, hT, hI]
+
+/-- **The per-core domain switch keeps two indistinguishable runs so**: both read
+the same schedule and place in it, which every observer sees, and so write the
+same domain slots; the current thread each takes off the core is hidden. -/
+theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemState} {c : CoreId}
+    (hLow : lowEquivalent_smp ctx observer s₁ s₂)
+    (hInv₁ : s₁.objects.invExt) (hInv₂ : s₂.objects.invExt)
+    (hCur₁ : currentHiddenOn ctx observer s₁ c) (hCur₂ : currentHiddenOn ctx observer s₂ c)
+    (hStep₁ : switchDomainOnCore s₁ c = .ok s₁') (hStep₂ : switchDomainOnCore s₂ c = .ok s₂') :
+    lowEquivalent_smp ctx observer s₁' s₂' := by
+  have hP : projectStateOnCore ctx observer s₁ c = projectStateOnCore ctx observer s₂ c := hLow c
+  have hSched : s₁.scheduler.domainSchedule = s₂.scheduler.domainSchedule :=
+    congrArg ObservableState.domainSchedule hP
+  have hIdx : s₁.scheduler.domainScheduleIndexOnCore c = s₂.scheduler.domainScheduleIndexOnCore c :=
+    congrArg ObservableState.domainScheduleIndex hP
+  have hCurQ : ∀ s : SystemState, currentHiddenOn ctx observer s c →
+      currentHiddenOn ctx observer (requeueOutgoingOnCore s c) c := by
+    intro s h t ht
+    obtain ⟨E, hE⟩ := requeueOutgoingOnCore_scheduler s c
+    rw [hE] at ht
+    exact h t ht
+  have hDrop : ∀ s : SystemState, s.objects.invExt → currentHiddenOn ctx observer s c →
+      lowEquivalent_smp ctx observer { requeueOutgoingOnCore s c with
+        scheduler := (requeueOutgoingOnCore s c).scheduler.setCurrentOnCore c none } s :=
+    fun s hI hC => lowEquivalent_smp_trans
+      (setCurrentOnCore_lowEquivalent _ c none (hCurQ s hC) (fun t e => by cases e))
+      (requeueOutgoingOnCore_lowEquivalent s c hI hC)
+  unfold switchDomainOnCore at hStep₁ hStep₂
+  dsimp only at hStep₁ hStep₂
+  rw [← hSched, ← hIdx] at hStep₂
+  split at hStep₁
+  · rename_i hNil
+    rw [hNil] at hStep₂
+    cases hStep₁; cases hStep₂; exact hLow
+  · split at hStep₁
+    · cases hStep₁
+    · rename_i entry hE
+      split at hStep₂
+      · contradiction
+      · rw [hE] at hStep₂
+        cases hStep₁; cases hStep₂
+        exact withDomainSlotsOnCore_lowEquivalent_pair
+          (fun d => ((hDrop s₁ hInv₁ hCur₁) d).trans ((hLow d).trans ((hDrop s₂ hInv₂ hCur₂) d).symm))
+          c entry.domain entry.length _
 
 end SchedulingPoints
 
@@ -2206,6 +2335,7 @@ inductive PerCoreSchedulerOperation where
   | residencySettle
   | residencyDefer
   | interruptEntry
+  | domainSwitch
   deriving DecidableEq, Repr
 
 /-- Every per-core scheduler step, once. -/
@@ -2213,7 +2343,7 @@ def PerCoreSchedulerOperation.all : List PerCoreSchedulerOperation :=
   [.tick, .replenishmentDrain, .budgetExhaust, .yieldCharge, .yieldStep,
     .activateHiddenYielder, .activateObservableYielder, .schedContextYieldTo, .rescheduleSgi,
     .rescheduleStep, .rescheduleEntry, .secondaryEntry, .residencySettle, .residencyDefer,
-    .interruptEntry]
+    .interruptEntry, .domainSwitch]
 
 theorem PerCoreSchedulerOperation.mem_all (op : PerCoreSchedulerOperation) :
     op ∈ PerCoreSchedulerOperation.all := by
@@ -2238,7 +2368,7 @@ theorem PerCoreOperation.mem_all (op : PerCoreOperation) : op ∈ PerCoreOperati
 /-- The theorem that covers each per-core scheduler step.  The secondary core's
 entry is covered by the reschedule entry's theorem through
 `secondaryKernelMain_commits`, which proves it commits the same state; the
-observable yielder's activation by the two-state theorem. -/
+observable yielder's activation and the domain switch by two-state theorems. -/
 def perCoreSchedulerNiTheorem : PerCoreSchedulerOperation → String
   | .tick                      => niName! timerTickOnCore_lowEquivalent
   | .replenishmentDrain        => niName! processReplenishmentsDueOnCore_lowEquivalent
@@ -2255,17 +2385,18 @@ def perCoreSchedulerNiTheorem : PerCoreSchedulerOperation → String
   | .residencySettle           => niName! settleResidencyOnCore_lowEquivalent
   | .residencyDefer            => niName! deferResidentElsewhere_lowEquivalent
   | .interruptEntry            => niName! interruptEntryState_lowEquivalent
+  | .domainSwitch              => niName! switchDomainOnCore_lowEquivalent_pair
 
 /-- The theorem that covers each per-core operation. -/
 def perCoreOperationNiTheorem : PerCoreOperation → String
   | .kernel op => kernelOperationPerCoreNiTheorem op
   | .scheduler op => perCoreSchedulerNiTheorem op
 
-/-- **Fifty distinct per-core theorem names**: the thirty-five single-core
-operations' lifts and the fifteen per-core scheduler steps, counted over the
+/-- **Forty-seven distinct per-core theorem names**: the thirty-one single-core
+operations' lifts and the sixteen per-core scheduler steps, counted over the
 enumeration (`PerCoreOperation.mem_all` ties it to the type). -/
 theorem niStepCoverage_perCore_count :
-    (PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 50 := by
+    (PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 47 := by
   decide
 
 /-- The per-core theorem names are pairwise distinct. -/
@@ -2373,6 +2504,55 @@ theorem secondaryKernelMain_covered {ctx : LabelingContext} {observer : IfObserv
     (h : rescheduleEntryHidden ctx observer st c coreId frame) :
     PerCoreNonInterferenceStep ctx observer st (perCoreRescheduleEntryState st c coreId frame) :=
   .rescheduleEntry c coreId frame h
+
+/-- **A paired step of two runs**: each run takes a step the observer sees
+nothing of, or both switch core `c`'s domain.  The switch changes what every
+observer sees (the active domain, its slice and its place in the schedule), so
+no one-sided theorem covers it; both runs compute the same change from slots
+that every observer sees. -/
+inductive ComposedNonInterferenceStep (ctx : LabelingContext) (observer : IfObserver)
+    (s₁ s₂ s₁' s₂' : SystemState) : Prop where
+  | projectionPreserving
+      (hStep₁ : PerCoreNonInterferenceStep ctx observer s₁ s₁')
+      (hStep₂ : PerCoreNonInterferenceStep ctx observer s₂ s₂') :
+      ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂'
+  | switchDomain (c : CoreId)
+      (hInv₁ : s₁.objects.invExt) (hInv₂ : s₂.objects.invExt)
+      (hCur₁ : currentHiddenOn ctx observer s₁ c) (hCur₂ : currentHiddenOn ctx observer s₂ c)
+      (hStep₁ : switchDomainOnCore s₁ c = .ok s₁') (hStep₂ : switchDomainOnCore s₂ c = .ok s₂') :
+      ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂'
+
+/-- **A paired step keeps two indistinguishable runs so on every core**, the
+domain switch included. -/
+theorem composedNI_withSwitchDomain {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent_smp ctx observer s₁ s₂)
+    (hStep : ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂') :
+    lowEquivalent_smp ctx observer s₁' s₂' := by
+  cases hStep with
+  | projectionPreserving h₁ h₂ =>
+    exact fun c => ((perCoreNonInterferenceStep_sound h₁) c).trans
+      ((hLow c).trans ((perCoreNonInterferenceStep_sound h₂) c).symm)
+  | switchDomain c hInv₁ hInv₂ hCur₁ hCur₂ h₁ h₂ =>
+    exact switchDomainOnCore_lowEquivalent_pair hLow hInv₁ hInv₂ hCur₁ hCur₂ h₁ h₂
+
+/-- A run of paired steps. -/
+inductive ComposedNonInterferenceTrace (ctx : LabelingContext) (observer : IfObserver) :
+    SystemState → SystemState → SystemState → SystemState → Prop where
+  | nil (s₁ s₂ : SystemState) : ComposedNonInterferenceTrace ctx observer s₁ s₂ s₁ s₂
+  | cons {s₁ s₂ m₁ m₂ s₁' s₂' : SystemState}
+      (hStep : ComposedNonInterferenceStep ctx observer s₁ s₂ m₁ m₂)
+      (hTail : ComposedNonInterferenceTrace ctx observer m₁ m₂ s₁' s₂') :
+      ComposedNonInterferenceTrace ctx observer s₁ s₂ s₁' s₂'
+
+/-- **Two runs of any length stay indistinguishable on every core**, across
+kernel steps, scheduler steps and domain switches. -/
+theorem composedNI_trace {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent_smp ctx observer s₁ s₂)
+    (hTrace : ComposedNonInterferenceTrace ctx observer s₁ s₂ s₁' s₂') :
+    lowEquivalent_smp ctx observer s₁' s₂' := by
+  induction hTrace with
+  | nil => exact hLow
+  | cons hStep _ ih => exact ih (composedNI_withSwitchDomain hLow hStep)
 
 end Coverage
 

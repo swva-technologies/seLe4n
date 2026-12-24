@@ -12,7 +12,7 @@ import SeLe4n.Kernel.SchedContext.PriorityManagement
 /-! # D2-G/H/I/J: Priority Management Preservation Theorems
 
 Transport lemmas, frame preservation, and authority non-escalation proofs
-for `setPriorityOp` and `setMCPriorityOp`.
+for the steps of `setPriorityOnCore` and `setMCPriorityOnCore`.
 -/
 
 namespace SeLe4n.Kernel.SchedContext.PriorityManagement
@@ -22,7 +22,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel
 
 -- ============================================================================
--- D2-J: Authority non-escalation theorems
+-- Transport lemmas — updatePrioritySource
 -- ============================================================================
 
 theorem updatePrioritySource_scheduler_eq
@@ -38,15 +38,6 @@ theorem updatePrioritySource_lifecycle_eq
     (updatePrioritySource st tid tcb newPrio).lifecycle = st.lifecycle := by
   obtain ⟨_, h⟩ := updatePrioritySource_only_modifies_objects st tid tcb newPrio
   rw [h]
-
--- ============================================================================
--- Transport lemmas — migrateRunQueueBucket
--- ============================================================================
-
-theorem migrateRunQueueBucket_lifecycle_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) (newPrio : SeLe4n.Priority) :
-    (migrateRunQueueBucket st tid newPrio).lifecycle = st.lifecycle := 
-  congrArg (·.lifecycle) (migrateRunQueueBucketOnCore_onlyObjectsSchedulerDiffer st tid newPrio Concurrency.bootCoreId).eq
 
 -- ============================================================================
 -- Transport lemmas — updatePrioritySource (additional fields)
@@ -72,82 +63,5 @@ theorem updatePrioritySource_objectIndex_eq
     (updatePrioritySource st tid tcb newPrio).objectIndex = st.objectIndex := by
   obtain ⟨_, h⟩ := updatePrioritySource_only_modifies_objects st tid tcb newPrio
   rw [h]
-
--- ============================================================================
--- Transport lemmas — migrateRunQueueBucket (additional fields)
--- ============================================================================
-
-theorem migrateRunQueueBucket_irqSignalLines_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) (newPrio : SeLe4n.Priority) :
-    (migrateRunQueueBucket st tid newPrio).irqSignalLines = st.irqSignalLines := 
-  congrArg (·.irqSignalLines) (migrateRunQueueBucketOnCore_onlyObjectsSchedulerDiffer st tid newPrio Concurrency.bootCoreId).eq
-
-theorem migrateRunQueueBucket_machine_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) (newPrio : SeLe4n.Priority) :
-    (migrateRunQueueBucket st tid newPrio).machine = st.machine := 
-  congrArg (·.machine) (migrateRunQueueBucketOnCore_onlyObjectsSchedulerDiffer st tid newPrio Concurrency.bootCoreId).eq
-
--- ============================================================================
--- D2-J: Authority non-escalation theorems
--- ============================================================================
-
-/-- D2-J: validatePriorityAuthority success implies the priority is bounded
-by the caller's maximum controlled priority. -/
-theorem validatePriorityAuthority_ok_bounded
-    (callerTcb : TCB) (targetPriority : SeLe4n.Priority)
-    (hOk : validatePriorityAuthority callerTcb targetPriority = .ok ()) :
-    targetPriority.val ≤ callerTcb.maxControlledPriority.val := by
-  unfold validatePriorityAuthority at hOk
-  by_cases hMcp : targetPriority.val ≤ callerTcb.maxControlledPriority.val
-  · exact hMcp
-  · simp [hMcp] at hOk
-
-/-- D2-J: After `setPriorityOp` succeeds, the new priority does not exceed
-the caller's MCP. Direct proof from the validation check in D2-D. -/
-theorem setPriority_authority_bounded
-    (st st' : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
-    (newPriority : SeLe4n.Priority)
-    (hOk : setPriorityOp st vCallerTid vTargetTid newPriority = .ok st')
-    (callerTcb : TCB)
-    (hCaller : st.objects[vCallerTid.val.toObjId]? = some (.tcb callerTcb)) :
-    newPriority.val ≤ callerTcb.maxControlledPriority.val := by
-  -- Reduce to the validatePriorityAuthority check
-  -- AN10-B: post-migration `setPriorityOp` reads the caller via
-  -- `getTcb?`; bridge from the raw lookup hypothesis via the iff lemma.
-  have hVal := validatePriorityAuthority_ok_bounded callerTcb newPriority
-  have hCallerTyped : st.getTcb? vCallerTid.val = some callerTcb :=
-    (SystemState.getTcb?_eq_some_iff st vCallerTid.val callerTcb).mpr hCaller
-  unfold setPriorityOp at hOk
-  rw [hCallerTyped] at hOk
-  -- If validatePriorityAuthority fails, setPriorityOp returns .error,
-  -- so it cannot equal .ok st'. Therefore it must succeed.
-  match hv : validatePriorityAuthority callerTcb newPriority with
-  | .error e => simp [hv] at hOk
-  | .ok () => exact hVal hv
-
-/-- D2-J: After `setMCPriorityOp` succeeds, the new MCP does not exceed
-the caller's MCP. -/
-theorem setMCPriority_authority_bounded
-    (st st' : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
-    (newMCP : SeLe4n.Priority)
-    (hOk : setMCPriorityOp st vCallerTid vTargetTid newMCP = .ok st')
-    (callerTcb : TCB)
-    (hCaller : st.objects[vCallerTid.val.toObjId]? = some (.tcb callerTcb)) :
-    newMCP.val ≤ callerTcb.maxControlledPriority.val := by
-  -- Reduce to the validatePriorityAuthority check
-  -- AN10-B: post-migration `setMCPriorityOp` reads the caller via
-  -- `getTcb?`; bridge from the raw lookup hypothesis via the iff lemma.
-  have hVal := validatePriorityAuthority_ok_bounded callerTcb newMCP
-  have hCallerTyped : st.getTcb? vCallerTid.val = some callerTcb :=
-    (SystemState.getTcb?_eq_some_iff st vCallerTid.val callerTcb).mpr hCaller
-  unfold setMCPriorityOp at hOk
-  rw [hCallerTyped] at hOk
-  -- If validatePriorityAuthority fails, setMCPriorityOp returns .error
-  -- so it cannot equal .ok st'. Therefore it must succeed.
-  match hv : validatePriorityAuthority callerTcb newMCP with
-  | .error e =>
-    simp [hv] at hOk
-  | .ok () =>
-    exact hVal hv
 
 end SeLe4n.Kernel.SchedContext.PriorityManagement

@@ -98,7 +98,7 @@ theorem wcrtBound_no_contention (D L_max B P : Nat) :
     wcrtBound D L_max 0 B P = D * L_max := by
   simp [wcrtBound]
 
-/-- D5-K: WCRT hypotheses are stable under `timerTickBudget` steps for the
+/-- D5-K: WCRT hypotheses are stable under `timerTickBudgetOnCore` steps for the
 counting predicates. A single timer tick does not increase the number of
 higher-or-equal priority threads (it may decrease via budget exhaustion),
 does not increase the max budget in band, and does not increase the max

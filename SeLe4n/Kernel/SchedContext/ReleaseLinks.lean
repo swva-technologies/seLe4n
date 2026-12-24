@@ -842,8 +842,9 @@ def releaseUnlinkOnImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContext
 (`releaseUnlinkOn`) and the abstract queue's removal written. -/
 def releaseRemoveOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : SystemState :=
   let st' := st.releaseUnlinkOn c s
-  let q := (st.scheduler.replenishQueueOnCore c).remove s
-  { st' with scheduler := st'.scheduler.setReplenishQueueOnCore c q }
+  { st' with
+    scheduler := st'.scheduler.setReplenishQueueOnCore c
+      ((st.scheduler.replenishQueueOnCore c).remove s) }
 
 /-- WS-ZA ZA6.3: link `s`, released at `t`, into core `c`'s release queue at
 its sorted place — after every member released no later than `t`, as
@@ -911,8 +912,9 @@ insert written. -/
 def releaseInsertFresh (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     SystemState :=
   let st' := st.releaseLinkIn c s t
-  let q := (st.scheduler.replenishQueueOnCore c).insert s t
-  { st' with scheduler := st'.scheduler.setReplenishQueueOnCore c q }
+  { st' with
+    scheduler := st'.scheduler.setReplenishQueueOnCore c
+      ((st.scheduler.replenishQueueOnCore c).insert s t) }
 
 /-- WS-ZA ZA6.3: queue context `s`'s release at `t` on core `c` — linked in at
 its sorted place and the abstract queue's insert written.  A context already

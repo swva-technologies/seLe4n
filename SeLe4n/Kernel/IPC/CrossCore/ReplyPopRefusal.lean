@@ -111,9 +111,10 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc owner
             ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
-        cases hP : r.prev with
+        obtain ⟨q, hP⟩ : ∃ q, r.prev = q := ⟨_, rfl⟩
+        cases q with
         | none =>
-          simp only [storeReplyReHead_none]
+          simp only [hP, storeReplyReHead_none]
           rw [if_neg (by simp)]
           split
           · next hL =>
@@ -124,7 +125,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
           rw [if_neg (by cases hq : lookupTcb st owner <;> simp_all)]
           rw [(storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
-          simp only [storeReplyReHead_some]
+          simp only [hP, storeReplyReHead_some]
           split
           · next e hE =>
             split at hE
@@ -214,10 +215,11 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationSeverSchedContext sc
             ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
-        cases hP : r.prev with
-        | none => simp only [storeReplyReHead_none]; rw [if_neg (by simp)]; rfl
+        obtain ⟨q, hP⟩ : ∃ q, r.prev = q := ⟨_, rfl⟩
+        cases q with
+        | none => simp only [hP, storeReplyReHead_none]; rw [if_neg (by simp)]; rfl
         | some p =>
-          simp only [storeReplyReHead_some]
+          simp only [hP, storeReplyReHead_some]
           have hp := kA.getReply? p
           cases hq : SystemState.getReply? _ p with
           | none =>
@@ -682,8 +684,9 @@ theorem returnDonatedRefusal? (h : ReplyPopReadsKept s' s c rid) (server : SeLe4
     rcases h.donationHead_cases scId sc with ⟨e, h1, h2⟩ | ⟨h1, h2⟩ | ⟨k, x, y, h1, h2, hp⟩
     · rw [h1, h2]
     · rw [h1, h2]; dsimp only; rw [h.lookupTcb_isNone, h.lookupTcb_isNone]
-    · rw [h1, h2]; dsimp only; rw [hp]
-      cases x.prev <;> simp only [h.reply_isSome, h.lookupTcb_isNone]
+    · rw [h1, h2]
+      obtain ⟨q, hq⟩ : ∃ q, x.prev = q := ⟨_, rfl⟩
+      cases q <;> simp only [hp, hq, h.reply_isSome, h.lookupTcb_isNone]
 
 theorem keepDonatedRefusal? (h : ReplyPopReadsKept s' s c rid) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (n : Option SeLe4n.ThreadId) :
@@ -724,10 +727,14 @@ theorem keepDonatedRefusal? (h : ReplyPopReadsKept s' s c rid) (holder : SeLe4n.
       rcases hT with ⟨ha, hb⟩ | ⟨x, y, ha, hb, hbd⟩
       · rw [ha, hb]
       · rw [ha, hb]; dsimp only; rw [hbd]
-    · rw [h1, h2]; dsimp only; rw [hp]
+    · rw [h1, h2]
       rcases hT with ⟨ha, hb⟩ | ⟨u, v, ha, hb, hbd⟩
-      · rw [ha, hb]; cases x.prev <;> simp only [h.reply_isSome]
-      · rw [ha, hb]; dsimp only; rw [hbd]; cases x.prev <;> simp only [h.reply_isSome]
+      · rw [ha, hb]
+        obtain ⟨q, hq⟩ : ∃ q, x.prev = q := ⟨_, rfl⟩
+        cases q <;> simp only [hp, hq, h.reply_isSome]
+      · rw [ha, hb]; dsimp only; rw [hbd]
+        obtain ⟨q, hq⟩ : ∃ q, x.prev = q := ⟨_, rfl⟩
+        cases q <;> simp only [hp, hq, h.reply_isSome]
 
 theorem returnUnheldRefusal? (h : ReplyPopReadsKept s' s c rid)
     (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId) (n : Option SeLe4n.ThreadId) :
@@ -743,8 +750,9 @@ theorem returnUnheldRefusal? (h : ReplyPopReadsKept s' s c rid)
     rcases h.donationHead_cases scId sc with ⟨e, h1, h2⟩ | ⟨h1, h2⟩ | ⟨k, x, y, h1, h2, hp⟩
     · rw [h1, h2]
     · rw [h1, h2]; dsimp only; rw [h.lookupTcb_isNone]
-    · rw [h1, h2]; dsimp only; rw [hp]
-      cases x.prev <;> simp only [h.reply_isSome, h.lookupTcb_isNone]
+    · rw [h1, h2]
+      obtain ⟨q, hq⟩ : ∃ q, x.prev = q := ⟨_, rfl⟩
+      cases q <;> simp only [hp, hq, h.reply_isSome, h.lookupTcb_isNone]
 
 theorem severUnheldRefusal? (h : ReplyPopReadsKept s' s c rid) (scId : SeLe4n.SchedContextId) :
     SeLe4n.Kernel.severUnheldRefusal? s' scId = SeLe4n.Kernel.severUnheldRefusal? s scId := by
@@ -757,8 +765,9 @@ theorem severUnheldRefusal? (h : ReplyPopReadsKept s' s c rid) (scId : SeLe4n.Sc
     rcases h.donationHead_cases scId sc with ⟨e, h1, h2⟩ | ⟨h1, h2⟩ | ⟨k, x, y, h1, h2, hp⟩
     · rw [h1, h2]
     · rw [h1, h2]
-    · rw [h1, h2]; dsimp only; rw [hp]
-      cases x.prev <;> simp only [h.reply_isSome]
+    · rw [h1, h2]
+      obtain ⟨q, hq⟩ : ∃ q, x.prev = q := ⟨_, rfl⟩
+      cases q <;> simp only [hp, hq, h.reply_isSome]
 
 end ReplyPopReadsKept
 

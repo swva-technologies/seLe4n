@@ -59,7 +59,7 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
   - `RunQueue` priority-bucketed structure + O(1) operations + 13 bridge lemmas (WS-G4).
 - `SeLe4n/Kernel/Scheduler/Operations.lean` (re-export hub)
   - `Operations/Selection.lean` — EDF predicates, thread selection, candidate ordering.
-  - `Operations/Core.lean` — core transitions (`schedule`, `handleYield`, `timerTick`, `switchDomain`).
+  - `Operations/Core.lean` — core transitions (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`, `switchDomainOnCore`).
   - `Operations/Preservation.lean` — scheduler invariant preservation theorems.
 - `SeLe4n/Kernel/Scheduler/Invariant.lean`
 - `SeLe4n/Kernel/Capability/Operations.lean`

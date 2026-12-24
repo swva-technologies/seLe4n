@@ -227,7 +227,15 @@ theorem decode_eq_empty_iff (w : TaintWords) :
   · have hl : w.toList = [] := by simp [toList, hc]
     simp only [hl, List.map_nil]
     rw [dif_pos (by rfl)]
-    simp [DeclassificationTaint.empty, hc]
+    have hc' : (w.count == 0) = true := by simpa using hc
+    simp only [hc', Bool.true_and, Bool.not_eq_true']
+    constructor
+    · intro h
+      exact congrArg DeclassificationTaint.saturated h
+    · intro h
+      cases w
+      cases h
+      rfl
   · have hne : w.toList ≠ [] := by
       simp only [toList, ne_eq, List.take_eq_nil_iff, not_or]
       exact ⟨fun h => hc (UInt64.toNat_inj.mp h), by simp⟩

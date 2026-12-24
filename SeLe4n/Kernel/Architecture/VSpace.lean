@@ -475,15 +475,16 @@ def leafTranslationsAgree (st : SystemState) : Prop :=
 theorem leafTranslationAt?_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafTranslationAt? st' rootId v = leafTranslationAt? st rootId v := by
-  simp only [leafTranslationAt?, leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
+  unfold leafTranslationAt? leafDescriptorAt parentSlotPresent parentSlotTable
+    SystemState.getPageTable?
+  rw [walkTable_of_objects_eq hO, hO]
 
 /-- A leaf descriptor reads the object table alone. -/
 theorem leafDescriptorAt_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafDescriptorAt st' rootId v = leafDescriptorAt st rootId v := by
-  simp only [leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
+  unfold leafDescriptorAt parentSlotPresent parentSlotTable SystemState.getPageTable?
+  rw [walkTable_of_objects_eq hO, hO]
 
 /-- **A leaf entry holding a page descriptor reads back as that page's
 translation**, for a page-aligned address inside the 48-bit output range. -/

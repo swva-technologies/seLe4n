@@ -1199,7 +1199,8 @@ theorem SchedContext.refillUpdate_eq_from (sc : SchedContext) (nb np now : UInt6
   have hc : (0 : UInt64) < refillTailCapacityWord := by decide
   by_cases hr : ht ≤ now <;> by_cases hm : ha < nb <;>
     simp [hr, hm, hc, wordChoose_eq, SchedContext.refillPush, SchedContext.refillClear,
-      SchedContext.appendTailRecord_eq, SchedContext.tailUsedWord, timeMin]
+      SchedContext.appendTailRecord_eq, SchedContext.tailUsedWord, timeMin] <;>
+    exact decide_eq_decide.mpr Iff.rfl
 
 -- ============================================================================
 -- The refill operations write the refills alone
@@ -1718,7 +1719,8 @@ theorem SchedContext.releaseOne_refillsFit (sc : SchedContext) (now : UInt64)
     rw [SchedContext.refillSize_eq] at hf ⊢
     show _ + sc.refillPop.replenishments.length ≤ _
     rw [sc.refillPop_replenishments, sc.replenishments_of_present hP] at *
-    rw [Budget.val, hB] at hf; simp at hf ⊢; split <;> omega
+    rw [Budget.val, hB] at hf; simp at hf ⊢
+    rcases Nat.eq_zero_or_pos sc.refillHeadAmount.toNat with h0 | h0 <;> simp [h0] <;> omega
   · exact hf
 
 theorem SchedContext.releaseReadyHead_refillsFit (sc : SchedContext) (now : UInt64)
@@ -1801,7 +1803,7 @@ theorem SchedContext.mergeOverlapping_refillsFit :
       rw [SchedContext.refillSize_eq] at hf ⊢
       show _ + sc.refillPop.replenishments.length ≤ _
       rw [sc.refillPop_replenishments, sc.replenishments_of_present h.1] at *
-      simp at hf ⊢; rw [if_pos hB] at hf; rw [if_pos hs]; omega
+      simp [hB, hs] at hf ⊢; omega
     · exact ⟨hf, hB⟩
 
 theorem SchedContext.refillUnblockCheck_refillsPositive (sc : SchedContext) (t : UInt64)

@@ -215,9 +215,10 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc originalOwner
             ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
-        cases hP : r.prev with
+        obtain ⟨q, hP⟩ : ∃ q, r.prev = q := ⟨_, rfl⟩
+        cases q with
         | none =>
-          simp only [storeReplyReHead_none]
+          simp only [hP, storeReplyReHead_none]
           rw [if_neg (by simp)]
           have kX := kA
           split
@@ -240,7 +241,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
           have := k2.lookupTcb serverTid; rw [hS] at this
           rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
-          simp only [storeReplyReHead_some]
+          simp only [hP, storeReplyReHead_some]
           split
           · next e hE =>
             split at hE
@@ -376,9 +377,10 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
             (donationSeverSchedContext sc ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         have l2 := (lookupTcb_storedState_nonTcb (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 })
           (fun _ h => by cases h) (fun _ h => by cases h) hRO' holder).trans l1
-        cases hP : r.prev with
+        obtain ⟨q, hP⟩ : ∃ q, r.prev = q := ⟨_, rfl⟩
+        cases q with
         | none =>
-          simp only [storeReplyReHead_none]
+          simp only [hP, storeReplyReHead_none]
           rw [if_neg (by simp), l2]
           cases lookupTcb st holder with
           | none => rfl
@@ -388,7 +390,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
             · rw [if_pos h3, if_pos h3]; rfl
             rw [if_neg h3, if_neg h3, (storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
-          simp only [storeReplyReHead_some]
+          simp only [hP, storeReplyReHead_some]
           split
           · next e hE =>
             split at hE

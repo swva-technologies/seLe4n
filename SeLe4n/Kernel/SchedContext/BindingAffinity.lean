@@ -315,7 +315,7 @@ private theorem schedContextUnbind_ok_char
           refine ⟨by
             revert hm
             cases hRun : Lifecycle.Suspend.runningCoreOf? st tid <;> intro hm <;>
-              simpa [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler] using hm,
+              (simp only [SystemState.updateTcb_scheduler] at hm; exact hm),
             fun hs hc => purgeReplenishment_entries_self _ _ c e he hs ?_⟩
           rw [← hc]
           refine (SystemState.releaseCoreOf_of_runLinks
@@ -579,7 +579,7 @@ private theorem schedContextBind_ok_char
           rw [hBind] at h; simp only [] at h
           -- `v0.35.71`: the two typed writes over `st`, reduced to the double
           -- insert under the pre-state's TCB witness.
-          rw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
+          erw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
             vThreadId.val tcb _ hObjInv hTcb] at h
           cases h
           refine ⟨_, ?_, ?_, ?_, rfl⟩

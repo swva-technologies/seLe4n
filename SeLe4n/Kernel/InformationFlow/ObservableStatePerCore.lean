@@ -813,7 +813,7 @@ theorem lowEquivalentSliceOnCoreCheckWithRegsByLinks_eq (ctx : LabelingContext)
           == (ObservableState.onCore ctx c L s₂).machineRegs)) := by
   unfold lowEquivalentSliceOnCoreCheckWithRegsByLinks
   rw [sliceOnCoreByLinks_eq ctx c L h₁ hA₁ hInv₁, sliceOnCoreByLinks_eq ctx c L h₂ hA₂ hInv₂,
-    onCoreByLinks_eq ctx c L h₁ hA₁ hInv₁, onCoreByLinks_eq ctx c L h₂ hA₂ hInv₂]
+    onCoreByLinks_eq ctx c L h₁ hA₁ hInv₁, onCoreByLinks_eq ctx c L h₂ hA₂ hInv₂] <;> congr
 
 -- ============================================================================
 -- §5  SM8.A.4 — per-core independence (the read set of the per-core view)
@@ -1385,7 +1385,8 @@ theorem projectKernelObject_visibilityLe_monotone (ctx : LabelingContext)
       (projectKernelObject ctx (IfObserver.ofLabel L₂) obj) := by
   cases obj
   case cnode cn =>
-    simpa only [projectKernelObject_cnode] using projectCNode_visibilityLe_monotone ctx hFlow cn
+    rw [projectKernelObject_cnode, projectKernelObject_cnode]
+    exact projectCNode_visibilityLe_monotone ctx hFlow cn
   all_goals
     first
     | exact projectKernelObject_observer_independent_off_cnode ctx _ _ _ (by simp)

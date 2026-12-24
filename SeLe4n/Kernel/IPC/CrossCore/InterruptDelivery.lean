@@ -278,7 +278,7 @@ def handleInterruptOnCore (st : SystemState) (c : CoreId) (line : Nat) :
 
 /-- **The interrupt entry's step**, over the raw core id and INTID the HAL
 passes: inert unless the id names a core and the INTID a device line. -/
-def interruptEntryStep (st : SystemState) (coreId intId : UInt64) :
+noncomputable def interruptEntryStep (st : SystemState) (coreId intId : UInt64) :
     SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => st

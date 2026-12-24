@@ -51,10 +51,7 @@ theorem ext_entries {a b : RunQueue} (h : a.entries = b.entries) : a = b := by
   cases a; cases b; cases h; rfl
 
 /-- The queue with no thread. -/
-def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
-
-instance : Inhabited RunQueue where default := empty
-instance : EmptyCollection RunQueue where emptyCollection := empty
+noncomputable def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
 
 /-- The queued threads, in the order they joined the queue. -/
 def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
@@ -366,19 +363,6 @@ theorem priorityOf_insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     · subst hx; simp
     · simp [hx, show (tid == x) = false from by simp [Ne.symm hx]]
 
-/-- Priority of a member after inserting a thread that was absent: the
-inserted thread reads `prio`, every other member its old priority.  Needs no
-`tid.val ≠ 0`: inserting the reserved id changes nothing, and then no member is
-`tid`. -/
-theorem priorityOf_insert_of_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
-    (x : ThreadId) (hn : tid ∉ rq) (hx : x ∈ rq.insert tid prio) :
-    (rq.insert tid prio).priorityOf x = if x = tid then some prio else rq.priorityOf x := by
-  by_cases h0 : tid.val = 0
-  · rw [insert_of_reserved _ _ _ h0] at hx ⊢
-    have hne : x ≠ tid := fun e => hn (e ▸ hx)
-    rw [if_neg hne]
-  · rw [priorityOf_insert _ _ _ _ h0, if_neg (show ¬(rq.contains tid = true) from hn)]
-
 /-- A re-key moves no thread into or out of the queue. -/
 @[simp] theorem contains_rekey (rq : RunQueue) (tid : ThreadId) (prio : Priority) (x : ThreadId) :
     (rq.rekey tid prio).contains x = rq.contains x := by
@@ -430,10 +414,6 @@ theorem contains_rotateToBack (rq : RunQueue) (tid t : ThreadId) :
   · obtain ⟨p, hp⟩ := priorityOf_of_mem hc
     rw [rotateToBack_of_priorityOf hp, ← rekey_of_contains p hc, contains_rekey]
   · rw [rotateToBack_of_not_mem rq tid hc]
-
-theorem mem_rotateToBack (rq : RunQueue) (tid x : ThreadId) :
-    x ∈ rq.rotateToBack tid ↔ x ∈ rq := by
-  simp only [mem_iff_contains, contains_rotateToBack]
 
 theorem priorityOf_rotateToBack (rq : RunQueue) (tid x : ThreadId) :
     (rq.rotateToBack tid).priorityOf x = rq.priorityOf x := by

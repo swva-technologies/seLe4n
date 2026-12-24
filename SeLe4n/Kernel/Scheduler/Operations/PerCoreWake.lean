@@ -994,7 +994,7 @@ theorem handleRescheduleSgiOnCore_independent_of_other_core (st : SystemState)
 --
 --   The round-7 local replenish-wake reschedule routes `timerTickOnCore`'s
 --   idle and non-preempted arms through this handler (the local counterpart of
---   the `.reschedule` receiver, mirroring `resumeThread`'s PR #811 P2-5 local
+--   the `.reschedule` receiver, mirroring `resumeThreadOnCore`'s PR #811 P2-5 local
 --   arm), so the composed per-core tick preservation proofs need the same
 --   per-conjunct facts here that the `scheduleEffectiveOnCore` providers
 --   supply for the preempted arm.  Each wrapper: the choose-error arm is
@@ -1457,7 +1457,7 @@ theorem setThreadCpuAffinity_ok_of_tcb (st : SystemState) (targetTid : SeLe4n.Th
   exact ⟨_, rfl⟩
 
 /-- WS-SM SM5.C.8 (fail-closed): `setThreadCpuAffinity` rejects a non-TCB target
-with `.invalidArgument` (mirroring `setPriorityOp`). -/
+with `.invalidArgument` (mirroring `setPriorityOnCore`). -/
 theorem setThreadCpuAffinity_error_of_no_tcb (st : SystemState)
     (targetTid : SeLe4n.ThreadId) (affinity : Option CoreId)
     (hTcb : st.getTcb? targetTid = none) :

@@ -156,7 +156,7 @@ theorem permsMmioRW_wxCompliant : permsMmioRW.wxCompliant = true := by decide
     **WS-BP BP8.1**: public, because the QEMU `virt` binding builds its boot
     root the same way (`QemuVirt.qemuVirtBootVSpaceRoot`) — one builder for
     both boards' kernel roots rather than a second copy of it. -/
-def insertIdentity (root : VSpaceRoot) (paddr : PAddr)
+@[macro_inline] def insertIdentity (root : VSpaceRoot) (paddr : PAddr)
     (perms : PagePermissions) : VSpaceRoot :=
   root.withMappings (·.insert (VAddr.ofNat paddr.toNat) (paddr, perms))
 

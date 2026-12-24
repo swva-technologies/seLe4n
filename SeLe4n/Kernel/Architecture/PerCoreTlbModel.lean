@@ -73,7 +73,7 @@ noncomputable def tlbOnCore (st : SystemState) (c : CoreId) : TlbState :=
 /-- **WS-SM SM7.C.1**: write core `c`'s TLB view, leaving every other
 core's slot and every non-`perCoreTlb` field unchanged (SM4.B path-a
 setter). -/
-@[inline] def setTlbOnCore (st : SystemState) (c : CoreId) (t : TlbState) : SystemState :=
+@[macro_inline] def setTlbOnCore (st : SystemState) (c : CoreId) (t : TlbState) : SystemState :=
   { st with perCoreTlb := st.perCoreTlb.set c.val t c.isLt }
 
 /-- **WS-SM SM7.C.1**: reading the slot just written returns the written
@@ -1725,16 +1725,14 @@ def routeOpsCells (st : SystemState) : List TlbInvalidation → SystemState
       routeOpsCells
         (Quot.lift (fun pool => { st0 with shootdownOpsSpare :=
             (Squash.mk (pushCellCapped (maxPendingPerCore + 1) xs pool)) })
-          (fun _ _ _ => by dsimp only; rw [SystemState.with_shootdownOpsSpare,
-            SystemState.with_shootdownOpsSpare]) sp) rest
+          (fun _ _ _ => by simp only [SystemState.with_shootdownOpsSpare]) sp) rest
     else if isFullOp x then
       let sp := st.shootdownCollapseOpsSpare
       let st0 := { st with shootdownCollapseOpsSpare := Squash.mk [] }
       routeOpsCells
         (Quot.lift (fun pool => { st0 with shootdownCollapseOpsSpare :=
             (Squash.mk (pushCellCapped 1 xs pool)) })
-          (fun _ _ _ => by dsimp only; rw [SystemState.with_shootdownCollapseOpsSpare,
-            SystemState.with_shootdownCollapseOpsSpare]) sp) rest
+          (fun _ _ _ => by simp only [SystemState.with_shootdownCollapseOpsSpare]) sp) rest
     else routeOpsCells st rest
 
 theorem routeOpsCells_eq : ∀ (st : SystemState) (ops : List TlbInvalidation),

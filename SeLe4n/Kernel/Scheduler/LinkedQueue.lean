@@ -337,7 +337,7 @@ def walk (nx : ThreadId → UInt64) : Nat → UInt64 → List ThreadId
 theorem walk_succ_code (nx : ThreadId → UInt64) (n : Nat) {x : ThreadId} (hx : x.val ≠ 0) :
     walk nx (n + 1) (code x) = x :: walk nx n (nx x) := by
   have hx' : x.word ≠ 0 := by simpa using hx
-  simp only [walk, code, if_neg hx']
+  rw [code, walk.eq_2, if_neg hx']
 
 /-- Reading a queue from its head with at least as much fuel as it has members
 gives the queue. -/

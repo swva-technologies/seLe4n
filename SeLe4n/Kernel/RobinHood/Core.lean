@@ -889,15 +889,20 @@ theorem findLoop_eq_findIdxLoop [BEq α] [Hashable α] (capacity : Nat) (hCapPos
   | 0, _, _, _, _, _ => by simp [findLoop, findIdxLoop]
   | fuel' + 1, idx, k, d, slots, hLen => by
     have hi : idx % capacity < capacity := Nat.mod_lt _ hCapPos
+    have hIdx : idx % capacity < slots.size := hLen ▸ hi
     unfold findLoop findIdxLoop
     dsimp only
-    split
-    · simp
-    · split
-      · simp
-      · split
-        · simp
-        · exact findLoop_eq_findIdxLoop capacity hCapPos fuel' _ k _ slots hLen
+    obtain ⟨o, ho⟩ : ∃ o, slots[idx % capacity]'hIdx = o := ⟨_, rfl⟩
+    simp only [ho]
+    cases o with
+    | none => simp
+    | some e =>
+      by_cases hk : (e.key == k) = true
+      · simp [hk, hi]
+      · by_cases hd : e.dist < d
+        · simp [hk, hd]
+        · simp only [hk, hd, if_false, Bool.false_eq_true]
+          exact findLoop_eq_findIdxLoop capacity hCapPos fuel' _ k _ slots hLen
 
 /-- WS-ZA ZA5.4: `erase` at the slot `i` the probe found: the slot cleared, the
 entries after it shifted back, one entry fewer. -/

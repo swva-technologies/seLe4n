@@ -58,7 +58,7 @@ completes, modifying only `schedContextBinding` fields and RunQueue membership.
 ## Cross-cutting: Timeout + Donation
 
 When a client's SchedContext is donated to a server and the budget expires:
-- The server is preempted (budget exhaustion via `timerTickBudget`)
+- The server is preempted (budget exhaustion via `timerTickBudgetOnCore`)
 - The client is timed out (budget-bounded IPC via `timeoutBlockedThreads`)
 - The SchedContext returns to the client via timeout cleanup, not reply
 -/

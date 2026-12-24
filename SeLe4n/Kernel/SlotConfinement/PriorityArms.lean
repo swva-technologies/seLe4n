@@ -53,7 +53,7 @@ theorem updatePrioritySource_confinedToCores (st : SystemState)
 
 /-- SM8.B.2: the run-queue bucket migration writes exactly the core it is given.
 
-The generalisation of `migrateRunQueueBucket`, which was pinned to `bootCoreId`
+It was once pinned to `bootCoreId`
 in both its membership test and its write — so a target queued anywhere else got
 a silent no-op while its priority field moved (PR #861 review rounds 10 and 12,
 the defect this whole layer exists to keep from recurring). -/

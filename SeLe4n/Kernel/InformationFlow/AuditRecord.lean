@@ -617,7 +617,9 @@ theorem toNat_lengthWord_succ (r : AuditRing) (h : r.length < maxDeclassificatio
 
 theorem hasRoom_eq (r : AuditRing) :
     r.hasRoom = decide (r.length < maxDeclassificationAuditEntries) := by
-  simp only [hasRoom, length, maxDeclassificationAuditEntries, UInt64.lt_iff_toNat_lt,
+  unfold hasRoom
+  rw [decide_eq_decide]
+  simp only [length, maxDeclassificationAuditEntries, UInt64.lt_iff_toNat_lt,
     UInt64.reduceToNat]
 
 /-- Every stamp up to the window's end fits the word. -/

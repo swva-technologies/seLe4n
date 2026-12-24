@@ -228,15 +228,15 @@ theorem foldl_countSome_eq (l : List (Option α)) (n : Nat) :
 /-- `CNodeRadix.size` equals `countSome` of the slot list. -/
 private theorem size_eq_countSome (tree : CNodeRadix) :
     tree.size = countSome tree.slots.toList := by
-  simp only [CNodeRadix.size, ← Array.foldl_toList]
-  suffices ∀ (l : List (Option Capability)) (n : Nat),
-    List.foldl (fun acc (entry : Option Capability) =>
-      match entry with | none => acc | some _ => acc + 1) n l = n + countSome l from by
-    simpa using this tree.slots.toList 0
-  intro l; induction l with
-  | nil => intro n; simp [countSome]
+  unfold CNodeRadix.size
+  rw [← Array.foldl_toList]
+  generalize tree.slots.toList = l
+  rw [← Nat.zero_add (countSome l)]
+  generalize (0 : Nat) = n
+  induction l generalizing n with
+  | nil => simp [countSome]
   | cons hd tl ih =>
-    intro n; cases hd with
+    cases hd with
     | none => simp [List.foldl_cons, countSome]; exact ih n
     | some v => simp [List.foldl_cons, countSome]; rw [ih]; omega
 

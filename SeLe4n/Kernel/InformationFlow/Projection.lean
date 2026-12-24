@@ -1398,7 +1398,7 @@ non-observable preserves `projectCurrent`. `projectCurrent` returns
 `scheduler.current = none`. So when the previous current was already
 being projected as `none`, clearing it leaves the projection unchanged.
 
-This is the helper used by `schedContextUnbind` and `suspendThread` when
+This is the helper used by `schedContextUnbind` and `suspendThreadOnCore` when
 they clear `current` before rescheduling. Only `projectCurrent` and
 `projectMachineRegs` read `scheduler.current`; both produce `none` when
 current is high or absent. -/

@@ -80,7 +80,7 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.faultReplyWordLongW", 1),
   ("bignum", "SeLe4n.Kernel.finishTakeCapsLong", 1),
   ("bignum", "SeLe4n.Kernel.holdLongSendMessage", 1),
-  ("bignum", "SeLe4n.Kernel.invocationRoutedArm", 17),
+  ("bignum", "SeLe4n.Kernel.invocationRoutedArm", 14),
   ("bignum", "SeLe4n.Kernel.irqControlGetAdmittedAt", 1),
   ("bignum", "SeLe4n.Kernel.longMessageInfoWord", 10),
   ("bignum", "SeLe4n.Kernel.overflowCopyStore", 2),

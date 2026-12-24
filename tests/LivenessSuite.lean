@@ -57,9 +57,6 @@ open SeLe4n.Model
 -- Surface anchor: Timer-tick theorems
 -- ============================================================================
 
-#check @timerTickBudget_F1_succeeds
-#check @timerTickBudget_bound_succeeds
-#check @timerTickBudget_donated_succeeds
 #check @chargeBudget_tick_refillTotal
 #check @maxPreemptionInterval
 #check @maxPreemptionInterval_pos

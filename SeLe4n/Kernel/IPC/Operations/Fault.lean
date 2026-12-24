@@ -300,11 +300,11 @@ it `.Inactive`.
 
 This is seL4's `handleDoubleFault` — `setThreadState(tptr,
 ThreadState_Inactive)`, whose `scheduleTCB` removes a now-unrunnable thread
-from the queue — and deliberately *not* the full `suspendThread` teardown.  A
+from the queue — and deliberately *not* the full `suspendThreadOnCore` teardown.  A
 faulting thread was **running**: it holds no IPC blocking state to cancel, no
 endpoint queue membership to unlink.
 Running the cancellation machinery over it would be dead weight, and — the
-reason that matters — `suspendThread` has error arms, which would give this
+reason that matters — `suspendThreadOnCore` has error arms, which would give this
 transition a failure mode.  It must not have one: RR4.19 is provable exactly
 because *every* way the fault path can go wrong ends here, and this cannot go
 wrong.

@@ -441,7 +441,7 @@ def shootdownTargetsLookup (initiator : CoreId) : List CoreId :=
 
 @[csimp] theorem shootdownTargets_eq_lookup : @shootdownTargets = @shootdownTargetsLookup := by
   funext initiator
-  simp [shootdownTargets, shootdownTargetsLookup, shootdownTargetsTable, Vector.get]
+  simp [shootdownTargets, shootdownTargetsLookup, shootdownTargetsTable, Vector.get] <;> rfl
 
 /-- **WS-SM SM7.B.2**: membership — exactly the non-initiator cores. -/
 theorem mem_shootdownTargets_iff (initiator c : CoreId) :
@@ -1503,16 +1503,14 @@ def routeCells (st : SystemState) : List TlbShootdownDescriptor → SystemState
       routeCells
         (Quot.lift (fun pool => { st0 with shootdownDescriptorSpare :=
             (Squash.mk (pushCellCapped (numCores * maxPendingPerCore) xs pool)) })
-          (fun _ _ _ => by dsimp only; rw [SystemState.with_shootdownDescriptorSpare,
-            SystemState.with_shootdownDescriptorSpare]) sp) rest
+          (fun _ _ _ => by simp only [SystemState.with_shootdownDescriptorSpare]) sp) rest
     else if isFullOp x.op then
       let sp := st.shootdownCollapseSpare
       let st0 := { st with shootdownCollapseSpare := Squash.mk [] }
       routeCells
         (Quot.lift (fun pool => { st0 with shootdownCollapseSpare :=
             (Squash.mk (pushCellCapped numCores xs pool)) })
-          (fun _ _ _ => by dsimp only; rw [SystemState.with_shootdownCollapseSpare,
-            SystemState.with_shootdownCollapseSpare]) sp) rest
+          (fun _ _ _ => by simp only [SystemState.with_shootdownCollapseSpare]) sp) rest
     else routeCells st rest
 
 theorem routeCells_eq : ∀ (st : SystemState) (xs : List TlbShootdownDescriptor),
@@ -1621,14 +1619,14 @@ def pageRoundTargetOver (a : UInt16) (v : UInt64) (initiator : CoreId) (gen : Na
     let sp := st.shootdownDescriptorSpare
     let st0 := { st with shootdownDescriptorSpare := Squash.mk [] }
     Quot.lift (fun pool => pageCellOnto a v initiator gen st0 c pool)
-      (fun x y _ => by dsimp only; rw [pageCellOnto_eq, pageCellOnto_eq]) sp
+      (fun x y _ => by simp only [pageCellOnto_eq]) sp
   else
     let q := st.tlbShootdown.pendingOnCore c
     let st1 := routeCells { st with tlbShootdown := st.tlbShootdown.setPendingOnCore c [] } q
     let sp := st1.shootdownCollapseSpare
     let st2 := { st1 with shootdownCollapseSpare := Squash.mk [] }
     Quot.lift (fun pool => collapseCellOnto initiator gen st2 c pool)
-      (fun x y _ => by dsimp only; rw [collapseCellOnto_eq, collapseCellOnto_eq]) sp
+      (fun x y _ => by simp only [collapseCellOnto_eq]) sp
 
 theorem pageRoundTargetOver_eq (a : UInt16) (v : UInt64) (initiator : CoreId) (gen : Nat)
     (st : SystemState) (c : CoreId) :
@@ -1755,7 +1753,7 @@ counterpart).  `tlbShootdownBroadcastAsid_eq` is the equality. -/
     (fun spare =>
       let one := asidRoundQueueOver spare a initiator gen
       { st0 with tlbShootdown := postShootdownRoundQueue st0.tlbShootdown initiator targets one })
-    (fun x y _ => by dsimp only; rw [asidRoundQueueOver_eq, asidRoundQueueOver_eq]) sp
+    (fun x y _ => by simp only [asidRoundQueueOver_eq]) sp
 
 theorem tlbShootdownBroadcastAsid_eq (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (asid : SeLe4n.ASID) :
@@ -1768,8 +1766,7 @@ theorem tlbShootdownBroadcastAsid_eq (st : SystemState) (initiator : CoreId)
   | h l =>
     simp only [Squash.mk, asidRoundQueueOver_eq]
     cases st
-    simp only [SystemState.mk.injEq, and_true, true_and]
-    refine ⟨rfl, Subsingleton.elim _ _⟩
+    congr 1 <;> first | rfl | exact Subsingleton.elim _ _
 
 /-- **WS-SM SM7.B.9**: whenever the strict broadcast succeeds — always
 from quiescence — the coalescing broadcast commits the same state. -/
@@ -2839,9 +2836,8 @@ pair it returns is never built.  Equal to the operands and the state
   let csp := post.shootdownCollapseOpsSpare
   Quot.lift
     (fun pool => Quot.lift (fun cpool => postedOpsOver q pool cpool post)
-      (fun x y _ => by dsimp only; rw [postedOpsOver_eq, postedOpsOver_eq]) csp)
+      (fun x y _ => by simp only [postedOpsOver_eq]) csp)
     (fun x y _ => by
-      dsimp only
       induction csp using Squash.ind with
       | h l => show postedOpsOver q x l post = postedOpsOver q y l post
                rw [postedOpsOver_eq, postedOpsOver_eq]) sp
@@ -2898,7 +2894,7 @@ every spare where it is.  Equal to the operands and the state itself
           let sp := post.shootdownAsidOpsSpare
           let post0 := withoutShootdownAsidOpsSpare post
           Quot.lift (fun spare => (opsCellOver spare d.op, post0))
-            (fun x y _ => by dsimp only; rw [opsCellOver_eq, opsCellOver_eq]) sp
+            (fun x y _ => by simp only [opsCellOver_eq]) sp
         else (shootdownPostedOpsOf changed lo post, post)
 
 theorem shootdownPostedOpsTaking_eq (changed : List CoreId) (lo : Nat) (post : SystemState) :
@@ -2927,8 +2923,9 @@ theorem shootdownPostedOpsTaking_eq (changed : List CoreId) (lo : Nat) (post : S
           simp only [hq, hw, hall, Bool.and_self, if_true] at hOne
           rw [← hOne]
           induction post.shootdownAsidOpsSpare using Squash.ind with
-          | h l => simp only [Squash.mk, opsCellOver_eq, withoutShootdownAsidOpsSpare,
-              SystemState.with_shootdownAsidOpsSpare]
+          | h l =>
+            simp only [opsCellOver_eq, withoutShootdownAsidOpsSpare,
+              SystemState.with_shootdownAsidOpsSpare] <;> rfl
         · rfl
 
 /-- **WS-SM SM7.B**: the newly-posted invalidation operands of a

@@ -11,10 +11,10 @@ import SeLe4n.Kernel.Scheduler.Operations
 
 /-! # D2: Priority Management Operations
 
-Implements `setPriorityOp` and `setMCPriorityOp` as capability-controlled
-operations for modifying thread scheduling priority through the SchedContext
-subsystem. In seL4's MCS model, priority is a property of the scheduling
-context, not the thread directly.
+The building blocks of the priority-control operations `setPriorityOnCore` and
+`setMCPriorityOnCore` (`SchedContext/PriorityManagementPerCore.lean`): the authority
+check, the priority write and the run-queue bucket migration. As in seL4-MCS, the
+priority belongs to the thread (`TCB.priority`), not to its scheduling context.
 
 ## MCP Authority Model
 
@@ -24,42 +24,14 @@ ensures the authority hierarchy is monotonically non-increasing.
 
 ## Priority Update Path
 
-- If the target thread has a bound SchedContext (`.bound` or `.donated`),
-  the SchedContext's priority is updated (it owns the scheduling priority).
-- If unbound, the TCB's priority field is updated directly.
+The target's own `TCB.priority` is written, whatever scheduling context it runs on.
 
 ## Run Queue Migration
 
 When priority changes for a thread currently in the run queue, the thread
 is removed and re-inserted at the new priority bucket to maintain correct
 scheduling order.
-
-## AN5-D (SC-M02) — Closure-form preservation theorems
-
-The NI projection-preservation theorems for `setPriorityOp` and
-`setMCPriorityOp` live in `InformationFlow/Invariant/Operations.lean`
-(not in `SchedContext/Invariant/PriorityPreservation.lean` — that file
-holds the *authority* preservation theorems `setPriority_authority_bounded`
-/ `setMCPriority_authority_bounded` and the non-closure frame lemmas).
-The projection theorems carry an `hSchedProj` closure hypothesis
-representing the optional preemption-schedule call:
-
-```lean
-theorem setPriorityOp_preserves_projection
-    … (hSchedProj : ∀ stMid stFinal, …) : …
-```
-
-This is structurally the same pattern as the `H-07` finding for
-information-flow projection theorems.
-
-**Discharge plan**: AN6-A performs the substantive discharge of
-projection closure-form theorems. The priority-management closure form
-follows the same recipe: frame lemmas in
-`Scheduler/Operations/Preservation.lean` (specifically
-`schedule_preserves_schedulerInvariantBundle` and its domain
-companions) compose to eliminate the closure. AN5-D retains the
-closure-form version at this phase; AN6-A's discharge recipe applies
-here unchanged. -/
+-/
 
 namespace SeLe4n.Kernel.SchedContext.PriorityManagement
 
@@ -81,10 +53,6 @@ def validatePriorityAuthority (callerTcb : TCB) (targetPriority : SeLe4n.Priorit
     : Except KernelError Unit :=
   if targetPriority.val ≤ callerTcb.maxControlledPriority.val then .ok ()
   else .error .illegalAuthority
-
--- ============================================================================
--- D2-E: setPriorityOp
--- ============================================================================
 
 /-- Helper: write a thread's new base priority into its own TCB, the priority's
 one home, and return the updated state.
@@ -177,19 +145,6 @@ def migrateRunQueueBucketOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
   else
     st
 
-/-- D2-E / WS-SM SM8.B: the boot-core instance, kept as the name the pre-SMP
-single-core proof surface uses.  Definitionally `migrateRunQueueBucketOnCore …
-bootCoreId`, so every existing statement about it is unchanged. -/
-def migrateRunQueueBucket (st : SystemState) (tid : SeLe4n.ThreadId)
-    (newPriority : SeLe4n.Priority) : SystemState :=
-  migrateRunQueueBucketOnCore st tid newPriority bootCoreId
-
-/-- WS-SM SM8.B: the bridge, `rfl`. -/
-@[simp] theorem migrateRunQueueBucket_eq_onCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (newPriority : SeLe4n.Priority) :
-    migrateRunQueueBucket st tid newPriority
-      = migrateRunQueueBucketOnCore st tid newPriority bootCoreId := rfl
-
 /-- **`v0.35.167` (WS-RR RR8.12 Cut C3b-i): the bucket migration moves no
 replenish entry.**
 
@@ -275,114 +230,5 @@ theorem migrateRunQueueBucketOnCore_runQueueStage (st : SystemState)
       rw [← SystemState.queuedOn_eq_runLinkOn]; exact hMem
     exact SystemState.RunQueueStage.runRequeueOnCore _ _ _ _ hq
   · exact .refl _
-
-/-- D2-E: Set the scheduling priority of a target thread.
-
-Sequence:
-1. Look up caller TCB, validate MCP authority
-2. Look up target TCB
-3. Update the priority on the target's TCB
-4. If target is in run queue, perform bucket migration (remove + re-insert)
-5. If target is current and priority decreased, trigger reschedule
-
-Returns `invalidArgument` if caller or target is not a TCB.
-Returns `illegalAuthority` if `newPriority > caller.maxControlledPriority`.
-
-**WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: both
-`callerTid` and `targetTid` have type `ValidThreadId`. The Lean type
-system forbids any caller from feeding `ThreadId.sentinel` for either
-argument. Uses `vCallerTid.val` / `vTargetTid.val` directly in the body
-so `split at` tactics in preservation proofs work cleanly. -/
-noncomputable def setPriorityOp (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
-    (newPriority : SeLe4n.Priority) : Except KernelError SystemState :=
-  -- E1: Caller TCB lookup + MCP authority check
-  -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration. Both
-  -- original `_ => .error .invalidArgument` arms collapsed wrong-variant
-  -- and absent into the same error code, so migration is
-  -- semantics-preserving.
-  match st.getTcb? vCallerTid.val with
-  | some callerTcb =>
-    match validatePriorityAuthority callerTcb newPriority with
-    | .error e => .error e
-    | .ok () =>
-      -- E2: Target TCB lookup
-      match st.getTcb? vTargetTid.val with
-      | some targetTcb =>
-        -- E3: Update priority source (SchedContext or TCB)
-        let oldPriority := targetTcb.priority
-        let st := updatePrioritySource st vTargetTid.val targetTcb newPriority
-        -- E4: Run queue bucket migration
-        let st := migrateRunQueueBucket st vTargetTid.val newPriority
-        -- E5: Conditional preemption check
-        -- If target is current and priority decreased, reschedule
-        if (st.scheduler.currentOnCore bootCoreId) == some vTargetTid.val &&
-           newPriority.val < oldPriority.val then
-          match schedule st with
-          | .ok ((), st') => .ok st'
-          | .error e => .error e
-        else
-          .ok st
-      | none => .error (.invalidArgument 0)
-  | none => .error (.invalidArgument 0)
-
--- ============================================================================
--- D2-F: setMCPriorityOp
--- ============================================================================
-
-/-- D2-F: Set the Maximum Controlled Priority (MCP) of a target thread.
-
-The MCP ceiling determines the maximum priority a thread can assign to
-other threads (or itself). Reducing MCP may retroactively cap the thread's
-current priority (seL4 behavior).
-
-Sequence:
-1. Look up caller TCB, validate `newMCP ≤ caller.maxControlledPriority`
-2. Look up target TCB, update `maxControlledPriority := newMCP`
-3. If target's current priority exceeds new MCP, cap it to MCP
-4. If priority was capped and target is in run queue, perform bucket migration
-
-Returns `invalidArgument` if caller or target is not a TCB.
-Returns `illegalAuthority` if `newMCP > caller.maxControlledPriority`.
-
-**WS-AL AL8 (cascades AK7-E)**: `callerTid` / `targetTid` are
-`ValidThreadId` for compile-time sentinel rejection. -/
-noncomputable def setMCPriorityOp (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
-    (newMCP : SeLe4n.Priority) : Except KernelError SystemState :=
-  -- F1: Caller MCP authority validation (reuses validatePriorityAuthority for consistency)
-  -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration. Both
-  -- original `_ => .error .invalidArgument` arms collapsed wrong-variant
-  -- and absent into the same error code, so migration is
-  -- semantics-preserving.
-  match st.getTcb? vCallerTid.val with
-  | some callerTcb =>
-    match validatePriorityAuthority callerTcb newMCP with
-    | .error e => .error e
-    | .ok () =>
-      -- F2: Target TCB lookup + MCP update
-      match st.getTcbWitnessed? vTargetTid.val with
-      | some ⟨targetTcb, hTarget⟩ =>
-        let targetTcb' := { targetTcb with maxControlledPriority := newMCP }
-        -- `v0.35.71`: the looked-up record is read again below (the capping
-        -- rule and the priority-source update), so the lookup is the witnessed
-        -- one and the ceiling write is the typed rewrite under its proof.
-        let st := st.rewriteObject vTargetTid.val.toObjId (.tcb targetTcb')
-          (SystemState.rewriteAdmissible_tcb hTarget targetTcb')
-        -- F3: Priority capping — if current priority exceeds new MCP, cap it
-        let currentPrio := targetTcb'.priority
-        if currentPrio.val > newMCP.val then
-          -- Cap priority to MCP ceiling
-          let st := updatePrioritySource st vTargetTid.val targetTcb' newMCP
-          -- F4: Run queue migration + preemption check for capped priority
-          let st := migrateRunQueueBucket st vTargetTid.val newMCP
-          if (st.scheduler.currentOnCore bootCoreId) == some vTargetTid.val then
-            match schedule st with
-            | .ok ((), st') => .ok st'
-            | .error e => .error e
-          else
-            .ok st
-        else
-          .ok st
-      | none => .error (.invalidArgument 0)
-  | none => .error (.invalidArgument 0)
 
 end SeLe4n.Kernel.SchedContext.PriorityManagement

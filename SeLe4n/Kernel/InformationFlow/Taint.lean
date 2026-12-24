@@ -984,7 +984,7 @@ theorem memCode_eq (w : TaintWords) (t : Nat) :
   obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, c, s⟩ := w
   have h : ∀ x, wordNamesNat x t = decide (x.toNat = t) := fun x => by
     rw [Bool.eq_iff_iff, wordNamesNat_iff, decide_eq_true_iff]
-  rw [Bool.eq_iff_iff]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
   simp only [toList, memCode, h, UInt64.lt_iff_toNat_lt, UInt64.reduceToNat, Bool.or_eq_true,
     Bool.and_eq_true, decide_eq_true_eq]
   generalize c.toNat = n

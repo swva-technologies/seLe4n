@@ -346,7 +346,7 @@ noncomputable def readUInt64 (mem : Memory) (addr : PAddr) : UInt64 :=
 `readUInt64`'s inverse (`readUInt64_writeUInt64`), and the model of one
 `PhysicalWrite.storeUserWord`.  Bytes outside `[addr, addr + 8)` are
 untouched (`readUInt64_writeUInt64_of_disjoint`). -/
-def writeUInt64 (mem : Memory) (addr : PAddr) (w : UInt64) : Memory := fun a =>
+noncomputable def writeUInt64 (mem : Memory) (addr : PAddr) (w : UInt64) : Memory := fun a =>
   if a.toNat = addr.toNat + 0 then w.toUInt8
   else if a.toNat = addr.toNat + 1 then (w >>> 8).toUInt8
   else if a.toNat = addr.toNat + 2 then (w >>> 16).toUInt8

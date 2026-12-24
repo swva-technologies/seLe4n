@@ -48,10 +48,10 @@ than misleading its next reader.
 
 | # | Frozen Operation              | Live Counterpart           | Subsystem    |
 |---|------------------------------|----------------------------|--------------|
-| 1 | `frozenSchedule`             | `schedule`                 | Scheduler    |
-| 2 | `frozenHandleYield`          | `handleYield`              | Scheduler    |
-| 3 | `frozenTimerTick`            | `timerTick`                | Scheduler    |
-| 4 | `frozenTimerTickBudget`      | `timerTickBudget`          | Scheduler    |
+| 1 | `frozenSchedule`             | `scheduleEffectiveOnCore`  | Scheduler    |
+| 2 | `frozenHandleYield`          | `yieldOnCore`              | Scheduler    |
+| 3 | `frozenTimerTick`            | `timerTickOnCore`          | Scheduler    |
+| 4 | `frozenTimerTickBudget`      | `timerTickBudgetOnCore`    | Scheduler    |
 | 5 | `frozenNotificationSignal`   | `notificationSignalBound`  | IPC          |
 | 6 | `frozenNotificationWait`     | `notificationWait`         | IPC          |
 | 7 | `frozenEndpointSend`         | `endpointSendDual`         | IPC          |
@@ -70,8 +70,8 @@ than misleading its next reader.
 |19 | `frozenSchedContextUnbind`   | `schedContextUnbind`       | SchedContext |
 |20 | `frozenSuspendThread`        | `suspendThreadOnCore`      | Lifecycle    |
 |21 | `frozenResumeThread`         | `restartThreadOnCore`      | Lifecycle    |
-|22 | `frozenSetPriority`          | `setPriorityOp`            | SchedContext |
-|23 | `frozenSetMCPriority`        | `setMCPriorityOp`          | SchedContext |
+|22 | `frozenSetPriority`          | `setPriorityOnCore`        | SchedContext |
+|23 | `frozenSetMCPriority`        | `setMCPriorityOnCore`      | SchedContext |
 
 **The lifecycle operation** (`untypedRetype`) is builder-only.  The carve adds
 an object and a CDT node, which a frozen map's fixed key set cannot, and its
@@ -121,7 +121,7 @@ The frozen scheduler uses a different representation than the builder-phase
    with `Unit` values — so it cannot change and is not what selection reads. -/
 
 /-- Q7-C1: Choose the best runnable thread in the frozen scheduler.
-Mirrors `chooseThread` — scans `byPriority` buckets for an eligible thread
+Mirrors `chooseThreadEffectiveOnCore` — scans `byPriority` buckets for an eligible thread
 in the active domain, skipping the current thread (dequeue-on-dispatch).
 
 The highest priority with an eligible thread decides, as in the live
@@ -179,7 +179,7 @@ def frozenSchedule : FrozenKernel Unit :=
         | _ => .error .schedulerInvariantViolation
 
 /-- Q7-C1: Frozen yield — re-enqueue current thread and reschedule.
-Mirrors `handleYield` with dequeue-on-dispatch.
+Mirrors `yieldOnCore` with dequeue-on-dispatch.
 
 In the frozen phase, "re-enqueue" means clearing `current` so the thread
 becomes eligible for selection again. The `frozenSchedule` call then
@@ -1732,7 +1732,7 @@ def frozenSchedContextUnbind (scId : SeLe4n.ObjId) : FrozenKernel Unit :=
 -- ============================================================================
 
 /-- Z8-I: Frozen timer tick with CBS budget awareness.
-Mirrors `timerTickBudget` (Z4-F) in frozen state. On each tick, if the current
+Mirrors `timerTickBudgetOnCore` in frozen state. On each tick, if the current
 thread has a bound SchedContext, decrements its budget. On budget exhaustion,
 clears current to force rescheduling (frozen equivalent of preemption).
 Falls back to legacy time-slice behavior for unbound threads. -/
@@ -1947,7 +1947,7 @@ def frozenCancelIpcBlocking (st : FrozenSystemState) (tid : SeLe4n.ThreadId) (tc
     st2
 
 /-- D1: Frozen thread suspend — transition a thread to Inactive (a thread
-already Inactive is left as it is). Mirrors `suspendThread` in frozen state.
+already Inactive is left as it is). Mirrors `suspendThreadOnCore` in frozen state.
 
 PR #873 round 15: the thread also **leaves the run queue**.  This used to say
 run-queue manipulation was skipped because the membership set is fixed — true of
@@ -2048,8 +2048,7 @@ def frozenResumeContext (st : FrozenSystemState) (t : TCB) :
       | .ok st' => .ok (sc'.budgetRemaining.isPositive, st')
       | .error e => .error e
 
-/-- D1: Frozen thread resume — transition a thread from Inactive to Restart (seL4's `restart`), as the live `resumeThread` does.
-Mirrors `resumeThread` in frozen state.
+/-- D1: Frozen thread resume — transition a thread from Inactive to Restart (seL4's `restart`), as the live `resumeThreadOnCore` does.
 
 PR #873 round 15: the thread also **enters the run queue**, for the reason its
 suspending counterpart leaves it.  Skipping the insert left a resumed thread
