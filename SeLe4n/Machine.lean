@@ -328,14 +328,15 @@ namespace MemoryRegion
   r.base.toNat ≤ addr.toNat && addr.toNat < r.endAddr
 
 /-- `contains` on the addresses' words: the address is past the base and its
-offset from the base, one subtraction, is below the size (`contains_eq_word`). -/
+offset from the base, one subtraction, is below the size, compared on the word
+(`contains_eq_word`). -/
 @[inline] def containsW (r : MemoryRegion) (addr : PAddr) : Bool :=
-  r.base.word ≤ addr.word && (addr.word - r.base.word).toNat < r.size
+  r.base.word ≤ addr.word && wordLtNat (addr.word - r.base.word) r.size
 
 @[csimp] theorem contains_eq_word : @contains = @containsW := by
   funext r addr
   unfold contains containsW endAddr
-  simp only [PAddr.toNat, PAddr.val]
+  simp only [PAddr.toNat, PAddr.val, wordLtNat_eq_decide]
   by_cases h : r.base.word ≤ addr.word
   · have hle : r.base.word.toNat ≤ addr.word.toNat := UInt64.le_iff_toNat_le.mp h
     rw [UInt64.toNat_sub_of_le _ _ h]
@@ -1291,13 +1292,44 @@ instance : Inhabited MachineState where
 -- WS-ZA ZA6.32 — the interrupt-line masks
 -- ============================================================================
 
-/-- The bit of line `n` within its mask word. -/
-@[inline] def irqMaskBit (n : Nat) : UInt64 := (1 : UInt64) <<< (n % 64).toUInt64
+/-- The bit of line `n` within its mask word: bit `n % 64`, which the word
+shift takes of its amount itself (`irqMaskBit_eq`), so no number is divided. -/
+@[inline] def irqMaskBit (n : Nat) : UInt64 := (1 : UInt64) <<< n.toUInt64
+
+theorem irqMaskBit_eq (n : Nat) : irqMaskBit n = (1 : UInt64) <<< (n % 64).toUInt64 := by
+  unfold irqMaskBit
+  apply UInt64.toNat_inj.mp
+  simp only [UInt64.toNat_shiftLeft, Nat.toUInt64_eq, UInt64.toNat_ofNat']
+  congr 2
+  have h : (64 : Nat) ∣ 2 ^ 64 := ⟨2 ^ 58, by decide⟩
+  rw [Nat.mod_mod_of_dvd _ h, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide))
+    (by decide : 64 ≤ 2 ^ 64)), Nat.mod_mod]
+
+/-- The mask word line `n`'s bit is in: `n / 64` up to 3, and 4 past it,
+decided by comparisons alone, so no number is divided. -/
+@[inline] def irqWordOf (n : Nat) : Nat :=
+  if n < 64 then 0 else if n < 128 then 1 else if n < 192 then 2 else if n < 256 then 3 else 4
+
+/-- `irqWordOf` is the word index, capped at the fifth word. -/
+theorem irqWordOf_cases (n : Nat) :
+    (n / 64 = 0 ∧ irqWordOf n = 0) ∨ (n / 64 = 1 ∧ irqWordOf n = 1) ∨
+      (n / 64 = 2 ∧ irqWordOf n = 2) ∨ (n / 64 = 3 ∧ irqWordOf n = 3) ∨
+      (4 ≤ n / 64 ∧ irqWordOf n = 4) := by
+  unfold irqWordOf
+  by_cases h0 : n < 64
+  · exact Or.inl ⟨by omega, by simp [h0]⟩
+  by_cases h1 : n < 128
+  · exact Or.inr (Or.inl ⟨by omega, by simp [h0, h1]⟩)
+  by_cases h2 : n < 192
+  · exact Or.inr (Or.inr (Or.inl ⟨by omega, by simp [h0, h1, h2]⟩))
+  by_cases h3 : n < 256
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega, by simp [h0, h1, h2, h3]⟩)))
+  exact Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by simp [h0, h1, h2, h3]⟩)))
 
 /-- The mask word holding line `n`'s bit (`n / 64`; lines past the fifth word
 read the fifth, which no line the model names reaches). -/
 @[inline] def MachineState.irqMaskWord (ms : MachineState) (n : Nat) : UInt64 :=
-  match n / 64 with
+  match irqWordOf n with
   | 0 => ms.irqMaskWord0
   | 1 => ms.irqMaskWord1
   | 2 => ms.irqMaskWord2
@@ -1332,7 +1364,7 @@ controller**: its word rewritten, every other word and every other field kept
 rewritten in place and no field but the masks is touched. -/
 @[inline] def MachineState.setIrqLineMask (ms : MachineState) (n : Nat) (masked : Bool) :
     MachineState :=
-  let k := n / 64
+  let k := irqWordOf n
   { ms with
     irqMaskWord0 := irqMaskWordAt ms.irqMaskWord0 0 k n masked
     irqMaskWord1 := irqMaskWordAt ms.irqMaskWord1 1 k n masked
@@ -1343,8 +1375,8 @@ rewritten in place and no field but the masks is touched. -/
 /-- Every line's bit is a set bit. -/
 theorem irqMaskBit_ne_zero_fin : ∀ k : Fin 64, (1 : UInt64) <<< k.val.toUInt64 ≠ 0 := by decide
 
-theorem irqMaskBit_ne_zero (n : Nat) : irqMaskBit n ≠ 0 :=
-  irqMaskBit_ne_zero_fin ⟨n % 64, Nat.mod_lt _ (by decide)⟩
+theorem irqMaskBit_ne_zero (n : Nat) : irqMaskBit n ≠ 0 := by
+  rw [irqMaskBit_eq]; exact irqMaskBit_ne_zero_fin ⟨n % 64, Nat.mod_lt _ (by decide)⟩
 
 /-- A word with line `n`'s bit set reads that bit as set, and cleared as clear. -/
 theorem irqMaskWordWith_bit (w : UInt64) (n : Nat) (masked : Bool) :
@@ -1368,11 +1400,7 @@ theorem irqMaskWordWith_bit (w : UInt64) (n : Nat) (masked : Bool) :
 line `n` reads `masked`. -/
 @[simp] theorem MachineState.irqLineMasked_setIrqLineMask_self (ms : MachineState) (n : Nat)
     (masked : Bool) : (ms.setIrqLineMask n masked).irqLineMasked n = masked := by
-  have : n / 64 = 0 ∨ n / 64 = 1 ∨ n / 64 = 2 ∨ n / 64 = 3 ∨ ∃ k, n / 64 = k + 4 := by
-    rcases Nat.lt_or_ge (n / 64) 4 with h | h
-    · omega
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨n / 64 - 4, by omega⟩)))
-  rcases this with h | h | h | h | ⟨k, h⟩ <;>
+  rcases irqWordOf_cases n with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;>
     simp only [MachineState.setIrqLineMask, MachineState.irqLineMasked, MachineState.irqMaskWord,
       irqMaskWordAt, irqMaskWordPast, h] <;> simp [irqMaskWordWith_bit]
 
@@ -1390,7 +1418,7 @@ namespace InterruptLineSet
 
 /-- The word holding line `n`'s bit (lines past the fifth word read the fifth). -/
 @[inline] def word (s : InterruptLineSet) (n : Nat) : UInt64 :=
-  match n / 64 with
+  match irqWordOf n with
   | 0 => s.w0
   | 1 => s.w1
   | 2 => s.w2
@@ -1406,7 +1434,7 @@ def capacity : Nat := 320
 
 /-- Line `n`'s word rewritten, every other word kept. -/
 @[inline] def setWord (s : InterruptLineSet) (n : Nat) (b : Bool) : InterruptLineSet :=
-  let k := n / 64
+  let k := irqWordOf n
   { w0 := irqMaskWordAt s.w0 0 k n b
     w1 := irqMaskWordAt s.w1 1 k n b
     w2 := irqMaskWordAt s.w2 2 k n b
@@ -1414,8 +1442,10 @@ def capacity : Nat := 320
     w4 := irqMaskWordPast s.w4 k n b }
 
 /-- **Line `n` added (`b = true`) or removed**, in place; a line past
-`capacity` leaves the set as it is. -/
-@[inline] def set (s : InterruptLineSet) (n : Nat) (b : Bool) : InterruptLineSet :=
+`capacity` leaves the set as it is.  Out of line, so a caller rebuilding the
+record that holds the set reuses that record's cell on every path, a line past
+`capacity` included. -/
+@[noinline] def set (s : InterruptLineSet) (n : Nat) (b : Bool) : InterruptLineSet :=
   if n < capacity then s.setWord n b else s
 
 /-- The empty set holds no line. -/
@@ -1433,7 +1463,7 @@ def capacity : Nat := 320
 differ (`n % 64 ≠ m % 64`). -/
 theorem irqMaskWordWith_bit_ne (w : UInt64) (n m : Nat) (b : Bool) (h : n % 64 ≠ m % 64) :
     (irqMaskWordWith w m b &&& irqMaskBit n != 0) = (w &&& irqMaskBit n != 0) := by
-  have hb : ∀ k : Nat, irqMaskBit k = (1 : UInt64) <<< (k % 64).toUInt64 := fun _ => rfl
+  have hb : ∀ k : Nat, irqMaskBit k = (1 : UInt64) <<< (k % 64).toUInt64 := irqMaskBit_eq
   have key : ∀ (i j : Fin 64), i ≠ j →
       ((1 : UInt64) <<< i.val.toUInt64) &&& ((1 : UInt64) <<< j.val.toUInt64) = 0 := by decide
   have hn := Nat.mod_lt n (show 64 > 0 by decide)
@@ -1475,11 +1505,7 @@ theorem irqMaskWordWith_bit_ne (w : UInt64) (n m : Nat) (b : Bool) (h : n % 64 �
 @[simp] theorem mem_set_self (s : InterruptLineSet) {n : Nat} (b : Bool) (hn : n < capacity) :
     (s.set n b).mem n = b := by
   simp only [set, hn, if_true, mem, decide_true, Bool.true_and]
-  have : n / 64 = 0 ∨ n / 64 = 1 ∨ n / 64 = 2 ∨ n / 64 = 3 ∨ ∃ k, n / 64 = k + 4 := by
-    rcases Nat.lt_or_ge (n / 64) 4 with h | h
-    · omega
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨n / 64 - 4, by omega⟩)))
-  rcases this with h | h | h | h | ⟨k, h⟩ <;>
+  rcases irqWordOf_cases n with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;>
     simp only [setWord, word, irqMaskWordAt, irqMaskWordPast, h] <;> simp [irqMaskWordWith_bit]
 
 /-- **…and every other line as it was.** -/
@@ -1494,18 +1520,15 @@ theorem mem_set_ne (s : InterruptLineSet) {n m : Nat} (b : Bool) (h : n ≠ m) :
   case neg => simp [hnC]
   simp only [hnC, decide_true, Bool.true_and]
   unfold capacity at hmC hnC
-  by_cases hw : n / 64 = m / 64
+  have hn' := irqWordOf_cases n
+  have hm' := irqWordOf_cases m
+  by_cases hw : irqWordOf n = irqWordOf m
   · have hb : n % 64 ≠ m % 64 := fun e => h (by omega)
-    have : m / 64 = 0 ∨ m / 64 = 1 ∨ m / 64 = 2 ∨ m / 64 = 3 ∨ ∃ k, m / 64 = k + 4 := by
-      rcases Nat.lt_or_ge (m / 64) 4 with h | h
-      · omega
-      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨m / 64 - 4, by omega⟩)))
-    rcases this with h' | h' | h' | h' | ⟨k, h'⟩ <;>
+    rcases hm' with ⟨-, h'⟩ | ⟨-, h'⟩ | ⟨-, h'⟩ | ⟨-, h'⟩ | ⟨-, h'⟩ <;>
       simp only [setWord, word, irqMaskWordAt, irqMaskWordPast, hw, h'] <;>
         simp [irqMaskWordWith_bit_ne _ _ _ _ hb]
-  · have hn' : n / 64 = 0 ∨ n / 64 = 1 ∨ n / 64 = 2 ∨ n / 64 = 3 ∨ n / 64 = 4 := by omega
-    have hm' : m / 64 = 0 ∨ m / 64 = 1 ∨ m / 64 = 2 ∨ m / 64 = 3 ∨ m / 64 = 4 := by omega
-    rcases hn' with e | e | e | e | e <;> rcases hm' with f | f | f | f | f <;>
+  · rcases hn' with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;>
+      rcases hm' with ⟨-, f⟩ | ⟨-, f⟩ | ⟨-, f⟩ | ⟨-, f⟩ | ⟨-, f⟩ <;>
       first
       | omega
       | simp [setWord, word, irqMaskWordAt, irqMaskWordPast, e, f]

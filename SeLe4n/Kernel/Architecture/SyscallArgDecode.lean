@@ -186,19 +186,19 @@ a depth `lookupSlotForCNodeOp` refuses as every depth past 64, above it.
 Called out of line, so the decode that reads it has no branch on the word: an
 inlined branch makes the compiler build the decoded arguments in each arm and
 hand the record to a join point, a heap cell per CNode operation. -/
-@[noinline] def cnodeDepthOfWord (w : UInt64) : Nat := if w ≤ 64 then w.toNat else 65
+@[noinline] def cnodeDepthOfWord (w : UInt64) : Nat := if w ≤ 64 then wordToNatSmall w else 65
 
 /-- A depth up to 64 is its word. -/
 theorem cnodeDepthOfWord_of_le {w : UInt64} (h : w.toNat ≤ 64) : cnodeDepthOfWord w = w.toNat := by
   unfold cnodeDepthOfWord
-  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h))]
+  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
 
 /-- A depth word reads as a depth in range exactly when it is one. -/
 theorem cnodeDepthOfWord_range (w : UInt64) :
     (1 ≤ cnodeDepthOfWord w ∧ cnodeDepthOfWord w ≤ 64) ↔ (1 ≤ w.toNat ∧ w.toNat ≤ 64) := by
   unfold cnodeDepthOfWord
   by_cases h : w ≤ 64
-  · rw [if_pos h]
+  · rw [if_pos h, wordToNatSmall_eq (by have := UInt64.le_iff_toNat_le.mp h; simp at this; omega)]
   · rw [if_neg h]
     have : ¬ w.toNat ≤ 64 := fun h' => h (UInt64.le_iff_toNat_le.mpr (by simpa using h'))
     omega
@@ -285,12 +285,12 @@ structure UntypedRetypeArgs where
 /-- A bit count read from a word: the word up to 64 and 65 past it, which every
 size bound refuses as it refuses the word (`carveRequestOf?`), so a full-width
 word builds no heap number. -/
-@[noinline] def bitCountOfWord (w : UInt64) : Nat := if w ≤ 64 then w.toNat else 65
+@[noinline] def bitCountOfWord (w : UInt64) : Nat := if w ≤ 64 then wordToNatSmall w else 65
 
 /-- A bit count up to 64 is its word. -/
 theorem bitCountOfWord_of_le {w : UInt64} (h : w.toNat ≤ 64) : bitCountOfWord w = w.toNat := by
   unfold bitCountOfWord
-  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h))]
+  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
 
 /-- The bound a destination offset or object count is held at
 (`windowWordOf`): past every CNode's slot count and every fan-out limit, and

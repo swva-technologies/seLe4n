@@ -1013,6 +1013,15 @@ theorem wordLtNat_eq_decide (w : UInt64) (n : Nat) : wordLtNat w n = decide (w.t
 /-- `n ≤ w.toNat`, decided on the word. -/
 @[inline] def natLeWord (n : Nat) (w : UInt64) : Bool := !wordLtNat w n
 
+/-- A word known to be below `2 ^ 32`, as a number: read through its low 32
+bits, whose number is always a scalar, so no heap number is built where the
+full-width conversion could build one (`wordToNatSmall_eq`). -/
+@[inline] def wordToNatSmall (w : UInt64) : Nat := w.toUInt32.toNat
+
+theorem wordToNatSmall_eq {w : UInt64} (h : w.toNat < 2 ^ 32) : wordToNatSmall w = w.toNat := by
+  unfold wordToNatSmall
+  rw [UInt64.toNat_toUInt32]; exact Nat.mod_eq_of_lt h
+
 theorem natLeWord_eq_decide (n : Nat) (w : UInt64) : natLeWord n w = decide (n ≤ w.toNat) := by
   unfold natLeWord
   rw [wordLtNat_eq_decide]

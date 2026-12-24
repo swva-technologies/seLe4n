@@ -99,8 +99,10 @@ recovering a `Fin n` from a `Nat` without introducing an unconditional
 `unsafeCast`. -/
 def currentCoreId : BaseIO CoreId := do
   let raw ← Platform.FFI.ffiCurrentCoreId
-  if h : raw.toNat < numCores then
-    pure ⟨raw.toNat, h⟩
+  if h : raw < 4 then
+    pure ⟨wordToNatSmall raw, by
+      have : raw.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
+      rw [wordToNatSmall_eq (by omega)]; unfold numCores; exact this⟩
   else
     -- On hardware this is unreachable under the post-boot invariants
     -- enforced by `check_per_cpu_invariants` in
@@ -547,6 +549,25 @@ matches on it never builds the `some`. -/
   if h : wordLtNat coreId numCores = true then some ⟨coreId.toNat, (wordLtNat_iff _ _).mp h⟩
   else none
 
+/-- `coreIdOfUInt64?` as it runs: the core's number read through the word's low
+half, since it is below `numCores` (`coreIdOfUInt64?_eq_impl`), so no number is
+built from a full-width word. -/
+@[inline] def coreIdOfUInt64?Impl (coreId : UInt64) : Option CoreId :=
+  if h : wordLtNat coreId numCores = true then
+    some ⟨wordToNatSmall coreId, by
+      have := (wordLtNat_iff _ _).mp h
+      rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+  else none
+
+@[csimp] theorem coreIdOfUInt64?_eq_impl : @coreIdOfUInt64? = @coreIdOfUInt64?Impl := by
+  funext coreId
+  unfold coreIdOfUInt64? coreIdOfUInt64?Impl
+  split
+  · rename_i h
+    have := (wordLtNat_iff _ _).mp h
+    exact congrArg some (Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega)).symm)
+  · rfl
+
 /-- **WS-RR RR7.26**: `coreIdOfUInt64?` accepts exactly the ids the model has a
 core for, and the core it yields is the one the verified step used. -/
 @[simp] theorem coreIdOfUInt64?_eq_some (coreId : UInt64) (h : coreId.toNat < numCores) :
@@ -749,7 +770,7 @@ theorem recordCommittedCurrentThreadHw_some_is_switch
     For RPi5 (`numCores = 4`) only bits `0..3` are ever set, well inside the
     8-bit field; the GIC-400 SGI target list is 8 bits, so this encoding is
     valid for any platform with `≤ 8` cores. -/
-def coreIdTargetMask (c : CoreId) : UInt8 := UInt8.ofNat (1 <<< c.val)
+def coreIdTargetMask (c : CoreId) : UInt8 := ((1 : UInt64) <<< c.val.toUInt64).toUInt8
 
 /-- **WS-SM SM5.C.4**: the SGI INTID of an `SgiKind`, as the `UInt8` the
     `ffi_send_sgi` FFI expects.  Structurally `< 16` (`SgiKind.toIntid_in_range`),
@@ -1117,14 +1138,14 @@ def shootdownRoundLockTryAcquire : BaseIO Bool := do
     — the SMP-C4 stale-TLB hazard).
 
     Allocated by a `fetch_add` performed **while holding the round lock**,
-    so allocation order is execution order by construction.  Returns a
-    value read from a `UInt64` counter, so the `UInt64.ofNat` narrowing
-    on the publish/wait path round-trips exactly and the `Nat` round
-    identity cannot alias at the FFI boundary; the Rust side additionally
-    fails closed if the counter ever wraps.  The first generation is 1,
+    so allocation order is execution order by construction.  The
+    generation stays the counter's own word all the way to the publish and
+    the wait, so it is never widened into a number and cannot alias at the
+    FFI boundary; the Rust side additionally fails closed if the counter
+    ever wraps.  The first generation is 1,
     never the vacuously-satisfied 0. -/
-def shootdownAllocateRoundGeneration : BaseIO Nat := do
-  return (← Platform.FFI.ffiShootdownAllocateRoundGeneration).toNat
+def shootdownAllocateRoundGeneration : BaseIO UInt64 :=
+  Platform.FFI.ffiShootdownAllocateRoundGeneration
 
 /-- **WS-SM SM7.B.7**: release the global shootdown-round lock —
     **only** after the initiator observed `allAcked`.
@@ -1147,9 +1168,9 @@ def fatalHaltAll : BaseIO Unit :=
     generation `gen` acknowledged — the runtime wait loop
     (`Architecture.waitAllAckedBounded`'s realisation); `false` means
     timeout, the caller's fail-closed panic trigger. -/
-def shootdownWaitAllAcked (gen : Nat) (initiator : CoreId)
+def shootdownWaitAllAcked (gen : UInt64) (initiator : CoreId)
     (onlineMask : UInt64) (timeoutTicks : UInt64) : BaseIO Bool := do
-  return (← Platform.FFI.ffiShootdownWaitAllAcked (UInt64.ofNat gen)
+  return (← Platform.FFI.ffiShootdownWaitAllAcked gen
     (UInt64.ofNat initiator.val) onlineMask timeoutTicks) != 0
 
 /-- **WS-SM SM7.B.2**: one snapshot of the Rust `smp::CORE_IRQ_READY`
@@ -1197,17 +1218,17 @@ def shootdownPublishBegin : BaseIO Unit :=
 /-- **WS-SM SM7.B (debt (1))**: write one operand into the mailbox at slot
     `index` (raw `TlbInvalidation` encoding: `opTag` per
     `TlbInvalidation.toOpTag`, plus ASID / VAddr operands). -/
-def shootdownPublishSlot (index : Nat) (opTag : UInt32) (asid : UInt16)
+def shootdownPublishSlot (index : UInt64) (opTag : UInt32) (asid : UInt16)
     (vaddr : UInt64) : BaseIO Unit :=
-  Platform.FFI.ffiShootdownPublishSlot (UInt64.ofNat index) opTag asid vaddr
+  Platform.FFI.ffiShootdownPublishSlot index opTag asid vaddr
 
 /-- **WS-SM SM7.B (debt (1)) + SM7.F.3**: commit the publish of `len`
     operands belonging to round generation `gen` (seqlock → stable, then
     the generation).  Over-capacity collapses to one `vmalle1`;
     `len == 0` leaves the mailbox empty (handler falls back to the
     conservative local `vmalle1`). -/
-def shootdownPublishCommit (len : Nat) (gen : Nat) : BaseIO Unit :=
-  Platform.FFI.ffiShootdownPublishCommit (UInt64.ofNat len) (UInt64.ofNat gen)
+def shootdownPublishCommit (len : UInt64) (gen : UInt64) : BaseIO Unit :=
+  Platform.FFI.ffiShootdownPublishCommit len gen
 
 /-- **WS-SM SM7.F.3**: `shootdownAckRound` is the raw FFI export applied
     to the widened core id and generation — nothing else happens on the
@@ -1260,14 +1281,11 @@ side (`STATS_IRQS` and siblings), pinned to each other by Tier 3.  The
 selector is tested on its word before it is made a number, so one at or above
 `2 ^ 63` is refused without building a heap number. -/
 def perCoreStatsSelect (s : PerCoreStatsSnapshot) (selector : UInt64) : UInt64 :=
-  if selector < 5 then
-    match selector.toNat with
-    | 0 => s.irqs
-    | 1 => s.timerTicks
-    | 2 => s.sgis
-    | 3 => s.syscalls
-    | 4 => if perCoreStatsPlausible s then 1 else 0
-    | _ => perCoreStatsRefused
+  if selector = 0 then s.irqs
+  else if selector = 1 then s.timerTicks
+  else if selector = 2 then s.sgis
+  else if selector = 3 then s.syscalls
+  else if selector = 4 then (if perCoreStatsPlausible s then 1 else 0)
   else perCoreStatsRefused
 
 theorem perCoreStatsSelect_irqs (s : PerCoreStatsSnapshot) :
@@ -1296,9 +1314,9 @@ theorem perCoreStatsSelect_plausible_iff (s : PerCoreStatsSnapshot) :
 theorem perCoreStatsSelect_refused (s : PerCoreStatsSnapshot) (selector : UInt64)
     (h : 4 < selector.toNat) : perCoreStatsSelect s selector = perCoreStatsRefused := by
   unfold perCoreStatsSelect
-  split
-  · split <;> first | rfl | omega
-  · rfl
+  have hne : ∀ k : UInt64, k.toNat ≤ 4 → selector ≠ k := fun k hk e => by subst e; omega
+  rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_neg (hne 2 (by decide)),
+    if_neg (hne 3 (by decide)), if_neg (hne 4 (by decide))]
 
 theorem perCoreStatsRefused_ne_zero : perCoreStatsRefused ≠ 0 := by decide
 

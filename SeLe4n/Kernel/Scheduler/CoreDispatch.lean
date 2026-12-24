@@ -625,11 +625,21 @@ theorem pokeReleasedResident_raises (st : SystemState) (c q : CoreId) (t : SeLe4
 /-- The flags up in either word: an entry's own raised flags and the ones its
 settle raised (`settleRaisedOnCore`), fired together. -/
 def _root_.SeLe4n.Model.PerCoreFlags.union (a b : PerCoreFlags) : PerCoreFlags :=
-  ⟨a.bits ||| b.bits⟩
+  PerCoreFlags.ofWord (a.bits ||| b.bits) (by
+    have ha := a.bits_lt; have hb := b.bits_lt
+    generalize a.bits = x at ha; generalize b.bits = y at hb
+    revert ha hb; revert x y
+    apply PerCoreFlags.forall_lt16₂; decide)
 
 @[simp] theorem _root_.SeLe4n.Model.PerCoreFlags.get_union (a b : PerCoreFlags) (c : CoreId) :
     (a.union b).get c = (a.get c || b.get c) := by
-  simp [PerCoreFlags.get, PerCoreFlags.union]
+  unfold PerCoreFlags.get PerCoreFlags.union
+  rw [PerCoreFlags.bits_ofWord]
+  have ha := a.bits_lt; have hb := b.bits_lt
+  generalize a.bits = x at ha; generalize b.bits = y at hb
+  revert ha hb; revert x y
+  rcases PerCoreFlags.core_cases c with rfl | rfl | rfl | rfl <;>
+    apply PerCoreFlags.forall_lt16₂ <;> decide
 
 /-- **PR #904 review (`v0.36.41`): settle what core `c` resumes, and record it.**
 

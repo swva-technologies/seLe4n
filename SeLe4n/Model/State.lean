@@ -75,51 +75,148 @@ structure DomainScheduleEntry where
 set is a scalar, so copying it (an entry's snapshot of the flags before its
 transition) shares no array with the state, and setting core `c`'s flag
 rewrites a word in the scheduler record rather than a slot of an array the
-snapshot may still hold (WS-ZA ZA4.5). -/
+snapshot may still hold (WS-ZA ZA4.5).  The flags are a byte, so every
+operation on them is a word operation and builds no number, and a byte carried
+in a pair is a scalar rather than a boxed word; the bits past the last core are
+clear (`low`), so two flag sets that agree on every core are equal (`ext`). -/
 structure PerCoreFlags where
-  bits : BitVec numCores
-  deriving DecidableEq, Repr
+  byte : UInt8
+  low : byte < 16
+  deriving DecidableEq
 
 namespace PerCoreFlags
 
+/-- A fact about the words below 16 is the fact at each of them, so the word
+facts below are decided value by value. -/
+theorem forall_lt16 {P : UInt64 → Prop} (h : ∀ i : Fin 16, P (UInt64.ofNat i.val)) :
+    ∀ x : UInt64, x < 16 → P x := by
+  intro x hx
+  have hn : x.toNat < 16 := by
+    rw [UInt64.lt_iff_toNat_lt] at hx; exact hx
+  have := h ⟨x.toNat, hn⟩
+  simpa only [UInt64.ofNat_toNat] using this
+
+/-- `forall_lt16` over two words. -/
+theorem forall_lt16₂ {P : UInt64 → UInt64 → Prop}
+    (h : ∀ i j : Fin 16, P (UInt64.ofNat i.val) (UInt64.ofNat j.val)) :
+    ∀ x y : UInt64, x < 16 → y < 16 → P x y := by
+  intro x y hx hy
+  exact forall_lt16 (P := fun x => P x y) (fun i => forall_lt16 (P := P (UInt64.ofNat i.val))
+    (fun j => h i j) y hy) x hx
+
+/-- The flags as a machine word, which every operation computes in. -/
+@[inline] def bits (m : PerCoreFlags) : UInt64 := m.byte.toUInt64
+
+theorem bits_lt (m : PerCoreFlags) : m.bits < 16 := by
+  have h := m.low
+  unfold bits
+  rw [UInt8.lt_iff_toNat_lt] at h
+  rw [UInt64.lt_iff_toNat_lt, UInt8.toNat_toUInt64]
+  exact h
+
+/-- The flags a word below 16 spells. -/
+@[inline] def ofWord (w : UInt64) (h : w < 16) : PerCoreFlags :=
+  ⟨w.toUInt8, by
+    rw [UInt64.lt_iff_toNat_lt] at h
+    rw [UInt8.lt_iff_toNat_lt, UInt64.toNat_toUInt8]
+    have : w.toNat % 2 ^ 8 = w.toNat := Nat.mod_eq_of_lt (by simp at h ⊢; omega)
+    simp only [this]; simpa using h⟩
+
+@[simp] theorem bits_ofWord (w : UInt64) (h : w < 16) : (ofWord w h).bits = w := by
+  unfold bits ofWord
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.lt_iff_toNat_lt] at h
+  rw [UInt8.toNat_toUInt64, UInt64.toNat_toUInt8]
+  exact Nat.mod_eq_of_lt (by simp at h ⊢; omega)
+
 /-- Every flag clear. -/
-def none : PerCoreFlags := ⟨0⟩
+def none : PerCoreFlags := ⟨0, by decide⟩
 
 instance : Inhabited PerCoreFlags := ⟨none⟩
 
+/-- Core `c`'s bit. -/
+@[inline] def coreBit (c : CoreId) : UInt64 := (1 : UInt64) <<< c.val.toUInt64
+
 /-- Core `c`'s flag. -/
-def get (m : PerCoreFlags) (c : CoreId) : Bool := m.bits.getLsbD c.val
+def get (m : PerCoreFlags) (c : CoreId) : Bool := m.bits &&& coreBit c != 0
+
+/-- The four cores, as the word facts below are decided core by core. -/
+theorem core_cases (c : CoreId) :
+    c = ⟨0, by decide⟩ ∨ c = ⟨1, by decide⟩ ∨ c = ⟨2, by decide⟩ ∨ c = ⟨3, by decide⟩ := by
+  match c with
+  | ⟨0, _⟩ => exact Or.inl rfl
+  | ⟨1, _⟩ => exact Or.inr (Or.inl rfl)
+  | ⟨2, _⟩ => exact Or.inr (Or.inr (Or.inl rfl))
+  | ⟨3, _⟩ => exact Or.inr (Or.inr (Or.inr rfl))
+
+/-- A word below 16 is the sum of its four core bits. -/
+private theorem eq_of_coreBits {x y : UInt64} (hx : x < 16) (hy : y < 16)
+    (h : ∀ c : CoreId, (x &&& coreBit c != 0) = (y &&& coreBit c != 0)) : x = y := by
+  have h0 := h ⟨0, by decide⟩; have h1 := h ⟨1, by decide⟩
+  have h2 := h ⟨2, by decide⟩; have h3 := h ⟨3, by decide⟩
+  revert h0 h1 h2 h3
+  revert x y
+  apply forall_lt16₂
+  decide
 
 /-- Write core `c`'s flag, leaving every other core's. -/
 def set (m : PerCoreFlags) (c : CoreId) (v : Bool) : PerCoreFlags :=
-  ⟨if v then m.bits ||| BitVec.twoPow numCores c.val
-   else m.bits &&& ~~~(BitVec.twoPow numCores c.val)⟩
+  ofWord (if v then m.bits ||| coreBit c else m.bits &&& ~~~(coreBit c)) (by
+    have h1 := m.bits_lt
+    generalize m.bits = x at h1
+    revert h1; revert x
+    rcases core_cases c with rfl | rfl | rfl | rfl <;> cases v <;> apply forall_lt16 <;> decide)
 
 @[simp] theorem get_set_eq (m : PerCoreFlags) (c : CoreId) (v : Bool) :
     (m.set c v).get c = v := by
-  unfold get set; cases v <;> simp [c.isLt]
+  unfold get set
+  rw [bits_ofWord]
+  have h1 := m.bits_lt
+  generalize m.bits = x at h1
+  revert h1; revert x
+  rcases core_cases c with rfl | rfl | rfl | rfl <;> cases v <;> apply forall_lt16 <;> decide
 
 theorem get_set_ne (m : PerCoreFlags) (c c' : CoreId) (v : Bool) (h : c ≠ c') :
     (m.set c v).get c' = m.get c' := by
-  have h' : c.val ≠ c'.val := fun e => h (Fin.ext e)
-  unfold get set; cases v <;> simp [c'.isLt, Ne.symm h']
+  unfold get set
+  rw [bits_ofWord]
+  have h1 := m.bits_lt
+  generalize m.bits = x at h1
+  revert h1; revert x
+  rcases core_cases c with rfl | rfl | rfl | rfl <;> rcases core_cases c' with rfl | rfl | rfl | rfl <;>
+    first | exact absurd rfl h | (cases v <;> apply forall_lt16 <;> decide)
 
 @[simp] theorem get_none (c : CoreId) : none.get c = false := by
-  simp [get, none]
+  unfold get none coreBit
+  rcases core_cases c with rfl | rfl | rfl | rfl <;> decide
 
 theorem ext {m₁ m₂ : PerCoreFlags} (h : ∀ c : CoreId, m₁.get c = m₂.get c) : m₁ = m₂ := by
-  cases m₁; cases m₂; congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro i hi; exact h ⟨i, hi⟩
+  have hb := eq_of_coreBits m₁.bits_lt m₂.bits_lt h
+  cases m₁ with | mk x hx => cases m₂ with | mk y hy =>
+  have : x = y := by
+    unfold bits at hb
+    apply UInt8.toNat_inj.mp
+    have := congrArg UInt64.toNat hb
+    rwa [UInt8.toNat_toUInt64, UInt8.toNat_toUInt64] at this
+  subst this; rfl
 
 /-- WS-ZA ZA4.7: the flags that went up between `pre` and `post` — set in
 `post`, clear in `pre` — as one word. -/
-def raised (pre post : PerCoreFlags) : PerCoreFlags := ⟨post.bits &&& ~~~pre.bits⟩
+def raised (pre post : PerCoreFlags) : PerCoreFlags :=
+  ofWord (post.bits &&& ~~~pre.bits) (by
+    have h1 := post.bits_lt; have h2 := pre.bits_lt
+    generalize post.bits = x at h1; generalize pre.bits = y at h2
+    revert h1 h2; revert x y
+    apply forall_lt16₂; decide)
 
 @[simp] theorem get_raised (pre post : PerCoreFlags) (c : CoreId) :
     (raised pre post).get c = (!pre.get c && post.get c) := by
-  simp only [get, raised, BitVec.getLsbD_and, BitVec.getLsbD_not, c.isLt, decide_true,
-    Bool.true_and]
-  exact Bool.and_comm _ _
+  unfold get raised
+  rw [bits_ofWord]
+  have h1 := post.bits_lt; have h2 := pre.bits_lt
+  generalize post.bits = x at h1; generalize pre.bits = y at h2
+  revert h1 h2; revert x y
+  rcases core_cases c with rfl | rfl | rfl | rfl <;> apply forall_lt16₂ <;> decide
 
 end PerCoreFlags
 
