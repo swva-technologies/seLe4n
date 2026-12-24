@@ -1875,7 +1875,7 @@ theorem schedContextBind_places_parked_thread
             -- guard is the pre-state's, which this arm's condition denies.
             rename_i hParkArm
             exfalso
-            rw [bindPlacesParkedThread_congr _ _ _ (hSched _ _ _ _ _)
+            erw [bindPlacesParkedThread_congr _ _ _ (hSched _ _ _ _ _)
               (bindWrites_runCoresAgree st _ _ _ _ _ ?_ hInv)] at hParkArm
             rotate_left; · intro _; rfl
             rw [hPark] at hParkArm
@@ -2177,7 +2177,7 @@ theorem schedContextUnbind_runQueueStage_of_dequeued (vScId : SeLe4n.ValidObjId)
         refine schedContextUnbind_stage_close hSc rfl ?_ fun hI =>
           schedContextUnbind_storedView (by exact hI) _ _ _ _ _ _
         refine SystemState.RunQueueFrameStage.trans (st' := SystemState.updateTcb _ _ _) ?_
-          (SystemState.RunQueueStage.toFrame (schedContextUnbindQueueStage_runQueueStage _ _ _ _ _ (by simpa only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler] using hNC)
+          (SystemState.RunQueueStage.toFrame (schedContextUnbindQueueStage_runQueueStage _ _ _ _ _ (by simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler] at hNC ⊢; exact hNC)
             (fun hW => ?hRun) (fun hW => ?hHome)) _)
         refine SystemState.RunQueueFrameStage.trans (st' := SystemState.rewriteObject _ _ _ _) ?_
           (SystemState.RunQueueStage.toFrame (SystemState.RunQueueStage.updateTcb _ _

@@ -1212,7 +1212,7 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
             · simp only [hx, beq_self_eq_true, ↓reduceIte]
               have hS := SystemState.storeObject_reply_eq_storeReplyWith
                 ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with nextFrameCode := 0, headOfCode := 0 })
-              simp only [] at hS
+              dsimp -failIfUnchanged only at hS
               rw [hS]
               dsimp only
               generalize (st.storeReplyWith rid.toObjId fun r => { r with nextFrameCode := 0, headOfCode := 0 }).updateSchedContext

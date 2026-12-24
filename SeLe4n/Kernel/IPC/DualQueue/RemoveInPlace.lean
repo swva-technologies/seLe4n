@@ -164,8 +164,8 @@ theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : UInt64) (tid : SeLe
     rw [Bool.eq_iff_iff, decide_eq_true_iff]
     exact ThreadId.ofLinkCode_eq_some_iff c t
   unfold dualQueueRemovalEnabled dualQueueRemovalGuard queueTailPairAgrees queueBoundariesEmpty
-    dualQueueRemovalEnabledCode
-  simp only [hN, TCB.queueNext, TCB.queuePrev]
+    dualQueueRemovalEnabledCode TCB.queueNext TCB.queuePrev
+  simp only [hN]
   cases pprev with
   | endpointHead => simp only [hS, Bool.and_assoc]
   | tcbNext p => simp only [hS, decide_not, Bool.and_assoc]
@@ -815,8 +815,7 @@ theorem queueRemove_written (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
   dsimp only
   by_cases hEn : dualQueueRemovalEnabled (if isReceiveQ = true then ep.receiveQ else ep.sendQ)
       tid tcb pprev = true
-  · rw [if_pos hEn]
-    simp only [hEn, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  · simp only [hEn, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     cases pprev with
     | endpointHead =>
       have hLE : storeLeavesIndexAndTypes st endpointId .endpoint = true := by
@@ -857,8 +856,7 @@ theorem queueRemove_written (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
                        · rfl)
           hR' (by rw [hT]; rfl) hEC
       · simp only [hNm, Bool.not_false, ↓reduceIte, Bool.false_eq_true]; rfl
-  · rw [if_neg hEn]
-    simp only [Bool.not_eq_true] at hEn
+  · simp only [Bool.not_eq_true] at hEn
     simp only [hEn, Bool.not_false, ↓reduceIte]; rfl
 
 /-- `queueRemoveRefusal` as compiled: the removal's own check read off the

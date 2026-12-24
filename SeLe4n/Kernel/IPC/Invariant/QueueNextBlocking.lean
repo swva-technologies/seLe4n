@@ -2893,8 +2893,8 @@ theorem storeTcbSignalWoken_preserves_endpointQueueLinksOnlyBlocked
       refine storeObject_tcb_preserves_endpointQueueLinksOnlyBlocked st pair.2 tid.toObjId _
         hObjInv (fun hN => ?_) hInv (by cases pair; exact hStore)
       rcases hNew with hq | hn
-      · exact .inl (by simpa using hq)
-      · exact absurd (hn origTcb hOrig) (by simpa using hN)
+      · exact .inl (by simpa [TCB.signalWoken] using hq)
+      · exact absurd (hn origTcb hOrig) (by simpa [TCB.signalWoken] using hN)
 
 /-- `storeTcbIpcState` keeps `endpointQueueLinksOnlyBlocked` on the same terms. -/
 theorem storeTcbIpcState_preserves_endpointQueueLinksOnlyBlocked
@@ -2970,7 +2970,7 @@ theorem storeTcbSignalBoundWoken_preserves_endpointQueueLinksOnlyBlocked
       have hOrig := lookupTcb_some_objects st tid origTcb hLookup
       refine storeObject_tcb_preserves_endpointQueueLinksOnlyBlocked st pair.2 tid.toObjId _
         hObjInv (fun hN => ?_) hInv (by cases pair; exact hStore)
-      exact absurd (hNone origTcb hOrig) (by simpa using hN)
+      exact absurd (hNone origTcb hOrig) (by simpa [TCB.signalBoundWoken] using hN)
 
 /-- `endpointQueuePopHead` keeps `endpointQueueLinksOnlyBlocked`: it clears the
 popped head's links and re-stores the new head's own successor unchanged, on a
