@@ -322,6 +322,70 @@ theorem capIsFinal_iff_of_shape {st : SystemState} {present : SeLe4n.ObjId → P
   rw [capIsFinal_eq_true_iff_links]
   exact forall_congr' fun o => imp_congr_right fun hr => linksFinal_iff_of_shape hL hS hC hWF hr
 
+/-- **The object slot `slot` of `cnode` holds the last capability to**, as a
+word (`0` when the slot is empty, its capability names no object, or it is not
+final), read before the slot is emptied.  It is the retire target
+(`Kernel.slotRetireTarget`) wherever that is not `0`; a final capability whose object
+no delete retires (an ASID pool's) has this word alone, and its object stays in
+the store without a capability (`Kernel.strandFinalObject`). -/
+@[inline] def slotFinalObject (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+    UInt64 :=
+  match st.slotCapAt ⟨cnode, slot⟩ with
+  | some c => if c.namedWord == 0 then 0 else if st.capIsFinal cnode slot then c.namedWord else 0
+  | none => 0
+
+theorem slotFinalObject_of_empty {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (h : st.slotCapAt ⟨cnode, slot⟩ = none) :
+    st.slotFinalObject cnode slot = 0 := by
+  unfold slotFinalObject; rw [h]
+
+/-- **What a nonzero final word names**: the slot's capability names it, and is
+final as the store reads it. -/
+theorem slotFinalObject_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hT : st.slotFinalObject cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (⟨st.slotFinalObject cnode slot⟩ : SeLe4n.ObjId) ∧
+      st.capIsFinal cnode slot = true := by
+  unfold slotFinalObject at hT ⊢
+  cases hL : st.slotCapAt ⟨cnode, slot⟩ with
+  | none => rw [hL] at hT; exact absurd rfl hT
+  | some c =>
+    rw [hL] at hT
+    dsimp only at hT ⊢
+    by_cases hz : (c.namedWord == 0) = true
+    · rw [if_pos hz] at hT; exact absurd rfl hT
+    · rw [if_neg hz] at hT ⊢
+      by_cases hf : st.capIsFinal cnode slot = true
+      · rw [if_pos hf]
+        exact ⟨c, rfl, Capability.namedObject_of_namedWord (by simpa using hz), hf⟩
+      · rw [if_neg hf] at hT; exact absurd rfl hT
+
+/-- **Emptying slot `r` loses one object at most**: whatever a slot names is
+named by a slot other than `r`, or is the object the capability of `r` is the
+last to name. -/
+theorem named_elsewhere_or_final {st : SystemState} {r : SlotRef}
+    (hF : st.capFinalSpec r → st.capIsFinal r.cnode r.slot = true) {s : SlotRef}
+    {o : SeLe4n.ObjId} (h : namesAt st.slotCapAt s o) :
+    (∃ t, t ≠ r ∧ namesAt st.slotCapAt t o) ∨ o = ⟨st.slotFinalObject r.cnode r.slot⟩ := by
+  by_cases hE : ∃ t, t ≠ r ∧ namesAt st.slotCapAt t o
+  · exact .inl hE
+  · right
+    have hs : s = r := Decidable.byContradiction fun hs => hE ⟨s, hs, h⟩
+    subst hs
+    obtain ⟨c, hc, ho⟩ := h
+    have hFin := hF fun o' ⟨c', hc', ho'⟩ t ht hn => by
+      rw [hc] at hc'; cases hc'
+      rw [ho] at ho'; cases ho'
+      exact hE ⟨t, ht, hn⟩
+    have hW := Capability.namedWord_of_namedObject ho
+    unfold slotFinalObject
+    rw [hc]
+    dsimp only
+    rw [hFin, if_pos rfl]
+    split
+    · next hz => rw [← (beq_iff_eq.mp hz), hW]
+    · rw [hW]
+
 end SystemState
 
 end SeLe4n.Model

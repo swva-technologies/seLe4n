@@ -77,7 +77,7 @@ set_option compiler.extract_closed false in
     else if !Architecture.rootAsidLive st rootId root then
       some (.invalidCapability Architecture.pageTableMapRootCapNumber)
     else if !Architecture.pageTableAddressable vaddr then some .addressOutOfBounds
-    else if (root.missingLevel? vaddr).isNone then some .targetSlotOccupied
+    else if (Architecture.walkMissingLevel? st rootId vaddr).isNone then some .targetSlotOccupied
     else none
 
 /-- **The install's reader is exact**: where it finds no refusal, the install
@@ -119,7 +119,7 @@ theorem pageTableMapAdmitted_of_refusalAt_none {tableId rootId : SeLe4n.ObjId}
   · cases h
   rename_i hM
   simp only [hI, Bool.not_false, Bool.true_and, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨decide_eq_true hV, by revert hB; cases root.tableBase <;> simp⟩, by simpa using hL⟩, by revert hM; cases root.missingLevel? vaddr <;> simp⟩,
+  refine ⟨⟨⟨⟨⟨decide_eq_true hV, by revert hB; cases root.tableBase <;> simp⟩, by simpa using hL⟩, by revert hM; cases Architecture.walkMissingLevel? st rootId vaddr <;> simp⟩,
     trivial⟩, by simpa using hA⟩
 
 theorem pageTableMap_of_refusalAt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
@@ -134,7 +134,7 @@ theorem pageTableMap_of_refusalAt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4
     | none => simp only [hT, hR, Option.some.injEq] at h ⊢; rw [h]
     | some root =>
       simp only [hT, hR] at h ⊢
-      cases hM : root.missingLevel? vaddr with
+      cases hM : Architecture.walkMissingLevel? st rootId vaddr with
       | none =>
         simp only [hM, Option.isNone_none] at h
         repeat' (split at h)
@@ -284,8 +284,6 @@ theorem vspaceMapFromFrameCap_of_freshChecksRefusalAt {tid : SeLe4n.ThreadId}
     (hRes : resolveVSpaceMapFrame tid args st = .ok (frameSlot, frameCap, frame))
     (hFA : frameMappingAdmissible frameCap frame args.perms = .ok ())
     (hLive : capabilityMappingLive st frameCap = false)
-    (hReady : (args.vaddr.inUserWindow &&
-      !Architecture.asidTranslationReady st args.asid args.vaddr) = false)
     (h : vspaceMapFreshChecksRefusalAt st args frame = some e) :
     vspaceMapFromFrameCap tid ec args st = .error e := by
   unfold vspaceMapFreshChecksRefusalAt at h
@@ -294,9 +292,7 @@ theorem vspaceMapFromFrameCap_of_freshChecksRefusalAt {tid : SeLe4n.ThreadId}
   cases hW : args.vaddr.inUserWindow with
   | false => simp only [hW, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢; rw [h]
   | true =>
-    have hRd : Architecture.asidTranslationReady st args.asid args.vaddr = true := by
-      simpa [hW] using hReady
-    simp only [hW, hRd, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    simp only [hW, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
     cases hK : validateVSpaceMapPermsForMemoryKind frame.base args.perms st.machine.memoryMap with
     | error e' => simp only [hK, Option.some.injEq] at h ⊢; rw [h]
     | ok p =>
@@ -353,15 +349,13 @@ theorem vspaceMapFromFrameCap_of_freshRefusalAt {tid : SeLe4n.ThreadId}
     (hRes : resolveVSpaceMapFrame tid args st = .ok (frameSlot, frameCap, frame))
     (hFA : frameMappingAdmissible frameCap frame args.perms = .ok ())
     (hLive : capabilityMappingLive st frameCap = false)
-    (hReady : (args.vaddr.inUserWindow &&
-      !Architecture.asidTranslationReady st args.asid args.vaddr) = false)
     (h : vspaceMapFreshRefusalAt st args frame = some e) :
     vspaceMapFromFrameCap tid ec args st = .error e := by
   unfold vspaceMapFreshRefusalAt at h
   cases hC : vspaceMapFreshChecksRefusalAt st args frame with
   | some e' =>
     rw [hC] at h; cases h
-    exact vspaceMapFromFrameCap_of_freshChecksRefusalAt hRes hFA hLive hReady hC
+    exact vspaceMapFromFrameCap_of_freshChecksRefusalAt hRes hFA hLive hC
   | none =>
     rw [hC] at h
     cases hRm : mapEpochRoomFor frame.mapEpoch with
@@ -371,22 +365,18 @@ theorem vspaceMapFromFrameCap_of_freshRefusalAt {tid : SeLe4n.ThreadId}
     subst h
     obtain ⟨hW, hV, hCan, hB, hPg, hWx, hAl, rid, root, hRA, hFresh⟩ :=
       vspaceMapFreshChecksRefusalAt_none hC
-    have hRd : Architecture.asidTranslationReady st args.asid args.vaddr = true := by
-      simpa [hW] using hReady
     exact vspaceMapFromFrameCap_of_epochExhausted tid ec args st frameSlot frameCap frame rid root
-      hRes hFA hW hLive hRd hV hCan hB hPg hWx hAl hRA hFresh hRm
+      hRes hFA hW hLive hV hCan hB hPg hWx hAl hRA hFresh hRm
 
 open Architecture.SyscallArgDecode in
 /-- **The fresh map's reader is exact**: past the arm's earlier checks (the
-frame's own, the live record, a walk that stops short) and the operand
+frame's own and the live record) and the operand
 resolution naming `rootId` as the root `args.asid` resolves to, a state the
 reader reads no refusal from is admitted. -/
 theorem vspaceMapAdmittedAt_of_freshRefusalAt_none {st : SystemState} {args : VSpaceMapArgs}
     {frameCap : Capability} {frame : FrameObject} {rootId : SeLe4n.ObjId} {r : VSpaceRoot}
     (hFA : frameMappingAdmissible frameCap frame args.perms = .ok ())
     (hLive : capabilityMappingLive st frameCap = false)
-    (hReady : (args.vaddr.inUserWindow &&
-      !Architecture.asidTranslationReady st args.asid args.vaddr) = false)
     (hResRoot : Architecture.resolveAsidRoot st args.asid = some (rootId, r))
     (h : vspaceMapFreshRefusalAt st args frame = none) :
     vspaceMapAdmittedAt st args frameCap frame rootId = true := by
@@ -405,14 +395,12 @@ theorem vspaceMapAdmittedAt_of_freshRefusalAt_none {st : SystemState} {args : VS
   simp only [Option.some.injEq, Prod.mk.injEq] at hRA
   obtain ⟨hE1, hE2⟩ := hRA
   rw [← hE1] at hFresh
-  have hRd : Architecture.asidTranslationReady st args.asid args.vaddr = true := by
-    simpa [hW] using hReady
   obtain ⟨hLk, hR, hAs⟩ := Architecture.resolveAsidRoot_some_implies_obj st args.asid rootId r hResRoot
   have hVa := Architecture.resolveAsidRoot_some_ne_invalid hResRoot
   have hGR : st.getVSpaceRoot? rootId = some r :=
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId r).2 hR
   unfold vspaceMapAdmittedAt
-  simp only [hFA, hW, hLive, hRd, hV, hCan, hB, hPg, hWx, hAl, hGR, hAs, hFresh, hRm,
+  simp only [hFA, hW, hLive, hV, hCan, hB, hPg, hWx, hAl, hGR, hAs, hFresh, hRm,
     SystemState.asidHolds_of_asidLookup hLk]
   simp [hVa]
 

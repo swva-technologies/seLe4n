@@ -65,7 +65,7 @@ one is the SMP-C4 hazard).
 ## Per-core views (Theorem 3.3.1) before SM7.C
 
 `SystemState.tlb` is a single (boot-core) view until SM7.C mounts
-the per-core `Vector TlbState numCores`.  Theorem 3.3.1 is therefore
+the per-core `GhostVector TlbState numCores`.  Theorem 3.3.1 is therefore
 proven at the protocol level over an explicit per-core view vector
 (`shootdownRoundViews`) whose per-target step is *proven equal* to
 the real handler transition's TLB effect on the real state
@@ -123,37 +123,8 @@ def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
 TLB view — every covered entry is removed, nothing is added.  This is
 the per-descriptor step the `.tlbShootdownReq` handler retires
 (plan §3.2 step 4b) and the initiator's local step 3. -/
-noncomputable def applyTlbInvalidation (tlb : TlbState) (op : TlbInvalidation) : TlbState :=
-  { entries := tlb.entries.filter (fun e => !tlbEntryMatches op e) }
-
-/-- WS-ZA ZA5.4: does `op` cover any entry of `es`?  A first-order loop. -/
-def anyTlbEntryMatches (op : TlbInvalidation) : List TlbEntry → Bool
-  | [] => false
-  | e :: es => tlbEntryMatches op e || anyTlbEntryMatches op es
-
-theorem anyTlbEntryMatches_eq_false (op : TlbInvalidation) (es : List TlbEntry) :
-    anyTlbEntryMatches op es = false ↔ ∀ e ∈ es, tlbEntryMatches op e = false := by
-  induction es with
-  | nil => simp [anyTlbEntryMatches]
-  | cons e es ih => simp [anyTlbEntryMatches, ih]
-
-/-- WS-ZA ZA5.4: one invalidation as it runs — a view the operand does not
-touch is returned as it is rather than rebuilt entry by entry.
-`applyTlbInvalidation_eq_sharing` is the equality. -/
-def applyTlbInvalidationSharing (tlb : TlbState) (op : TlbInvalidation) : TlbState :=
-  if anyTlbEntryMatches op tlb.entries then
-    { entries := tlb.entries.filter (fun e => !tlbEntryMatches op e) }
-  else tlb
-
-@[csimp] theorem applyTlbInvalidation_eq_sharing :
-    @applyTlbInvalidation = @applyTlbInvalidationSharing := by
-  funext tlb op
-  unfold applyTlbInvalidation applyTlbInvalidationSharing
-  split
-  · rfl
-  · rename_i h
-    rw [Bool.not_eq_true, anyTlbEntryMatches_eq_false] at h
-    rw [List.filter_eq_self.2 (fun e he => by simp [h e he])]
+@[inline] def applyTlbInvalidation (tlb : TlbState) (op : TlbInvalidation) : TlbState :=
+  .ofEntries (tlb.entries.filter (fun e => !tlbEntryMatches op e))
 
 /-- **WS-SM SM7.B**: membership after one invalidation — an entry
 survives iff it was present and the operand does not cover it. -/
@@ -207,9 +178,20 @@ theorem applyTlbInvalidation_vmalle1 (tlb : TlbState) :
 
 /-- **WS-SM SM7.B**: retiring a whole drained queue, FIFO order —
 the handler's step 4b fold. -/
-def applyTlbInvalidations (tlb : TlbState) (ops : List TlbInvalidation) :
+noncomputable def applyTlbInvalidations (tlb : TlbState) (ops : List TlbInvalidation) :
     TlbState :=
   ops.foldl applyTlbInvalidation tlb
+
+/-- `applyTlbInvalidations` as it runs: the view is proof-only, so the fold
+stands inside contents the compiler erases and no code walks `ops`. -/
+@[inline] def applyTlbInvalidationsGhost (tlb : TlbState) (ops : List TlbInvalidation) :
+    TlbState :=
+  .ofEntries (applyTlbInvalidations tlb ops).entries
+
+@[csimp] theorem applyTlbInvalidations_eq_ghost :
+    @applyTlbInvalidations = @applyTlbInvalidationsGhost := by
+  funext tlb ops
+  exact (TlbState.ofEntries_entries _).symm
 
 @[simp] theorem applyTlbInvalidations_nil (tlb : TlbState) :
     applyTlbInvalidations tlb [] = tlb := rfl
@@ -232,25 +214,25 @@ theorem mem_of_mem_applyTlbInvalidations {ops : List TlbInvalidation} :
 
 /-- **WS-SM SM7.B**: a full flush empties the view. -/
 theorem applyTlbInvalidation_vmalle1_entries_nil (t : TlbState) :
-    applyTlbInvalidation t TlbInvalidation.vmalle1 = { entries := [] } := by
-  unfold applyTlbInvalidation
-  congr 1
-  exact List.filter_eq_nil_iff.mpr (fun e _ h => nomatch h)
+    applyTlbInvalidation t TlbInvalidation.vmalle1 = .empty :=
+  TlbState.ext (by simp [applyTlbInvalidation_vmalle1])
 
 /-- **WS-SM SM7.B**: retiring anything on an empty view stays empty. -/
 theorem applyTlbInvalidations_entries_nil (ops : List TlbInvalidation) :
-    applyTlbInvalidations { entries := [] } ops = { entries := [] } := by
+    applyTlbInvalidations .empty ops = .empty := by
   induction ops with
   | nil => rfl
   | cons o os ih =>
-    rw [applyTlbInvalidations_cons]
+    rw [applyTlbInvalidations_cons,
+      show applyTlbInvalidation .empty o = .empty from
+        TlbState.ext (by simp [applyTlbInvalidation])]
     exact ih
 
 /-- **WS-SM SM7.B**: an operand list containing a full flush empties
 the view no matter what else it carries. -/
 theorem applyTlbInvalidations_of_mem_vmalle1 {ops : List TlbInvalidation}
     (h : TlbInvalidation.vmalle1 ∈ ops) :
-    ∀ t : TlbState, applyTlbInvalidations t ops = { entries := [] } := by
+    ∀ t : TlbState, applyTlbInvalidations t ops = .empty := by
   induction ops with
   | nil => cases h
   | cons o os ih =>
@@ -399,6 +381,7 @@ theorem mem_adapterFlushTlbByVAddr_of_mem_applyTlbInvalidation_encodePage
     e ∈ (adapterFlushTlbByVAddr t asid vaddr).entries := by
   obtain ⟨hmem, hnomatch⟩ := (mem_applyTlbInvalidation_iff t _ e).mp h
   unfold adapterFlushTlbByVAddr
+  rw [TlbState.entries_ofEntries]
   refine List.mem_filter.mpr ⟨hmem, ?_⟩
   cases htyped : (e.asid == asid && e.vaddr == vaddr) with
   | false => rfl
@@ -418,6 +401,7 @@ theorem mem_adapterFlushTlbByAsid_of_mem_applyTlbInvalidation_encodeAsid
     e ∈ (adapterFlushTlbByAsid t asid).entries := by
   obtain ⟨hmem, hnomatch⟩ := (mem_applyTlbInvalidation_iff t _ e).mp h
   unfold adapterFlushTlbByAsid
+  rw [TlbState.entries_ofEntries]
   refine List.mem_filter.mpr ⟨hmem, ?_⟩
   cases htyped : (e.asid == asid) with
   | false => simp [bne, htyped]
@@ -1164,20 +1148,20 @@ theorem shootdownRound_tlb_no_matching_entry {st final : SystemState}
 /-- **WS-SM SM7.B.8**: write one core's TLB view slot (SM4.B path-a
 setter over the explicit per-core view vector Theorem 3.3.1 quantifies
 over; SM7.C.1 mounts this vector in `SystemState`). -/
-def setTlbViewOnCore (views : Vector TlbState numCores) (c : CoreId)
-    (t : TlbState) : Vector TlbState numCores :=
+@[inline] def setTlbViewOnCore (views : GhostVector TlbState numCores) (c : CoreId)
+    (t : TlbState) : GhostVector TlbState numCores :=
   views.set c.val t c.isLt
 
-@[simp] theorem setTlbViewOnCore_get_self (views : Vector TlbState numCores)
+@[simp] theorem setTlbViewOnCore_get_self (views : GhostVector TlbState numCores)
     (c : CoreId) (t : TlbState) :
     (setTlbViewOnCore views c t).get c = t := by
   simp [setTlbViewOnCore]
 
-theorem setTlbViewOnCore_get_ne (views : Vector TlbState numCores)
+theorem setTlbViewOnCore_get_ne (views : GhostVector TlbState numCores)
     {c c' : CoreId} (h : c' ≠ c) (t : TlbState) :
     (setTlbViewOnCore views c t).get c' = views.get c' := by
   simp only [setTlbViewOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne views c c' t (fun he => h he.symm)
+  exact SeLe4n.GhostVector.get_set_ne views c c' t (fun he => h he.symm)
 
 /-- **WS-SM SM7.B.8**: the per-core view effect of one complete round —
 the initiator applies the operand locally (step 3); each target applies
@@ -1187,19 +1171,31 @@ state (`handleTlbShootdownReqOnCore_applies_posted_op` +
 `tlbShootdownBroadcast_posts_singleton` — the non-vacuity bridge), so
 this function is the ∀-core reading of the `shootdownRound` pipeline,
 not an independent axiomatisation. -/
-def shootdownRoundViews (views : Vector TlbState numCores)
+noncomputable def shootdownRoundViews (views : GhostVector TlbState numCores)
     (initiator : CoreId) (targets : List CoreId) (op : TlbInvalidation) :
-    Vector TlbState numCores :=
+    GhostVector TlbState numCores :=
   targets.foldl
     (fun vs c => setTlbViewOnCore vs c (applyTlbInvalidation (vs.get c) op))
     (setTlbViewOnCore views initiator
       (applyTlbInvalidation (views.get initiator) op))
 
+/-- `shootdownRoundViews` as it runs: the views are proof-only, so the round
+over them computes nothing. -/
+@[inline] def shootdownRoundViewsGhost (views : GhostVector TlbState numCores)
+    (initiator : CoreId) (targets : List CoreId) (op : TlbInvalidation) :
+    GhostVector TlbState numCores :=
+  (shootdownRoundViews views initiator targets op).sealed
+
+@[csimp] theorem shootdownRoundViews_eq_ghost :
+    @shootdownRoundViews = @shootdownRoundViewsGhost := by
+  funext v i t op
+  exact (GhostVector.sealed_eq _).symm
+
 /-- **WS-SM SM7.B.8** (fold closed form): a slot holds the invalidated
 view iff the fold visited it; duplicates collapse by idempotence. -/
 theorem foldl_invalidateViewOnCore_get (op : TlbInvalidation)
     (l : List CoreId) :
-    ∀ (vs : Vector TlbState numCores) (c : CoreId),
+    ∀ (vs : GhostVector TlbState numCores) (c : CoreId),
       (l.foldl (fun vs c =>
           setTlbViewOnCore vs c (applyTlbInvalidation (vs.get c) op))
         vs).get c =
@@ -1225,7 +1221,7 @@ theorem foldl_invalidateViewOnCore_get (op : TlbInvalidation)
 /-- **WS-SM SM7.B.8** (closed form): after a round, a core's view is
 the invalidated view iff the core participated (as target or as
 initiator), and is untouched otherwise. -/
-theorem shootdownRoundViews_get (views : Vector TlbState numCores)
+theorem shootdownRoundViews_get (views : GhostVector TlbState numCores)
     (initiator : CoreId) (targets : List CoreId) (op : TlbInvalidation)
     (c : CoreId) :
     (shootdownRoundViews views initiator targets op).get c =
@@ -1262,7 +1258,7 @@ handler's TLBI retirement before the initiator's `allAcked`
 observation, so the post-round state this theorem describes is the
 one the initiator's step-6 `dsb` publishes. -/
 theorem tlbShootdownBroadcast_invalidatesAllCores
-    (views : Vector TlbState numCores) (initiator : CoreId)
+    (views : GhostVector TlbState numCores) (initiator : CoreId)
     {targets : List CoreId}
     (hcov : ∀ c : CoreId, c ≠ initiator → c ∈ targets)
     (op : TlbInvalidation) :
@@ -1282,7 +1278,7 @@ a page-unmap round no core retains a translation for the unmapped
 `(asid, vaddr)` — the SMP-C4 use-after-unmap closure, stated on the
 caller's typed operands via the unconditional encoding round trip. -/
 theorem tlbShootdownBroadcast_invalidates_unmap_target
-    (views : Vector TlbState numCores) (initiator : CoreId)
+    (views : GhostVector TlbState numCores) (initiator : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     ∀ (c : CoreId) {e : TlbEntry}, e.asid = asid → e.vaddr = vaddr →
       e ∉ ((shootdownRoundViews views initiator
@@ -3290,7 +3286,7 @@ theorem applyTlbInvalidation_comm (t : TlbState) (op₁ op₂ : TlbInvalidation)
       applyTlbInvalidation (applyTlbInvalidation t op₂) op₁ := by
   unfold applyTlbInvalidation
   congr 1
-  simp only [List.filter_filter]
+  simp only [TlbState.entries_ofEntries, List.filter_filter]
   exact List.filter_congr (fun e _ => by rw [Bool.and_comm])
 
 /-- **WS-SM SM7.B** (helper): a single application commutes past a

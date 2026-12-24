@@ -11,7 +11,7 @@ import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.Capability.Invariant.Preservation.SetSpaceMappingRecords
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
 import SeLe4n.Kernel.KernelRecords.Frame
-import SeLe4n.Kernel.MappingCoverageLifecycle
+import SeLe4n.Kernel.TableRecordLifecycle
 
 /-! # The capability and VSpace arms keep the mappings recorded
 
@@ -150,7 +150,7 @@ theorem vspaceMapFromFrameCap_objects_invExt {tid : SeLe4n.ThreadId} {ec : Concu
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (hI : st.objects.invExt) (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     st'.objects.invExt := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   have hI1 := (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hI
     hMap).1
@@ -179,9 +179,9 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_ghosts
       subst hStep
       unfold Architecture.tlbFillOnCore Architecture.drainInitiatorPerCoreView
       split
-      · exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+      · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
       · unfold Architecture.tlbInsertOnCore
-        split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+        split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
     unfold Architecture.vspaceMapPageCheckedWithShootdownFromState at hS
     dsimp only at hS
     cases hF : Architecture.vspaceMapPageCheckedWithFlushFromState asid vaddr paddr perms st with
@@ -195,7 +195,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_ghosts
         · rw [Architecture.withShootdownRound_total] at hS
           simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hS
           subst hS
-          exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+          exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
         · simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hS
           subst hS; exact .refl _
       unfold Architecture.vspaceMapPageCheckedWithFlushFromState at hF
@@ -213,7 +213,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_ghosts
               rw [hB] at hF
               simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hF
               subst hF
-              exact ⟨stB, rfl, hTail.trans (hRound.trans ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)⟩
+              exact ⟨stB, rfl, hTail.trans (hRound.trans ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)⟩
 
 /-- The entry write is a store over an object of its kind, or nothing. -/
 theorem writeSlotEntry_preserves_bookkeepingAgrees {rootId : SeLe4n.ObjId} {level index : Nat}
@@ -252,7 +252,7 @@ theorem vspaceMapPage_preserves_bookkeepingAgrees {asid : SeLe4n.ASID} {vaddr : 
           simp only at h
           obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
           have hB1 := storeObject_preserves_bookkeepingAgrees_of_some
-            (st := Architecture.recordPhysicalWrites st _) (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) hObjInv hS
+            (st := Architecture.recordPhysicalWrites st _) (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) hObjInv hS
             (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
           exact writeSlotEntry_preserves_bookkeepingAgrees
             (storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _
@@ -265,7 +265,7 @@ theorem vspaceMapFromFrameCap_preserves_bookkeepingAgrees {tid : SeLe4n.ThreadId
     {ec : Concurrency.CoreId} {args : Architecture.SyscallArgDecode.VSpaceMapArgs}
     {st st' : SystemState} (hI : st.objects.invExt) (hB : st.bookkeepingAgrees)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) : st'.bookkeepingAgrees := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   have hI1 := (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hI
     hMap).1
@@ -304,10 +304,11 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_bookkeepingAgre
 theorem vspaceMapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (hW : teardownWellFormed st) (hPA : st.physicalAddressWidthWithinBound)
+    (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = true)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     MappingStage st st' :=
   MappingStage.of_preserves (fun hI => vspaceMapFromFrameCap_objects_invExt hI h)
-    (fun _ hL => vspaceMapFromFrameCap_preserves_liveMappingsRecorded tid ec args st st' hW hPA hL h)
+    (fun _ hL => vspaceMapFromFrameCap_preserves_liveMappingsRecorded tid ec args st st' hW hPA hL hReady h)
     fun hI hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI hB h
 
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage {ec : Concurrency.CoreId}
@@ -352,12 +353,18 @@ theorem vspaceMapOrRemapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (hW : teardownWellFormed st) (hPA : st.physicalAddressWidthWithinBound)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) :
     MappingStage st st' := by
+  have hReady := vspaceMapOrRemapFromFrameCap_ok_ready h
   rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, hM⟩
-  · exact vspaceMapFromFrameCap_mappingStage hW hPA hM
+  · exact vspaceMapFromFrameCap_mappingStage hW hPA hReady hM
   · obtain ⟨-, -, -, -, e⟩ := vspaceUnmap_ok_unmapPageState hU
-    exact (vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage hW hU).trans
-      (vspaceMapFromFrameCap_mappingStage (vspaceUnmap_preserves_teardownWellFormed hW hU)
-        (hPA.of_eq (by rw [e, unmapPageState_machine])) hM)
+    intro hI
+    obtain ⟨hI0, hL0, hB0⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_mappingStage hW hU hI
+    refine ⟨vspaceMapFromFrameCap_objects_invExt hI0 hM, fun hL => ?_,
+      fun hB => vspaceMapFromFrameCap_preserves_bookkeepingAgrees hI0 (hB0 hB) hM⟩
+    exact vspaceMapFromFrameCap_preserves_liveMappingsRecorded tid ec args st0 st'
+      (vspaceUnmap_preserves_teardownWellFormed hW hU)
+      (hPA.of_eq (by rw [e, unmapPageState_machine])) (hL0 hL)
+      ((vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_ready hI hL.2.2.1 hU _).trans hReady) hM
 
 theorem vspaceUnifyInstructionPage_mappingStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
@@ -365,17 +372,16 @@ theorem vspaceUnifyInstructionPage_mappingStage {asid : SeLe4n.ASID} {vaddr : Se
   MappingStage.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).1
     (Architecture.vspaceUnifyInstructionPage_ghostsKept h)
 
-/-- The page-table install stores the table, then the root. -/
+/-- The page-table install stores the table, then writes its one entry. -/
 theorem pageTableMap_objects_invExt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (hI : st.objects.invExt)
     (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     st'.objects.invExt := by
-  obtain ⟨_, _, _, st1, st2, -, -, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨_, _, _, st1, -, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' h
-  have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hI hS1
   exact Architecture.writeSlotEntry_preserves_objects_invExt
-    (storeObject_preserves_objects_invExt _ _ _ _
-      (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) hS2) hW
+    (by rw [Architecture.recordPhysicalWrites_objects]
+        exact storeObject_preserves_objects_invExt _ _ _ _ hI hS1) hW
 
 /-- The page-table removal stores the table and, when its root still holds it,
 the root. -/
@@ -416,26 +422,17 @@ theorem pageTableMap_mappingStage {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4
   fun hI => by
     refine ⟨pageTableMap_objects_invExt hI h,
       fun hL => pageTableMap_preserves_liveMappingsRecorded hI hL h, fun hB => ?_⟩
-    obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+    obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
       Architecture.pageTableMap_ok tableId rootId vaddr st st' h
     have hTo := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT
-    have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
     have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hI hS1
-    have hNe : rootId ≠ tableId := fun e => by subst e; rw [hTo] at hRo; cases hRo
-    have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-      rw [storeObject_objects_ne _ _ _ _ _ hNe hI hS1]; exact hRo
     have hB1 := storeObject_preserves_bookkeepingAgrees_of_some hB hI hS1 hTo
     have hB2 := (MappingStage.of_objects_eq (st := st1)
-      (st' := Architecture.recordPhysicalWrites st1 (Architecture.slotStore? st1
-        (root.withTableSlot level (PageTableSlot.indexOf level vaddr) tableId) level
-        (PageTableSlot.indexOf level vaddr)).toList)
+      (st' := Architecture.recordPhysicalWrites st1 (Architecture.slotStore? st1 rootId level
+        (PageTableSlot.indexOf level vaddr) (Architecture.tableDescriptorValue table.base)).toList)
       (Architecture.recordPhysicalWrites_objects _ _)).bookkeeping hI1 hB1
-    have hI2 := storeObject_preserves_objects_invExt _ _ _ _
-      (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) hS2
-    exact writeSlotEntry_preserves_bookkeepingAgrees hI2
-      (storeObject_preserves_bookkeepingAgrees_of_some hB2
-        (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) hS2
-        (by rw [Architecture.recordPhysicalWrites_objects]; exact hR1)) hW
+    exact writeSlotEntry_preserves_bookkeepingAgrees
+      (by rw [Architecture.recordPhysicalWrites_objects]; exact hI1) hB2 hW
 
 /-- **WS-SX SX53.2 part 3: the ASID assign keeps the mappings recorded**: it
 stores, over an address space no ASID names, the same address space with an
@@ -461,6 +458,7 @@ theorem asidPoolAssign_mappingStage {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId
   exact ⟨storeObject_preserves_objects_invExt _ _ _ _ hI0 hS,
     fun hL => liveMappingsRecorded_of_epochlessRootStore hR
       (storeObject_objects_eq (Architecture.withAsidBound st a rootId) st' _ _ hI0 hS)
+      (Architecture.rootFalls_of_eq rfl rfl)
       (fun k hk => by
         rw [storeObject_objects_ne (Architecture.withAsidBound st a rootId) st' _ k _ hk hI0 hS]
         exact SystemState.withAsidEntry_objects st a _ k)
@@ -468,156 +466,6 @@ theorem asidPoolAssign_mappingStage {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId
     fun hB => storeObject_preserves_bookkeepingAgrees_of_some
       (st := Architecture.withAsidBound st a rootId)
       (hB.of_kept (withAsidEntry_bookkeepingKept st a _)) hI0 hS hR0⟩
-
-/-- **A step that rewrites roots and tables alone**: every key holds what it
-held, a root over a root, or a table over a table. -/
-def vspaceKindsOnly (st st' : SystemState) : Prop :=
-  ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
-    ((∃ r, st.objects[k]? = some (.vspaceRoot r)) ∧ ∃ r', st'.objects[k]? = some (.vspaceRoot r')) ∨
-    ((∃ t, st.objects[k]? = some (.pageTable t)) ∧ ∃ t', st'.objects[k]? = some (.pageTable t'))
-
-theorem vspaceKindsOnly.trans {s1 s2 s3 : SystemState} (h₁ : vspaceKindsOnly s1 s2)
-    (h₂ : vspaceKindsOnly s2 s3) : vspaceKindsOnly s1 s3 := fun k => by
-  rcases h₂ k with e₂ | ⟨⟨r, hr⟩, hr'⟩ | ⟨⟨t, ht⟩, ht'⟩
-  · rcases h₁ k with e₁ | h | h
-    · exact .inl (e₂.trans e₁)
-    · exact .inr (.inl ⟨h.1, e₂ ▸ h.2⟩)
-    · exact .inr (.inr ⟨h.1, e₂ ▸ h.2⟩)
-  · rcases h₁ k with e₁ | ⟨h, -⟩ | ⟨-, ⟨t', h'⟩⟩
-    · exact .inr (.inl ⟨⟨r, e₁ ▸ hr⟩, hr'⟩)
-    · exact .inr (.inl ⟨h, hr'⟩)
-    · rw [h'] at hr; cases hr
-  · rcases h₁ k with e₁ | ⟨-, ⟨r', h'⟩⟩ | ⟨h, -⟩
-    · exact .inr (.inr ⟨⟨t, e₁ ▸ ht⟩, ht'⟩)
-    · rw [h'] at ht; cases ht
-    · exact .inr (.inr ⟨h, ht'⟩)
-
-theorem vspaceKindsOnly.of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
-    vspaceKindsOnly st st' := fun k => .inl (by rw [h])
-
-theorem vspaceKindsOnly.storeRoot {st st' : SystemState} {k : SeLe4n.ObjId} {r r' : VSpaceRoot}
-    (hI : st.objects.invExt) (hR : st.objects[k]? = some (.vspaceRoot r))
-    (hS : storeObject k (.vspaceRoot r') st = .ok ((), st')) : vspaceKindsOnly st st' := fun j => by
-  by_cases hj : j = k
-  · subst hj; exact .inr (.inl ⟨⟨r, hR⟩, r', storeObject_objects_eq _ _ _ _ hI hS⟩)
-  · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hI hS)
-
-theorem vspaceKindsOnly.storeTable {st st' : SystemState} {k : SeLe4n.ObjId}
-    {t t' : PageTableObject} (hI : st.objects.invExt) (hT : st.objects[k]? = some (.pageTable t))
-    (hS : storeObject k (.pageTable t') st = .ok ((), st')) : vspaceKindsOnly st st' := fun j => by
-  by_cases hj : j = k
-  · subst hj; exact .inr (.inr ⟨⟨t, hT⟩, t', storeObject_objects_eq _ _ _ _ hI hS⟩)
-  · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hI hS)
-
-theorem vspaceKindsOnly.writeSlotEntry {rootId : SeLe4n.ObjId} {level index : Nat} {d e : UInt64}
-    {st st' : SystemState} (hI : st.objects.invExt)
-    (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st')) :
-    vspaceKindsOnly st st' := fun k => by
-  rcases Architecture.writeSlotEntry_objects_shape hI h k with e | ⟨r, h1, h2⟩ | ⟨t, h1, h2⟩
-  · exact .inl e
-  · exact .inr (.inl ⟨⟨r, h1⟩, _, h2⟩)
-  · exact .inr (.inr ⟨⟨t, h1⟩, _, h2⟩)
-
-/-- **A step of roots and tables whose roots only shrink**: it keeps every
-binding, and every table installed nowhere cleared. -/
-structure VSpaceFall (st st' : SystemState) : Prop where
-  kinds : vspaceKindsOnly st st'
-  roots : SystemState.mappingRootsShrink st st'
-  asid : SystemState.asidBindingsSub st st'
-  clear : Architecture.clearTablesInvalid st → Architecture.clearTablesInvalid st'
-
-theorem VSpaceFall.trans {s1 s2 s3 : SystemState} (h₁ : VSpaceFall s1 s2) (h₂ : VSpaceFall s2 s3) :
-    VSpaceFall s1 s3 :=
-  ⟨h₁.kinds.trans h₂.kinds, h₁.roots.trans h₂.roots, h₁.asid.trans h₂.asid,
-    fun h => h₂.clear (h₁.clear h)⟩
-
-/-- **A step of roots and tables that keeps every slot's table recorded keeps
-the mappings recorded.** -/
-theorem VSpaceFall.live {st st' : SystemState} (h : VSpaceFall st st')
-    (hTR : Architecture.tableRefsRecorded st → Architecture.tableRefsRecorded st')
-    (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
-  SystemState.liveMappingsRecorded.of_shrink h.roots
-    (SystemState.mappingRecordsKept.of_fwd
-      (fun r cap hc _ => ⟨r, cap, by
-        rw [SystemState.slotCapAt_eq_bind] at hc ⊢
-        rcases h.kinds r.cnode with e | ⟨⟨R, hR⟩, -⟩ | ⟨⟨T, hT⟩, -⟩
-        · rw [e]; exact hc
-        · rw [hR] at hc; simp [KernelObject.slotCap] at hc
-        · rw [hT] at hc; simp [KernelObject.slotCap] at hc, rfl, rfl⟩)
-      (fun fid f hf => by
-        rcases h.kinds fid with e | ⟨⟨R, hR⟩, -⟩ | ⟨⟨T, hT⟩, -⟩
-        · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
-        · rw [hR] at hf; cases hf
-        · rw [hT] at hf; cases hf))
-    (fun tid t' s cap hT hC => by
-      rcases h.kinds tid with e | ⟨-, ⟨r', hr'⟩⟩ | ⟨-, ⟨t'', ht'⟩⟩
-      · exact .inr ⟨t', e ▸ hT, hC⟩
-      · rw [hT] at hr'; cases hr'
-      · rw [hT] at ht'; cases ht')
-    h.asid hTR h.clear hL
-
-/-- A step that keeps the objects and the pool table only falls. -/
-theorem VSpaceFall.of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
-    (hA : st'.asidPools = st.asidPools) : VSpaceFall st st' :=
-  ⟨.of_objects_eq hO,
-    fun rid r' hr => ⟨r', hO ▸ hr, rfl,
-      Architecture.leafWordsFall_of_objectsFall
-        (Architecture.objectsFall_of_objects fun _ _ h => hO ▸ h) rid⟩,
-    .of_objects_eq hA hO, Architecture.clearTablesInvalid_of_objects_eq hO⟩
-
-/-- **The invalid entry's write only falls.** -/
-theorem VSpaceFall.writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat}
-    {st st' : SystemState} (hI : st.objects.invExt)
-    (h : Architecture.writeSlotEntry rootId level index 0 0 st = .ok ((), st')) :
-    VSpaceFall st st' :=
-  ⟨.writeSlotEntry hI h, fun rid r' hr => by
-      obtain ⟨r, hr0, hEq⟩ := Architecture.writeSlotEntry_root_back hI h hr
-      exact ⟨r, hr0, by rw [← hEq],
-        Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_writeSlotEntry_zero hI h) rid⟩,
-    fun a rid hl => ⟨by rw [writeSlotEntry_asidLookup hI h] at hl; exact hl,
-      by rw [(Architecture.writeSlotEntry_ghostsKept h).asidPools]⟩,
-    fun hC => Architecture.clearTablesInvalid_writeSlotEntry_zero hI hC h⟩
-
-/-- **A root stored over a root, keeping its ASID and losing translations and
-slots, only falls.** -/
-theorem VSpaceFall.storeShrunkRoot {st st' : SystemState} {k : SeLe4n.ObjId} {r r' : VSpaceRoot}
-    (hI : st.objects.invExt) (hR : st.objects[k]? = some (.vspaceRoot r))
-    (hS : storeObject k (.vspaceRoot r') st = .ok ((), st')) (hAsid : r'.asid = r.asid)
-    (hTF : Architecture.tablesFall r r') : VSpaceFall st st' := by
-  have hF : Architecture.objectsFall st st' := Architecture.objectsFall_storeObject hI hR hS
-    (fun _ h => by cases h; exact ⟨r, rfl, hTF⟩) (fun _ h => by cases h)
-  refine ⟨.storeRoot hI hR hS, fun rid R' hr => ?_,
-    .of_pools_eq (storeObject_asidPools hS)
-      ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .vspaceRoot r) hS hR rfl).asidPoolView
-        (storeObject_asidPools hS) hI),
-    Architecture.clearTablesInvalid_storeRoot hI hS⟩
-  by_cases hk : rid = k
-  · subst hk; rw [storeObject_objects_eq _ _ _ _ hI hS] at hr; cases hr
-    exact ⟨r, hR, hAsid, Architecture.leafWordsFall_of_objectsFall hF _⟩
-  · rw [storeObject_objects_ne _ _ _ _ _ hk hI hS] at hr
-    exact ⟨R', hr, rfl, Architecture.leafWordsFall_of_objectsFall hF _⟩
-
-/-- **A table stored uninstalled, its entries cleared, only falls.** -/
-theorem VSpaceFall.storeUninstalled {st st' : SystemState} {k : SeLe4n.ObjId}
-    {t : PageTableObject} (hI : st.objects.invExt) (hT : st.objects[k]? = some (.pageTable t))
-    (hS : storeObject k (.pageTable t.uninstalled) st = .ok ((), st')) : VSpaceFall st st' := by
-  have hF : Architecture.objectsFall st st' := Architecture.objectsFall_storeObject hI hT hS
-    (fun _ h => by cases h) (fun _ h => by
-      cases h
-      refine ⟨t, rfl, fun j hD => absurd ?_ hD⟩
-      exact (TableEntries.clearAll_entryIs t.entries j).1)
-  refine ⟨.storeTable hI hT hS, fun rid R' hr => ?_,
-    .of_pools_eq (storeObject_asidPools hS)
-      ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .pageTable t) hS hT rfl).asidPoolView
-        (storeObject_asidPools hS) hI),
-    fun hC id t' ht' hn j => ?_⟩
-  · have hk : rid ≠ k := fun e => by rw [e, storeObject_objects_eq _ _ _ _ hI hS] at hr; cases hr
-    rw [storeObject_objects_ne _ _ _ _ _ hk hI hS] at hr
-    exact ⟨R', hr, rfl, Architecture.leafWordsFall_of_objectsFall hF _⟩
-  · by_cases hk : id = k
-    · rw [hk, storeObject_objects_eq _ _ _ _ hI hS] at ht'; cases ht'
-      exact TableEntries.clearAll_entryIs t.entries j
-    · exact hC id t' (by rwa [storeObject_objects_ne _ _ _ _ _ hk hI hS] at ht') hn j
 
 /-- **A stage of roots and tables**: the object table stays well formed, the
 step only falls, and the bookkeeping is kept. -/
@@ -682,7 +530,7 @@ theorem pageTableUnmap_vspaceStage {tableId : SeLe4n.ObjId} {st st' : SystemStat
             have hR1 : st1.objects[inst.root]? = some (.vspaceRoot root) := by
               rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hRo
             dsimp only at h
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at h; cases h
             | ok p2 => ?_
@@ -707,8 +555,7 @@ theorem pageTableUnmap_vspaceStage {tableId : SeLe4n.ObjId} {st st' : SystemStat
               rw [Architecture.performDetachWrites_objects]; exact hR1
             exact ⟨storeObject_preserves_objects_invExt _ _ _ _ hI1 hS2,
               .storeShrunkRoot hI1 hR1' hS2 rfl
-                (Architecture.tablesFall_congr rfl
-                  (Architecture.tablesFall_withoutTablesBeneath root inst tableId)),
+                (Architecture.rootFalls_of_eq rfl rfl),
               fun hB => storeObject_preserves_bookkeepingAgrees_of_some hB hI1 hS2 hR1'⟩
         · exact hTabZ h
 

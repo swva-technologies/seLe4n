@@ -67,8 +67,10 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
     (h : SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st')) : RecordsFrame st st' := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   have F := cspaceDeleteSlotCore hInv hC
-  have F2 := F.trans (withCdt stC (stC.cdt.spliceNode addr) F.invExt)
-  exact F2.trans (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
+  have F2 := F.trans (withCdt stC
+    ((stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)).cdt.spliceNode addr) F.invExt)
+  exact F2.trans (of_linkReach
+    (spliceDeletedCdtNode_reach (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)) addr) F2.invExt)
 
 /-- An exchange of two slots: two slot-holding objects refilled, the tree, then
 links. -/
@@ -93,12 +95,12 @@ theorem retireIrqNode_physicalAddressWidth (st : SystemState) (x : SeLe4n.ObjId)
   simp only [hW]
 
 /-- **The retire keeps every fault record parked and the machine's width.** -/
-theorem retireFinalisedObject_faults (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalisedObject_faults (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
-    FaultsStayParked st (retireFinalisedObject ec target recorder st) ∧
-      (retireFinalisedObject ec target recorder st).machine.physicalAddressWidth =
+    FaultsStayParked st (retireFinalisedObject ec target finalWord st) ∧
+      (retireFinalisedObject ec target finalWord st).machine.physicalAddressWidth =
         st.machine.physicalAddressWidth := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact ⟨FaultsStayParked.of_tcb_back fun k t hT => by rwa [retireIrqNode_objects] at hT,
       retireIrqNode_physicalAddressWidth _ _⟩
   · have F1 : RecordsFrame st (releaseFinalRegistration target st) :=
@@ -107,8 +109,8 @@ theorem retireFinalisedObject_faults (ec : CoreId) (target recorder : UInt64) (s
         (RecordsFrame.refl hInv)
     have S2 := (RecordsStep.of_frame F1).trans (RecordsStep.finaliseFinalObject target _ F1.invExt)
     refine ⟨S2.faults.trans (FaultsStayParked.of_tcb_back fun k t hT =>
-      retireFinalObject_tcb_back ec target recorder _ S2.invExt hT), ?_⟩
-    rw [(retireFinalObject_fields ec target recorder _).2.2]
+      retireFinalObject_tcb_back ec target finalWord _ S2.invExt hT), ?_⟩
+    rw [(retireFinalObject_fields ec target finalWord _).2.2]
     exact S2.width
 
 /-- What a delete carries: the records, and the reachable bundle that carries
@@ -127,7 +129,7 @@ theorem cspaceDeleteSlotFinalising_deleteRecordsCarried {ec : CoreId} {addr : CS
   obtain ⟨hI2, hW2, -⟩ := finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2 F1.invExt hF
   have hM2 := (finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2
   have R := retireFinalisedObject_faults ec (slotRetireTarget st addr.cnode addr.slot)
-    (slotRetireRecorder st addr.cnode addr.slot) st2 hI2
+    (st.slotFinalObject addr.cnode addr.slot) st2 hI2
   refine ⟨⟨hT, hB.1.2.2.2.2.2.2, ?_, ?_⟩, hB⟩
   · exact ((FaultsStayParked.of_frame F1).trans
       ((FaultsStayParked.of_vspaceObjectOnlyWrite hW2).trans R.1)).preserves hC.1.2.2.1

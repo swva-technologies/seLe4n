@@ -27,12 +27,10 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- WS-ZA ZA5.4: the invalid descriptor's store an unmap records
-(`descriptorStore?`), read from the root as stored after the unmap. -/
+(`descriptorStore?`), at the entry the walk to the address finds. -/
 @[inline] def mappedRootLedger (st : SystemState) (rootId : SeLe4n.ObjId)
     (vaddr : SeLe4n.VAddr) : List Architecture.PhysicalWrite :=
-  match st.getVSpaceRoot? rootId with
-  | some r => (Architecture.descriptorStore? st r vaddr 0).toList
-  | none => []
+  (Architecture.descriptorStore? st rootId vaddr 0).toList
 
 open SeLe4n.Kernel.RobinHood in
 /-- The ASID bindings naming `rootId` for `asid`, and the root there carrying
@@ -45,15 +43,6 @@ theorem resolveAsidRoot_of_holds {st : SystemState} {asid : SeLe4n.ASID}
   unfold Architecture.resolveAsidRoot
   rw [if_neg hV, SystemState.asidLookup_of_asidHolds hH]
   simp only [SystemState.getVSpaceRoot?, hR, hA, ↓reduceIte]
-
-/-- The descriptor store reads only the page tables, so two states with the
-same page tables agree on it. -/
-theorem descriptorStore?_congr {s t : SystemState}
-    (h : ∀ id, s.getPageTable? id = t.getPageTable? id) (r : VSpaceRoot) (v : SeLe4n.VAddr)
-    (d : UInt64) :
-    Architecture.descriptorStore? s r v d = Architecture.descriptorStore? t r v d := by
-  unfold Architecture.descriptorStore? Architecture.tablePageAt?
-  simp only [h]
 
 open SeLe4n.Kernel.RobinHood in
 /-- A root written in its slot leaves every page table where it was. -/
@@ -68,6 +57,27 @@ theorem storeVSpaceRootWith_getPageTable? {st : SystemState} {rootId : SeLe4n.Ob
   · subst hEq
     rw [ObjectStore.getElem?_insert_self_of_findsKey _ hIn, hR]
   · rw [ObjectStore.getElem?_insert_ne_of_findsKey _ _ hIn hEq]
+
+/-- A root written in its slot with its table page and top level kept leaves
+every descriptor store where it was: the walk reads the same entries. -/
+theorem descriptorStore?_storeVSpaceRootWith {st : SystemState} {rootId : SeLe4n.ObjId}
+    {root : VSpaceRoot} (hR : st.objects[rootId]? = some (.vspaceRoot root))
+    {f : VSpaceRoot → VSpaceRoot} (hB : (f root).tableBase = root.tableBase)
+    (hT : (f root).tableBased = root.tableBased) (hE : (f root).topEntries = root.topEntries)
+    (v : SeLe4n.VAddr) (d : UInt64) :
+    Architecture.descriptorStore? (st.storeVSpaceRootWith rootId f) rootId v d =
+      Architecture.descriptorStore? st rootId v d := by
+  have hO : (st.storeVSpaceRootWith rootId f).getVSpaceRoot? rootId = some (f root) := by
+    rw [SystemState.getVSpaceRoot?_eq_some_iff, SystemState.storeVSpaceRootWith_objects hR f,
+      ObjectStore.getElem?_insert_self_of_findsKey _ (ObjectStore.findsKey_of_getElem? hR)]
+  have hG := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hR
+  have hP := storeVSpaceRootWith_getPageTable? hR f
+  have hW : ∀ l i, Architecture.walkTable (st.storeVSpaceRootWith rootId f) rootId l i =
+      Architecture.walkTable st rootId l i :=
+    Architecture.walkTable_congr (by rw [hO, hG]; exact congrArg some (Prod.ext hT hE))
+      (fun id => by rw [hP])
+  unfold Architecture.descriptorStore? Architecture.tablePageAt?
+  simp only [hW, hP, hO, hG, Option.bind_some, hB]
 
 /-- Recording physical writes touches only the ledger, so it commutes with a
 root written in its slot. -/
@@ -155,14 +165,12 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
     show (st.storeVSpaceRootWith rootId f).objects[rootId]? = _
     rw [SystemState.storeVSpaceRootWith_objects hR f, ObjectStore.getElem?_insert_self_of_findsKey _ hIn]
   have hLedger : mappedRootLedger st1 rootId vaddr =
-      (Architecture.descriptorStore? st (f root) vaddr 0).toList := by
+      (Architecture.descriptorStore? st rootId vaddr 0).toList := by
     unfold mappedRootLedger
-    rw [show st1.getVSpaceRoot? rootId = some (f root) by
-      simp only [SystemState.getVSpaceRoot?, hObj1]]
-    dsimp only
-    rw [descriptorStore?_congr (storeVSpaceRootWith_getPageTable? hR f)]
+    rw [show Architecture.descriptorStore? st1 rootId vaddr 0 = _ from
+      descriptorStore?_storeVSpaceRootWith (f := f) hR rfl rfl rfl vaddr 0]
   have hStore : storeObject rootId (.vspaceRoot (f root))
-      (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (f root) vaddr 0).toList)
+      (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
       = .ok ((), Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)) := by
     rw [hLedger, ← storeVSpaceRootWith_recordPhysicalWrites]
     exact SystemState.storeObject_vspaceRoot_eq_storeVSpaceRootWith
@@ -175,9 +183,9 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
   rw [if_neg (by simp [hOff, hD])]
   have hStore' : storeObject rootId (.vspaceRoot (root.unmapPage vaddr))
       (Architecture.recordPhysicalWrites st
-        (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList) =
+        (Architecture.descriptorStore? st rootId vaddr 0).toList) =
       .ok ((), Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)) := hStore
-  rw [Architecture.storeThenWriteEntry_of_store hStore']
+  rw [Architecture.storeThenWriteLeaf, Architecture.storeThenWriteEntry_of_store hStore']
   unfold vspaceUnmapPerformAt
   dsimp only [Architecture.withShootdownRound]
   simp only [Architecture.tlbShootdownBroadcastPage_eq]

@@ -255,7 +255,7 @@ structure SharedObservableFragment where
   objectIndex : List SeLe4n.ObjId
   domainSchedule : List DomainScheduleEntry
   memory : SeLe4n.GhostFn SeLe4n.PAddr (Option UInt8)
-  freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId)
+  freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId × Bool)
   asidPools : Nat → Option SeLe4n.ObjId
 
 /-- SM8.A.2: the components of an observable state that are restricted to the
@@ -971,7 +971,7 @@ projection for the same reason as the machine timer.  (Per-core-observer form
 of the SM7.C `perCoreTlb_write_preserves_projection` witness.) -/
 theorem onCore_perCoreTlb (ctx : LabelingContext) (L : SecurityLabel)
     (s : SystemState) (c : CoreId)
-    (v : Vector TlbState SeLe4n.Kernel.Concurrency.numCores) :
+    (v : SeLe4n.GhostVector TlbState SeLe4n.Kernel.Concurrency.numCores) :
     ObservableState.onCore ctx c L { s with perCoreTlb := v }
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1044,7 +1044,7 @@ per-core observer — the structural sibling of `perCoreTlb` above, and a timing
 channel for the same reason (a resident line is evidence of a past fetch). -/
 theorem onCore_perCoreICache (ctx : LabelingContext) (L : SecurityLabel)
     (s : SystemState) (c : CoreId)
-    (v : Vector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
+    (v : SeLe4n.GhostVector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
     ObservableState.onCore ctx c L { s with perCoreICache := v }
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

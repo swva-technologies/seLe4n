@@ -934,7 +934,7 @@ is the writer's *only* obligation. -/
 
 /-- The nineteen-conjunct IPC bundle transports across a `perCoreTlb` write. -/
 private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
     ipcInvariantFull { st with perCoreTlb := t } := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
           c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
@@ -946,7 +946,7 @@ private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
 /-- The cross-subsystem bundle transports; only the service graph and the
     blocking-chain acyclicity need their congruences. -/
 private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with perCoreTlb := t } := by
   obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
   exact ⟨d1, d2, d3, d4, d5, d6, d7,
@@ -955,12 +955,12 @@ private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
          d9, d10⟩
 
 private theorem coreIpcInvariantBundle_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
     coreIpcInvariantBundle { st with perCoreTlb := t } :=
   ⟨h.1, h.2.1, ipcInvariantFull_setPerCoreTlb h.2.2⟩
 
 private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemState}
-    {t : Vector TlbState Concurrency.numCores}
+    {t : SeLe4n.GhostVector TlbState Concurrency.numCores}
     (h : ipcSchedulerCouplingInvariantBundle st) :
     ipcSchedulerCouplingInvariantBundle { st with perCoreTlb := t } :=
   ⟨coreIpcInvariantBundle_setPerCoreTlb h.1, h.2.1, h.2.2.1, h.2.2.2⟩
@@ -1027,7 +1027,7 @@ theorem proofLayerInvariantBundle_setDeclassificationAuditLog (st : SystemState)
          bLifecycle, bService, bVSpace,
          crossSubsystemInvariant_setDeclassificationAuditLog bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
-         bIcache, bAck, SeLe4n.Kernel.AuditRing.bounded trail, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
+         bIcache, bAck, SeLe4n.Kernel.AuditRing.bounded trail, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-! ### WS-SM SM9.B.3 — `proofLayerInvariantBundle` carriage across a refusal-ledger write
 
@@ -1092,7 +1092,7 @@ theorem proofLayerInvariantBundle_setDeclassificationRefusals (st : SystemState)
          bLifecycle, bService, bVSpace,
          crossSubsystemInvariant_setDeclassificationRefusals bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
-         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
+         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-- **WS-SM SM7.F.5**: `proofLayerInvariantBundle` carriage across a write to
 `perCoreTlb`.
@@ -1102,7 +1102,7 @@ field being written and is therefore the caller's obligation.  This is the
 general statement for *any* `perCoreTlb` writer — the SM7.F.4 mapping-seam fill
 and the SM7.F.5 access-time fill both discharge it the same way. -/
 theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
-    (t : Vector TlbState Concurrency.numCores)
+    (t : SeLe4n.GhostVector TlbState Concurrency.numCores)
     (h : proofLayerInvariantBundle st)
     (hPerCoreTlbConsistent :
       tlbInvalidationConsistent_perCore { st with perCoreTlb := t }) :
@@ -1114,7 +1114,7 @@ theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
          ipcSchedulerCouplingInvariantBundle_setPerCoreTlb bCoupling,
          bLifecycle, bService, bVSpace, crossSubsystemInvariant_setPerCoreTlb bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, hPerCoreTlbConsistent,
-         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
+         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 theorem advanceTimerState_preserves_proofLayerInvariantBundle
     (ticks : UInt64) (st : SystemState)
@@ -1126,7 +1126,7 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
          ?_, ?_, by exact hLife, ?_, ?_, ?_, by exact hTlb, by exact hExt, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC,
          by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
-         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
+         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- coreIpcInvariantBundle
   · obtain ⟨hS, hC, hI⟩ := hIpc
     exact ⟨by exact hS,
@@ -1163,7 +1163,7 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
       rw [hTyEq]
       exact h10 oid obj hObj'
     · -- AK8-A: advanceTimerState preserves `objects`, so untypedRegionsDisjoint frame-transports.
-      exact untypedRegionsDisjoint_frame st _ hObjEq h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
 
 -- ============================================================================
 -- AG7-D: writeRegisterState preserves proofLayerInvariantBundle
@@ -1252,7 +1252,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
          writeRegisterState_preserves_vspaceInvariantBundle reg value st hVsp,
          ?_, by exact hTlb, ?_, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC, by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
-         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
+         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- schedulerInvariantBundleFull: swap contextMatchesCurrent
   · obtain ⟨hBase, hTs, hCts, hEdf, _, hRunn, hPri, hDom, hDomE⟩ := hSched
     exact ⟨hBase, hTs, hCts, hEdf, hCtx, hRunn, hPri, hDom, hDomE⟩
@@ -1292,7 +1292,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
       exact h10 oid obj hObj'
     -- AK8-A: untypedRegionsDisjoint — objects unchanged.
     · have hObjEq : (writeRegisterState reg value st).objects = st.objects := rfl
-      exact untypedRegionsDisjoint_frame st _ hObjEq h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
   -- schedulerInvariantBundleExtended: swap contextMatchesCurrent in inner Full
   · obtain ⟨⟨hBase, hTs, hCts, hEdf, _, hRunn, hPri, hDom, hDomE⟩,
             hBud, hCBud, hWf, hRq, hBind, hEff⟩ := hExt
@@ -1462,7 +1462,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
          contextSwitchState_preserves_vspaceInvariantBundle newTid newRegs st hVsp,
          ?_, by exact hTlb, ?_, ?_, by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
-         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
+         by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- 1. schedulerInvariantBundleFull
   · obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hSched
     have hQCC : queueCurrentConsistent
@@ -1510,7 +1510,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
       exact h10 oid obj hObj'
     -- AK8-A: untypedRegionsDisjoint — objects unchanged.
     · have hObjEq : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
-      exact untypedRegionsDisjoint_frame st _ hObjEq h11
+      exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
   -- 10. schedulerInvariantBundleExtended: rebuild with new current-thread predicates
   · obtain ⟨hFull, hBud, _, hWf, hRq, hBind, hEff⟩ := hExt
     obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hFull
@@ -1593,52 +1593,27 @@ theorems below fill that gap with substantive proofs.
 
 **`untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild`**: the
 common case where the retype target is NOT a `.untyped` variant (e.g., TCB,
-endpoint, CNode, SchedContext). In this case the post-state untyped set is
-exactly the pre-state untyped set plus the parent's updated `ut'` (with a
-new child recorded). No new `.untyped` entry is introduced, so disjointness
-transports via `storeObject_sameRegion_untyped_preserves_untypedRegionsDisjoint`
-(parent update) composed with `storeObject_non_untyped_preserves_untypedRegionsDisjoint`
-(child creation).
+endpoint, CNode, SchedContext). The carve's stage stores the carved object and
+the authority's CNode, neither an untyped, and moves no carve record, so
+disjointness transports through both by
+`storeObject_non_untyped_preserves_untypedRegionsDisjoint`.
 
 **Retype-to-untyped (deferred):** when `newObj` itself is `.untyped`, the
-post-state gains a NEW untyped entry at `childId` whose region must lie
-inside the parent's region. The current invariant's "not a direct child"
-formulation handles the parent-child pair correctly (child is in parent's
-updated `children` list), but a full proof requires an additional
-well-formedness property: the caller must supply a `newObj : .untyped`
-whose `regionBase`/`regionSize` match the parent-derived sub-region. This
-obligation is recorded here as a post-1.0 hardening candidate — transitive
-multi-level untyped nesting would require a richer invariant
-(root-restricted disjointness or transitive-ancestor exclusion).  The
-full-coverage proof is registered in the *Registered debt index* (table C.1) in `docs/REGISTERED_DEBT.md`, row 24.
+post-state gains a NEW untyped entry at `childId` whose region lies
+inside the parent's. The invariant excludes that pair, and every untyped above
+the parent, once the parent records the child, but the child's siblings must be
+shown disjoint from it, which needs a well-formedness property the carve
+records state (`UntypedChild.NonOverlap`).  The full-coverage proof is
+registered in the *Registered debt index* (table C.1) in
+`docs/REGISTERED_DEBT.md`, row 24.
 The `untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild`
 theorem below covers every carve but a child untyped's
 (`untypedStage_carve_preserves_untypedRegionsDisjoint`). -/
 
 /-- AK8-A (WS-AK / C-M01): The carve's untyped stage (`UntypedStage`) preserves `untypedRegionsDisjoint`
-under the primary API dispatch precondition that `newObj.objectType ≠ .untyped`.
-
-**Proof sketch:**
-1. Decompose the carve's success via `untypedStage_ok_decompose`
-   into the chain: cspaceLookupSlot, allocate, storeObject (parent update),
-   storeObject (child creation).
-2. The state-preservation lemma for `cspaceLookupSlot` gives `stLookup = st`.
-3. `allocate` returns `ut'` with `ut'.regionBase = ut.regionBase` and
-   `ut'.regionSize = ut.regionSize` (via `allocate_preserves_region`); its
-   `children` list is `ut.children` extended by one new entry (via
-   `allocate_children_extends`).
-4. The first `storeObject` at `untypedId` with `ut'` preserves
-   `untypedRegionsDisjoint` by
-   `storeObject_sameRegion_untyped_preserves_untypedRegionsDisjoint`
-   discharged with the three region equalities and the
-   children-containment extension.
-5. The second `storeObject` at `childId` with `newObj` (non-`.untyped`)
-   preserves `untypedRegionsDisjoint` by
-   `storeObject_non_untyped_preserves_untypedRegionsDisjoint`, since no
-   new `.untyped` entry is introduced.
-
-The proof is fully machine-checked and requires no placeholder / admitted
-goal (no forbidden markers). -/
+under the primary API dispatch precondition that `newObj.objectType ≠ .untyped`:
+it stores the carved object at the child id and the authority's CNode with its
+free index moved, and neither is an untyped. -/
 theorem untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild
     (st st' : SystemState)
     (authority : Kernel.CSpaceAddr)
@@ -1650,49 +1625,26 @@ theorem untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild
     (hObjInv : st.objects.invExt)
     (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
     Kernel.untypedRegionsDisjoint st' := by
-  -- Step 1: Decompose the successful retype into its constituent operations.
-  -- (the lookup returns the state it was handed, so the stores start at `st`)
-  obtain ⟨ut, ut', cap, stUt, offset, stCh, _cn, hLookupObj, _hDevOk, _hAlloc,
-      _hCspaceOk, _hAuth, hAllocate, _, _, _, _, hStoreParent, hStoreChild, _, hStoreIdx⟩ :=
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStoreChild, _, hStoreIdx⟩ :=
     Kernel.untypedStage_ok_stores st st' authority untypedId childId
       newObj allocSize hObjInv hStep
-  -- Step 3: Region preservation facts from allocate.
-  obtain ⟨hBaseEq, hSizeEq⟩ := SeLe4n.Model.UntypedObject.allocate_preserves_region
-    ut ut' _ childId allocSize offset hAllocate
-  -- Step 4: Children-list extension from allocate.
-  have hChildrenExt := SeLe4n.Model.UntypedObject.allocate_children_extends
-    ut ut' _ childId allocSize offset hAllocate
-  -- Step 5: Parent-store preserves the invariant via the sameRegion helper.
-  have hStUtObjInv : st.objects.invExt := hObjInv
-  have hDisjAfterParent : Kernel.untypedRegionsDisjoint stUt :=
-    Kernel.storeObject_sameRegion_untyped_preserves_untypedRegionsDisjoint
-      st stUt untypedId ut' ut hLookupObj hBaseEq hSizeEq hChildrenExt
-      hPre hStUtObjInv hStoreParent
-  -- Step 6: storeObject preserves invExt, so stUt.objects.invExt holds for the
-  -- second store.
-  have hObjInvUt : stUt.objects.invExt :=
-    SeLe4n.Model.storeObject_preserves_objects_invExt st stUt untypedId
-      (.untyped ut') hStUtObjInv hStoreParent
-  -- Step 7: Child-store preserves the invariant via the non-untyped helper.
-  have hDisjAfterChild := Kernel.storeObject_non_untyped_preserves_untypedRegionsDisjoint
-    stUt stCh childId newObj hNotUntypedChild hDisjAfterParent hObjInvUt hStoreChild
-  -- Step 8: the authority's free-index write stores a CNode, not an untyped.
   exact Kernel.storeObject_non_untyped_preserves_untypedRegionsDisjoint
-    stCh st' authority.cnode _ (fun _ h => by cases h) hDisjAfterChild
-    (SeLe4n.Model.storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt hStoreChild) hStoreIdx
+    stCh st' authority.cnode _ (fun _ h => by cases h)
+    (Kernel.storeObject_non_untyped_preserves_untypedRegionsDisjoint
+      st stCh childId newObj hNotUntypedChild hPre hObjInv hStoreChild)
+    (SeLe4n.Model.storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStoreChild) hStoreIdx
 
 /-- WS-ZA ZA5.4 part 14: **every carve of a kernel object, a frame or a VSpace
 root preserves `untypedRegionsDisjoint`** — the carve is the one way any of them
 is made, and its object (`CarveRequest.object`) is an untyped only for an
-untyped request.  The child-untyped carve is `untypedNextChild`'s, with its
-parent stamped, and is covered by its own row of `docs/REGISTERED_DEBT.md`. -/
+untyped request.  The child-untyped carve is `untypedNextChild`'s, and is covered by its own row of `docs/REGISTERED_DEBT.md`. -/
 theorem untypedStage_carve_preserves_untypedRegionsDisjoint
     (st st' : SystemState) (authority : Kernel.CSpaceAddr)
     (untypedId childId : SeLe4n.ObjId) (req : Kernel.CarveRequest) (ut : UntypedObject)
     (idx allocSize : Nat) (hKind : ∀ b, req ≠ .untyped b)
     (hPre : Kernel.untypedRegionsDisjoint st) (hObjInv : st.objects.invExt)
     (hStep : UntypedStage authority untypedId childId
-      (req.object untypedId childId ut idx) allocSize st st') :
+      (req.object childId ut idx) allocSize st st') :
     Kernel.untypedRegionsDisjoint st' := by
   apply untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild
     st st' authority untypedId childId _ allocSize _ hPre hObjInv hStep

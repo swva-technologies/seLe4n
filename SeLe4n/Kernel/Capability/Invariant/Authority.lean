@@ -40,7 +40,8 @@ private theorem cspaceDeleteSlot_authority_reduction
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) :
     st'.slotCapAt addr = none ∧ SystemState.lookupSlotCap st' addr = none := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  have hA := (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) addr).1
+  have hA := (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC)
+    (st.slotFinalObject addr.cnode addr.slot) addr).1
   rw [hA.slotCapAt, hA.lookupSlotCap]
   exact cspaceDeleteSlotCore_authority_reduction st stC addr hObjInv hC
 
@@ -168,7 +169,7 @@ theorem cspaceDeleteSlot_lookup_eq_none
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
   have h := cspaceDeleteSlotCore_lookup_eq_none st stC addr hObjInv hC
   rw [cspaceLookupSlot_of_agree
-    (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) addr).1, h]
+    (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) _ addr).1, h]
   rfl
 
 theorem cspaceRevoke_preserves_source
@@ -604,24 +605,6 @@ theorem cdtLinksAgree_of_cnode_iff {st st' : SystemState} (h : cdtLinksAgree st)
     cdtLinksAgree st' :=
   cdtLinksAgree_of_eq h hCdt (SystemState.slotLinkAt_eq_of_slots hCn hTcb)
     (SystemState.slotInObject_iff_of_slots hCn hTcb)
-
-/-- **A step that keeps the tree keeps the links when the slots the tree names
-keep theirs and every other slot reads no link**: the tree's other slots held
-none to begin with (`LinksAgree.none_of_not_mentions`).  The shape of a step
-that replaces an object none of whose slots the tree names by one that holds no
-link, which is what a retype does. -/
-theorem cdtLinksAgree_of_named {st st' : SystemState} (h : cdtLinksAgree st)
-    (hCdt : st'.cdt = st.cdt)
-    (hNamed : ∀ r f, st.cdt.mentions r → st'.slotLinkAt r f = st.slotLinkAt r f)
-    (hOff : ∀ r f, ¬ st.cdt.mentions r → st'.slotLinkAt r f = none)
-    (hNull : st'.nullFree) :
-    cdtLinksAgree st' := by
-  refine ⟨?_, hNull⟩
-  have hL : st'.slotLinkAt = st.slotLinkAt := funext fun r => funext fun f => by
-    by_cases hm : st.cdt.mentions r
-    · exact hNamed r f hm
-    · rw [hOff r f hm, h.1.none_of_not_mentions hm f]
-  rw [hCdt, hL]; exact h.1
 
 /-- **What a frame keeps of the bundle less its shape**: a step that keeps the
 tree, every CNode, every thread's slots and every Reply keeps every conjunct but

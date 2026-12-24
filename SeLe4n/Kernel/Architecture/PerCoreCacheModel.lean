@@ -123,9 +123,9 @@ def icacheLineMatches (op : ICacheInvalidation) (l : ICacheLine) : Bool :=
 /-- **WS-SM SM7.D.1**: the effect of retiring one maintenance operand on one
 core's instruction-cache view — every covered line is removed, nothing is
 added.  The instruction-side twin of `applyTlbInvalidation`. -/
-def applyICacheInvalidation (ic : ICacheState) (op : ICacheInvalidation) :
+@[inline] def applyICacheInvalidation (ic : ICacheState) (op : ICacheInvalidation) :
     ICacheState :=
-  { lines := ic.lines.filter (fun l => !icacheLineMatches op l) }
+  .ofLines (ic.lines.filter (fun l => !icacheLineMatches op l))
 
 /-- **WS-SM SM7.D.1**: membership after one invalidation — a line survives
 iff it was present and the operand does not cover it. -/
@@ -256,12 +256,12 @@ theorem applyICacheInvalidation_subset_of_covers {a b : ICacheInvalidation}
 /-- **WS-SM SM7.D.1**: read core `c`'s instruction-cache view from the mounted
 per-core vector.  The `Fin numCores`-indexed accessor of the SM4.B path-a
 discipline, mirroring `tlbOnCore`. -/
-def icacheOnCore (st : SystemState) (c : CoreId) : ICacheState :=
+noncomputable def icacheOnCore (st : SystemState) (c : CoreId) : ICacheState :=
   st.perCoreICache.get c
 
 /-- **WS-SM SM7.D.1**: write core `c`'s instruction-cache view, leaving every
 other core's slot and every non-`perCoreICache` field unchanged. -/
-def setIcacheOnCore (st : SystemState) (c : CoreId) (ic : ICacheState) :
+@[inline] def setIcacheOnCore (st : SystemState) (c : CoreId) (ic : ICacheState) :
     SystemState :=
   { st with perCoreICache := st.perCoreICache.set c.val ic c.isLt }
 
@@ -278,7 +278,7 @@ theorem setIcacheOnCore_icacheOnCore_ne (st : SystemState) {c c' : CoreId}
     (ic : ICacheState) (h : c ≠ c') :
     icacheOnCore (setIcacheOnCore st c ic) c' = icacheOnCore st c' := by
   simp only [icacheOnCore, setIcacheOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne st.perCoreICache c c' ic h
+  exact SeLe4n.GhostVector.get_set_ne st.perCoreICache c c' ic h
 
 /-- **WS-SM SM7.D.1**: the setter touches only `perCoreICache` — every other
 `SystemState` field frames (all `rfl`, the record-update shape). -/
@@ -319,7 +319,7 @@ side of the contract (a fetch only happens through a live executable
 mapping). -/
 def icFetchOnCore (st : SystemState) (c : CoreId) (l : ICacheLine) :
     SystemState :=
-  setIcacheOnCore st c { lines := l :: (icacheOnCore st c).lines }
+  setIcacheOnCore st c (.ofLines (l :: (icacheOnCore st c).lines))
 
 /-- **WS-SM SM7.D.1**: after a fetch, core `c`'s view holds the line. -/
 theorem icFetchOnCore_mem (st : SystemState) (c : CoreId) (l : ICacheLine) :
@@ -395,20 +395,20 @@ theorem icInvalidateOnCore_frame (st : SystemState) (c : CoreId)
 
 /-- **WS-SM SM7.D.1**: write one core's slot of a free-standing per-core view
 vector (the `shootdownRoundViews`-style helper, for the broadcast fold). -/
-def setIcacheViewOnCore (views : _root_.Vector ICacheState numCores)
-    (c : CoreId) (ic : ICacheState) : _root_.Vector ICacheState numCores :=
+@[inline] def setIcacheViewOnCore (views : GhostVector ICacheState numCores)
+    (c : CoreId) (ic : ICacheState) : GhostVector ICacheState numCores :=
   views.set c.val ic c.isLt
 
 @[simp] theorem setIcacheViewOnCore_get_self
-    (views : _root_.Vector ICacheState numCores) (c : CoreId) (ic : ICacheState) :
+    (views : GhostVector ICacheState numCores) (c : CoreId) (ic : ICacheState) :
     (setIcacheViewOnCore views c ic).get c = ic := by
   simp [setIcacheViewOnCore]
 
-theorem setIcacheViewOnCore_get_ne (views : _root_.Vector ICacheState numCores)
+theorem setIcacheViewOnCore_get_ne (views : GhostVector ICacheState numCores)
     {c c' : CoreId} (h : c' ≠ c) (ic : ICacheState) :
     (setIcacheViewOnCore views c ic).get c' = views.get c' := by
   simp only [setIcacheViewOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne views c c' ic (fun he => h he.symm)
+  exact SeLe4n.GhostVector.get_set_ne views c c' ic (fun he => h he.symm)
 
 /-- **WS-SM SM7.D.1**: the per-core view effect of one broadcast instruction —
 the operand is retired on **every** core in `reach`.  Unlike the SM7.B TLB
@@ -419,17 +419,29 @@ C6.2.88).  `reach` is a parameter for exactly the SM7.B §3.4 reason the
 shootdown's `targets` is: on a multi-cluster port the Inner Shareable domain
 stops covering every core, and the missing cores would need the SGI-based
 protocol instead. -/
-def icBroadcastViews (views : _root_.Vector ICacheState numCores)
+noncomputable def icBroadcastViews (views : GhostVector ICacheState numCores)
     (reach : List CoreId) (op : ICacheInvalidation) :
-    _root_.Vector ICacheState numCores :=
+    GhostVector ICacheState numCores :=
   reach.foldl
     (fun vs c => setIcacheViewOnCore vs c (applyICacheInvalidation (vs.get c) op))
     views
 
+/-- `icBroadcastViews` as it runs: the views are proof-only, so the broadcast
+over them computes nothing. -/
+@[inline] def icBroadcastViewsGhost (views : GhostVector ICacheState numCores)
+    (reach : List CoreId) (op : ICacheInvalidation) :
+    GhostVector ICacheState numCores :=
+  (icBroadcastViews views reach op).sealed
+
+@[csimp] theorem icBroadcastViews_eq_ghost :
+    @icBroadcastViews = @icBroadcastViewsGhost := by
+  funext v r op
+  exact (GhostVector.sealed_eq _).symm
+
 /-- **WS-SM SM7.D.1** (fold closed form): a slot holds the invalidated view
 iff the broadcast reached it; duplicates collapse by idempotence. -/
 theorem icBroadcastViews_get (op : ICacheInvalidation) (reach : List CoreId) :
-    ∀ (vs : _root_.Vector ICacheState numCores) (c : CoreId),
+    ∀ (vs : GhostVector ICacheState numCores) (c : CoreId),
       (icBroadcastViews vs reach op).get c =
         if c ∈ reach then applyICacheInvalidation (vs.get c) op else vs.get c := by
   unfold icBroadcastViews
@@ -1113,6 +1125,7 @@ theorem icFetchOnCore_preserves_icacheCoherent_perCore
   by_cases hcc : c = c'
   · subst hcc
     simp only [icFetchOnCore, setIcacheOnCore_icacheOnCore_self] at hl'
+    rw [ICacheState.lines_ofLines] at hl'
     rcases List.mem_cons.mp hl' with heq | hmemOld
     · subst heq; exact icacheLineConsistent_of_frame hObj hAsid hLine
     · exact icacheLineConsistent_of_frame hObj hAsid (hCoherent c l' hmemOld)
@@ -1133,50 +1146,6 @@ theorem icFetchOnCore_line_was_authorised
     icacheLineConsistent (icFetchOnCore st c l) l :=
   icFetchOnCore_preserves_icacheCoherent_perCore st c l hCoherent hLine c l
     (icFetchOnCore_mem st c l)
-
--- ============================================================================
--- SM7.D.4 (runtime checkability) — decidable per-core cache coherency
--- ============================================================================
-
-/-- **WS-SM SM7.D.4**: an executable Boolean check of single-line coherency,
-composed from the SM7.C.5 translation checker and the execute-permission
-test. -/
-def icacheLineConsistentCheck (st : SystemState) (l : ICacheLine) : Bool :=
-  tlbEntryConsistentCheck st l.toTranslation && l.perms.execute
-
-/-- **WS-SM SM7.D.4**: the per-line check decides `icacheLineConsistent`. -/
-theorem icacheLineConsistentCheck_iff {st : SystemState} (hA : leafTranslationsAgree st)
-    (l : ICacheLine) : icacheLineConsistentCheck st l = true ↔ icacheLineConsistent st l := by
-  unfold icacheLineConsistentCheck icacheLineConsistent
-  rw [Bool.and_eq_true, tlbEntryConsistentCheck_iff hA]
-
-/-- **WS-SM SM7.D.4**: an executable Boolean check of the whole per-core
-invariant — what makes the **14th `proofLayerInvariantBundle` conjunct**
-runtime-verifiable, exactly as the 12th (`pendingBounded`) and 13th
-(`tlbInvalidationConsistent_perCore`) are. -/
-def icacheCoherentCheck_perCore (st : SystemState) : Bool :=
-  allCores.all (fun c =>
-    (icacheOnCore st c).lines.all (fun l => icacheLineConsistentCheck st l))
-
-/-- **WS-SM SM7.D.4**: the per-core check decides the per-core invariant. -/
-theorem icacheCoherentCheck_perCore_iff {st : SystemState} (hA : leafTranslationsAgree st) :
-    icacheCoherentCheck_perCore st = true ↔ icacheCoherent_perCore st := by
-  unfold icacheCoherentCheck_perCore icacheCoherent_perCore
-  have hmem : ∀ c : CoreId, c ∈ allCores := by intro c; simp [allCores]
-  constructor
-  · intro h c l hl
-    rw [← icacheLineConsistentCheck_iff hA]
-    rw [List.all_eq_true] at h
-    have hc := h c (hmem c)
-    rw [List.all_eq_true] at hc
-    exact hc l hl
-  · intro h
-    rw [List.all_eq_true]
-    intro c _
-    rw [List.all_eq_true]
-    intro l hl
-    rw [icacheLineConsistentCheck_iff hA]
-    exact h c l hl
 
 -- ============================================================================
 -- SM7.D.4 — cacheCoherency_cross_subsystem (the memory-subsystem capstone)

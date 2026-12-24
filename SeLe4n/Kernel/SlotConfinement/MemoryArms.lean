@@ -263,7 +263,7 @@ theorem vspaceMapFromFrameCap_confinedToCores
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st st' : SystemState)
     (hStep : vspaceMapFromFrameCap tid executingCore args st = .ok ((), st')) :
     observableSlotsConfinedToCores st st' [] := by
-  obtain ⟨_, _, frame, st1, -, -, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, frame, st1, -, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid executingCore args st st' hStep
   -- WS-BP BP7.1 (`v0.36.7`): the mapping record is one CNode store, and
   -- (PR #904 review, `v0.36.41`) the epoch tag a root store and a frame store —
@@ -407,7 +407,7 @@ theorem cspaceDeleteSlot_getObjectType? {addr : CSpaceAddr} {st st' : SystemStat
     · rw [storeObject_objects_ne st stC addr.cnode oid _ hk hInv hS]
   rw [← hTC]
   unfold SystemState.getObjectType?
-  rcases (spliceDeletedCdtNode_reach stC addr).agree hInvC oid with
+  rcases (spliceLostCdtNode_agree hInvC (st.slotFinalObject addr.cnode addr.slot) addr).1 oid with
     e | ⟨_, _, ha, hb, -⟩ | ⟨_, _, ha, hb, -⟩
   · rw [e]
   · rw [ha, hb]; rfl
@@ -426,10 +426,10 @@ theorem vspaceObjectOnlyWrite.getObjectType? {st st' : SystemState}
 /-- **The retire of a final capability's object whose destroy writes no core
 writes no scheduler and no machine state**: the registration release and the
 finalisation are nothing for it, and the retire keeps both. -/
-theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hIrq : retireTargetsIrqNode target = false)
     (hK : finalObjectWritesCores (st.getObjectType? (⟨target⟩ : SeLe4n.ObjId)) = false) :
-    SchedulerMachineFramed st (retireFinalisedObject ec target recorder st) := by
+    SchedulerMachineFramed st (retireFinalisedObject ec target finalWord st) := by
   have hRel : releaseFinalRegistration target st = st := by
     unfold releaseFinalRegistration
     split
@@ -449,7 +449,7 @@ theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target recorder : U
       | some k => rw [hT] at hK; cases k <;> simp_all [finalObjectWritesCores]
   unfold retireFinalisedObject
   rw [if_neg (by simp [hIrq]), hRel, hFin]
-  obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec target recorder st
+  obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec target finalWord st
   exact ⟨hs, hm⟩
 
 /-- A finalising delete that destroys no final capability writes no scheduler
@@ -462,8 +462,14 @@ theorem cspaceDeleteSlotFinalising_framed
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok executingCore addr st st' hStep
   obtain ⟨hs1, hm1⟩ := cspaceDeleteSlot_scheduler_machine addr st st1 hD
   obtain ⟨hs2, hm2⟩ := finaliseDestroyedCapabilities_framed executingCore _ _ st1 st2 hF
-  rw [h0, retireFinalisedObject_zero]
-  exact ⟨hs2.trans hs1, hm2.trans hm1⟩
+  obtain ⟨-, hs3, hm3⟩ :=
+    retireFinalObject_fields executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2
+  have hE : retireFinalisedObject executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2 =
+      retireFinalObject executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2 := by
+    simp [retireFinalisedObject, retireTargetsIrqNode, releaseFinalRegistration,
+      finaliseFinalObject_zero]
+  rw [h0, hE]
+  exact ⟨hs3.trans (hs2.trans hs1), hm3.trans (hm2.trans hm1)⟩
 
 /-- **A finalising delete whose core set is empty writes no scheduler and no
 machine state**: it destroys no final capability, or one naming an object whose
@@ -486,7 +492,7 @@ theorem cspaceDeleteSlotFinalising_framed_of_cores_nil
       (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId)) = false := by
     rw [hW2.getObjectType?, cspaceDeleteSlot_getObjectType? hInv hD]; exact hQ.2
   obtain ⟨hs3, hm3⟩ := retireFinalisedObject_framed_of_quiet executingCore _
-    (slotRetireRecorder st addr.cnode addr.slot) st2 hQ.1 hK
+    (st.slotFinalObject addr.cnode addr.slot) st2 hQ.1 hK
   exact ⟨hs3.trans (hs2.trans hs1), hm3.trans (hm2.trans hm1)⟩
 
 /-- WS-BP BP7.1 (`v0.36.7`), WS-ZA ZA5.4 part 23: **the live `.cspaceDelete` arm
@@ -563,7 +569,7 @@ theorem threadSlotSet_framed (ec : CoreId) {st : SystemState} {tid : SeLe4n.Thre
     SchedulerMachineFramed st (threadSlotSet ec st tid slot srcCNode srcSlot rights data) := by
   obtain ⟨hs, hm⟩ := threadSlotCopied_framed hT slot srcCNode srcSlot rights data
   obtain ⟨-, hs2, hm2⟩ := retireFinalObject_fields ec (threadSlotRetireTarget st tid.toObjId slot)
-    (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+    (st.slotFinalObject tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
   exact ⟨hs2.trans hs, hm2.trans hm⟩
 
@@ -654,29 +660,33 @@ theorem setIPCBufferOp_confinedToCores (ec : CoreId) (st st' : SystemState)
 -- occupied in the pre-state — available only because review round 17 rewrote
 -- the sweep's step to be *guarded* by `threadOccupiesCore`.
 
-/-- WS-ZA ZA5.4 part 14: **the carve writes no core.**  Its three object stores,
+/-- WS-ZA ZA5.4 part 14: **the carve writes no core.**  Its two object stores,
 the scrub, the capability insertion and the derivation edge keep the scheduler,
 and the scrub writes memory alone, so every core's register bank is kept. -/
 theorem untypedRetypeObject_confinedToCores (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (req : CarveRequest) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     observableSlotsConfinedToCores st st' [] := by
-  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
+  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, hE⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hObjInv hIdFresh hStep
-  obtain ⟨_, _, _, stUt, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStUt, hStCh, _, hStIdx⟩ :=
+  generalize UntypedChild.mk _ _ _ = ch at hE
+  subst hE
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
     untypedStage_ok_stores st st1 src untypedId childId _ _ hObjInv hRt
   have hS1 : st1.scheduler = st.scheduler :=
     (storeObject_scheduler_eq _ _ _ _ hStIdx).trans
-      ((storeObject_scheduler_eq _ _ _ _ hStCh).trans (storeObject_scheduler_eq _ _ _ _ hStUt))
+      (storeObject_scheduler_eq _ _ _ _ hStCh)
   have hM1 : st1.machine = st.machine :=
     (storeObject_machine_eq _ _ _ _ hStIdx).trans
-      ((storeObject_machine_eq _ _ _ _ hStCh).trans (storeObject_machine_eq _ _ _ _ hStUt))
+      (storeObject_machine_eq _ _ _ _ hStCh)
   have hS2 : st2.scheduler = st.scheduler := by
     rw [cspaceInsertSlot_preserves_scheduler _ st2 dst _ hIns, CarveRequest.scrub_scheduler, hS1]
-  refine observableSlotsConfinedToCores_nil_of_scheduler_regs_eq
-    (by rw [SystemState.cdtAddChild_scheduler, hS2]) (fun c => ?_)
+  have hS3 : ((st2.cdtAddChild src dst .retype).recordCarve untypedId ch).scheduler =
+      st.scheduler := (SystemState.cdtAddChild_scheduler _ _ _ _).trans hS2
+  refine observableSlotsConfinedToCores_nil_of_scheduler_regs_eq (by rw [hS3]) (fun c => ?_)
+  show (st2.cdtAddChild src dst .retype).machine.regsOnCore c = _
   rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ st2 dst _ hIns, ← hM1]
   cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
 

@@ -1,3 +1,86 @@
+## v0.37.183 — The kernel keeps no list a user program can stretch for its translations, page tables or carved objects (WS-SX SX53.3)
+
+### The TLB and instruction-cache views are proof-only
+
+The compiled kernel kept a list of the translations and instruction lines each
+core may have cached. Nothing decided on those lists, but a map added an entry,
+an unmap and an address-space release walked them, and an entry past a core's 48
+spare cells was a fresh heap object, so the length of the walk followed what a
+program mapped.
+
+- **No list at run time.** `perCoreTlb` and `perCoreICache` are ghost vectors
+  (`SeLe4n.GhostVector`): the theorems about what may stay cached
+  (`tlbInvalidationConsistent_perCore`, `icacheCoherent_perCore`) read them, and
+  the compiled kernel stores nothing for them. A fill, a drain and an
+  address-space invalidation each compile to the state unchanged
+  (`tlbFillOnCore_eq_ghost`, `tlbInvalidateAsidBroadcast_eq_ghost`,
+  `icBroadcastViews_eq_ghost`). The invalidations the kernel owes the hardware
+  are unchanged.
+- **Code removed.** The spare entry cells, their boot seeding, the in-place drains
+  and the runtime checks of the two views are deleted.
+- **Tests model the hardware.** A `Board` (`SeLe4n/Testing/HardwareCaches.lean`)
+  keeps each core's cached translations and lines beside a live kernel state and
+  retires only what the compiled kernel tells the hardware to retire, so the
+  suites test the operands the kernel emits.
+- **Loop bounds and allocations.** Ten of the 34 loops a user program could
+  stretch are gone. The allocation census's fresh total falls 322 to 311 and no
+  row grows.
+
+### Page tables are found by walking their entries
+
+An address space no longer keeps a list of its page tables. Every page map,
+unmap and table install walked that list, so the work grew with the number of
+tables the address space held.
+
+- **At most three reads.** A lookup reads one entry per level from the root
+  (`walkTable`), as seL4's `lookupPTSlot` does. An entry's second word names the
+  object of the table beneath it, so no list and no search is needed.
+- **One record of a table.** The entries are the only record. Every table a walk
+  finds carries the install record of the position it was found at
+  (`tableRefsRecorded`), so no table is found twice, and the leaf entries hold
+  every translation (`tableEntriesAgree`). Both are proved kept by the maps, the
+  unmaps, the retype, the deletes, the revoke and the boot.
+- **A detach writes three words of the parent and its own page.** Taking a table
+  out clears the entry that names it; everything beneath is out of reach at once,
+  as in seL4. The walk over the address space's other tables is gone.
+- **One walk per map.** `.vspaceMap` checks the walk once, before any write.
+- **Code removed.** The table list, its spare cells, the list walks and the
+  separate "every mapping has its tables" invariant are deleted.
+- **Boot check.** The root server's three tables must have non-zero object ids,
+  since `0` marks an entry that names no table, and the kernel's boot root is
+  refused when a top-level entry is valid.
+- **Test printing.** The suites' `Repr` instances for three deleted types had
+  become an instance for every type, so a failing check could print the wrong
+  text for a field. They are gone.
+
+### An untyped keeps no child list
+
+An untyped object kept a list of everything carved from it, and each child
+untyped its parent. Every carve and final delete searched those lists, and a
+final delete also climbed the derivation tree to find the untyped recording its
+object. seL4 stores neither: the relation is one its proofs state over the
+derivation tree.
+
+- **The records are proof-only.** `CarveRecords` sits erased in the derivation
+  tree. The untyped memory invariant, the tree's shape and the regions'
+  disjointness read it, and the compiled kernel stores nothing for it. An
+  untyped is now a region and a device flag.
+- **One flag for what a reset must know.** An object a final delete has to leave
+  in use marks its id range (`ObjIdPool.stranded`), and no untyped of a marked
+  range is reset. The carve reads the flag instead of a list.
+- **An untyped is carved again after an ASID pool is deleted.** Deleting the last
+  capability to a pool made from an untyped used to block that untyped's reset
+  for good. Nothing uses the page a pool was carved from, so the pool now leaves
+  the records and the untyped resets, as in seL4. The pool itself still stays in
+  the ASID table until SX53.4.
+- **Smaller carves.** Every carve allocates two heap cells fewer.
+- **Disjointness at any depth.** `untypedRegionsDisjoint` now excludes a pair by
+  the transitive relation (`CarvedFrom`). Excluding direct children alone was
+  false of three nested untypeds.
+- **Code removed.** The child lists, the parent word, the climb for the
+  recorder, the adoption of children at a retire, and the boot's check that no
+  configured untyped has children.
+
 ## v0.37.182 — Plans for improvements over seL4 (WS-ET registered, WS-VZ extended; docs only)
 
 Registers the improvements a ranking of seL4's own stated limitations found

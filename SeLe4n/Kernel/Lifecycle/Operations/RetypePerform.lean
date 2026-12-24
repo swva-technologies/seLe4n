@@ -83,7 +83,7 @@ theorem CarveRequest.scrub_eq_scrubAt (st : SystemState) (ut : UntypedObject) (i
 /-- WS-ZA ZA5.4: `untypedRetypePerformAt` as compiled.  Everything the carve
 reads of the untyped and of the invoked capability — the free index, the new
 object, the page's base and kind — is read before either is written, so the
-untyped records its child in its slot (`storeUntypedWith`) and the capability
+capability
 takes its advanced index in its own cell (`CNode.setFreeIndexCells`); the scrub
 reads words (`CarveRequest.scrubAt`), and the new capability goes into its
 slot's own words (`CNode.insert`). -/
@@ -97,16 +97,16 @@ noncomputable def untypedRetypePerformWords (srcCnode : SeLe4n.ObjId) (srcSlot :
       match st.getUntyped? untypedId with
       | some ut =>
         let idx := req.carveIndex ut (retypeFreeIndex st ⟨srcCnode, srcSlot⟩ utCap)
-        let newObj := req.object untypedId childId ut idx
+        let newObj := req.object childId ut idx
         let base := (untypedNextFrame ut idx).base
         let isDevice := ut.isDevice
         let size := req.size
-        let st1 := st.storeUntypedWith untypedId (·.allocated idx childId size)
-        let st2 := storedState childId newObj st1
+        let st2 := storedState childId newObj st
         let st3 := st2.storeCNodeWith srcCnode (·.setFreeIndexCells srcSlot (idx + size))
-        ((req.scrubAt st3 base isDevice).storeCNodeWith dstCnode
+        (((req.scrubAt st3 base isDevice).storeCNodeWith dstCnode
           (req.insertCap · dstSlot childId)).cdtAddChild
-            ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ .retype
+            ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ .retype).recordCarve
+              untypedId ⟨childId, idx, size⟩
       | none => st
     | _ => st
   | none => st
@@ -131,18 +131,14 @@ theorem untypedRetypePerformAt_eq_words (src dst : CSpaceAddr) (childId : SeLe4n
       cases hU : st.getUntyped? untypedId with
       | none => rfl
       | some ut =>
-        have hObj : st.objects[untypedId]? = some (.untyped ut) :=
-          (SystemState.getUntyped?_eq_some_iff st untypedId ut).mp hU
         dsimp only
         unfold untypedStageWrites
         rw [CarveRequest.scrub_eq_scrubAt]
-        have hS := SystemState.storeObject_untyped_eq_storeUntypedWith hObj
-          (·.allocated (req.carveIndex ut (retypeFreeIndex st ⟨sc, ss⟩ utCap)) childId req.size)
         rw [setCapFreeIndex_eq_impl]
         unfold setCapFreeIndexImpl
         have hF : ∀ cn : CNode, req.insertCap cn ds childId =
             cn.insert ds (req.capability childId) := fun cn => req.insertCap_eq cn ds childId
-        simp only [storedState, hS, hF]
+        simp only [hF]
     | _ => rfl
 
 /-! ## The carve read from its request's words
@@ -279,12 +275,12 @@ theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2
 
 /-- `CarveRequest.objectImpl` of the words: the object built with its cells, out of
 line, so the carve's new cells are built here alone. -/
-@[noinline] def CarveRequest.objectW (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject)
+@[noinline] def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
   match k with
   | 0 => .frame (untypedNextFrame ut idx)
-  | 1 => .untyped (untypedNextChild ut idx untypedId n)
+  | 1 => .untyped (untypedNextChild ut idx n)
   | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRoot ut idx)).unshareFresh
   | 3 => .pageTable (untypedNextPageTable ut idx)
   | 4 => (KernelObject.tcb (carvedTcb childId dom core)).unshareFresh
@@ -343,10 +339,10 @@ theorem CarveRequest.sizeW_eq :
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
   | _ + 11 => rfl
 
-theorem CarveRequest.objectW_eq (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject)
+theorem CarveRequest.objectW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx : Nat) :
-    CarveRequest.objectW untypedId childId ut idx k n dom core =
-      (CarveRequest.ofWords k n dom core).object untypedId childId ut idx := by
+    CarveRequest.objectW childId ut idx k n dom core =
+      (CarveRequest.ofWords k n dom core).object childId ut idx := by
   rw [CarveRequest.object_eq_impl]
   match k with
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
@@ -427,16 +423,16 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
         let idxW := alignedCarveIndexAt (CarveRequest.objectTypeW k) sizeW ut
           (retypeFreeIndexWord st ⟨srcCnode, srcSlot⟩ utCap)
         let idx := idxW.toNat
-        let newObj := CarveRequest.objectW untypedId childId ut idx k n dom core
+        let newObj := CarveRequest.objectW childId ut idx k n dom core
         let base := (untypedNextFrame ut idx).base
         let isDevice := ut.isDevice
-        let st1 := st.storeUntypedWith untypedId (·.allocated idx childId size)
-        let st2 := storedState childId newObj st1
+        let st2 := storedState childId newObj st
         let st3 := st2.storeCNodeWith srcCnode
           (·.setFreeIndexCellsWord srcSlot (idxW + sizeW))
-        (CarveRequest.storeCapW (CarveRequest.scrubAtW st3 base isDevice k) dstCnode dstSlot
+        ((CarveRequest.storeCapW (CarveRequest.scrubAtW st3 base isDevice k) dstCnode dstSlot
           childId k).cdtAddChild
-            ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ .retype
+            ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ .retype).recordCarve
+              untypedId ⟨childId, idx, size⟩
       | none => st
     | _ => st
   | none => st

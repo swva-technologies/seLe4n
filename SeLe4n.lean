@@ -213,8 +213,8 @@ import SeLe4n.Kernel.Architecture.TlbShootdownLockSet
 -- tlbInvalidationConsistent_perCore, the 13th proofLayerInvariantBundle
 -- conjunct) — mounted on `SystemState.perCoreTlb`.
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
+import SeLe4n.Kernel.Architecture.TableWalk
 import SeLe4n.Kernel.Architecture.TableReferences
-import SeLe4n.Kernel.Architecture.MappingCoverage
 -- WS-SM SM7.D: the per-core **instruction-cache** model — the cache-side
 -- companion of `PerCoreTlbModel`.  `IC IALLU` reaches only the executing PE,
 -- so the kernel must issue the inner-shareable broadcast variant
@@ -344,8 +344,7 @@ import SeLe4n.Kernel.Scheduler.PriorityInheritance.ChainFootprint
 -- the arms' definitions in `Kernel.API`, which no kernel module downstream of
 -- the API imports.
 import SeLe4n.Kernel.MappingRecordPreservation
-import SeLe4n.Kernel.MappingCoveragePreservation
-import SeLe4n.Kernel.MappingCoverageLifecycle
+import SeLe4n.Kernel.TableRecordLifecycle
 -- The table links agree with the installed tables' entries (WS-SX SX53.3 part
 -- 3.3): kept by the table install, the table unmap and the finalisation's detach.
 import SeLe4n.Kernel.TableEntryDetach

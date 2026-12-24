@@ -197,7 +197,7 @@ bytes, which every security label shares.
         match retypeWindowSlotsRefusal st dst.cnode dst.slot 0 count with
         | some e => some e
         | none =>
-          if !retypeResetAdmitted st src ut then some .revocationRequired
+          if !retypeResetAdmitted st src untypedId then some .revocationRequired
           else
           -- The free index read once, for the check and for the bytes left.
           let idx := retypeFreeIndexWord st src utCap
@@ -355,6 +355,9 @@ theorem storeCNodeWith_idPools (st : SystemState) (id : SeLe4n.ObjId) (f : CNode
 theorem cdtAddChild_idPools (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
     (st.cdtAddChild p c op).idPools = st.idPools := by rw [SystemState.cdtAddChild_fields]
 
+theorem recordCarve_idPools (st : SystemState) (u : SeLe4n.ObjId) (ch : UntypedChild) :
+    (st.recordCarve u ch).idPools = st.idPools := rfl
+
 theorem CarveRequest.scrub_idPools (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : (req.scrub st ut idx).idPools = st.idPools := by
   cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
@@ -368,7 +371,7 @@ theorem untypedRetypePerformAt_idPools (src dst : CSpaceAddr) (childId : SeLe4n.
   split
   · split
     · split
-      · simp only [cdtAddChild_idPools, storeCNodeWith_idPools, CarveRequest.scrub_idPools,
+      · simp only [recordCarve_idPools, cdtAddChild_idPools, storeCNodeWith_idPools, CarveRequest.scrub_idPools,
           untypedStageWrites, setCapFreeIndex, storedState_idPools]
       · rfl
     · rfl
@@ -396,7 +399,7 @@ single carve at a fresh id keeps is kept by the chain
 inductive RetypeCarveChain : SystemState → SystemState → Prop
   | done (st : SystemState) : RetypeCarveChain st st
   | carve {st st1 st' : SystemState} (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
-      (req : CarveRequest) (hF : carveIdFresh st src childId)
+      (req : CarveRequest) (hF : carveIdFresh st childId)
       (h : untypedRetypeObject src childId dst req st = .ok ((), st1))
       (rest : RetypeCarveChain st1 st') : RetypeCarveChain st st'
 
@@ -406,15 +409,14 @@ do. -/
 theorem untypedRetypeObject_preserves_objects_invExt {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
     (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     st'.objects.invExt := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh hStep
-  obtain ⟨_, _, _, stUt, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStUt, hStCh, _, hStIdx⟩ :=
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
     untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hInvUt := storeObject_preserves_objects_invExt _ _ _ _ hInv hStUt
-  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInvUt hStCh
+  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInv hStCh
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvCh hStIdx
   have hInvZ : (req.scrub st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))).objects.invExt := by
     rw [CarveRequest.scrub_objects]; exact hInv1
@@ -426,9 +428,9 @@ reflexive and transitive and holds across each successful carve from a state
 satisfying `P`, where every carve keeps `P`, holds across the chain. -/
 theorem RetypeCarveChain.rel {P : SystemState → Prop} {R : SystemState → SystemState → Prop}
     (hRefl : ∀ s, R s s) (hTrans : ∀ {a b c}, R a b → R b c → R a c)
-    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
-    (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
     {st st' : SystemState} (h : RetypeCarveChain st st') (hP : P st) : R st st' := by
   induction h with
@@ -437,7 +439,7 @@ theorem RetypeCarveChain.rel {P : SystemState → Prop} {R : SystemState → Sys
 
 /-- **An invariant every single carve keeps, the chain keeps.** -/
 theorem RetypeCarveChain.preserves {P : SystemState → Prop}
-    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
     {st st' : SystemState} (h : RetypeCarveChain st st') (hP : P st) : P st' := by
   induction h with
@@ -455,9 +457,9 @@ inductive RetypeWindowSteps : SystemState → SystemState → Prop
 /-- **What every single carve and the draw do, the window does.** -/
 theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → SystemState → Prop}
     (hRefl : ∀ s, R s s) (hTrans : ∀ {a b c}, R a b → R b c → R a c)
-    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
-    (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hStep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → R s s1)
     (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → R s { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : R st st' := by
@@ -467,7 +469,7 @@ theorem RetypeWindowSteps.rel {P : SystemState → Prop} {R : SystemState → Sy
 
 /-- **An invariant every single carve and the draw keep, the window keeps.** -/
 theorem RetypeWindowSteps.preserves {P : SystemState → Prop}
-    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s src childId →
+    (hKeep : ∀ {src dst childId req s s1}, P s → carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) → P s1)
     (hDraw : ∀ {s : SystemState} (pools : Array ObjIdPool), P s → P { s with idPools := pools })
     {st st' : SystemState} (h : RetypeWindowSteps st st') (hP : P st) : P st' := by

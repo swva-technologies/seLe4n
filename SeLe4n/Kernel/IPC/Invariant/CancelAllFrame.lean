@@ -1641,7 +1641,7 @@ theorem roots_iff {st st' : SystemState} (h : finaliseWriteAny st st') (oid : Se
 so every leaf word stays. -/
 theorem objectsFall {st st' : SystemState} (h : finaliseWriteAny st st') :
     Architecture.objectsFall st st' :=
-  ⟨fun _ r' hr => ⟨r', h.keeps' hr (fun hw => hw.not_vspaceRoot rfl), Architecture.tablesFall.refl _⟩,
+  ⟨fun _ r' hr => ⟨r', h.keeps' hr (fun hw => hw.not_vspaceRoot rfl), Architecture.rootFalls.refl _⟩,
     fun _ t' ht => ⟨t', h.keeps' ht (fun hw => hw.not_pageTable rfl),
       Architecture.entriesFall.refl _⟩⟩
 
@@ -1684,7 +1684,7 @@ structure FinaliseFrameAny (st st' : SystemState) : Prop where
 theorem FinaliseFrame.any {st st' : SystemState} (h : FinaliseFrame st st') :
     FinaliseFrameAny st st' :=
   ⟨h.cdt, h.asidPools, h.invExt, .of_write h.write, ⟨by rw [h.rest], by rw [h.rest], by rw [h.rest],
-    h.capacity, by rw [h.rest], h.asidPools,
+    h.capacity, ⟨by rw [h.rest], by rw [h.cdt]⟩, h.asidPools,
     fun _ => ⟨h.invExt, (finaliseWriteAny.of_write h.write).asidPoolAt?⟩⟩⟩
 
 /-- WS-ZA ZA6.3: a write of the contexts' release-queue fields alone is a
@@ -1745,7 +1745,7 @@ theorem preserves_teardownWellFormed {st st' : SystemState} (h : FinaliseFrameAn
   refine ⟨teardownWellFormed_of_roots_eq h.invExt h.asidLookup
     (h.write.roots_iff) hW, fun oid r' hR => ⟨r', (h.write.roots_iff oid r').1 hR, rfl,
       fun _ _ hm => hm, Architecture.leafWordsFall_of_objectsFall h.write.objectsFall oid,
-      fun _ hs => hs, fun hb => by
+      Architecture.entriesFall.refl _, fun hb => by
         rwa [h.asidLookup] at hb⟩⟩
 
 theorem slotCapAt {st st' : SystemState} (h : FinaliseFrameAny st st') (r : SlotRef) :
@@ -1764,8 +1764,8 @@ theorem getUntyped? {st st' : SystemState} (h : FinaliseFrameAny st st') :
 
 /-- WS-UC UC2: **a finalisation step keeps the bookkeeping in agreement**: it
 keeps every object's kind and moves no ghost. -/
-theorem bookkeepingAgrees {st st' : SystemState} (h : FinaliseFrameAny st st')
-    (hB : st.bookkeepingAgrees) : st'.bookkeepingAgrees :=
+theorem bookkeepingAgrees {p : SeLe4n.ObjId → Prop} {st st' : SystemState}
+    (h : FinaliseFrameAny st st') (hB : st.bookkeepingAgreesBut p) : st'.bookkeepingAgreesBut p :=
   hB.of_kept ⟨h.ghosts.index, h.ghosts.indexSet, h.ghosts.types, fun x => by
     rcases h.write x with e | ⟨pre, post, hp, hq, ht, -⟩
     · rw [e]
@@ -2845,7 +2845,7 @@ theorem returnDonatedSchedContext {st st' : SystemState} {serverTid : SeLe4n.Thr
   have eA : st'.asidPools = s4.asidPools := by rw [hEq]
   exact ⟨eC.trans f4.cdt, eA.trans f4.asidPools, eO ▸ f4.invExt,
     fun k => by rw [eO]; exact f4.write k,
-    SystemState.ghostsKept.trans (by rw [hEq]; exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) f4.ghosts⟩
+    SystemState.ghostsKept.trans (by rw [hEq]; exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩) f4.ghosts⟩
 
 /-- **The pop of a context no thread holds**: the context's store, the pop's
 two reply stores, then the recipient's binding rewrite. -/
@@ -2976,7 +2976,7 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId}
         ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
         (Or.inl (finaliseWritable_schedContext y)) rfl rfl
         (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
-        (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, rfl, rfl,
+        (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, ⟨rfl, rfl⟩, rfl,
           fun _ => ⟨ObjectStore.invExt_insert _ _ _ hI,
             SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReplyCode := 0 })
               ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
@@ -3014,7 +3014,7 @@ theorem cutUnstack {s s1 : SystemState} {scId : SeLe4n.SchedContextId}
         ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
         (Or.inl (finaliseWritable_schedContext y)) rfl rfl
         (by dsimp only; exact ObjectStore.getElem?_insert_self s1.objects _ _ hI)
-        (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, rfl, rfl,
+        (fun oid hne => ObjectStore.getElem?_insert_ne s1.objects _ hne hI), ⟨rfl, rfl, rfl, ObjectStore.capacity_le_insert _ _ _, ⟨rfl, rfl⟩, rfl,
           fun _ => ⟨ObjectStore.invExt_insert _ _ _ hI,
             SystemState.asidPoolAt?_of_pointwise (o' := .schedContext { y with scReplyCode := 0 })
               ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG)
@@ -3509,7 +3509,7 @@ theorem revokeService_finaliseFrameAny {sid : ServiceId} {st st' : SystemState}
     · exact Or.inr ⟨_, _, hE, hE', rfl, rfl, Or.inl (Or.inr (Or.inl rfl))⟩
   obtain ⟨_, _, _, rfl⟩ := revokeService_ok h
   exact ⟨rfl, rfl, hRw.invExt hInv, hW,
-    ⟨rfl, rfl, rfl, by capacity_kept, rfl, rfl, fun _ => ⟨hRw.invExt hInv, hW.asidPoolAt?⟩⟩⟩
+    ⟨rfl, rfl, rfl, by capacity_kept, ⟨rfl, rfl⟩, rfl, fun _ => ⟨hRw.invExt hInv, hW.asidPoolAt?⟩⟩⟩
 
 /-- **What a revocation keeps**: every object but an endpoint, read either way. -/
 theorem revokeService_back {sid : ServiceId} {st st' : SystemState}
@@ -3572,17 +3572,17 @@ theorem finaliseReleased_frame (target : UInt64) (st : SystemState) (hInv : st.o
 only shrinks the roots**: the release's, the finalisation's, then the retire's
 (`retireFinalObject_preserves_teardownWellFormed`). -/
 theorem retireFinalisedObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
-    teardownWellFormed (retireFinalisedObject ec target recorder st) ∧
-      vspaceRootsShrink st (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨_, hR⟩ | ⟨_, hR⟩
+    (target finalWord : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
+    teardownWellFormed (retireFinalisedObject ec target finalWord st) ∧
+      vspaceRootsShrink st (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨_, hR⟩ | ⟨_, hR⟩
   · rw [hR]
     exact ⟨teardownWellFormed_of_tables_eq (retireIrqNode_objects _ _)
       (retireIrqNode_asidPools _ _) hW, vspaceRootsShrink_of_pools_eq (retireIrqNode_objects _ _) (retireIrqNode_asidPools _ _)⟩
   rw [hR]
   obtain ⟨h0, s0⟩ := (releaseFinalRegistration_frame target st hW.1).preserves_teardownWellFormed hW
   obtain ⟨h1, s1⟩ := finaliseFinalObject_preserves_teardownWellFormed target _ h0
-  obtain ⟨h2, s2⟩ := retireFinalObject_preserves_teardownWellFormed ec target recorder _ h1
+  obtain ⟨h2, s2⟩ := retireFinalObject_preserves_teardownWellFormed ec target finalWord _ h1
   exact ⟨h2, s0.trans (s1.trans s2)⟩
 
 end SeLe4n.Kernel

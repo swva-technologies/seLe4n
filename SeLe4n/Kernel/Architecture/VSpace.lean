@@ -75,12 +75,12 @@ theorem resolveAsidRoot_some_ne_invalid {st : SystemState} {asid : SeLe4n.ASID}
   simp [resolveAsidRoot]
 
 /-- **WS-BP BP7.1 (`v0.36.12`): the address space `asid` names can take a mapping
-at `vaddr`** — its root's walk is complete there (`VSpaceRoot.translationReady`).
+at `vaddr`** — the walk there reaches a leaf table (`walkMissingLevel?`).
 An ASID that resolves to no root answers `true`: that case is the mapping's own
 refusal to make (`.asidNotBound`), not this one's. -/
 def asidTranslationReady (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
-  | some (_, root) => root.translationReady vaddr
+  | some (rootId, _) => (walkMissingLevel? st rootId vaddr).isNone
   | none => true
 
 /-- WS-SX SX53.3 part 3.6: **seL4's refusal of a frame map whose walk stops
@@ -88,56 +88,73 @@ short**: `decodeARMFrameInvocation` (`ARMPageMap`) refuses a map where
 `lookupPTSlot`'s `ptBitsLeft` is not the frame's page bits with
 `seL4_FailedLookup`, `failedLookupWasSource = false` and the lookup fault
 `lookup_fault_missing_capability_new(ptBitsLeft)`, the bits here
-`VSpaceRoot.walkBitsLeft`.  The specification; the arms answer it through
+`walkBitsLeft`.  The specification; the arms answer it through
 `mapWalkRefused`, whose every branch is a constant result. -/
-noncomputable def mapWalkRefusal (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : KernelError :=
-  .failedLookup false (.missingCapability (root.walkBitsLeft vaddr))
+noncomputable def mapWalkRefusal (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) : KernelError :=
+  .failedLookup false (.missingCapability (walkBitsLeft st rootId vaddr))
 
 /-- **The refusal is seL4's**: a failed lookup that was not the source's, its
 lookup fault a missing capability with the bits the walk left. -/
-theorem mapWalkRefusal_eq (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    mapWalkRefusal root vaddr =
-      .failedLookup false (.missingCapability (root.walkBitsLeft vaddr)) := rfl
+theorem mapWalkRefusal_eq (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) :
+    mapWalkRefusal st rootId vaddr =
+      .failedLookup false (.missingCapability (walkBitsLeft st rootId vaddr)) := rfl
 
 /-- **The refusal's reply words, in seL4's message-register order**
 (`setMRs_syscall_error`, then `setMRs_lookup_failure`): three words, `MR0` the
 `wasSource` flag 0, `MR1` the lookup-fault type `seL4_MissingCapability` (2) and
 `MR2` the bits left; nothing past them. -/
-theorem mapWalkRefusal_payload (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    (mapWalkRefusal root vaddr).payloadLength = 3 ∧
-    (mapWalkRefusal root vaddr).payloadWord 0 = 0 ∧
-    (mapWalkRefusal root vaddr).payloadWord 1 = 2 ∧
-    (mapWalkRefusal root vaddr).payloadWord 2 = (root.walkBitsLeft vaddr).toUInt64 ∧
-    (mapWalkRefusal root vaddr).payloadWord 3 = 0 := by
+theorem mapWalkRefusal_payload (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) :
+    (mapWalkRefusal st rootId vaddr).payloadLength = 3 ∧
+    (mapWalkRefusal st rootId vaddr).payloadWord 0 = 0 ∧
+    (mapWalkRefusal st rootId vaddr).payloadWord 1 = 2 ∧
+    (mapWalkRefusal st rootId vaddr).payloadWord 2 = (walkBitsLeft st rootId vaddr).toUInt64 ∧
+    (mapWalkRefusal st rootId vaddr).payloadWord 3 = 0 := by
   rw [mapWalkRefusal_eq]
   simp [KernelError.payloadLength, KernelError.payloadWord, LookupFault.wordCount,
     LookupFault.word, LookupFault.typeWord]
 
+/-- The refusal of a walk that stops at the root's entry: 39 bits left.  Each
+stop's error is a constant of its own, so a branch that has tested an entry
+names it and builds nothing. -/
+@[noinline] def mapWalkMissingLevelOne : KernelError := .failedLookup false (.missingCapability 39)
+
+/-- The refusal of a walk that stops at a level-1 table's entry: 30 bits left. -/
+@[noinline] def mapWalkMissingLevelTwo : KernelError := .failedLookup false (.missingCapability 30)
+
+/-- The refusal of a walk that stops at a level-2 table's entry: 21 bits left. -/
+@[noinline] def mapWalkMissingLevelThree : KernelError :=
+  .failedLookup false (.missingCapability 21)
+
+/-- The refusal of a walk that reaches a leaf table: the page's 12 bits left. -/
+@[noinline] def mapWalkMissingLeaf : KernelError := .failedLookup false (.missingCapability 12)
+
 /-- **The refusal as the arms answer it**: the error result itself, one
 constant per branch of the walk (`mapWalkRefused_eq`), so a refused map builds
 neither the error nor the result that carries it. -/
-def mapWalkRefused {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+def mapWalkRefused {α : Type} (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) :
     Except KernelError α :=
-  -- one test for both of the walk's first stops, so neither answer is built
-  -- from the flag it tested (the answers stay constants)
-  if root.tableBase.isNone || !VSpaceRoot.slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then
-    .error (.failedLookup false (.missingCapability 39))
-  else if !VSpaceRoot.slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then
-    .error (.failedLookup false (.missingCapability 30))
-  else if !VSpaceRoot.slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then
-    .error (.failedLookup false (.missingCapability 21))
-  else .error (.failedLookup false (.missingCapability 12))
+  let t1 := rootTableWordW st rootId (PageTableSlot.indexOfW 1 vaddr)
+  if t1 == 0 then .error mapWalkMissingLevelOne
+  else
+    let t2 := nextTableWordW st t1 (PageTableSlot.indexOfW 2 vaddr)
+    if t2 == 0 then .error mapWalkMissingLevelTwo
+    else if nextTableWordW st t2 (PageTableSlot.indexOfW 3 vaddr) == 0 then
+      .error mapWalkMissingLevelThree
+    else .error mapWalkMissingLeaf
 
-@[simp] theorem mapWalkRefused_eq {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    (mapWalkRefused root vaddr : Except KernelError α) = .error (mapWalkRefusal root vaddr) := by
-  unfold mapWalkRefused mapWalkRefusal VSpaceRoot.walkBitsLeft
-  simp only [VSpaceRoot.slotPresentInW_eq, PageTableSlot.toNat_indexOfW,
-    show (1 : UInt64).toNat = 1 from rfl, show (2 : UInt64).toNat = 2 from rfl,
-    show (3 : UInt64).toNat = 3 from rfl]
-  cases root.tableBase.isNone <;>
-    cases VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
-    cases VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>
-    cases VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;> rfl
+@[simp] theorem mapWalkRefused_eq {α : Type} (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) :
+    (mapWalkRefused st rootId vaddr : Except KernelError α) =
+      .error (mapWalkRefusal st rootId vaddr) := by
+  unfold mapWalkRefused mapWalkRefusal walkBitsLeft
+  rw [walkMissingLevel?_eq_words]
+  unfold walkMissingLevelW
+  dsimp only
+  split
+  · rfl
+  · split
+    · rfl
+    · split <;> rfl
 
 /-- **The map's refusal where the walk to `vaddr` in the address space `asid`
 names stops short** (`mapWalkRefusal` of the root it resolves to).  An ASID that
@@ -147,7 +164,7 @@ function's answer for it is never read. -/
 noncomputable def asidWalkRefusal (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     KernelError :=
   match resolveAsidRoot st asid with
-  | some (_, root) => mapWalkRefusal root vaddr
+  | some (rootId, _) => mapWalkRefusal st rootId vaddr
   | none => .asidNotBound
 
 /-- `asidWalkRefusal` as the live arm answers it: the error result itself,
@@ -155,7 +172,7 @@ each branch a constant (`asidWalkRefused_eq`). -/
 def asidWalkRefused {α : Type} (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Except KernelError α :=
   match resolveAsidRoot st asid with
-  | some (_, root) => mapWalkRefused root vaddr
+  | some (rootId, _) => mapWalkRefused st rootId vaddr
   | none => .error .asidNotBound
 
 @[simp] theorem asidWalkRefused_eq {α : Type} (st : SystemState) (asid : SeLe4n.ASID)
@@ -165,24 +182,24 @@ def asidWalkRefused {α : Type} (st : SystemState) (asid : SeLe4n.ASID) (vaddr :
   unfold asidWalkRefused asidWalkRefusal
   cases resolveAsidRoot st asid with
   | none => rfl
-  | some p => exact mapWalkRefused_eq _ _
+  | some p => exact mapWalkRefused_eq _ _ _
 
-/-- **The refusal reads the address space alone**: two states whose ASID
-resolves to roots with the same table page and table slots answer the same
-refusal, so its words tell the caller nothing but the shape of the walk in the
-address space its own capability names. -/
+/-- **The refusal reads the walk alone**: two states whose ASID resolves to
+address spaces whose walks stop at the same level answer the same refusal, so
+its words tell the caller nothing but the shape of the walk in the address space
+its own capability names. -/
 theorem asidWalkRefusal_congr {st₁ st₂ : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {id₁ id₂ : SeLe4n.ObjId} {r₁ r₂ : VSpaceRoot}
     (h₁ : resolveAsidRoot st₁ asid = some (id₁, r₁))
     (h₂ : resolveAsidRoot st₂ asid = some (id₂, r₂))
-    (hBase : r₁.tableBase = r₂.tableBase) (hTables : r₁.tables = r₂.tables) :
+    (hWalk : walkMissingLevel? st₁ id₁ vaddr = walkMissingLevel? st₂ id₂ vaddr) :
     asidWalkRefusal st₁ asid vaddr = asidWalkRefusal st₂ asid vaddr := by
-  unfold asidWalkRefusal mapWalkRefusal VSpaceRoot.walkBitsLeft
+  unfold asidWalkRefusal mapWalkRefusal walkBitsLeft
   rw [h₁, h₂]
-  simp only [hBase, hTables]
+  simp only [hWalk]
 
-/-- **The leaf table of the walk to `vaddr`**: the page table the root `asid`
-resolves to holds at its level-3 slot for the address, the table whose entry
+/-- **The leaf table of the walk to `vaddr`**: the page table the walk of the
+address space `asid` resolves to finds at level 3 for the address, the table whose entry
 for the page seL4's `storePTE` writes on a map and invalidates on an unmap;
 `none` where the ASID resolves to no root or the root holds no such table.
 What a frame map's or unmap's footprint locks beside the root
@@ -193,27 +210,27 @@ at decode time. -/
 noncomputable def leafTableAt? (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Option SeLe4n.ObjId :=
   match resolveAsidRoot st asid with
-  | some (_, root) => (root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr)).map (·.table)
+  | some (rootId, _) =>
+    if walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr) = 0 then none
+    else some ⟨walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr)⟩
   | none => none
 
-/-- **A root ready for a mapping at `vaddr` has its leaf table**: the walk is
-complete, so its level-3 slot for the address is present. -/
+/-- **A root ready for a mapping at `vaddr` has its leaf table**: the walk
+reaches one. -/
 theorem leafTableAt?_of_translationReady {st : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
     (hR : resolveAsidRoot st asid = some (rootId, root))
     (hReady : asidTranslationReady st asid vaddr = true) :
-    ∃ s, root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr) = some s ∧
-      leafTableAt? st asid vaddr = some s.table := by
+    walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr) ≠ 0 ∧
+      leafTableAt? st asid vaddr =
+        some ⟨walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr)⟩ := by
   unfold asidTranslationReady at hReady
   rw [hR] at hReady
-  unfold VSpaceRoot.translationReady VSpaceRoot.walkComplete VSpaceRoot.translationLevels at hReady
-  simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at hReady
-  obtain ⟨-, -, -, h3⟩ := hReady
-  obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 h3
-  refine ⟨s, hs, ?_⟩
+  have h0 := (walkMissingLevel?_none_iff st rootId vaddr).1 (Option.isNone_iff_eq_none.1 hReady)
+  refine ⟨h0, ?_⟩
   unfold leafTableAt?
   rw [hR]
-  simp [hs]
+  exact if_neg h0
 
 /-- WS-H11/A-05: Default physical address space bound: 48 bits, the widest
     output address a stage-1 page descriptor holds (bits 12..47).
@@ -344,10 +361,10 @@ def vspaceMapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PA
               -- recorded for the syscall seam.  WS-SX SX53.3 part 3.5.2: and
               -- the page's leaf entry written in place, its descriptor and a
               -- zero second word, as seL4's `storePTE`.
-              storeThenWriteEntry rootId (.vspaceRoot root')
-                rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0
+              storeThenWriteLeaf rootId (.vspaceRoot root')
+                rootId vaddr (userPageDescriptorValue paddr perms) 0
                 (recordPhysicalWrites st
-                  (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList)
+                  (descriptorStore? st rootId vaddr (userPageDescriptorValue paddr perms)).toList)
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -401,8 +418,8 @@ def vspaceUnmapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
           -- WS-BP BP7.2: the invalid descriptor that makes memory agree.
           -- WS-SX SX53.3 part 3.5.2: and the page's leaf entry written
           -- invalid in place, both words zero, as seL4's `InvalidPTE`.
-          storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) 0 0
-            (recordPhysicalWrites st (descriptorStore? st root' vaddr 0).toList)
+          storeThenWriteLeaf rootId (.vspaceRoot root') rootId vaddr 0 0
+            (recordPhysicalWrites st (descriptorStore? st rootId vaddr 0).toList)
 
 /-- **The translation `vaddr`'s leaf entry holds** in the address space at
 `rootId`: the page its descriptor names and the permissions it encodes
@@ -460,14 +477,14 @@ theorem leafTranslationAt?_of_objects_eq {st st' : SystemState} (hO : st'.object
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafTranslationAt? st' rootId v = leafTranslationAt? st rootId v := by
   simp only [leafTranslationAt?, leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    SystemState.getVSpaceRoot?, SystemState.getPageTable?, hO]
+    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
 
 /-- A leaf descriptor reads the object table alone. -/
 theorem leafDescriptorAt_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafDescriptorAt st' rootId v = leafDescriptorAt st rootId v := by
   simp only [leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    SystemState.getVSpaceRoot?, SystemState.getPageTable?, hO]
+    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
 
 /-- **A leaf entry holding a page descriptor reads back as that page's
 translation**, for a page-aligned address inside the 48-bit output range. -/

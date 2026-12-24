@@ -1385,16 +1385,36 @@ def frozenCspaceMint (rootId : SeLe4n.ObjId) (slot : SeLe4n.Slot)
     | some _ => .error .objectNotFound
     | none => .error .objectNotFound
 
+/-- The frozen mirror of `Architecture.nextTableWord`: the table entry `index`
+of the page table `table` names, `0` where `table` is `0` or no page table. -/
+@[inline] def frozenNextTableWord (st : FrozenSystemState) (table : UInt64) (index : Nat) : UInt64 :=
+  if table == 0 then 0
+  else match st.getPageTable? ⟨table⟩ with
+    | some t => t.entries.secondWord index
+    | none => 0
+
+/-- The frozen mirror of `Architecture.walkTable`: the page table at
+`(level, index)` below `root`, one entry read per level, `0` where the walk
+stops short of it. -/
+def frozenWalkTable (st : FrozenSystemState) (root : FrozenVSpaceRoot) : Nat → Nat → UInt64
+  | 0, _ => 0
+  | 1, index =>
+    if root.tableBase.isSome && decide (index < 512) then root.topEntries.secondWord index else 0
+  | level + 2, index =>
+    frozenNextTableWord st (frozenWalkTable st root (level + 1) (index >>> 9)) index
+
 /-- WS-BP BP7.1 (`v0.36.12`): the frozen mirror of
 `Architecture.pageTableInstallLive` — the table's record names a root, and that
-root holds the slot the record names, for this table. -/
+root's walk finds this table at the position the record names. -/
 def frozenPageTableInstallLive (st : FrozenSystemState) (id : SeLe4n.ObjId) : Bool :=
   match st.getObject? id with
   | some (.pageTable p) =>
     match p.installedIn with
     | some inst =>
       match st.getObject? inst.root with
-      | some (.vspaceRoot root) => root.tables.contains (inst.slotFor id)
+      | some (.vspaceRoot root) =>
+        id.word != 0 && decide (inst.level ≤ 3) &&
+          frozenWalkTable st root inst.level inst.index == id.word
       | _ => false
     | none => false
   | _ => false
@@ -1444,8 +1464,8 @@ def frozenCspaceDelete (rootId : SeLe4n.ObjId) (slot : SeLe4n.Slot)
 
 /-- Q7-C4: Frozen VSpace lookup — resolve virtual address in frozen state.
 WS-SX words row: read on the leaf entry, as `vspaceLookupFull`
-(`Architecture.leafTranslationAt?`): the leaf table the root's level-3 slot
-names, its entry for the page, decoded. -/
+(`Architecture.leafTranslationAt?`): the leaf table the root's walk
+finds, its entry for the page, decoded. -/
 def frozenVspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     : FrozenKernel (SeLe4n.PAddr × PagePermissions) :=
   fun st =>
@@ -1455,12 +1475,12 @@ def frozenVspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         | some vsr =>
             if vsr.asid == asid then
               let k := SeLe4n.Kernel.Architecture.leafEntryIndex vaddr
+              let table := frozenWalkTable st vsr 3 (k >>> 9)
               let d :=
-                if VSpaceRoot.slotPresentIn 3 (k >>> 9) vsr.tables then
-                  match st.getPageTable? (VSpaceRoot.slotTableIn 3 (k >>> 9) vsr.tables) with
+                if table == 0 then 0
+                else match st.getPageTable? ⟨table⟩ with
                   | some t => t.entries.descriptorWord k
                   | none => 0
-                else 0
               if vaddr.pageOffset != 0 || d == 0 then .error .translationFault
               else .ok ((SeLe4n.PAddr.ofNat (d &&& SeLe4n.Kernel.Architecture.outputAddrMask).toNat,
                 SeLe4n.Kernel.Architecture.descriptorPermissions d), st)

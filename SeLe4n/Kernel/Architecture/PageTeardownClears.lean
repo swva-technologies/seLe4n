@@ -86,7 +86,7 @@ theorem teardownWellFormed_of_roots_eq {st st' : SystemState} (hInv : st'.object
 /-- **Every root after a step was a root before it, with no more**: the same
 ASID, no address mapped to a new entry, no leaf entry valid after the step
 that did not hold the same words before (`Architecture.leafWordsFall`: the
-teardown only clears leaf entries), and no new table slot, and its ASID binds
+teardown only clears leaf entries), and no new top-level entry, and its ASID binds
 it after the step only if it bound it before
 (WS-SX SX53.2 part 7: a step unbinds, as the retire and the pool delete do, but
 binds nothing).  What each of the teardown's writes does to the root it
@@ -97,12 +97,12 @@ def vspaceRootsShrink (st st' : SystemState) : Prop :=
       (∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
         r'.mappings[v]? = some e → r.mappings[v]? = some e) ∧
       Architecture.leafWordsFall st st' oid ∧
-      (∀ s ∈ r'.tables, s ∈ r.tables) ∧
+      Architecture.entriesFall r.topEntries r'.topEntries ∧
       (st'.asidLookup r'.asid = some oid → st.asidLookup r.asid = some oid)
 
 theorem vspaceRootsShrink.refl (st : SystemState) : vspaceRootsShrink st st :=
   fun _ r' h => ⟨r', h, rfl, fun _ _ hm => hm, Architecture.leafWordsFall.refl st _,
-    fun _ hs => hs, id⟩
+    Architecture.entriesFall.refl _, id⟩
 
 theorem vspaceRootsShrink.trans {s1 s2 s3 : SystemState}
     (hShrink1 : vspaceRootsShrink s1 s2) (hShrink2 : vspaceRootsShrink s2 s3) :
@@ -112,7 +112,7 @@ theorem vspaceRootsShrink.trans {s1 s2 s3 : SystemState}
   obtain ⟨r1, h1, ha1, hm1, he1, ht1, hb1⟩ := hShrink1 oid r2 h2
   exact ⟨r1, h1, ha2.trans ha1, fun v e hm => hm1 v e (hm2 v e hm),
     he1.trans he2,
-    fun s hs => ht1 s (ht2 s hs), fun hb => hb1 (hb2 hb)⟩
+    ht1.trans ht2, fun hb => hb1 (hb2 hb)⟩
 
 /-- A step that keeps the object table and binds no root anew shrinks the
 roots. -/
@@ -124,7 +124,7 @@ theorem vspaceRootsShrink_of_tables_eq {st st' : SystemState}
     (Architecture.objectsFall_of_objects fun _ _ h => by rw [← hO]; exact h)
   intro oid r' h
   rw [hO] at h
-  exact ⟨r', h, rfl, fun _ _ hm => hm, hF oid, fun _ hs => hs, hL _ _⟩
+  exact ⟨r', h, rfl, fun _ _ hm => hm, hF oid, Architecture.entriesFall.refl _, hL _ _⟩
 
 /-- A step that keeps the object and pool tables shrinks the roots. -/
 theorem vspaceRootsShrink_of_pools_eq {st st' : SystemState}
@@ -143,8 +143,8 @@ theorem vspaceRootsShrink_writeSlotEntry_deep {rootId : SeLe4n.ObjId} {level ind
   have hA := Architecture.writeSlotEntry_deep_asidLookup hL hInv h
   refine ⟨r', (Architecture.writeSlotEntry_deep_root_iff hL hInv h oid r').1 hr, rfl,
     fun _ _ hm => hm,
-    Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_writeSlotEntry_zero hInv h) oid,
-    fun _ hs => hs, fun hT => ?_⟩
+    Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_writeSlotEntry_zero h) oid,
+    Architecture.entriesFall.refl _, fun hT => ?_⟩
   rw [hA] at hT; exact hT
 
 /-- WS-SX SX53.3 part 3.5.2: **a write below the top level keeps the state well
@@ -165,11 +165,11 @@ theorem vspaceRootsShrink_of_store {st st' : SystemState} {rootId : SeLe4n.ObjId
     (hAsid : root'.asid = root.asid)
     (hSub : ∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
       root'.mappings[v]? = some e → root.mappings[v]? = some e)
-    (hFall : Architecture.tablesFall root root')
-    (hTab : ∀ s ∈ root'.tables, s ∈ root.tables) :
+    (hFall : Architecture.rootFalls root root')
+    (hTab : Architecture.entriesFall root.topEntries root'.topEntries) :
     vspaceRootsShrink st st' := by
   have hF := Architecture.leafWordsFall_of_objectsFall
-    (Architecture.objectsFall_storeObject hObjInv hObjRoot hStore
+    (Architecture.objectsFall_storeObject hObjRoot hStore
       (fun _ h => by cases h; exact ⟨root, rfl, hFall⟩) (fun _ h => by cases h))
   intro oid r' h
   by_cases hEq : oid = rootId
@@ -180,7 +180,7 @@ theorem vspaceRootsShrink_of_store {st st' : SystemState} {rootId : SeLe4n.ObjId
       rw [storeObject_asidLookup hStore hObjInv (SystemState.asidPoolAt?_of_kind hObjRoot), hAsid] at hb
       exact hb⟩
   · rw [storeObject_objects_ne st st' rootId oid _ hEq hObjInv hStore] at h
-    exact ⟨r', h, rfl, fun _ _ hm => hm, hF _, fun _ hs => hs, fun hb => by
+    exact ⟨r', h, rfl, fun _ _ hm => hm, hF _, Architecture.entriesFall.refl _, fun hb => by
       rw [storeObject_asidLookup hStore hObjInv (SystemState.asidPoolAt?_of_kind hObjRoot)] at hb
       exact hb⟩
 
@@ -254,7 +254,7 @@ theorem unmapPageState_tables {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
     let sS := Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0
       (storeObjectState rid (.vspaceRoot (r.unmapPage vaddr))
         (Architecture.recordPhysicalWrites st
-          (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList))
+          (Architecture.descriptorStore? st rid vaddr 0).toList))
     (unmapPageState ec asid vaddr st).objects = sS.objects ∧
       (unmapPageState ec asid vaddr st).asidPools = sS.asidPools := by
   intro sS
@@ -281,7 +281,7 @@ theorem unmapPageState_wellFormed {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
       Architecture.leafDescriptorAt (unmapPageState ec asid vaddr st) rid vaddr = 0 := by
   obtain ⟨-, hObj, hAsidR⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rid r hR
   let sR := Architecture.recordPhysicalWrites st
-    (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList
+    (Architecture.descriptorStore? st rid vaddr 0).toList
   let sS0 := storeObjectState rid (.vspaceRoot (r.unmapPage vaddr)) sR
   let sS := Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0 sS0
   have hWE : Architecture.writeSlotEntry rid 4 (Architecture.leafEntryIndex vaddr) 0 0 sS0 = .ok ((), sS) :=
@@ -293,10 +293,9 @@ theorem unmapPageState_wellFormed {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
   have hAsid : (r.unmapPage vaddr).asid = r.asid := VSpaceRoot.unmapPage_asid r vaddr
   have hSub := Architecture.VSpaceRoot.unmapPage_mappings_sub r _ vaddr rfl
   have hEpSub := Architecture.VSpaceRoot.unmapPage_mappingEpochs_sub r _ vaddr rfl
-  have hRest : (r.unmapPage vaddr).tables = r.tables := VSpaceRoot.unmapPage_tables r vaddr
   have hB := Architecture.storeObject_shrunkRoot_preserves_vspaceInvariantBundle
     sR sS0 rid r (r.unmapPage vaddr) hWR.2 hWR.1 hObjR hAsid hSub
-    (fun _ => ⟨hEpSub, fun s hs => hRest ▸ hs⟩) hStore
+    (fun _ => ⟨hEpSub, Architecture.entriesFall.refl _⟩) hStore
   have hWStored0 : teardownWellFormed sS0 :=
     ⟨storeObject_preserves_objects_invExt sR sS0 _ _ hWR.1 hStore, hB⟩
   have hWStored : teardownWellFormed sS :=
@@ -307,21 +306,15 @@ theorem unmapPageState_wellFormed {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
   have hShrink : vspaceRootsShrink st sS :=
     ((vspaceRootsShrink_of_pools_eq (st := st) (st' := sR) rfl rfl).trans
       (vspaceRootsShrink_of_store hWR.1 hObjR hStore hAsid hSub
-        (Architecture.tablesFall_of_eq hRest) (fun s hs => hRest ▸ hs))).trans
+        (Architecture.rootFalls_of_eq rfl rfl) (Architecture.entriesFall.refl _))).trans
       (vspaceRootsShrink_writeSlotEntry_deep (by decide) hWStored0.1 hWE)
   have hObj' : (unmapPageState ec asid vaddr st).objects[rid]? =
       some (.vspaceRoot (r.unmapPage vaddr)) := by
     rw [hO]
     exact (Architecture.writeSlotEntry_deep_root_iff (by decide) hWStored0.1 hWE rid _).2
       (storeObject_objects_eq sR sS0 rid _ hWR.1 hStore)
-  have hLeaf : Architecture.leafDescriptorAt sS rid vaddr = 0 := by
-    have hD : Architecture.leafDescriptorAt st rid vaddr ≠ 0 := by
-      intro h0; simp [h0] at hT
-    have hKeep := Architecture.leafDescriptorAt_storeRoot_tables hW.1 hObj hRest
-      (Architecture.recordPhysicalWrites_objects st _) hStore
-    obtain ⟨hP, hTb⟩ := Architecture.leafWalkReady_of_descriptor (st := sS0)
-      (by rw [hKeep]; exact hD)
-    exact Architecture.leafDescriptorAt_writeSlotEntry_self hWStored0.1 hP hTb hWE
+  have hLeaf : Architecture.leafDescriptorAt sS rid vaddr = 0 :=
+    Architecture.leafDescriptorAt_writeSlotEntry_zero hWE
   refine ⟨hW', hShrink.trans (vspaceRootsShrink_of_pools_eq hO hTP), ?_,
     by rw [Architecture.leafDescriptorAt_of_objects_eq hO]; exact hLeaf⟩
   have := resolveAsidRoot_of_root hW' hObj'
@@ -390,6 +383,43 @@ theorem unmapPageState_clears {ec : Concurrency.CoreId} {st : SystemState} {p : 
 -- ============================================================================
 -- §4  The unmap pass
 -- ============================================================================
+
+/-- **A page's unmap only lets objects fall**: it clears one leaf entry. -/
+theorem unmapPageState_objectsFall {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
+    {vaddr : SeLe4n.VAddr} {st : SystemState} {rid : SeLe4n.ObjId} {r : VSpaceRoot}
+    (hR : Architecture.resolveAsidRoot st asid = some (rid, r))
+    (hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) = false) :
+    Architecture.objectsFall st (unmapPageState ec asid vaddr st) := by
+  obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rid r hR
+  let sR := Architecture.recordPhysicalWrites st
+    (Architecture.descriptorStore? st rid vaddr 0).toList
+  let sS := storeObjectState rid (.vspaceRoot (r.unmapPage vaddr)) sR
+  have hStore : storeObject rid (.vspaceRoot (r.unmapPage vaddr)) sR = .ok ((), sS) :=
+    storeObject_eq_storeObjectState _ _ _
+  have hFall : Architecture.objectsFall st
+      (Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0 sS) :=
+    (Architecture.objectsFall_storeObject (st := sR) (old := .vspaceRoot r) hObj hStore
+      (fun _ h => ⟨r, rfl, by cases h; exact Architecture.rootFalls_of_eq rfl rfl⟩)
+      (fun _ h => by cases h)).trans
+    (Architecture.objectsFall_writeSlotEntry_zero
+      (Architecture.writeSlotEntry_eq_state _ _ _ _ _ _))
+  exact Architecture.objectsFall.trans hFall
+    (Architecture.objectsFall_of_objects fun _ _ h =>
+      (unmapPageState_tables (ec := ec) hR hT).1 ▸ h)
+
+/-- **The page teardown only lets objects fall.** -/
+theorem unmapLivePagesState_objectsFall (ec : Concurrency.CoreId) :
+    ∀ (ps : List MappedPage) (st : SystemState), teardownWellFormed st →
+      Architecture.objectsFall st (unmapLivePagesState ec ps st)
+  | [], st, _ => Architecture.objectsFall.refl st
+  | p :: rest, st, hW => by
+    unfold unmapLivePagesState
+    split
+    · next hL =>
+      obtain ⟨rid, r, hR, hT⟩ := mappedPageLive_unmapPage hL
+      exact (unmapPageState_objectsFall hR hT).trans
+        (unmapLivePagesState_objectsFall ec rest _ (unmapPageState_wellFormed (ec := ec) hW hR hT).1)
+    · exact unmapLivePagesState_objectsFall ec rest st hW
 
 /-- **The unmap pass clears every page it lists**, keeps the state well formed,
 and only shrinks roots — the result the finalising destroyers decided

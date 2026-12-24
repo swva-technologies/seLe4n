@@ -1034,7 +1034,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Architecture.tlbShootdownDrainOnCore
   , `SeLe4n.Kernel.Architecture.tlbShootdownLocal
   , `SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCore
-  , `SeLe4n.Kernel.Architecture.tlbShootdownLocalPerCoreRetire
   , `SeLe4n.Kernel.Architecture.vspaceLookup
   , `SeLe4n.Kernel.Architecture.vspaceLookupFull
   , `SeLe4n.Kernel.Architecture.vspaceMapPageChecked
@@ -1442,7 +1441,7 @@ def nonExecutedTransitionsPlain : List Name :=
   -- code form the dispatch runs off the request's words
   -- (`untypedRetypePerformCode_eq`, `CarveRequest.scrubAtW_eq`).  The
   -- statement over a built request (`untypedRetypePerformAt`) and its
-  -- untyped-record step (`untypedStageWrites`) are reached since
+  -- carve's step (`untypedStageWrites`) are reached since
   -- WS-SX SX6.3: the retype window runs them carve by carve.
   , `SeLe4n.Kernel.untypedRetypePerformWords
   , `SeLe4n.Kernel.CarveRequest.scrubAt

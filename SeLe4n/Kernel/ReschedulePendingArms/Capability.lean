@@ -130,8 +130,11 @@ theorem cspaceDeleteSlot_keyInputsEq (st st' : SystemState) (addr : CSpaceAddr)
     keyInputsEq st st' ∧ st'.scheduler = st.scheduler ∧ st'.objects.invExt := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
   have hC : capabilityKeyFrame st stC := cspaceDeleteSlotCore_keyInputsEq st stC addr hObjInv hCore
-  exact hC.trans (capabilityKeyFrame_of_withCdt_linkReach
-    (spliceDeletedCdtNode_reach stC addr) hC.2.2)
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  have hL : capabilityKeyFrame stC (stC.loseCarve named) :=
+    capabilityKeyFrame_of_objects_scheduler_eq hC.2.2 rfl rfl
+  exact (hC.trans hL).trans (capabilityKeyFrame_of_withCdt_linkReach
+    (spliceDeletedCdtNode_reach (stC.loseCarve named) addr) hL.2.2)
 
 /-- An exchange of two slots refills two slot-holding objects and rewrites the
 tree and its links, none of which feeds a key. -/
@@ -363,7 +366,7 @@ theorem vspaceMapFromFrameCap_keyFrame (tid : SeLe4n.ThreadId) (ec : CoreId)
     (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st st' : SystemState) (hObjInv : st.objects.invExt)
     (hStep : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     capabilityKeyFrame st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' hStep
   have k1 := vspaceObjectOnlyWrite_keyFrame
     (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hObjInv hMap)
@@ -390,38 +393,39 @@ core; and it leaves the scheduler and the store invariant alone.  The dispatch
 turns this into the coverage (`untypedRetypeObject_stepCovers`). -/
 theorem untypedRetypeObject_keyFrameOffChild (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
     (req : CarveRequest) (st st' : SystemState) (hObjInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     (∀ oid, oid ≠ childId → keyInputsOf st'.objects[oid]? = keyInputsOf st.objects[oid]?) ∧
     st.objects[childId]? = none ∧
     (∀ c (t : SeLe4n.ThreadId), t.toObjId = childId → st'.queuedOn c t = false) ∧
     st'.scheduler = st.scheduler ∧ st'.objects.invExt := by
-  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
+  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, hE⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hObjInv hIdFresh hStep
+  generalize UntypedChild.mk _ _ _ = ch at hE
+  subst hE
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, _, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hObjInv hRt
-  have k1 := storeObject_inert_keyFrame hObjInv hStUt (by rw [hUt]; rfl) rfl
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hObjInv hRt
   have hAbs : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have hInvCh : stCh.objects.invExt := storeObject_preserves_objects_invExt _ _ _ _ k1.2.2 hStCh
+  have hInvCh : stCh.objects.invExt := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStCh
   have k3 := storeObject_inert_keyFrame hInvCh hStIdx (by rw [hOCh]; rfl) rfl
   have kZ : capabilityKeyFrame st1 (req.scrub st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))) :=
     capabilityKeyFrame_of_objects_scheduler_eq k3.2.2 (CarveRequest.scrub_objects _ _ _ _)
       (CarveRequest.scrub_scheduler _ _ _ _)
   have kI := cspaceInsertSlot_keyFrame _ st2 dst _ kZ.2.2 hIns
-  have kR := ((k3.trans kZ).trans kI).trans (cdtRecord_keyFrame st2 src dst .retype kI.2.2)
+  have kE := ((k3.trans kZ).trans kI).trans (cdtRecord_keyFrame st2 src dst .retype kI.2.2)
+  have kR := kE.trans (capabilityKeyFrame_of_objects_scheduler_eq
+    (st' := (st2.cdtAddChild src dst .retype).recordCarve untypedId ch) kE.2.2 rfl rfl)
   refine ⟨fun oid hne => ?_, hAbs, fun c t ht => ?_, ?_, kR.2.2⟩
-  · rw [kR.1 oid, storeObject_objects_ne _ _ _ _ _ hne k1.2.2 hStCh]; exact k1.1 oid
+  · rw [kR.1 oid, storeObject_objects_ne _ _ _ _ _ hne hObjInv hStCh]
   · rw [kR.1.runCoresAgree.queuedOn c t]
     unfold SystemState.queuedOn SystemState.getTcb?
-    rw [ht, storeObject_objects_eq _ _ _ _ k1.2.2 hStCh]
+    rw [ht, storeObject_objects_eq _ _ _ _ hObjInv hStCh]
     cases req <;> simp [CarveRequest.object, carvedTcb]
-  · rw [kR.2.1, storeObject_scheduler_eq _ _ _ _ hStCh, k1.2.1]
+  · rw [kR.2.1, storeObject_scheduler_eq _ _ _ _ hStCh]
 
 /-! ### One-field TCB rewrites and registry writes -/
 
@@ -486,9 +490,11 @@ theorem threadSlotCopied_keyFrame {st : SystemState} {tid : SeLe4n.ThreadId} {t 
   · rw [e]; exact hD
   · rw [e]
     have hU : capabilityKeyFrame
-        (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+        (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
           { cnode := tid.toObjId, slot := slot })
-        (SystemState.updateTcb (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+        (SystemState.updateTcb (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
           { cnode := tid.toObjId, slot := slot }) tid
           (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data))) := by
       rw [SystemState.updateTcb_eq_of_some hT']
@@ -571,18 +577,13 @@ theorem pageTableMap_keyFrame (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VA
     (st st' : SystemState) (hObjInv : st.objects.invExt)
     (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     capabilityKeyFrame st st' := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
   have hT' := (SystemState.getPageTable?_eq_some_iff st tableId table).mp hT
-  have hR' := (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).mp hR
   have k1 := storeObject_inert_keyFrame hObjInv hS1 (by rw [hT']; rfl) rfl
-  have hNe : rootId ≠ tableId := by
-    intro hEq; subst hEq; rw [hT'] at hR'; cases hR'
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
-  have k2 := (k1.trans (recordPhysicalWrites_keyFrame k1.2.2 _)).trans
-    (storeObject_inert_keyFrame (recordPhysicalWrites_keyFrame k1.2.2 _).2.2 hS2
-    (by simp only [Architecture.recordPhysicalWrites_objects, hR1]; rfl) rfl)
+  have k2 := k1.trans (recordPhysicalWrites_keyFrame k1.2.2
+    (Architecture.slotStore? st1 rootId level (PageTableSlot.indexOf level vaddr)
+      (Architecture.tableDescriptorValue table.base)).toList)
   exact k2.trans (writeSlotEntry_keyFrame k2.2.2 hW)
 
 /-- WS-SX SX53.2 part 3: **the ASID assign keeps the capability key frame**: it
@@ -647,7 +648,7 @@ theorem pageTableUnmap_keyFrame (tableId : SeLe4n.ObjId) (st st' : SystemState)
               rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
             have k3 := performDetachWrites_keyFrame k1.2.2 root inst tableId
             dsimp only at hStep
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at hStep; cases hStep
             | ok p2 => ?_

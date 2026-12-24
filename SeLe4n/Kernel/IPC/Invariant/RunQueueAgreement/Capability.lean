@@ -264,8 +264,11 @@ theorem mintReplyCapWithCdt_runQueueStage {st st' : SystemState} {src dst : CSpa
 theorem cspaceDeleteSlot_runQueueStage {st st' : SystemState} {addr : CSpaceAddr}
     (h : cspaceDeleteSlot addr st = .ok ((), st')) : RunQueueStage st st' := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
-  exact (cspaceDeleteSlotCore_runQueueStage hCore).trans ((withCdt_runQueueStage _ _).trans
-    (RunQueueStage.of_linkReach (spliceDeletedCdtNode_reach stC addr)))
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  have hL : RunQueueStage stC (stC.loseCarve named) := withCdt_runQueueStage _ _
+  exact ((cspaceDeleteSlotCore_runQueueStage hCore).trans hL).trans
+    ((withCdt_runQueueStage _ _).trans
+      (RunQueueStage.of_linkReach (spliceDeletedCdtNode_reach (stC.loseCarve named) addr)))
 
 /-- **A write of the kinds a retire touches is a run-queue stage**: no key it
 changes holds a TCB on either side (`retireTouched`), and it frames the
@@ -321,29 +324,29 @@ theorem RunQueueStage.of_retireTouched {st st' : SystemState}
       · first | (rw [hN _ t1] at hx'; cases hx') | (rw [hN _ t2] at hx'; cases hx')
 
 /-- **The final-delete retire is a run-queue stage.** -/
-theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) : RunQueueStage st (retireFinalObject ec target recorder st) :=
-  have hS := (retireFinalObject_fields ec target recorder st).2.1
-  have hL := fun hInv c t => retireFinalObject_runLinkOn ec target recorder (st := st) hInv c t
-  ⟨⟨fun hInv r => ⟨(retireFinalObject_frame ec target recorder st hInv).1,
+theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target finalWord : UInt64)
+    (st : SystemState) : RunQueueStage st (retireFinalObject ec target finalWord st) :=
+  have hS := (retireFinalObject_fields ec target finalWord st).2.1
+  have hL := fun hInv c t => retireFinalObject_runLinkOn ec target finalWord (st := st) hInv c t
+  ⟨⟨fun hInv r => ⟨(retireFinalObject_frame ec target finalWord st hInv).1,
       SystemState.runQueueRefined_of_frame (hL hInv) (by rw [hS]) (by rw [hS]) r⟩,
-      fun hInv _ hR => (retireFinalObject_releaseStateAgree ec target recorder st hInv).refined hR,
+      fun hInv _ hR => (retireFinalObject_releaseStateAgree ec target finalWord st hInv).refined hR,
       fun _ hInv _ hR x => SystemState.refillsSoundExcept_of_kept
-        (.of_schedContexts_backward (fun _ _ hp => retireFinalObject_back ec target recorder st hInv hp
+        (.of_schedContexts_backward (fun _ _ hp => retireFinalObject_back ec target finalWord st hInv hp
           (fun _ h => KernelObject.noConfusion h))
-          (fun _ t hp hA => ⟨t, retireFinalObject_back ec target recorder st hInv hp
+          (fun _ t hp hA => ⟨t, retireFinalObject_back ec target finalWord st hInv hp
             (fun _ h => KernelObject.noConfusion h), hA⟩))
-        (fun c => by rw [(retireFinalObject_releaseStateAgree ec target recorder st hInv).replenishQueueOnCore c])
-        ((retireFinalObject_releaseStateAgree ec target recorder st hInv).refined hR) x,
+        (fun c => by rw [(retireFinalObject_releaseStateAgree ec target finalWord st hInv).replenishQueueOnCore c])
+        ((retireFinalObject_releaseStateAgree ec target finalWord st hInv).refined hR) x,
       fun hInv _ hY => SystemState.yieldLinksAgree_of_kept
-        (retireFinalObject_yieldLinksKept ec target recorder st hInv) hY,
+        (retireFinalObject_yieldLinksKept ec target finalWord st hInv) hY,
       fun hInv _ hN => notificationLinksAgree_of_kept
-        (retireFinalObject_notificationLinksKept ec target recorder st hInv) hN,
-      fun hInv _ => .of_kept (retireFinalObject_yieldLinksKept ec target recorder st hInv)
-        (by rw [(retireFinalObject_fields ec target recorder st).2.2])⟩,
+        (retireFinalObject_notificationLinksKept ec target finalWord st hInv) hN,
+      fun hInv _ => .of_kept (retireFinalObject_yieldLinksKept ec target finalWord st hInv)
+        (by rw [(retireFinalObject_fields ec target finalWord st).2.2])⟩,
     fun _ hInv _ _ d => SystemState.currentDequeuedUniqueExcept_of_eq (by rw [hS]) (hL hInv)
-      (retireFinalObject_stateMono ec target recorder hInv) d,
-    fun hInv _ => retireFinalObject_stateMono ec target recorder hInv⟩
+      (retireFinalObject_stateMono ec target finalWord hInv) d,
+    fun hInv _ => retireFinalObject_stateMono ec target finalWord hInv⟩
 
 theorem finaliseDestroyedCapabilities_runQueueStage {ec : Concurrency.CoreId} {named : List SeLe4n.ObjId}
     {pages : List MappedPage} {st st' : SystemState}
@@ -398,7 +401,7 @@ theorem cspaceRecordFrameMapping_runQueueStage {addr : CSpaceAddr} {m : FrameMap
 theorem vspaceMapFromFrameCap_runQueueStage {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) : RunQueueStage st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   exact ((vspaceObjectOnlyWrite_runQueueStage (fun hInv =>
       vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hInv hMap)
@@ -517,7 +520,8 @@ theorem threadSlotCopied_runQueueStage {st : SystemState} {tid : SeLe4n.ThreadId
   · rw [e]; exact hD
   · rw [e]
     refine hD.trans (RunQueueStage.trans ?_ (cdtRecord_runQueueStage _ _ _ _))
-    cases hU : (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    cases hU : (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }).getTcb? tid with
     | none => rw [SystemState.updateTcb_eq_self_of_none hU]; exact RunQueueStage.refl _
     | some u =>
@@ -1190,9 +1194,9 @@ theorem retireIrqNode_runQueueStage (st : SystemState) (x : SeLe4n.ObjId) :
 tree's issued lines and the mask alone, any other target's is the release, the
 finalisation and `retireFinalObject`. -/
 theorem retireFinalisedObject_runQueueEntryStage (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) :
-    SystemState.RunQueueEntryStage st (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩
+    (target finalWord : UInt64) (st : SystemState) :
+    SystemState.RunQueueEntryStage st (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩
   · exact hE ▸ (retireIrqNode_runQueueStage st _).entry
   · rw [hE]
     exact ((releaseFinalRegistration_runQueueStage _ st).entry.trans
@@ -1254,21 +1258,12 @@ theorem tlbInvalidateAsidBroadcast_runQueueStage (st : SystemState) (asid : SeLe
 theorem pageTableMap_runQueueStage {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     RunQueueStage st st' := by
-  refine RunQueueStage.of_invExt fun hInv => ?_
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' h
   have hT' := (SystemState.getPageTable?_eq_some_iff st tableId table).mp hT
-  have hR' := (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).mp hR
-  have hNe : rootId ≠ tableId := by
-    intro hEq; subst hEq; rw [hT'] at hR'; cases hR'
-  have hR1 : ∀ ws, (Architecture.recordPhysicalWrites st1 ws).objects[rootId]? =
-      some (.vspaceRoot root) := fun _ => by
-    rw [Architecture.recordPhysicalWrites_objects, storeObject_objects_ne _ _ _ _ _ hNe hInv hS1]
-    exact hR'
   exact ((storeObject_inert_runQueueStage hS1 hT' (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h)).trans
     (recordPhysicalWrites_runQueueStage _ _)).trans
-    (storeObject_inert_runQueueStage hS2 (hR1 _) (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h))
-    |>.trans (writeSlotEntry_runQueueStage hW)
+    (writeSlotEntry_runQueueStage hW)
 
 /-- WS-SX SX53.2 part 8: **an ASID entry write keeps the run queues in
 agreement**: it rewrites one ASID pool's array in place, and a pool is no
@@ -1361,7 +1356,7 @@ theorem pageTableUnmap_runQueueStage {tableId : SeLe4n.ObjId} {st st' : SystemSt
               · exact (recordPhysicalWrites_runQueueStage _ _).trans
                   (tlbInvalidateAsidBroadcast_runQueueStage _ _)
               · exact recordPhysicalWrites_runQueueStage _ _
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at h; cases h
             | ok p2 =>
@@ -1378,23 +1373,19 @@ theorem pageTableUnmap_runQueueStage {tableId : SeLe4n.ObjId} {st st' : SystemSt
 
 theorem untypedRetypeObject_runQueueStage {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState}
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) : RunQueueStage st st' := by
   refine RunQueueStage.of_invExt fun hInv => ?_
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, _, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
-  have hChildNone : stUt.objects[childId]? = none := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv hStUt]
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have hChildNone : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have k1 := storeObject_inert_runQueueStage hStUt hUt (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h)
-  have k2 : RunQueueStage stUt stCh := by
+  have k2 : RunQueueStage st stCh := by
    cases req with
    | schedContext _ =>
     unfold storeObject at hStCh; cases hStCh
@@ -1422,7 +1413,7 @@ theorem untypedRetypeObject_runQueueStage {src dst : CSpaceAddr} {childId : SeLe
     RunQueueStage.of_frame (CarveRequest.scrub_objects _ _ _ _)
       (by rw [CarveRequest.scrub_scheduler]) (by rw [CarveRequest.scrub_scheduler]) (by rw [CarveRequest.scrub_scheduler])
       (by rw [CarveRequest.scrub_scheduler]) (CarveRequest.scrub_residentCode _ _ _ _)
-  exact ((((k1.trans k2).trans k3).trans kZ).trans (cspaceInsertSlot_runQueueStage hIns)).trans
-    (cdtRecord_runQueueStage _ _ _ _)
+  exact (((k2.trans k3).trans kZ).trans (cspaceInsertSlot_runQueueStage hIns)).trans
+    ((cdtRecord_runQueueStage _ _ _ _).trans (RunQueueStage.of_frame rfl rfl rfl rfl rfl rfl))
 
 end SeLe4n.Kernel

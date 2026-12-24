@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Scheduler.Invariant
 import SeLe4n.Model.SlotLinks
+import SeLe4n.Model.CapabilityFinality
 
 /-! ### AK8-K (WS-AK) — Capability / Lifecycle / Service LOW-tier batch
 
@@ -1804,6 +1805,16 @@ theorem setCapFreeIndex_machine (st : SystemState) (addr : CSpaceAddr) (idx : Na
     | _ => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO]
   | none => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO]
 
+/-- A free-index write leaves the derivation tree. -/
+theorem setCapFreeIndex_cdt (st : SystemState) (addr : CSpaceAddr) (idx : Nat) :
+    (setCapFreeIndex st addr idx).cdt = st.cdt := by
+  cases hO : st.objects[addr.cnode]? with
+  | some o =>
+    cases o with
+    | cnode cn => exact storeObject_cdt_eq _ _ _ _ (setCapFreeIndex_eq_storeObject hO)
+    | _ => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO]
+  | none => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO]
+
 /-- What a free-index write leaves in the slot's CNode. -/
 theorem setCapFreeIndex_objects_self {st : SystemState} {addr : CSpaceAddr} {idx : Nat}
     {cn : CNode} (hInv : st.objects.invExt) (h : st.objects[addr.cnode]? = some (.cnode cn)) :
@@ -2132,12 +2143,15 @@ some let a thread that holds a derived copy decide whether a delete by another
 thread succeeds, which is a channel between them.  Revoking an ancestor still
 reaches every capability derived through the deleted one.  Unmapping the slot
 alone, as an earlier version did, left the node's edges behind, so each
-copy-and-delete round grew the tree without bound. -/
+copy-and-delete round grew the tree without bound.  The object it was the last
+capability to is marked lost in the carve records, which the proofs alone read
+(`SystemState.loseCarve`). -/
 def cspaceDeleteSlot (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlotCore addr st with
     | .error e => .error e
-    | .ok ((), st') => .ok ((), spliceDeletedCdtNode st' addr)
+    | .ok ((), st') =>
+      .ok ((), spliceDeletedCdtNode (st'.loseCarve (st.slotFinalObject addr.cnode addr.slot)) addr)
 
 /-- **WS-BP BP7.1 (`v0.36.7`)**: the core delete writes one CNode and the CDT —
 never the scheduler or the machine. -/
@@ -2198,6 +2212,15 @@ theorem spliceDeletedCdtNode_agree {st : SystemState} (hInv : st.objects.invExt)
       (spliceDeletedCdtNode st ref).objects.invExt :=
   ⟨(spliceDeletedCdtNode_reach st ref).agree hInv, (spliceDeletedCdtNode_reach st ref).invExt hInv⟩
 
+/-- `spliceDeletedCdtNode_agree` where the deleted slot's object was first marked
+lost, which writes no object. -/
+theorem spliceLostCdtNode_agree {st : SystemState} (hInv : st.objects.invExt) (named : UInt64)
+    (ref : SlotRef) :
+    SystemState.objectsAgreeOffDerivationLinks
+        (spliceDeletedCdtNode (st.loseCarve named) ref) st ∧
+      (spliceDeletedCdtNode (st.loseCarve named) ref).objects.invExt :=
+  spliceDeletedCdtNode_agree (st := st.loseCarve named) hInv ref
+
 /-- A slot lookup reads no derivation link: it answers alike in two states whose
 objects agree off those links. -/
 theorem cspaceLookupSlot_of_agree {st st' : SystemState}
@@ -2213,11 +2236,13 @@ theorem cspaceLookupSlot_of_agree {st st' : SystemState}
       simp_all [Except.map]
 
 /-- **The delete's success shape**: the core delete succeeded and the deleted
-slot was spliced out of the tree. -/
+slot was spliced out of the tree, its object marked lost if the capability was
+the last to it. -/
 theorem cspaceDeleteSlot_ok_decompose (addr : CSpaceAddr) (st st' : SystemState)
     (h : cspaceDeleteSlot addr st = .ok ((), st')) :
     ∃ stC, cspaceDeleteSlotCore addr st = .ok ((), stC) ∧
-      st' = spliceDeletedCdtNode stC addr := by
+      st' = spliceDeletedCdtNode (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot))
+        addr := by
   unfold cspaceDeleteSlot at h
   cases hC : cspaceDeleteSlotCore addr st with
   | error e => rw [hC] at h; cases h

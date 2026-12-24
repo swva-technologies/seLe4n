@@ -402,9 +402,8 @@ theorem qemuVirtBoundPlatformConfig_rootNonSentinel :
   decide
 
 theorem qemuVirtBoundPlatformConfig_rootSafe :
-    bootVSpaceRootSafe qemuVirtBoundPlatformConfig = true := by
-  unfold bootVSpaceRootSafe
-  decide
+    bootVSpaceRootSafe qemuVirtBoundPlatformConfig = true :=
+  qemuVirtBootVSpaceRoot_bootSafeCheck
 
 theorem qemuVirtBoundPlatformConfig_affinities :
     bootAffinitiesDeclared (PlatformBinding.declaredCores (platform := QemuVirtPlatform))

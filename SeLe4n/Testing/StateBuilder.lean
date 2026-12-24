@@ -421,12 +421,12 @@ def emptyFrozenSystemState : FrozenSystemState :=
     objectIndexGhost := SeLe4n.Erased.mk []
     objectIndexSetGhost := SeLe4n.Erased.mk ∅
     tlb := TlbState.empty
-    perCoreTlb := _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
+    perCoreTlb := SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
     declassificationAuditLog := []
     declassificationAuditEpoch := 0
     declassificationRefusals := SeLe4n.Kernel.RefusalLedger.initial
     perCoreICache :=
-      _root_.Vector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
+      SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
     pendingIcacheMaintenance := []
     physicalWrites := .empty }
 
@@ -484,26 +484,26 @@ def fixtureTableReservation (tableBase : SeLe4n.PAddr) : SeLe4n.Platform.RootSer
     ramExtensions := [] }
 
 /-- **WS-BP BP7.1 (`v0.36.13`)**: a fixture address space a frame can be mapped
-into directly — a table page, and table slots at all three levels for the first
+into directly — a table page, and tables at all three levels for the first
 2 MiB of the user window (WS-BP BP7.2: every level's index is the one the walk
-to `VAddr.userWindowBase` takes), so `VSpaceRoot.translationReady` holds at
+to `VAddr.userWindowBase` takes), so the walk finds a leaf table at
 every `fixtureUserVAddr offset` with `offset < 0x200000`.  Since `v0.36.13` a
 root with no table page maps nothing, so a fixture that means to exercise a map
-rather than the walk starts from this.  WS-SX SX53.3 part 3.2: its slots are
-the boot's (`Platform.Boot.rootServerTableSlot`) and name the tables
-`withMappableRoot` installs beside it, each recorded at its slot
-(`Platform.Boot.rootServerTable`), as the boot's root-server stage installs
-them; a fixture stores the root through `withMappableRoot`, never alone.  WS-SX
-SX53.3 part 3.3: it is built by the boot's builder (`Platform.Boot.rootServerTableLinks`),
-so its top level and its tables' entries name the tables beneath them. -/
+rather than the walk starts from this.  WS-SX SX53.3 part 3.3: it is built by
+the boot's builder (`Platform.Boot.rootServerTableLinks`), so its top level
+names the level-1 table `withMappableRoot` installs beside it, and each table's
+entry the next (`Platform.Boot.rootServerTable`), each recorded where the walk
+finds it, as the boot's root-server stage installs them; a fixture stores the
+root through `withMappableRoot`, never alone. -/
 def fixtureMappableRoot (asid : SeLe4n.ASID)
     (tableBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x7F000) : VSpaceRoot :=
   SeLe4n.Platform.Boot.rootServerTableLinks (fixtureTableReservation tableBase)
     { asid := asid, tableBaseWord := tableBase.word, tableBased := true }
 
 /-- **A fixture address space with its tables**: `fixtureMappableRoot` at
-`rootId`, and the level-1 to level-3 tables its slots name, each built by the
-boot's builder (`Platform.Boot.rootServerTable`) and recorded at its slot. -/
+`rootId`, and the level-1 to level-3 tables its walk finds, each built by the
+boot's builder (`Platform.Boot.rootServerTable`) and recorded where the walk
+finds it. -/
 def fixtureMappableRootObjects (rootId : SeLe4n.ObjId) (asid : SeLe4n.ASID)
     (tableBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x7F000) :
     List (SeLe4n.ObjId × KernelObject) :=
@@ -1128,10 +1128,11 @@ only free id is `id`, when no object holds it.  A retype draws its ids from the
 range its untyped's id lies in, so a fixture that asserts on a child's id names
 it here.  An id an object holds is never free (the store's bookkeeping,
 `SystemState.idPoolsFresh`, which the window's admission takes in place of
-checking its ids), so seeding one leaves the range with no free id. -/
+checking its ids), so seeding one leaves the range with no free id.  A state with
+a stranded object keeps it: the seeded range is marked as the old ones were. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) fun x =>
-      x.toNat != id || (st.getObject? x).isSome] }
+  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) (fun x =>
+      x.toNat != id || (st.getObject? x).isSome) with stranded := st.idPools.any (·.stranded) }] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue
 (`runEnqueueOnCore`): each thread's TCB carries the run-queue links the kernel
@@ -1341,15 +1342,12 @@ def TCB.withGuardedCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) (guardSize : UInt8) :
 /-- **A page's leaf entry as a map and its epoch tag leave it**: the
 descriptor and epoch words of `vaddr`'s leaf entry in the address space at
 `rootId`, written through the kernel's own entry write
-(`Architecture.writeSlotEntry`), for a fixture that states a live translation
+(`Architecture.writeLeafEntryStateW`), for a fixture that states a live translation
 and its capability's record without driving the map.  A record is live while
 this entry holds its epoch (`Architecture.leafEntryLive`). -/
 def withLeafEntry (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (desc epoch : UInt64) : SystemState :=
-  match SeLe4n.Kernel.Architecture.writeSlotEntry rootId 4
-      (SeLe4n.Kernel.Architecture.leafEntryIndex vaddr) desc epoch st with
-  | .ok ((), st') => st'
-  | .error _ => st
+  SeLe4n.Kernel.Architecture.writeLeafEntryStateW rootId vaddr desc epoch st
 
 end SeLe4n.Testing
 

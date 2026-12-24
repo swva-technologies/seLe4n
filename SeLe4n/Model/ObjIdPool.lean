@@ -159,6 +159,11 @@ structure ObjIdPool where
   memberSize : member.data.size = size
   memberAgrees : ∀ x : SeLe4n.ObjId, base ≤ x.toNat → x.toNat < base + size →
     (member.data[x.toNat - base]? = some 1 ↔ x ∈ (stackIds stack count).toList)
+  /-- Whether an object of the range outlived its last capability: its
+  finalisation left it in use, so no capability names it and none ever will.
+  An untyped of the range is not reset once it is set, as the object may lie in
+  its memory. -/
+  stranded : Bool := false
 
 namespace ObjIdPool
 
@@ -306,7 +311,8 @@ empty pool as it was. -/
         · next hj =>
           have hx : x ≠ stackId p.stack (p.count - 1) := fun e => hj (by rw [e])
           rw [p.memberAgrees x h1 h2]
-          exact ⟨fun h => ⟨h, hx⟩, fun h => h.1⟩ }
+          exact ⟨fun h => ⟨h, hx⟩, fun h => h.1⟩
+      stranded := p.stranded }
 
 @[simp] theorem pop_base (p : ObjIdPool) : p.pop.base = p.base := by
   unfold pop; split <;> rfl
@@ -405,7 +411,8 @@ pool it is handed is its own parameter, taken out of the pools array
         · next hj =>
           have hy : y ≠ x := fun e => hj (by rw [e])
           rw [p.memberAgrees y h1 h2]
-          simp [hy] }
+          simp [hy]
+      stranded := p.stranded }
   else p
 
 /-- A return the pool takes pushes the id. -/
@@ -603,6 +610,25 @@ theorem peek_not_mem_popN {p : ObjIdPool} {n i : Nat} {x : SeLe4n.ObjId} (hi : i
 @[simp] theorem push_size (p : ObjIdPool) (x : SeLe4n.ObjId) : (p.push x).size = p.size := by
   unfold push; split <;> rfl
 
+@[simp] theorem pop_stranded (p : ObjIdPool) : p.pop.stranded = p.stranded := by
+  unfold pop; split <;> rfl
+
+@[simp] theorem popN_stranded (p : ObjIdPool) : ∀ n, (p.popN n).stranded = p.stranded
+  | 0 => rfl
+  | n + 1 => (popN_stranded p.pop n).trans (pop_stranded p)
+
+@[simp] theorem push_stranded (p : ObjIdPool) (x : SeLe4n.ObjId) :
+    (p.push x).stranded = p.stranded := by
+  unfold push; split <;> rfl
+
+/-- **The pool with an object of its range left stranded.** -/
+@[noinline] def strand (p : ObjIdPool) : ObjIdPool := { p with stranded := true }
+
+@[simp] theorem strand_base (p : ObjIdPool) : p.strand.base = p.base := rfl
+@[simp] theorem strand_size (p : ObjIdPool) : p.strand.size = p.size := rfl
+@[simp] theorem strand_free (p : ObjIdPool) : p.strand.free = p.free := rfl
+@[simp] theorem strand_stranded (p : ObjIdPool) : p.strand.stranded = true := rfl
+
 /-- An id free after a return was free before it, or is the returned id. -/
 theorem mem_push_free {p : ObjIdPool} {x y : SeLe4n.ObjId} (h : y ∈ (p.push x).free.toList) :
     y ∈ p.free.toList ∨ y = x := by
@@ -703,6 +729,22 @@ def returnObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :
   match poolIndexOf? pools x with
   | none => pools
   | some k => pools.modify k (·.push x)
+
+/-- **The pools once object `x` is left stranded** (`ObjIdPool.stranded`): the
+pool whose range holds it is marked, every other as it was. -/
+noncomputable def strandObjId (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
+  match poolIndexOf? pools x with
+  | none => pools
+  | some k => pools.modify k ObjIdPool.strand
+
+/-- **Whether the range holding `id` has a stranded object**
+(`ObjIdPool.stranded`); an id outside every range is in none that has. -/
+noncomputable def strandedAt (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
+  match poolIndexOf? pools id with
+  | none => false
+  | some k => match pools[k]? with
+    | none => false
+    | some p => p.stranded
 
 /-- **A window's drawn ids are distinct**: two positions drawing one id are one
 position. -/
@@ -871,8 +913,34 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   · simp only [if_pos hk]
   · simp only [if_neg hk]
 
+/-- **`strandObjId` as compiled.** -/
+@[noinline] def strandObjIdCode (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
+  let k := poolIndexWord pools x pools.size 0
+  if k < pools.size then pools.modify k ObjIdPool.strand else pools
+
+@[csimp] theorem strandObjId_eq_code : @strandObjId = @strandObjIdCode := by
+  funext pools x
+  unfold strandObjId strandObjIdCode
+  rw [poolIndexOf?_eq_word]
+  by_cases hk : poolIndexWord pools x pools.size 0 < pools.size
+  · simp only [if_pos hk]
+  · simp only [if_neg hk]
+
+/-- **`strandedAt` as compiled.** -/
+@[inline] def strandedAtCode (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
+  let k := poolIndexWord pools id pools.size 0
+  if hk : k < pools.size then pools[k].stranded else false
+
+@[csimp] theorem strandedAt_eq_code : @strandedAt = @strandedAtCode := by
+  funext pools id
+  unfold strandedAt strandedAtCode
+  rw [poolIndexOf?_eq_word]
+  by_cases hk : poolIndexWord pools id pools.size 0 < pools.size
+  · simp only [if_pos hk, dif_pos hk, Array.getElem?_eq_getElem hk]
+  · simp only [if_neg hk, dif_neg hk]
+
 -- ============================================================================
--- What a draw and a return change of the pools
+-- What a draw, a return and a mark change of the pools
 -- ============================================================================
 
 /-- **The pools after a draw, pool by pool**: the untyped's pool drawn `n`
@@ -917,6 +985,32 @@ theorem returnObjId_extent (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat
     ((returnObjId pools x)[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent := by
   rw [returnObjId_getElem?, Option.map_map]
   congr 1; funext p; simp only [Function.comp_apply, ObjIdPool.extent]; split <;> simp
+
+/-- **The pools after a mark, pool by pool**: the pool whose range holds `x`
+marked, every other as it was. -/
+theorem strandObjId_getElem? (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+    (strandObjId pools x)[k]? =
+      (pools[k]?).map fun p => if poolIndexOf? pools x = some k then p.strand else p := by
+  unfold strandObjId
+  split
+  · next h => simp [h]
+  · next k' h =>
+    rw [Array.getElem?_modify, h]
+    by_cases e : k' = k
+    · subst e; simp
+    · simp [e]
+
+/-- **A mark keeps every pool's range.** -/
+theorem strandObjId_extent (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+    ((strandObjId pools x)[k]?).map ObjIdPool.extent = (pools[k]?).map ObjIdPool.extent := by
+  rw [strandObjId_getElem?, Option.map_map]
+  congr 1; funext p; simp only [Function.comp_apply, ObjIdPool.extent]; split <;> simp
+
+/-- **A mark keeps every pool's free ids.** -/
+theorem strandObjId_free (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) :
+    ((strandObjId pools x)[k]?).map ObjIdPool.free = (pools[k]?).map ObjIdPool.free := by
+  rw [strandObjId_getElem?, Option.map_map]
+  congr 1; funext p; simp only [Function.comp_apply]; split <;> simp
 
 -- ============================================================================
 -- How many ids the pools hold free
@@ -1002,5 +1096,15 @@ theorem returnObjId_freeCount_le (pools : Array ObjIdPool) (x : SeLe4n.ObjId) :
       have := ObjIdPool.push_free_size_le p x
       simp only at *
       omega
+
+/-- **A mark frees no id.** -/
+theorem strandObjId_freeCount (pools : Array ObjIdPool) (x : SeLe4n.ObjId) :
+    idPoolsFreeCount (strandObjId pools x) = idPoolsFreeCount pools := by
+  have h : (strandObjId pools x).toList.map ObjIdPool.free = pools.toList.map ObjIdPool.free :=
+    List.ext_getElem? fun k => by
+      simpa only [List.getElem?_map, Array.getElem?_toList] using strandObjId_free pools x k
+  have hf : ∀ l : List ObjIdPool, l.map (fun p => p.free.size) =
+      (l.map ObjIdPool.free).map Array.size := fun l => by rw [List.map_map]; rfl
+  unfold idPoolsFreeCount; rw [hf, hf, h]
 
 end SeLe4n.Model

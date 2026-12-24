@@ -37,8 +37,8 @@ exclusion deferred item) by providing:
    the runtime truth), so the binding's entry carries this as a proof.
 
 3. `bootSafeVSpaceRoot` / `bootSafeVSpaceRootCheck` — the facts a boot can
-   check of the root: ASID within hardware bounds, no table installed, no
-   table page.
+   check of the root: ASID within hardware bounds, no table page, no top-level
+   entry naming a table.
 
 The module is deliberately SELF-CONTAINED: it does not yet rewire
 `bootFromPlatformChecked` to admit VSpaceRoot objects in `initialObjects`
@@ -225,39 +225,32 @@ theorem rpi5BootVSpaceRoot_translationsSafe :
       | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
-/-- **WS-SX SX53.2 part 3: the kernel's root installs no intermediate table.**
-The boot root is the kernel's global address space (`globalVSpaceRoot`, seL4's
-`armKSGlobalUserVSpace`), which no ASID names, so no table map can reach it; a
-configured table slot would name a page-table object the boot does not create.
-With the vacant epoch view (`BootVSpaceRootEntry.hEpochs`), it is what makes
-the boot root meet `asidBindingsConsistent`'s condition on a root no ASID
-names: no mapping epoch and no installed table. -/
-def VSpaceRootNoTables (root : VSpaceRoot) : Prop :=
-  root.tables = []
-
 /-- **WS-SX SX53.3 part 3.4: the kernel's root carries no table page.**  It is
-the kernel's global address space, which the boot installs in no `TTBR0_EL1`
-of a thread and no ASID names, so no walk starts at it; a configured page would
-name memory no untyped owns, and the table facts the boot establishes
-(`mappingsCovered`, `tableEntriesAgree`) hold of the root because no walk
-reads its translations or its top level. -/
+the kernel's global address space (`globalVSpaceRoot`, seL4's
+`armKSGlobalUserVSpace`), which the boot installs in no `TTBR0_EL1` of a thread
+and no ASID names, so no table map can reach it and no walk starts at it: no
+table is found beneath it, whatever its top level holds.  A configured page
+would name memory no untyped owns.  With the vacant epoch view
+(`BootVSpaceRootEntry.hEpochs`), it is what makes the boot root meet
+`asidBindingsConsistent`'s condition on a root no ASID names, and the table
+fact the boot establishes (`tableEntriesAgree`) hold of it. -/
 def VSpaceRootNoTablePage (root : VSpaceRoot) : Prop :=
   root.tableBase = none
 
 /-- **AN7-D.2.4 / WS-RC R3**: the boot-safety facts a boot can check of the
     binding's root: its ASID is within hardware bounds (ASID 0 is the kernel's
-    and explicitly allowed), it installs no intermediate table and it carries
-    no table page.  What its translations are is proof-only, so the binding's
-    entry carries it (`BootVSpaceRootEntry.hTranslations`). -/
+    and explicitly allowed), it carries no table page, and it names no
+    intermediate table (every top-level entry is invalid).  What its
+    translations are is proof-only, so the binding's entry carries it
+    (`BootVSpaceRootEntry.hTranslations`). -/
 def bootSafeVSpaceRoot (root : VSpaceRoot) : Prop :=
   root.asid.val ≤ asidPoolCount * asidPoolSize ∧
-  VSpaceRootNoTables root ∧
-  VSpaceRootNoTablePage root
+  VSpaceRootNoTablePage root ∧ ∀ j, root.topEntries.entryIs j 0 0
 
 /-- **AN7-D.2.4**: The canonical RPi5 boot root is boot-safe. -/
 theorem rpi5BootVSpaceRoot_bootSafe :
     bootSafeVSpaceRoot rpi5BootVSpaceRoot :=
-  ⟨by rw [rpi5BootVSpaceRoot_asid]; exact Nat.zero_le _, rfl, rfl⟩
+  ⟨by rw [rpi5BootVSpaceRoot_asid]; exact Nat.zero_le _, rfl, TableEntries.fresh_entryIs ()⟩
 
 /-- **AN7-D.2.6 admit helper**: some root on the kernel's ASID is boot-safe and
     has a boot root's translations — the canonical one. -/
@@ -273,32 +266,33 @@ theorem rpi5BootVSpaceRoot_admits_bootSafe :
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Bool-valued mirror of `bootSafeVSpaceRoot`,
     the binding root's gate in `bootFromPlatformChecked`: the ASID is within
-    hardware bounds, no intermediate table is installed (WS-SX SX53.2 part 3)
-    and no table page is carried (WS-SX SX53.3 part 3.4).
+    hardware bounds, no table page is carried and no top-level entry names a
+    table (WS-SX SX53.3 part 3.4).
 
     Companion equivalence theorem `bootSafeVSpaceRootCheck_iff` proves
     this Bool form coincides with the Prop-level `bootSafeVSpaceRoot`
     predicate. -/
 def bootSafeVSpaceRootCheck (root : VSpaceRoot) : Bool :=
   decide (root.asid.val ≤ asidPoolCount * asidPoolSize) &&
-  root.tables.isEmpty &&
-  root.tableBase.isNone
+  root.tableBase.isNone && root.topEntries.allInvalid
 
 /-- **WS-RC R3**: The Bool-valued check coincides with the Prop-level
     boot-safety predicate. -/
 theorem bootSafeVSpaceRootCheck_iff (root : VSpaceRoot) :
     bootSafeVSpaceRootCheck root = true ↔ bootSafeVSpaceRoot root := by
-  unfold bootSafeVSpaceRootCheck bootSafeVSpaceRoot VSpaceRootNoTables VSpaceRootNoTablePage
-  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, List.isEmpty_iff, Option.isNone_iff_eq_none]
-
-/-- **WS-SX SX53.2 part 3**: a root the check admits installs no table. -/
-theorem bootSafeVSpaceRootCheck_noTables {root : VSpaceRoot}
-    (h : bootSafeVSpaceRootCheck root = true) : root.tables = [] :=
-  ((bootSafeVSpaceRootCheck_iff root).mp h).2.1
+  unfold bootSafeVSpaceRootCheck bootSafeVSpaceRoot VSpaceRootNoTablePage
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, Option.isNone_iff_eq_none,
+    TableEntries.allInvalid_iff]
 
 /-- **WS-SX SX53.3 part 3.4**: a root the check admits carries no table page. -/
 theorem bootSafeVSpaceRootCheck_noTablePage {root : VSpaceRoot}
     (h : bootSafeVSpaceRootCheck root = true) : root.tableBase = none :=
+  ((bootSafeVSpaceRootCheck_iff root).mp h).2.1
+
+/-- **WS-SX SX53.2 part 3**: a root the check admits names no intermediate
+table: every top-level entry is invalid. -/
+theorem bootSafeVSpaceRootCheck_topClear {root : VSpaceRoot}
+    (h : bootSafeVSpaceRootCheck root = true) : ∀ j, root.topEntries.entryIs j 0 0 :=
   ((bootSafeVSpaceRootCheck_iff root).mp h).2.2
 
 /-- **WS-RC R3**: The canonical RPi5 boot root passes the Bool-valued
@@ -324,41 +318,39 @@ theorem rpi5BootVSpaceRoot_bootSafeCheck :
       mapping would name physical memory no boot check has placed.  The
       translations are proof-only, so the configured entry carries their
       vacancy (`Boot.ObjectEntry.hMappings`) and this check reads what makes
-      a mapping possible at all: no slot, and every top-level entry invalid,
+      a mapping possible at all: every top-level entry is invalid,
       as the table page of a seL4 address space is zeroed when it is created
       (WS-SX SX53.3 part 3.4). -/
 def bootSafeUserVSpaceRoot (root : VSpaceRoot) : Prop :=
   0 < root.asid.val ∧ root.asid.val ≤ asidPoolCount * asidPoolSize ∧
-    root.tables = [] ∧ ∀ j, root.topEntries.entryIs j 0 0
+    ∀ j, root.topEntries.entryIs j 0 0
 
 /-- **WS-BP BP3.2**: the Bool form the boot's object sweep evaluates.
 
-    **WS-BP BP7.1**: it holds no intermediate table — a configured table slot
-    would name a page-table object the boot does not create.  Its *top-level*
-    table page is placed by the configuration-level check
+    **WS-BP BP7.1**: its *top-level* table page is placed by the configuration-level check
     (`Platform.Boot.bootRootTablesPlaced`).
 
-    **WS-SX SX53.3 part 3.4**: and its top-level entries are all invalid, read
+    **WS-SX SX53.3 part 3.4**: its top-level entries are all invalid, so it
+    holds no intermediate table (an entry is the only record of one), read
     in place (`TableEntries.allInvalid`); a proof about a concrete root reads its
     fresh entries through `bootSafeUserVSpaceRootCheck_of_freshTop`. -/
 def bootSafeUserVSpaceRootCheck (root : VSpaceRoot) : Bool :=
   decide (0 < root.asid.val) && decide (root.asid.val ≤ asidPoolCount * asidPoolSize) &&
-    root.tables.isEmpty && root.topEntries.allInvalid
+    root.topEntries.allInvalid
 
 /-- **WS-BP BP3.2**: the Bool check decides the predicate. -/
 theorem bootSafeUserVSpaceRootCheck_iff (root : VSpaceRoot) :
     bootSafeUserVSpaceRootCheck root = true ↔ bootSafeUserVSpaceRoot root := by
   unfold bootSafeUserVSpaceRootCheck bootSafeUserVSpaceRoot
-  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, List.isEmpty_iff,
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc,
     TableEntries.allInvalid_iff]
 
 /-- **WS-SX SX53.3 part 3.4**: the check on a root built with fresh top
-entries is its other conjuncts. -/
+entries reads its ASID alone. -/
 theorem bootSafeUserVSpaceRootCheck_of_freshTop {root : VSpaceRoot}
     (h : root.topEntries = TableEntries.fresh ()) :
     bootSafeUserVSpaceRootCheck root =
-      (decide (0 < root.asid.val) && decide (root.asid.val ≤ asidPoolCount * asidPoolSize) &&
-        root.tables.isEmpty) := by
+      (decide (0 < root.asid.val) && decide (root.asid.val ≤ asidPoolCount * asidPoolSize)) := by
   unfold bootSafeUserVSpaceRootCheck
   rw [h, TableEntries.fresh_allInvalid, Bool.and_true]
 

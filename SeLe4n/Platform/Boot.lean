@@ -1064,32 +1064,27 @@ theorem topEntriesNameIdleSlotBelow_of_allInvalid {t : TableEntries} (h : t.allI
     decide
 
 /-- PR #889 review round 8: a **VSpace root** — an ASID, a virtual-to-physical
-    map, its table's physical base (WS-BP BP7.1 slice 4b), its mapping epochs
-    (PR #904 review) and its slot cell in transit (`TableSlotCell`, which holds
-    nothing a proof reads) — holds no object, thread or scheduling-context id.
-    WS-SX SX53.3 part 3.4: two fields do: each table slot names the page table
-    it holds (`PageTableSlot.table`), and each top-level entry's second word
+    map, its table's physical base (WS-BP BP7.1 slice 4b) and its mapping epochs
+    (PR #904 review) — holds no object, thread or scheduling-context id.
+    WS-SX SX53.3 part 3.4: one field does: each top-level entry's second word
     names the table beneath it (`tableEntryObjectWord`, zero at an invalid
     entry, and object 0 is no idle slot).  Pinned by arity, so the pattern
     fails when a field is added. -/
 def vspaceRootReferencesReservedIdleSlot (vsr : VSpaceRoot) : Bool :=
   match vsr with
-  | ⟨_asid, _mappings, _tableBaseWord, _tableBased, tables, _mappingEpochsGhost, topEntries, _tableSlotSpare⟩ =>
-    tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
-      topEntriesNameIdleSlotBelow topEntries 512
+  | ⟨_asid, _mappings, _tableBaseWord, _tableBased, _mappingEpochsGhost, topEntries⟩ =>
+    topEntriesNameIdleSlotBelow topEntries 512
 
 /-- **WS-SX SX53.3 part 3.4**: a root whose top-level entries are all invalid
-    names an idle slot only through its table slots — the entries read through
+    names no idle slot — the entries read through
     `topEntriesNameIdleSlotBelow_of_allInvalid`, so a proof about a concrete root
-    built with fresh entries decides the rest without evaluating them. -/
+    built with fresh entries evaluates none of them. -/
 theorem vspaceRootReferencesReservedIdleSlot_of_allInvalid {vsr : VSpaceRoot}
     (h : vsr.topEntries.allInvalid = true) :
-    vspaceRootReferencesReservedIdleSlot vsr = vsr.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) := by
+    vspaceRootReferencesReservedIdleSlot vsr = false := by
   cases vsr with
-  | mk asid mappings tableBaseWord tableBased tables mappingEpochsGhost topEntries tableSlotSpare =>
-    show (tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
-      topEntriesNameIdleSlotBelow topEntries 512) = _
-    rw [topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h, Bool.or_false]
+  | mk asid mappings tableBaseWord tableBased mappingEpochsGhost topEntries =>
+    exact topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h 512
 
 /-- **WS-BP BP7.1**: a **frame** — a physical address, a memory kind,
     a mapping epoch counter (PR #904 review) and a write-or-execute mode
@@ -1106,7 +1101,7 @@ def frameReferencesReservedIdleSlot (f : FrameObject) : Bool :=
     (`bootSafeObjectCheck`), so this arm only has to say where the id sits. -/
 def pageTableReferencesReservedIdleSlot (p : PageTableObject) : Bool :=
   match p with
-  | ⟨_base, installed, installRoot, _level, _index, _slotCell, _entries⟩ =>
+  | ⟨_base, installed, installRoot, _level, _index, _entries⟩ =>
     installed && SeLe4n.Kernel.isIdleObjId installRoot
 
 /-- WS-SX SX53.2 part 8: a boot **ASID pool** names an object in each entry
@@ -1117,17 +1112,6 @@ def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
   | ⟨_slot, entries⟩ =>
     (List.finRange asidPoolSize).any fun i =>
       (asidEntryRoot? (entries.get i)).any SeLe4n.Kernel.isIdleObjId
-
-/-- PR #889 review round 8 (the round-6 check, pinned by arity): a boot
-    **untyped** whose allocation record names an idle slot as a child, or whose
-    ancestry names one as its parent, would keep user-supplied metadata about
-    an object the idle fold materialises — the retype and revoke paths read
-    both. -/
-def untypedReferencesReservedIdleSlot (ut : UntypedObject) : Bool :=
-  match ut with
-  | ⟨_regionBase, _regionSize, children, _isDevice, _parentWord⟩ =>
-    children.any (fun child => SeLe4n.Kernel.isIdleObjId child.objId) ||
-    ut.parent.any SeLe4n.Kernel.isIdleObjId
 
 /-- PR #889 review round 8: a boot **SchedContext**'s own id (`scId`, which
     `replenishScOnCore` keys the replenishment queue by), its bound thread and
@@ -1195,7 +1179,8 @@ def bootObjectReferencesReservedIdleSlot (obj : KernelObject) : Bool :=
   | .cnode cn => cnodeReferencesReservedIdleSlot cn
   | .tcb tcb => tcbReferencesReservedIdleSlot tcb
   | .vspaceRoot vsr => vspaceRootReferencesReservedIdleSlot vsr
-  | .untyped ut => untypedReferencesReservedIdleSlot ut
+  -- a region and a device flag name no object; the pattern pins the fields
+  | .untyped ⟨_regionBase, _regionSize, _isDevice⟩ => false
   | .schedContext sc => schedContextReferencesReservedIdleSlot sc
   | .reply r => replyReferencesReservedIdleSlot r
   | .frame f => frameReferencesReservedIdleSlot f
@@ -1424,13 +1409,9 @@ boot configs. For any two distinct `.untyped` entries in `initialObjects`
 where **neither is a direct child of the other**, their physical ranges
 must not overlap.
 
-The `children` side-conditions mirror the runtime
-`Kernel.untypedRegionsDisjoint` invariant so a config-level witness
-transports cleanly to the runtime post-state. At boot, configurations
-typically list only top-level untypeds (no `children`), so the
-side-conditions are vacuous and this reduces to pairwise region
-disjointness across the whole untyped set — the case the audit §C-M01
-finding was motivating.
+Nothing is carved at boot, so every pair of distinct entries is asked, and the
+runtime `Kernel.untypedRegionsDisjoint` follows with its carve side-conditions
+unused.
 
 This mirrors the existing `mmioRegionDisjointCheck` pattern (which validates
 MMIO region disjointness at boot) and is the config-level precondition that
@@ -1442,15 +1423,13 @@ def PlatformConfig.untypedRegionsDisjoint (config : PlatformConfig) : Prop :=
     e₁.id ≠ e₂.id →
     e₁.obj = .untyped ut₁ →
     e₂.obj = .untyped ut₂ →
-    (∀ c ∈ ut₁.children, c.objId ≠ e₂.id) →
-    (∀ c ∈ ut₂.children, c.objId ≠ e₁.id) →
     ut₁.regionBase.val + ut₁.regionSize ≤ ut₂.regionBase.val ∨
     ut₂.regionBase.val + ut₂.regionSize ≤ ut₁.regionBase.val
 
 /-- AK8-A: Empty config trivially satisfies `untypedRegionsDisjoint`. -/
 theorem PlatformConfig.untypedRegionsDisjoint_empty :
     PlatformConfig.untypedRegionsDisjoint { initialObjects := [] } := by
-  intro _ _ _ _ hMem _ _ _ _ _ _; exact absurd hMem (by simp)
+  intro _ _ _ _ hMem _ _ _ _; exact absurd hMem (by simp)
 
 /-- **WS-BP BP3.2**: the kind of memory an untyped of this flavour may
     describe — device memory for a device untyped, RAM otherwise. -/
@@ -1498,8 +1477,8 @@ def untypedEntriesDisjoint (e₁ e₂ : ObjectEntry) : Bool :=
     describes only memory it may.**
 
     An untyped is authority over physical memory: its holder retypes it into
-    frames, page tables and kernel objects.  `bootSafeUntypedCheck` reads the
-    carve state, never the extent, by design, and before this conjunct
+    frames, page tables and kernel objects.  The object check
+    does not read the extent, by design, and before this conjunct
     nothing else read an untyped's extent, so a configuration could hand the root task an untyped
     over the kernel's own image, a normal untyped over the GIC's registers, one
     over RAM the board does not have, or two untypeds over one range — each a
@@ -1551,7 +1530,7 @@ def untypedPlacementBootError : String :=
     child (a boot untyped has no children to carve). -/
 theorem untypedPlacementRespected_untypedRegionsDisjoint (config : PlatformConfig)
     (h : untypedPlacementRespected config = true) : config.untypedRegionsDisjoint := by
-  intro e₁ e₂ u₁ u₂ h₁ h₂ hNe hO₁ hO₂ _ _
+  intro e₁ e₂ u₁ u₂ h₁ h₂ hNe hO₁ hO₂
   simp only [untypedPlacementRespected, Bool.and_eq_true, List.all_eq_true] at h
   have hPair := h.2 e₁ (List.mem_filter.mpr ⟨h₁, by simp [hO₁]⟩)
     e₂ (List.mem_filter.mpr ⟨h₂, by simp [hO₂]⟩)
@@ -1583,7 +1562,7 @@ def bootTablePoolPageAdmissible (mc : SeLe4n.MachineConfig) (p : SeLe4n.PAddr) :
     address space owns a table page.**
 
     A thread's root needs a page of RAM for a table walk to start at; without
-    one nothing can be mapped into it (`VSpaceRoot.translationReady`) and the
+    one nothing can be mapped into it (no walk finds a table) and the
     context restore has nothing to install.  A carved root is carved *on* its
     page, and a configured root has no untyped to be carved from, so it takes a
     page of the binding's pool (`MachineConfig.bootTablePool`).  Three
@@ -2642,8 +2621,8 @@ def bootSafeCapCheck (cap : Capability) : Bool :=
   -- retype would be refused for a mapping that does not exist.
   cap.mapping.isNone &&
   -- **WS-ZA ZA5.4 part 13**: and its free index is `0`.  The index is the
-  -- capability's (seL4's `capFreeIndex`), and every boot untyped is pristine
-  -- (`bootSafeUntypedCheck`), so a boot capability to one starts at its
+  -- capability's (seL4's `capFreeIndex`), and nothing is carved from a boot
+  -- untyped, so a boot capability to one starts at its
   -- region's base; an index the deployment chose would place the first carve
   -- wherever it said.
   cap.freeIndex == 0
@@ -2826,30 +2805,6 @@ theorem bootSpaceSlotCapsSafe_of_cells_eq {t t' : TCB} (hCells : t'.spaceCells =
   unfold bootSpaceSlotCapsSafe TCB.spaceSlotCap
   rw [hCells]; exact h
 
-/-- A boot **untyped** region is *pristine*: nothing has been carved from it
-    and it descends from nothing.  `children = []`, because a child names an
-    object the boot never carved (WS-ZA ZA5.4 part 13: the free index is the
-    capability's, and a boot capability's is `0`, `bootSafeCapCheck`);
-    `parent = none`,
-    because a boot untyped is top-level by definition — `parent` is what
-    `untypedAncestorRegionsDisjoint` walks, and a config-supplied ancestor is
-    a chain the boot did not build.  Its region and device flag are the
-    deployment's description of memory it owns (bounded by
-    `untypedPlacementRespected`), what it may *not* record is a reserved idle
-    slot (`untypedReferencesReservedIdleSlot`).  The pattern is the pin: a new
-    field is classified here rather than inheriting an accept.
-
-    Until the `v0.36.2` audit this arm was `true` — the one boot object whose
-    record the check read no field of. -/
-def bootSafeUntypedCheck (ut : UntypedObject) : Bool :=
-  match ut with
-  | ⟨_regionBase, _regionSize, _children, _isDevice, _parentWord⟩ =>
-    ut.children.isEmpty && ut.parent.isNone
-
-@[simp] theorem bootSafeUntypedCheck_def (ut : UntypedObject) :
-    bootSafeUntypedCheck ut =
-      (ut.children.isEmpty && ut.parent.isNone) := rfl
-
 /-- A boot **SchedContext** has a well-formed CBS budget, no bound thread and
     (WS-OD OD2.1) an empty reply stack.  `scId` is pinned to the slot by
     `PlatformConfig.wellFormed`; `badge`, `sporadic`, `periodStart`
@@ -2963,7 +2918,11 @@ def bootSafeObjectCheck (obj : KernelObject) : Bool :=
   | .tcb tcb => bootSafeTcbCheck tcb
   | .vspaceRoot vsr =>
     SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck vsr
-  | .untyped ut => bootSafeUntypedCheck ut
+  -- An untyped is its region and device flag, the deployment's description of
+  -- memory it owns (bounded by `untypedPlacementRespected`); what was carved
+  -- from it is the derivation tree's record, which no configuration supplies.
+  -- The pattern is the pin: a new field is classified here.
+  | .untyped ⟨_regionBase, _regionSize, _isDevice⟩ => true
   | .schedContext sc => bootSafeSchedContextCheck sc
   | .reply r => bootSafeReplyCheck r
   -- **WS-BP BP7.1: a configured frame is refused.**  A frame is authority over
@@ -2992,16 +2951,14 @@ def bootSafeObjectCheck (obj : KernelObject) : Bool :=
 theorem bootSafeObjectCheck_vspaceRoot_of_freshTop {r : VSpaceRoot}
     (h : r.topEntries = TableEntries.fresh ()) :
     bootSafeObjectCheck (.vspaceRoot r) =
-      (decide (0 < r.asid.val) && decide (r.asid.val ≤ asidPoolCount * asidPoolSize) &&
-        r.tables.isEmpty) :=
+      (decide (0 < r.asid.val) && decide (r.asid.val ≤ asidPoolCount * asidPoolSize)) :=
   SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck_of_freshTop h
 
 /-- **WS-SX SX53.3 part 3.4: the idle-slot check on a root built with fresh top
-    entries** reads its table slots alone (`vspaceRootReferencesReservedIdleSlot_of_allInvalid`). -/
+    entries** passes (`vspaceRootReferencesReservedIdleSlot_of_allInvalid`). -/
 theorem bootObjectReferencesReservedIdleSlot_vspaceRoot_of_freshTop {r : VSpaceRoot}
     (h : r.topEntries = TableEntries.fresh ()) :
-    bootObjectReferencesReservedIdleSlot (.vspaceRoot r) =
-      r.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) :=
+    bootObjectReferencesReservedIdleSlot (.vspaceRoot r) = false :=
   vspaceRootReferencesReservedIdleSlot_of_allInvalid (by rw [h]; exact TableEntries.fresh_allInvalid ())
 
 set_option maxHeartbeats 400000 in
@@ -3062,11 +3019,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     -- WS-SM SM6.D / PR #822: a boot Reply is inert — no blocked caller and no
     -- reply-stack link in either direction.
     (∀ r, obj = .reply r →
-      r.caller = none ∧ r.prev = none ∧ r.next = none) ∧
-    -- The `v0.36.2` audit: a boot untyped is pristine — nothing carved, no
-    -- ancestry.
-    (∀ ut, obj = .untyped ut →
-      ut.children = [] ∧ ut.parent = none) := by
+      r.caller = none ∧ r.prev = none ∧ r.next = none) := by
   -- Discharge each constructor case. Non-matching constructors produce absurd
   -- injection hypotheses, discharged by `intro _ h; cases h`.
   cases obj with
@@ -3076,8 +3029,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     exact ⟨fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4, by simpa using h5⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he⟩
+           fun _ he => by injection he, fun _ he => by injection he⟩
   | notification notif =>
     simp only [bootSafeObjectCheck, bootSafeNotificationCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
@@ -3085,7 +3037,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     exact ⟨fun _ he => by injection he, fun _ he => by injection he; subst_vars; exact ⟨h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h2t, Option.eq_none_of_isNone h3, by simpa using hSc0⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he⟩
+           fun _ he => by injection he⟩
   | cnode cn =>
     simp only [bootSafeObjectCheck, bootSafeCnodeCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
@@ -3097,8 +3049,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
                fun _ _ badge hL hB => (bootSafeCnodeCheck_caps hCaps hL).1 badge hB,
                fun _ _ rid hL => (bootSafeCnodeCheck_caps hCaps hL).2.1 rid, hClear⟩,
            fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he⟩
+           fun _ he => by injection he, fun _ he => by injection he⟩
   | tcb tcb =>
     simp only [bootSafeObjectCheck, bootSafeTcbCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
@@ -3108,7 +3059,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
            fun _ he => by injection he,
            fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4, Option.eq_none_of_isNone h4b, Option.eq_none_of_isNone h5, h6, Option.eq_none_of_isNone h7, Option.eq_none_of_isNone h8, h9, hRun, Option.eq_none_of_isNone hNP, Option.eq_none_of_isNone hNN, Option.eq_none_of_isNone hWP, Option.eq_none_of_isNone hWN, Option.eq_none_of_isNone hWH, hWC, bootSpaceSlotsSafe_of_check hSC hSL, hYield, Option.eq_none_of_isNone hFault⟩,
            fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he⟩
+           fun _ he => by injection he⟩
   | vspaceRoot vsr =>
     -- WS-BP BP3.2: bootSafeObjectCheck for VSpaceRoot reduces to
     -- `bootSafeUserVSpaceRootCheck vsr = true`, iff `bootSafeUserVSpaceRoot vsr`.
@@ -3117,18 +3068,10 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     exact ⟨fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
            fun v hv => by injection hv; subst_vars; exact hBoot,
-           fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he⟩
-  | untyped ut =>
-    -- The `v0.36.2` audit: the check's `.untyped` arm reads the carve state;
-    -- thread its two conjuncts to the `.untyped` conclusion clause.
-    simp only [bootSafeObjectCheck, bootSafeUntypedCheck_def, Bool.and_eq_true] at h
-    obtain ⟨hChildren, hParent⟩ := h
-    exact ⟨fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he,
-           fun _ he => by injection he; subst_vars; exact ⟨List.isEmpty_iff.mp hChildren, Option.eq_none_of_isNone hParent⟩⟩
+           fun _ he => by injection he, fun _ he => by injection he⟩
+  | untyped _ =>
+    -- An untyped is no kind the clauses constrain.
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro _ he <;> cases he
   | reply r =>
     -- WS-SM SM6.D / PR #822: the check's `.reply` arm verifies the three
     -- inert-Reply fields; thread them to the `.reply` conclusion clause.
@@ -3137,8 +3080,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     exact ⟨fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
-           fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone hCaller, Option.eq_none_of_isNone hDonated, Option.eq_none_of_isNone hPrev⟩,
-           fun _ he => by injection he⟩
+           fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone hCaller, Option.eq_none_of_isNone hDonated, Option.eq_none_of_isNone hPrev⟩⟩
   | schedContext sc =>
     simp only [bootSafeObjectCheck, bootSafeSchedContextCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
@@ -3147,7 +3089,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     refine ⟨fun _ he => by injection he, fun _ he => by injection he,
             fun _ he => by injection he, fun _ he => by injection he,
             fun _ he => by injection he, fun s hs => ?_,
-            fun _ he => by injection he, fun _ he => by injection he⟩
+            fun _ he => by injection he⟩
     injection hs; subst_vars
     refine ⟨?_, Option.eq_none_of_isNone hUnbound, Option.eq_none_of_isNone hNoReplyStack,
             by simpa using hNoRelease,
@@ -3162,7 +3104,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     simp [bootSafeObjectCheck] at h
   | asidPool _ =>
     -- WS-SX SX53.2 part 8: a pool object is no kind the clauses constrain.
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro _ he <;> cases he
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro _ he <;> cases he
 
 /-- **WS-BP BP7.1**: `bootSafeObjectCheck` refuses every frame — the executable
 half of `bootSafeObject`'s last conjunct. -/
@@ -3215,11 +3157,9 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
     (∀ r, obj = .reply r →
       r.caller = none ∧ r.prev = none ∧ r.next = none) ∧
-    (∀ ut, obj = .untyped ut →
-      ut.children = [] ∧ ut.parent = none) ∧
     (∀ f, obj ≠ .frame f) ∧ (∀ p, obj ≠ .pageTable p) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := bootSafeObjectCheck_sound_core obj h
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, bootSafeObjectCheck_not_frame obj h,
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := bootSafeObjectCheck_sound_core obj h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, bootSafeObjectCheck_not_frame obj h,
     bootSafeObjectCheck_not_pageTable obj h⟩
 
 -- ============================================================================
@@ -3268,11 +3208,11 @@ def bootVSpaceRootObjIdDistinct (config : PlatformConfig) : Bool :=
       ! config.initialObjects.any (fun e => e.id == entry.id)
 
 /-- The boot-safety gate's diagnostic: each conjunct of
-    `bootSafeVSpaceRootCheck`, named.  WS-SX SX53.2 part 3: an installed
-    table is refused too (`VSpaceRootNoTables`). -/
+    `bootSafeVSpaceRootCheck`, named.  WS-SX SX53.3 part 3.4: a table page is
+    refused too (`VSpaceRootNoTablePage`), so no table is found beneath it. -/
 def bootVSpaceRootUnsafeBootError : String :=
   "boot: bootVSpaceRoot fails boot-safety check (W^X / asid / paddr / non-empty mappings / " ++
-    "table room and vacant epochs / an installed table) (WS-RC R3 / DEEP-BOOT-01, WS-SX SX53.2)"
+    "table room and vacant epochs / a table page) (WS-RC R3 / DEEP-BOOT-01, WS-SX SX53.2)"
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Boot-VSpaceRoot boot-safety gate.
     Returns `true` iff the boot VSpaceRoot entry (if any) passes the
@@ -4759,7 +4699,7 @@ def bootAffinitiesDeclared
 -- ============================================================================
 
 /-- **WS-BP BP7.10**: an untyped with its physical extent forgotten — every
-    other field (the carve state, the children, the parent, the device flag)
+    other field (the device flag)
     kept. -/
 def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
   { ut with regionBase := SeLe4n.PAddr.ofNat 0, regionSizeWord := 0 }
@@ -6160,15 +6100,6 @@ def bootSafeObject (obj : KernelObject) : Prop :=
   -- link in either direction.
   (∀ r, obj = .reply r →
     r.caller = none ∧ r.prev = none ∧ r.next = none) ∧
-  -- The `v0.36.2` audit: a boot untyped is pristine — nothing carved from it
-  -- and no ancestry.  The one boot object this predicate had no clause for,
-  -- while `bootSafeUntypedCheck` accepted every record: a configuration could
-  -- ship `children` naming objects that do not exist, and no theorem was
-  -- false because none read
-  -- these fields.  Stated at the end so every positional projection into
-  -- this conjunction is unchanged.
-  (∀ ut, obj = .untyped ut →
-    ut.children = [] ∧ ut.parent = none) ∧
   -- **WS-BP BP7.1**: and no boot object is a frame.  A frame is authority over
   -- the page at its `base`; the executable check refuses every configured one
   -- (`bootSafeObjectCheck`'s `.frame` arm), and this is that refusal's Prop
@@ -6316,7 +6247,7 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
     fun vs hEq =>
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
     h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
-    fun f e => absurd e (h.2.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2.2 p)⟩,
+    fun f e => absurd e (h.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2 p)⟩,
    fun cn hEq => (h.2.2.1 cn hEq).2.2.2,
    fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2⟩
 
@@ -6532,7 +6463,7 @@ private theorem bootFromPlatform_untypedRegionsDisjoint
     (config : PlatformConfig)
     (hUntypedDisj : config.untypedRegionsDisjoint) :
     Kernel.untypedRegionsDisjoint (bootFromPlatform config).state := by
-  intro oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
+  intro oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe _ _
   unfold bootFromPlatform at h₁ h₂
   rw [applyMachineConfig_objects_eq, foldInterfaces_objects] at h₁ h₂
   -- Trace oid₁'s untyped back to initialObjects.
@@ -6546,13 +6477,7 @@ private theorem bootFromPlatform_untypedRegionsDisjoint
     · -- Both oid₁ and oid₂ from entries.
       -- e₁.id = oid₁ ≠ oid₂ = e₂.id, so e₁.id ≠ e₂.id.
       have hIdNe : e₁.id ≠ e₂.id := by rw [hId₁, hId₂]; exact hNe
-      -- Transport the children-exclusion hypotheses from post-boot ObjIds
-      -- (oid₁ / oid₂) to entry-level IDs (e₁.id / e₂.id) via hId₁ / hId₂.
-      have hChildrenE₁ : ∀ c ∈ ut₁.children, c.objId ≠ e₂.id := by
-        intro c hc; rw [hId₂]; exact hChildren₁ c hc
-      have hChildrenE₂ : ∀ c ∈ ut₂.children, c.objId ≠ e₁.id := by
-        intro c hc; rw [hId₁]; exact hChildren₂ c hc
-      exact hUntypedDisj e₁ e₂ ut₁ ut₂ hMem₁ hMem₂ hIdNe hObj₁ hObj₂ hChildrenE₁ hChildrenE₂
+      exact hUntypedDisj e₁ e₂ ut₁ ut₂ hMem₁ hMem₂ hIdNe hObj₁ hObj₂
     · -- oid₂ in the empty base — impossible.
       have hEmpty : (bootInitial config).state.objects[oid₂]? = none := by
         exact bootInitial_objects_getElem? _ _
@@ -6615,10 +6540,10 @@ def bootQuiescentFields (st : SystemState) : Prop :=
     holding a capability is in it, and it has a preorder (`CapTreeShape`); and
     the capabilities it orders name objects of the kinds their targets claim
     (`capTargetKindBacked`), each with seL4's CNode geometry
-    (`cnodeCapGeometry`). -/
+    (`cnodeCapGeometry`); and it records nothing carved. -/
 def bootDerivationTreeSound (st : SystemState) : Prop :=
   cdtCompleteness st ∧ cdtAcyclicity st ∧ cdtLinksAgree st ∧ st.CapTreeShape ∧
-    capTargetKindBacked st ∧ cnodeCapGeometry st
+    capTargetKindBacked st ∧ cnodeCapGeometry st ∧ st.cdt.carves = CarveRecords.empty
 
 /-- The empty tree, over objects that hold no link, agrees with their links. -/
 theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
@@ -6677,7 +6602,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     (hMappings : ist.state.liveMappingsRecorded) :
     Architecture.proofLayerInvariantBundle ist.state := by
   obtain ⟨hTlb, hShoot, hPerCoreTlb, hPerCoreICache, hAudit⟩ := hFields
-  obtain ⟨hComp, hAcyc, hLinks, hTreeShape, hKinds, hGeom⟩ := hTree
+  obtain ⟨hComp, hAcyc, hLinks, hTreeShape, hKinds, hGeom, hCarves⟩ := hTree
   have hAllTables := ist.hAllTables
   have hBS := hShape
   have h1 := hSched
@@ -7137,7 +7062,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
   exact ⟨h1, hCapBundle, ⟨h1.1, hCapBundle, hIpcFull⟩, hCouplingBundle,
          hLifeBundle, hServiceBundle, hVspaceBundle, hCrossBundle, hTlbBundle, hExtBundle,
          hNtfnWaiter, hPBBundle, hPerCoreTlbBundle, hPerCoreICacheBundle, hAckBounded,
-         hAuditBounded, hRun, hMappings, hRel, hRefill, hYield, ⟨ist.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed⟩, hNtfnLinks⟩
+         hAuditBounded, hRun, hMappings, hRel, hRefill, hYield, ⟨ist.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,
+           hCarves ▸ .of_empty⟩, hNtfnLinks⟩
 
 /-- WS-ZA ZA6.8: **a boot-shaped state keeps no linked thread current or
 resident** — no boot thread yields to a context, so every yield-to code is 0
@@ -8195,25 +8121,25 @@ theorem bootFromPlatformChecked_ok_bootObjectShape (config : PlatformConfig)
     · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid obj hObj
 
-/-- **WS-SX SX5.3**: every address space the checked boot installs holds no
-    intermediate table — the binding's root by its check
-    (`bootSafeVSpaceRootCheck_noTables`) and a configured root by its own
-    (`bootSafeUserVSpaceRoot`) — so no leaf entry of it is live
-    (`Architecture.leafEntryLive_of_no_tables`) and no table is named twice
-    (`Architecture.tableRefsRecorded`). -/
+/-- **WS-SX SX5.3**: no address space the checked boot installs holds an
+    intermediate table — every top-level entry of the binding's root
+    (`bootSafeVSpaceRootCheck_topClear`) and of a configured root
+    (`bootSafeUserVSpaceRoot`) is invalid — so every walk from it stops at the
+    top level (`Architecture.walkTable_of_top_clear`). -/
 theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist) :
     ∀ (oid : SeLe4n.ObjId) (vs : VSpaceRoot),
-      ist.state.objects[oid]? = some (.vspaceRoot vs) → vs.tables = [] := by
+      ist.state.objects[oid]? = some (.vspaceRoot vs) →
+        ∀ j, vs.topEntries.entryIs j 0 0 := by
   obtain ⟨_, hSafeChk, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   obtain ⟨_, hRootSafe⟩ := bootFromPlatformChecked_ok_vspaceGates config ist h
   have hBase : ∀ (oid : SeLe4n.ObjId) (vs : VSpaceRoot),
       (bootFromPlatform config).state.objects[oid]? = some (.vspaceRoot vs) →
-        vs.tables = [] := by
+        ∀ j, vs.topEntries.entryIs j 0 0 := by
     intro oid vs hObj
     have hSafe := bootFromPlatform_objects_bootSafe config (fun e hMem =>
       bootSafeObjectCheck_sound _ (List.all_eq_true.mp hSafeChk e hMem)) oid _ hObj
-    exact (hSafe.2.2.2.2.1 vs rfl).2.2.1
+    exact (hSafe.2.2.2.2.1 vs rfl).2.2
   intro oid vs hObj
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
   · rw [bootEnableInterruptsOp_objects_eq] at hObj
@@ -8225,7 +8151,7 @@ theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
       cases hObj
       unfold bootVSpaceRootSafe at hRootSafe
       rw [hSome] at hRootSafe
-      exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe
+      exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_topClear hRootSafe
     · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid vs hObj
 
@@ -8275,14 +8201,16 @@ theorem asidShape_of_rootsKept {st st' : SystemState}
   obtain ⟨root, hr, ha⟩ := h1 asid oid hA
   exact ⟨root, hFwd oid root hr, ha⟩
 
-/-- **WS-BP BP3.5**: untyped disjointness reads the untypeds alone, so a state
-    whose untypeds are all another's inherits it. -/
+/-- **WS-BP BP3.5**: untyped disjointness reads the untypeds and the carve
+    records alone, so a state whose untypeds are all another's, with its carve
+    records, inherits it. -/
 theorem untypedRegionsDisjoint_of_untyped_subset {st st' : SystemState}
-    (h : Kernel.untypedRegionsDisjoint st)
+    (h : Kernel.untypedRegionsDisjoint st) (hC : st'.cdt.carves = st.cdt.carves)
     (hSub : ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject), st'.objects[oid]? = some (KernelObject.untyped ut) →
       st.objects[oid]? = some (KernelObject.untyped ut)) :
     Kernel.untypedRegionsDisjoint st' :=
-  fun oid₁ oid₂ ut₁ ut₂ h₁ h₂ => h oid₁ oid₂ ut₁ ut₂ (hSub _ _ h₁) (hSub _ _ h₂)
+  fun oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hN₁ hN₂ =>
+    h oid₁ oid₂ ut₁ ut₂ (hSub _ _ h₁) (hSub _ _ h₂) hNe (hC ▸ hN₁) (hC ▸ hN₂)
 
 /-- A CNode a successful checked boot holds is one the plain boot installed —
     the binding's root is not a CNode. -/
@@ -8661,10 +8589,10 @@ theorem bootFromPlatformChecked_ok_asidBindingsConsistent (config : PlatformConf
         rw [installBootVSpaceRoot_objects_lookup] at hr
         cases hr
         -- The binding's root, unnamed, carries no epoch (its entry's proof) and
-        -- no table (the gate admits it only with none).
+        -- no top-level entry (the gate admits it only with none).
         unfold bootVSpaceRootSafe at hRootSafe
         rw [hSome] at hRootSafe
-        refine ⟨fun v => ?_, SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe⟩
+        refine ⟨fun v => ?_, SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_topClear hRootSafe⟩
         rw [SeLe4n.GhostMap.getElem?_eq_get?]
         exact entry.hEpochs v
       · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hr
@@ -9212,20 +9140,6 @@ private theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_checks
     obtain ⟨hWf, hSafe, -⟩ := bootFromPlatformChecked_ok_shape config base hChecked
     exact ⟨hWf, hSafe⟩
 
-/-- **WS-ZA ZA5.4 part 19**: **every untyped the idle-storing boot holds records
-    no child** — a configured untyped is pristine (`bootSafeUntypedCheck`). -/
-theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
-    (ist : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist)
-    (u : SeLe4n.ObjId) (U : UntypedObject) (hU : ist.state.getUntyped? u = some U) :
-    U.children = [] := by
-  obtain ⟨e, he, -, hObj⟩ := bootFromPlatformCheckedWithIdleThreadsFor_ok_untyped_of_config
-    cores config ist h u U ((SystemState.getUntyped?_eq_some_iff _ _ _).mp hU)
-  have hCheck := List.all_eq_true.mp
-    (bootFromPlatformCheckedWithIdleThreadsFor_ok_checks cores config ist h).2 e he
-  rw [hObj] at hCheck
-  exact ((bootSafeObjectCheck_sound _ hCheck).2.2.2.2.2.2.2.1 U rfl).1
-
 /-- A filter of a flattened list counts at least what one member contributes. -/
 private theorem length_filter_le_flatMap {α β : Type} {L : List α} {f : α → List β}
     {p : β → Bool} {a : α} (ha : a ∈ L) :
@@ -9633,10 +9547,6 @@ private theorem emptyBoot_slotCapAt_none (r : SlotRef) :
     (bootFromPlatform { initialObjects := [] }).state.slotCapAt r = none := by
   rw [SystemState.slotCapAt_eq_bind, emptyBoot_objects_none]; rfl
 
-private theorem emptyBoot_getUntyped?_none (u : SeLe4n.ObjId) :
-    (bootFromPlatform { initialObjects := [] }).state.getUntyped? u = none := by
-  rw [SystemState.getUntyped?_eq_bind, emptyBoot_objects_none]; rfl
-
 /-- U6-G / WS-UC UC3: **the empty boot is of linked boot shape**: it holds no
     object, no ASID and no capability, its derivation tree is empty, and every
     field the boot does not write is the default state's. -/
@@ -9652,7 +9562,9 @@ theorem emptyBoot_bootLinkedShape :
     fun o₁ _ _ _ h => (by rw [hO] at h; cases h),
     ⟨_, _, _, rfl⟩, ?_, ⟨?_, fun tid hMem => ?_⟩, ?_, fun k => ?_,
     fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
-    fun _ _ _ h => (by rw [hO] at h; cases h), fun _ _ h => (by rw [hO] at h; cases h)⟩
+    fun r l i h => absurd (SeLe4n.Kernel.Architecture.walkTable_of_root_none
+      (by unfold SystemState.getVSpaceRoot?; rw [hO]) l i) h,
+    fun _ _ h => (by rw [hO] at h; cases h)⟩
   · intro c
     refine SystemState.runQueueRefinedOnCore_of_empty (default_state_perCoreInitialized c).2.1
       (PerCoreVector.replicate_get _ _ c) (fun t => ?_)
@@ -9668,7 +9580,14 @@ theorem emptyBoot_bootLinkedShape :
       cdtLinksAgree_of_bootEmpty (st := (bootFromPlatform { initialObjects := [] }).state) rfl (fun oid _ h => (by rw [hO] at h; cases h))
         (fun r ⟨_, h, _⟩ => by rw [hO] at h; cases h), ?_,
       fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj),
-      fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj)⟩
+      fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj),
+      CapDerivationTree.empty_carves⟩
+    have hNoChild : ∀ {u x}, ¬ CarveRecords.recordsChild
+        (bootFromPlatform { initialObjects := [] }).state.cdt.carves u x :=
+      fun {u x} => by
+        have hK : (bootFromPlatform { initialObjects := [] }).state.cdt.carves =
+            CarveRecords.empty := CapDerivationTree.empty_carves
+        rw [hK]; exact CarveRecords.not_recordsChild_of_nil rfl x
     exact ⟨fun r hr => absurd (emptyBoot_slotCapAt_none r) hr,
       ⟨[], CapDerivationTree.TreeOrder.empty_tree CapDerivationTree.empty_edges
         CapDerivationTree.empty_rootChains⟩,
@@ -9678,8 +9597,8 @@ theorem emptyBoot_bootLinkedShape :
       (by intro _ p _ ⟨_, h, _, _⟩; rw [emptyBoot_slotCapAt_none] at h; cases h),
       (by intro p _ _ _ _ h; rw [emptyBoot_slotCapAt_none] at h; cases h),
       (by intro _ _ _ p _ ⟨_, h, _, _⟩; rw [emptyBoot_slotCapAt_none] at h; cases h),
-      (by intro u _ h; rw [emptyBoot_getUntyped?_none] at h; cases h),
-      (by intro u _ _ _ h; rw [emptyBoot_getUntyped?_none] at h; cases h),
+      fun _ _ h => (hNoChild h).elim, fun _ _ _ h _ => (hNoChild h).elim,
+      fun _ _ h => (hNoChild h).elim, fun _ _ h => (hNoChild h).elim,
       (by intro r _ ⟨_, h, _⟩; rw [emptyBoot_slotCapAt_none] at h; cases h),
       fun _ _ _ => SlotList.Chunked.of_none fun x _ ⟨_, h, _⟩ => by
         rw [emptyBoot_slotCapAt_none] at h; cases h⟩
@@ -9859,7 +9778,11 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
       -- conjunct keeps apart.
       refine untypedRegionsDisjoint_of_untyped_subset
         (bootFromPlatform_untypedRegionsDisjoint config
-          (config.wellFormed_untypedRegionsDisjoint hWf)) ?_
+          (config.wellFormed_untypedRegionsDisjoint hWf))
+        (congrArg CapDerivationTree.carves
+          ((foldl_storeIdleThread_bootQuiescentFields cores base
+            (bootFromPlatformChecked_ok_bootQuiescentFields config base hChecked)).1.trans
+            (bootFromPlatform_bootQuiescentFields config).1.symm)) ?_
       intro oid ut hObj
       rcases foldl_storeIdleThread_objects_cases cores base oid _ hObj with
         hB | ⟨c, _, hEq⟩
@@ -9883,15 +9806,20 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
     · -- WS-SX SX5.3: no root carries an epoch, and no thread slot a record.
       have hNoT : ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot),
           (cores.foldl storeIdleThread base).state.objects[rid]? = some (.vspaceRoot root) →
-          root.tables = [] := fun rid root hR => by
+          ∀ j, root.topEntries.entryIs j 0 0 := fun rid root hR => by
         rcases foldl_storeIdleThread_objects_cases cores base rid _ hR with hB | ⟨c, _, hEq⟩
         · exact bootFromPlatformChecked_ok_noTables config base hChecked rid root hB
         · cases hEq
       refine SystemState.liveMappingsRecorded_of_noLiveLeaves
-        (fun rid root hR => .inl (SeLe4n.Kernel.Architecture.leafEntryLive_of_no_tables hR
-          (hNoT rid root hR)))
+        (fun rid root hR => .inl
+          (SeLe4n.Kernel.Architecture.leafEntryLive_of_top_clear hR (hNoT rid root hR)))
         (fun tid t sl cap hT hc => ?_)
-        (fun rid root sl hR hs => by rw [hNoT rid root hR] at hs; cases hs)
+        (fun rid l i h0 => absurd (by
+          cases hR : SystemState.getVSpaceRoot? (cores.foldl storeIdleThread base).state rid with
+          | none => exact SeLe4n.Kernel.Architecture.walkTable_of_root_none hR l i
+          | some root =>
+            have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
+            exact SeLe4n.Kernel.Architecture.walkTable_of_top_clear hRo (hNoT rid root hRo) l i) h0)
         (fun id t hT => by
           rcases foldl_storeIdleThread_objects_cases cores base id _ hT with hB | ⟨c, _, hEq⟩
           · exact absurd hB (bootFromPlatformChecked_ok_noPageTables config base hChecked id t)

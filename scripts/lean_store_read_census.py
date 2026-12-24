@@ -116,11 +116,8 @@ _TABLE_OPS = {
     # The update `mapValueAtImpl` applies between taking a cell out of its
     # slot and putting it back: an object in, an object out, no table access.
     "applyObjectUpdate": "other",
-    # The in-place form of `modify` whose update leaves the key's slot as it
-    # finds it when the key is absent.
-    "modifyInPlace": "write",
     # The object store's one rewrite of a present object in its cell, which
-    # `modify` and `modifyInPlace` both are.
+    # `modify` is.
     "mapValueAt": "write",
     "erase": "write",
     # The cell-placing forms the insert and erase compile to (a given entry
@@ -1707,7 +1704,7 @@ ACCESSOR_BODIES = {
     ("SeLe4n/Model/State.lean", d): "live object-store write primitive, compiled form"
     for d in ("storeKeepsKind", "storeObjectImpl", "updateTcbImpl",
               "storeCNodeWith", "storeTcbWith", "storeVSpaceRootWith", "storeFrameWith", "storeReplyWith",
-              "storePageTableWith", "storeUntypedWith", "storeIsFresh")
+              "storePageTableWith", "storeIsFresh")
 } | {
     # The frozen object store -- `FrozenSystemState.objects`, which holds the
     # live `TCB` / `Reply` / `SchedContext` records verbatim.
@@ -1747,8 +1744,6 @@ WRITE_PRIMITIVE_BODIES = {
         "`storeObject`'s compiled form (`@[csimp]`): the insert, and the index and type rows only when they change",
     ("SeLe4n/Model/State.lean", "modifyObject"):
         "the in-place object update (`ObjectStore.modify`) the compiled `updateTcb` and in-place stores run through",
-    ("SeLe4n/Model/State.lean", "modifyObjectInPlace"):
-        "the in-place slot write of an update that leaves every object as it is (`ObjectStore.modifyInPlace`)",
     ("SeLe4n/Model/State.lean", "rewriteObject"):
         "the proof-carrying in-place rewrite: the bare insert under `rewriteAdmissible`",
     ("SeLe4n/Model/State.lean", "withObjectInserted"):
@@ -1775,8 +1770,6 @@ WRITE_PRIMITIVE_BODIES = {
         "a scheduling context rewritten in its slot: the release queue's link writes",
     ("SeLe4n/Model/State.lean", "storeAsidPoolWith"):
         "an ASID pool rewritten in its slot: the assign's and the release's entry writes",
-    ("SeLe4n/Kernel/Capability/FinalRetire.lean", "clearRetiredChildren"):
-        "an untyped's child list taken out in its slot before the retire erases it",
     ("SeLe4n/Kernel/InformationFlow/TaintPropagation.lean",
      "_root_.SeLe4n.Model.SystemState.mapObjectAt"):
         "one id's object rewritten in its slot: its callers write only its taint words",
@@ -2209,7 +2202,6 @@ INDIRECT_PRIMITIVES = {
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
-    ("SeLe4n/Model/ObjectStore.lean", "modifyInPlace"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,
 }
 

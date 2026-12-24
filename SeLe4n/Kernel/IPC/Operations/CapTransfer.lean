@@ -127,7 +127,7 @@ noncomputable def recordUnwrappedBadge (st : SystemState) (tcb : TCB) (i : Nat) 
 /-- The badge record writes none of the bookkeeping ghosts. -/
 theorem recordUnwrappedBadge_ghostsKept (st : SystemState) (tcb : TCB) (i : Nat)
     (b : SeLe4n.Badge) : SystemState.ghostsKept (recordUnwrappedBadge st tcb i b) st := by
-  unfold recordUnwrappedBadge; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+  unfold recordUnwrappedBadge; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
 
 @[simp] theorem recordUnwrappedBadge_scheduler (st : SystemState) (tcb : TCB) (i : Nat)
     (b : SeLe4n.Badge) : (recordUnwrappedBadge st tcb i b).scheduler = st.scheduler := by

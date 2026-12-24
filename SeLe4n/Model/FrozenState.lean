@@ -487,20 +487,21 @@ structure FrozenVSpaceRoot where
   /-- WS-BP BP7.1 slice 4b: the runtime root's table page, forwarded verbatim
       by `freezeVSpaceRoot`. -/
   tableBase : Option SeLe4n.PAddr := none
-  /-- WS-BP BP7.1 (`v0.36.12`): the runtime root's intermediate tables,
-      forwarded verbatim by `freezeVSpaceRoot`. -/
-  tables : List PageTableSlot := []
+  /-- WS-BP BP7.1 (`v0.36.12`): the runtime root's top-level entries, which
+      name the level-1 tables it holds, forwarded verbatim by
+      `freezeVSpaceRoot`. -/
+  topEntries : TableEntries := TableEntries.fresh ()
   /-- PR #904 review (`v0.36.41`): the runtime root's per-address mapping
       epochs (`VSpaceRoot.mappingEpochsGhost`), forwarded by `freezeVSpaceRoot`;
       proof-only, as the runtime root's are. -/
   mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
     SeLe4n.Erased.mk {}
 
-/-- `Repr FrozenVSpaceRoot`: the ASID, the table page and the intermediate
-tables (the ghost views have no runtime value to show). -/
+/-- `Repr FrozenVSpaceRoot`: the ASID and the table page (its entries are 8 KiB
+of words, and the ghost views have no runtime value to show). -/
 instance : Repr FrozenVSpaceRoot where
   reprPrec v _ :=
-    s!"⟨asid := {reprStr v.asid}, tableBase := {reprStr v.tableBase}, tables := {reprStr v.tables}⟩"
+    s!"⟨asid := {reprStr v.asid}, tableBase := {reprStr v.tableBase}⟩"
 
 /-- The frozen root's translation view, proof-only. -/
 @[reducible] noncomputable def FrozenVSpaceRoot.mappings (v : FrozenVSpaceRoot) :
@@ -655,7 +656,7 @@ structure FrozenSystemState where
       compile error at the freeze site — the maximally-robust drop
       protection, complemented by the `freeze_preserves_perCoreTlb := rfl`
       *value*-level guard. -/
-  perCoreTlb        : _root_.Vector TlbState numCores
+  perCoreTlb        : SeLe4n.GhostVector TlbState numCores
   /-- WS-SM SM7.D.1: per-core instruction-cache views, transferred from
       `SystemState.perCoreICache` during freeze.  The instruction-side twin of
       `perCoreTlb` above, carried for the same completeness reason: an
@@ -666,7 +667,7 @@ structure FrozenSystemState where
       (`perCoreICache := st.perCoreICache`), so a silent per-core drop is a
       compile error at the freeze site, complemented by the
       `freeze_preserves_perCoreICache := rfl` *value*-level guard. -/
-  perCoreICache     : _root_.Vector ICacheState numCores
+  perCoreICache     : SeLe4n.GhostVector ICacheState numCores
   /-- WS-SM SM7.D.1: the instruction-cache emission ledger, transferred from
       `SystemState.pendingIcacheMaintenance` during freeze.  **Required** (no
       default), like the two per-core cache/TLB vectors, so a silent drop is a
@@ -768,8 +769,8 @@ def freezeVSpaceRoot (vs : VSpaceRoot) : FrozenVSpaceRoot :=
     mappingsGhost := vs.mappingsGhost
     -- WS-BP BP7.1 slice 4b: forward the table page.
     tableBase := vs.tableBase
-    -- WS-BP BP7.1 (`v0.36.12`): forward the intermediate tables.
-    tables := vs.tables
+    -- WS-BP BP7.1 (`v0.36.12`): forward the top-level entries.
+    topEntries := vs.topEntries
     -- PR #904 review (`v0.36.41`): forward the mapping epochs (proof-only).
     mappingEpochsGhost := vs.mappingEpochsGhost }
 

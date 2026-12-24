@@ -1511,12 +1511,12 @@ is `lockSet_vspaceUnmap`'s, which this set contains.
 
 **The leaf table.**  seL4's `performPageInvocationMap` writes the page's entry
 in the leaf page table (`storePTE`), so the map writes a page table beside the
-root: the table the root's level-3 slot names for the address
+root: the table the root's walk finds for the address
 (`Architecture.leafTableAt?`), declared for **write** under its `pageLock`, the
 lock a page table's own install takes (`lockSet_pageTableMap`).  The map's arm
 refuses a root with no leaf table for the address before any write
 (`asidTranslationReady`), so the member is always resolved where the arm writes
-(`vspaceMapFromFrameCap_leafTable`). -/
+(`vspaceMapOrRemapFromFrameCap_leafTable`). -/
 def lockSet_vspaceMap (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (vspaceRootObjId : ObjId)
     (frameCnodeObjId frameObjId leafTableObjId : ObjId) : LockSet :=

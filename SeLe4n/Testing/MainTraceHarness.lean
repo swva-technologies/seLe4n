@@ -99,7 +99,6 @@ def bootstrapState : SystemState :=
     |>.withObject demoUntyped (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x100000)
       regionSizeWord := 16384
-      children := []
       isDevice := false
     })
     |>.withRunnable [⟨1⟩, ⟨12⟩]
@@ -197,11 +196,6 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
   match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^48 - 4096))) st1 with
   | .error err => IO.println s!"[CAT-024] unexpected vspace mapChecked rejected valid address: {reprStr err}"
   | .ok _ => IO.println "[CAT-025] vspace mapChecked valid address accepted"
-  -- WS-H11/M-14: TLB full flush produces empty TLB
-  let tlbWithEntries : SeLe4n.Model.TlbState :=
-    { entries := [{ asid := ⟨1⟩, vaddr := (SeLe4n.VAddr.ofNat 4096), paddr := (SeLe4n.PAddr.ofNat 8192), perms := default }] }
-  let flushed := SeLe4n.Model.adapterFlushTlb tlbWithEntries
-  IO.println s!"[CAT-026] TLB flush entry count: {flushed.entries.length}"
   match SeLe4n.Kernel.Architecture.adapterWriteRegister runtimeContractAcceptAll ⟨7⟩ 99 st1 with
   | .error err => IO.println s!"[CAT-027] adapter register write success path error: {reprStr err}"
   | .ok (_, stReg) =>
@@ -870,10 +864,12 @@ private def runUntypedMemoryTrace (counter : IO.Ref Nat) (st0 : SystemState) : I
   | .ok (childEp, stRetyped) =>
       IO.println s!"[UMT-002] retype-from-untyped success object kind: {reprStr <| stRetyped.getObjectType? childEp}"
       -- Check the authority capability's free index advanced
+      let authRef : SlotRef := { cnode := untypedAuthSlot.cnode, slot := untypedAuthSlot.slot }
+      let carved := (linkedDerivationEdges stRetyped).filter (·.1 == authRef)
       match stRetyped.getUntyped? demoUntyped, stRetyped.lookupSlotCap untypedAuthSlot with
-      | some ut, some cap =>
+      | some _, some cap =>
           IO.println s!"[UMT-003] untyped free index after retype: {cap.freeIndex}"
-          IO.println s!"[UMT-004] untyped children count: {ut.children.length}"
+          IO.println s!"[UMT-004] untyped children count: {carved.length}"
       | _, _ => IO.println "[UMT-005] untyped object missing after retype"
       -- F2-02: Retype a second object from the same untyped.  WS-ZA ZA5.4
       -- part 14: a second endpoint, since a kernel object is carved on a
@@ -913,7 +909,7 @@ private def runUntypedMemoryTrace (counter : IO.Ref Nat) (st0 : SystemState) : I
   let stDevice : SystemState := withTraceIdRange <|
     st0.withObjectStored deviceUntypedId (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x200000), regionSizeWord := 8192,
-          children := [], isDevice := true })
+          isDevice := true })
         -- WS-RR RR8.16 (`v0.35.201`): eight addressable slots — this variant
         -- holds capabilities at 0, 5, 6 and 7.
         |>.withObjectStored ⟨10⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 3 ([

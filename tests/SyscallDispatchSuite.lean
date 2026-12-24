@@ -2592,6 +2592,26 @@ private def sd061_every_kind_is_carved : IO Unit := do
      | .ok ((), st') => kindAt st' child == some .endpoint
      | .error _ => false)
     "an untyped capability without .retype must carve, as seL4 asks no right of it"
+  -- An object that outlived its last capability marks its id range, and an
+  -- untyped of the range is not reset while it lives: with no derivation child
+  -- left, a carve would start again over it.
+  let stranded : SystemState := { st with idPools := strandFinalPools 100 st.idPools }
+  expect "sd061_stranded_range_refuses_reset"
+    (match dispatchSyscallAsCurrent (carve 0 1 4) caller bootCoreId stranded with
+     | .error e => e == .revocationRequired
+     | .ok _ => false)
+    "an untyped whose range has a stranded object must not be reset"
+  -- With a derivation child the untyped carves on from its free index.
+  expect "sd061_stranded_range_carves_on"
+    (match dispatchSyscallAsCurrent (carve 0 1 4) caller bootCoreId st with
+     | .ok ((), st1) =>
+       let marked := withSenderCapAddrs
+         { st1 with idPools := strandFinalPools 100 st1.idPools } caller #[SeLe4n.CPtr.ofNat 1]
+       (match dispatchSyscallAsCurrent (carve 0 1 5) caller bootCoreId marked with
+        | .ok ((), st2) => kindAt st2 92 == some .endpoint
+        | .error _ => false)
+     | .error _ => false)
+    "an untyped with a derivation child must carve on past a stranded object"
   -- The retired numbers decode to no syscall (34 since WS-SX SX6.5, whose
   -- SetSpace installs the fault endpoint).
   expect "sd061_retired_number_decodes_to_none"

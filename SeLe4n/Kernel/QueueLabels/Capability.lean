@@ -409,18 +409,16 @@ theorem storeObject_other {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelO
 
 /-- The final retire keeps or erases each object, so every thread after it was
 there before it. -/
-theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) :=
-  of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target recorder st hInv hT)
-    (NtfnLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target recorder st hInv hO
-      (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e)
+    QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) :=
+  of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target finalWord st hInv hT)
+    (NtfnLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target finalWord st hInv hO
       (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
-    (EndpointQueueLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target recorder st hInv
-      hO (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e)
-      (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
-    (retireFinalObject_frame ec target recorder st hInv).1
-    (fun a r hL => ⟨retireFinalObject_asidLookup_sub ec target recorder st hInv a r hL,
+    (EndpointQueueLabelsKept.of_back fun _ _ hO hK => retireFinalObject_back ec target finalWord st hInv
+      hO (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
+    (retireFinalObject_frame ec target finalWord st hInv).1
+    (fun a r hL => ⟨retireFinalObject_asidLookup_sub ec target finalWord st hInv a r hL,
       by rw [retireFinalObject_asidPools]⟩)
 
 end QueueLabelsFrame
@@ -451,7 +449,7 @@ theorem vspaceMapFromFrameCap {tid : SeLe4n.ThreadId} {ec : CoreId}
     (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   obtain ⟨cn, _, -, -, hS⟩ := cspaceRecordFrameMapping_ok_decompose _ _ st2 st' hRec
   have hF := vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame ec _ _ _ _ st st1 hInv hMap
@@ -488,13 +486,12 @@ theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr} {st 
     (hInv : st.objects.invExt)
     (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  obtain ⟨table, root, level, st1, st2, -, -, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, -, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' h
   have F1 := storeObject_other hInv hS1 (fun _ e => by cases e)
   have F2 : ∀ ws, QueueLabelsFrame st1 (Architecture.recordPhysicalWrites st1 ws) := fun _ =>
     of_objects_eq F1.invExt rfl (Architecture.recordPhysicalWrites_asidPools _ _)
-  exact ((F1.andThen fun _ => F2 _).andThen fun hI =>
-    storeObject_other hI hS2 (fun _ e => by cases e)).andThen fun hI => writeSlotEntry hI hW
+  exact (F1.andThen fun _ => F2 _).andThen fun hI => writeSlotEntry hI hW
 
 theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : Architecture.pageTableUnmap tableId st = .ok ((), st')) : QueueLabelsFrame st st' := by
@@ -554,15 +551,14 @@ IPC, seL4's zeroed TCB), the free index, the scrub, the capability insert and
 the derivation edge. -/
 theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : _root_.SeLe4n.Kernel.untypedRetypeObject src childId dst req st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, hLk, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have F1 := storeObject_other hInv hStUt (fun _ e => by cases e)
-  have F2 := F1.andThen fun hI => storeObject_noWait hI hStCh (fun t ht e => by
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have F2 := storeObject_noWait hInv hStCh (fun t ht e => by
     cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
     subst ht; simp [carvedTcb_ipcState]) (fun _ => by
     cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;> try trivial
@@ -585,7 +581,8 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
   have F4 := F3.trans (of_objects_eq F3.invExt (CarveRequest.scrub_objects st1 ut
     (req.carveIndex ut (retypeFreeIndex st src utCap)) req) (CarveRequest.scrub_asidPools _ _ _ _))
   have F5 := F4.trans (of_frame (RecordsFrame.cspaceInsertSlot F4.invExt hIns))
-  exact F5.trans (of_frame (RecordsFrame.cdtAddChild st2 _ _ _ F5.invExt))
+  have F6 := F5.trans (of_frame (RecordsFrame.cdtAddChild st2 src dst .retype F5.invExt))
+  exact F6.trans (of_objects_eq F6.invExt rfl rfl)
 
 /-- The live `.untypedRetype` arm: the carve chain. -/
 theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : CoreId}
@@ -636,17 +633,17 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
 
 /-- **The retire of what a final delete destroyed**: a node's line, or the
 registration's release, the finalisation and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
+    QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact of_objects_eq hInv (retireIrqNode_objects _ _) (retireIrqNode_asidPools _ _)
   · have F1 : QueueLabelsFrame st (releaseFinalRegistration target st) :=
       releaseFinalRegistration_closed (QueueLabelsFrame st)
         (fun _ _ _ F hR => F.andThen fun hI => of_frame (RecordsFrame.revokeService hI hR))
         target st (refl hInv)
     exact (F1.andThen fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
-      retireFinalObject ec target recorder _ hI
+      retireFinalObject ec target finalWord _ hI
 
 /-- **The finalising delete**: the slot's delete, the destroyed capabilities'
 finalisation (VSpace roots and page-table entries alone), then the retire. -/

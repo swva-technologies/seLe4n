@@ -1,15 +1,6 @@
 {
- "AF1": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
- "AK2": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
  "AK6_A": {
   "tests/fixtures/main_trace_smoke.expected": 1
- },
- "AN12": {
-  "scripts/test_tier3_invariant_surface.sh": 1
  },
  "Ak8Coverage": {
   "tests/Ak8CoverageSuite.lean": 3
@@ -38,31 +29,6 @@
   "tests/fixtures/qemu_boot_expected.txt": 1,
   "tests/fixtures/qemu_lean_boot_expected.txt": 1
  },
- "SM0": {
-  "scripts/test_tier3_invariant_surface.sh": 7
- },
- "SM1": {
-  "scripts/test_tier3_invariant_surface.sh": 6
- },
- "SM2": {
-  "scripts/test_tier3_invariant_surface.sh": 47
- },
- "SM3": {
-  "scripts/test_tier3_invariant_surface.sh": 43
- },
- "SM4": {
-  "scripts/test_tier3_invariant_surface.sh": 39
- },
- "SM5": {
-  "scripts/test_tier3_invariant_surface.sh": 107,
-  "tests/fixtures/scenario_registry.yaml": 6
- },
- "SM6": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
- "SM7": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
  "Sm5iAffinityAnchors": {
   "tests/SmpCbsSuite.lean": 2
  },
@@ -74,54 +40,6 @@
  },
  "WS_N5": {
   "tests/fixtures/robin_hood_smoke.expected": 1
- },
- "WS_SM": {
-  "tests/fixtures/scenario_registry.yaml": 6
- },
- "Z2": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
- "Z3": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
- "Z4": {
-  "scripts/test_tier3_invariant_surface.sh": 1
- },
- "Z5_AUD_10": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_AUD_7": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_AUD_9": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_F1": {
-  "tests/fixtures/scenario_registry.yaml": 5
- },
- "Z5_F3": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_G1": {
-  "tests/fixtures/scenario_registry.yaml": 2
- },
- "Z5_G3": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_H1": {
-  "tests/fixtures/scenario_registry.yaml": 1
- },
- "Z5_H2": {
-  "tests/fixtures/scenario_registry.yaml": 3
- },
- "Z6_AUD": {
-  "tests/fixtures/scenario_registry.yaml": 12
- },
- "Z6_AUD_2": {
-  "tests/fixtures/scenario_registry.yaml": 4
- },
- "Z7": {
-  "tests/fixtures/scenario_registry.yaml": 8
  },
  "Z7D_001": {
   "tests/fixtures/main_trace_smoke.expected": 1,
@@ -437,25 +355,7 @@
  "an10_e_returnDonatedSchedContextValid_reduces": {
   "tests/An10CascadeSuite.lean": 2
  },
- "an2f3_01_empty_wellFormed": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "an2f3_02_coercion_roundtrip": {
-  "tests/ModelIntegritySuite.lean": 2
- },
  "an6b_architecture_assumptions_index_total": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "an6c1_untypedObject_parent_field_default": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "an6c3_untypedAncestorChain_bounded": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "an6c3_untypedAncestorChain_walks_synthetic_chain": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "an6c4_untypedAncestorRegionsDisjoint_default": {
   "tests/ModelIntegritySuite.lean": 2
  },
  "an6f_cxm01_collectQueueMembers_structural_signatures": {
@@ -468,12 +368,6 @@
   "tests/ModelIntegritySuite.lean": 2
  },
  "an7d2_01_rpi5BootVSpaceRoot_wellFormed": {
-  "tests/Ak9PlatformSuite.lean": 2
- },
- "an7d2_02_rpi5BootVSpaceRoot_wxCompliant": {
-  "tests/Ak9PlatformSuite.lean": 2
- },
- "an7d2_03_rpi5BootVSpaceRoot_covers_mmio_regions": {
   "tests/Ak9PlatformSuite.lean": 2
  },
  "an7d2_04_rpi5BootVSpaceRoot_paddrBounded": {
@@ -494,9 +388,6 @@
  "an9_hardware_binding_suite": {
   "lakefile.toml": 1,
   "scripts/test_tier2_negative.sh": 1
- },
- "asidAC4": {
-  "tests/NegativeStateSuite.lean": 5
  },
  "h05": {
   "SeLe4n/Kernel/Architecture/TlbModel.lean": 4
@@ -524,29 +415,14 @@
  "h14": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6
  },
- "h16AuthSlot": {
-  "tests/NegativeStateSuite.lean": 2
- },
  "h16CnodeId": {
-  "tests/NegativeStateSuite.lean": 5
- },
- "h16DeviceAuthSlot": {
-  "tests/NegativeStateSuite.lean": 2
- },
- "h16DeviceCnodeId": {
-  "tests/NegativeStateSuite.lean": 4
- },
- "h16DeviceState": {
-  "tests/NegativeStateSuite.lean": 2
- },
- "h16DeviceUntypedId": {
   "tests/NegativeStateSuite.lean": 5
  },
  "h16State": {
   "tests/NegativeStateSuite.lean": 2
  },
  "h16TargetId": {
-  "tests/NegativeStateSuite.lean": 10
+  "tests/NegativeStateSuite.lean": 8
  },
  "h16TcbId": {
   "tests/NegativeStateSuite.lean": 3
@@ -623,34 +499,6 @@
  },
  "sm0t_sub_args": {
   "scripts/test_tier4_nightly_candidates.sh": 3
- },
- "sm5d_surface": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5e_surface": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5f_surface": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5g_surface": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5h_surface": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5i_suite": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5i_tick_affinity": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "sm5i_tick_cbs": {
-  "scripts/test_tier3_invariant_surface.sh": 2
- },
- "storeObject_scheduler_eq_z7": {
-  "SeLe4n/Kernel/IPC/Operations/Endpoint.lean": 1,
-  "scripts/theorem_liveness_pins.txt": 1
  },
  "test_AK8_E_bound_missing_sc_is_objectNotFound": {
   "tests/Ak8CoverageSuite.lean": 2

@@ -421,7 +421,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
     · exact hB
     · cases hc
   · show Kernel.untypedRegionsDisjoint (startInitialThreadOnCore ist.state tid)
-    refine untypedRegionsDisjoint_of_untyped_subset hUntyped ?_
+    refine untypedRegionsDisjoint_of_untyped_subset hUntyped (by rw [hFrame]) ?_
     intro oid ut hObj
     rcases startInitialThreadOnCore_objects_cases ist.state tid hInv oid _ hObj with
       hB | ⟨_, _, _, hc, _⟩
@@ -580,32 +580,28 @@ theorem startInitialThreadOnCore_getUntyped? (st : SystemState) (tid : SeLe4n.Th
     · rw [hT]; rfl
 
 /-- **WS-ZA ZA5.4 part 19**: the starts keep each untyped named from one slot at
-most and recording no child: they write no capability slot and no untyped. -/
-theorem startInitialThreads_untypedsSole (L : List SeLe4n.ThreadId)
+most: they write no capability slot and no untyped. -/
+theorem startInitialThreads_untypedCapUnique (L : List SeLe4n.ThreadId)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
-    (hL : (∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
-        SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r') ∧
-      ∀ u U, ist.state.getUntyped? u = some U → U.children = []) :
-    (∀ u r r', SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r u →
-        SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r' u → r = r') ∧
-      ∀ u U, ist'.state.getUntyped? u = some U → U.children = [] :=
+    (hL : ∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
+        SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r') :
+    ∀ u r r', SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r u →
+        SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r' u → r = r' :=
   startInitialThreads_induct
-    (fun i => (∀ u r r', SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r u →
-        SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r' u → r = r') ∧
-      ∀ u U, i.state.getUntyped? u = some U → U.children = [])
+    (fun i => ∀ u r r', SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r u →
+        SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r' u → r = r')
     (fun i tid _ hP => by
       have hInv := i.hAllTables.objects.1
-      show (∀ u r r', SystemState.untypedCapAt (startInitialThreadOnCore i.state tid).slotCapAt
+      show ∀ u r r', SystemState.untypedCapAt (startInitialThreadOnCore i.state tid).slotCapAt
           (startInitialThreadOnCore i.state tid).getUntyped? r u →
           SystemState.untypedCapAt (startInitialThreadOnCore i.state tid).slotCapAt
-          (startInitialThreadOnCore i.state tid).getUntyped? r' u → r = r') ∧
-        ∀ u U, (startInitialThreadOnCore i.state tid).getUntyped? u = some U → U.children = []
+          (startInitialThreadOnCore i.state tid).getUntyped? r' u → r = r'
       rw [startInitialThreadOnCore_getUntyped? i.state tid hInv]
       have hBack : ∀ {r u}, SystemState.untypedCapAt (startInitialThreadOnCore i.state tid).slotCapAt
           i.state.getUntyped? r u → SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r u :=
         fun {r _} ⟨c, hc, ht, hu⟩ => ⟨c, (startInitialThreadOnCore_slotCapAt_of_ne_none i.state tid
           hInv r (by rw [hc]; exact Option.some_ne_none _)).symm.trans hc, ht, hu⟩
-      exact ⟨fun u r r' hr hr' => hP.1 u r r' (hBack hr) (hBack hr'), hP.2⟩)
+      exact fun u r r' hr hr' => hP u r r' (hBack hr) (hBack hr'))
     L ist ist' h hL
 
 /-- **WS-ZA ZA5.4 part 20**: the starts keep every capability naming an untyped
@@ -1118,26 +1114,25 @@ theorem bootFromPlatformCheckedStartedFor_bootLinkedShape
     (bootFromPlatformCheckedStartedFor_objectIndexBounded cores config ist h)
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
-  have hSole := startInitialThreads_untypedsSole _ _ _ hStart
-    ⟨bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase,
-      bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved cores config base hBase⟩
-  obtain ⟨hListed0, hLive0, hUnique0, hUncarved0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _
+  have hSole := startInitialThreads_untypedCapUnique _ _ _ hStart
+    (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase)
+  obtain ⟨hListed0, hLive0, hUnique0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _
     (startInitialThreads_bootSlotsListed _ _ _ _ hStart
       (bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed cores config base hBase))
     (startInitialThreads_capabilitiesLive _ _ _ hStart
       (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
-    hSole.1 hSole.2
+    hSole
     (startInitialThreads_untypedNamed _ _ _ hStart
       (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedNamed cores config base hBase))
-  obtain ⟨hListed, hLive, hUnique, hUncarved, hNamedU⟩ :=
-    installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hUncarved0 hNamedU0
+  obtain ⟨hListed, hLive, hUnique, hNamedU⟩ :=
+    installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hNamedU0
   exact linkBootCapabilities_bootLinkedShape config _
     (installRootServer_bootStartShape config _
       (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct bootStartShape
         (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
         _ _ _ hStart
         (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))))
-    hListed hLive hUnique hUncarved hNamedU
+    hListed hLive hUnique hNamedU
     (installRootServer_capTargetKindBacked config _
       (installIrqNodes_capTargetKindBacked hFresh (startInitialThreads_capTargetKindBacked _ _ _ hStart
         (bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked cores config base hBase))))
@@ -1305,19 +1300,21 @@ theorem bootFromPlatformCheckedStartedFor_faultRecordParked
 
 /-- WS-ZA ZA5.4 part 36: **the state the started boot installs satisfies the
 untyped memory invariant.**  Every capability is a configured one at free index
-0 (`bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero`), no untyped
-records a child and none is named from two slots
-(`bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved`,
-`…_ok_untypedCapUnique`); the starts write no capability slot and no untyped,
-and the linking writes derivation links and the tree alone. -/
+0 (`bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero`), nothing is carved
+(the tree is empty until the linking, which keeps its carve records) and no
+untyped is named from two slots
+(`bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique`); the starts
+write no capability slot and no untyped, and the linking writes derivation links
+and the tree alone. -/
 theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
     untypedMemoryInvariant ist.state := by
+  have hK := (bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist
+    h).2.2.2.2.2.2.2.1.2.2.2.2.2.2
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
-  have hSole := startInitialThreads_untypedsSole _ _ _ hStart
-    ⟨bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase,
-      bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved cores config base hBase⟩
+  have hSole := startInitialThreads_untypedCapUnique _ _ _ hStart
+    (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase)
   have hIdx : ∀ r c, started.state.slotCapAt r = some c → c.freeIndex = 0 :=
     startInitialThreads_induct (fun i => ∀ r c, i.state.slotCapAt r = some c → c.freeIndex = 0)
       (fun i tid _ hP r c hc => by
@@ -1333,7 +1330,6 @@ theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
     (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
   have hIdxM := installRootServer_freeIndexZero config (installIrqNodes (irqNodeLineCount config) started)
     (fun r c hc => hIdx r c ((hCI r).symm.trans hc))
-  have hUtM := installRootServer_getUntyped? config (installIrqNodes (irqNodeLineCount config) started)
   have hBack : ∀ {r u}, SystemState.untypedCapAt
       (linkBootCapabilities config (installRootServer config
         (installIrqNodes (irqNodeLineCount config) started))).state.slotCapAt
@@ -1346,8 +1342,8 @@ theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
       exact ⟨c', (hCI r).symm.trans hc', ht', hUI ▸ hu'⟩
   exact untypedMemoryInvariant_of_pristine
     (fun r c hc => hIdxM r c ((hA.slotCapAt r).symm.trans hc))
-    (fun u U hU => hSole.2 u U (by rw [← hUI, ← hUtM, ← hA.getUntyped?]; exact hU))
-    (fun u r r' hr hr' => hSole.1 u r r' (hBack hr) (hBack hr'))
+    (fun u => by rw [hK]; rfl)
+    (fun u r r' hr hr' => hSole u r r' (hBack hr) (hBack hr'))
 
 /-- **WS-SX SX5.3 (D15): the end-to-end bridge for the state the boot entry
 installs** — the started boot's state with the physical writes it owes

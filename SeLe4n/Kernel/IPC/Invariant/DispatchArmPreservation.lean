@@ -960,7 +960,7 @@ theorem cspaceDeleteSlot_preserves_ipcInvariantFull
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
   have hC := cspaceDeleteSlotCore_preserves_ipcInvariantFull st stC addr hObjInv hInv hCore
   exact ipcInvariantFull_of_agreeOffDerivationLinks
-    (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore) addr).1 hC
+    (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore) _ addr).1 hC
 
 /-- `.cspaceDelete`'s store invariant: the delete writes one CNode and the CDT,
 so `objects.invExt` carries — what the finalising delete's teardown, which runs on
@@ -969,7 +969,7 @@ theorem cspaceDeleteSlot_preserves_objects_invExt
     (st st' : SystemState) (addr : CSpaceAddr) (hObjInv : st.objects.invExt)
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) : st'.objects.invExt := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  exact (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore) addr).2
+  exact (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore) _ addr).2
 
 -- ============================================================================
 -- WS-RR RR8.16 (`v0.35.190`): the revocation family preserves `ipcInvariantFull`
@@ -4110,21 +4110,29 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 `erasedTargetDetached_of_admitted`), and the recorded retire after it
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
-    ipcInvariantFull (retireFinalObject ec target recorder st) ∧
-      (retireFinalObject ec target recorder st).objects.invExt := by
-  rcases retireFinalObject_cases ec target recorder st with hE | ⟨-, hSz, hAdm, hE⟩
-  · rw [hE]; exact ⟨hInv, hObjInv⟩
+    ipcInvariantFull (retireFinalObject ec target finalWord st) ∧
+      (retireFinalObject ec target finalWord st).objects.invExt := by
+  rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hSz, hAdm, -, hE⟩
+  · rw [hE]
+    exact ⟨ipcInvariantFull_of_objects_eq (show (strandFinalObject finalWord st).objects = st.objects from rfl) hInv, hObjInv⟩
   rw [hE]
   generalize (⟨target⟩ : SeLe4n.ObjId) = x at hAdm ⊢
+  replace hInv : ipcInvariantFull (st.retireCarve x) :=
+    ipcInvariantFull_of_objects_eq (show (st.retireCarve x).objects = st.objects from rfl) hInv
+  replace hAdm : finalRetireAdmitted (st.retireCarve x) x = true := hAdm
+  replace hObjInv : (st.retireCarve x).objects.invExt := hObjInv
+  replace hSz : (st.retireCarve x).objects.size < (st.retireCarve x).objects.capacity := hSz
+  replace hBudgets : allTimeoutBudgetsNone (st.retireCarve x) := hBudgets
+  generalize st.retireCarve x = st at hInv hAdm hBudgets hObjInv hSz ⊢
   obtain ⟨i0, room0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv hSz
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?
     · exact eraseWrite_preserves_ipcInvariantFull (eraseRetiredObject_self hP hObjInv) ne0
         (erasedTargetDetached_of_admitted hAdm hP hObjInv hInv hBudgets) hInv
     · rw [eraseRetiredObject_of_not st x hP]; exact hInv
-  obtain ⟨hExt, -, -, -, hW⟩ := retireRecordedObject_frame ec recorder x _ i0 room0
+  obtain ⟨hExt, -, -, -, hW⟩ := retireMemoryObject_frame ec x _ i0 room0
   exact ⟨ipcInvariantFull_of_memoryKindWrite
     (hW.memoryKindOrAbsent (eraseRetiredObject_not_passive st x hObjInv)) h0, hExt⟩
 
@@ -4138,7 +4146,7 @@ theorem cspaceDeleteSlotFinalising_preserves_objects_invExt
   have h2 := (finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2
       (cspaceDeleteSlot_preserves_objects_invExt st st1 addr hObjInv hD) hF).1
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-      (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
+      (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
   · rw [retireIrqNode_objects]; exact h2
   · exact (retireFinalObject_frame ec _ _ _ (finaliseReleased_frame _ st2 h2).invExt).1
 
@@ -4146,17 +4154,16 @@ theorem cspaceDeleteSlotFinalising_preserves_objects_invExt
 unblocked, unqueued, unbound and with empty space slots, an endpoint with both
 queues empty, a notification idle with no waiter and no badge, a reply with no
 caller and a CNode with no capability (`retypeReplacementFresh`). -/
-theorem CarveRequest.object_replacementFresh (untypedId childId : SeLe4n.ObjId)
+theorem CarveRequest.object_replacementFresh (childId : SeLe4n.ObjId)
     (ut : UntypedObject) (idx : Nat) (req : CarveRequest) :
-    retypeReplacementFresh (req.object untypedId childId ut idx) := by
+    retypeReplacementFresh (req.object childId ut idx) := by
   cases req <;>
     simp [CarveRequest.object, retypeReplacementFresh, carvedTcb, carvedCNode, CNode.lookup,
       CNode.slots_ofSlots, slotListGet_nil, Reply.empty,
       TCB.spaceSlotCaps, Endpoint.ofQueues]
 
 /-- **WS-BP BP7.1, every kind since WS-ZA ZA5.4 part 14**: a carve out of an
-untyped preserves the bundle: the child's record rewrites an untyped in place,
-the fresh object — pristine whatever its kind (`CarveRequest.object_replacementFresh`)
+untyped preserves the bundle: the fresh object — pristine whatever its kind (`CarveRequest.object_replacementFresh`)
 — lands at a key that held nothing (the child id is fresh, `carveIdFresh`), so
 nothing the bundle reads names it (`retypeTargetDetached_of_absent`), and the
 authority's free index is rewritten in its slot, its badge kept. -/
@@ -4165,32 +4172,25 @@ theorem untypedStage_carve_preserves_ipcInvariantFull
     (untypedId childId : SeLe4n.ObjId) (ut₀ : UntypedObject) (idx : Nat) (req : CarveRequest)
     (allocSize : Nat)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hStep : UntypedStage authority untypedId childId (req.object untypedId childId ut₀ idx)
+    (hStep : UntypedStage authority untypedId childId (req.object childId ut₀ idx)
       allocSize st st') :
     ipcInvariantFull st' ∧ st'.objects.invExt := by
   have hFresh := untypedStage_childId_fresh authority untypedId childId
     _ _ st st' hStep
-  obtain ⟨ut, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, hLkA, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st' authority untypedId childId _ _ hObjInv hStep
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
-  have hInvUt := storeObject_inertNonCNode_preserves_ipcInvariantFull st stUt untypedId
-    (.untyped ut') hObjInv hInv (Or.inr (by rw [hUt]; trivial)) trivial
-    (fun _ h => KernelObject.noConfusion h) hStUt
-  have hObjInvUt := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStUt
-  have hChildNone : stUt.objects[childId]? = none := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hStUt]
+  obtain ⟨_, cap, stCh, cn, _, _, _, _, _, _, _, hLkA, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st' authority untypedId childId _ _ hObjInv hStep
+  have hChildNone : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
   have hInvCh : ipcInvariantFull stCh :=
     retypeWrite_preserves_ipcInvariantFull
-      (storeObject_objects_eq _ _ _ _ hObjInvUt hStCh)
-      (fun oid h => storeObject_objects_ne _ _ _ _ _ h hObjInvUt hStCh)
-      (CarveRequest.object_replacementFresh untypedId childId ut₀ idx req)
-      (retypeTargetDetached_of_absent hChildNone hInvUt) hInvUt
+      (storeObject_objects_eq _ _ _ _ hObjInv hStCh)
+      (fun oid h => storeObject_objects_ne _ _ _ _ _ h hObjInv hStCh)
+      (CarveRequest.object_replacementFresh childId ut₀ idx req)
+      (retypeTargetDetached_of_absent hChildNone hInv) hInv
   exact storeObject_capRewrite_preserves_ipcInvariantFull authority cn cap _ stCh st'
-    (storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt hStCh) hInvCh hOCh hLkA
+    (storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStCh) hInvCh hOCh hLkA
     (Capability.withFreeIndex_badge _ _) hStIdx
 
 /-- **WS-BP BP7.1 (`v0.36.5`, generalized at slice 4 and to every kind at
@@ -4201,7 +4201,7 @@ theorem untypedRetypeObject_preserves_ipcInvariantFull
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (req : CarveRequest)
     (st st' : SystemState)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     ipcInvariantFull st' := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
@@ -4212,6 +4212,7 @@ theorem untypedRetypeObject_preserves_ipcInvariantFull
     ipcInvariantFull_of_objects_eq (CarveRequest.scrub_objects _ _ _ _) hInv1
   have hObjInvZ : (req.scrub st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))).objects.invExt := by
     rw [CarveRequest.scrub_objects]; exact hObjInv1
+  refine ipcInvariantFull_of_objects_eq (st := st2.cdtAddChild src dst .retype) rfl ?_
   exact cdtRecord_bundle_frame st2 src dst DerivationOp.retype
     (cspaceInsertSlot_preserves_objects_invExt _ st2 dst _ hObjInvZ hIns)
     (cspaceInsertSlot_preserves_ipcInvariantFull _ st2 dst _ hObjInvZ hInvZ
@@ -4768,26 +4769,16 @@ theorem pageTableMap_preserves_ipcInvariantFull (tableId rootId : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     ipcInvariantFull st' := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
   have hT' := (SystemState.getPageTable?_eq_some_iff st tableId table).mp hT
-  have hR' := (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).mp hR
   have hInv1 := storeObject_inertNonCNode_preserves_ipcInvariantFull st st1 tableId _
     hObjInv hInv (Or.inr (by rw [hT']; trivial)) (by trivial)
     (fun _ h => KernelObject.noConfusion h) hS1
   have hObjInv1 := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS1
-  have hNe : rootId ≠ tableId := by
-    intro hEq; subst hEq; rw [hT'] at hR'; cases hR'
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
-  refine writeSlotEntry_preserves_ipcInvariantFull
-    (storeObject_preserves_objects_invExt _ _ _ _
-      (by rw [Architecture.recordPhysicalWrites_objects]; exact hObjInv1) hS2) ?_ hW
-  exact storeObject_inertNonCNode_preserves_ipcInvariantFull
-    (Architecture.recordPhysicalWrites st1 _) st2 rootId _
-    hObjInv1 (ipcInvariantFull_recordPhysicalWrites hInv1)
-    (Or.inr (by simp only [Architecture.recordPhysicalWrites_objects, hR1]; trivial))
-    (by trivial) (fun _ h => KernelObject.noConfusion h) hS2
+  exact writeSlotEntry_preserves_ipcInvariantFull
+    (by rw [Architecture.recordPhysicalWrites_objects]; exact hObjInv1)
+    (ipcInvariantFull_recordPhysicalWrites hInv1) hW
 
 /-- **WS-BP BP7.1 (`v0.36.12`)**: removing a page table preserves
 `ipcInvariantFull`, for the same reason. -/
@@ -4835,7 +4826,7 @@ theorem pageTableUnmap_preserves_ipcInvariantFull (tableId : SeLe4n.ObjId)
             have hR1 : st1.objects[inst.root]? = some (.vspaceRoot root) := by
               rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
             dsimp only at hStep
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at hStep; cases hStep
             | ok p2 =>

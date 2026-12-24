@@ -15,6 +15,7 @@ import SeLe4n.Kernel.API
 import SeLe4n.Platform.FFI
 import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.HardwareCaches
 
 /-!
 # WS-SM SM7.D — Cache maintenance broadcast suite
@@ -242,10 +243,6 @@ open SeLe4n.Kernel.Concurrency
 #check @icInvalidateBroadcast_preserves_icacheCoherent_perCore
 #check @icFetchOnCore_preserves_icacheCoherent_perCore
 #check @icFetchOnCore_line_was_authorised
-#check @icacheLineConsistentCheck
-#check @icacheLineConsistentCheck_iff
-#check @icacheCoherentCheck_perCore
-#check @icacheCoherentCheck_perCore_iff
 #check @cacheCoherency_cross_subsystem
 #check @icInvalidateBroadcast_preserves_tlbInvalidationConsistent_perCore
 #check @icInvalidateBroadcast_preserves_perCore_memory_invariants
@@ -395,35 +392,19 @@ private def runOperandChecks : IO Unit := do
   assertBool "every op tag is in [0, 2) (the Rust decoder's range)"
     ([ICacheInvalidation.iallu, .ivauPage paddrPage].all fun op => op.toOpTag.toNat < 2)
   -- Effect algebra on a two-line cache.
-  let ic : ICacheState := { lines := [lineExec, lineOther] }
+  let ic := ((Board.cold default).fetch core0 lineOther).fetch core0 lineExec
+  let after := fun op => (ic.icInvalidate [core0] op).linesOn core0
   assertBool "iallu empties the view"
-    ((applyICacheInvalidation ic .iallu).lines.isEmpty)
+    ((after .iallu).isEmpty)
   assertBool "ivau removes exactly the lines tagged with its address"
-    (!((applyICacheInvalidation ic (.ivauPage paddrPage)).lines.contains lineExec))
+    (!((after (.ivauPage paddrPage)).contains lineExec))
   assertBool "ivau leaves other physical pages cached (selectivity)"
-    ((applyICacheInvalidation ic (.ivauPage paddrPage)).lines.contains lineOther)
+    ((after (.ivauPage paddrPage)).contains lineOther)
   assertBool "invalidation is idempotent"
-    (applyICacheInvalidation (applyICacheInvalidation ic (.ivauPage paddrPage))
-      (.ivauPage paddrPage) == applyICacheInvalidation ic (.ivauPage paddrPage))
+    (((ic.icInvalidate [core0] (.ivauPage paddrPage)).icInvalidate [core0]
+      (.ivauPage paddrPage)).linesOn core0 == after (.ivauPage paddrPage))
   assertBool "invalidation never adds lines"
-    ((applyICacheInvalidation ic (.ivauPage paddrPage)).lines.all fun l => ic.lines.contains l)
-
--- ----------------------------------------------------------------------------
--- §3.2  SM7.D.1 — per-core accessors + the cold boot cache
--- ----------------------------------------------------------------------------
-
-private def runAccessorChecks : IO Unit := do
-  IO.println "-- §3.2 SM7.D.1 per-core accessors + cold boot cache"
-  let st0 : SystemState := default
-  assertBool "every core boots with a cold instruction cache"
-    (allCores.all fun c => (icacheOnCore st0 c).lines.isEmpty)
-  let stW := setIcacheOnCore st0 core2 { lines := [lineExec] }
-  assertBool "reading the slot just written returns the written view"
-    ((icacheOnCore stW core2).lines == [lineExec])
-  assertBool "writing one core's slot frames every other core's view"
-    ([core0, core1, core3].all fun c => (icacheOnCore stW c).lines.isEmpty)
-  assertBool "the boot state satisfies the 14th bundle conjunct (checker)"
-    (icacheCoherentCheck_perCore st0)
+    ((after (.ivauPage paddrPage)).all fun l => (ic.linesOn core0).contains l)
 
 -- ----------------------------------------------------------------------------
 -- §3.3  SM7.D.1 — the SMP hazard: IC IALLU is PE-local, IC IALLUIS is not
@@ -433,27 +414,26 @@ private def runBroadcastReachChecks : IO Unit := do
   IO.println "-- §3.3 SM7.D.1 broadcast reach vs the PE-local hazard"
   -- Every core holds the same line — the state a real SMP kernel reaches when
   -- several PEs have executed the same page.
-  let stAll : SystemState :=
-    allCores.foldl (fun st c => icFetchOnCore st c lineExec) (default : SystemState)
+  let stAll := (Board.cold default).fetchAll lineExec
   assertBool "the scenario caches the line on all four cores"
-    (allCores.all fun c => (icacheOnCore stAll c).lines.contains lineExec)
+    (allCores.all fun c => (stAll.linesOn c).contains lineExec)
   -- (a) PE-local `IC IALLU` on core0: only core0 is cleaned.
-  let stLocal := icInvalidateOnCore stAll core0 .iallu
+  let stLocal := stAll.icInvalidate [core0] .iallu
   assertBool "IC IALLU cleans the executing PE"
-    ((icacheOnCore stLocal core0).lines.isEmpty)
+    ((stLocal.linesOn core0).isEmpty)
   assertBool "IC IALLU leaves EVERY other core stale (the SMP hazard)"
-    ([core1, core2, core3].all fun c => (icacheOnCore stLocal c).lines.contains lineExec)
+    ([core1, core2, core3].all fun c => (stLocal.linesOn c).contains lineExec)
   -- (b) domain broadcast: no core retains the line (SM7.D.1 headline).
-  let stBcast := icInvalidateBroadcast stAll icBroadcastReach .iallu
+  let stBcast := stAll.icInvalidate icBroadcastReach .iallu
   assertBool "IC IALLUIS reaches every core (icInvalidateBroadcast_reaches_all_cores)"
-    (allCores.all fun c => (icacheOnCore stBcast c).lines.isEmpty)
+    (allCores.all fun c => (stBcast.linesOn c).isEmpty)
   -- (c) the targeted broadcast is selective across cores AND addresses.
-  let stMixed := icFetchOnCore stAll core1 lineOther
-  let stIvau := icInvalidateBroadcast stMixed icBroadcastReach (.ivauPage paddrPage)
+  let stMixed := stAll.fetch core1 lineOther
+  let stIvau := stMixed.icInvalidate icBroadcastReach (.ivauPage paddrPage)
   assertBool "IC IVAU drops the addressed line on every core"
-    (allCores.all fun c => !((icacheOnCore stIvau c).lines.contains lineExec))
+    (allCores.all fun c => !((stIvau.linesOn c).contains lineExec))
   assertBool "IC IVAU keeps other physical pages cached (targeted, not a full flush)"
-    ((icacheOnCore stIvau core1).lines.contains lineOther)
+    ((stIvau.linesOn core1).contains lineOther)
   assertBool "the broadcast reach covers all four cores on BCM2712"
     (allCores.all fun c => icBroadcastReach.contains c)
   assertBool "the broadcast reach is duplicate-free"
@@ -491,10 +471,9 @@ private def runDCachePoCChecks : IO Unit := do
     ((cleaned.get core3).dcache paddrOther == .invalid)
   -- The asymmetry, computed: the I-cache local op frames remote cores while
   -- the D-cache op does not.
-  let stAll : SystemState :=
-    allCores.foldl (fun st c => icFetchOnCore st c lineExec) (default : SystemState)
+  let stAll := (Board.cold default).fetchAll lineExec
   assertBool "asymmetry: I-cache local op frames remote cores, D-cache op does not"
-    ((icacheOnCore (icInvalidateOnCore stAll core0 .iallu) core1).lines.contains lineExec &&
+    (((stAll.icInvalidate [core0] .iallu).linesOn core1).contains lineExec &&
      (cleaned.get core0).dcache paddrPage == .invalid)
 
 -- ----------------------------------------------------------------------------
@@ -536,35 +515,36 @@ private def runInvariantChecks : IO Unit := do
   | .error _ => assertBool "the scenario maps the executable page" false
   | .ok ((), stMapped) => do
     -- A fetch through the live executable mapping caches a *coherent* line.
-    let stFetched := icFetchOnCore stMapped core0 lineExec
+    let stFetched := (Board.cold stMapped).fetch core0 lineExec
     assertBool "a fetch through a live executable mapping caches a line"
-      ((icacheOnCore stFetched core0).lines.contains lineExec)
+      ((stFetched.linesOn core0).contains lineExec)
     assertBool "the cached line is coherent (checker green)"
-      (icacheCoherentCheck_perCore stFetched)
+      (Board.coherent stFetched)
     assertBool "the fetch is local — other cores stay cold"
-      ([core1, core2, core3].all fun c => (icacheOnCore stFetched c).lines.isEmpty)
+      ([core1, core2, core3].all fun c => (stFetched.linesOn c).isEmpty)
     -- Unmapping the page WITHOUT maintenance makes the line genuinely stale:
     -- the invariant must reject it.  This is the non-vacuity witness — the
     -- checker distinguishes a real hazard from a satisfied state.
-    match vspaceUnmapPageWithFlush asid5 vaddrPage stFetched with
+    match vspaceUnmapPageWithFlush asid5 vaddrPage stFetched.st with
     | .error _ => assertBool "the scenario unmaps the page" false
-    | .ok ((), stStale) => do
+    | .ok ((), unmapped) => do
+      let stStale := { stFetched with st := unmapped }
       assertBool "a cached line whose mapping was removed FAILS the coherency check"
-        (!(icacheCoherentCheck_perCore stStale))
+        (!(Board.coherent stStale))
       -- The maintenance restores it — on every core, not just the initiator.
-      let stClean := icInvalidateBroadcast stStale icBroadcastReach (.ivauPage paddrPage)
+      let stClean := stStale.icInvalidate icBroadcastReach (.ivauPage paddrPage)
       assertBool "the domain broadcast restores coherency"
-        (icacheCoherentCheck_perCore stClean)
+        (Board.coherent stClean)
       -- A PE-LOCAL invalidate on a *different* core does NOT restore it —
       -- the precise reason the kernel must use the broadcast variant.
       assertBool "a PE-local invalidate on another core does NOT restore coherency"
-        (!(icacheCoherentCheck_perCore (icInvalidateOnCore stStale core1 .iallu)))
+        (!(Board.coherent (stStale.icInvalidate [core1] .iallu)))
     -- A line whose mapping loses execute permission is likewise inadmissible:
     -- an instruction fetch can only have happened through an executable one.
     let lineNonExec : ICacheLine :=
       { asid := asid5, vaddr := vaddrPage, paddr := paddrPage, perms := .readOnly }
     assertBool "a non-executable cached line is inadmissible (fetch authorisation)"
-      (!(icacheLineConsistentCheck stMapped lineNonExec))
+      (!((Board.cold stMapped).lineCoherent lineNonExec))
 
 -- ----------------------------------------------------------------------------
 -- §3.7  SM7.D.1 live wiring — the `.vspaceUnmap` production seam
@@ -576,27 +556,29 @@ private def runLiveUnmapChecks : IO Unit := do
   | .error _ => assertBool "the scenario maps the executable page" false
   | .ok ((), stMapped) => do
     -- Every core has fetched the page (the SMP steady state).
-    let stAll : SystemState :=
-      allCores.foldl (fun st c => icFetchOnCore st c lineExec) stMapped
+    let stAll := (Board.cold stMapped).fetchAll lineExec
     assertBool "the pre-state caches the line on all four cores"
-      (allCores.all fun c => (icacheOnCore stAll c).lines.contains lineExec)
+      (allCores.all fun c => (stAll.linesOn c).contains lineExec)
     assertBool "the pre-state is coherent (every line has its live mapping)"
-      (icacheCoherentCheck_perCore stAll)
+      (Board.coherent stAll)
     -- The unmap owes a targeted `IC IVAU` at the page's physical address.
     assertBool "the seam recovers the executable page's physical address"
-      (unmapExecutablePaddrSpec stAll asid5 vaddrPage == some paddrPage)
+      (unmapExecutablePaddrSpec stAll.st asid5 vaddrPage == some paddrPage)
     assertBool "the recovered operand is the targeted IC IVAU"
-      (unmapIcacheOperand stAll asid5 vaddrPage == some (.ivauPage paddrPage))
+      (unmapIcacheOperand stAll.st asid5 vaddrPage == some (.ivauPage paddrPage))
     -- Run the production seam from core0.
-    match vspaceUnmapPageWithShootdownAndIcacheBroadcast core0 asid5 vaddrPage stAll with
+    match vspaceUnmapPageWithShootdownAndIcacheBroadcast core0 asid5 vaddrPage stAll.st with
     | .error _ => assertBool "the live unmap seam commits" false
-    | .ok ((), stPost) => do
+    | .ok ((), post) => do
+      -- Core 0 has also read the page, so its own commit owes its TLB the operand.
+      let warm := stAll.fill core0 asid5 vaddrPage
+      let stPost := { warm.committedBy core0 post with st := warm.st }.maintainedBy post
       assertBool "after the live unmap NO core retains the line (all four cleaned)"
-        (allCores.all fun c => !((icacheOnCore stPost c).lines.contains lineExec))
+        (allCores.all fun c => !((stPost.linesOn c).contains lineExec))
       assertBool "the post-state satisfies the 14th conjunct (icacheCoherent_perCore)"
-        (icacheCoherentCheck_perCore stPost)
+        (Board.coherent stPost)
       assertBool "the post-state also satisfies the 13th conjunct (per-core TLB)"
-        (tlbInvalidationConsistentCheck_perCore stPost)
+        (Board.sound stPost)
       assertBool "the unmap still posts its cross-core TLB shootdown round"
         (!(shootdownQuiescent stPost.tlbShootdown))
     -- A NON-executable mapping owes nothing: the seam is provably inert.
@@ -608,14 +590,14 @@ private def runLiveUnmapChecks : IO Unit := do
       -- Inertness, observed on the state: the read-only unmap leaves every
       -- core's instruction cache exactly as it found it (the `none` branch
       -- commits the base wrapper's result unchanged — `…_non_executable_inert`).
-      let stROAll : SystemState :=
-        allCores.foldl (fun st c => icFetchOnCore st c lineExec) stRO
+      let stROAll := (Board.cold stRO).fetchAll lineExec
       match vspaceUnmapPageWithShootdownAndIcacheBroadcast core0 asid5 vaddrOther
-          stROAll with
+          stROAll.st with
       | .error _ => assertBool "the read-only unmap commits" false
-      | .ok ((), stROPost) =>
+      | .ok ((), roPost) =>
+        let stROPost := stROAll.maintainedBy roPost
         assertBool "a non-executable unmap performs NO instruction-cache maintenance"
-          (allCores.all fun c => (icacheOnCore stROPost c).lines.contains lineExec)
+          (allCores.all fun c => (stROPost.linesOn c).contains lineExec)
 
 -- ----------------------------------------------------------------------------
 -- §3.8  WS-ZA ZA5.4 part 14 — the carve's scrub carries its own clean
@@ -678,12 +660,6 @@ private def runSeamConformanceChecks : IO Unit := do
   assertBool "the FFI wrapper emits (1, page base) for the targeted invalidate"
     ((ICacheInvalidation.ivauPage paddrPage).toOpTag == 1 &&
      (ICacheInvalidation.ivauPage paddrPage).toPaddr == 0x2000)
-  -- The information-flow projection cannot see the instruction caches (no
-  -- covert timing channel), so the maintenance is trace-invisible.
-  let st0 : SystemState := default
-  let stW := icFetchOnCore st0 core0 lineExec
-  assertBool "an instruction-cache write leaves the object store untouched"
-    (stW.objectIds == st0.objectIds)
 
 -- ----------------------------------------------------------------------------
 -- §3.10  SM7.D.1 — the emission ledger: the runtime gets the model's exact
@@ -742,8 +718,6 @@ private def runLedgerChecks : IO Unit := do
       [ICacheInvalidation.unifyPage paddrPage])
   assertBool "the drain empties the ledger"
     ((clearIcacheMaintenance stRec).pendingIcacheMaintenance == [])
-  assertBool "recording frames the per-core instruction caches"
-    (allCores.all fun c => (icacheOnCore stRec c).lines.isEmpty)
   -- The live seams: the ledger carries the model's operand to the runtime.
   match vspaceMapPageWithFlush asid5 vaddrPage paddrPage permsExec (cacheState []) with
   | .error _ => assertBool "the scenario maps the executable page" false
@@ -859,24 +833,24 @@ private def runUnifyInstructionChecks : IO Unit := do
     -- Every core holds a stale line from a previous incarnation of the frame.
     let staleLine : ICacheLine :=
       { asid := asid5, vaddr := vaddrPage, paddr := paddrPage, perms := permsExec }
-    let stAll : SystemState :=
-      allCores.foldl (fun st c => icFetchOnCore st c staleLine) stMapped
+    let stAll := (Board.cold stMapped).fetchAll staleLine
     assertBool "the pre-state holds a stale line on all four cores"
-      (allCores.all fun c => (icacheOnCore stAll c).lines.contains staleLine)
-    match vspaceUnifyInstructionPage asid5 vaddrPage stAll with
+      (allCores.all fun c => (stAll.linesOn c).contains staleLine)
+    match vspaceUnifyInstructionPage asid5 vaddrPage stAll.st with
     | .error _ => assertBool "unify commits on a writable mapping" false
-    | .ok ((), stPost) => do
+    | .ok ((), post) => do
+      let stPost := (stAll.fill core1 asid5 vaddrPage).maintainedBy post
       assertBool "after unify NO core retains a line for the page"
-        (allCores.all fun c => !((icacheOnCore stPost c).lines.contains staleLine))
+        (allCores.all fun c => !((stPost.linesOn c).contains staleLine))
       assertBool "unify records the UNIFY operand (not a bare invalidate)"
-        (stPost.pendingIcacheMaintenance == [ICacheInvalidation.unifyPage paddrPage])
+        (post.pendingIcacheMaintenance == [ICacheInvalidation.unifyPage paddrPage])
       assertBool "unify modifies no page table (pure cache operation)"
-        (stPost.objectIds == stAll.objectIds &&
+        (post.objectIds == stAll.st.objectIds &&
          stPost.tlbShootdown == stAll.tlbShootdown)
       assertBool "the post-state satisfies the 14th conjunct"
-        (icacheCoherentCheck_perCore stPost)
+        (Board.coherent stPost)
       assertBool "the post-state satisfies the 13th conjunct"
-        (tlbInvalidationConsistentCheck_perCore stPost)
+        (Board.sound stPost)
     -- The live dispatch: CSpace cap resolution + authority gate.
     let vspCap : Capability :=
       (Capability.of (.object udVsp) (AccessRightSet.ofList [.read, .write]))
@@ -968,7 +942,7 @@ private def runMappingAlignmentChecks : IO Unit := do
   | .ok ((), stMapped) =>
       assertBool "the resulting operand names a page-aligned address"
         ((Architecture.ICacheInvalidation.unifyPage alignedPa).toPaddr % 4096 == 0 &&
-         stMapped.perCoreICache.size == numCores)
+         unmapIcacheOperand stMapped asid5 vaddrPage == some (.ivauPage alignedPa))
 
 private def runScrubCleanToPoUChecks : IO Unit := do
   IO.println "-- §3.13 SM7.D the scrub's clean-to-PoU (zeroed-page coverage)"
@@ -1044,44 +1018,42 @@ private def runCrossClusterReachChecks : IO Unit := do
     (mockClusterA.length + mockClusterB.length == numCores &&
       allCores.all fun c => mockClusterA.contains c != mockClusterB.contains c)
   -- Every core has fetched the same executable page.
-  let stAll : SystemState :=
-    allCores.foldl (fun st c => icFetchOnCore st c lineExec) (default : SystemState)
+  let stAll := (Board.cold default).fetchAll lineExec
   -- (a) THE HAZARD: a broadcast whose reach stops at the cluster boundary.
-  let stNarrow := icInvalidateBroadcast stAll mockClusterA .iallu
+  let stNarrow := stAll.icInvalidate mockClusterA .iallu
   assertBool "a cluster-narrowed broadcast cleans the issuing PE's cluster"
-    (mockClusterA.all fun c => (icacheOnCore stNarrow c).lines.isEmpty)
+    (mockClusterA.all fun c => (stNarrow.linesOn c).isEmpty)
   assertBool "a cluster-narrowed broadcast leaves the REMOTE cluster stale"
-    (mockClusterB.all fun c => (icacheOnCore stNarrow c).lines.contains lineExec)
+    (mockClusterB.all fun c => (stNarrow.linesOn c).contains lineExec)
   -- (b) the targeted (by-VA) operand narrows identically — the hazard is the
   -- reach, not the operand kind.
-  let stNarrowIvau := icInvalidateBroadcast stAll mockClusterA (.ivauPage paddrPage)
+  let stNarrowIvau := stAll.icInvalidate mockClusterA (.ivauPage paddrPage)
   assertBool "the by-VA operand is bounded by the same reach"
-    (mockClusterA.all (fun c => !((icacheOnCore stNarrowIvau c).lines.contains lineExec)) &&
-      mockClusterB.all (fun c => (icacheOnCore stNarrowIvau c).lines.contains lineExec))
+    (mockClusterA.all (fun c => !((stNarrowIvau.linesOn c).contains lineExec)) &&
+      mockClusterB.all (fun c => (stNarrowIvau.linesOn c).contains lineExec))
   -- (c) the code-publication operand too: a writer on cluster A cannot publish
   -- instructions to cluster B without the out-of-domain protocol.
-  let stNarrowUnify := icInvalidateBroadcast stAll mockClusterA (.unifyPage paddrPage)
+  let stNarrowUnify := stAll.icInvalidate mockClusterA (.unifyPage paddrPage)
   assertBool "the clean-then-invalidate operand is bounded by the same reach"
-    (mockClusterB.all fun c => (icacheOnCore stNarrowUnify c).lines.contains lineExec)
+    (mockClusterB.all fun c => (stNarrowUnify.linesOn c).contains lineExec)
   -- (d) the closure: composing the per-cluster broadcasts (what an SGI-based
   -- out-of-domain protocol would realise) reaches every PE again — the same
   -- shape SM7.B's explicit-ack round gives the TLB.
-  let stBoth := icInvalidateBroadcast stNarrow mockClusterB .iallu
+  let stBoth := stNarrow.icInvalidate mockClusterB .iallu
   assertBool "per-cluster broadcasts composed reach every PE of both clusters"
-    (allCores.all fun c => (icacheOnCore stBoth c).lines.isEmpty)
+    (allCores.all fun c => (stBoth.linesOn c).isEmpty)
   assertBool "the composed result equals the single full-reach broadcast"
     (allCores.all fun c =>
-      (icacheOnCore stBoth c).lines ==
-        (icacheOnCore (icInvalidateBroadcast stAll icBroadcastReach .iallu) c).lines)
+      (stBoth.linesOn c) ==
+        ((stAll.icInvalidate icBroadcastReach .iallu).linesOn c))
   assertBool "the composed cross-cluster maintenance keeps the 14th conjunct green"
-    (icacheCoherentCheck_perCore stBoth)
+    (Board.coherent stBoth)
 
 def runSmpCacheMaintenanceChecks : IO Unit := do
   IO.println "===================================================="
   IO.println "WS-SM SM7.D — cache maintenance broadcast suite"
   IO.println "===================================================="
   runOperandChecks
-  runAccessorChecks
   runBroadcastReachChecks
   runDCachePoCChecks
   runDmaScopeChecks

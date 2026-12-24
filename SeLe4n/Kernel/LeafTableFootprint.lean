@@ -16,20 +16,19 @@ import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
 WS-SX SX53.3 part 3.5.1: seL4's `performPageInvocationMap` writes the page's
 entry in the leaf page table (`storePTE`) and its unmap writes the invalid
 entry there, so a frame map or unmap writes the leaf table beside the root.
-The leaf table is the one the root's level-3 slot names for the address
+The leaf table is the one the root's walk finds for the address
 (`Architecture.leafTableAt?`), and the map's and unmap's footprints declare it
 for write (`Concurrency.lockSet_vspaceMap`, `Concurrency.lockSet_vspaceUnmap`).
 
 The derivation is total where the arm writes: the map's arm refuses a root
-with no leaf table for the address before any write, as it already did
-(`asidTranslationReady`), so a map that succeeds resolved its leaf table on
-the state it was called in (`vspaceMapFromFrameCap_leafTable`), and a remap's
-unmap keeps the leaf table the map then resolves
+with no leaf table for the address before any write
+(`vspaceMapOrRemapFromFrameCap_refuses_without_leafTable`), so a map that
+succeeds resolved its leaf table on the state it was called in, and a remap's
+unmap keeps the leaf table the map then writes
 (`vspaceMapOrRemapFromFrameCap_leafTable`).  Each footprint, built from that
 resolution, holds for write every object the leaf write touches: the root, the
 leaf table, the frame and the frame capability's CNode
-(`vspaceMapFromFrameCap_footprint_covers`,
-`vspaceMapOrRemapFromFrameCap_footprint_covers`,
+(`vspaceMapOrRemapFromFrameCap_footprint_covers`,
 `vspaceUnmapPage_footprint_covers`).  The leaf table is a page table, distinct
 from the root, on every state whose table links are recorded
 (`leafTableAt?_pageTable`).
@@ -52,101 +51,42 @@ theorem resolveAsidRoot_of_objects_asidPools {st st' : SystemState}
     unfold SystemState.getVSpaceRoot?; rw [hO]
   simp only [hG, SystemState.asidLookup_of_objects_eq hP hO]
 
-/-- The leaf table read off a resolved root. -/
+/-- The leaf table read off a resolved root's walk. -/
 theorem leafTableAt?_of_resolve {st : SystemState} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {rootId : SeLe4n.ObjId} {root : VSpaceRoot} (hR : resolveAsidRoot st asid = some (rootId, root)) :
-    leafTableAt? st asid vaddr = (root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr)).map (·.table) := by
+    leafTableAt? st asid vaddr =
+      if walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr) = 0 then none
+      else some ⟨walkTable st rootId 3 (PageTableSlot.indexOf 3 vaddr)⟩ := by
   unfold leafTableAt?; rw [hR]
 
 /-- **The leaf table is a page table, not the root**, on a state whose table
-links are recorded: the root's level-3 slot names an installed table. -/
+links are recorded: the root's walk finds an installed table. -/
 theorem leafTableAt?_pageTable {st : SystemState} (hRefs : tableRefsRecorded st)
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
     {leaf : SeLe4n.ObjId} (hR : resolveAsidRoot st asid = some (rootId, root))
     (hL : leafTableAt? st asid vaddr = some leaf) :
     leaf ≠ rootId ∧ ∃ pt, st.objects[leaf]? = some (.pageTable pt) := by
   rw [leafTableAt?_of_resolve hR] at hL
-  cases hS : root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr) with
-  | none => rw [hS] at hL; cases hL
-  | some s =>
-    rw [hS] at hL
-    simp only [Option.map_some, Option.some.injEq] at hL
-    subst hL
+  split at hL
+  · cases hL
+  · next h0 =>
+    cases hL
     obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hR
-    obtain ⟨pt, hpt, -⟩ := hRefs rootId root s hObj (slotAt?_some hS).1
+    obtain ⟨pt, _, hpt, -⟩ := hRefs rootId 3 _ h0
     exact ⟨fun e => (by rw [e, hObj] at hpt; cases hpt), pt, hpt⟩
 
-/-! ## The map -/
+/-! ## The map and the remap -/
 
-/-- The page map resolved its root. -/
-theorem vspaceMapPage_resolves {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {paddr : SeLe4n.PAddr} {perms : PagePermissions} {st st' : SystemState}
-    (h : vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) :
-    ∃ rootId root, resolveAsidRoot st asid = some (rootId, root) := by
-  unfold vspaceMapPage at h
-  cases hR : resolveAsidRoot st asid with
-  | none => rw [hR] at h; cases h
-  | some p => exact ⟨p.1, p.2, rfl⟩
-
-/-- **A map that succeeds resolved its leaf table on the state it was called
-in**: its arm refuses, before any write, a root whose walk to the address is
-incomplete (`asidTranslationReady`), so the root's level-3 slot for the address
-is present. -/
-theorem vspaceMapFromFrameCap_leafTable {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
-    {args : VSpaceMapArgs} {st st' : SystemState}
-    (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
-    ∃ rootId root s, resolveAsidRoot st args.asid = some (rootId, root) ∧
-      root.slotAt? 3 (PageTableSlot.indexOf 3 args.vaddr) = some s ∧
-      leafTableAt? st args.asid args.vaddr = some s.table := by
-  obtain ⟨_, _, _, st1, _, _, _, hReady, _, hMap, -⟩ := vspaceMapFromFrameCap_ok tid ec args st st' h
-  obtain ⟨stB, hB, -⟩ :=
-    vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_objects _ _ _ _ _ st st1 hMap
-  obtain ⟨rootId, root, hR⟩ := vspaceMapPage_resolves hB
-  obtain ⟨s, hs, hL⟩ := leafTableAt?_of_translationReady hR hReady
-  exact ⟨rootId, root, s, hR, hs, hL⟩
-
-/-- **The map's arm refuses a root with no leaf table for the address**: on
-such a state it answers an error, so it writes nothing. -/
-theorem vspaceMapFromFrameCap_refuses_without_leafTable {tid : SeLe4n.ThreadId}
-    {ec : Concurrency.CoreId} {args : VSpaceMapArgs} {st : SystemState}
-    (hL : leafTableAt? st args.asid args.vaddr = none) (st' : SystemState) :
-    vspaceMapFromFrameCap tid ec args st ≠ .ok ((), st') := fun h => by
-  obtain ⟨_, _, _, -, -, hL'⟩ := vspaceMapFromFrameCap_leafTable h
-  rw [hL] at hL'; cases hL'
-
-/-- **The map's footprint covers the objects its leaf write touches**: built
-from the root and the leaf table the arm resolves before it writes, it holds
-the root, the leaf table, the frame and the frame capability's CNode for
-write. -/
-theorem vspaceMapFromFrameCap_footprint_covers {tid : SeLe4n.ThreadId}
-    {ec : Concurrency.CoreId} {args : VSpaceMapArgs} {st st' : SystemState}
-    (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
-    ∃ rootId root leaf, resolveAsidRoot st args.asid = some (rootId, root) ∧
-      leafTableAt? st args.asid args.vaddr = some leaf ∧
-      ∀ (cnRoot frameCn frameId : SeLe4n.ObjId),
-        let L := (lockSet_vspaceMap tid cnRoot rootId frameCn frameId leaf).pairs
-        (vspaceRootLock rootId, AccessMode.write) ∈ L ∧
-        (pageLock leaf, AccessMode.write) ∈ L ∧
-        (pageLock frameId, AccessMode.write) ∈ L ∧
-        (cnodeLock frameCn, AccessMode.write) ∈ L := by
-  obtain ⟨rootId, root, s, hR, -, hL⟩ := vspaceMapFromFrameCap_leafTable h
-  exact ⟨rootId, root, s.table, hR, hL, fun cnRoot frameCn frameId =>
-    ⟨lockSet_vspaceMap_root_write_mem _ _ _ _ _ _,
-     lockSet_vspaceMap_leafTable_write_mem _ _ _ _ _ _,
-     lockSet_vspaceMap_frame_write_mem _ _ _ _ _ _,
-     lockSet_vspaceMap_frameCnode_write_mem _ _ _ _ _ _⟩⟩
-
-/-! ## The remap -/
-
-/-- **The remap's unmap keeps the root its ASID resolves to and every leaf
-table that root resolves.** -/
-theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_resolveAsidRoot_tables
+/-- **The remap's unmap keeps the root its ASID resolves to and the leaf table
+of every address in it.** -/
+theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_leafTable
     {ec : Concurrency.CoreId} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (hObjInv : st.objects.invExt)
+    {st st' : SystemState} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
     (h : vspaceUnmapPageWithShootdownAndIcacheBroadcast ec asid vaddr st = .ok ((), st'))
     {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
     (hR : resolveAsidRoot st asid = some (rootId, root)) :
-    ∃ root', resolveAsidRoot st' asid = some (rootId, root') ∧ root'.tables = root.tables := by
+    ∃ root', resolveAsidRoot st' asid = some (rootId, root') ∧
+      ∀ v, leafTableAt? st' asid v = leafTableAt? st asid v := by
   obtain ⟨stU, hU, hO⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec asid vaddr
     st st' h
   have hP : st'.asidPools = stU.asidPools := by
@@ -158,55 +98,58 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_resolveAsidRoot_tables
     · cases hU
     · obtain ⟨s1, hS, hF⟩ := storeThenWriteEntry_field SystemState.asidPools (fun _ _ => rfl) hU
       exact (hF.trans ((storeObject_asidPools hS).trans (recordPhysicalWrites_asidPools _ _))).symm
-  rw [resolveAsidRoot_of_objects_asidPools hO hP]
-  exact vspaceUnmapPage_resolveAsidRoot_tables hObjInv hU hR
+  obtain ⟨rid, r, _, hR', -, -, -, -, hRes'⟩ := vspaceUnmapPage_ok_parts hObjInv hU
+  rw [hR] at hR'
+  cases hR'
+  have hRes := (resolveAsidRoot_of_objects_asidPools hO hP asid).trans hRes'
+  refine ⟨_, hRes, fun v => ?_⟩
+  rw [leafTableAt?_of_resolve hRes, leafTableAt?_of_resolve hR, walkTable_of_objects_eq hO,
+    vspaceUnmapPage_ok_walks hObjInv hRefs hU]
 
 /-- **A map or remap that succeeds resolved its leaf table on the state it was
-called in**, the table its map writes: a remap's unmap keeps the root and its
-tables, so the map after it resolves the same root and leaf table. -/
+called in**: its walk check, made once before any write
+(`vspaceMapOrRemapFromFrameCap_ok_ready`), found the walk to the address
+complete.  A remap's unmap keeps that root and leaf table, so the map after it
+writes the same one. -/
 theorem vspaceMapOrRemapFromFrameCap_leafTable {tid : SeLe4n.ThreadId}
     {ec : Concurrency.CoreId} {args : VSpaceMapArgs} {st st' : SystemState}
-    (hObjInv : st.objects.invExt)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) :
-    ∃ rootId root s, resolveAsidRoot st args.asid = some (rootId, root) ∧
-      root.slotAt? 3 (PageTableSlot.indexOf 3 args.vaddr) = some s ∧
-      leafTableAt? st args.asid args.vaddr = some s.table ∧
-      ∀ st0, vspaceUnmapPageWithShootdownAndIcacheBroadcast ec args.asid args.vaddr st
-          = .ok ((), st0) →
+    ∃ rootId root leaf, resolveAsidRoot st args.asid = some (rootId, root) ∧
+      leafTableAt? st args.asid args.vaddr = some leaf ∧
+      (st.objects.invExt → tableRefsRecorded st → ∀ st0,
+        vspaceUnmapPageWithShootdownAndIcacheBroadcast ec args.asid args.vaddr st = .ok ((), st0) →
         ∃ root0, resolveAsidRoot st0 args.asid = some (rootId, root0) ∧
-          leafTableAt? st0 args.asid args.vaddr = some s.table := by
-  have hKeep : ∀ rootId root s, resolveAsidRoot st args.asid = some (rootId, root) →
-      root.slotAt? 3 (PageTableSlot.indexOf 3 args.vaddr) = some s →
-      ∀ st0, vspaceUnmapPageWithShootdownAndIcacheBroadcast ec args.asid args.vaddr st
-          = .ok ((), st0) →
-        ∃ root0, resolveAsidRoot st0 args.asid = some (rootId, root0) ∧
-          leafTableAt? st0 args.asid args.vaddr = some s.table := by
-    intro rootId root s hR hs st0 hU
-    obtain ⟨root0, hR0, hT⟩ :=
-      vspaceUnmapPageWithShootdownAndIcacheBroadcast_resolveAsidRoot_tables hObjInv hU hR
-    refine ⟨root0, hR0, ?_⟩
-    rw [leafTableAt?_of_resolve hR0]
-    unfold VSpaceRoot.slotAt? at hs ⊢
-    rw [hT, hs]; rfl
-  rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, hM⟩
-  · obtain ⟨rootId, root, s, hR, hs, hL⟩ := vspaceMapFromFrameCap_leafTable hM
-    exact ⟨rootId, root, s, hR, hs, hL, hKeep rootId root s hR hs⟩
-  · obtain ⟨rootId0, root0, s, hR0, hs0, hL0⟩ := vspaceMapFromFrameCap_leafTable hM
-    obtain ⟨stU, hUp, -⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec
-      args.asid args.vaddr st st0 hU
-    obtain ⟨rootId, root, hR⟩ : ∃ rootId root, resolveAsidRoot st args.asid = some (rootId, root) := by
+          leafTableAt? st0 args.asid args.vaddr = some leaf) := by
+  have hReady := vspaceMapOrRemapFromFrameCap_ok_ready h
+  cases hR : resolveAsidRoot st args.asid with
+  | none =>
+    exfalso
+    rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, -⟩
+    · obtain ⟨_, _, _, st1, _, _, _, _, hMap, -⟩ := vspaceMapFromFrameCap_ok tid ec args st st' hM
+      obtain ⟨stB, hB, -⟩ :=
+        vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_objects _ _ _ _ _ st st1 hMap
+      unfold vspaceMapPage at hB
+      rw [hR] at hB; cases hB
+    · obtain ⟨stU, hUp, -⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec
+        args.asid args.vaddr st st0 hU
       unfold vspaceUnmapPage at hUp
-      cases hR : resolveAsidRoot st args.asid with
-      | none => rw [hR] at hUp; cases hUp
-      | some p => exact ⟨p.1, p.2, rfl⟩
-    obtain ⟨root1, hR1, hT⟩ :=
-      vspaceUnmapPageWithShootdownAndIcacheBroadcast_resolveAsidRoot_tables hObjInv hU hR
-    have hEq := hR1.symm.trans hR0
-    simp only [Option.some.injEq, Prod.mk.injEq] at hEq
-    have hs : root.slotAt? 3 (PageTableSlot.indexOf 3 args.vaddr) = some s := by
-      unfold VSpaceRoot.slotAt? at hs0 ⊢; rw [← hT, hEq.2]; exact hs0
-    refine ⟨rootId, root, s, hR, hs, ?_, hKeep rootId root s hR hs⟩
-    rw [leafTableAt?_of_resolve hR, hs]; rfl
+      rw [hR] at hUp; cases hUp
+  | some p =>
+    obtain ⟨rootId, root⟩ := p
+    obtain ⟨-, hL⟩ := leafTableAt?_of_translationReady hR hReady
+    refine ⟨rootId, root, _, rfl, hL, fun hI hRefs st0 hU => ?_⟩
+    obtain ⟨root0, hR0, hK⟩ :=
+      vspaceUnmapPageWithShootdownAndIcacheBroadcast_leafTable hI hRefs hU hR
+    exact ⟨root0, hR0, (hK _).trans hL⟩
+
+/-- **The map's arm refuses a root with no leaf table for the address**: on
+such a state it answers an error, so it writes nothing. -/
+theorem vspaceMapOrRemapFromFrameCap_refuses_without_leafTable {tid : SeLe4n.ThreadId}
+    {ec : Concurrency.CoreId} {args : VSpaceMapArgs} {st : SystemState}
+    (hL : leafTableAt? st args.asid args.vaddr = none) (st' : SystemState) :
+    vspaceMapOrRemapFromFrameCap tid ec args st ≠ .ok ((), st') := fun h => by
+  obtain ⟨_, _, _, -, hL', -⟩ := vspaceMapOrRemapFromFrameCap_leafTable h
+  rw [hL] at hL'; cases hL'
 
 /-- **The map-or-remap footprint covers the objects its leaf writes touch**:
 built from the root and leaf table resolved on the state the call was made in,
@@ -214,7 +157,6 @@ which the remap's unmap keeps, it holds both for write, with the frame and the
 frame capability's CNode. -/
 theorem vspaceMapOrRemapFromFrameCap_footprint_covers {tid : SeLe4n.ThreadId}
     {ec : Concurrency.CoreId} {args : VSpaceMapArgs} {st st' : SystemState}
-    (hObjInv : st.objects.invExt)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) :
     ∃ rootId root leaf, resolveAsidRoot st args.asid = some (rootId, root) ∧
       leafTableAt? st args.asid args.vaddr = some leaf ∧
@@ -224,8 +166,8 @@ theorem vspaceMapOrRemapFromFrameCap_footprint_covers {tid : SeLe4n.ThreadId}
         (pageLock leaf, AccessMode.write) ∈ L ∧
         (pageLock frameId, AccessMode.write) ∈ L ∧
         (cnodeLock frameCn, AccessMode.write) ∈ L := by
-  obtain ⟨rootId, root, s, hR, -, hL, -⟩ := vspaceMapOrRemapFromFrameCap_leafTable hObjInv h
-  exact ⟨rootId, root, s.table, hR, hL, fun cnRoot frameCn frameId =>
+  obtain ⟨rootId, root, leaf, hR, hL, -⟩ := vspaceMapOrRemapFromFrameCap_leafTable h
+  exact ⟨rootId, root, leaf, hR, hL, fun cnRoot frameCn frameId =>
     ⟨lockSet_vspaceMap_root_write_mem _ _ _ _ _ _,
      lockSet_vspaceMap_leafTable_write_mem _ _ _ _ _ _,
      lockSet_vspaceMap_frame_write_mem _ _ _ _ _ _,
@@ -256,29 +198,24 @@ theorem vspaceUnmapPage_footprint_covers {asid : SeLe4n.ASID} {vaddr : SeLe4n.VA
     exact lockSet_vspaceUnmap_leafTable_write_mem _ _ _ _ _ _
 
 /-- **An unmap that succeeds has its leaf table**: it unmaps only a valid leaf
-entry, which sits in the leaf table the root's level-3 slot names. -/
+entry, which sits in the leaf table the root's walk finds. -/
 theorem vspaceUnmapPage_leafTable {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (h : vspaceUnmapPage asid vaddr st = .ok ((), st'))
     {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
     (hR : resolveAsidRoot st asid = some (rootId, root)) :
-    ∃ s, root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr) = some s ∧
-      leafTableAt? st asid vaddr = some s.table := by
+    ∃ leaf, leafTableAt? st asid vaddr = some leaf := by
   unfold vspaceUnmapPage at h
   rw [hR] at h
   dsimp only at h
   have hD : leafDescriptorAt st rootId vaddr ≠ 0 := fun hz => by simp [hz] at h
-  obtain ⟨hP, -⟩ := leafWalkReady_of_descriptor hD
-  obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hR
-  unfold parentSlotPresent at hP
-  rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hObj] at hP
-  dsimp only at hP
-  rw [show leafEntryIndex vaddr >>> 9 = PageTableSlot.indexOf 3 vaddr by
-    unfold leafEntryIndex PageTableSlot.indexOf PageTableSlot.shift
-    rw [← Nat.shiftRight_add], VSpaceRoot.slotPresentIn_eq] at hP
-  obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 hP
-  refine ⟨s, hs, ?_⟩
   rw [leafTableAt?_of_resolve hR]
-  unfold VSpaceRoot.slotAt?
-  rw [hs]; rfl
+  split
+  · next h0 =>
+    refine absurd ?_ hD
+    rw [leafDescriptorAt_eq_words, entryWords_succ _ _ (by omega),
+      show leafEntryIndex vaddr >>> 9 = PageTableSlot.indexOf 3 vaddr by
+        unfold leafEntryIndex PageTableSlot.indexOf PageTableSlot.shift
+        rw [← Nat.shiftRight_add], h0, tableWords_zero]
+  · exact ⟨_, rfl⟩
 
 end SeLe4n.Kernel

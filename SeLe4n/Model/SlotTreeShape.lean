@@ -44,7 +44,7 @@ store's untyped records (`SystemState.getUntyped?`):
   source is set full;
 * **every capability naming memory carved from an untyped lies strictly below
   every capability to it** (`TreeShapeOver.carvedBelow`, seL4's `untyped_mdb`),
-  "carved from" being the transitive closure of the child lists (`CarvedFrom`);
+  "carved from" being the transitive closure of the carve records (`CarvedFrom`);
 * **every child an untyped records is live, and an object is recorded by at most
   one untyped** (`TreeShapeOver.childLive`, `TreeShapeOver.childUnique`, seL4's
   `untyped_inc`).
@@ -95,10 +95,34 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   | .asidControl _ => none
   | .asidPool p => some p
 
+/-- **The object a capability names, as a word** (`Capability.namedObject`),
+`0` for none: no slot names object `0` (`SystemState.nullFree`). -/
+@[inline] def Capability.namedWord (c : Capability) : UInt64 :=
+  match c.target with
+  | .object o => o.word
+  | .replyCap r => r.toObjId.word
+  | .irqHandler l => (irqNodeIdW l).word
+  | .asidPool p => p.word
+  | .auditTrail _ | .schedControl _ | .irqControl _ | .serviceRegistry _ | .asidControl _ => 0
+
+theorem Capability.namedObject_of_namedWord {c : Capability} (h : c.namedWord ≠ 0) :
+    c.namedObject = some ⟨c.namedWord⟩ := by
+  unfold Capability.namedWord at h ⊢
+  unfold Capability.namedObject
+  cases hT : c.target <;> rw [hT] at h <;> first | rfl | exact absurd rfl h
+
+theorem Capability.namedWord_of_namedObject {c : Capability} {x : SeLe4n.ObjId}
+    (h : c.namedObject = some x) : c.namedWord = x.word := by
+  unfold Capability.namedObject at h
+  unfold Capability.namedWord
+  cases hT : c.target <;> rw [hT] at h <;> cases h <;> rfl
+
 /-- A capability's object is read from its target alone. -/
 theorem Capability.namedObject_of_target {c c' : Capability} (h : c'.target = c.target) :
     c'.namedObject = c.namedObject := by
   unfold Capability.namedObject; rw [h]
+
+open CarveRecords
 
 namespace SystemState
 
@@ -144,29 +168,6 @@ theorem untypedCapAt_of_target {cap cap' : SlotRef → Option Capability}
     {c c' : Capability} (h : cap r = some c) (h' : cap' r' = some c') (hT : c'.target = c.target) :
     untypedCapAt cap' ut r' u ↔ untypedCapAt cap ut r u := by
   unfold untypedCapAt; rw [h, h']; simp [hT]
-
-/-- **Untyped `u` records `x` among the objects carved from it.** -/
-def recordsChild (ut : SeLe4n.ObjId → Option UntypedObject) (u x : SeLe4n.ObjId) : Prop :=
-  ∃ U, ut u = some U ∧ ∃ ch ∈ U.children, ch.objId = x
-
-/-- **`x` is memory carved from untyped `u`**: the transitive closure of the
-untyped's child-list relation, seL4's `untyped_mdb` "carved from". -/
-inductive CarvedFrom (ut : SeLe4n.ObjId → Option UntypedObject) : SeLe4n.ObjId → SeLe4n.ObjId → Prop
-  | child {u x : SeLe4n.ObjId} : recordsChild ut u x → CarvedFrom ut u x
-  | trans {u v x : SeLe4n.ObjId} : CarvedFrom ut u v → recordsChild ut v x → CarvedFrom ut u x
-
-/-- Memory is carved from an untyped only if the untyped records a child. -/
-theorem CarvedFrom.first {ut : SeLe4n.ObjId → Option UntypedObject} {u x : SeLe4n.ObjId}
-    (h : CarvedFrom ut u x) : ∃ v, recordsChild ut u v := by
-  induction h with
-  | child h => exact ⟨_, h⟩
-  | trans _ _ ih => exact ih
-
-/-- An untyped recording no child has nothing carved from it. -/
-theorem CarvedFrom.not_of_childless {ut : SeLe4n.ObjId → Option UntypedObject} {u x : SeLe4n.ObjId}
-    (hU : ∀ U, ut u = some U → U.children = []) : ¬ CarvedFrom ut u x := fun h => by
-  obtain ⟨v, U, hu, ch, hch, -⟩ := h.first
-  rw [hU U hu] at hch; cases hch
 
 /-- **WS-ZA ZA6.32: an interrupt node is issued only while its line is
 active**: when `o` is line `l`'s interrupt node (`isIrqNodeObjId`, over every
@@ -315,25 +316,6 @@ theorem slotCapAt_storeObject_ne {st st' : SystemState} {k : SeLe4n.ObjId} {o o'
     have hs : r.slot ≠ s := fun e => hr (by cases r; simp_all)
     rw [hO _ hs, slotCapAt_eq_bind, h, hPre]; rfl
   · rfl
-
-/-- **An in-place rewrite of a CNode slot that keeps its object keeps what every
-slot names.** -/
-theorem namesAt_storeObject_insert {st st' : SystemState} {a : SlotRef} {cn : CNode}
-    {c c' : Capability} (hInv : st.objects.invExt) (hPre : st.objects[a.cnode]? = some (.cnode cn))
-    (hLk : cn.lookup a.slot = some c) (hObj : c'.namedObject = c.namedObject)
-    (hStore : storeObject a.cnode (.cnode (cn.insert a.slot c')) st = .ok ((), st'))
-    (r : SlotRef) (o : SeLe4n.ObjId) : namesAt st'.slotCapAt r o ↔ namesAt st.slotCapAt r o := by
-  by_cases e : r = a
-  · subst e
-    have h1 : st'.slotCapAt r = some c' := by
-      rw [slotCapAt_of_object (storeObject_objects_eq _ _ _ _ hInv hStore)]
-      exact CNode.lookup_insert_eq cn r.slot _ (CNode.slotsUnique_holds _)
-        (CNode.slotAddressable_of_lookup _ _ _ hLk)
-    have h0 : st.slotCapAt r = some c := (slotCapAt_of_object hPre).trans hLk
-    unfold namesAt; rw [h1, h0]; simp [hObj]
-  · exact namesAt_of_eq (slotCapAt_storeObject_ne hInv hPre hStore
-      (fun s' hs => CNode.lookup_insert_ne cn a.slot s' _ (Ne.symm hs) (CNode.slotsUnique_holds _))
-      r e)
 
 /-- A step that keeps the tree, every CNode and every thread's slots, key by
 key, keeps every slot's capability. -/
@@ -560,6 +542,33 @@ theorem replaceSlot_head_self {n d : SlotRef} {m l : List SlotRef} (h : l.head? 
     | nil => cases hm
     | cons y m => cases hm; simp [replaceSlot, List.flatMap_cons]
 
+/-- The carve records are no part of a derivation path. -/
+theorem cdtChildReachable_withCarves {c : CapDerivationTree} {f : CarveRecords → CarveRecords}
+    {p r : SlotRef} : (c.withCarves f).CdtChildReachable p r ↔ c.CdtChildReachable p r := by
+  constructor
+  · intro h
+    induction h with
+    | child hc => exact .child hc
+    | trans _ hc ih => exact .trans ih hc
+  · intro h
+    induction h with
+    | child hc => exact .child hc
+    | trans _ hc ih => exact .trans ih hc
+
+/-- …nor of a preorder of the tree. -/
+theorem treeOrder_withCarves {c : CapDerivationTree} {f : CarveRecords → CarveRecords}
+    {P : List SlotRef} : (c.withCarves f).TreeOrder P ↔ c.TreeOrder P :=
+  ⟨fun hP => ⟨hP.forest, hP.nodup, hP.complete, hP.oneChain⟩,
+    fun hP => ⟨hP.forest, hP.nodup, hP.complete, hP.oneChain⟩⟩
+
+/-- …nor of the slots' links' agreement with the tree. -/
+theorem linksAgree_withCarves {L : LinkView} {c : CapDerivationTree}
+    {f : CarveRecords → CarveRecords} : LinksAgree L (c.withCarves f) ↔ LinksAgree L c :=
+  ⟨fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.firstChild, h.lastChild, h.next,
+      h.prev⟩,
+    fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.firstChild, h.lastChild, h.next,
+      h.prev⟩⟩
+
 end CapDerivationTree
 
 
@@ -584,9 +593,13 @@ WS-ZA ZA5.4 part 19 adds the untyped facts, seL4's `untyped_mdb` and
   source full;
 * every capability naming memory carved from an untyped lies strictly below every
   capability to that untyped (`carvedBelow`), "carved from" being the transitive
-  closure of the untyped's child list (`CarvedFrom`);
-* every child an untyped records is in the store (`childLive`), and an object is
-  recorded by at most one untyped (`childUnique`).
+  closure of the carve records (`CarvedFrom`);
+* every child an untyped records is in the store (`childLive`), an object is
+  recorded by at most one untyped (`childUnique`), and what records one is an
+  untyped in the store (`recorderLive`);
+* every recorded object is named by some slot, or its last capability is gone
+  and its finalisation left it in use (`recordedNamed`): so an untyped
+  capability with no derivation child has nothing carved below it in reach.
 
 WS-ZA ZA5.4 part 20 adds what finality reads: a capability naming an untyped is
 an untyped capability (`untypedNamed`), and the slots naming one object form one
@@ -612,12 +625,14 @@ structure TreeShapeOver (cdt : CapDerivationTree) (cap : SlotRef → Option Capa
   notFullLeaf : ∀ p c u U, ¬ off p → cap p = some c → c.target = .object u → ut u = some U →
     c.freeIndex < U.regionSize →
     ∀ r, CapDerivationTree.CdtChildReachable cdt p r → ¬ untypedCapAt cap ut r u
-  carvedBelow : ∀ u x, CarvedFrom ut u x → ∀ p r, untypedCapAt cap ut p u → namesAt cap r x →
+  carvedBelow : ∀ u x, CarvedFrom cdt.carves u x → ∀ p r, untypedCapAt cap ut p u → namesAt cap r x →
     CapDerivationTree.CdtChildReachable cdt p r
-  childLive : ∀ u U, ut u = some U → ∀ ch ∈ U.children,
-    present ch.objId ∧ isIrqNodeObjId InterruptLineSet.capacity ch.objId = false
-  childUnique : ∀ u v U V, ut u = some U → ut v = some V → ∀ ch ∈ U.children,
-    ∀ ch' ∈ V.children, ch.objId = ch'.objId → u = v
+  childLive : ∀ u x, recordsChild cdt.carves u x →
+    present x ∧ isIrqNodeObjId InterruptLineSet.capacity x = false
+  childUnique : ∀ u v x, recordsChild cdt.carves u x → recordsChild cdt.carves v x → u = v
+  recorderLive : ∀ u x, recordsChild cdt.carves u x → ut u ≠ none
+  recordedNamed : ∀ u x, recordsChild cdt.carves u x →
+    (∃ r, namesAt cap r x) ∨ cdt.carves.lost x
   untypedNamed : ∀ r u, namesAt cap r u → ut u ≠ none → untypedCapAt cap ut r u
   sameObjectContiguous : ∀ P, cdt.TreeOrder P → ∀ o, SlotList.Chunked (namesAt cap · o) P
 
@@ -662,25 +677,15 @@ theorem unoff_of_not_untyped {a : SlotRef} (h : TreeShapeOver cdt cap present ut
   h.reoff fun _ _ hp c u _ hc ht hu _ _ _ _ =>
     hA u ⟨c, hp ▸ hc, ht, by rw [hu]; exact Option.some_ne_none _⟩
 
-/-- **What is carved from a recorded object is carved from its recorder**: an
-object is recorded by one untyped alone (`childUnique`), so a chain ending at
-`x`, which `u` records, ends `… u x`. -/
-theorem carvedFrom_last (h : TreeShapeOver cdt cap present ut off) {u x t : SeLe4n.ObjId}
-    (hux : recordsChild ut u x) (hx : CarvedFrom ut t x) : t = u ∨ CarvedFrom ut t u := by
-  have hU : ∀ {v}, recordsChild ut v x → v = u := fun hv => by
-    obtain ⟨V, hv, ch, hch, hc⟩ := hv
-    obtain ⟨U, hu, ch', hch', hc'⟩ := hux
-    exact h.childUnique _ u V U hv hu ch hch ch' hch' (hc.trans hc'.symm)
-  cases hx with
-  | child hr => exact .inl (hU hr)
-  | trans hv hr => exact .inr (hU hr ▸ hv)
-
 /-- **A reading whose every occupied slot, and every slot the tree names, holds
-the old reading's capability keeps the shape** when no object leaves the store:
-emptying slots the tree does not name only drops obligations. -/
+the old reading's capability keeps the shape** when no object leaves the store
+and every object named before is still named, or lost: emptying slots the tree
+does not name only drops obligations. -/
 theorem of_sub (h : TreeShapeOver cdt cap present ut off)
     (hS : ∀ r, cap' r ≠ none ∨ cdt.mentions r → cap' r = cap r)
-    (hP : ∀ o, present o → present' o) : TreeShapeOver cdt cap' present' ut off := by
+    (hP : ∀ o, present o → present' o)
+    (hNm : ∀ r o, namesAt cap r o → (∃ r', namesAt cap' r' o) ∨ cdt.carves.lost o) :
+    TreeShapeOver cdt cap' present' ut off := by
   have hS1 : ∀ r, cap' r ≠ none → cap' r = cap r := fun r hr => hS r (.inl hr)
   have hN : ∀ {r o}, namesAt cap' r o → namesAt cap r o := fun hr =>
     (namesAt_of_eq (hS1 _ (namesAt_occupied hr))).mp hr
@@ -691,7 +696,8 @@ theorem of_sub (h : TreeShapeOver cdt cap present ut off)
     fun u p r hp hr => h.chainLinear u p r (hU hp) (hU hr),
     fun u p r hp hr hpr => ?_, fun p c u U ho hc ht hu hf r hr hru => ?_,
     fun u x hx p r hp hr => h.carvedBelow u x hx p r (hU hp) (hN hr),
-    fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩, h.childUnique,
+    fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩, h.childUnique,
+    h.recorderLive, (fun u x hx => (h.recordedNamed u x hx).elim (fun ⟨r, hr⟩ => hNm r x hr) .inr),
     fun r u hr hu => ?_, fun Q hQ o => ?_⟩
   · exact h.below p c o hc (hN hcO) (by rw [← hS1 p hp]; exact hp)
       (fun e => hpO ((namesAt_of_eq (hS1 p hp)).mpr e)) r (hN hr)
@@ -710,6 +716,7 @@ theorem of_readers (h : TreeShapeOver cdt cap present ut off) {cdt' : CapDerivat
     {ut' : SeLe4n.ObjId → Option UntypedObject} (hCdt : cdt' = cdt) (hC : ∀ r, cap' r = cap r)
     (hP : ∀ o, present o → present' o) (hUt : ut' = ut) : TreeShapeOver cdt' cap' present' ut' off := by
   subst hCdt hUt; exact h.of_sub (fun r _ => hC r) hP
+    fun r _ hr => .inl ⟨r, (namesAt_of_eq (hC r)).mpr hr⟩
 
 
 /-- **A splice keeps the shape** (the reading-level statement of
@@ -723,6 +730,7 @@ theorem splice (h : TreeShapeOver cdt cap present ut off) {n : SlotRef} {cdt' : 
     (hCdt : cdt' = cdt.spliceNode n) (hn : cap' n = none)
     (hS : ∀ r, r ≠ n → (cap' r ≠ none ∨ cdt'.mentions r) → cap' r = cap r)
     (hP : ∀ o, present o → present' o)
+    (hNm : ∀ r o, namesAt cap r o → (∃ r', namesAt cap' r' o) ∨ cdt.carves.lost o)
     (hnOcc : cdt.childrenOf n ≠ [] → cap n ≠ none) : TreeShapeOver cdt' cap' present' ut off := by
   subst hCdt
   obtain ⟨P, hPo⟩ := h.ordered
@@ -747,7 +755,8 @@ theorem splice (h : TreeShapeOver cdt cap present ut off) {n : SlotRef} {cdt' : 
     fun p c o hc hcO hp hpO r hr => ?_, fun u p r hp hr => ?_, fun u p r hp hr hpr => ?_,
     fun p c u U ho hc ht hu hf r hr hru => ?_,
     fun u x hx p r hp hr => hFwd (h.carvedBelow u x hx p r (hUt hp) (hN hr)) (hrnU hp) (hrn hr),
-    fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩, h.childUnique,
+    fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩, h.childUnique,
+    h.recorderLive, (fun u x hx => (h.recordedNamed u x hx).elim (fun ⟨r, hr⟩ => hNm r x hr) .inr),
     fun r u hr hu => ?_, fun Q hQ o => ?_⟩
   · have hrn' : r ≠ n := fun e => hr (e ▸ hn)
     refine (hP'.mem_iff r).mp (List.mem_filter.mpr ⟨(hPo.mem_iff r).mpr (h.inTree r ?_),
@@ -831,7 +840,8 @@ theorem rewrite (h : TreeShapeOver cdt cap present ut off) {off' : SlotRef → P
     fun u p r hp hr => h.chainLinear u p r ((hU _ _).mp hp) ((hU _ _).mp hr),
     fun u p r hp hr hpr => ?_, fun p d u U ho hd ht hu hf r hr hru => ?_,
     fun u x hx p r hp hr => h.carvedBelow u x hx p r ((hU _ _).mp hp) ((hN _ _).mp hr),
-    fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩, h.childUnique,
+    fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩, h.childUnique,
+    h.recorderLive, (fun u x hx => (h.recordedNamed u x hx).imp (fun ⟨r, hr⟩ => ⟨r, (hN r x).mpr hr⟩) id),
     fun r u hr hu => (hU _ _).mpr (h.untypedNamed r u ((hN _ _).mp hr) hu),
     fun Q hQ o => (h.sameObjectContiguous Q hQ o).congr fun x _ => hN x o⟩
   · exact h.below p c₀ o hc ((hN _ _).mp hcO) ((hOcc p).mp hp)
@@ -890,9 +900,9 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
           (∃ u, untypedCapAt cap ut src u) ∧
           (∀ u, namesAt cap' dst u → ut u ≠ none → untypedCapAt cap' ut dst u) ∧
           ∀ o, namesAt cap' dst o → (∀ r, ¬ namesAt cap r o) ∧ present' o ∧
-            (∀ t, CarvedFrom ut t o → ∀ p, untypedCapAt cap ut p t →
+            (∀ t, CarvedFrom cdt.carves t o → ∀ p, untypedCapAt cap ut p t →
               p = src ∨ CdtChildReachable cdt p src) ∧
-            (∀ U, ut o = some U → U.children = []))) :
+            (∀ y, ¬ recordsChild cdt.carves o y))) :
     TreeShapeOver cdt' cap' present' ut (· = src) := by
   subst hCdt
   have hsd : src ≠ dst := fun e => hDst (e ▸ h.inTree src hSrc)
@@ -928,7 +938,7 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
     · exact hL
   -- what `dst` names: what `src` names, or a fresh object
   have hNm : ∀ o, namesAt cap' dst o → namesAt cap src o ∨ ((∀ r, ¬ namesAt cap r o) ∧
-      present' o ∧ (∀ t, CarvedFrom ut t o → ∀ p, untypedCapAt cap ut p t →
+      present' o ∧ (∀ t, CarvedFrom cdt.carves t o → ∀ p, untypedCapAt cap ut p t →
         p = src ∨ CdtChildReachable cdt p src)) := by
     intro o ho
     rcases hNew with ⟨hNmC, -, -⟩ | ⟨-, -, -, hF⟩
@@ -938,7 +948,7 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
   -- an untyped capability at `dst`: in a copy, `src`'s too; never in a carve
   have hDstU : ∀ {u}, untypedCapAt cap' ut dst u →
       (untypedCapAt cap ut src u ∧ cdt.childrenOf src = []) ∨
-        ((∀ r, ¬ namesAt cap r u) ∧ ∀ U, ut u = some U → U.children = []) := by
+        ((∀ r, ¬ namesAt cap r u) ∧ ∀ y, ¬ recordsChild cdt.carves u y) := by
     intro u hu
     rcases hNew with ⟨-, hUC, hL⟩ | ⟨-, -, -, hF⟩
     · exact .inl ⟨(hUC u).mp hu, hL u ((hUC u).mp hu)⟩
@@ -946,8 +956,8 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
       exact .inr ⟨h1, h4⟩
   refine ⟨fun r hr => ?_, ?_, fun r o hr => ?_, fun p c o hc hcO hp hpO r hr => ?_,
     fun u p r hp hr => ?_, fun u p r hp hr hpr => ?_, fun p c u U ho hc ht hu hf r hr hru => ?_,
-    fun t x hx p r hp hr => ?_, fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩,
-    h.childUnique, fun r u hr hu => ?_, fun Q hQ o => ?_⟩
+    fun t x hx p r hp hr => ?_, fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩,
+    h.childUnique, h.recorderLive, fun u x hx => ?_, fun r u hr hu => ?_, fun Q hQ o => ?_⟩
   · rw [CapDerivationTree.mentions_addEdge]
     by_cases e : r = dst
     · exact .inr (.inr e)
@@ -1070,6 +1080,8 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
         · exact hToDst (.inr (h.carvedBelow t x hx p src hpOld hs))
         · exact hToDst (hF t hx p hpOld)
       · exact hLift (h.carvedBelow t x hx p r hpOld ((hN er).mp hr))
+  · exact (h.recordedNamed u x hx).imp (fun ⟨r, hr⟩ =>
+      ⟨r, (hN fun e => hDst (e ▸ h.inTree r (namesAt_occupied hr))).mpr hr⟩) id
   · by_cases er : r = dst
     · rw [er] at hr ⊢
       rcases hNew with ⟨hNmC, hUC, -⟩ | ⟨-, -, hDN, -⟩
@@ -1124,9 +1136,9 @@ theorem addChild_fresh (h : TreeShapeOver cdt cap present ut (fun _ => False))
     (hSrcU : ∃ u, untypedCapAt cap ut src u)
     (hDstU : ∀ u, namesAt cap' dst u → ut u ≠ none → untypedCapAt cap' ut dst u)
     (hFresh : ∀ o, namesAt cap' dst o → (∀ r, ¬ namesAt cap r o) ∧ present' o ∧
-      (∀ t, CarvedFrom ut t o → ∀ p, untypedCapAt cap ut p t →
+      (∀ t, CarvedFrom cdt.carves t o → ∀ p, untypedCapAt cap ut p t →
         p = src ∨ CdtChildReachable cdt p src) ∧
-      (∀ U, ut o = some U → U.children = [])) :
+      (∀ y, ¬ recordsChild cdt.carves o y)) :
     TreeShapeOver cdt' cap' present' ut (fun _ => False) := by
   have hsd : src ≠ dst := fun e => hDst (e ▸ h.inTree src hSrc)
   have h' := h.addChild op hSrc hDst hCdt hS hP (.inr ⟨hLeaf, hSrcU, hDstU, hFresh⟩)
@@ -1185,7 +1197,8 @@ theorem move (h : TreeShapeOver cdt cap present ut (fun _ => False)) {old new : 
   refine ⟨fun r hr => ?_, ⟨_, hP'⟩, fun r o hr => hP o (h.live _ o ((hN (hro hr)).mp hr)),
     fun p c o hc hcO hp hpO r hr => ?_, fun u p r hp hr => ?_, fun u p r hp hr hpr => ?_,
     fun p c u U _ hc ht hu hf r hr hru => ?_, fun t x hx p r hp hr => ?_,
-    fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩, h.childUnique,
+    fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩, h.childUnique,
+    h.recorderLive, fun u x hx => ?_,
     fun r u hr hu => ?_, fun Q hQ o => ?_⟩
   · refine (hP'.mem_iff r).mp (List.mem_map.mpr ?_)
     by_cases e : r = new
@@ -1233,6 +1246,11 @@ theorem move (h : TreeShapeOver cdt cap present ut (fun _ => False)) {old new : 
   · have hpo := hroU hp
     have hro' := hro hr
     exact hFwd' hpo hro' (h.carvedBelow t x hx _ _ ((hUt hpo).mp hp) ((hN hro').mp hr))
+  · refine (h.recordedNamed u x hx).imp (fun ⟨r, hr⟩ =>
+      ⟨CapDerivationTree.renameSlot old new r, ?_⟩) id
+    have hrn : r ≠ new := fun e => hNew (e ▸ h.inTree r (namesAt_occupied hr))
+    rw [hN (CapDerivationTree.renameSlot_ne_old hon r), CapDerivationTree.renameSlot_back hrn]
+    exact hr
   · have hro' := hro hr
     exact (hUt hro').mpr (h.untypedNamed _ u ((hN hro').mp hr) hu)
   · rw [hQ.unique hP']
@@ -1240,108 +1258,170 @@ theorem move (h : TreeShapeOver cdt cap present ut (fun _ => False)) {old new : 
     have hxn : x ≠ new := fun e => hNew (e ▸ (hPo.mem_iff x).mp hx)
     rw [hN (CapDerivationTree.renameSlot_ne_old hon x), CapDerivationTree.renameSlot_back hxn]
 
-/-- **Recording a carved object keeps the shape**: untyped `u`, keeping its
-region, records `w`, a fresh object no slot names and now in the store, whose own
-untyped record (if it is one) records nothing; every other untyped record is
-kept.  Nothing names `w` yet, so no capability owes it a place. -/
-theorem carveRecord (h : TreeShapeOver cdt cap present ut off)
-    {ut' : SeLe4n.ObjId → Option UntypedObject} {u w : SeLe4n.ObjId} {U U' : UntypedObject}
-    (hU : ut u = some U) (hU' : ut' u = some U') (hReg : U'.regionSize = U.regionSize)
-    (hCh : ∀ ch ∈ U'.children, ch ∈ U.children ∨ ch.objId = w)
-    (hOther : ∀ v, v ≠ u → v ≠ w → ut' v = ut v)
-    (hW : ∀ W, ut' w = some W → W.children = [])
-    (hw : ∀ r, ¬ namesAt cap r w) (hwP : ¬ present w) (hwP' : present' w)
-    (hwNode : isIrqNodeObjId InterruptLineSet.capacity w = false)
-    (hP : ∀ o, present o → present' o) :
+/-- **An object nothing names and no record mentions comes or goes** and the
+shape stays: a carve stores a fresh one, and a retire takes one out. -/
+theorem offObject (h : TreeShapeOver cdt cap present ut off)
+    {ut' : SeLe4n.ObjId → Option UntypedObject} {w : SeLe4n.ObjId}
+    (hUt : ∀ v, v ≠ w → ut' v = ut v) (hP : ∀ o, o ≠ w → present o → present' o)
+    (hw : ∀ r, ¬ namesAt cap r w) (hR : ∀ v, ¬ recordsChild cdt.carves v w)
+    (hK : ∀ y, ¬ recordsChild cdt.carves w y) :
     TreeShapeOver cdt cap present' ut' off := by
-  have hNone : ∀ v, v ≠ w → (ut' v ≠ none ↔ ut v ≠ none) := by
-    intro v hv
-    by_cases e : v = u
-    · rw [e, hU, hU']; simp
-    · rw [hOther v e hv]
   have hNw : ∀ {r c v}, cap r = some c → c.target = .object v → v ≠ w := fun hc ht e =>
     hw _ ⟨_, hc, by simp [Capability.namedObject, ht, e]⟩
-  have hUt : ∀ {r v}, untypedCapAt cap ut' r v → untypedCapAt cap ut r v ∧ v ≠ w := by
-    intro r v hv
-    obtain ⟨c, hc, ht, hv⟩ := hv
-    exact ⟨⟨c, hc, ht, (hNone v (hNw hc ht)).mp hv⟩, hNw hc ht⟩
-  have hUt' : ∀ {r v}, untypedCapAt cap ut r v → v ≠ w → untypedCapAt cap ut' r v := by
-    intro r v hv hvw
-    obtain ⟨c, hc, ht, hv⟩ := hv
-    exact ⟨c, hc, ht, (hNone v hvw).mpr hv⟩
-  have hRec : ∀ {v x}, recordsChild ut' v x →
-      v ≠ w ∧ (recordsChild ut v x ∨ (v = u ∧ x = w)) := by
-    intro v x hr
-    obtain ⟨V, hv, ch, hch, hx⟩ := hr
-    have hvw : v ≠ w := fun e => by rw [e] at hv; rw [hW V hv] at hch; cases hch
-    refine ⟨hvw, ?_⟩
-    by_cases e : v = u
-    · rw [e, hU'] at hv
-      obtain rfl := Option.some.inj hv
-      rcases hCh ch hch with h1 | h1
-      · exact .inl ⟨U, by rw [e]; exact hU, ch, h1, hx⟩
-      · exact .inr ⟨e, hx.symm.trans h1⟩
-    · rw [hOther v e hvw] at hv; exact .inl ⟨V, hv, ch, hch, hx⟩
-  have hCF : ∀ {t x}, CarvedFrom ut' t x →
-      CarvedFrom ut t x ∨ ((t = u ∨ CarvedFrom ut t u) ∧ x = w) := by
+  have hU : ∀ {r v}, untypedCapAt cap ut' r v ↔ untypedCapAt cap ut r v := by
+    intro r v
+    exact ⟨fun ⟨c, hc, ht, hv⟩ => ⟨c, hc, ht, by rw [← hUt v (hNw hc ht)]; exact hv⟩,
+      fun ⟨c, hc, ht, hv⟩ => ⟨c, hc, ht, by rw [hUt v (hNw hc ht)]; exact hv⟩⟩
+  exact { h with
+    live := fun r o hr => hP o (fun e => hw r (e ▸ hr)) (h.live r o hr)
+    chainLinear := fun v p r hp hr => h.chainLinear v p r (hU.mp hp) (hU.mp hr)
+    chainFirst := fun v p r hp hr hpr =>
+      let ⟨c, hc, hcu, hcr⟩ := h.chainFirst v p r (hU.mp hp) (hU.mp hr) hpr
+      ⟨c, hc, hU.mpr hcu, hcr⟩
+    notFullLeaf := fun p c v V ho hc ht hv hf r hr hru =>
+      h.notFullLeaf p c v V ho hc ht (by rw [← hUt v (hNw hc ht)]; exact hv) hf r hr (hU.mp hru)
+    carvedBelow := fun t x hx p r hp hr => h.carvedBelow t x hx p r (hU.mp hp) hr
+    childLive := fun u x hx =>
+      ⟨hP x (fun e => hR u (e ▸ hx)) (h.childLive u x hx).1, (h.childLive u x hx).2⟩
+    recorderLive := fun u x hx => by
+      rw [hUt u fun e => hK x (e ▸ hx)]; exact h.recorderLive u x hx
+    untypedNamed := fun r u hr hu =>
+      hU.mpr (h.untypedNamed r u hr (by rw [← hUt u fun e => hw r (e ▸ hr)]; exact hu)) }
+
+/-- **Rewriting the carve records alone keeps the shape** when the new records
+keep the facts stated about them. -/
+theorem withCarves (h : TreeShapeOver cdt cap present ut off) {f : CarveRecords → CarveRecords}
+    (hB : ∀ u x, CarvedFrom (f cdt.carves) u x → ∀ p r, untypedCapAt cap ut p u →
+      namesAt cap r x → CdtChildReachable cdt p r)
+    (hL : ∀ u x, recordsChild (f cdt.carves) u x →
+      present x ∧ isIrqNodeObjId InterruptLineSet.capacity x = false)
+    (hU : ∀ u v x, recordsChild (f cdt.carves) u x → recordsChild (f cdt.carves) v x → u = v)
+    (hR : ∀ u x, recordsChild (f cdt.carves) u x → ut u ≠ none)
+    (hN : ∀ u x, recordsChild (f cdt.carves) u x →
+      (∃ r, namesAt cap r x) ∨ (f cdt.carves).lost x) :
+    TreeShapeOver (cdt.withCarves f) cap present ut off where
+  inTree := h.inTree
+  ordered := let ⟨P, hP⟩ := h.ordered; ⟨P, treeOrder_withCarves.mpr hP⟩
+  live := h.live
+  below := fun p c o hc hn hp hnp r hr =>
+    cdtChildReachable_withCarves.mpr (h.below p c o hc hn hp hnp r hr)
+  chainLinear := fun u p r hp hr => (h.chainLinear u p r hp hr).imp id
+    (Or.imp cdtChildReachable_withCarves.mpr cdtChildReachable_withCarves.mpr)
+  chainFirst := fun u p r hp hr hpr =>
+    let ⟨c, hc, hcu, hcr⟩ := h.chainFirst u p r hp hr (cdtChildReachable_withCarves.mp hpr)
+    ⟨c, hc, hcu, hcr.imp id cdtChildReachable_withCarves.mpr⟩
+  notFullLeaf := fun p c u U ho hc ht hu hf r hr =>
+    h.notFullLeaf p c u U ho hc ht hu hf r (cdtChildReachable_withCarves.mp hr)
+  carvedBelow := fun u x hx p r hp hr =>
+    cdtChildReachable_withCarves.mpr (hB u x (by rwa [withCarves_carves] at hx) p r hp hr)
+  childLive := by rw [withCarves_carves]; exact hL
+  childUnique := by rw [withCarves_carves]; exact hU
+  recorderLive := by rw [withCarves_carves]; exact hR
+  recordedNamed := by rw [withCarves_carves]; exact hN
+  untypedNamed := h.untypedNamed
+  sameObjectContiguous := fun P hP o =>
+    h.sameObjectContiguous P (treeOrder_withCarves.mp hP) o
+
+/-- **Recording a carved object keeps the shape**: untyped `u`, to which some
+slot holds a capability, records `ch`, an object no untyped records and that
+records nothing, which some slot names; and every slot naming it lies strictly
+below every capability to `u`, as the carve's own capability does. -/
+theorem carveRecord (h : TreeShapeOver cdt cap present ut off) {u : SeLe4n.ObjId}
+    {ch : UntypedChild} {src : SlotRef} (hSrc : untypedCapAt cap ut src u)
+    (hNew : ∀ v, ¬ recordsChild cdt.carves v ch.objId)
+    (hK : ∀ y, ¬ recordsChild cdt.carves ch.objId y) (hne : u ≠ ch.objId)
+    (hP : present ch.objId) (hNode : isIrqNodeObjId InterruptLineSet.capacity ch.objId = false)
+    (hNm : ∃ r, namesAt cap r ch.objId)
+    (hBelow : ∀ p r, untypedCapAt cap ut p u → namesAt cap r ch.objId →
+      CdtChildReachable cdt p r) :
+    TreeShapeOver (cdt.withCarves (·.record u ch)) cap present ut off := by
+  have hCF : ∀ {t x}, CarvedFrom (cdt.carves.record u ch) t x →
+      CarvedFrom cdt.carves t x ∨ ((t = u ∨ CarvedFrom cdt.carves t u) ∧ x = ch.objId) := by
     intro t x hx
     induction hx with
     | child hr =>
-      rcases (hRec hr).2 with h1 | ⟨e1, e2⟩
+      rcases recordsChild_record.mp hr with h1 | ⟨e1, e2⟩
       · exact .inl (.child h1)
       · exact .inr ⟨.inl e1, e2⟩
     | trans _ hr ih =>
-      obtain ⟨hvw, hr'⟩ := hRec hr
-      rcases ih with ih | ⟨-, e⟩
-      · rcases hr' with h1 | ⟨e1, e2⟩
+      rcases recordsChild_record.mp hr with h1 | ⟨e1, e2⟩
+      · rcases ih with ih | ⟨-, e⟩
         · exact .inl (.trans ih h1)
+        · exact absurd (e ▸ h1) (hK _)
+      · rcases ih with ih | ⟨-, e⟩
         · exact .inr ⟨.inr (e1 ▸ ih), e2⟩
-      · exact absurd e hvw
-  refine ⟨h.inTree, h.ordered, fun r o hr => hP o (h.live r o hr), h.below,
-    fun v p r hp hr => h.chainLinear v p r (hUt hp).1 (hUt hr).1,
-    fun v p r hp hr hpr => ?_, fun p c v V ho hc ht hv hf r hr hru => ?_,
-    fun t x hx p r hp hr => ?_, fun v V hv ch hch => ?_,
-    fun a b A B ha hb ch hch ch' hch' hc => ?_, fun r v hr hv => ?_,
-    fun Q hQ o => h.sameObjectContiguous Q hQ o⟩
-  · obtain ⟨c, hc, hcu, hcr⟩ := h.chainFirst v p r (hUt hp).1 (hUt hr).1 hpr
-    exact ⟨c, hc, hUt' hcu (hUt hp).2, hcr⟩
-  · have hvw := hNw hc ht
-    obtain ⟨V0, hv0, hreg⟩ : ∃ V0, ut v = some V0 ∧ V.regionSize = V0.regionSize := by
-      by_cases e : v = u
-      · rw [e, hU'] at hv
-        obtain rfl := Option.some.inj hv
-        exact ⟨U, by rw [e]; exact hU, hReg⟩
-      · rw [hOther v e hvw] at hv; exact ⟨V, hv, rfl⟩
-    exact h.notFullLeaf p c v V0 ho hc ht hv0 (by rw [← hreg]; exact hf) r hr (hUt hru).1
-  · rcases hCF hx with hx' | ⟨-, e⟩
-    · exact h.carvedBelow t x hx' p r (hUt hp).1 hr
-    · exact absurd (e ▸ hr) (hw r)
-  · have hvw : v ≠ w := fun e => by rw [e] at hv; rw [hW V hv] at hch; cases hch
-    by_cases e : v = u
-    · rw [e, hU'] at hv
-      obtain rfl := Option.some.inj hv
-      rcases hCh ch hch with h1 | h1
-      · exact ⟨hP _ (h.childLive u U hU ch h1).1, (h.childLive u U hU ch h1).2⟩
-      · rw [h1]; exact ⟨hwP', hwNode⟩
-    · rw [hOther v e hvw] at hv
-      exact ⟨hP _ (h.childLive v V hv ch hch).1, (h.childLive v V hv ch hch).2⟩
-  · have hrA : recordsChild ut' a ch.objId := ⟨A, ha, ch, hch, rfl⟩
-    have hrB : recordsChild ut' b ch.objId := ⟨B, hb, ch', hch', hc.symm⟩
-    obtain ⟨-, hA⟩ := hRec hrA
-    obtain ⟨-, hB⟩ := hRec hrB
-    have hlive : ∀ {v}, recordsChild ut v ch.objId → ch.objId ≠ w := by
-      intro v hv e
-      obtain ⟨V, hv, c0, hc0, hx⟩ := hv
-      exact hwP (by rw [← e, ← hx]; exact (h.childLive v V hv c0 hc0).1)
-    rcases hA with hA | ⟨ea, ex⟩ <;> rcases hB with hB | ⟨eb, ex'⟩
-    · obtain ⟨A0, ha0, c1, hc1, hx1⟩ := hA
-      obtain ⟨B0, hb0, c2, hc2, hx2⟩ := hB
-      exact h.childUnique a b A0 B0 ha0 hb0 c1 hc1 c2 hc2 (hx1.trans hx2.symm)
-    · exact absurd ex' (hlive hA)
-    · exact absurd ex (hlive hB)
-    · exact ea.trans eb.symm
-  · have hvw : v ≠ w := fun e => hw r (e ▸ hr)
-    exact hUt' (h.untypedNamed r v hr ((hNone v hvw).mp hv)) hvw
+        · exact absurd (e1.symm.trans e) hne
+  refine h.withCarves (fun t x hx p r hp hr => ?_) (fun v x hx => ?_) (fun v v' x hx hx' => ?_)
+    (fun v x hx => ?_) (fun v x hx => ?_)
+  · rcases hCF hx with hx' | ⟨e | ht, rfl⟩
+    · exact h.carvedBelow t x hx' p r hp hr
+    · exact hBelow p r (e ▸ hp) hr
+    · exact (h.carvedBelow t u ht p src hp hSrc.namesAt).trans' (hBelow src r hSrc hr)
+  · rcases recordsChild_record.mp hx with hx | ⟨-, rfl⟩
+    · exact h.childLive v x hx
+    · exact ⟨hP, hNode⟩
+  · rcases recordsChild_record.mp hx with hx | ⟨e, ex⟩ <;>
+      rcases recordsChild_record.mp hx' with hx' | ⟨e', ex'⟩
+    · exact h.childUnique v v' x hx hx'
+    · exact absurd (ex' ▸ hx) (hNew _)
+    · exact absurd (ex ▸ hx') (hNew _)
+    · exact e.trans e'.symm
+  · rcases recordsChild_record.mp hx with hx | ⟨rfl, -⟩
+    · exact h.recorderLive v x hx
+    · obtain ⟨_, _, _, hu⟩ := hSrc; exact hu
+  · rcases recordsChild_record.mp hx with hx | ⟨-, rfl⟩
+    · exact (h.recordedNamed v x hx).imp id fun hl => ⟨hl, fun e => hNew v (e ▸ hx)⟩
+    · exact .inl hNm
+
+/-- **Marking objects lost keeps the shape**: it only excuses an object from
+being named. -/
+theorem lose (h : TreeShapeOver cdt cap present ut off) (p : SeLe4n.ObjId → Prop) :
+    TreeShapeOver (cdt.withCarves (·.lose p)) cap present ut off :=
+  h.withCarves (f := (·.lose p))
+    (fun u x hx => h.carvedBelow u x (by
+      induction hx with
+      | child hr => exact .child hr
+      | trans _ hr ih => exact .trans ih hr))
+    h.childLive h.childUnique h.recorderLive fun u x hx => (h.recordedNamed u x hx).imp id .inl
+
+/-- **An object leaving the records keeps the shape**: its recorder adopts its
+children, which lay below the recorder already. -/
+theorem retireRecord (h : TreeShapeOver cdt cap present ut off) (x : SeLe4n.ObjId) :
+    TreeShapeOver (cdt.withCarves (·.retire x)) cap present ut off := by
+  have hOne : ∀ {v y}, recordsChild (cdt.carves.retire x) v y → CarvedFrom cdt.carves v y :=
+    fun hr => (recordsChild_retire hr).2.2.elim .child fun ⟨h1, h2⟩ => .trans (.child h1) h2
+  have hCF : ∀ {v y}, CarvedFrom (cdt.carves.retire x) v y → CarvedFrom cdt.carves v y := by
+    intro v y hy
+    induction hy with
+    | child hr => exact hOne hr
+    | trans _ hr ih =>
+      rcases (recordsChild_retire hr).2.2 with h1 | ⟨h1, h2⟩
+      · exact .trans ih h1
+      · exact .trans (.trans ih h1) h2
+  have hRec : ∀ {v y}, recordsChild (cdt.carves.retire x) v y → ∃ w, recordsChild cdt.carves w y :=
+    fun hr => (hOne hr).last
+  refine h.withCarves (fun u y hy => h.carvedBelow u y (hCF hy))
+    (fun v y hy => let ⟨w, hw⟩ := hRec hy; h.childLive w y hw) (fun v v' y hy hy' => ?_)
+    (fun v y hy => ?_) (fun v y hy => ?_)
+  · obtain ⟨hv, -, h1⟩ := recordsChild_retire hy
+    obtain ⟨hv', -, h2⟩ := recordsChild_retire hy'
+    rcases h1 with h1 | ⟨h1, k1⟩ <;> rcases h2 with h2 | ⟨h2, k2⟩
+    · exact h.childUnique v v' y h1 h2
+    · exact absurd (h.childUnique v x y h1 k2) hv
+    · exact absurd (h.childUnique v' x y h2 k1) hv'
+    · exact h.childUnique v v' x h1 h2
+  · rcases (recordsChild_retire hy).2.2 with h1 | ⟨h1, -⟩ <;> exact h.recorderLive v _ h1
+  · obtain ⟨w, hw⟩ := hRec hy
+    exact (h.recordedNamed w y hw).imp id fun hl => ⟨hl, (recordsChild_retire hy).2.1⟩
+
+/-- **Nothing is carved out of an untyped a leaf capability holds**: a slot
+holding an untyped capability to `u` with no derivation child means `u` records
+only lost objects, as every named one lies below the slot. -/
+theorem lost_of_leaf (h : TreeShapeOver cdt cap present ut off) {src : SlotRef}
+    {u x : SeLe4n.ObjId} (hSrc : untypedCapAt cap ut src u) (hL : cdt.childrenOf src = [])
+    (hx : recordsChild cdt.carves u x) : cdt.carves.lost x :=
+  (h.recordedNamed u x hx).resolve_left fun ⟨r, hr⟩ =>
+    CdtChildReachable.not_of_childless hL (h.carvedBelow u x (.child hx) src r hSrc hr)
 
 /-- **A step that keeps the tree, the slots, the untyped records and every
 object keeps the shape, off the same slots.** -/
@@ -1373,8 +1453,10 @@ keeps the shape** when no object leaves the store. -/
 theorem of_sub (h : CapTreeShape st) (hCdt : st'.cdt = st.cdt)
     (hS : ∀ r, st'.slotCapAt r ≠ none ∨ st.cdt.mentions r → st'.slotCapAt r = st.slotCapAt r)
     (hP : ∀ o, st.objectPresent o → st'.objectPresent o)
+    (hNm : ∀ r o, namesAt st.slotCapAt r o →
+      (∃ r', namesAt st'.slotCapAt r' o) ∨ st.cdt.carves.lost o)
     (hUt : st'.getUntyped? = st.getUntyped?) : CapTreeShape st' := by
-  unfold CapTreeShape; rw [hCdt, hUt]; exact TreeShapeOver.of_sub h hS hP
+  unfold CapTreeShape; rw [hCdt, hUt]; exact TreeShapeOver.of_sub h hS hP hNm
 
 /-- **An in-place rewrite of an occupied slot that keeps its target and does not
 lower its free index keeps the shape**, when no object leaves the store and
@@ -1398,10 +1480,12 @@ theorem splice (h : CapTreeShape st) {n : SlotRef} (hU : st.cdt.childrenUnique)
     (hCdt : st'.cdt = st.cdt.spliceNode n) (hn : st'.slotCapAt n = none)
     (hS : ∀ r, r ≠ n → st'.slotCapAt r = st.slotCapAt r)
     (hP : ∀ o, st.objectPresent o → st'.objectPresent o)
+    (hNm : ∀ r o, namesAt st.slotCapAt r o →
+      (∃ r', namesAt st'.slotCapAt r' o) ∨ st.cdt.carves.lost o)
     (hUt : st'.getUntyped? = st.getUntyped?)
     (hnOcc : st.cdt.childrenOf n ≠ [] → st.slotCapAt n ≠ none) : CapTreeShape st' := by
   unfold CapTreeShape; rw [hUt]
-  exact TreeShapeOver.splice h hU hR hs hCdt hn (fun r hr _ => hS r hr) hP hnOcc
+  exact TreeShapeOver.splice h hU hR hs hCdt hn (fun r hr _ => hS r hr) hP hNm hnOcc
 
 /-- **A move keeps the shape**: the source's capability goes to `new`, empty
 and outside the tree, which takes the source's place in the preorder
@@ -1482,8 +1566,8 @@ theorem withIrqLineCleared {st : SystemState} (h : st.CapTreeShape) (l : Nat)
       show (st.cdt.issuedIrqLines.set l false).mem (o.toNat - irqNodeIdBase) = true
       rw [InterruptLineSet.mem_set_ne _ _ hne]
       exact hp.2 hNode
-    childLive := fun u U hu ch hch =>
-      have hc := h.childLive u U hu ch hch
+    childLive := fun u x hx =>
+      have hc := h.childLive u x hx
       ⟨⟨hc.1.1, fun hN => absurd (hc.2.symm.trans hN) Bool.false_ne_true⟩, hc.2⟩ }
 
 end CapTreeShape

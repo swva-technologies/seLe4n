@@ -2167,14 +2167,14 @@ theorem applyTaintStep_ghostsKept (plan : TaintPlan) (origins : List (SeLe4n.Obj
       rw [joinTaintAt_eq]
       split
       · exact .refl s
-      · exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨SystemState.mapObjectAt_invExt h _ _,
+      · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨SystemState.mapObjectAt_invExt h _ _,
           (SystemState.mapObjectAt_objectsAgreeOffTaint s k _
             (fun o => KernelObject.eraseTaint_withTaintWords o _)).asidPoolAt?⟩⟩
   have hC : ∀ (s : SystemState) k, SystemState.ghostsKept (clearTaintAt s k) s := fun s k => by
     unfold clearTaintAt
     split
     · exact .refl s
-    · exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨SystemState.mapObjectAt_invExt h _ _,
+    · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨SystemState.mapObjectAt_invExt h _ _,
         (SystemState.mapObjectAt_objectsAgreeOffTaint s k _
           (fun o => KernelObject.eraseTaint_withTaintWords o _)).asidPoolAt?⟩⟩
   unfold applyTaintStep; dsimp only

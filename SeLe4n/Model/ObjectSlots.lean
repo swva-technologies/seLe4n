@@ -687,14 +687,12 @@ theorem eraseTaint_eq_notification {o : KernelObject} {n' : Notification}
   exact ⟨_, rfl, h⟩
 
 /-- **The mapping facts an object holds**: a VSpace root's ASID, translations,
-mapping epochs and installed table slots, a frame's base, and a page table's
+mapping epochs, table page and top-level entries, a frame's base, and a page table's
 install record and entries (the leaf entries carry each mapping's descriptor
 and epoch, which the mapping records read, and the install record is what
-keeps each table named by one slot, `Architecture.tableRefsRecorded`); every
-other kind holds none.  WS-SX SX53.2 part 3: the table slots, which the ASID table's
-consistency reads of a root no ASID names (`asidBindingsConsistent`); only the
-address-space operations write them.  The part
-of the store the mapping records read besides the slots: a root maps an address
+keeps each table named by one entry, `Architecture.tableRefsRecorded`); every
+other kind holds none.  Only the address-space operations write a root's
+entries.  The part of the store the mapping records read besides the slots: a root maps an address
 to a physical page under an epoch, and a frame owns the page at its base
 (`SystemState.liveMappingsRecorded`).  WS-SX SX43 (D72): and a frame's
 write-or-execute mode, which every mapping it records must be admitted by.  A
@@ -702,10 +700,10 @@ frame's own epoch counter is not read: the map advances it and no record names
 it. -/
 noncomputable def mappingView (o : KernelObject) :
     Option (SeLe4n.ASID × SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
-      SeLe4n.GhostMap SeLe4n.VAddr UInt64 × List PageTableSlot) ×
+      SeLe4n.GhostMap SeLe4n.VAddr UInt64 × Bool × TableEntries) ×
       Option (SeLe4n.PAddr × Bool × Bool) × Option (Option PageTableInstall × TableEntries) :=
   match o with
-  | .vspaceRoot r => (some (r.asid, r.mappings, r.mappingEpochs, r.tables), none, none)
+  | .vspaceRoot r => (some (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries), none, none)
   | .frame f => (none, some (f.base, f.writeMode, f.executeMode), none)
   | .pageTable t => (none, none, some (t.installedIn, t.entries))
   | _ => (none, none, none)

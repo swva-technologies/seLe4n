@@ -1844,31 +1844,31 @@ theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : UInt64
 -- ============================================================================
 
 /-- A context after the retire is the context before it. -/
-theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_schedContext_back (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
-    (h : (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc)) :
+    (h : (retireFinalObject ec target finalWord st).objects[o]? = some (.schedContext sc)) :
     st.objects[o]? = some (.schedContext sc) :=
-  retireFinalObject_back ec target recorder st hInv h (fun _ e => KernelObject.noConfusion e)
+  retireFinalObject_back ec target finalWord st hInv h (fun _ e => KernelObject.noConfusion e)
 
 /-- **The retire keeps every context bound to a thread**: a context it erases
 is bound to none. -/
-theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_schedContext_bound (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) {tid : SeLe4n.ThreadId}
     (hb : sc.boundThread = some tid) :
-    (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc) := by
-  rcases retireFinalObject_schedContext_cases ec target recorder st hInv h with e | ⟨-, hR⟩
+    (retireFinalObject ec target finalWord st).objects[o]? = some (.schedContext sc) := by
+  rcases retireFinalObject_schedContext_cases ec target finalWord st hInv h with e | ⟨-, hR⟩
   · exact e
   · rw [schedContextRetirable_boundThread hR h] at hb; cases hb
 
 /-- **The retire keeps every thread bound to a context**: a thread it erases is
 quiescent, bound to none. -/
-theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_named (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) {s : SeLe4n.SchedContextId}
     (hb : t.schedContextBinding.scId? = some s) :
-    (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t) := by
-  rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hInv h with e | ⟨-, -, -, hQ, -⟩
+    (retireFinalObject ec target finalWord st).objects[oid]? = some (.tcb t) := by
+  rcases retireFinalObject_tcb_kept_or_quiescent ec target finalWord st hInv h with e | ⟨-, -, -, hQ, -⟩
   · rw [e, h]
   · have hc := (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.1
     rw [TCB.scBindingScCode_of_names hb] at hc
@@ -1880,14 +1880,14 @@ is kept, and a context the retire erases is bound to no thread, so a context a
 core's replenishment queue holds — bound, by the invariant — is one the retire
 keeps.  So the guard reads no replenishment queue. -/
 theorem retireFinalObject_preserves_replenishQueueEntriesBound_smp (ec : CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : replenishQueueEntriesBound_smp st) :
-    replenishQueueEntriesBound_smp (retireFinalObject ec target recorder st) := by
+    replenishQueueEntriesBound_smp (retireFinalObject ec target finalWord st) := by
   intro c s0 n hMem
-  rw [(retireFinalObject_fields ec target recorder st).2.1] at hMem
+  rw [(retireFinalObject_fields ec target finalWord st).2.1] at hMem
   obtain ⟨sc, hS, tid, hb⟩ := h c s0 n hMem
   refine ⟨sc, (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr ?_, tid, hb⟩
-  exact retireFinalObject_schedContext_bound ec target recorder st hInv
+  exact retireFinalObject_schedContext_bound ec target finalWord st hInv
     ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hb
 
 /-- **The final-delete retire keeps every scheduling-link invariant**: it keeps
@@ -1895,31 +1895,31 @@ the scheduler and every thread's budget, and it erases a thread only bound to
 no context and a context only bound to no thread, so no binding loses its
 partner and no queued context its home. -/
 theorem retireFinalObject_preserves_schedContextLinkInvariant (ec : CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : schedContextLinkInvariant st) :
-    schedContextLinkInvariant (retireFinalObject ec target recorder st) := by
-  have hSch := (retireFinalObject_fields ec target recorder st).2.1
-  have hBack := fun {o : SeLe4n.ObjId} {t : TCB} (e : (retireFinalObject ec target recorder st).objects[o]? = some (.tcb t)) =>
-    retireFinalObject_tcb_back ec target recorder st hInv e
-  have hCons : schedContextBindingConsistent (retireFinalObject ec target recorder st) := by
+    schedContextLinkInvariant (retireFinalObject ec target finalWord st) := by
+  have hSch := (retireFinalObject_fields ec target finalWord st).2.1
+  have hBack := fun {o : SeLe4n.ObjId} {t : TCB} (e : (retireFinalObject ec target finalWord st).objects[o]? = some (.tcb t)) =>
+    retireFinalObject_tcb_back ec target finalWord st hInv e
+  have hCons : schedContextBindingConsistent (retireFinalObject ec target finalWord st) := by
     refine ⟨fun tid tcb hT s hb => ?_, fun s sc hS y hy => ?_⟩
     · obtain ⟨sc, hsc, hbt⟩ := h.binding.1 tid tcb (hBack hT) s hb
-      exact ⟨sc, retireFinalObject_schedContext_bound ec target recorder st hInv hsc hbt, hbt⟩
-    · have hS' := retireFinalObject_schedContext_back ec target recorder st hInv hS
+      exact ⟨sc, retireFinalObject_schedContext_bound ec target finalWord st hInv hsc hbt, hbt⟩
+    · have hS' := retireFinalObject_schedContext_back ec target finalWord st hInv hS
       obtain ⟨ty, hty, hbb⟩ := h.binding.2 s sc hS' y hy
-      refine ⟨ty, retireFinalObject_tcb_named ec target recorder st hInv hty (s := s) ?_, hbb⟩
+      refine ⟨ty, retireFinalObject_tcb_named ec target finalWord st hInv hty (s := s) ?_, hbb⟩
       rcases hbb with e | ⟨_, e⟩ <;> rw [e] <;> rfl
   refine ⟨fun tid tcb hT => h.budgets tid tcb (hBack hT), hCons,
-    retireFinalObject_preserves_replenishQueueEntriesBound_smp ec target recorder st hInv
+    retireFinalObject_preserves_replenishQueueEntriesBound_smp ec target finalWord st hInv
       h.replenishBound, fun c s0 n hMem sc hS tid hb => ?_,
-    (retireFinalObject_releaseStateAgree ec target recorder st hInv).refined h.refined⟩
+    (retireFinalObject_releaseStateAgree ec target finalWord st hInv).refined h.refined⟩
   rw [hSch] at hMem
-  have hS' := retireFinalObject_schedContext_back ec target recorder st hInv
+  have hS' := retireFinalObject_schedContext_back ec target finalWord st hInv
     ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS)
   have hc := h.replenishAffinity c s0 n hMem sc
     ((SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hS') tid hb
   obtain ⟨ty, hty, hbb⟩ := h.binding.2 s0 sc hS' tid hb
-  have hKeep := retireFinalObject_tcb_named ec target recorder st hInv hty (s := s0)
+  have hKeep := retireFinalObject_tcb_named ec target finalWord st hInv hty (s := s0)
     (by rcases hbb with e | ⟨_, e⟩ <;> rw [e] <;> rfl)
   rw [← hc]
   unfold determineTargetCore SystemState.getTcb?
@@ -1953,7 +1953,10 @@ which keeps every projection, and the splice writes links alone. -/
 theorem cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : st.objects.invExt)
     (hStep : SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st')) : SchedLinkFrame st st' := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  refine trans ?_ (spliceDeletedCdtNode stC addr (cspaceDeleteSlotCore_invExt _ _ _ hInv hCore))
+  have hIC := cspaceDeleteSlotCore_invExt _ _ _ hInv hCore
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  refine trans ?_ ((of_objects_eq (st := stC) (st' := stC.loseCarve named) rfl rfl).trans
+    (spliceDeletedCdtNode (stC.loseCarve named) addr hIC))
   rcases cspaceDeleteSlotCore_ok_cases hCore with ⟨cn, hO, hS⟩ | ⟨t, hO, hS⟩
   · exact storeObject hInv hS (by rw [hO]; rfl) (by rw [hO]; rfl) (by rw [hO]; rfl)
   · exact storeObject hInv hS (by rw [hO]; rfl) (by rw [hO]; rfl) (by rw [hO]; rfl)

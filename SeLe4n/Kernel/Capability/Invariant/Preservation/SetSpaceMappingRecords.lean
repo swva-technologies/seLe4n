@@ -42,18 +42,17 @@ open SeLe4n.Model
 
 /-- **The retire keeps every page table but its target**: it erases only its
 target among the objects that are neither untyped nor ASID pools. -/
-theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {x : SeLe4n.ObjId} {pt : PageTableObject}
     (hp : st.objects[x]? = some (.pageTable pt)) :
-    (retireFinalObject ec target recorder st).objects[x]? = some (.pageTable pt) ∨
+    (retireFinalObject ec target finalWord st).objects[x]? = some (.pageTable pt) ∨
       (target ≠ 0 ∧ x = (⟨target⟩ : SeLe4n.ObjId)) := by
   by_cases h0 : target = 0
-  · subst h0; rw [retireFinalObject_zero]; exact .inl hp
-  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 x with
-    e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
+  · subst h0; rw [retireFinalObject_zero_objects]; exact .inl hp
+  rcases (retireFinalObject_frame ec target finalWord st hInv).2.2.2.2 x with
+    e | ⟨hx, -, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
   · rw [e]; exact .inl hp
   · exact .inr ⟨h0, hx⟩
-  · rw [hp] at hU; cases hU
   · rw [hp] at hP; cases hP
 
 /-- **The retire keeps the mappings recorded when no slot names its target and
@@ -64,44 +63,45 @@ witnessing a live mapping is not, its witness naming it.  A thread slot's set
 retires no page table (`threadSlotRetireTarget_not_pageTable`): a page table's
 retire needs its detach first, which only the finalising delete runs. -/
 theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hNamed : target ≠ 0 →
       ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId))
     (hPT : target ≠ 0 → ∀ pt : PageTableObject,
       st.objects[(⟨target⟩ : SeLe4n.ObjId)]? ≠ some (.pageTable pt))
     (hL : st.liveMappingsRecorded) :
-    (retireFinalObject ec target recorder st).liveMappingsRecorded := by
+    (retireFinalObject ec target finalWord st).liveMappingsRecorded := by
   have hRoot : ∀ (oid : SeLe4n.ObjId) (R : VSpaceRoot),
-      (retireFinalObject ec target recorder st).objects[oid]? = some (.vspaceRoot R) →
+      (retireFinalObject ec target finalWord st).objects[oid]? = some (.vspaceRoot R) →
       st.objects[oid]? = some (.vspaceRoot R) := fun oid R h =>
-    retireFinalObject_back ec target recorder st hInv h (fun _ e => KernelObject.noConfusion e)
+    retireFinalObject_back ec target finalWord st hInv h (fun _ e => KernelObject.noConfusion e)
   have hPtB : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
-      (retireFinalObject ec target recorder st).objects[oid]? = some (.pageTable pt) →
+      (retireFinalObject ec target finalWord st).objects[oid]? = some (.pageTable pt) →
       st.objects[oid]? = some (.pageTable pt) := fun oid pt h =>
-    retireFinalObject_back ec target recorder st hInv h (fun _ e => KernelObject.noConfusion e)
+    retireFinalObject_back ec target finalWord st hInv h (fun _ e => KernelObject.noConfusion e)
   have hPtF : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
       st.objects[oid]? = some (.pageTable pt) →
-      (retireFinalObject ec target recorder st).objects[oid]? = some (.pageTable pt) := by
+      (retireFinalObject ec target finalWord st).objects[oid]? = some (.pageTable pt) := by
     intro oid pt hp
-    rcases retireFinalObject_keeps_pageTable ec target recorder st hInv hp with h | ⟨h0, hx⟩
+    rcases retireFinalObject_keeps_pageTable ec target finalWord st hInv hp with h | ⟨h0, hx⟩
     · exact h
     · subst hx; exact absurd hp (hPT h0 pt)
-  have hFall : SeLe4n.Kernel.Architecture.objectsFall st (retireFinalObject ec target recorder st) :=
-    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+  have hFall : SeLe4n.Kernel.Architecture.objectsFall st (retireFinalObject ec target finalWord st) :=
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.rootFalls.refl r'⟩,
       fun id t' h => ⟨t', hPtB id t' h, SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine ⟨fun rid r' v p perms e hR hB hM hE => ?_,
-    hL.2.1.of_drawnFrom (retireFinalObject_threadSlotsDrawnFrom ec target recorder st hInv),
-    SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hL.2.2.1 hRoot hPtF,
+    hL.2.1.of_drawnFrom (retireFinalObject_threadSlotsDrawnFrom ec target finalWord st hInv),
+    SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hL.2.2.1 hFall
+      (fun id pt hp => ⟨pt, hPtF id pt hp, rfl⟩),
     SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 hPtB⟩
   obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
-    (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB)
+    (retireFinalObject_asidLookup_sub ec target finalWord st hInv _ _ hB)
     (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall
       (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hM)
     (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall
       (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hE)
   refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
-  · rw [retireFinalObject_slotCapAt ec target recorder st hInv]; exact hc
-  · rcases retireFinalObject_keeps_frame ec target recorder st hInv hf with hk | ⟨hT, hx⟩
+  · rw [retireFinalObject_slotCapAt ec target finalWord st hInv]; exact hc
+  · rcases retireFinalObject_keeps_frame ec target finalWord st hInv hf with hk | ⟨hT, hx⟩
     · exact hk
     · exact absurd ⟨cap, hc, by rw [← hx]; simp [Capability.namedObject, ht]⟩ (hNamed hT s)
 
@@ -198,16 +198,16 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
     fun _ _ hR => hBack hR (fun _ h => by cases h) (fun _ h => by cases h)
   have hFall : SeLe4n.Kernel.Architecture.objectsFall st
       (threadSlotCopied st tid slot srcCNode srcSlot rights data) :=
-    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.rootFalls.refl r'⟩,
       fun id t' h => ⟨t', hBack h (fun _ h => by cases h) (fun _ h => by cases h),
         SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
     (SystemState.mappingRecordsKept.of_fwd (fun r cap hc hm => ?_) (fun fid f hf => ?_))
     (threadSlotCopied_threadSlotsDrawnFrom hObjInv hT slot srcCNode srcSlot rights data)
     (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)
-    (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hTR hRoot
-      (fun _ _ hp => threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot rights
-        data hp))
+    (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hTR hFall
+      (fun _ pt hp => ⟨pt, threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot
+        rights data hp, rfl⟩))
     (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => hBack hp (fun _ h => by cases h) (fun _ h => by cases h))) hL
   · exact ⟨r', hRoot rid r' hR, rfl,

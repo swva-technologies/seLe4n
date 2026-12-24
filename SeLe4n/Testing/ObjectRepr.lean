@@ -24,21 +24,18 @@ namespace SeLe4n.Testing
 
 open SeLe4n.Model
 
-instance : Repr MappingSpare := ⟨fun _ _ => "spare mapping cells"⟩
-
-instance : Repr EpochSpare := ⟨fun _ _ => "spare epoch cells"⟩
-
-instance : Repr TableSlotCell := ⟨fun _ _ => "spare table slot cell"⟩
-
 instance : Repr TableEntries := ⟨fun t n => reprPrec t.bytes.size n⟩
 
 instance : Repr WordArray := ⟨fun a _ => repr a.bytes.toList⟩
 
 instance {n : Nat} : Repr (WordVec n) := ⟨fun v _ => repr v.arr⟩
 
-deriving instance Repr for TCB
-
 instance {n : Nat} : Repr (CapArray n) := ⟨fun a _ => repr a.view⟩
+
+/-- A proof-only field has no runtime value to show. -/
+instance {α : Type u} : Repr (SeLe4n.Erased α) := ⟨fun _ _ => "proof-only"⟩
+
+deriving instance Repr for TCB
 
 deriving instance Repr for CNode
 

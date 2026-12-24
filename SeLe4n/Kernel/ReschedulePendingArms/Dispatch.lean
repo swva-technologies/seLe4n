@@ -105,7 +105,11 @@ theorem threadSlotCopied_machine (st : SystemState) (tid : SeLe4n.ThreadId) (slo
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).machine = st.machine := by
   rcases threadSlotCopied_cases st tid slot srcCNode srcSlot rights data with ⟨-, e⟩ | ⟨cap, -, e⟩ <;>
     rw [e] <;>
-    simp [threadSlotCleared, storeTcbWith_machine, SystemState.updateTcb_machine]
+    generalize st.slotFinalObject tid.toObjId slot = named <;>
+    have hL : ((threadSlotCleared tid.toObjId slot st).loseCarve named).machine = st.machine :=
+      storeTcbWith_machine _ _ _
+  · simp [hL]
+  · simp [hL, SystemState.updateTcb_machine]
 
 /-- WS-SX SX6.6: a buffer change writes no machine state: the slot set's copy
 and retire write none, nor does the address write. -/
@@ -181,9 +185,9 @@ theorem unbindNotification_machine_eq {st st' : SystemState} {tcbId : SeLe4n.Thr
 theorem pageTableMap_machine_eq {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     st'.machine = st.machine := by
-  obtain ⟨_, _, _, _, _, -, -, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨_, _, _, _, -, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
-  rw [Architecture.writeSlotEntry_machine hW, storeObject_machine_eq _ _ _ _ hS2, Architecture.recordPhysicalWrites_machine,
+  rw [Architecture.writeSlotEntry_machine hW, Architecture.recordPhysicalWrites_machine,
     storeObject_machine_eq _ _ _ _ hS1]
 
 theorem pageTableUnmap_machine_eq {tableId : SeLe4n.ObjId} {st st' : SystemState}
@@ -314,7 +318,7 @@ theorem retirePendingFaultForResume_machine (st : SystemState) (tid : SeLe4n.Thr
 theorem vspaceMapFromFrameCap_machine_eq {tid : SeLe4n.ThreadId} {ec : CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) : st'.machine = st.machine := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   obtain ⟨_, _, _, _, hStore⟩ := cspaceRecordFrameMapping_ok_decompose _ _ st2 st' hRec
   exact (storeObject_machine_eq _ _ _ _ hStore).trans
@@ -517,15 +521,15 @@ fields are untouched, and the scheduling context its binding names is named by
 it, so — the binding pair, the loan record and the budgets holding — the retire
 guard refuses that context (`schedContextRetirable_false_of_tcbNamed`) and it
 stays. -/
-theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
-    (hx : (retireFinalObject ec target recorder st).getTcb? t = some x)
+    (hx : (retireFinalObject ec target finalWord st).getTcb? t = some x)
     (sc : SeLe4n.SchedContextId) (hsc : x.schedContextBinding.scId? = some sc) :
-    (retireFinalObject ec target recorder st).getSchedContext? sc = st.getSchedContext? sc := by
+    (retireFinalObject ec target finalWord st).getSchedContext? sc = st.getSchedContext? sc := by
   have hp := (SystemState.getTcb?_eq_some_iff _ t x).mp hx
-  have hk := retireFinalObject_tcb_back ec target recorder st hObjInv hp
+  have hk := retireFinalObject_tcb_back ec target finalWord st hObjInv hp
   unfold SystemState.getSchedContext?
   cases hS : st.objects[sc.toObjId]? with
   | some o =>
@@ -540,73 +544,73 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder 
           rw [e] at hsc
           simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?] at hsc
         exact .inl ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩)
-      rw [retireFinalObject_schedContext ec target recorder st hObjInv hS
+      rw [retireFinalObject_schedContext ec target finalWord st hObjInv hS
         (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid hL.budgets
           hk hN)]
     | _ =>
-      cases hP : (retireFinalObject ec target recorder st).objects[sc.toObjId]? with
+      cases hP : (retireFinalObject ec target finalWord st).objects[sc.toObjId]? with
       | none => rfl
       | some o' =>
         cases o' with
         | schedContext s' =>
-          rw [retireFinalObject_back ec target recorder st hObjInv hP (fun _ e => by cases e)] at hS
+          rw [retireFinalObject_back ec target finalWord st hObjInv hP (fun _ e => by cases e)] at hS
           cases hS
         | _ => rfl
   | none =>
-    cases hP : (retireFinalObject ec target recorder st).objects[sc.toObjId]? with
+    cases hP : (retireFinalObject ec target finalWord st).objects[sc.toObjId]? with
     | none => rfl
     | some o' =>
       cases o' with
       | schedContext s' =>
-        rw [retireFinalObject_back ec target recorder st hObjInv hP (fun _ e => by cases e)] at hS
+        rw [retireFinalObject_back ec target finalWord st hObjInv hP (fun _ e => by cases e)] at hS
         cases hS
       | _ => rfl
 
 /-- **The retire keeps the key of every thread it keeps**: the thread's own
 fields are untouched and the context its binding names stays
 (`retireFinalObject_getSchedContext?_named`). -/
-theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt)
     {t : SeLe4n.ThreadId} {x : TCB}
-    (hx : (retireFinalObject ec target recorder st).getTcb? t = some x) :
-    schedKeyView (retireFinalObject ec target recorder st) t = schedKeyView st t := by
+    (hx : (retireFinalObject ec target finalWord st).getTcb? t = some x) :
+    schedKeyView (retireFinalObject ec target finalWord st) t = schedKeyView st t := by
   have hp := (SystemState.getTcb?_eq_some_iff _ t x).mp hx
-  have hk := retireFinalObject_tcb_back ec target recorder st hObjInv hp
+  have hk := retireFinalObject_tcb_back ec target finalWord st hObjInv hp
   have hpre : st.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff st t x).mpr hk
   unfold schedKeyView
   rw [hx, hpre]
   simp only [Option.map_some, Option.some.injEq]
   rw [effectiveSchedParams_congr_keyFields (st := st)
-    (st' := retireFinalObject ec target recorder st) (a := x) (b := x) rfl]
+    (st' := retireFinalObject ec target finalWord st) (a := x) (b := x) rfl]
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
-theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
-    (hx : (retireFinalObject ec target recorder st).getTcb? t = some x) :
-    budgetEligibleView (retireFinalObject ec target recorder st) t = budgetEligibleView st t := by
+    (hx : (retireFinalObject ec target finalWord st).getTcb? t = some x) :
+    budgetEligibleView (retireFinalObject ec target finalWord st) t = budgetEligibleView st t := by
   have hp := (SystemState.getTcb?_eq_some_iff _ t x).mp hx
-  have hk := retireFinalObject_tcb_back ec target recorder st hObjInv hp
+  have hk := retireFinalObject_tcb_back ec target finalWord st hObjInv hp
   have hpre : st.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff st t x).mpr hk
   unfold budgetEligibleView
   rw [hx, hpre]
   simp only [Option.map_some, Option.some.injEq]
-  rw [hasSufficientBudget_congr_binding (st := st) (st' := retireFinalObject ec target recorder st)
+  rw [hasSufficientBudget_congr_binding (st := st) (st' := retireFinalObject ec target finalWord st)
     (a := x) (b := x) rfl (fun sc hsc => by
-    rw [retireFinalObject_getSchedContext?_named ec target recorder st hObjInv hI hL hx sc hsc])]
+    rw [retireFinalObject_getSchedContext?_named ec target finalWord st hObjInv hI hL hx sc hsc])]
 
 /-- **The retire keeps every resident's TCB**: a thread it erases is held on
 no core (`threadRetirable`), so no core's resident is a thread it erases. -/
-theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : UInt64)
+theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hObjInv : st.objects.invExt) :
-    residentTcbKeptOffCore e st (retireFinalObject ec target recorder st) := by
+    residentTcbKeptOffCore e st (retireFinalObject ec target finalWord st) := by
   intro c _ r hR hT
-  rw [(retireFinalObject_fields ec target recorder st).2.2] at hR
+  rw [(retireFinalObject_fields ec target finalWord st).2.2] at hR
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hT
   have hk := (SystemState.getTcb?_eq_some_iff st r x).mp hx
-  rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hObjInv hk with
+  rcases retireFinalObject_tcb_kept_or_quiescent ec target finalWord st hObjInv hk with
     hE | ⟨-, hId, -, -, hH⟩
   · rw [(SystemState.getTcb?_eq_some_iff _ r x).mpr (hE.trans hk)]; rfl
   · have hEq : x.tid = r :=
@@ -623,36 +627,36 @@ thread's run-queue links, so no core's queue gains a thread and no current slot
 moves, and every thread it keeps keeps its key
 (`retireFinalObject_schedKeyView`); the thread it erases is queued nowhere and
 claims nothing afterwards. -/
-theorem retireFinalObject_stepCovers (e ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st) :
-    stepCovers e st (retireFinalObject ec target recorder st) ∧
-      (retireFinalObject ec target recorder st).objects.invExt := by
-  have hS := (retireFinalObject_fields ec target recorder st).2.1
-  have hQ : ∀ c t, (retireFinalObject ec target recorder st).queuedOn c t = st.queuedOn c t :=
+    stepCovers e st (retireFinalObject ec target finalWord st) ∧
+      (retireFinalObject ec target finalWord st).objects.invExt := by
+  have hS := (retireFinalObject_fields ec target finalWord st).2.1
+  have hQ : ∀ c t, (retireFinalObject ec target finalWord st).queuedOn c t = st.queuedOn c t :=
     fun c t => by
       rw [SystemState.queuedOn_eq_runLinkOn, SystemState.queuedOn_eq_runLinkOn,
-        retireFinalObject_runLinkOn ec target recorder hObjInv]
-  have hView : ∀ t kq, schedKeyView (retireFinalObject ec target recorder st) t = some kq →
-      schedKeyView (retireFinalObject ec target recorder st) t = schedKeyView st t := by
+        retireFinalObject_runLinkOn ec target finalWord hObjInv]
+  have hView : ∀ t kq, schedKeyView (retireFinalObject ec target finalWord st) t = some kq →
+      schedKeyView (retireFinalObject ec target finalWord st) t = schedKeyView st t := by
     intro t kq hq
     unfold schedKeyView at hq
-    cases hx : (retireFinalObject ec target recorder st).getTcb? t with
+    cases hx : (retireFinalObject ec target finalWord st).getTcb? t with
     | none => rw [hx] at hq; cases hq
-    | some x => exact retireFinalObject_schedKeyView ec target recorder st hObjInv hx
+    | some x => exact retireFinalObject_schedKeyView ec target finalWord st hObjInv hx
   refine ⟨⟨fun c _ => .inr ⟨fun t ht => ⟨(hQ c t) ▸ ht, ?_⟩, by rw [hS],
       fun t _ kq hq => ⟨kq, ((hView t kq hq).symm.trans hq), Nat.le_refl _, Nat.le_refl _, rfl⟩⟩,
     reschedulePendingMonotone_of_scheduler_eq hS,
     currentKeptOffCore_of_eq fun c _ => by rw [hS],
-    residentKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target recorder st).2.2]), banksKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target recorder st).2.2]),
-    retireFinalObject_residentTcbKept e ec target recorder st hObjInv⟩,
-    (retireFinalObject_frame ec target recorder st hObjInv).1⟩
+    residentKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]), banksKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]),
+    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv⟩,
+    (retireFinalObject_frame ec target finalWord st hObjInv).1⟩
   unfold SystemState.queuedOn at ht
-  cases hx : (retireFinalObject ec target recorder st).getTcb? t with
+  cases hx : (retireFinalObject ec target finalWord st).getTcb? t with
   | none => rw [hx] at ht; cases ht
   | some x =>
-    exact ⟨(retireFinalObject_schedKeyView ec target recorder st hObjInv hx).symm,
+    exact ⟨(retireFinalObject_schedKeyView ec target finalWord st hObjInv hx).symm,
       candidacyNotGained_of_eq
-        (retireFinalObject_budgetEligibleView ec target recorder st hObjInv hI hL hx).symm⟩
+        (retireFinalObject_budgetEligibleView ec target finalWord st hObjInv hI hL hx).symm⟩
 
 /-- A thread space slot's set covers: the copy moves no key input, and the
 retire of what the old capability took with it covers
@@ -822,16 +826,17 @@ theorem stepCovers_of_freshSlot (e : CoreId) {pre post : SystemState} {X : SeLe4
 /-- The carve writes objects, the CDT and frame memory, no residency record. -/
 theorem untypedRetypeObject_residentCode {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     st'.machine.residentCode = st.machine.residentCode := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hStUt, hStCh, _, hStIdx⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
     untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  show (st2.cdtAddChild src dst .retype).machine.residentCode = _
   rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ _ _ _ hIns,
     CarveRequest.scrub_residentCode, storeObject_machine_eq _ _ _ _ hStIdx,
-    storeObject_machine_eq _ _ _ _ hStCh, storeObject_machine_eq _ _ _ _ hStUt]
+    storeObject_machine_eq _ _ _ _ hStCh]
 
 /-- The scrub writes memory alone, no core's bank. -/
 theorem CarveRequest.scrub_coreRegs (st : SystemState) (ut : UntypedObject) (idx : Nat)
@@ -842,16 +847,17 @@ theorem CarveRequest.scrub_coreRegs (st : SystemState) (ut : UntypedObject) (idx
 /-- ...and the carve writes no core's bank. -/
 theorem untypedRetypeObject_coreRegs {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     st'.machine.coreRegs = st.machine.coreRegs := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hStUt, hStCh, _, hStIdx⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hStCh, _, hStIdx⟩ :=
     untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  show (st2.cdtAddChild src dst .retype).machine.coreRegs = _
   rw [SystemState.cdtAddChild_machine, cspaceInsertSlot_preserves_machine _ _ _ _ hIns,
     CarveRequest.scrub_coreRegs, storeObject_machine_eq _ _ _ _ hStIdx,
-    storeObject_machine_eq _ _ _ _ hStCh, storeObject_machine_eq _ _ _ _ hStUt]
+    storeObject_machine_eq _ _ _ _ hStCh]
 
 /-- A thread's final-delete core release writes the FP/SIMD owners and the
 residency records, no core's bank. -/
@@ -867,7 +873,7 @@ theorem untypedRetypeObject_stepCovers (e : CoreId) {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
     (hInv : st.objects.invExt) (hBi : boundSchedContextsPresent st)
     (hPlaced : placedThreadsHaveTcbs st)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   obtain ⟨hFrame, hAbs, hUnq, hSched, hInv'⟩ :=
@@ -880,7 +886,7 @@ every slot but the fresh child's keeps its key inputs. -/
 theorem untypedRetypeObject_preserves_placedThreadsHaveTcbs {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
     (hInv : st.objects.invExt) (hP : placedThreadsHaveTcbs st)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     placedThreadsHaveTcbs st' := by
   obtain ⟨hFrame, hAbs, -, hSched, -⟩ :=
@@ -903,7 +909,7 @@ thread's binding, and whether a slot holds a scheduling context. -/
 theorem untypedRetypeObject_preserves_boundSchedContextsPresent {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
     (hInv : st.objects.invExt) (hP : boundSchedContextsPresent st)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     boundSchedContextsPresent st' := by
   obtain ⟨hFrame, hAbs, -, -, -⟩ :=
@@ -962,7 +968,7 @@ theorem untypedRetypeFromCap_stepCovers (e : CoreId) {tid : SeLe4n.ThreadId}
   have hKeep : ∀ {src dst : CSpaceAddr} {childId : SeLe4n.ObjId} {req : CarveRequest}
       {s s1 : SystemState},
       (s.objects.invExt ∧ boundSchedContextsPresent s ∧ placedThreadsHaveTcbs s) →
-      carveIdFresh s src childId →
+      carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) →
       (s1.objects.invExt ∧ boundSchedContextsPresent s1 ∧ placedThreadsHaveTcbs s1) :=
     fun hP hF hC => ⟨untypedRetypeObject_preserves_objects_invExt hP.1 hF hC,
@@ -991,7 +997,7 @@ theorem asidControlMakePoolFromCap_stepCovers (e : CoreId) {st st' : SystemState
   have hKeep : ∀ {src dst : CSpaceAddr} {childId : SeLe4n.ObjId} {req : CarveRequest}
       {s s1 : SystemState},
       (s.objects.invExt ∧ boundSchedContextsPresent s ∧ placedThreadsHaveTcbs s) →
-      carveIdFresh s src childId →
+      carveIdFresh s childId →
       untypedRetypeObject src childId dst req s = .ok ((), s1) →
       (s1.objects.invExt ∧ boundSchedContextsPresent s1 ∧ placedThreadsHaveTcbs s1) :=
     fun hP hF hC => ⟨untypedRetypeObject_preserves_objects_invExt hP.1 hF hC,
@@ -1253,7 +1259,7 @@ theorem cspaceDeleteSlotFinalising_stepCovers (e ec : CoreId) (addr : CSpaceAddr
       (finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2,
       (cspaceDeleteSlot_scheduler_machine addr st st1 hD).2]
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-    (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
+    (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
   · rw [hE]
     have hk := h1.trans (finaliseDestroyedCapabilities_keyFrame ec _ _ st1 st2 h1.2.2 hF)
     have hM : st2.machine = st.machine := by

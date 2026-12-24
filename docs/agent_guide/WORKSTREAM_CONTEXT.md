@@ -572,7 +572,9 @@ pair or `Except`; an arm produces
 `preempted` or `deleteStuck` only through a delete run's exits, and no code
 outside the delete runs builds a `KernelError` from a number without a theorem
 the confinement check reads; a new syscall arm that runs a delete run is
-marked by `invocationPreemptible`.
+marked by `invocationPreemptible`; a page table is found by walking the entries
+from its root (`walkTable`), the only record of it, and new code
+adds no list whose length a user program sets.
 
 ### WS-PK The reachable pack across a trace — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens right after WS-SX closes, before any other workstream)
 
@@ -1833,7 +1835,7 @@ invariants hold from boot (`bootFromPlatformCheckedStartedFor_untypedMemoryInvar
 and the reset preserves them (`untypedResetSlot_preserves_untypedMemoryInvariant`).
 (2) **Carved objects leave by their final delete**, not by the reset: the
 finalising delete removes the mapping a frame capability recorded, and the retire
-on final delete (`retireFinalObject`, `retireRecordedObject`) erases the object
+on final delete (`retireFinalObject`, `retireMemoryObject`) erases the object
 (`retireCarvedObject`, `Lifecycle/Operations/CarvedObjectErase.lean`, the one
 object-store erase, registered in `WRITE_PRIMITIVE_BODIES`), releases a root's
 ASID and clears the freed id's taint.  An
@@ -1993,7 +1995,7 @@ ASID is valid, so no carve binds.  (2) **`tableBase` is `some` exactly
 for a carved root**; a boot-configured root has none and cannot be installed
 until the boot places a page for it.  (3) **Retiring a root is finalising it**:
 since `v0.36.149` a root leaves the store when its final capability is deleted
-(`retireRecordedObject`), which erases its ASID entry when that entry still names
+(`retireMemoryObject`), which erases its ASID entry when that entry still names
 the root (since `v0.37.111`, seL4's `deleteASID` check: a stale root, its pool
 deleted, releases nothing, `releasedAsid`).  **And every PE leaves a
 retired root before that delete returns** (`v0.36.37`): the retire posts one
@@ -2023,10 +2025,10 @@ capability names its pool object** (since `v0.37.113`): `CapTarget.asidPool p`
 is an object capability to `p` for every reader that asks what a capability
 names (`Capability.namedObject`), so new code treats it as one and reads the
 pool's slot from the object (`asidPoolBaseOf`), never from the capability.
-Until part 10 wires `deleteASIDPool`, the last pool capability's delete leaves the pool under its
-untyped and that untyped cannot be reset; a test that makes a pool carves it
-from an untyped it never needs to reset (the exerciser's `poolUntyped`, which
-part 10 removes).  What is still owed before BP7.2: a table
+Until SX53.4 wires `deleteASIDPool`, the last pool capability's delete leaves
+the pool in the ASID table.  The pool uses none of the memory it was carved
+from, so it leaves the carve records and its untyped can be reset
+(`strandFinalObject`).  What is still owed before BP7.2: a table
 page for each configured root, and intermediate page-table objects —
 registered.  The witness is `tests/VSpaceCapabilityBindingSuite.lean` §5i.
 
@@ -6725,7 +6727,7 @@ code may assume:
   The reservation also covers every object a config entry *references*
   (`bootObjectReferencesReservedIdleSlot`, total over `KernelObject` and over
   every field that can hold an object, thread or scheduling-context id — a
-  notification's `boundTCB`, an untyped's `children` and `parent`, a
+  notification's `boundTCB`, a
   TCB's own `tid` and (round 8) its `queuePPrev`, reply references and
   carried capabilities, a Reply's own id and `prev` link and a
   SchedContext's own id included, PR #889 review rounds 2, 4, 6, 7 and 8; a

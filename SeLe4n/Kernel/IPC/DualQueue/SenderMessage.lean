@@ -479,7 +479,7 @@ theorem lookupExtraCapsOf_congr (st₁ st₂ : SystemState)
 /-- **A TLB fill leaves the extra capabilities' lookup alone**: it reads the
 objects and memory, never the per-core TLBs. -/
 theorem lookupExtraCaps_perCoreTlb (st : SystemState) (tcb : TCB) (n : Nat)
-    (t : Vector TlbState Concurrency.numCores) :
+    (t : SeLe4n.GhostVector TlbState Concurrency.numCores) :
     lookupExtraCaps { st with perCoreTlb := t } tcb n = lookupExtraCaps st tcb n := by
   unfold lookupExtraCaps
   rw [show senderExtraCapAddrs { st with perCoreTlb := t } tcb n = senderExtraCapAddrs st tcb n
@@ -487,7 +487,7 @@ theorem lookupExtraCaps_perCoreTlb (st : SystemState) (tcb : TCB) (n : Nat)
   exact lookupExtraCapsOf_congr { st with perCoreTlb := t } st (fun _ => rfl) (fun _ => rfl) tcb _
 
 theorem extraCapsLookupFault?_perCoreTlb (st : SystemState) (tcb : TCB) (n : Nat)
-    (t : Vector TlbState Concurrency.numCores) :
+    (t : SeLe4n.GhostVector TlbState Concurrency.numCores) :
     extraCapsLookupFault? { st with perCoreTlb := t } tcb n = extraCapsLookupFault? st tcb n := by
   simp only [extraCapsLookupFault?, lookupExtraCaps_perCoreTlb]
 

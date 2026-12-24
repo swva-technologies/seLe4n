@@ -986,12 +986,25 @@ private def outcomeLine (tag : String)
   | .ok (.returns f, _) =>
       s!"[ret-abi] {tag}: outcome=returns tag=0 {frameCells f} {decodeCell f}"
 
+/-- The id of the address space `noLeafTableState` holds. -/
+private def noLeafTableRootId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 3
+
 /-- An address space with a table page and the level-1 and level-2 tables on
-the walk to address 0, but no leaf table there. -/
-private def noLeafTableRoot : VSpaceRoot :=
-  { asid := SeLe4n.ASID.ofNat 1, tableBaseWord := (SeLe4n.PAddr.ofNat 0x1000).word, tableBased := true,
-    tables := [{ levelWord := 1, indexWord := 0, table := SeLe4n.ObjId.ofNat 1 },
-               { levelWord := 2, indexWord := 0, table := SeLe4n.ObjId.ofNat 2 }] }
+the walk to address 0, each named by the entry above it, but no leaf table
+there. -/
+private def noLeafTableState : SystemState :=
+  let link := fun (base : SeLe4n.PAddr) => Kernel.Architecture.tableDescriptorWord base
+  let l1 := SeLe4n.PAddr.ofNat 0x2000
+  let l2 := SeLe4n.PAddr.ofNat 0x3000
+  let root : VSpaceRoot :=
+    { asid := SeLe4n.ASID.ofNat 1, tableBaseWord := 0x1000, tableBased := true }
+  BootstrapBuilder.empty
+    |>.withObject noLeafTableRootId (.vspaceRoot (root.withTopEntry 0 (link l1) 1))
+    |>.withObject (SeLe4n.ObjId.ofNat 1) (.pageTable
+      ((({ base := l1 } : PageTableObject).installedAt noLeafTableRootId 1 0).withEntry 0 (link l2) 2))
+    |>.withObject (SeLe4n.ObjId.ofNat 2) (.pageTable
+      (({ base := l2 } : PageTableObject).installedAt noLeafTableRootId 2 0))
+    |>.build
 
 /-- The trace, computed from the live dispatch decisions — every line an
 observable of the §4-§7 scenarios plus the error carriage and the version
@@ -1091,7 +1104,8 @@ private def returnAbiTraceLines : List String :=
   -- `decodeARMFrameInvocation` refuses it: `seL4_FailedLookup`, not the
   -- source's, a missing capability with `lookupPTSlot`'s 21 bits left.
   , s!"[ret-abi] page-map no-leaf-table failed-lookup frame: " ++
-      (match (Kernel.Architecture.mapWalkRefused noLeafTableRoot (SeLe4n.VAddr.ofNat 0) :
+      (match (Kernel.Architecture.mapWalkRefused noLeafTableState noLeafTableRootId
+          (SeLe4n.VAddr.ofNat 0) :
           Except KernelError Unit) with
        | .error e => frameCells (Kernel.Architecture.errorFrame e false)
        | .ok () => "admitted")

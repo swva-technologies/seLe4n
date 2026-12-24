@@ -397,7 +397,7 @@ holds of: it writes no slot of the table; the id it carves at
 a pool object made for slot `k` with every entry empty
 (`AsidPoolTable.freshPool`); and every other pool object reads as it did.  The
 window of one pool is one carve, whose writes beside the new object are the
-untyped's record, CNode writes and derivation links, none a pool. -/
+CNode writes, derivation links and a record only the proofs read, none a pool. -/
 theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : SystemState}
     (hReady : st.retypeReady)
     (hW : untypedRetypeWindowRefusal st parent dst (.asidPool k) 1 = none) :
@@ -409,14 +409,12 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
       ∀ o, o ≠ asidControlPoolObjId st parent →
         (untypedRetypeWindowResult parent dst (.asidPool k) 1 st).asidPoolAt? o = st.asidPoolAt? o := by
   obtain ⟨U, ut0, cap0, a0, hU, C, F⟩ :=
-    untypedRetypeWindowRefusal_none_frame hReady.objectsInv hReady.bookkeeping hReady.shape hW
-  have hWr := untypedRetypeWindowWrites_eq_carves_of_frame C 1 0 st cap0 ut0 rfl F
+    untypedRetypeWindowRefusal_none_frame hReady.objectsInv hReady.bookkeeping hW
+  have hWr := untypedRetypeWindowWrites_eq_carves_of_frame C 1 0 st cap0 rfl F
   have hOid : asidControlPoolObjId st parent = windowObjId st.idPools U 0 := by
     unfold asidControlPoolObjId; rw [hU]
   have hFresh : st.objects[windowObjId st.idPools U 0]? = none := F.fresh 0 (Nat.le_refl _) (by omega)
   have hInv := hReady.objectsInv
-  have hUP : st.asidPoolAt? U = none :=
-    SystemState.asidPoolAt?_of_kind ((SystemState.getUntyped?_eq_some_iff _ _ _).mp F.untyped)
   -- the carve's writes, one by one
   generalize hI : windowObjId st.idPools U 0 = oid at hOid hFresh
   generalize hIdx : CarveRequest.carveIndex (CarveRequest.asidPool k) ut0
@@ -429,19 +427,11 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
         idPools := drawObjIds st.idPools (windowUntypedId st parent) 1 } := by
     unfold untypedRetypeWindowResult
     rw [hU, hWr]; simp only [untypedRetypeWindowCarves]; rw [hI]
-  have hS1 := storedState_objects (obj := .untyped (ut0.allocated idx oid (CarveRequest.asidPool k).size))
-    hInv U
-  have hA1 := storedState_asidPools st U
-    (.untyped (ut0.allocated idx oid (CarveRequest.asidPool k).size))
-  have hI1 := (storedState_tablesGrow (id := U)
-    (obj := .untyped (ut0.allocated idx oid (CarveRequest.asidPool k).size)) hInv).objInv
-  generalize storedState U (.untyped (ut0.allocated idx oid (CarveRequest.asidPool k).size)) st = s1
-    at hS1 hI1 hA1 hP
-  have hS2 := storedState_objects (obj := (CarveRequest.asidPool k).object U oid ut0 idx) hI1 oid
-  have hA2 := storedState_asidPools s1 oid ((CarveRequest.asidPool k).object U oid ut0 idx)
+  have hS2 := storedState_objects (obj := (CarveRequest.asidPool k).object oid ut0 idx) hInv oid
+  have hA2 := storedState_asidPools st oid ((CarveRequest.asidPool k).object oid ut0 idx)
   have hI2 := (storedState_tablesGrow (id := oid)
-    (obj := (CarveRequest.asidPool k).object U oid ut0 idx) hI1).objInv
-  generalize storedState oid ((CarveRequest.asidPool k).object U oid ut0 idx) s1 = s2
+    (obj := (CarveRequest.asidPool k).object oid ut0 idx) hInv).objInv
+  generalize storedState oid ((CarveRequest.asidPool k).object oid ut0 idx) st = s2
     at hS2 hI2 hA2 hP
   have hI3 := (storeCNodeWith_tablesGrow hI2 parent.cnode
     (·.setFreeIndex parent.slot (idx + (CarveRequest.asidPool k).size))).objInv
@@ -472,7 +462,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
       st.asidPools := by
     rw [hP]
     exact (SystemState.cdtAddChild_asidPools s5 parent (retypeChildSlot dst 0) .retype).trans
-      (hA5.trans (hA4.trans (hA3.trans (hA2.trans hA1))))
+      (hA5.trans (hA4.trans (hA3.trans hA2)))
   have hAt : ∀ x, (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPoolAt? x =
       s2.asidPoolAt? x := fun x => by
     rw [hP]; exact (hS6 x).trans ((hS5 x).trans ((hS4 x).trans (hS3 x)))
@@ -481,14 +471,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
   · show (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPoolAt? oid = _
     rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, if_pos rfl]; rfl
   · show (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPoolAt? o = _
-    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, if_neg ho, hS1]
-    by_cases hoU : o = U
-    · subst hoU; rw [if_pos rfl]
-      unfold SystemState.asidPoolAt? at hUP; revert hUP
-      cases st.objects[o]? with
-      | none => intro _; rfl
-      | some x => cases x <;> first | (intro _; rfl) | (intro h; cases h)
-    · rw [if_neg hoU]
+    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, if_neg ho]
 
 -- ============================================================================
 -- The compiled MakePool: the checks as one word, the writes in place

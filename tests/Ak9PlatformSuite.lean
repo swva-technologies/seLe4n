@@ -1757,32 +1757,6 @@ def bootRefusesUntypedOverKernelDevice : IO Unit := do
   expect "NEGATIVE the checked boot refuses the GIC-distributor untyped"
     ((SeLe4n.Platform.Boot.bootFromPlatformChecked (config gicDistributorBase)).isOk == false)
 
-/-- **The `v0.36.2` audit**: a boot untyped is *pristine* — nothing carved
-(`children = []`) and no ancestry (`parent = none`).  `bootSafeUntypedCheck`
-accepted every record, so a configuration could ship children naming objects
-the boot never created; the check, the `bootSafeObject` clause and the
-soundness bridge carry the conditions.  (Since WS-ZA ZA5.4 part 13 the free
-index is in the capability, not the untyped, so the record has no carve
-position of its own to check.)  Each negative moves exactly one field off the
-pristine control. -/
-def bootUntypedMustBePristine : IO Unit := do
-  let pristine : UntypedObject :=
-    { regionBase := PAddr.ofNat 0x10000000, regionSizeWord := 0x1000 }
-  expect "audit a pristine boot untyped is admitted"
-    (bootSafeObjectCheck (.untyped pristine))
-  expect "NEGATIVE audit a boot untyped with a child is refused"
-    (!bootSafeObjectCheck (.untyped
-      { pristine with children := [{ objId := ObjId.ofNat 60, offset := 0, size := 0x100 }] }))
-  expect "NEGATIVE audit a boot untyped with a parent is refused"
-    (!bootSafeObjectCheck (.untyped { pristine with parentWord := 6 }))
-  -- The deployment's own untypeds are pristine, so the clause costs it nothing.
-  expect "audit every RPi5 deployment untyped is pristine"
-    (rpi5Variants.all fun v =>
-      (rpi5InitialObjectsFor v).all fun e =>
-        match e.obj with
-        | .untyped ut => bootSafeUntypedCheck ut
-        | _ => true)
-
 /-- **WS-BP BP7.10** — the `v0.36.2` audit's finding, closed.  A Raspberry Pi
 5's firmware reports its RAM as three ranges — `[0, 0x80000)`,
 `[0x80000, 0x3fc00000)` and `[0x40000000, top)` — withholding a few MiB at the
@@ -3209,7 +3183,6 @@ def main : IO Unit := do
   review8_mmio_windows_require_the_right_devices
   uartWindowIsTheDeviceTreesRegisterBlock
   rangesWalkStarvedOfFuelRefuses
-  bootUntypedMustBePristine
   bootRefusesConfiguredFrames
   bootRefusesUntypedOverKernelDevice
   realFirmwareAccountBindsTheReportedRam

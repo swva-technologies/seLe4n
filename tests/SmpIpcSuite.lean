@@ -4646,13 +4646,13 @@ the three kinds that carry their own id.  The CONTROL is a hand-built
 SchedContext at the sentinel id, which the shared predicate refuses — so the
 positives are about the builder rather than about the predicate. -/
 
-/-- The untyped the identity measurements carve from: one page, no children. -/
+/-- The untyped the identity measurements carve from: one page. -/
 private def identityCarveUntyped : UntypedObject :=
   { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 }
 
 /-- The object a request carves at `donEp`. -/
 private def carvedAtDonEp (req : CarveRequest) : KernelObject :=
-  req.object (SeLe4n.ObjId.ofNat 900) donEp identityCarveUntyped 0
+  req.object donEp identityCarveUntyped 0
 
 private def runCarveIdentityChecks : IO Unit := do
   IO.println "--- §3.33 a carved object carries the id it is stored at, bound to nothing ---"

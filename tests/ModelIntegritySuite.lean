@@ -1530,13 +1530,11 @@ def ak8a_02_disjoint_untypeds_satisfy_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
     regionSizeWord := 0x1000
-    children := []
     isDevice := false
   }
   let ut2 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x4000
     regionSizeWord := 0x2000
-    children := []
     isDevice := false
   }
   -- ut1 ends at 0x2000, ut2 starts at 0x4000 → ut1 + size ≤ ut2
@@ -1551,52 +1549,42 @@ def ak8a_03_overlapping_untypeds_violate_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
     regionSizeWord := 0x3000   -- ends at 0x4000
-    children := []
     isDevice := false
   }
   let ut2 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x2000   -- starts inside ut1
     regionSizeWord := 0x2000
-    children := []
     isDevice := false
   }
   let disjoint := decide (ut1.regionBase.val + ut1.regionSize ≤ ut2.regionBase.val) ||
                   decide (ut2.regionBase.val + ut2.regionSize ≤ ut1.regionBase.val)
   expect "ut1 and ut2 are NOT region-disjoint (overlap detected)" (!disjoint)
 
-/-- AK8-A-04: Parent and direct child untyped are EXPECTED to overlap
-(child is carved from parent's region). The invariant's
-"not a direct child" side-condition EXCLUDES this case, so the invariant
-correctly holds vacuously for the parent-child pair. -/
+/-- AK8-A-04: an untyped carved from another lies inside it.  The invariant's
+"not carved from" side-conditions (`CarveRecords.CarvedFrom`) leave the pair
+out, so it asks nothing of the two regions. -/
 def ak8a_04_parent_child_containment_allowed : IO Unit := do
+  let parentId : ObjId := ⟨41⟩
   let childId : ObjId := ⟨42⟩
+  -- the carve's record puts the child under its parent, and the pair is left out
+  let _ : CarveRecords.CarvedFrom
+      (CarveRecords.empty.record parentId { objId := childId, offset := 0, size := 0x1000 })
+      parentId childId :=
+    .child ⟨{ objId := childId, offset := 0, size := 0x1000 }, by simp [CarveRecords.record], rfl⟩
   let parent : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
     regionSizeWord := 0x4000
-    children := [{ objId := childId, offset := 0, size := 0x1000 }]
     isDevice := false
   }
   let child : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000   -- parent.regionBase + offset(=0)
     regionSizeWord := 0x1000
-    children := []
     isDevice := false
   }
-  -- Parent's children list contains childId — the invariant's
-  -- `∀ c ∈ parent.children, c.objId ≠ childId` side-condition FAILS,
-  -- so no disjointness is required for this pair.
-  let childInParentList := parent.children.any (fun c => c.objId == childId)
-  expect "childId is registered in parent's children list" childInParentList
   -- Regions overlap (child is inside parent), which is expected and allowed.
   let overlap := decide (parent.regionBase.val < child.regionBase.val + child.regionSize) &&
                  decide (child.regionBase.val < parent.regionBase.val + parent.regionSize)
   expect "parent and child regions overlap (containment)" overlap
-
--- AK8-A-05/06: `UntypedObject.allocate` is the proof-only Nat model of a
--- carve's bookkeeping (the compiled carve reads words, `carveFits_eq`), so its
--- two facts are cited as the theorems they are rather than sampled at runtime.
-#check @UntypedObject.allocate_children_extends
-#check @UntypedObject.allocate_preserves_region
 
 /-- AK8-A-07: `PlatformConfig.untypedRegionsDisjoint_empty` runtime witness —
 empty configs satisfy the disjointness predicate vacuously. -/
@@ -1605,32 +1593,6 @@ def ak8a_07_empty_config_disjoint : IO Unit := do
     { initialObjects := [] }
   expect "empty config initialObjects is empty"
     (emptyConfig.initialObjects.length == 0)
-
--- ============================================================================
--- AN2-F.3 / FND-M03 — UntypedObjectValid subtype regression tests
--- ============================================================================
-
-/-- AN2-F.3: `UntypedObjectValid.empty` constructs a subtype inhabitant
-    whose well-formedness witness is discharged by `empty_wellFormed`. -/
-def an2f3_01_empty_wellFormed : IO Unit := do
-  let base : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x1000
-  let size : UInt64 := 4096
-  let uv : UntypedObjectValid := UntypedObjectValid.empty base size
-  -- The underlying UntypedObject has the expected structure
-  expect "UntypedObjectValid.empty regionBase matches" (uv.toUntyped.regionBase == base)
-  expect "UntypedObjectValid.empty regionSize matches" (uv.toUntyped.regionSize == size.toNat)
-  expect "UntypedObjectValid.empty no children" (uv.toUntyped.children.isEmpty)
-
-/-- AN2-F.3: The `CoeHead UntypedObjectValid UntypedObject` instance
-    enables implicit coercion — the same `empty` value can be used
-    wherever `UntypedObject` is expected, preserving the structural
-    contents. -/
-def an2f3_02_coercion_roundtrip : IO Unit := do
-  let base : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x2000
-  let uv : UntypedObjectValid := UntypedObjectValid.empty base 8192
-  let ut : UntypedObject := uv  -- CoeHead activation
-  expect "Coercion preserves regionBase" (ut.regionBase == base)
-  expect "Coercion preserves regionSize" (ut.regionSize == 8192)
 
 /-! ## Named-projection refactor for `ipcInvariantFull`
 
@@ -2018,91 +1980,6 @@ def an6f_cxm05_crossSubsystemInvariant_positive : IO Unit := do
   expect "CX-M05 default state: untypedRegionsDisjoint (last, 10th conjunct)"
     ((fun _ => True) comp.2.2.2.2.2.2.2.2.2)
 
-/-- AN6-C.1 (H-09): `UntypedObject.parent` field defaults to `none` on
-    empty-state untypeds and carries through named-field syntax. -/
-def an6c1_untypedObject_parent_field_default : IO Unit := do
-  let ut : UntypedObject :=
-    { regionBase := SeLe4n.PAddr.ofNat 0x10000,
-      regionSizeWord := 4096 }
-  expect "parent defaults to none" (ut.parent.isNone)
-  -- Explicitly-set parent field roundtrips.
-  let utChild : UntypedObject :=
-    { regionBase := SeLe4n.PAddr.ofNat 0x11000,
-      regionSizeWord := 4096,
-      parentWord := 42 }
-  match utChild.parent with
-  | none => expect "parent should be set" false
-  | some pid => expect "parent roundtrips" (pid.val == 42)
-
-/-- AN6-C.3 (H-09): `untypedAncestorChain_bounded` witnesses that the
-    walker output length is bounded by fuel. Runtime smoke check. -/
-def an6c3_untypedAncestorChain_bounded : IO Unit := do
-  let st : SystemState := default
-  let probe := SeLe4n.ObjId.ofNat 0
-  -- Default state has no untypeds, so the walker returns [].
-  let chain0 := SeLe4n.Kernel.untypedAncestorChain st probe 0
-  let chain256 := SeLe4n.Kernel.untypedAncestorChain st probe
-                    SeLe4n.Kernel.maxRetypeDepth
-  expect "chain at fuel=0 is []" (chain0.length == 0)
-  expect "chain at maxRetypeDepth is [] on empty state"
-    (chain256.length == 0)
-  -- The bound theorem applies to any state / fuel.
-  let _ := @SeLe4n.Kernel.untypedAncestorChain_bounded
-  expect "maxRetypeDepth = 256" (SeLe4n.Kernel.maxRetypeDepth == 256)
-
-/-- AN6-C.3 post-audit: non-empty-state walker test — builds a 2-level
-    parent chain (boot untyped A → retyped child B with `parent = some
-    A.objId`) and verifies `untypedAncestorChain` walks from B up to A
-    correctly. The empty-state test above only exercises fuel bounds;
-    this test exercises the `some pid` recursive branch.
-
-    Under today's API, retype-to-untyped is never exercised so this
-    state is synthetic — but the walker's correctness on synthetic
-    parent chains is the scaffolding for AN6-C.5..C.10 follow-up
-    preservation proofs. -/
-def an6c3_untypedAncestorChain_walks_synthetic_chain : IO Unit := do
-  let parentId := SeLe4n.ObjId.ofNat 100
-  let childId := SeLe4n.ObjId.ofNat 200
-  let parentUt : UntypedObject := {
-    regionBase := SeLe4n.PAddr.ofNat 0x1000,
-    regionSizeWord := 0x2000,
-    parentWord := 0
-  }
-  let childUt : UntypedObject := {
-    regionBase := SeLe4n.PAddr.ofNat 0x1100,
-    regionSizeWord := 0x100,
-    parentWord := parentId.word
-  }
-  let builder0 := SeLe4n.Testing.BootstrapBuilder.empty
-  let builder1 := SeLe4n.Testing.BootstrapBuilder.withObject
-                    builder0 parentId (.untyped parentUt)
-  let builder2 := SeLe4n.Testing.BootstrapBuilder.withObject
-                    builder1 childId (.untyped childUt)
-  let st : SystemState := SeLe4n.Testing.BootstrapBuilder.build builder2
-  -- Walker from child with fuel = 2 should return [childId, parentId].
-  let chainFrom2 := SeLe4n.Kernel.untypedAncestorChain st childId 2
-  expect "walker returns length-2 chain from child with fuel 2"
-    (chainFrom2.length == 2)
-  expect "walker returns [childId, parentId] (head is queried node)"
-    (chainFrom2.head? == some childId)
-  match chainFrom2 with
-  | [c, p] =>
-      expect "walker's 1st element is child" (c == childId)
-      expect "walker's 2nd element is parent" (p == parentId)
-  | _ => expect "walker returned non-2-element chain unexpectedly" false
-  -- Walker with fuel 1 visits only the child (parent requires 1 more fuel).
-  let chainFrom1 := SeLe4n.Kernel.untypedAncestorChain st childId 1
-  expect "walker at fuel 1 returns [child] only (no parent descent)"
-    (chainFrom1 == [childId])
-  -- Walker from parent with fuel ≥ 1 returns [parentId] (no parent).
-  let parentChain := SeLe4n.Kernel.untypedAncestorChain st parentId 10
-  expect "walker on top-level (parent=none) returns [parentId]"
-    (parentChain == [parentId])
-  -- Bound holds on the synthetic chain.
-  let _ := @SeLe4n.Kernel.untypedAncestorChain_bounded
-  expect "bound: length-2 chain with fuel 2 has length ≤ 2"
-    (chainFrom2.length ≤ 2)
-
 /-- WS-ZA ZA5.4 part 14 (replaces AN6 post-audit AK8-A's zero-`regionBase`
 witness): a child untyped is made only by a carve, and the carve places it at
 its parent's region base plus the invoking capability's free index — never at
@@ -2113,37 +1990,12 @@ def carved_child_untyped_region_at_parent_free_index : IO Unit := do
   let _ := @SeLe4n.Kernel.Architecture.untypedStage_carve_preserves_untypedRegionsDisjoint
   let parent : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x10000 }
   for idx in [0, 0x1000, 0x8000] do
-    match (SeLe4n.Kernel.CarveRequest.untyped 12).object ⟨500⟩ ⟨501⟩ parent idx with
+    match (SeLe4n.Kernel.CarveRequest.untyped 12).object ⟨501⟩ parent idx with
     | SeLe4n.Model.KernelObject.untyped ut =>
         expect s!"a carved child untyped at free index {idx} starts at the parent's base plus it"
           (ut.regionBase == SeLe4n.PAddr.ofNat (0x100000 + idx) && ut.regionSize == 4096)
     | _ =>
         expect s!"a carved child untyped at free index {idx} is an untyped" false
-
-/-- AN6-C.4 (H-09): Default state satisfies the transitive
-    ancestor-disjointness predicate vacuously.
-
-    **AN6 post-audit**: the test now both (a) resolves
-    `default_untypedAncestorRegionsDisjoint` as a theorem of the exact
-    predicate type (catches any signature drift) and (b) invokes the
-    walker on an arbitrary `ObjId` to confirm it returns `[]` on the
-    empty-object default state. -/
-def an6c4_untypedAncestorRegionsDisjoint_default : IO Unit := do
-  let st : SystemState := default
-  -- Resolve the theorem under its exact proposition type — if a future
-  -- commit widens or narrows the predicate's signature, this
-  -- type-ascribed reference fails at elaboration.
-  let _ : SeLe4n.Kernel.untypedAncestorRegionsDisjoint st :=
-    SeLe4n.Kernel.default_untypedAncestorRegionsDisjoint
-  -- Walker returns [] on the default state for any queried ObjId (no
-  -- untypeds exist to start a walk from).
-  let probe := SeLe4n.ObjId.ofNat 99
-  let chain := SeLe4n.Kernel.untypedAncestorChain st probe 10
-  expect "default untypedAncestorChain returns [] for arbitrary probe"
-    (chain.length == 0)
-  -- Also check the new AN6-post-audit collapse theorem signature is
-  -- reachable (substantive content: proves chain = [oid] when parent = none).
-  let _ := @SeLe4n.Kernel.untypedAncestorChain_collapses_when_all_parents_none
 
 /-- AN6-B (H-08): Architecture assumption consumer index is total over
     `ArchAssumption`. Verifies `architecture_assumptions_index` yields a
@@ -2309,9 +2161,6 @@ def main : IO Unit := do
   ak8a_03_overlapping_untypeds_violate_predicate
   ak8a_04_parent_child_containment_allowed
   ak8a_07_empty_config_disjoint
-  -- AN2-F.3: UntypedObjectValid subtype
-  an2f3_01_empty_wellFormed
-  an2f3_02_coercion_roundtrip
   -- Donation primitive signatures reachable from the Operations hub.
   donation_primitives_reachable_via_operations_hub
   -- Named-projection refactor for ipcInvariantFull.
@@ -2320,11 +2169,6 @@ def main : IO Unit := do
   ipc_invariant_full_dot_notation_dispatch
   -- AN6-B (H-08): Architecture assumption consumer index
   an6b_architecture_assumptions_index_total
-  -- AN6-C (H-09): UntypedObject.parent + ancestor-chain foundation
-  an6c1_untypedObject_parent_field_default
-  an6c3_untypedAncestorChain_bounded
-  an6c3_untypedAncestorChain_walks_synthetic_chain
-  an6c4_untypedAncestorRegionsDisjoint_default
   -- AN6 post-audit: AK8-A `True := trivial` → substantive theorems
   carved_child_untyped_region_at_parent_free_index
   -- AN6-F (CX-M01/M03/M04/M05): CrossSubsystem MEDIUM batch

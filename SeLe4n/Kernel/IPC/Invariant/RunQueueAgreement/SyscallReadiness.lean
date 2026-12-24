@@ -1012,7 +1012,7 @@ theorem cspaceDeleteSlotFinalising_readyEntry {S : SeLe4n.ThreadId → Prop} {ec
     SystemState.RunQueueEntryStage st s' ∧ readyKeptStage S st s' := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr s s' h
   rcases retireFinalisedObject_cases ec (slotRetireTarget s addr.cnode addr.slot)
-    (slotRetireRecorder s addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
+    (s.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
   · rw [hE]
     exact readyEntry_stage (readyEntry_stage hQ ((cspaceDeleteSlot_runQueueStage hD).trans
       (finaliseDestroyedCapabilities_runQueueStage hF))) (retireIrqNode_runQueueStage st2 _)

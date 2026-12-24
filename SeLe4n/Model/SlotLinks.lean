@@ -1258,13 +1258,14 @@ theorem linkReach.bookkeepingAgreesUnbounded {st₀ st : SystemState} (h : linkR
 
 /-- Link writes keep the agreement, its count bound and the pools: they keep
 the index, the pools and every object's kind. -/
-theorem linkReach.bookkeepingAgrees {st₀ st : SystemState} (h : linkReach st₀ st)
-    (hInv : st₀.objects.invExt) (hA : st₀.bookkeepingAgrees) : st.bookkeepingAgrees :=
+theorem linkReach.bookkeepingAgrees {p : SeLe4n.ObjId → Prop} {st₀ st : SystemState}
+    (h : linkReach st₀ st) (hInv : st₀.objects.invExt) (hA : st₀.bookkeepingAgreesBut p) :
+    st.bookkeepingAgreesBut p :=
   hA.of_frame (by rw [h.fields]) (by rw [h.fields]) (fun x => by
       have e := congrArg Option.isSome ((h.agree hInv).objectType x)
       simpa only [Option.isSome_map] using e)
     (h.objectTypeMetadataConsistent hInv hA.types) h.capacity_le
-    (by rw [h.fields])
+    ⟨by rw [h.fields], by rw [h.fields]⟩
 
 /-- A link write at the slot two words name, if they name one. -/
 theorem linkReach.setAt {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
@@ -1325,6 +1326,26 @@ with the post-state's tree. -/
 /-- **Record `c` as derived from `p`**: the edge, and the links that spell it. -/
 @[inline] def cdtAddChild (st : SystemState) (p c : SlotRef) (op : DerivationOp) : SystemState :=
   (st.modifyCdt (·.addEdge p c op)).linkAddChild p c
+
+/-- **Record that `u` was carved into `ch`** (`CapDerivationTree.carves`): a
+record the proofs alone read. -/
+@[inline] def recordCarve (st : SystemState) (u : SeLe4n.ObjId) (ch : UntypedChild) : SystemState :=
+  st.modifyCdt (·.withCarves (·.record u ch))
+
+/-- **The object `named` is lost**: its last capability is being deleted
+(`slotFinalObject`; `0` marks object `0`, which no untyped records).  A record
+the proofs alone read (`CapDerivationTree.carves`).  `macro_inline`, so `named`
+reaches the compiler inside the record and is erased with it: evaluated as an
+argument it would read the state from before the delete, and hold it across the
+delete's writes. -/
+@[macro_inline] def loseCarve (st : SystemState) (named : UInt64) : SystemState :=
+  st.modifyCdt (·.withCarves (·.lose (· = ⟨named⟩)))
+
+/-- **Object `x` leaves the carve records** (`CarveRecords.retire`), which the
+proofs alone read.  Out of line, so the record is written over the state it is
+handed: inlined after the retire's checks it would copy the state. -/
+@[noinline] def retireCarve (st : SystemState) (x : SeLe4n.ObjId) : SystemState :=
+  st.modifyCdt (·.withCarves (·.retire x))
 
 /-- **Splice `n` out of the tree**, its children taking its place among its
 siblings. -/

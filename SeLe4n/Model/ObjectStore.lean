@@ -290,12 +290,6 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
     ObjectStore :=
   s.mapValueAt id f
 
-/-- Rewrite the object at `id` by an `f` that leaves every object as it is
-(`modifyInPlace_of_id`), in its cell. -/
-@[inline] def modifyInPlace (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : ObjectStore :=
-  s.mapValueAt id f
-
 /-- Write `obj` at `id` without growing the store: a present id's cell is
 rewritten in place, an empty slot below the capacity takes a new cell, and an id
 past the capacity is left unwritten (`insert_eq_insertNoResize_of_room` says
@@ -1081,18 +1075,6 @@ theorem mapValueAt_id (s : ObjectStore) (k : SeLe4n.ObjId) : s.mapValueAt k id =
 theorem modify_eq_mapValueAt {s : ObjectStore} (id : SeLe4n.ObjId)
     (f : KernelObject → KernelObject) : s.modify id f = s.mapValueAt id f := rfl
 
-/-- An in-place rewrite by an update that leaves every object as it is
-changes nothing. -/
-theorem modifyInPlace_of_id (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) (hf : ∀ o, f o = o) : s.modifyInPlace id f = s := by
-  show s.mapValueAt id f = s
-  rw [show f = _root_.id from funext hf]; exact s.mapValueAt_id id
-
-/-- An in-place rewrite keeps the store's capacity. -/
-@[simp] theorem modifyInPlace_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : (s.modifyInPlace id f).capacity = s.capacity :=
-  s.mapValueAt_capacity id f
-
 /-- An update of a present object in place is the write of its new value. -/
 theorem modify_of_getElem? {s : ObjectStore} {id : SeLe4n.ObjId} {obj : KernelObject}
     (h : s[id]? = some obj) (f : KernelObject → KernelObject) :
@@ -1238,29 +1220,6 @@ theorem size_insert_le_of_getElem? (s : ObjectStore) (id : SeLe4n.ObjId)
   rw [insert_eq_mapValueAt_of_findsKey _ (findsKey_of_getElem? h), mapValueAt_size]
   exact Nat.le_refl _
 
-/-- A write keeps a free slot free. -/
-theorem insert_size_lt_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
-    (obj : KernelObject) (_hExt : s.invExt) (hSize : s.size < s.capacity) :
-    (s.insert id obj).size < (s.insert id obj).capacity := by
-  obtain ⟨t, hr, hc, -, hl, he, hfit, hgrow⟩ := insert_spec s id obj
-  rw [he, capacity_insertNoResize]
-  show (t.insertNoResize id obj).count < t.capacity
-  rw [count_insertNoResize t id obj hl, hc]
-  have hs : s.count < s.capacity := hSize
-  split
-  · next hAbs =>
-    cases hf : s.fits id
-    · have := hgrow hf; omega
-    · have hts := hfit hf; subst hts
-      unfold fits at hf
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at hf
-      rcases hf.2 with h | h
-      · exact absurd hAbs (findsKey_iff.1 h)
-      · exact h
-  · cases hf : s.fits id
-    · have := hgrow hf; omega
-    · rw [hfit hf]; exact hs
-
 end ObjectStore
 
 namespace ObjectStore
@@ -1346,26 +1305,6 @@ theorem erase_size_lt_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
   rw [count_erase]
   have : s.count < s.capacity := hSize
   split <;> omega
-
-/-- Removing an id after an in-place update there is removing it. -/
-theorem erase_mapValueAt (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : (s.mapValueAt id f).erase id = s.erase id := by
-  cases hk : s[id]? with
-  | none => rw [mapValueAt_of_getElem?_none hk]
-  | some v =>
-    have hl : id.val < s.slots.size := by
-      rw [getElem?_slots] at hk; split at hk
-      · assumption
-      · cases hk
-    have hv : s.slots[id.val] = some v := by rw [getElem?_slots, dif_pos hl] at hk; exact hk
-    rw [erase_eq_slot, erase_eq_slot]; unfold eraseSlot
-    simp only [mapValueAt, Array.size_modify, dif_pos hl, Array.getElem_modify, if_true, hv,
-      Option.map_some]
-    congr 1
-    apply Array.ext (by simp)
-    intro i h1 h2
-    simp only [Array.getElem_set, Array.getElem_modify]
-    split <;> simp_all
 
 /-! ### The empty store -/
 

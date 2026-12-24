@@ -1918,31 +1918,31 @@ interrupt node, which the kernel keeps.  Its slot has been emptied by the delete
 (the zombie loop, seL4's `deletingIRQHandler`, which `cteDeleteOne`s the slot),
 so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
 `deletedIRQHandler`: the line put at `IRQInactive` (`retireIrqNode`). -/
-@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target recorder : UInt64)
+@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) : SystemState :=
   if retireTargetsIrqNode target then retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)
   else
-    retireFinalObject executingCore target recorder
+    retireFinalObject executingCore target finalWord
       (finaliseFinalObject target (releaseFinalRegistration target st))
 
 theorem finaliseFinalObject_zero (st : SystemState) : finaliseFinalObject 0 st = st := by
   simp [finaliseFinalObject]
 
-theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (recorder : UInt64)
-    (st : SystemState) : retireFinalisedObject ec 0 recorder st = st := by
+theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (st : SystemState) :
+    retireFinalisedObject ec 0 0 st = st := by
   simp [retireFinalisedObject, retireTargetsIrqNode, releaseFinalRegistration,
     finaliseFinalObject_zero, retireFinalObject_zero]
 
 /-- **WS-ZA ZA6.32: the retire's two shapes**: a node's line retired, or the
 finalisation and the object retire. -/
-theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) :
     (retireTargetsIrqNode target = true ∧
-      retireFinalisedObject ec target recorder st =
+      retireFinalisedObject ec target finalWord st =
         retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) ∨
     (retireTargetsIrqNode target = false ∧
-      retireFinalisedObject ec target recorder st =
-        retireFinalObject ec target recorder
+      retireFinalisedObject ec target finalWord st =
+        retireFinalObject ec target finalWord
           (finaliseFinalObject target (releaseFinalRegistration target st))) := by
   unfold retireFinalisedObject
   cases h : retireTargetsIrqNode target

@@ -235,9 +235,8 @@ theorem rpi5ExerciserMeasured_rootNonSentinel :
   decide
 
 theorem rpi5ExerciserMeasured_rootSafe :
-    bootVSpaceRootSafe (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant) = true := by
-  unfold bootVSpaceRootSafe
-  decide
+    bootVSpaceRootSafe (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant) = true :=
+  SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_bootSafeCheck
 
 /-- The exerciser's checked boot on the measured board takes its success arm —
     none of its refusals is reachable. -/

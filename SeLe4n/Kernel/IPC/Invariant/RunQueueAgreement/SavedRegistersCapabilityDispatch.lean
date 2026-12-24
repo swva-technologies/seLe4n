@@ -1445,7 +1445,11 @@ theorem threadSlotCopied_scheduler (st : SystemState) (tid : SeLe4n.ThreadId) (s
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).scheduler = st.scheduler := by
   rcases threadSlotCopied_cases st tid slot srcCNode srcSlot rights data with ⟨-, e⟩ | ⟨cap, -, e⟩ <;>
     rw [e] <;>
-    simp [threadSlotCleared, storeTcbWith_scheduler, SystemState.updateTcb_scheduler]
+    generalize st.slotFinalObject tid.toObjId slot = named <;>
+    have hL : ((threadSlotCleared tid.toObjId slot st).loseCarve named).scheduler =
+        st.scheduler := storeTcbWith_scheduler _ _ _
+  · simp [hL]
+  · simp [hL, SystemState.updateTcb_scheduler]
 
 /-- **A thread slot's copy writes no saved register**: the thread's own slot
 cells and every derivation link, nothing else. -/
@@ -1480,7 +1484,7 @@ theorem threadSlotSet_savedRegs {e ec : CoreId} {st : SystemState} {tid : SeLe4n
   have k := threadSlotCopied_savedRegsKeptExcept (W := fun _ => False) hInv hT slot srcCNode srcSlot
     rights data u id
   rcases retireFinalObject_savedRegs e ec (threadSlotRetireTarget st tid.toObjId slot)
-      (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot) _ hI u with r | r
+      (st.slotFinalObject tid.toObjId slot) _ hI u with r | r
   · exact .inl (r.trans k)
   · refine .inr fun d hd => ?_
     have := r d hd
@@ -1493,7 +1497,7 @@ theorem threadSlotSet_scheduler_machine (ec : CoreId) (st : SystemState) (tid : 
       (threadSlotSet ec st tid slot srcCNode srcSlot rights data).machine = st.machine := by
   unfold threadSlotSet
   obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec (threadSlotRetireTarget st tid.toObjId slot)
-    (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+    (st.slotFinalObject tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
   exact ⟨hs.trans (threadSlotCopied_scheduler _ _ _ _ _ _ _),
     hm.trans (threadSlotCopied_machine _ _ _ _ _ _ _)⟩
@@ -1529,8 +1533,7 @@ theorem setIPCBufferOp_savedRegsKeptOffCore {e ec : CoreId} {st st' : SystemStat
     (Architecture.IpcBufferValidation.ipcBufferSourceSlot s addr)
     Architecture.IpcBufferValidation.ipcBufferSlotRights 0).2
   have hI2 := (retireFinalObject_frame ec (threadSlotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot)
-    (recorderFor st (threadSlotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot) vtid.val.toObjId
-      TCB.ipcBufferSlot) _ hI1).1
+    (st.slotFinalObject vtid.val.toObjId TCB.ipcBufferSlot) _ hI1).1
   unfold Architecture.IpcBufferValidation.setIPCBufferPerform at hu ⊢
   rw [SystemState.updateTcb_scheduler, SystemState.updateTcb_machine, hs, hm] at hu
   rw [savedRegs_updateTcb_ipcBuffer (by unfold threadSlotSet; exact hI2)]

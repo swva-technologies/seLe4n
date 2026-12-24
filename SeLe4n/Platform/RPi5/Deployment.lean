@@ -1140,7 +1140,7 @@ theorem rpi5BoundPlatformConfigAt_rootSafe (v : BCM2712Config) :
     bootVSpaceRootSafe (rpi5BoundPlatformConfigAt v) = true := by
   unfold bootVSpaceRootSafe
   rw [rpi5BoundPlatformConfigAt_bootVSpaceRoot]
-  decide
+  exact SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_bootSafeCheck
 
 /-- **WS-BP BP3.3**: every configured thread's affinity names a core the binding
     declares (both are unpinned). -/

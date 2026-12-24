@@ -265,7 +265,7 @@ is (`hI`: agreement off the links reads keys, not the table's shape). -/
 theorem ghostsKept {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2)
     (hC : s1.objects.capacity ≤ s2.objects.capacity)
     (hI : s1.objects.invExt → s2.objects.invExt) : SystemState.ghostsKept s2 s1 :=
-  ⟨h.objectIndex, h.objectIndexSet, by rw [h.lifecycle], hC, h.idPools, h.asidPools,
+  ⟨h.objectIndex, h.objectIndexSet, by rw [h.lifecycle], hC, ⟨h.idPools, by rw [h.cdt]⟩, h.asidPools,
     fun h1 => ⟨hI h1, h.asidPoolAt?⟩⟩
 
 /-- WS-SM SM9.D.5: **the declassification taint agrees** — the provenance

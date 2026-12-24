@@ -60,8 +60,8 @@ Two cases seL4 names are decided by the model:
   may finalise the source's object).
 * **The slot held the last capability to its object.**  seL4's `cteDelete`
   finalises it, and so does this one (WS-ZA ZA5.4 part 22): the object the old capability
-  takes with it and its recorder are read before the delete
-  (`threadSlotRetireTarget`, `recorderFor`), and the object is retired
+  takes with it and the object it was the last to name are read before the delete
+  (`threadSlotRetireTarget`, `SystemState.slotFinalObject`), and the object is retired
   (`retireFinalObject`) once the slot is set (`threadSlotSet`) — a VSpace
   root with its ASID's acknowledged round, a CNode while it is quiescent and
   unreferenced.  The retire runs after the insert and not between the delete
@@ -89,7 +89,8 @@ derivation edge from the source.  A source that no longer holds a capability
 inserts nothing, as `checkCapAt` does.  Compiled as `threadSlotCopiedImpl`. -/
 noncomputable def threadSlotCopied (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) : SystemState :=
-  let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+  let stD := spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
     { cnode := tid.toObjId, slot := slot }
   match SystemState.lookupSlotCap stD { cnode := srcCNode, slot := srcSlot } with
   | none => stD
@@ -110,7 +111,8 @@ no capability is built. -/
 @[noinline] def threadSlotCopiedImpl (st : SystemState) (tid : SeLe4n.ThreadId)
     (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) : SystemState :=
-  let stD := spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+  let stD := spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
     { cnode := tid.toObjId, slot := slot }
   match SystemState.lookupSlotCap stD { cnode := srcCNode, slot := srcSlot } with
   | none => stD
@@ -130,7 +132,8 @@ thread, `cspaceDeleteSlot` of its slot is the core delete's clear and the splice
 theorem copyIntoThreadSlot_delete {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot) :
     cspaceDeleteSlot { cnode := tid.toObjId, slot := slot } st =
-      .ok ((), spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+      .ok ((), spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }) := by
   have hO : st.objects[tid.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff st tid t).mp hT
   unfold cspaceDeleteSlot
@@ -151,30 +154,36 @@ theorem threadSlotCleared_store {st : SystemState} {tid : SeLe4n.ThreadId} {t : 
 the links the splice rewrites), and the object table is well formed. -/
 theorem threadSlotDeleted_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot) :
-    (∃ t', (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    (∃ t', (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }).getTcb? tid = some t' ∧
       t'.withoutLinks = (t.removeSpaceCap slot).withoutLinks) ∧
-    (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }).objects.invExt := by
   have hS := threadSlotCleared_store hT slot
   have hC := storeObject_objects_eq _ _ _ _ hObjInv hS
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  obtain ⟨hA, hI⟩ := spliceDeletedCdtNode_agree hInvC { cnode := tid.toObjId, slot := slot }
+  obtain ⟨hA, hI⟩ := spliceLostCdtNode_agree hInvC _ { cnode := tid.toObjId, slot := slot }
   obtain ⟨t', h1, h2⟩ := hA.tcb_fwd hC
   exact ⟨⟨t', (SystemState.getTcb?_eq_some_iff _ tid t').mpr h1, h2⟩, hI⟩
 
 /-- **What a slot copy is**, by whether the source still holds a capability. -/
 theorem threadSlotCopied_cases (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
-    (SystemState.lookupSlotCap (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    (SystemState.lookupSlotCap (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }) { cnode := srcCNode, slot := srcSlot } = none ∧
       threadSlotCopied st tid slot srcCNode srcSlot rights data =
-        spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+        spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
           { cnode := tid.toObjId, slot := slot }) ∨
-    ∃ cap, SystemState.lookupSlotCap (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    ∃ cap, SystemState.lookupSlotCap (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }) { cnode := srcCNode, slot := srcSlot } = some cap ∧
       threadSlotCopied st tid slot srcCNode srcSlot rights data =
-        ((spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+        ((spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
           { cnode := tid.toObjId, slot := slot }).updateTcb tid
             (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data))).cdtAddChild
           { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy := by
@@ -199,7 +208,8 @@ slot, and adds a derivation edge. -/
 theorem threadSlotCopied_idPools (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).idPools = st.idPools := by
-  have hD : (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+  have hD : (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
       { cnode := tid.toObjId, slot := slot }).idPools = st.idPools := by
     unfold spliceDeletedCdtNode threadSlotCleared
     rw [SystemState.cdtSplice_fields]; exact storeTcbWith_idPools _ _ _
@@ -227,7 +237,7 @@ theorem threadSlotCopied_asidPools (st : SystemState) (tid : SeLe4n.ThreadId) (s
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).asidPools = st.asidPools := by
   unfold threadSlotCopied spliceDeletedCdtNode threadSlotCleared
   dsimp only
-  split <;> simp [storeTcbWith_asidPools]
+  split <;> simp [SystemState.loseCarve, SystemState.modifyCdt, storeTcbWith_asidPools]
 
 /-- **A slot copy keeps the thread stored** and the object table well formed. -/
 theorem threadSlotCopied_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
@@ -242,7 +252,8 @@ theorem threadSlotCopied_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB
     have hU := SystemState.updateTcb_preserves_objects_invExt _ tid
       (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data)) hI
     have hR := SystemState.cdtAddChild_reach
-      ((spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+      ((spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }).updateTcb tid
           (·.insertSpaceCap slot (TCB.spaceCopyOf cap rights data)))
       { cnode := srcCNode, slot := srcSlot } { cnode := tid.toObjId, slot := slot } .copy
@@ -254,7 +265,7 @@ theorem threadSlotCopied_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB
 
 /-- **A thread's space slot set, finalising what it held**: the slot set from
 its source (`threadSlotCopied`), then the object its old capability was the
-last capability to retired (`retireFinalObject`), its target and recorder read
+last capability to retired (`retireFinalObject`), its target and that object read
 before the delete, as the finalising delete reads them
 (`cspaceDeleteSlotFinalising`).  Nothing is retired when the old capability was
 not final or named no object of the kind the slot holds
@@ -264,7 +275,7 @@ what needs none. -/
     (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) : SystemState :=
   let target := threadSlotRetireTarget st tid.toObjId slot
-  retireFinalObject executingCore target (recorderFor st target tid.toObjId slot)
+  retireFinalObject executingCore target (st.slotFinalObject tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
 
 /-- The fault endpoint a `.tcbSetSpace` names as extra capability 0, numbered
@@ -462,14 +473,15 @@ which holds no CNode slot, and links, which a lookup does not read. -/
 theorem threadSlotDeleted_lookupSlotCap {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (r : SlotRef) :
-    SystemState.lookupSlotCap (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    SystemState.lookupSlotCap (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
       { cnode := tid.toObjId, slot := slot }) r = SystemState.lookupSlotCap st r := by
   have hPre : st.objects[tid.toObjId]? = some (.tcb t) :=
     (SystemState.getTcb?_eq_some_iff st tid t).mp hT
   have hS := threadSlotCleared_store hT slot
   have hC := storeObject_objects_eq _ _ _ _ hObjInv hS
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  obtain ⟨hA, -⟩ := spliceDeletedCdtNode_agree hInvC { cnode := tid.toObjId, slot := slot }
+  obtain ⟨hA, -⟩ := spliceLostCdtNode_agree hInvC _ { cnode := tid.toObjId, slot := slot }
   rw [hA.lookupSlotCap r]
   unfold SystemState.lookupSlotCap SystemState.lookupCNode
   by_cases h : r.cnode = tid.toObjId
@@ -500,10 +512,11 @@ theorem threadSlotCopied_frame {st : SystemState} {tid : SeLe4n.ThreadId} {t : T
       (threadSlotCleared tid.toObjId slot st).objects[k]? = st.objects[k]? :=
     fun k h => storeObject_objects_ne _ _ _ k _ h hObjInv hS
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  obtain ⟨hA, hI⟩ := spliceDeletedCdtNode_agree hInvC { cnode := tid.toObjId, slot := slot }
+  obtain ⟨hA, hI⟩ := spliceLostCdtNode_agree hInvC _ { cnode := tid.toObjId, slot := slot }
   have hLk := threadSlotDeleted_lookupSlotCap hObjInv hT slot
   have hFar : ∀ k, k ≠ tid.toObjId → SystemState.objectAgreesOffDerivationLinksAt
-      (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+      (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }) st k :=
     fun k h => (hA k).trans (.of_eq (hCne k h))
   obtain ⟨t', hT', hW⟩ := hA.tcb_fwd hC
@@ -858,8 +871,7 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
   generalize hS1 : threadSlotCopied st vtid.val TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot
     TCB.cspaceRootRights cnData = s1 at hT1 hI1 ⊢
   generalize hR1 : retireFinalObject ec (threadSlotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (threadSlotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot) vtid.val.toObjId
-      TCB.cspaceRootSlot) s1 = r1
+    (st.slotFinalObject vtid.val.toObjId TCB.cspaceRootSlot) s1 = r1
   have hIr1 : r1.objects.invExt := hR1 ▸ (retireFinalObject_frame ec _ _ s1 hI1).1
   have hS1c : (t1.spaceSlotCap TCB.cspaceRootSlot).isSome = true := by
     obtain ⟨t1', hT1', hF⟩ := threadSlotCopied_slotFilled hObjInv hT (slot := TCB.cspaceRootSlot)
@@ -900,8 +912,7 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
   generalize hS2 : threadSlotCopied r1 vtid.val TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot
     TCB.vspaceRootRights 0 = s2 at hT2 hI2 ⊢
   generalize hR2 : retireFinalObject ec (threadSlotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot)
-    (recorderFor r1 (threadSlotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot) vtid.val.toObjId
-      TCB.vspaceRootSlot) s2 = r2
+    (r1.slotFinalObject vtid.val.toObjId TCB.vspaceRootSlot) s2 = r2
   have hIr2 : r2.objects.invExt := hR2 ▸ (retireFinalObject_frame ec _ _ s2 hI2).1
   have hTr2 : r2.getTcb? vtid.val = some t2 := by
     rw [← hR2]; exact retireFinalObject_getTcb?_of_slotCap ec _ _ s2 hI2 hT2 hS2c

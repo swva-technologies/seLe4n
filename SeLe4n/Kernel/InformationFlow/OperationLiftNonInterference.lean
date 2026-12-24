@@ -384,21 +384,26 @@ theorem unmapPageState_preserves_projection (ec : CoreId) (asid : SeLe4n.ASID)
     | false =>
       obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR
       have hInv0 : (Architecture.recordPhysicalWrites st
-          (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList).objects.invExt := by
+          (Architecture.descriptorStore? st rootId vaddr 0).toList).objects.invExt := by
         simpa using hObjInv
       have hSt := storeObject_eq_storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
-        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
+        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
       have hS := storeObject_preserves_projection ctx observer _ _
         rootId (.vspaceRoot (root.unmapPage vaddr)) (hRootHigh rootId root hR) hInv0 hSt
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv0 hSt
-      have hTabs : ∀ r, (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
+      have hB : (root.unmapPage vaddr).tableBased = root.tableBased := rfl
+      have hE : (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+      have hTabs : Architecture.walkTable (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)).objects[rootId]?
-            = some (.vspaceRoot r) → ∀ s ∈ r.tables, objectObservable ctx observer s.table = false := by
-        intro r hr s hs
-        rw [storeObject_objects_eq _ _ _ _ hInv0 hSt] at hr
-        cases hr
-        exact tableLabelsFollowRoots.hidden hLabels hObj (hRootHigh rootId root hR) hs
+            (Architecture.descriptorStore? st rootId vaddr 0).toList)) rootId (4 - 1)
+            (Architecture.leafEntryIndex vaddr >>> 9) ≠ 0 →
+          objectObservable ctx observer ⟨Architecture.walkTable (storeObjectState rootId
+            (.vspaceRoot (root.unmapPage vaddr)) (Architecture.recordPhysicalWrites st
+              (Architecture.descriptorStore? st rootId vaddr 0).toList)) rootId (4 - 1)
+              (Architecture.leafEntryIndex vaddr >>> 9)⟩ = false := by
+        rw [Architecture.walkTable_of_words (Architecture.entryWords_storeRoot hObjInv hObj hB hE
+          (Architecture.recordPhysicalWrites_objects _ _) hSt rootId (4 - 1) _)]
+        exact hLabels.hidden (hRootHigh rootId root hR)
       have hW := writeSlotEntry_preserves_projection (ctx := ctx) (observer := observer) hInv1
         (hRootHigh rootId root hR) hTabs
         (Architecture.writeSlotEntry_eq_state rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _)
@@ -408,7 +413,7 @@ theorem unmapPageState_preserves_projection (ec : CoreId) (asid : SeLe4n.ASID)
       simp only [hU, Bool.false_eq_true, ↓reduceIte]
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
         (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr)) (Architecture.recordPhysicalWrites st
-          (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)) = X
+          (Architecture.descriptorStore? st rootId vaddr 0).toList)) = X
       split <;> rfl
 
 /-- **The live `.vspaceUnmap` arm (`vspaceUnmapFrameCap`) preserves the

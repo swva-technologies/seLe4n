@@ -389,6 +389,30 @@ theorem linkBootSlots_reach (st : SystemState) (rs : List SlotRef) :
     linkReach { st with cdt := (linkBootSlots st rs).cdt } (linkBootSlots st rs) :=
   bootLinkSlots_reach (st₀ := st) rs (a := ⟨st, none, [], []⟩) (linkReach.refl _)
 
+/-- **The linking carves nothing**: each step adds a derivation edge or root,
+which keeps the tree's carve records. -/
+theorem linkBootSlots_carves (st : SystemState) (rs : List SlotRef) :
+    (linkBootSlots st rs).cdt.carves = st.cdt.carves := by
+  unfold linkBootSlots
+  suffices h : ∀ (rs : List SlotRef) (a : BootLinks), a.st.cdt.carves = st.cdt.carves →
+      (rs.foldl bootLinkSlot a).st.cdt.carves = st.cdt.carves from h rs _ rfl
+  intro rs
+  induction rs with
+  | nil => intro a h; exact h
+  | cons r rest ih =>
+    intro a h
+    apply ih
+    unfold bootLinkSlot
+    split
+    · exact h
+    · split
+      · exact h
+      · split
+        · show (a.st.cdtAddChild _ r .copy).cdt.carves = _
+          rw [(SystemState.cdtAddChild_reach a.st _ r .copy).cdt]; exact h
+        · show (a.st.cdtAppendRoot a.last r).cdt.carves = _
+          rw [(SystemState.cdtAppendRoot_reach a.st a.last r).cdt]; exact h
+
 /-- **WS-ZA ZA6.32: the linking issues no interrupt line**: each step adds a
 derivation edge or root, which writes the tree's edges and the slots' links
 alone. -/
@@ -720,7 +744,6 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     (hLive : ∀ r o, SystemState.namesAt ist.state.slotCapAt r o → ist.state.objectPresent o)
     (hUnique : ∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r')
-    (hUncarved : ∀ u U, ist.state.getUntyped? u = some U → U.children = [])
     (hNamedU : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u)
     (hKinds : capTargetKindBacked ist.state) (hGeom : cnodeCapGeometry ist.state)
@@ -730,6 +753,14 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     hBindings, hMaps⟩ := h
   have hInv₀ := ist.hAllTables.objects.1
   have hE : ist.state.cdt = CapDerivationTree.empty := hCdt
+  have hK : (linkBootCapabilities config ist).state.cdt.carves = CarveRecords.empty := by
+    show (linkBootSlots ist.state (bootLinkOrder config ist.state)).cdt.carves = _
+    rw [linkBootSlots_carves, hE]; exact CapDerivationTree.empty_carves
+  have hKids : ∀ u, (linkBootCapabilities config ist).state.cdt.carves.kids u = [] :=
+    fun u => by rw [hK]; rfl
+  have hNoChild : ∀ {u x}, ¬ CarveRecords.recordsChild
+      (linkBootCapabilities config ist).state.cdt.carves u x :=
+    fun {u x} => CarveRecords.not_recordsChild_of_nil (hKids u) x
   have hZ₀ : ist.state.nullFree := fun r hr =>
     hZ r ((((linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).agree
       hInv₀).slotInObject_iff r).2 hr)
@@ -760,6 +791,7 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
   refine ⟨fun oid obj hO => ?_, ?_, ⟨fun asid oid hT => ?_,
       by rw [hFl]; exact hA3, fun oid root hR => hA4 oid root ((hVs oid root).mp hR)⟩,
     untypedRegionsDisjoint_of_untyped_subset hUnt
+      (linkBootSlots_carves ist.state (bootLinkOrder config ist.state))
       (fun _ _ hO => (hA.obj_iff (fun _ e => by cases e)).mp hO),
     ⟨rq, re, rp, hSch'.trans hSch⟩,
     SystemState.runQueueRefined_of_frame (runLinkOn_of_agree hA) (by rw [hSch'])
@@ -768,12 +800,11 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     ⟨fun ref hRef => ?_, hW, hL, ⟨fun r hr => ?_, ⟨P, hP⟩, fun r o hN => ?_,
     fun p c o hc hcN _ hpN => ?_, fun u p r hp hr => .inl (hU u p r hp hr),
     fun u p r hp hr hR => ?_, fun p c u U _ hc ht hu _ r hR hr => ?_,
-    fun u x hx => (SystemState.CarvedFrom.not_of_childless (fun U h => hUncarved u U
-      (hUt ▸ h)) hx).elim,
-    fun u U h => by rw [hUncarved u U (hUt ▸ h)]; simp,
-    fun u _ U _ h => by rw [hUncarved u U (hUt ▸ h)]; simp,
+    fun u x hx => (CarveRecords.CarvedFrom.not_of_childless (fun _ => hNoChild) hx).elim,
+    fun _ _ h => (hNoChild h).elim, fun _ _ _ h _ => (hNoChild h).elim,
+    fun _ _ h => (hNoChild h).elim, fun _ _ h => (hNoChild h).elim,
     fun r u hr hu => ?_, fun Q hQ o => ?_⟩, capTargetKindBacked_of_agree hA hKinds,
-      cnodeCapGeometry_of_agree hA hGeom⟩,
+      cnodeCapGeometry_of_agree hA hGeom, hK⟩,
     .of_codes (.of_objectsAgreeOffDerivationLinks hA) hBindings,
     (have h := SystemState.liveMappingsRecorded.of_linkReach
       (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)) hInv₀ hMaps

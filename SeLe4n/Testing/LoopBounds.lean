@@ -45,17 +45,14 @@ def bounds : List (Bound × List String) := [
   (.turns ``Concurrency.numCores, [
     "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedTargetsFrom.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.Architecture.beginShootdownRoundForOnce.spec_0",
-    "List.foldl._at_.SeLe4n.Kernel.Architecture.icBroadcastViews.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.Architecture.postShootdownRoundCoalescingOnce.spec_0",
     "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreInWindow.spec_0",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0._redArg",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_1._redArg",
-    "List.mapTR.loop._at_.SeLe4n.Model.KernelObject.unshareImpl.spec_0",
     "SeLe4n.Kernel.Architecture.coreListed",
     "SeLe4n.Kernel.Architecture.coresWindowOpsAllEq",
     "SeLe4n.Kernel.Architecture.coresWindowOpsMatch",
     "SeLe4n.Kernel.Architecture.fpOwnedOnCoresImpl",
-    "SeLe4n.Kernel.Architecture.tlbDrainAsidOnCores",
     "SeLe4n.Kernel.Architecture.windowWorkExactlyOthers",
     "SeLe4n.Kernel.Concurrency.fireRaisedOver",
     "SeLe4n.Kernel.Concurrency.stallChangedOver",
@@ -72,18 +69,17 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.MachineState.fpOwnedOnCores",
     "SeLe4n.MachineState.releaseThreadOnCores",
     "SeLe4n.MachineState.residentOnCores",
-    "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1"]),
+    "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_2"]),
   -- one turn a queued shootdown request, or an operand of one round
   (.turns ``Architecture.maxPendingPerCore, [
     "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow.spec_0",
     "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow.spec_1",
     "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0",
     "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownOps.spec_0._redArg",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.tlbShootdownAckOnCore.spec_0",
+    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1",
     "SeLe4n.Kernel.Architecture.allInRoundWindow",
     "SeLe4n.Kernel.Architecture.allPageOps",
     "SeLe4n.Kernel.Architecture.appendCellsOver",
-    "SeLe4n.Kernel.Architecture.applyDescriptorOps",
     "SeLe4n.Kernel.Architecture.dropCells",
     "SeLe4n.Kernel.Architecture.eraseDupOpsLoop",
     "SeLe4n.Kernel.Architecture.holdsFullFlush",
@@ -94,8 +90,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.opsOverFrom",
     "SeLe4n.Kernel.Architecture.routeCells",
     "SeLe4n.Kernel.Architecture.routeOpsCells",
-    "SeLe4n.Kernel.Architecture.tlbRetireDescriptorsOnCore",
-    "SeLe4n.Kernel.Architecture.tlbRetireOpsOnCore",
     "SeLe4n.Kernel.Architecture.windowOpsAllEq",
     "SeLe4n.Kernel.Architecture.windowOpsDistinct",
     "SeLe4n.Kernel.Architecture.windowOpsMatch"]),
@@ -150,9 +144,6 @@ def bounds : List (Bound × List String) := [
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),
-  -- one slot up a turn
-  (.turns ``recorderClimb, [
-    "SeLe4n.Kernel.recorderAbove"]),
   -- at least one address bit a turn
   (.turns ``Model.maxCSpaceDepth, [
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_0._redArg",
@@ -188,36 +179,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
     "SeLe4n.Kernel.drainDueOnCore",
     "SeLe4n.Model.SystemState.releasePredBefore"]),
-  -- the model's TLB and instruction-cache views
-  (.owed, [
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.applyICacheInvalidation.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.applyTlbInvalidationSharing.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Model.adapterFlushTlbByAsid.spec_0",
-    "List.filterTR.loop._at_.SeLe4n.Model.adapterFlushTlbByVAddr.spec_0",
-    "SeLe4n.Kernel.Architecture.anyAsidEntryMatches",
-    "SeLe4n.Kernel.Architecture.anyPageEntryMatches",
-    "SeLe4n.Kernel.Architecture.anyTlbEntryMatches",
-    "SeLe4n.Kernel.Architecture.tlbDrainLoop._at_.SeLe4n.Kernel.Architecture.tlbDrainOperand.spec_0",
-    "SeLe4n.Kernel.Architecture.tlbDrainLoop._at_.SeLe4n.Kernel.Architecture.tlbRetireOnCore.spec_0",
-    "SeLe4n.Kernel.Architecture.tlbEntriesHoldWalked"]),
-  -- an address space's list of page tables
-  (.owed, [
-    "SeLe4n.Kernel.handRootSpareCellsFuel",
-    "SeLe4n.Kernel.rootDetachSplitLoop._redArg",
-    "SeLe4n.Kernel.slotPresentKeptIn._redArg",
-    "SeLe4n.Kernel.slotTableKeptIn._redArg",
-    "SeLe4n.Model.VSpaceRoot.slotHeldInW",
-    "SeLe4n.Model.VSpaceRoot.slotPresentInW",
-    "SeLe4n.Model.VSpaceRoot.slotTableInW"]),
-  -- an untyped's child list and the search for the untyped that records an object
-  (.owed, [
-    "SeLe4n.Kernel.childListAdoptImpl",
-    "SeLe4n.Kernel.childListErase",
-    "SeLe4n.Kernel.childListRebase",
-    "SeLe4n.Kernel.childListRecords",
-    "SeLe4n.Kernel.childListSpliceOnto",
-    "SeLe4n.Kernel.reparentChildren",
-    "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.recorderInStore.spec_0"]),
   -- the scheduler's selection, priority and release walks
   (.owed, [
     "SeLe4n.Kernel.PriorityInheritance.maxWaiterCode",

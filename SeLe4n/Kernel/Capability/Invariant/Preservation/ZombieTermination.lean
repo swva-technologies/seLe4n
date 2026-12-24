@@ -106,7 +106,7 @@ theorem zombieDeleteSlot_slots (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
       intro r
       rw [e]
       rcases retireFinalisedObject_cases ec (slotRetireTarget st cnode slot)
-          (slotRetireRecorder st cnode slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+          (st.slotFinalObject cnode slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
       · rw [hR, retireIrqNode_slotCapAt]
       rw [hR, retireFinalObject_slotCapAt ec _ _ _
           (finaliseReleased_frame _ st2 hI2).invExt r,
@@ -135,7 +135,7 @@ theorem cspaceDeleteSlotFinalising_slots (ec : Concurrency.CoreId) (addr : CSpac
     intro r
     rw [e]
     rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-        (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+        (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
     · rw [hR, retireIrqNode_slotCapAt]
     rw [hR, retireFinalObject_slotCapAt ec _ _ _
         (finaliseReleased_frame _ st2 hI2).invExt r,

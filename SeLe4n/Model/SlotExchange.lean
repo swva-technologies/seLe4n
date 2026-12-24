@@ -247,8 +247,10 @@ theorem TreeShapeOver.exchange {cdt : CapDerivationTree} {cap cap' : SlotRef →
     fun r o hr => hP o (h.live _ o ((hN r o).mp hr)), fun p c o hc hcO hp hpO r hr => ?_,
     fun u p r hp hr => ?_, fun u p r hp hr hpr => ?_, fun p c u U ho hc ht hu hf r hr hru => ?_,
     fun u x hx p r hp hr => ?_,
-    fun u U hu ch hch => ⟨hP _ (h.childLive u U hu ch hch).1, (h.childLive u U hu ch hch).2⟩,
-    h.childUnique, fun r u hr hu => ?_, fun Q hQ o => ?_⟩
+    fun u x hx => ⟨hP _ (h.childLive u x hx).1, (h.childLive u x hx).2⟩,
+    h.childUnique, h.recorderLive, fun u x hx => (h.recordedNamed u x hx).imp
+      (fun ⟨r, hr⟩ => ⟨swapSlot a b r,
+        (hN _ x).mpr (by rw [CapDerivationTree.swapSlot_swapSlot]; exact hr)⟩) id, fun r u hr hu => ?_, fun Q hQ o => ?_⟩
   · exact (CapDerivationTree.exchangeNodes_mentions cdt a b r).mpr
       (h.inTree _ ((hS r).isSome.mp hr))
   · exact hR.mpr (h.below _ _ o ((hC p c).mp hc) ((hN c o).mp hcO) ((hS p).isSome.mp hp)

@@ -788,8 +788,8 @@ theorem acceptedCovertChannel_lockContention_is_timing_only
 registered `modelVisible := false`, and the SM8.A exclusion theorems are why. -/
 theorem acceptedCovertChannel_residency_excluded_from_view (ctx : LabelingContext)
     (L : SecurityLabel) (s : SystemState) (c : CoreId)
-    (vTlb : Vector TlbState SeLe4n.Kernel.Concurrency.numCores)
-    (vIcache : Vector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
+    (vTlb : SeLe4n.GhostVector TlbState SeLe4n.Kernel.Concurrency.numCores)
+    (vIcache : SeLe4n.GhostVector ICacheState SeLe4n.Kernel.Concurrency.numCores) :
     acceptedCovertChannel_tlbResidency.modelVisible = false ∧
       acceptedCovertChannel_icacheResidency.modelVisible = false ∧
       ObservableState.onCore ctx c L { s with perCoreTlb := vTlb }
@@ -1501,13 +1501,13 @@ def CovertChannelId.evidenceProp : CovertChannelId → Prop
             = projectState ctx observer s.kernel
   | .tlbResidency =>
       ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId)
-        (vTlb : Vector TlbState SeLe4n.Kernel.Concurrency.numCores),
+        (vTlb : SeLe4n.GhostVector TlbState SeLe4n.Kernel.Concurrency.numCores),
         (covertChannelEntry .tlbResidency).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with perCoreTlb := vTlb }
             = ObservableState.onCore ctx c L s
   | .icacheResidency =>
       ∀ (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c : CoreId)
-        (vIcache : Vector ICacheState SeLe4n.Kernel.Concurrency.numCores),
+        (vIcache : SeLe4n.GhostVector ICacheState SeLe4n.Kernel.Concurrency.numCores),
         (covertChannelEntry .icacheResidency).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with perCoreICache := vIcache }
             = ObservableState.onCore ctx c L s
@@ -1590,11 +1590,11 @@ def covertChannelEvidence : (id : CovertChannelId) → id.evidenceProp
       acceptedCovertChannel_lockContention_is_timing_only ctx observer S core action s hAction
   | .tlbResidency => fun ctx L s c vTlb =>
       let ⟨hTlb, _, hViewTlb, _⟩ :=
-        acceptedCovertChannel_residency_excluded_from_view ctx L s c vTlb default
+        acceptedCovertChannel_residency_excluded_from_view ctx L s c vTlb s.perCoreICache
       ⟨hTlb, hViewTlb⟩
   | .icacheResidency => fun ctx L s c vIcache =>
       let ⟨_, hIcache, _, hViewIcache⟩ :=
-        acceptedCovertChannel_residency_excluded_from_view ctx L s c default vIcache
+        acceptedCovertChannel_residency_excluded_from_view ctx L s c s.perCoreTlb vIcache
       ⟨hIcache, hViewIcache⟩
   | .auditOccupancy => acceptedCovertChannel_auditOccupancy_capacity_gates
   | .heapAdmission => acceptedCovertChannel_heapAdmission_one_bit

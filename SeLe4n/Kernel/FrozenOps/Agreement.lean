@@ -105,12 +105,11 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
         && frozenCNodeSlotsAgree fc lc && flinks == llinks
   -- The translations are the leaf tables, compared as the page-table objects
   -- they are; the flat views and the epochs are proof-only on both surfaces
-  -- and forwarded by the freeze.  The top-level entries are not frozen yet, nor
-  -- the slot cell in transit (`TableSlotCell`, logically one value).
-  | .vspaceRoot ⟨fasid, _fm, fbase, ftables, _fepochs⟩,
-    .vspaceRoot ⟨lasid, _lm, lbase, lbased, ltables, _lepochs, _lentries, _ltspare⟩ =>
+  -- and forwarded by the freeze.  The top-level entries name the tables.
+  | .vspaceRoot ⟨fasid, _fm, fbase, fentries, _fepochs⟩,
+    .vspaceRoot ⟨lasid, _lm, lbase, lbased, _lepochs, lentries⟩ =>
       fasid == lasid && fbase == (if lbased then some (SeLe4n.PAddr.ofWord lbase) else none) &&
-        ftables == ltables
+        fentries == lentries
   | _, _ => false
 
 /-- State-level agreement over everything both phases model.

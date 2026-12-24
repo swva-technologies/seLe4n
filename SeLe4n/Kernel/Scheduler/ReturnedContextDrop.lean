@@ -213,7 +213,8 @@ theorem descheduleReturnedHolder_ghostsKept (keepCurrent : Bool) (c : CoreId)
   ⟨descheduleReturnedHolder_objectIndex .., descheduleReturnedHolder_objectIndexSet ..,
     by rw [descheduleReturnedHolder_lifecycle],
     by rw [descheduleReturnedHolder_objects_capacity]; exact Nat.le_refl _,
-    descheduleReturnedHolder_idPools .., descheduleReturnedHolder_asidPools ..,
+    ⟨descheduleReturnedHolder_idPools .., by rw [descheduleReturnedHolder_cdt]⟩,
+    descheduleReturnedHolder_asidPools ..,
     fun hI => ⟨descheduleReturnedHolder_preserves_objects_invExt _ _ _ _ hI,
       (descheduleReturnedHolder_objectsAgreeOffRunLinks _ _ _ _).asidPoolAt?⟩⟩
 

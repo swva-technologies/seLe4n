@@ -933,8 +933,11 @@ theorem of_cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : s
       · exact .inr (.inr ⟨t, _, hO, storeObject_objects_eq' st _ _ _ hInv hS, rfl⟩)
     · rcases cspaceDeleteSlotCore_ok_cases hCore with ⟨_, _, hS⟩ | ⟨_, _, hS⟩ <;>
         exact .inl (storeObject_objects_ne st stC _ k _ hk hInv hS)
-  exact k1.trans ((of_objects_eq (pre := stC) (post := { stC with cdt := stC.cdt.spliceNode addr })
-    rfl).trans (of_linkReach (spliceDeletedCdtNode_reach stC addr) hIC))
+  exact k1.trans ((of_objects_eq (pre := stC)
+    (post := { stC with cdt :=
+      (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)).cdt.spliceNode addr })
+    rfl).trans (of_linkReach
+      (spliceDeletedCdtNode_reach (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)) addr) hIC))
 
 /-- **An exchange of two slots**: two slot-holding objects refilled, the tree,
 then slot links. -/
@@ -997,13 +1000,13 @@ theorem offCoreFree_of_notHeld {e : CoreId} {st : SystemState} {t : SeLe4n.Threa
 
 /-- **The core release**: the retire keeps every thread's saved registers but
 those of a thread it removes, which no core held. -/
-theorem retireFinalObject_savedRegs (e ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalObject_savedRegs (e ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
-    (retireFinalObject ec target recorder st).savedRegs t = st.savedRegs t ∨ offCoreFree e st t := by
+    (retireFinalObject ec target finalWord st).savedRegs t = st.savedRegs t ∨ offCoreFree e st t := by
   unfold SystemState.savedRegs
   cases hT : st.getTcb? t with
   | some x =>
-    rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hInv
+    rcases retireFinalObject_tcb_kept_or_quiescent ec target finalWord st hInv
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) with e' | ⟨-, hId, -, -, hH⟩
     · left; unfold SystemState.getTcb?; rw [e']; unfold SystemState.getTcb? at hT; rw [hT]
     · right
@@ -1011,10 +1014,10 @@ theorem retireFinalObject_savedRegs (e ec : CoreId) (target recorder : UInt64) (
       exact this ▸ offCoreFree_of_notHeld hH
   | none =>
     left
-    cases hP : (retireFinalObject ec target recorder st).getTcb? t with
+    cases hP : (retireFinalObject ec target finalWord st).getTcb? t with
     | none => rfl
     | some y =>
-      have := retireFinalObject_back ec target recorder st hInv
+      have := retireFinalObject_back ec target finalWord st hInv
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hP) (fun U h => by cases h)
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr this] at hT; cases hT
 
@@ -1055,7 +1058,7 @@ theorem cspaceDeleteSlotFinalising_savedRegsWritten {e ec : CoreId} {addr : CSpa
     (slotRetireTarget s addr.cnode addr.slot) _ hB3).1.2.1
   intro t
   rcases retireFinalisedObject_cases ec (slotRetireTarget s addr.cnode addr.slot)
-      (slotRetireRecorder s addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
+      (s.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
   · rw [hE]
     left
     have k2 : savedRegsKeptExcept (fun _ => False) s st2 :=
@@ -1065,10 +1068,10 @@ theorem cspaceDeleteSlotFinalising_savedRegsWritten {e ec : CoreId} {addr : CSpa
     simp only [SystemState.savedRegs, SystemState.getTcb?, retireIrqNode_objects]
   rw [hE]
   have hFr := retireFinalObject_fields ec (slotRetireTarget s addr.cnode addr.slot)
-    (slotRetireRecorder s addr.cnode addr.slot)
+    (s.slotFinalObject addr.cnode addr.slot)
     (finaliseFinalObject (slotRetireTarget s addr.cnode addr.slot)
       (releaseFinalRegistration (slotRetireTarget s addr.cnode addr.slot) st2))
-  rcases retireFinalObject_savedRegs e ec _ (slotRetireRecorder s addr.cnode addr.slot) _ hI4 t
+  rcases retireFinalObject_savedRegs e ec _ (s.slotFinalObject addr.cnode addr.slot) _ hI4 t
     with r | r
   · rcases w4 t with w | w
     · exact .inl (r.trans (w.trans (k3 t id)))

@@ -141,68 +141,17 @@ theorem PagePermissions.toNat_ofNat_roundtrip (n : Nat) (h : n < 32) :
                    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
                    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
-/-- **WS-BP BP7.1 (`v0.36.12`): one intermediate translation table an address
-space holds** — seL4's `seL4_ARM_PageTable` mapped into a VSpace.
+/-! ### The walk's positions
 
 The ARMv8 walk this kernel targets is four levels with a 4 KiB granule and a
-48-bit virtual address: the VSpace root is level 0, and the tables below it are
-levels 1, 2 and 3.  A table at `level` ℓ ∈ {1, 2, 3} covers every virtual
-address whose bits above its own index field equal `index`
-(`PageTableSlot.covers`), and `table` is the page-table object whose page holds
-it.  A carved root's slots are the levels a mapping passes through, so a frame
-is mapped into a carved address space only where all three levels are present
-(`VSpaceRoot.walkComplete`). -/
-structure PageTableSlot where
-  /-- The slot's level, as a machine word (`PageTableSlot.level`). -/
-  levelWord : UInt64
-  /-- The slot's index, as a machine word (`PageTableSlot.index`). -/
-  indexWord : UInt64
-  table : SeLe4n.ObjId
-  deriving Repr, DecidableEq
+48-bit virtual address: the VSpace root is level 0, and the page tables below it
+(seL4's `seL4_ARM_PageTable`) are levels 1, 2 and 3.  A table at `level` ℓ ∈
+{1, 2, 3} covers every virtual address whose bits above its own index field
+equal its index.  The tables an address space holds are recorded in the entries
+alone: the entry one level up names the table
+(`Kernel.Architecture.walkTable`). -/
 
 namespace PageTableSlot
-
-/-- The slot's level. -/
-@[inline] def level (s : PageTableSlot) : Nat := s.levelWord.toNat
-
-/-- The slot's index. -/
-@[inline] def index (s : PageTableSlot) : Nat := s.indexWord.toNat
-
-/-- The slot at `(level, index)` naming `table`, each number held as a machine
-word (taken modulo `2^64`, which no walk's level or index reaches). -/
-@[inline] def ofNat (level index : Nat) (table : SeLe4n.ObjId) : PageTableSlot :=
-  ⟨UInt64.ofNat level, UInt64.ofNat index, table⟩
-
-/-- Words compare as their values do. -/
-theorem toNat_beq (a b : UInt64) : (a.toNat == b.toNat) = (a == b) := by
-  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, UInt64.toNat_inj]
-
-@[simp] theorem level_ofNat {level : Nat} (index : Nat) (table : SeLe4n.ObjId)
-    (h : level < 2 ^ 64) : (ofNat level index table).level = level :=
-  UInt64.toNat_ofNat_of_lt' h
-
-@[simp] theorem index_ofNat (level : Nat) {index : Nat} (table : SeLe4n.ObjId)
-    (h : index < 2 ^ 64) : (ofNat level index table).index = index :=
-  UInt64.toNat_ofNat_of_lt' h
-
-@[simp] theorem table_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
-    (ofNat level index table).table = table := rfl
-
-@[simp] theorem levelWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
-    (ofNat level index table).levelWord = UInt64.ofNat level := rfl
-
-@[simp] theorem indexWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
-    (ofNat level index table).indexWord = UInt64.ofNat index := rfl
-
-/-- Two slots are equal when their level, index and table are. -/
-theorem ext_iff' {a b : PageTableSlot} :
-    a = b ↔ a.level = b.level ∧ a.index = b.index ∧ a.table = b.table := by
-  constructor
-  · rintro rfl; exact ⟨rfl, rfl, rfl⟩
-  · rintro ⟨h1, h2, h3⟩
-    cases a; cases b
-    simp only [level, index, UInt64.toNat_inj] at h1 h2
-    subst h1 h2 h3; rfl
 
 /-- **The virtual-address shift that selects a level-ℓ table**: 39, 30 and 21 for
 levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
@@ -239,18 +188,8 @@ theorem indexOf_lt (level : Nat) (vaddr : SeLe4n.VAddr) : indexOf level vaddr < 
 
 end PageTableSlot
 
-/-- WS-ZA ZA5.4: the cell a page table's slot takes in the address space that
-holds it — the list cell of `VSpaceRoot.tables` and its slot record — kept by
-the table while it is installed nowhere (`PageTableObject.slotCell`), so an
-install writes the slot over it, as a hardware table's parent entry is memory
-already there; a removal hands it back.  A `Squash`, so logically one value: no
-theorem reads it (`PageTableObject.with_slotCell`, `VSpaceRoot.with_tableSlotSpare`). -/
-abbrev TableSlotCell := Squash (List PageTableSlot)
-
-instance : DecidableEq TableSlotCell := fun a b => isTrue (Subsingleton.elim a b)
-
-/-- An address space's root: its ASID, its top-level table page and the
-intermediate tables it holds.
+/-- An address space's root: its ASID, its top-level table page and that
+page's entries, which name the level-1 tables it holds.
 
 WS-SX words row: the translations live only in the leaf tables' entries, as
 seL4's PTEs are the only record of a mapping (`Architecture.leafDescriptorAt`).
@@ -276,11 +215,6 @@ structure VSpaceRoot where
   tableBaseWord : UInt64 := 0
   /-- Whether the root owns its table page (`tableBaseWord` holds it). -/
   tableBased : Bool := false
-  /-- **WS-BP BP7.1 (`v0.36.12`): the intermediate tables this address space
-      holds**, one slot per (level, index) — installed by `.pageTableMap`,
-      removed by `.pageTableUnmap`.  Always empty for a root the boot
-      configured, which has no page of its own to hang them from. -/
-  tables : List PageTableSlot := []
   /-- **PR #904 review (`v0.36.41`): the frame mapping epoch of each address a
       frame capability mapped** (`FrameMapping.epoch`), written by `.vspaceMap`
       beside the translation.  What makes a capability's record identify *its*
@@ -295,11 +229,11 @@ structure VSpaceRoot where
   mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
     SeLe4n.Erased.mk {}
   /-- WS-SX SX53.3 part 3.1 (D101): **the address space's top-level entries**,
-      the 512 the walk reads first (`TableEntries`), built with the root. -/
+      the 512 the walk reads first (`TableEntries`), built with the root.
+      Each names the level-1 table installed there, and that table's entries
+      the next level's: the only record of the tables the address space holds,
+      as seL4's page-table entries are. -/
   topEntries : TableEntries := TableEntries.fresh ()
-  /-- WS-ZA ZA5.4: the slot cell a table removal has just taken out of
-      `tables`, on its way back to the table (`TableSlotCell`). -/
-  tableSlotSpare : TableSlotCell := Squash.mk []
 
 namespace VSpaceRoot
 
@@ -325,16 +259,14 @@ namespace VSpaceRoot
   simp [withMappings, mappings]
 
 @[simp] theorem asid_withMappings (r : VSpaceRoot) (f) : (r.withMappings f).asid = r.asid := rfl
-@[simp] theorem tables_withMappings (r : VSpaceRoot) (f) :
-    (r.withMappings f).tables = r.tables := rfl
 @[simp] theorem tableBase_withMappings (r : VSpaceRoot) (f) :
     (r.withMappings f).tableBase = r.tableBase := rfl
 @[simp] theorem topEntries_withMappings (r : VSpaceRoot) (f) :
     (r.withMappings f).topEntries = r.topEntries := rfl
 
 /-- The translation view of a root built with its fields. -/
-@[simp] theorem mappings_mk (a m b b' t g e c) :
-    (VSpaceRoot.mk a m b b' t g e c).mappings = m.out := rfl
+@[simp] theorem mappings_mk (a m b b' g e) :
+    (VSpaceRoot.mk a m b b' g e).mappings = m.out := rfl
 
 /-- **A root built with the default translation view holds no translation**. -/
 theorem mappings_vacant_of_ghost {r : VSpaceRoot}
@@ -360,15 +292,14 @@ theorem mappings_vacant_of_ghost {r : VSpaceRoot}
     (r.withEpochs f).mappings = r.mappings := rfl
 @[simp] theorem mappingEpochs_withMappings (r : VSpaceRoot) (f) :
     (r.withMappings f).mappingEpochs = r.mappingEpochs := rfl
-@[simp] theorem tables_withEpochs (r : VSpaceRoot) (f) : (r.withEpochs f).tables = r.tables := rfl
 @[simp] theorem tableBase_withEpochs (r : VSpaceRoot) (f) :
     (r.withEpochs f).tableBase = r.tableBase := rfl
 @[simp] theorem topEntries_withEpochs (r : VSpaceRoot) (f) :
     (r.withEpochs f).topEntries = r.topEntries := rfl
 
 /-- The epoch view of a root built with its fields. -/
-@[simp] theorem mappingEpochs_mk (a m b b' t g e c) :
-    (VSpaceRoot.mk a m b b' t g e c).mappingEpochs = g.out := rfl
+@[simp] theorem mappingEpochs_mk (a m b b' g e) :
+    (VSpaceRoot.mk a m b b' g e).mappingEpochs = g.out := rfl
 
 /-- **A root built with the default epoch view holds no epoch**: what a
 configured root's entry proves (`BootVSpaceRootEntry.hEpochs`), by `rfl` on its
@@ -377,276 +308,9 @@ theorem mappingEpochs_vacant_of_ghost {r : VSpaceRoot}
     (h : r.mappingEpochsGhost = SeLe4n.Erased.mk {}) : r.mappingEpochs.vacant := fun v => by
   simp [mappingEpochs, h]
 
-
-/-- WS-ZA ZA5.4: the slot cell in transit is no part of what a root is. -/
-@[simp] theorem with_tableSlotSpare (r : VSpaceRoot) (v : TableSlotCell) :
-    { r with tableSlotSpare := v } = r := by
-  cases r
-  simp only [VSpaceRoot.mk.injEq, true_and]
-  exact Subsingleton.elim _ _
-
 /-- **WS-BP BP7.1 (`v0.36.12`)**: the levels an address space's walk passes
 through below its root — 1, 2 and 3 in a 48-bit, 4 KiB-granule translation. -/
 def translationLevels : List Nat := [1, 2, 3]
-
-/-- The table this address space holds at `(level, index)`, if any. -/
-def slotAt? (root : VSpaceRoot) (level index : Nat) : Option PageTableSlot :=
-  root.tables.find? (fun s => s.level == level && s.index == index)
-
-/-- **Every level of the walk to `vaddr` is present** — the condition under which
-a frame can be mapped at `vaddr` in a carved address space. -/
-noncomputable def walkComplete (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  translationLevels.all fun l => (root.slotAt? l (PageTableSlot.indexOf l vaddr)).isSome
-
-/-- **The shallowest level the walk to `vaddr` is missing** — where
-`.pageTableMap` installs the next table, so a table is never installed below a
-level that is absent. -/
-noncomputable def missingLevel? (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
-  translationLevels.find? fun l => (root.slotAt? l (PageTableSlot.indexOf l vaddr)).isNone
-
-/-- **A frame may be mapped at `vaddr`**: the root owns a top-level table page
-and its walk to `vaddr` is complete.  A root with no table page has nowhere for a
-walk to start, so nothing is mapped into it — fail-closed.  Since `v0.36.13`
-every root a thread can run in has one: a carved root's is the page it was
-carved on, and a root the boot configures takes one from the binding's
-table-page pool (`MachineConfig.bootTablePool`,
-`Platform.Boot.bootRootTablesPlaced`).  The one root without a page is the
-kernel's own boot root, which no capability maps into. -/
-noncomputable def translationReady (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  root.tableBase.isSome && root.walkComplete vaddr
-
-theorem missingLevel?_none_iff_walkComplete (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    root.missingLevel? vaddr = none ↔ root.walkComplete vaddr = true := by
-  unfold missingLevel? walkComplete translationLevels
-  cases h1 : root.slotAt? 1 (PageTableSlot.indexOf 1 vaddr) <;>
-    cases h2 : root.slotAt? 2 (PageTableSlot.indexOf 2 vaddr) <;>
-    cases h3 : root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr) <;>
-    simp [List.find?, List.all, h1, h2, h3]
-
-/-- WS-ZA ZA5.4: **does the walk hold a table at `(level, index)`**, read as a
-first-order loop — `slotAt?`'s `find?` without its predicate closure or its
-`some` (`slotPresentIn_eq`). -/
-def slotPresentIn (level index : Nat) : List PageTableSlot → Bool
-  | [] => false
-  | s :: rest => (s.level == level && s.index == index) || slotPresentIn level index rest
-
-/-- WS-ZA ZA5.4: the table of the first slot at `(level, index)`, read as a
-first-order loop (`find?_bind_eq_slotTableIn`); `⟨0⟩` when there is none, which
-no reader consults (each asks `slotPresentIn` first). -/
-def slotTableIn (level index : Nat) : List PageTableSlot → SeLe4n.ObjId
-  | [] => ⟨0⟩
-  | s :: rest => if s.level == level && s.index == index then s.table else slotTableIn level index rest
-
-theorem slotPresentIn_eq (level index : Nat) (ts : List PageTableSlot) :
-    slotPresentIn level index ts = (ts.find? fun s => s.level == level && s.index == index).isSome := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotPresentIn, List.find?_cons]
-    cases s.level == level && s.index == index <;> simp [ih]
-
-/-- A `find?` of a slot followed by a read of its table is the first-order pair
-of loops. -/
-theorem find?_bind_eq_slotTableIn {β : Type} (level index : Nat) (ts : List PageTableSlot)
-    (g : SeLe4n.ObjId → Option β) :
-    (ts.find? fun s => s.level == level && s.index == index).bind (fun s => g s.table) =
-      if slotPresentIn level index ts then g (slotTableIn level index ts) else none := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotPresentIn, slotTableIn, List.find?_cons]
-    cases h : s.level == level && s.index == index <;> simp [ih]
-
-/-- WS-ZA ZA5.4: **does the walk hold `table` at `(level, index)`**, read as a
-first-order loop — `tables.contains` of that slot without building it
-(`slotHeldIn_eq`). -/
-noncomputable def slotHeldIn (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
-  | [] => false
-  | s :: rest =>
-    (s.level == level && s.index == index && s.table == table) || slotHeldIn level index table rest
-
-theorem slotHeldIn_eq (q : PageTableSlot) (ts : List PageTableSlot) :
-    slotHeldIn q.level q.index q.table ts = ts.contains q := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotHeldIn, List.contains_cons, ih]
-    congr 1
-    rw [Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, beq_iff_eq, PageTableSlot.ext_iff' (a := q)]
-    constructor
-    · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1.symm, h2.symm, h3.symm⟩
-    · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1.symm, h2.symm⟩, h3.symm⟩
-
-/-! ### The slot loops on machine words
-
-A slot holds its level and index as machine words, so the kernel matches them
-as words: the walk's index is a shift of the address's word
-(`PageTableSlot.indexOfW`), and no index is a `Nat`.  Each loop is its `Nat`
-loop at the words' values. -/
-
-/-- `slotPresentIn` with the level and index as machine words. -/
-def slotPresentInW (level index : UInt64) : List PageTableSlot → Bool
-  | [] => false
-  | s :: rest => (s.levelWord == level && s.indexWord == index) || slotPresentInW level index rest
-
-theorem slotPresentInW_eq (level index : UInt64) (ts : List PageTableSlot) :
-    slotPresentInW level index ts = slotPresentIn level.toNat index.toNat ts := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotPresentInW, slotPresentIn, ih, PageTableSlot.level, PageTableSlot.index,
-      PageTableSlot.toNat_beq]
-
-/-- `slotTableIn` with the level and index as machine words. -/
-def slotTableInW (level index : UInt64) : List PageTableSlot → SeLe4n.ObjId
-  | [] => ⟨0⟩
-  | s :: rest => if s.levelWord == level && s.indexWord == index then s.table
-      else slotTableInW level index rest
-
-theorem slotTableInW_eq (level index : UInt64) (ts : List PageTableSlot) :
-    slotTableInW level index ts = slotTableIn level.toNat index.toNat ts := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotTableInW, slotTableIn, ih, PageTableSlot.level, PageTableSlot.index,
-      PageTableSlot.toNat_beq]
-
-/-- `slotHeldIn` with the level and index as machine words. -/
-def slotHeldInW (level index : UInt64) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
-  | [] => false
-  | s :: rest =>
-    (s.levelWord == level && s.indexWord == index && s.table == table) ||
-      slotHeldInW level index table rest
-
-theorem slotHeldInW_eq (level index : UInt64) (table : SeLe4n.ObjId) (ts : List PageTableSlot) :
-    slotHeldInW level index table ts = slotHeldIn level.toNat index.toNat table ts := by
-  induction ts with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [slotHeldInW, slotHeldIn, ih, PageTableSlot.level, PageTableSlot.index,
-      PageTableSlot.toNat_beq]
-
-/-- WS-ZA ZA5.4: `walkComplete` unrolled over the three levels, each a
-first-order loop (`walkComplete_eq_unrolled`). -/
-noncomputable def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables &&
-  slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables &&
-  slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables
-
-theorem walkComplete_eq_unrolled : @walkComplete = @walkCompleteUnrolled := by
-  funext root vaddr
-  simp [walkComplete, walkCompleteUnrolled, translationLevels, slotAt?, slotPresentIn_eq,
-    Bool.and_assoc]
-
-/-- WS-ZA ZA5.4: `translationReady` over the unrolled walk, so the map check
-compiled before `walkComplete_eq_unrolled` does not keep the closure form
-(`translationReady_eq_unrolled`). -/
-noncomputable def translationReadyUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  root.tableBase.isSome && walkCompleteUnrolled root vaddr
-
-theorem translationReady_eq_unrolled : @translationReady = @translationReadyUnrolled := by
-  funext root vaddr
-  rw [translationReady, translationReadyUnrolled, walkComplete_eq_unrolled]
-
-/-- WS-ZA ZA5.4: `missingLevel?` unrolled over the three levels; each `some` is a
-constant (`missingLevel?_eq_unrolled`). -/
-noncomputable def missingLevelUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
-  if !slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then some 1
-  else if !slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then some 2
-  else if !slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then some 3
-  else none
-
-theorem missingLevel?_eq_unrolled : @missingLevel? = @missingLevelUnrolled := by
-  funext root vaddr
-  simp only [missingLevel?, missingLevelUnrolled, translationLevels, slotAt?, slotPresentIn_eq]
-  cases h1 : (root.tables.find? fun s => s.level == 1 && s.index == PageTableSlot.indexOf 1 vaddr) <;>
-    cases h2 : (root.tables.find? fun s => s.level == 2 && s.index == PageTableSlot.indexOf 2 vaddr) <;>
-    cases h3 : (root.tables.find? fun s => s.level == 3 && s.index == PageTableSlot.indexOf 3 vaddr) <;>
-    simp [List.find?, h1, h2, h3]
-
-/-- The unrolled walk on machine words: each level's index a shift of the
-address's word, each slot matched as words (`walkComplete_eq_words`). -/
-def walkCompleteW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables &&
-  slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables &&
-  slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables
-
-theorem walkCompleteW_eq (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    walkCompleteW root vaddr = walkCompleteUnrolled root vaddr := by
-  simp only [walkCompleteW, walkCompleteUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
-  rfl
-
-@[csimp] theorem walkComplete_eq_words : @walkComplete = @walkCompleteW := by
-  funext root vaddr; rw [walkCompleteW_eq, walkComplete_eq_unrolled]
-
-/-- `translationReady` on the walk's words (`translationReady_eq_words`). -/
-def translationReadyW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
-  root.tableBase.isSome && walkCompleteW root vaddr
-
-@[csimp] theorem translationReady_eq_words : @translationReady = @translationReadyW := by
-  funext root vaddr
-  rw [translationReady, translationReadyW, walkComplete_eq_words]
-
-/-- `missingLevel?` on the walk's words; each `some` is a constant
-(`missingLevel?_eq_words`). -/
-def missingLevelW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
-  if !slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then some 1
-  else if !slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then some 2
-  else if !slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then some 3
-  else none
-
-@[csimp] theorem missingLevel?_eq_words : @missingLevel? = @missingLevelW := by
-  funext root vaddr
-  rw [missingLevel?_eq_unrolled]
-  simp only [missingLevelW, missingLevelUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
-  rfl
-
-/-- WS-SX SX53.3 part 3.6: **the bits the walk to `vaddr` leaves undecoded**,
-seL4's `lookupPTSlot`'s `ptBitsLeft` on AArch64 (4 KiB granule, four levels):
-the walk starts at the root's entry with `9 * 3 + 12 = 39` bits left and each
-table it passes through takes 9, so it stops with 39 where the level-1 table is
-missing, 30 where the level-2 table is, 21 where the leaf (level-3) table is,
-and 12 (`seL4_PageBits`) at the leaf entry, where a 4 KiB frame is mapped.  A
-root with no table page has nowhere for the walk to start: 39.  The
-specification of the refusal's bits; the kernel answers the refusal itself
-with a constant per branch (`Kernel.Architecture.mapWalkRefusal_eq`), so this
-is not compiled. -/
-noncomputable def walkBitsLeft (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : UInt8 :=
-  if root.tableBase.isNone then 39
-  else if !slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then 39
-  else if !slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then 30
-  else if !slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then 21
-  else 12
-
-/-- **The walk leaves a page's bits exactly where a frame may be mapped**:
-`walkBitsLeft` is 12 (`seL4_PageBits`, `pageBitsForSize` of a 4 KiB frame)
-exactly when `translationReady` holds, so seL4's `ptBitsLeft !=
-pageBitsForSize(frameSize)` refusal is this kernel's `translationReady`
-refusal. -/
-theorem walkBitsLeft_eq_pageBits_iff (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    root.walkBitsLeft vaddr = 12 ↔ root.translationReady vaddr = true := by
-  rw [translationReady_eq_unrolled]
-  unfold walkBitsLeft translationReadyUnrolled walkCompleteUnrolled
-  cases hb : root.tableBase <;>
-    cases h1 : slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
-    cases h2 : slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>
-    cases h3 : slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;> simp
-
-/-- **A walk that stops short leaves 39, 30 or 21 bits**: the level-1, level-2
-or leaf table missing, as seL4's `lookupPTSlot` stops. -/
-theorem walkBitsLeft_of_not_translationReady (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
-    (h : root.translationReady vaddr = false) :
-    root.walkBitsLeft vaddr = 39 ∨ root.walkBitsLeft vaddr = 30 ∨
-      root.walkBitsLeft vaddr = 21 := by
-  rw [translationReady_eq_unrolled] at h
-  unfold walkBitsLeft
-  unfold translationReadyUnrolled walkCompleteUnrolled at h
-  cases hb : root.tableBase <;>
-    cases h1 : slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
-    cases h2 : slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>
-    cases h3 : slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;>
-    simp [hb, h1, h2, h3] at h ⊢
 
 /-- The translation an address holds, read on the proof-only view (WS-SX words
 row: the kernel reads the leaf entry, `Architecture.leafDescriptorAt`). -/
@@ -782,17 +446,6 @@ theorem mapPage_asid_eq
 /-- F-08 helper: `unmapPage` preserves the VSpace root ASID. -/
 @[simp] theorem unmapPage_asid (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     (root.unmapPage vaddr).asid = root.asid := rfl
-
-/-- WS-SX SX53.3 part 3.5.2: `mapPage` keeps the root's tables. -/
-theorem mapPage_tables_eq
-    (root root' : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
-    (perms : PagePermissions) (hMap : root.mapPage vaddr paddr perms = some root') :
-    root'.tables = root.tables := by
-  rw [mapPage_eq_some hMap]; rfl
-
-/-- WS-SX SX53.3 part 3.5.2: `unmapPage` keeps the root's tables. -/
-@[simp] theorem unmapPage_tables (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    (root.unmapPage vaddr).tables = root.tables := rfl
 
 @[simp] theorem unmapPage_tableBase (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     (root.unmapPage vaddr).tableBase = root.tableBase := rfl
@@ -965,9 +618,9 @@ theorem modeAdmits_not_execute_of_write {f : FrameObject} {p q : PagePermissions
 end FrameObject
 
 /-- **WS-BP BP7.1 (`v0.36.12`): where a page table is installed** — the address
-space, the level and the index of the slot that names it.  The other half of
-`VSpaceRoot.tables`: the two are written together, by `.pageTableMap` and
-`.pageTableUnmap`, so a table is installed in at most one slot at a time. -/
+space, the level and the index of the entry that names it.  The other half of
+that entry: the two are written together, by `.pageTableMap` and
+`.pageTableUnmap`, so a table is installed at one position at a time. -/
 structure PageTableInstall where
   root : SeLe4n.ObjId
   /-- The slot's level, as a machine word (`PageTableInstall.level`). -/
@@ -1015,11 +668,6 @@ structure PageTableObject where
   installRoot : SeLe4n.ObjId := ⟨0⟩
   installLevel : UInt64 := 0
   installIndex : UInt64 := 0
-  /-- WS-ZA ZA5.4: the cell the table's slot takes in the root that holds it,
-      kept here while it is installed nowhere (`TableSlotCell`).  A new
-      table's cell is part of the table's own memory: a retype carves it with
-      the object (`KernelObject.unshare` gives each its own). -/
-  slotCell : TableSlotCell := Squash.mk [⟨0, 0, ⟨0⟩⟩]
   /-- WS-SX SX53.3 part 3.1 (D101): **the table's 512 entries**, as a seL4 page
       table holds its PTEs (`TableEntries`), built with the table. -/
   entries : TableEntries := TableEntries.fresh ()
@@ -1071,13 +719,6 @@ table whose record is clear has every entry invalid. -/
 @[simp] theorem installedIn_uninstalled (p : PageTableObject) :
     p.uninstalled.installedIn = none := rfl
 
-/-- WS-ZA ZA5.4: the spare slot cell is no part of what a table is. -/
-@[simp] theorem with_slotCell (p : PageTableObject) (v : TableSlotCell) :
-    { p with slotCell := v } = p := by
-  cases p
-  simp only [PageTableObject.mk.injEq, true_and, and_true]
-  exact Subsingleton.elim _ _
-
 @[simp] theorem base_uninstalled (p : PageTableObject) : p.uninstalled.base = p.base := rfl
 
 @[simp] theorem entries_uninstalled (p : PageTableObject) :
@@ -1093,20 +734,20 @@ instance (p : PageTableObject) : Decidable p.wellFormed :=
 
 end PageTableObject
 
-/-- `BEq` for `VSpaceRoot`: the ASID, the table page and the intermediate
-tables (WS-BP BP7.1).  The translations live in the leaf tables, compared as
+/-- `BEq` for `VSpaceRoot`: the ASID, the table page and its entries.  The
+translations live in the leaf tables, compared as
 the objects they are; the root's flat view is proof-only. -/
 instance : BEq VSpaceRoot where
   beq a b :=
     a.asid == b.asid &&
     a.tableBase == b.tableBase &&
-    a.tables == b.tables
+    a.topEntries == b.topEntries
 
 /-- WS-H7: VSpaceRoot BEq soundness on the ASID. -/
 theorem VSpaceRoot.beq_sound (a b : VSpaceRoot) (h : (a == b) = true) :
     a.asid = b.asid := by
   simp only [BEq.beq, Bool.and_eq_true_iff, decide_eq_true_eq] at h
-  obtain ⟨⟨hAsid, _hBase⟩, _hTables⟩ := h
+  obtain ⟨⟨hAsid, _hBase⟩, _hEntries⟩ := h
   exact hAsid
 
 /-- Y2-D: BEq reflexivity for VSpaceRoot. -/
@@ -2510,6 +2151,102 @@ def isParentOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
 
 end CapDerivationEdge
 
+/-- **What each untyped was carved into** (ghost): seL4 finds a carved object
+through its mapping database alone, and these records are what the proofs state
+its derivation facts about (seL4's `untyped_mdb` and `untyped_inc`).  The
+kernel stores none of them. -/
+structure CarveRecords where
+  /-- The objects carved from each untyped that are still in the store. -/
+  kids : SeLe4n.ObjId → List UntypedChild
+  /-- The carved objects whose final capability is deleted: one that is retired
+  leaves the records, and one its finalisation left in use stays here. -/
+  lost : SeLe4n.ObjId → Prop
+
+namespace CarveRecords
+
+/-- Nothing carved. -/
+noncomputable def empty : CarveRecords := ⟨fun _ => [], fun _ => False⟩
+
+/-- Untyped `u` records the child `ch`, an object just carved, so not lost. -/
+noncomputable def record (r : CarveRecords) (u : SeLe4n.ObjId) (ch : UntypedChild) : CarveRecords :=
+  { kids := fun v => if v = u then ch :: r.kids u else r.kids v
+    lost := fun y => r.lost y ∧ y ≠ ch.objId }
+
+/-- **Object `x` leaves the records**, seL4's derivation splice: its recorder
+adopts its children, it records nothing, and it is lost no longer. -/
+noncomputable def retire (r : CarveRecords) (x : SeLe4n.ObjId) : CarveRecords :=
+  { kids := fun v => if v = x then [] else UntypedChild.adopt (r.kids v) x (r.kids x)
+    lost := fun y => r.lost y ∧ y ≠ x }
+
+/-- The objects `p` holds of are lost. -/
+noncomputable def lose (r : CarveRecords) (p : SeLe4n.ObjId → Prop) : CarveRecords :=
+  { r with lost := fun y => r.lost y ∨ p y }
+
+/-- **Untyped `u` records `x` among the objects carved from it** (ghost). -/
+def recordsChild (R : CarveRecords) (u x : SeLe4n.ObjId) : Prop :=
+  ∃ ch ∈ R.kids u, ch.objId = x
+
+/-- **`x` is memory carved from untyped `u`**: the transitive closure of the
+carve records, seL4's `untyped_mdb` "carved from". -/
+inductive CarvedFrom (R : CarveRecords) : SeLe4n.ObjId → SeLe4n.ObjId → Prop
+  | child {u x : SeLe4n.ObjId} : recordsChild R u x → CarvedFrom R u x
+  | trans {u v x : SeLe4n.ObjId} : CarvedFrom R u v → recordsChild R v x → CarvedFrom R u x
+
+/-- Memory is carved from an untyped only if the untyped records a child. -/
+theorem CarvedFrom.first {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (h : CarvedFrom R u x) : ∃ v, recordsChild R u v := by
+  induction h with
+  | child h => exact ⟨_, h⟩
+  | trans _ _ ih => exact ih
+
+/-- Memory is carved from an untyped only if some untyped records it. -/
+theorem CarvedFrom.last {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (h : CarvedFrom R u x) : ∃ v, recordsChild R v x := by
+  cases h with
+  | child h => exact ⟨_, h⟩
+  | trans _ h => exact ⟨_, h⟩
+
+/-- An untyped recording no child has nothing carved from it. -/
+theorem CarvedFrom.not_of_childless {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (hU : ∀ y, ¬ recordsChild R u y) : ¬ CarvedFrom R u x := fun h =>
+  let ⟨v, hv⟩ := h.first; hU v hv
+
+/-- An untyped with no record records nothing. -/
+theorem not_recordsChild_of_nil {R : CarveRecords} {u : SeLe4n.ObjId} (h : R.kids u = [])
+    (x : SeLe4n.ObjId) : ¬ recordsChild R u x := fun ⟨_, hc, _⟩ => by rw [h] at hc; cases hc
+
+/-- An untyped that records nothing has no record. -/
+theorem kids_eq_nil_of_not_recordsChild {R : CarveRecords} {u : SeLe4n.ObjId}
+    (h : ∀ x, ¬ recordsChild R u x) : R.kids u = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun ch hch => h ch.objId ⟨ch, hch, rfl⟩
+
+/-- A new record adds its own pair alone. -/
+theorem recordsChild_record {R : CarveRecords} {u v x : SeLe4n.ObjId} {ch : UntypedChild} :
+    recordsChild (R.record u ch) v x ↔ recordsChild R v x ∨ (v = u ∧ x = ch.objId) := by
+  unfold recordsChild CarveRecords.record
+  by_cases e : v = u
+  · subst e
+    simp only [if_pos, List.mem_cons, exists_eq_or_imp, true_and]
+    exact ⟨fun h => h.symm.imp id Eq.symm, fun h => h.symm.imp Eq.symm id⟩
+  · simp only [e, if_false, false_and, or_false]
+
+/-- **What a retire leaves recorded**: `x` records nothing and is recorded by
+nothing, and its recorder has taken its children over. -/
+theorem recordsChild_retire {R : CarveRecords} {v x y : SeLe4n.ObjId}
+    (h : recordsChild (R.retire x) v y) :
+    v ≠ x ∧ y ≠ x ∧
+      (recordsChild R v y ∨ (recordsChild R v x ∧ recordsChild R x y)) := by
+  obtain ⟨ch, hch, hy⟩ := h
+  unfold CarveRecords.retire at hch
+  by_cases e : v = x
+  · simp only [if_pos e] at hch; cases hch
+  · simp only [if_neg e] at hch
+    rcases UntypedChild.mem_adopt.mp hch with ⟨hc, hne⟩ | ⟨c, hc, hcx, k, hk, hkx, rfl⟩
+    · exact ⟨e, hy ▸ hne, .inl ⟨ch, hc, hy⟩⟩
+    · exact ⟨e, hy ▸ hkx, .inr ⟨⟨c, hc, hcx⟩, k, hk, hy⟩⟩
+
+end CarveRecords
+
 /-- The Capability Derivation Tree stored at the system level.
 
 WS-E4/C-03: A list of derivation edges forming a forest. Operations maintain
@@ -2534,6 +2271,9 @@ structure CapDerivationTree where
   mapping database links every capability.  A parentless slot no chain lists
   is a chain of its own.  Boot lays its capabilities in one chain. -/
   rootChainsGhost : SeLe4n.Erased (List (List SlotRef))
+  /-- What each untyped was carved into (ghost, `CarveRecords`).  Kept with the
+  tree, as the facts it states are about the tree. -/
+  carvesGhost : SeLe4n.Erased CarveRecords
   /-- A bound on the number of edges, kept as a word: the fuel of the link
   walks that read the tree (`SystemState.linkChildrenOf`, the revoke loop).
   Each added edge raises it by one and no other change lowers it. -/
@@ -2564,19 +2304,27 @@ the chains through the `next` and `prev` links that agree with them. -/
 noncomputable def rootChains (cdt : CapDerivationTree) : List (List SlotRef) :=
   cdt.rootChainsGhost.out
 
-/-- Two trees with the same edges, root chains, bound and issued lines are equal. -/
+/-- **What each untyped was carved into** (ghost). -/
+noncomputable def carves (cdt : CapDerivationTree) : CarveRecords :=
+  cdt.carvesGhost.out
+
+/-- Two trees with the same edges, root chains, carve records, bound and issued
+lines are equal. -/
 theorem ext {a b : CapDerivationTree} (hE : a.edges = b.edges) (hR : a.rootChains = b.rootChains)
-    (hB : a.edgeBound = b.edgeBound) (hI : a.issuedIrqLines = b.issuedIrqLines) : a = b := by
+    (hC : a.carves = b.carves) (hB : a.edgeBound = b.edgeBound) (hI : a.issuedIrqLines = b.issuedIrqLines) : a = b := by
   cases a; cases b
   simp only at hB hI; subst hB; subst hI
   have : _ = _ := SeLe4n.Erased.ext hE
   subst this
   have : _ = _ := SeLe4n.Erased.ext hR
+  subst this
+  have : _ = _ := SeLe4n.Erased.ext hC
   subst this; rfl
 
 /-- T2-C (H-2): The canonical empty CDT with no edges. -/
 def empty : CapDerivationTree :=
-  CapDerivationTree.mk (SeLe4n.Erased.mk []) (SeLe4n.Erased.mk []) 0 (by simp) {}
+  CapDerivationTree.mk (SeLe4n.Erased.mk []) (SeLe4n.Erased.mk [])
+    (SeLe4n.Erased.mk CarveRecords.empty) 0 (by simp) {}
 
 @[simp] theorem empty_edges : CapDerivationTree.empty.edges = [] := by
   simp [empty, edges]
@@ -2585,7 +2333,7 @@ def empty : CapDerivationTree :=
 not; its edges and chains as they were. -/
 def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
     CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
     (cdt.issuedIrqLines.set line issued)
 
 @[simp] theorem withIrqLineIssued_edges (cdt : CapDerivationTree) (line : Nat) (b : Bool) :
@@ -2604,11 +2352,47 @@ def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
     (b : Bool) :
     (cdt.withIrqLineIssued line b).issuedIrqLines = cdt.issuedIrqLines.set line b := rfl
 
+@[simp] theorem withIrqLineIssued_carves (cdt : CapDerivationTree) (line : Nat) (b : Bool) :
+    (cdt.withIrqLineIssued line b).carves = cdt.carves := rfl
+
+/-- The tree with its carve records rewritten by `f` (ghost): its edges, its
+chains and its issued lines as they were. -/
+@[inline] def withCarves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) : CapDerivationTree :=
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost (cdt.carvesGhost.map f) cdt.edgeBound
+    cdt.edges_le cdt.issuedIrqLines
+
+@[simp] theorem withCarves_carves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).carves = f cdt.carves := SeLe4n.Erased.out_map _ _
+
+@[simp] theorem withCarves_edges (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).edges = cdt.edges := rfl
+
+@[simp] theorem withCarves_rootChains (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) : (cdt.withCarves f).rootChains = cdt.rootChains := rfl
+
+@[simp] theorem withCarves_edgeBound (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) : (cdt.withCarves f).edgeBound = cdt.edgeBound := rfl
+
+@[simp] theorem withCarves_issuedIrqLines (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).issuedIrqLines = cdt.issuedIrqLines := rfl
+
+/-- Rewriting the carve records by nothing keeps the tree. -/
+@[simp] theorem withCarves_id (cdt : CapDerivationTree) :
+    cdt.withCarves id = cdt := by
+  have h : cdt.carvesGhost.map id = cdt.carvesGhost :=
+    SeLe4n.Erased.ext (SeLe4n.Erased.out_map _ _)
+  unfold withCarves
+  simp only [h]
+
+@[simp] theorem empty_carves : CapDerivationTree.empty.carves = CarveRecords.empty :=
+  SeLe4n.Erased.out_mk _
+
 /-- WS-ZA ZA6.32: the tree with its issued-line set in a cell of its own
 (`InterruptLineSet.fresh`), so the first issue after boot writes it in place.
 The tree itself (`withFreshIrqLines_eq`). -/
 def withFreshIrqLines (cdt : CapDerivationTree) : CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
     cdt.issuedIrqLines.fresh
 
 theorem withFreshIrqLines_eq (cdt : CapDerivationTree) : cdt.withFreshIrqLines = cdt := by
@@ -2624,7 +2408,7 @@ capability in the mapping database. -/
 def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map ({ parent, child, op } :: ·)) cdt.rootChainsGhost
-    (cdt.edgeBound + 1)
+    cdt.carvesGhost (cdt.edgeBound + 1)
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem addEdge_edges (cdt : CapDerivationTree) (parent child : SlotRef)
@@ -2634,6 +2418,10 @@ def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
 
 @[simp] theorem addEdge_rootChains (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : (cdt.addEdge parent child op).rootChains = cdt.rootChains := rfl
+
+@[simp] theorem addEdge_carves (cdt : CapDerivationTree) (parent child : SlotRef)
+    (op : DerivationOp) :
+    (cdt.addEdge parent child op).carves = cdt.carves := rfl
 
 @[simp] theorem addEdge_edgeBound (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : (cdt.addEdge parent child op).edgeBound = cdt.edgeBound + 1 := rfl
@@ -2650,13 +2438,16 @@ def appendRoot (cdt : CapDerivationTree) (r : SlotRef) : CapDerivationTree :=
     (cdt.rootChainsGhost.map fun cs => match cs with
       | [] => [[r]]
       | c :: rest => (c ++ [r]) :: rest)
-    cdt.edgeBound cdt.edges_le cdt.issuedIrqLines
+    cdt.carvesGhost cdt.edgeBound cdt.edges_le cdt.issuedIrqLines
 
 @[simp] theorem appendRoot_edges (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).edges = cdt.edges := rfl
 
 @[simp] theorem appendRoot_issuedIrqLines (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).issuedIrqLines = cdt.issuedIrqLines := rfl
+
+@[simp] theorem appendRoot_carves (cdt : CapDerivationTree) (r : SlotRef) :
+    (cdt.appendRoot r).carves = cdt.carves := rfl
 
 @[simp] theorem appendRoot_edgeBound (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).edgeBound = cdt.edgeBound := rfl
@@ -3333,7 +3124,7 @@ def spliceNode (cdt : CapDerivationTree) (node : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (spliceEdges · node))
     (SeLe4n.Erased.mk (if hasParentEdge cdt.edges node then cdt.rootChains.map (replaceSlot node [])
       else spliceRootChains cdt.rootChains node (cdt.childrenOf node)))
-    cdt.edgeBound
+    cdt.carvesGhost cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map] using
       Nat.le_trans (spliceEdges_length_le _ node) cdt.edges_le) cdt.issuedIrqLines
 
@@ -3349,6 +3140,9 @@ theorem spliceNode_rootChains (cdt : CapDerivationTree) (node : SlotRef) :
       if hasParentEdge cdt.edges node then cdt.rootChains.map (replaceSlot node [])
       else spliceRootChains cdt.rootChains node (cdt.childrenOf node) := by
   unfold rootChains spliceNode; exact SeLe4n.Erased.out_mk _
+
+@[simp] theorem spliceNode_carves (cdt : CapDerivationTree) (node : SlotRef) :
+    (cdt.spliceNode node).carves = cdt.carves := rfl
 
 @[simp] theorem spliceNode_edgeBound (cdt : CapDerivationTree) (node : SlotRef) :
     (cdt.spliceNode node).edgeBound = cdt.edgeBound := rfl
@@ -3375,7 +3169,8 @@ outside the tree moves nothing.
 tree: every delete splices its slot out of it (`spliceNode`). -/
 def moveNode (cdt : CapDerivationTree) (old new : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (moveEdges · old new))
-    (cdt.rootChainsGhost.map (·.map (·.map (renameSlot old new)))) cdt.edgeBound
+    (cdt.rootChainsGhost.map (·.map (·.map (renameSlot old new)))) cdt.carvesGhost
+    cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map, moveEdges] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem moveNode_issuedIrqLines (cdt : CapDerivationTree) (old new : SlotRef) :
@@ -3388,6 +3183,9 @@ def moveNode (cdt : CapDerivationTree) (old new : SlotRef) : CapDerivationTree :
 theorem moveNode_rootChains (cdt : CapDerivationTree) (old new : SlotRef) :
     (cdt.moveNode old new).rootChains = cdt.rootChains.map (·.map (renameSlot old new)) := by
   unfold rootChains moveNode; exact SeLe4n.Erased.out_map _ _
+
+@[simp] theorem moveNode_carves (cdt : CapDerivationTree) (old new : SlotRef) :
+    (cdt.moveNode old new).carves = cdt.carves := rfl
 
 @[simp] theorem moveNode_edgeBound (cdt : CapDerivationTree) (old new : SlotRef) :
     (cdt.moveNode old new).edgeBound = cdt.edgeBound := rfl
@@ -3574,7 +3372,8 @@ exchanged in every edge and root chain, so each slot takes the other's parent,
 children and place among its siblings. -/
 def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (·.map (swapEdge a b)))
-    (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.edgeBound
+    (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.carvesGhost
+    cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem exchangeNodes_issuedIrqLines (cdt : CapDerivationTree) (a b : SlotRef) :
@@ -3587,6 +3386,9 @@ def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree 
 theorem exchangeNodes_rootChains (cdt : CapDerivationTree) (a b : SlotRef) :
     (cdt.exchangeNodes a b).rootChains = cdt.rootChains.map (·.map (swapSlot a b)) := by
   unfold rootChains exchangeNodes; exact SeLe4n.Erased.out_map _ _
+
+@[simp] theorem exchangeNodes_carves (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).carves = cdt.carves := rfl
 
 @[simp] theorem exchangeNodes_edgeBound (cdt : CapDerivationTree) (a b : SlotRef) :
     (cdt.exchangeNodes a b).edgeBound = cdt.edgeBound := rfl

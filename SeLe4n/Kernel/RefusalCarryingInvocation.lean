@@ -2072,14 +2072,17 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                   · intro hA
                     simp only [dispatchInvocationBy, hTgt, hD, hX, hO,
                       vspaceMapOrRemapFromFrameCap_of_admitted tid executingCore args st frameSlot
-                        frameCap frame rootId hRs hA]
+                        frameCap frame rootId hRs (by
+                          have hWin := hA
+                          simp only [vspaceMapAdmittedAt, Bool.and_eq_true] at hWin
+                          simpa [hWin.1.1.1.1.1.1.1.1.1.1.1.2] using hC') hA]
                   · intro _ e hE
                     simp only [dispatchInvocationBy, hTgt, hD, hX, hO, vspaceMapOrRemapFromFrameCap, hRs,
-                      hLive', Bool.false_eq_true, ↓reduceIte,
-                      vspaceMapFromFrameCap_of_freshRefusalAt hRs hFA hLive' hC' hE]
+                      hLive', Bool.false_eq_true, ↓reduceIte, hFA, hC',
+                      vspaceMapFromFrameCap_of_freshRefusalAt hRs hFA hLive' hE]
                   · intro hA hNo
                     obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
-                    rw [vspaceMapAdmittedAt_of_freshRefusalAt_none hFA hLive' hC' hRA hNo] at hA
+                    rw [vspaceMapAdmittedAt_of_freshRefusalAt_none hFA hLive' hRA hNo] at hA
                     cases hA
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case vspaceUnmap =>
