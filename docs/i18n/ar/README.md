@@ -115,7 +115,7 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
   رفع السرية، يُقرأ عبر قدرة `auditTrail`
 - **طبقة براهين مركّبة** — يجمع `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) حزمة لامتغيّرات كل نظام فرعي
-  (المجدول، القدرات، IPC واقترانه بالمجدول، دورة الحياة، سجل الخدمات، VSpace،
+  (المجدول، القدرات، IPC واقترانه بالمجدول، دورة الحياة، VSpace،
   ما بين الأنظمة الفرعية، اتساق TLB وذاكرة التعليمات المؤقتة، إسقاط TLB، سجل تدقيق
   رفع السرية، وتوافق كل بنية مربوطة مع شبحها) في التزام واحد يُحمل من الإقلاع عبر كل
   عملية
@@ -124,9 +124,6 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 - **حالة بثلاث مراحل** — تتجمّد مرحلة البناء ذات شواهد اللامتغيّرات إلى تمثيل ثابت
   مع برهان تكافؤ البحث؛ وتغطي العمليات المجمّدة الاستدعاءات التي يسردها
   `frozenOpCoverage`، ويثبّتها `frozenOpCoverage_count`
-- **سجل الخدمات** — امتداد في seLe4n غير موجود في seL4: تُسجَّل الخدمات ويُبحث عنها
-  عبر قدرة `serviceRegistry` وتُدوَّن على نقطة النهاية التي تخدمها؛ وتُترك سياسة
-  الاعتماديات، كما في seL4، لمدير خدمات في فضاء المستخدم
 
 ## الحالة الراهنة
 
@@ -215,11 +212,11 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4: nightly det
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -251,7 +248,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -290,7 +286,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **زمن استجابة محدود** | لا حدّ WCRT رسمي | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`، مُبرهَن على وحدات الحيوية |
 | **مخزن الكائنات** | كائنات في عناوين فيزيائية | مصفوفة مفهرسة بمعرّف الكائن: البحث أو الكتابة خانة واحدة؛ وعُقد CNode مصفوفات خانات مسطّحة كما في seL4 |
 | **تعيين الذاكرة** | لا تفرض النواة W^X | فرض W^X لكل إطار لامتغيّرًا؛ وفحوص نوع الذاكرة ترفض الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM |
-| **إدارة الخدمات** | خارج النواة | سجل خدمات تتحكم فيه القدرات على نقطة النهاية؛ وسياسة الاعتماديات في فضاء المستخدم |
 | **البراهين** | Isabelle/HOL، على شيفرة C عبر التنقيح | Lean 4، بجوار الانتقالات القابلة للتنفيذ؛ صفر sorry/axiom (العدد في الجدول أعلاه) |
 | **المنصة** | HAL على مستوى C | صنف الأنواع `PlatformBinding` بعقود حدود مُنمَّطة وطبقة HAL بلغة Rust |
 

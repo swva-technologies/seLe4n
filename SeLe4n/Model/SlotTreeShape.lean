@@ -90,7 +90,6 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   | .auditTrail _ => none
   | .schedControl _ => none
   | .irqControl _ => none
-  | .serviceRegistry _ => none
   | .irqHandler l => some (irqNodeIdW l)
   | .asidControl _ => none
   | .asidPool p => some p
@@ -103,7 +102,7 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   | .replyCap r => r.toObjId.word
   | .irqHandler l => (irqNodeIdW l).word
   | .asidPool p => p.word
-  | .auditTrail _ | .schedControl _ | .irqControl _ | .serviceRegistry _ | .asidControl _ => 0
+  | .auditTrail _ | .schedControl _ | .irqControl _ | .asidControl _ => 0
 
 theorem Capability.namedObject_of_namedWord {c : Capability} (h : c.namedWord ≠ 0) :
     c.namedObject = some ⟨c.namedWord⟩ := by

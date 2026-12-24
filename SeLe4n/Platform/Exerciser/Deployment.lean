@@ -255,12 +255,6 @@ def schedControlSlotBase : Nat := 16
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def irqControlSlot : Nat := 20
 
-/-- **WS-SX SX6.7**: the root task's service-registry slot, past the root
-    server's frame and tables (`rootServerFrameSlot` and the three after it),
-    which no scenario fills.  `rust/sele4n-hal/src/smp_exercisers.rs` names it
-    `SERVICE_REGISTRY_SLOT`. -/
-def serviceRegistrySlot : Nat := 36
-
 /-- **WS-SX SX53.2 part 3**: the root CNode slot of the root task's capability
     to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), a retype window's
     slot past the empty slots the refusal and walk scenarios name (48 to 52).
@@ -366,7 +360,7 @@ def rootIpcBufferVAddr : Nat := 2 <<< 39
     the partner thread, endpoint and reply object, and in slot 0 the scheduling
     context (slot 9 is left free for the reply capability the exerciser mints
     from slot 8, and slots 10 to 15 for what it copies and carves), the
-    interrupt control, the service registry (`serviceRegistrySlot`), each
+    interrupt control, each
     core's scheduling control, the audit trail's
     capability with read and write (`Capability.auditTrailManage`), and one
     per further extension's untyped (`extraUntypeds`, `count` of them), and
@@ -388,7 +382,6 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat 8, rpi5InitialCap replyId [.read, .write, .grant])
   , (SeLe4n.Slot.ofNat 0, rpi5InitialCap schedContextId [.read, .write])
   , (SeLe4n.Slot.ofNat irqControlSlot, Capability.irqControl)
-  , (SeLe4n.Slot.ofNat serviceRegistrySlot, Capability.serviceRegistry)
   , (SeLe4n.Slot.ofNat asidPoolSlot, Capability.asidPoolOf bootAsidPoolId)
   , (SeLe4n.Slot.ofNat emptyAsidPoolSlot, Capability.asidPoolOf emptyBootAsidPoolId)
   , (SeLe4n.Slot.ofNat asidControlSlot, Capability.asidControl)

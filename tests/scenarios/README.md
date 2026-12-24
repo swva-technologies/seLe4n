@@ -24,7 +24,7 @@ The framework now defines and enforces:
 Each scenario entry includes:
 
 - `id` — immutable scenario identifier,
-- `subsystem` — owning semantic area (ipc, cspace, service, architecture, etc.),
+- `subsystem` — owning semantic area (ipc, cspace, scheduler, architecture, etc.),
 - `risk_tags` — auditable risk classification tags,
 - `replay_tier` — `smoke` or `nightly`,
 - `deterministic_seed` — required for `nightly` scenarios,

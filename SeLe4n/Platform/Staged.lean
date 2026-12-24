@@ -647,7 +647,7 @@ import SeLe4n.Kernel.Capability.Invariant.Preservation.DeleteProgress
 import SeLe4n.Kernel.InformationFlow.ObservableStatePerCore
 -- WS-SM SM8.B: per-core non-interference — `crossCoreNonInterference` (plan
 -- Theorem 3.3.1), `nonInterference_perCore` (the single-core NI surface
--- generalised to every core), the thirty-five per-operation lifts with their
+-- generalised to every core), the thirty-two per-operation lifts with their
 -- boot-core confinement lemmas *derived* rather than assumed (which discharges
 -- the SM4.C / SM4.D `hOtherIdle` obligation for those operations),
 -- `niStepCoverage_perCore`, non-interference under the SM3 two-phase-locking
@@ -709,7 +709,7 @@ import SeLe4n.Kernel.InformationFlow.NotificationLendTwoRun
 -- single-core dispatch non-interference witnesses to the per-core statement.
 import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
 -- WS-SM SM8.B: non-interference at the transitions that genuinely write a
--- *remote* core.  `NonInterferencePerCore`'s thirty-five lifts are all confined
+-- *remote* core.  `NonInterferencePerCore`'s thirty-two lifts are all confined
 -- to the boot core, so `crossCoreNonInterference`'s interesting direction had no
 -- instantiation at a real cross-core transition; this module supplies nineteen, over
 -- pre-state-computed write sets (`observableSlotsConfinedToCores`, including the

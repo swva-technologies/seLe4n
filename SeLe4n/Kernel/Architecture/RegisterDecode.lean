@@ -219,12 +219,12 @@ A long message-info word on one of those reads no IPC-buffer word and cannot be
 refused or clamped by the buffer.  No wildcard: a new syscall states its
 answer. -/
 def syscallReadsOverflow : SyscallId → Bool
-  | .send | .call | .reply | .replyRecv | .schedContextConfigure | .serviceRegister
+  | .send | .call | .reply | .replyRecv | .schedContextConfigure
   | .cspaceMint | .cspaceCopy | .untypedRetype => true
   | .notificationSignal | .declassifySignal | .receive | .notificationWait | .yield
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction | .declassify
-  | .auditRead | .auditDrain | .serviceRevoke | .serviceQuery | .schedContextBind
+  | .auditRead | .auditDrain | .schedContextBind
   | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
   | .pageTableUnmap | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck
@@ -266,7 +266,7 @@ open SeLe4n.Kernel.Architecture.IpcBufferRead in
 
     **Why this exists:** `arm64DefaultLayout.msgRegs` provides 4 inline
     positions (x2..x5). Syscalls with 5+ message registers (e.g.,
-    `serviceRegister`, `schedContextConfigure`, `cspaceMint`) encode the overflow into the
+    `schedContextConfigure`, `cspaceMint`) encode the overflow into the
     thread's IPC buffer. Without this merge step, the Lean kernel would
     reject every such Rust-encoded syscall — the critical `R-ABI-C01`
     finding.
@@ -1023,7 +1023,7 @@ def routedInvocation : SyscallId → Bool
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .serviceRevoke | .serviceQuery | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
+  | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbBindNotification | .tcbUnbindNotification | .tcbSuspend | .tcbResume
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
@@ -1052,11 +1052,11 @@ theorem routedInvocationSid?_some {n : Nat} {sid : SyscallId}
 
 /-- WS-ZA ZA5.2, ZA5.5: the capability invocations the register file routes as
 `overflowOne`: those whose arguments are the layout's message registers and
-overflow words (one for the configure, the service register and the CNode copy,
+overflow words (one for the configure and the CNode copy,
 two for the CNode mint and three for the untyped retype, WS-SX SX6.3), whose
 taint step is the identity and whose rights are checked in the classic order. -/
 def routedOverflowOne : SyscallId → Bool
-  | .schedContextConfigure | .serviceRegister | .cspaceMint | .cspaceCopy
+  | .schedContextConfigure | .cspaceMint | .cspaceCopy
   | .untypedRetype => true
   | _ => false
 

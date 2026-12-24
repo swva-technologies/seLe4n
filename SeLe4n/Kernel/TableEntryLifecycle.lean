@@ -728,8 +728,8 @@ theorem retireFinalisedObject_preserves_tableEntriesAgree (ec : Concurrency.Core
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
   · exact tableEntriesAgree_of_tableLinksKept (tableLinksKept_of_objects (retireIrqNode_objects _ _))
       hRefs hA
-  have hFr := finaliseReleased_frame target st hInv
-  generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
+  have hFr := finaliseFinalObject_frame target st hInv
+  generalize finaliseFinalObject target st = sf at hFr ⊢
   have hKf := tableLinksKept_of_finaliseWriteAny hFr.write
   have hRoot : ∀ (id : SeLe4n.ObjId) (r : VSpaceRoot),
       (retireFinalObject ec target finalWord sf).objects[id]? = some (.vspaceRoot r) →

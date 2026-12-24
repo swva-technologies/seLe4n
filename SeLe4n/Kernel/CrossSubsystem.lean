@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.Service.Registry.Invariant
+import SeLe4n.Kernel.Architecture.Adapter
 import SeLe4n.Kernel.SchedContext.Invariant
 -- AD1/F-01: Integrate orphaned SchedContext preservation modules into
 -- the production proof chain. These cannot live in SchedContext/Invariant.lean
@@ -31,9 +31,9 @@ import SeLe4n.Kernel.Capability.Invariant.Defs
 /-!
 # R4-E: Cross-Subsystem Invariant Definitions
 
-Defines cross-subsystem invariants that bridge lifecycle, service registry,
+Defines cross-subsystem invariants that bridge lifecycle,
 and IPC subsystems. These predicates ensure coherence across kernel subsystem
-boundaries when objects are retyped, services are revoked, or queues are
+boundaries when objects are retyped or queues are
 modified.
 
 ## Predicates
@@ -535,7 +535,7 @@ theorem untypedRegionsDisjoint_frame
 untyped regions (same regionBase/regionSize for every existing `.untyped`
 entry), hence preserves `untypedRegionsDisjoint`. This is the preservation
 shape for all capability ops (mint/copy/move/delete → CNode writes), IPC ops
-(TCB/endpoint/notification writes), scheduler ops, and service ops. -/
+(TCB/endpoint/notification writes) and scheduler ops. -/
 theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     (st st' : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject)
     (hNotUntyped : ∀ ut, obj ≠ .untyped ut)
@@ -562,22 +562,19 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
       rw [ObjectStore.getElem?_insert_ne _ _ hEq₂ hObjInv] at h₂
       exact hPre oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
 
-/-- R4-E.1 + T5-J + Z9-D + AE5-C: Cross-subsystem invariant composing
-    registry endpoint validity, interface validity, stale queue reference
-    exclusion, notification wait-list reference validity, and SchedContext
+/-- R4-E.1 + T5-J + Z9-D: Cross-subsystem invariant composing stale queue
+    reference exclusion, notification wait-list reference validity, and SchedContext
     cross-subsystem coherence predicates (Z9-A/B/C).
     Checked at every kernel entry/exit point via `proofLayerInvariantBundle`.
 
     U6-L (U-M14): **Cross-subsystem invariant composition gap**. This
-    invariant is the conjunction of 9 subsystem predicates. The conjunction
+    invariant is the conjunction of 7 subsystem predicates. The conjunction
     may not be the strongest composite invariant — there may exist cross-
     subsystem interference properties that are not captured by the individual
     predicates. For example:
 
-    - An IPC operation that modifies an endpoint queue may affect service
-      registry consistency if the endpoint is a service's bound endpoint.
-    - A capability revocation that removes a CNode slot may invalidate a
-      service's registered endpoint capability.
+    - A retype that creates an object may affect the run queue's view of a
+      thread if the new object reuses an id a queue still names.
 
     Currently, each subsystem's preservation proofs discharge their own
     invariant independently. Cross-subsystem interference is handled by
@@ -586,8 +583,8 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
 
     Z9-D: Extended from 5 to 8 predicates with SchedContext cross-subsystem
     coherence: store consistency, non-dual-binding, and run-queue consistency.
-    AE5-C (SVC-04): Extended from 8 to 9 predicates with `registryInterfaceValid`,
-    closing the gap where cross-subsystem coverage omitted interface validity.
+    The two service registry predicates (`registryEndpointValid`,
+    `registryInterfaceValid`) left with the registry.
     
     WS-AM AM4-A (AL6-C hygiene): Extended from 10 to 11 predicates
     with `lifecycleObjectTypeLockstep`, elevating the AL6-C
@@ -609,25 +606,26 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     consistency of the graph's edges and the graph's acyclicity and count
     bound.
 
+    WS-SX (service registry removal): Narrowed from 9 to 7 predicates.  The
+    kernel's service registry is removed (seL4 has none; naming belongs to user
+    space), and with it its two conjuncts: every registration names an
+    endpoint, and every registration names an installed interface.
+
     M-08/AH5-C: **Cross-subsystem composition coverage assessment**.
-    Current: 9 predicates in `crossSubsystemInvariant`. Coverage:
+    Current: 7 predicates in `crossSubsystemInvariant`. Coverage:
       - Frame lemmas: ALL 34 kernel operations that modify `objects` have
         per-operation frame lemmas (AD4 portfolio + AM4-E cluster).
       - Pairwise disjointness: most pairs are structurally disjoint
         (different fields: scheduler vs objects vs cdt). Remaining gap
-        scenarios:
-        (1) IPC queue membership ↔ service registry endpoint tracking
-        (2) Capability revocation ↔ service endpoint lifecycle
+        scenario: IPC queue membership ↔ object retype and retire
       - Assessment: no known concrete violation. The gap is theoretical —
         frame lemmas ensure each operation preserves the predicates
-        individually. The missing piece is a formal proof that ALL **9**
+        individually. The missing piece is a formal proof that ALL **7**
         predicates compose correctly under arbitrary interleaving of all
         34 operations (exponential combinatorics; recorded as a post-1.0
         hardening candidate — registered in `docs/REGISTERED_DEBT.md`,
         Registered debt index, C.1). -/
 def crossSubsystemInvariant (st : SystemState) : Prop :=
-  registryEndpointValid st ∧
-  registryInterfaceValid st ∧  -- AE5-C (SVC-04): Added
   noStaleEndpointQueueReferences st ∧
   noStaleNotificationWaitReferences st ∧
   schedContextStoreConsistent st ∧
@@ -639,44 +637,37 @@ def crossSubsystemInvariant (st : SystemState) : Prop :=
 /-- Z9-D: Projection — extract `schedContextStoreConsistent` from the bundle. -/
 theorem crossSubsystemInvariant_to_schedContextStoreConsistent
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    schedContextStoreConsistent st := h.2.2.2.2.1
+    schedContextStoreConsistent st := h.2.2.1
 
 /-- Z9-D: Projection — extract `schedContextNotDualBound` from the bundle. -/
 theorem crossSubsystemInvariant_to_schedContextNotDualBound
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    schedContextNotDualBound st := h.2.2.2.2.2.1
+    schedContextNotDualBound st := h.2.2.2.1
 
 /-- Z9-D: Projection — extract `schedContextRunQueueConsistent` from the bundle. -/
 theorem crossSubsystemInvariant_to_schedContextRunQueueConsistent
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    schedContextRunQueueConsistent st := h.2.2.2.2.2.2.1
-
-/-- AE5-C: Projection — extract `registryInterfaceValid` from the bundle. -/
-theorem crossSubsystemInvariant_to_registryInterfaceValid
-    (st : SystemState) (h : crossSubsystemInvariant st) :
-    registryInterfaceValid st := h.2.1
+    schedContextRunQueueConsistent st := h.2.2.2.2.1
 
 /-- WS-AM AM4-B (AL6-C hygiene): Projection — extract
-`lifecycleObjectTypeLockstep` from the bundle. Eighth conjunct of the
-9-tuple (AK8-A appended `untypedRegionsDisjoint` after). -/
+`lifecycleObjectTypeLockstep` from the bundle. Sixth conjunct of the
+7-tuple (AK8-A appended `untypedRegionsDisjoint` after). -/
 theorem crossSubsystemInvariant_to_lifecycleObjectTypeLockstep
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    lifecycleObjectTypeLockstep st := h.2.2.2.2.2.2.2.1
+    lifecycleObjectTypeLockstep st := h.2.2.2.2.2.1
 
 /-- AK8-A (WS-AK / C-M01): Projection — extract `untypedRegionsDisjoint`
-from the bundle. Last conjunct of the 9-tuple. -/
+from the bundle. Last conjunct of the 7-tuple. -/
 theorem crossSubsystemInvariant_to_untypedRegionsDisjoint
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    untypedRegionsDisjoint st := h.2.2.2.2.2.2.2.2
+    untypedRegionsDisjoint st := h.2.2.2.2.2.2
 
 /-- R4-E.1 + T5-J + Z9-D + AE5-C + AF1-B3 + AM4-C + AK8-A: The default
-    state satisfies crossSubsystemInvariant. All 9 predicates hold
+    state satisfies crossSubsystemInvariant. All 7 predicates hold
     vacuously because the empty state has no objects. -/
 theorem default_crossSubsystemInvariant :
     crossSubsystemInvariant (default : SystemState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact (default_registryInvariant).1
-  · exact (default_registryInvariant).2
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro oid ep h
     rw [SystemState.default_objects_getElem?] at h; cases h
   · -- T5-H: noStaleNotificationWaitReferences — vacuously true for empty objects
@@ -702,7 +693,7 @@ theorem default_crossSubsystemInvariant :
 -- W2-B (H-1): Cross-subsystem invariant composition gap documentation
 -- ============================================================================
 
-/-- W2-B (H-1) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: **Composition gap acknowledgment.** The 9-predicate
+/-- W2-B (H-1) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: **Composition gap acknowledgment.** The 7-predicate
     conjunction `crossSubsystemInvariant` may not be the strongest composite
     invariant: there may exist cross-subsystem interference properties not
     captured by the individual predicates.
@@ -713,10 +704,6 @@ theorem default_crossSubsystemInvariant :
     preserve the other predicate. This covers:
     - `noStaleEndpointQueueReferences_frame` (objects-only ops)
     - `noStaleNotificationWaitReferences_frame` (objects-only ops)
-    - `registryEndpointValid_holds` (every state, since WS-ZA ZA5.9: the
-      registry is read off the endpoints)
-    - `registryInterfaceValid_frame` (ops keeping the endpoints' service records
-      and the interface registry)
     - `schedContextStoreConsistent_frame` (objects-only ops) [Z9-F]
     - `schedContextNotDualBound_frame` (objects-only ops) [Z9-F]
     - `schedContextRunQueueConsistent_frame` (scheduler.runnable+objects-only ops) [Z9-F]
@@ -728,8 +715,6 @@ theorem default_crossSubsystemInvariant :
 theorem crossSubsystemInvariant_composition_gap_documented
     (st : SystemState) :
     crossSubsystemInvariant st →
-    registryEndpointValid st ∧
-    registryInterfaceValid st ∧
     noStaleEndpointQueueReferences st ∧
     noStaleNotificationWaitReferences st ∧
     schedContextStoreConsistent st ∧
@@ -742,7 +727,7 @@ theorem crossSubsystemInvariant_composition_gap_documented
 -- W6-C: Cross-subsystem invariant composition note
 -- ============================================================================
 
-/- W6-C (L-6) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: The canonical cross-subsystem invariant is the 9-predicate
+/- W6-C (L-6) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: The canonical cross-subsystem invariant is the 7-predicate
    conjunction `crossSubsystemInvariant` above (extended from 5 in Z9-D).
    The previous parameterized predicate list (`crossSubsystemPredicates`) and
    its count witness have been removed — they duplicated the conjunction without
@@ -774,7 +759,7 @@ theorem crossSubsystemInvariant_composition_gap_documented
 inductive StateField where
   | machine | objects | objectIndex | objectIndexSet
   | scheduler | lifecycle
-  | interfaceRegistry | idPools | asidPools | globalVSpaceRoot
+  | idPools | asidPools | globalVSpaceRoot
   | cdt
   | tlb | tlbShootdown
   | perCoreTlb | perCoreICache | pendingIcacheMaintenance | physicalWrites
@@ -787,22 +772,11 @@ inductive StateField where
     Each entry maps a predicate to the fields it inspects.
 
     Analysis:
-    - `registryEndpointValid` reads `objects`: since WS-ZA ZA5.9 the service
-      registry is read off the endpoints (`SystemState.serviceRegistry`), so
-      it is no field of its own
     - `noStaleEndpointQueueReferences` reads `objects` only
     - `noStaleNotificationWaitReferences` reads `objects` only
     - `schedContextStoreConsistent` reads `objects` only (Z9-E)
     - `schedContextNotDualBound` reads `objects` only (Z9-E)
     - `schedContextRunQueueConsistent` reads `scheduler` and `objects` (Z9-E) -/
-def registryEndpointValid_fields : List StateField :=
-  [.objects]
-
-/-- AE5-C: `registryInterfaceValid` reads the service registry — the endpoints'
-records, so `objects`, since WS-ZA ZA5.9 — and `interfaceRegistry`. -/
-def registryInterfaceValid_fields : List StateField :=
-  [.objects, .interfaceRegistry]
-
 def noStaleEndpointQueueReferences_fields : List StateField :=
   [.objects]
 
@@ -842,30 +816,11 @@ theorem staleEndpoint_shares_staleNotification :
     fieldsDisjoint noStaleEndpointQueueReferences_fields
                    noStaleNotificationWaitReferences_fields = false := by decide
 
-/-- V6-A3: `registryEndpointValid` (objects) shares `objects`
-    with `noStaleEndpointQueueReferences` (objects). -/
-theorem regEndpointValid_shares_staleEndpoint :
-    fieldsDisjoint registryEndpointValid_fields
-                   noStaleEndpointQueueReferences_fields = false := by decide
-
-/-- V6-A3: `registryEndpointValid` (objects) shares `objects`
-    with `noStaleNotificationWaitReferences` (objects). -/
-theorem regEndpointValid_shares_staleNotification :
-    fieldsDisjoint registryEndpointValid_fields
-                   noStaleNotificationWaitReferences_fields = false := by decide
-
 -- Z9-E/AC5-A: Pairwise disjointness/overlap for SchedContext predicates.
 -- The 3 SchedContext predicates (schedContextStoreConsistent,
 -- schedContextNotDualBound, schedContextRunQueueConsistent) all touch `objects`,
--- so they share fields with every other predicate that reads `objects`.
--- Since WS-ZA ZA5.9 `registryInterfaceValid` reads `objects` too (the
--- registry is read off the endpoints), so no pair is disjoint.
-
-/-- AC5-A: `schedContextStoreConsistent` (objects) shares `objects` with
-    `registryEndpointValid` (objects). -/
-theorem schedCtxStore_shares_regEndpointValid :
-    fieldsDisjoint schedContextStoreConsistent_fields
-                   registryEndpointValid_fields = false := by decide
+-- so they share fields with every other predicate that reads `objects`, and
+-- no pair is disjoint.
 
 /-- AC5-A: `schedContextStoreConsistent` (objects) shares `objects` with
     `noStaleEndpointQueueReferences` (objects). -/
@@ -892,12 +847,6 @@ theorem schedCtxStore_shares_schedCtxRunQueue :
                    schedContextRunQueueConsistent_fields = false := by decide
 
 /-- AC5-A: `schedContextNotDualBound` (objects) shares `objects` with
-    `registryEndpointValid` (objects). -/
-theorem schedCtxNotDualBound_shares_regEndpointValid :
-    fieldsDisjoint schedContextNotDualBound_fields
-                   registryEndpointValid_fields = false := by decide
-
-/-- AC5-A: `schedContextNotDualBound` (objects) shares `objects` with
     `noStaleEndpointQueueReferences` (objects). -/
 theorem schedCtxNotDualBound_shares_staleEndpoint :
     fieldsDisjoint schedContextNotDualBound_fields
@@ -916,12 +865,6 @@ theorem schedCtxNotDualBound_shares_schedCtxRunQueue :
                    schedContextRunQueueConsistent_fields = false := by decide
 
 /-- AC5-A: `schedContextRunQueueConsistent` (scheduler + objects) shares
-    `objects` with `registryEndpointValid` (objects). -/
-theorem schedCtxRunQueue_shares_regEndpointValid :
-    fieldsDisjoint schedContextRunQueueConsistent_fields
-                   registryEndpointValid_fields = false := by decide
-
-/-- AC5-A: `schedContextRunQueueConsistent` (scheduler + objects) shares
     `objects` with `noStaleEndpointQueueReferences` (objects). -/
 theorem schedCtxRunQueue_shares_staleEndpoint :
     fieldsDisjoint schedContextRunQueueConsistent_fields
@@ -934,13 +877,11 @@ theorem schedCtxRunQueue_shares_staleNotification :
                    noStaleNotificationWaitReferences_fields = false := by decide
 
 /-- AC5-A + AF1-B2 + AM4 audit remediation: Summary — complete pairwise
-    analysis of the 9 cross-subsystem predicates with a field set.
-    C(8,2) = 28 pairs total, and since WS-ZA ZA5.9 every one shares `objects`.
+    analysis of the 7 cross-subsystem predicates with a field set.
+    C(6,2) = 15 pairs total, and every one shares `objects`.
 
     Predicate                          Fields
     ─────────────────────────────────  ────────────────────────
-    registryEndpointValid              objects
-    registryInterfaceValid             objects, interfaceRegistry
     noStaleEndpointQueueReferences     objects
     noStaleNotificationWaitReferences  objects
     schedContextStoreConsistent        objects
@@ -948,16 +889,13 @@ theorem schedCtxRunQueue_shares_staleNotification :
     schedContextRunQueueConsistent     scheduler, objects
     lifecycleObjectTypeLockstep        objects, lifecycle
 
-    Until WS-ZA ZA5.9 `registryInterfaceValid` read the service registry's own
-    table and no `objects`, which made its 7 pairs with the others disjoint;
-    the registry is now read off the endpoints, so it reads `objects` and no
-    pair is disjoint.  (WS-ZA ZA5.4 part 32 removed the two service-graph
-    predicates, which read the graph alone and made up 11 of the 18 disjoint
-    pairs the 11-predicate analysis counted.)  Stated as every field set
-    containing `objects`, which is what makes every pair share. -/
+    (WS-ZA ZA5.4 part 32 removed the two service-graph predicates, which read
+    the graph alone and made up 11 of the 18 disjoint pairs the 11-predicate
+    analysis counted; the service registry's removal took the two registry
+    predicates.)  Stated as every field set containing `objects`, which is what
+    makes every pair share. -/
 theorem crossSubsystem_pairwise_coverage_complete :
-    [ registryEndpointValid_fields, registryInterfaceValid_fields
-    , noStaleEndpointQueueReferences_fields, noStaleNotificationWaitReferences_fields
+    [ noStaleEndpointQueueReferences_fields, noStaleNotificationWaitReferences_fields
     , schedContextStoreConsistent_fields, schedContextNotDualBound_fields
     , schedContextRunQueueConsistent_fields
     , lifecycleObjectTypeLockstep_fields
@@ -1032,16 +970,6 @@ def ipcEndpointOp_modifiedFields : List StateField :=
 def capabilityOp_modifiedFields : List StateField :=
   storeObject_modifiedFields ++ [.cdt]
 
-/-- W2-A1: Fields modified by `revokeService`: it clears the service's record
-    on its endpoint (`objects`, the endpoint's service record), since WS-ZA
-    ZA5.9 the one place the registration lived. -/
-def revokeService_modifiedFields : List StateField :=
-  [.objects]
-
-/-- Fields modified by `registerInterface`: the interface registry alone. -/
-def registerInterface_modifiedFields : List StateField :=
-  [.interfaceRegistry]
-
 -- ============================================================================
 -- WS-RR RR7.19 — the write-sets become load-bearing
 -- ============================================================================
@@ -1084,7 +1012,6 @@ def SystemState.fieldEq : StateField → SystemState → SystemState → Prop
   | .objectIndexSet,             st, st' => st'.objectIndexSet = st.objectIndexSet
   | .scheduler,                  st, st' => st'.scheduler = st.scheduler
   | .lifecycle,                  st, st' => st'.lifecycle = st.lifecycle
-  | .interfaceRegistry,          st, st' => st'.interfaceRegistry = st.interfaceRegistry
   | .idPools,                    st, st' => st'.idPools = st.idPools
   | .asidPools,                  st, st' => st'.asidPools = st.asidPools
   | .globalVSpaceRoot,           st, st' => st'.globalVSpaceRoot = st.globalVSpaceRoot
@@ -1117,7 +1044,7 @@ theorem SystemState.eq_of_fieldEq_all (st st' : SystemState)
   exact ⟨h .machine, h .objects, SeLe4n.Erased.ext (h .objectIndex),
     SeLe4n.Erased.ext (h .objectIndexSet),
     h .scheduler, h .lifecycle,
-    h .interfaceRegistry, h .idPools, h .asidPools, h .globalVSpaceRoot,
+    h .idPools, h .asidPools, h .globalVSpaceRoot,
     h .cdt,
     h .tlb, h .tlbShootdown, Subsingleton.elim _ _, Subsingleton.elim _ _,
     Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _,
@@ -1262,35 +1189,6 @@ theorem updateSchedContext_preservesFieldsOutside
     | rfl
     | exact (hg (by decide)).elim
 
-/-- **WS-RR RR7.19**: `revokeService` writes nothing outside its declared set —
-the endpoint's record of the service, and no more. -/
-theorem revokeService_preservesFieldsOutside
-    (sid : ServiceId) (st st' : SystemState)
-    (hStep : revokeService sid st = .ok ((), st')) :
-    preservesFieldsOutside revokeService_modifiedFields st st' := by
-  obtain ⟨_, _, _, rfl⟩ := revokeService_ok hStep
-  intro f hf
-  cases f <;> first
-    | rfl
-    | exact (hf (by decide)).elim
-
-/-- `registerInterface` writes nothing outside its declared set — the interface
-registry, and no more. -/
-theorem registerInterface_preservesFieldsOutside
-    (spec : InterfaceSpec) (st st' : SystemState)
-    (hStep : registerInterface spec st = .ok ((), st')) :
-    preservesFieldsOutside registerInterface_modifiedFields st st' := by
-  unfold registerInterface at hStep
-  split at hStep
-  · cases hStep
-  · split at hStep
-    · cases hStep
-    · cases hStep
-      intro f hf
-      cases f <;> first
-        | rfl
-        | exact (hf (by decide)).elim
-
 -- ============================================================================
 -- WS-RR RR7 audit round (v0.34.109) — the other four write-sets, proved honest
 -- ============================================================================
@@ -1304,8 +1202,6 @@ theorem registerInterface_preservesFieldsOutside
 -- it.  The operations are composites, so each is proved from one lemma per
 -- primitive it is built from, at the composite's own list, and the composition
 -- is `preservesFieldsOutside_trans`.
-
-
 
 -- Every capability operation is built from `storeObject`, the lifecycle
 -- reference map, and the CDT; each primitive is stated at the
@@ -1324,8 +1220,6 @@ theorem registerInterface_preservesFieldsOutside
 -- it.  The operations are composites, so each is proved from one lemma per
 -- primitive it is built from, at the composite's own list, and the composition
 -- is `preservesFieldsOutside_trans`.
-
-
 
 -- Every capability operation is built from `storeObject`, the lifecycle
 -- reference map, and the CDT; each primitive is stated at the
@@ -1483,7 +1377,6 @@ theorem cspaceMove_preservesFieldsOutside
             exact preservesFieldsOutside_trans hPre
               (preservesFieldsOutside_trans (withCdt_preservesFieldsOutside _ _)
                 (linkReach_preservesFieldsOutside (SystemState.cdtMove_reach _ _ _)))
-
 
 theorem storeObject_preservesFieldsOutside_ipc
     (id : SeLe4n.ObjId) (obj : KernelObject) (st st' : SystemState)
@@ -1948,57 +1841,6 @@ theorem noStaleNotificationWaitReferences_frame
   rw [hObjects]
   exact hInv oid notif hLookup tid hMem
 
-/-- An endpoint's `serviceRegistered` rewrite — the registry's one object write —
-keeps both queue-reference invariants: it keeps every key's presence, every
-TCB, and the queues of the endpoint it rewrites. -/
-theorem noStaleQueueReferences_of_serviceRecordRewrite {st st' : SystemState}
-    (hW : ServiceRecordRewrite st.objects st'.objects) (hInv : st.objects.invExt) :
-    (noStaleEndpointQueueReferences st → noStaleEndpointQueueReferences st') ∧
-    (noStaleNotificationWaitReferences st → noStaleNotificationWaitReferences st') := by
-  have hNone : ∀ k : SeLe4n.ObjId, st.objects[k]? ≠ none → st'.objects[k]? ≠ none := by
-    intro k hk
-    rcases hW.lookup hInv k with h | ⟨_, _, _, h⟩ <;> rw [h]
-    · exact hk
-    · simp
-  have hTcb : ∀ (k : SeLe4n.ObjId) tcb,
-      st'.objects[k]? = some (.tcb tcb) ↔ st.objects[k]? = some (.tcb tcb) := by
-    intro k tcb
-    rcases hW.lookup hInv k with h | ⟨_, _, h0, h⟩ <;> rw [h]
-    rw [h0]; simp
-  have hSize := hW.size_le hInv
-  refine ⟨fun hP oid ep' hE' => ?_, fun hP oid n hN' tid hMem => ?_⟩
-  · obtain ⟨ep, hE, hS, hR⟩ : ∃ ep, st.objects[oid]? = some (.endpoint ep) ∧
-        ep'.sendQ = ep.sendQ ∧ ep'.receiveQ = ep.receiveQ := by
-      rcases hW.lookup hInv oid with h | ⟨ep, c, h0, h⟩
-      · exact ⟨ep', h ▸ hE', rfl, rfl⟩
-      · rw [h] at hE'; cases hE'; exact ⟨ep, h0, rfl, rfl⟩
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hP oid ep hE
-    refine ⟨fun t ht => hNone _ (h1 t (hS ▸ ht)), fun t ht => hNone _ (h2 t (hS ▸ ht)),
-      fun t ht => hNone _ (h3 t (hR ▸ ht)), fun t ht => hNone _ (h4 t (hR ▸ ht)),
-      fun ms hm t ht => hNone _ (h5 ms ?_ t ht), fun ms hm t ht => hNone _ (h6 ms ?_ t ht)⟩
-    · rw [collectQueueMembers_congr _ _ hTcb, hS] at hm
-      exact collectQueueMembers_fuel_mono _ _ _ _ _ hm hSize
-    · rw [collectQueueMembers_congr _ _ hTcb, hR] at hm
-      exact collectQueueMembers_fuel_mono _ _ _ _ _ hm hSize
-  · have hN : st.objects[oid]? = some (.notification n) := by
-      rcases hW.lookup hInv oid with h | ⟨_, _, _, h⟩
-      · exact h ▸ hN'
-      · rw [h] at hN'; cases hN'
-    exact hNone _ (hP oid n hN tid hMem)
-
-/-- AE5-C: Frame lemma — if `serviceRegistry` and `interfaceRegistry` are preserved,
-    `registryInterfaceValid` is preserved. -/
-theorem registryInterfaceValid_frame
-    (st st' : SystemState)
-    (hSvcReg : st'.serviceRegistry = st.serviceRegistry)
-    (hIfaceReg : st'.interfaceRegistry = st.interfaceRegistry)
-    (hInv : registryInterfaceValid st) :
-    registryInterfaceValid st' := by
-  intro sid reg hLookup
-  rw [hSvcReg] at hLookup
-  obtain ⟨spec, hSpec⟩ := hInv sid reg hLookup
-  exact ⟨spec, hIfaceReg ▸ hSpec⟩
-
 -- ============================================================================
 -- W2-A4/A5: Disjointness-driven frame independence verification
 -- ============================================================================
@@ -2006,11 +1848,10 @@ theorem registryInterfaceValid_frame
 /-- V6-A4 + Z9-E + AE5-C + AM4: All predicate field-sets mapped to the canonical list.
     AM4 audit remediation extended the catalog with
     `lifecycleObjectTypeLockstep_fields` (reads `objects` + `lifecycle`);
-    WS-ZA ZA5.4 part 32 removed the two service-graph entries with the graph. -/
+    WS-ZA ZA5.4 part 32 removed the two service-graph entries with the graph,
+    and the service registry's removal its two entries. -/
 def crossSubsystemFieldSets : List (String × List StateField) :=
-  [ ("registryEndpointValid", registryEndpointValid_fields)
-  , ("registryInterfaceValid", registryInterfaceValid_fields)  -- AE5-C
-  , ("noStaleEndpointQueueReferences", noStaleEndpointQueueReferences_fields)
+  [ ("noStaleEndpointQueueReferences", noStaleEndpointQueueReferences_fields)
   , ("noStaleNotificationWaitReferences", noStaleNotificationWaitReferences_fields)
   , ("schedContextStoreConsistent", schedContextStoreConsistent_fields)
   , ("schedContextNotDualBound", schedContextNotDualBound_fields)
@@ -2019,22 +1860,22 @@ def crossSubsystemFieldSets : List (String × List StateField) :=
 
 /-- V6-A4 + Z9-E + AE5-C + AF1-B1 + AM4: the field-set table's size.
 
-    **8, while `crossSubsystemInvariant` has 9 conjuncts.**  The table
+    **6, while `crossSubsystemInvariant` has 7 conjuncts.**  The table
     predates `untypedRegionsDisjoint`, which was appended to the invariant
     without a matching `_fields` entry, so the pairwise disjointness analysis
-    below and every frame lemma derived from it cover 8 of the 9 predicates.
+    below and every frame lemma derived from it cover 6 of the 7 predicates.
     That is incompleteness, not unsoundness — nothing false is proved, and the
     uncovered predicate simply gets no frame lemma, so proofs needing it must
     establish it directly.  Found during the WS-RR RR0 review round and
     registered in `docs/REGISTERED_DEBT.md` (Registered debt index, C);
     closing it means adding `untypedRegionsDisjoint_fields` and redoing the
-    analysis over C(9,2) = 36 pairs. -/
+    analysis over C(7,2) = 21 pairs. -/
 theorem crossSubsystemFieldSets_count :
-    crossSubsystemFieldSets.length = 8 := by rfl
+    crossSubsystemFieldSets.length = 6 := by rfl
 
 /-! ### WS-RR RR7.19 — the two list families, joined
 
-`registryInterfaceValid_frame` above is the `readsOnly` shape
+A predicate's frame lemma is the `readsOnly` shape
 `predicateFramedByDisjointWrites` wants, expressed one field at a time.  Below
 it is restated over the predicate's own **read-set**, and then composed with an
 operation's **write-set** — which is the whole point of maintaining the two
@@ -2045,17 +1886,6 @@ asks: *may this operation and that invariant be reasoned about independently?*
 The `fieldsDisjoint` witnesses further up decide it for lists; these decide it
 for states. -/
 
-/-- **WS-RR RR7.19**: `registryInterfaceValid` reads exactly its declared
-read-set.  The two-field frame lemma above, restated at the list — so the list
-is what a caller supplies, not a hand-picked hypothesis. -/
-theorem registryInterfaceValid_readsOnly (st st' : SystemState)
-    (hFields : ∀ f ∈ registryInterfaceValid_fields, SystemState.fieldEq f st st')
-    (hInv : registryInterfaceValid st) :
-    registryInterfaceValid st' :=
-  registryInterfaceValid_frame st st'
-    (SystemState.serviceRegistry_eq_of_objects (hFields .objects (by decide)))
-    (hFields .interfaceRegistry (by decide)) hInv
-
 /-- `noStaleEndpointQueueReferences` reads exactly its declared read-set, the
 object store: its frame lemma restated at the list. -/
 theorem noStaleEndpointQueueReferences_readsOnly (st st' : SystemState)
@@ -2064,50 +1894,42 @@ theorem noStaleEndpointQueueReferences_readsOnly (st st' : SystemState)
     noStaleEndpointQueueReferences st' :=
   noStaleEndpointQueueReferences_frame st st' (hFields .objects (by decide)) hInv
 
+/-- Fields modified by `advanceTimerState`, the runtime adapter's timer step:
+the machine state alone. -/
+def advanceTimerState_modifiedFields : List StateField :=
+  [.machine]
+
+/-- `advanceTimerState` writes nothing outside its declared set. -/
+theorem advanceTimerState_preservesFieldsOutside (ticks : UInt64) (st : SystemState) :
+    preservesFieldsOutside advanceTimerState_modifiedFields st
+      (SeLe4n.Kernel.Architecture.advanceTimerState ticks st) := by
+  intro f hf
+  cases f <;> first
+    | rfl
+    | exact (hf (by decide)).elim
+
 /-- **WS-RR RR7.19 — the consumer of both families.**
 
-`registerInterface` writes only `registerInterface_modifiedFields`;
+`advanceTimerState` writes only `advanceTimerState_modifiedFields`;
 `noStaleEndpointQueueReferences` reads only
 `noStaleEndpointQueueReferences_fields`; the two are disjoint, decided.
-Therefore `registerInterface` preserves the invariant — with no hand-written
+Therefore the timer step preserves the invariant — with no hand-written
 argument about *which* fields, and no opportunity to forget one.
 
 The under-declaration WS-RR RR7.19 fixed is what the theorem guards against:
-had `registerInterface_modifiedFields` omitted a field this predicate reads,
-this shape would have licensed a conclusion the operation does not earn.
-(Until WS-ZA ZA5.4 part 32 the consumer was the service graph's dependency
-consistency, which the graph's removal deleted; until WS-ZA ZA5.9 it was
-`storeObject` against `registryInterfaceValid`, which since the registry is read
-off the endpoints reads `objects`, so that pair is no longer disjoint — a
-`storeObject` of an endpoint can write a registration.) -/
-theorem registerInterface_preserves_noStaleEndpointQueueReferences
-    (spec : InterfaceSpec) (st st' : SystemState)
-    (hStep : registerInterface spec st = .ok ((), st'))
+had the write-set omitted a field this predicate reads, this shape would have
+licensed a conclusion the operation does not earn.  (The consumer was the
+interface registry's `registerInterface` until the service registry was
+removed.) -/
+theorem advanceTimerState_preserves_noStaleEndpointQueueReferences
+    (ticks : UInt64) (st : SystemState)
     (hInv : noStaleEndpointQueueReferences st) :
-    noStaleEndpointQueueReferences st' :=
+    noStaleEndpointQueueReferences (SeLe4n.Kernel.Architecture.advanceTimerState ticks st) :=
   predicateFramedByDisjointWrites
     (readFields := noStaleEndpointQueueReferences_fields)
-    (writeFields := registerInterface_modifiedFields)
+    (writeFields := advanceTimerState_modifiedFields)
     noStaleEndpointQueueReferences_readsOnly (by decide)
-    (registerInterface_preservesFieldsOutside spec st st' hStep) hInv
-
-/-- The pair the consumer above was before WS-ZA ZA5.9 is no longer disjoint:
-`registryInterfaceValid` reads the endpoints' records, which `storeObject`
-writes.  Kept as a decided witness, as for the queue invariant below. -/
-theorem storeObject_not_framed_from_registryInterfaceValid :
-    fieldsDisjoint registryInterfaceValid_fields storeObject_modifiedFields = false := by decide
-
-/-- `revokeService` writes the object store — the endpoint's record of the
-service — so its write-set is *not* disjoint from the queue invariant's reads;
-the revoke keeps it because the one object it writes keeps its queues. -/
-theorem revokeService_preserves_noStaleEndpointQueueReferences
-    (sid : ServiceId) (st st' : SystemState)
-    (hStep : revokeService sid st = .ok ((), st'))
-    (hObjInv : st.objects.invExt)
-    (hInv : noStaleEndpointQueueReferences st) :
-    noStaleEndpointQueueReferences st' :=
-  (noStaleQueueReferences_of_serviceRecordRewrite
-    (revokeService_serviceRecordRewrite hStep) hObjInv).1 hInv
+    (advanceTimerState_preservesFieldsOutside ticks st) hInv
 
 /-- **WS-RR RR7.19 (the load-bearing negative)**: the disjointness premise is
 not decoration.  `storeObject` writes `.objects`, and
@@ -2164,40 +1986,17 @@ theorem schedContextRunQueueConsistent_frame
   exact ⟨sc, hObjects ▸ hSc, hBudget⟩
 
 -- ============================================================================
--- X2-G/X2-H: revokeService preserves noStaleNotificationWaitReferences
--- ============================================================================
-
-/-- X2-G/X2-H: Service revocation preserves notification wait-list validity.
-    `revokeService`'s one object write is its endpoint's `serviceRegistered`, which
-    keeps every notification and every key's presence — no notification
-    wait-list cleanup is needed during service revocation. -/
-theorem revokeService_preserves_noStaleNotificationWaitReferences
-    (st st' : SystemState) (svcId : ServiceId)
-    (hObjInv : st.objects.invExt)
-    (hPre : noStaleNotificationWaitReferences st)
-    (hStep : revokeService svcId st = .ok ((), st')) :
-    noStaleNotificationWaitReferences st' :=
-  (noStaleQueueReferences_of_serviceRecordRewrite
-    (revokeService_serviceRecordRewrite hStep) hObjInv).2 hPre
-
--- ============================================================================
 -- X3-C (H-4, part 1): Sharing predicate pair preservation
 -- ============================================================================
 
-/-! ## X3-C: 3 Sharing Predicate Pair Preservation
+/-! ## X3-C: Sharing Predicate Pair Preservation
 
-The 3 sharing pairs (both reading `objects`) require combined
+The sharing pairs (both reading `objects`) require combined
 preservation proofs for operations that modify the shared field. For each
 pair, we prove that the relevant operations preserve both predicates
 simultaneously.
 
 ### Pair 1: `noStaleEndpointQueueReferences` ↔ `noStaleNotificationWaitReferences`
-Both read `objects`. Frame-preserved when `objects` is unchanged.
-
-### Pair 2: `registryEndpointValid` ↔ `noStaleEndpointQueueReferences`
-Both read `objects`. Frame-preserved when `objects` is unchanged.
-
-### Pair 3: `registryEndpointValid` ↔ `noStaleNotificationWaitReferences`
 Both read `objects`. Frame-preserved when `objects` is unchanged.
 
 -/
@@ -2206,8 +2005,8 @@ Both read `objects`. Frame-preserved when `objects` is unchanged.
     stale-reference predicates simultaneously.**
     When an operation preserves `objects`, both `noStaleEndpointQueueReferences`
     and `noStaleNotificationWaitReferences` are jointly preserved. This covers
-    all operations that modify only non-`objects` fields (service operations,
-    scheduler operations, etc.). -/
+    all operations that modify only non-`objects` fields (scheduler
+    operations, etc.). -/
 theorem sharingPair1_objects_frame
     (st st' : SystemState)
     (hObjects : st'.objects = st.objects)
@@ -2217,56 +2016,20 @@ theorem sharingPair1_objects_frame
   ⟨noStaleEndpointQueueReferences_frame st st' hObjects hPre1,
    noStaleNotificationWaitReferences_frame st st' hObjects hPre2⟩
 
-/-- X3-C (H-4): **Sharing pair 2+3 frame — objects-only operations preserve
-    `registryEndpointValid` and both stale-reference predicates simultaneously.**
-    When an operation preserves `objects`, all three predicates that read
-    `objects` are jointly preserved (`registryEndpointValid` holds of every
-    state since WS-ZA ZA5.9). -/
-theorem sharingPair23_objects_frame
-    (st st' : SystemState)
-    (hObjects : st'.objects = st.objects)
-    (hPre2 : noStaleEndpointQueueReferences st)
-    (hPre3 : noStaleNotificationWaitReferences st) :
-    registryEndpointValid st' ∧
-    noStaleEndpointQueueReferences st' ∧
-    noStaleNotificationWaitReferences st' :=
-  ⟨registryEndpointValid_holds st',
-   noStaleEndpointQueueReferences_frame st st' hObjects hPre2,
-   noStaleNotificationWaitReferences_frame st st' hObjects hPre3⟩
-
-/-- X3-C (H-4): **revokeService preserves both queue-reading predicates.**
-    Its one object write is an endpoint's `serviceRegistered`, which keeps every
-    queue and every key's presence. -/
-theorem revokeService_preserves_sharingPairs_objects
-    (st st' : SystemState) (svcId : ServiceId)
-    (hObjInv : st.objects.invExt)
-    (hPre2 : noStaleEndpointQueueReferences st)
-    (hPre3 : noStaleNotificationWaitReferences st)
-    (hStep : revokeService svcId st = .ok ((), st')) :
-    noStaleEndpointQueueReferences st' ∧ noStaleNotificationWaitReferences st' :=
-  let h := noStaleQueueReferences_of_serviceRecordRewrite
-    (revokeService_serviceRecordRewrite hStep) hObjInv
-  ⟨h.1 hPre2, h.2 hPre3⟩
-
 /-- X3-C (H-4): **Cross-subsystem invariant preservation under objects-only changes.**
     When an operation preserves `objects` and the fields the other predicates
-    read (`serviceRegistry`, `interfaceRegistry`, the object types, the
-    run queue and the carve records), the full `crossSubsystemInvariant` is preserved.
-    This covers the 3 sharing pairs via frame lemma composition. -/
+    read (the object types, the run queue and the carve records), the full
+    `crossSubsystemInvariant` is preserved, by frame lemma composition. -/
 theorem crossSubsystemInvariant_objects_frame
     (st st' : SystemState)
     (hObjects : st'.objects = st.objects)
-    (hSvcReg : st'.serviceRegistry = st.serviceRegistry)
-    (hIfaceReg : st'.interfaceRegistry = st.interfaceRegistry)
     (hObjTypes : st'.lifecycle.objectTypes = st.lifecycle.objectTypes)
     (hRunnable : st'.scheduler.runnable = st.scheduler.runnable)
     (hCarves : st'.cdt.carves = st.cdt.carves)
     (hInv : crossSubsystemInvariant st) :
     crossSubsystemInvariant st' := by
-  obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hInv
-  refine ⟨registryEndpointValid_holds st',
-         registryInterfaceValid_frame st st' hSvcReg hIfaceReg h1i,
-         noStaleEndpointQueueReferences_frame st st' hObjects h3,
+  obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hInv
+  refine ⟨noStaleEndpointQueueReferences_frame st st' hObjects h3,
          noStaleNotificationWaitReferences_frame st st' hObjects h4,
          schedContextStoreConsistent_frame st st' hObjects h6,
          schedContextNotDualBound_frame st st' hObjects h7,
@@ -2286,31 +2049,25 @@ theorem crossSubsystemInvariant_objects_frame
 
 /-- X3-D (H-4) + Z9-D: **Cross-subsystem invariant composition tightness.**
 
-    The predicates of `crossSubsystemInvariant` that carry a field set (8 of
-    its 9; see `crossSubsystemFieldSets_count`) have C(8,2) = 28 interaction
+    The predicates of `crossSubsystemInvariant` that carry a field set (6 of
+    its 7; see `crossSubsystemFieldSets_count`) have C(6,2) = 15 interaction
     pairs. The 3 SchedContext predicates (Z9-A/B/C) all read `objects`, so
-    they share with each other and with every other predicate: since WS-ZA
-    ZA5.9 the service registry is read off the endpoints, so
-    `registryInterfaceValid` reads `objects` too and no pair is disjoint.
+    they share with each other and with every other predicate, and no pair is
+    disjoint.
 
     All sharing pairs between objects-reading predicates are covered by
     the `*_frame` lemmas (Z9-F) when `objects` is unchanged. -/
 theorem crossSubsystemInvariant_composition_complete :
-    -- The 3 original sharing pairs:
     (fieldsDisjoint noStaleEndpointQueueReferences_fields
                     noStaleNotificationWaitReferences_fields = false) ∧
-    (fieldsDisjoint registryEndpointValid_fields
-                    noStaleEndpointQueueReferences_fields = false) ∧
-    (fieldsDisjoint registryEndpointValid_fields
-                    noStaleNotificationWaitReferences_fields = false) ∧
-    -- Z9-E: the SchedContext predicates share `objects` with the interface check:
-    (fieldsDisjoint registryInterfaceValid_fields
+    -- Z9-E: the SchedContext predicates share `objects` with the queue check:
+    (fieldsDisjoint noStaleEndpointQueueReferences_fields
                     schedContextStoreConsistent_fields = false) ∧
-    (fieldsDisjoint registryInterfaceValid_fields
+    (fieldsDisjoint noStaleEndpointQueueReferences_fields
                     schedContextNotDualBound_fields = false) ∧
-    (fieldsDisjoint registryInterfaceValid_fields
+    (fieldsDisjoint noStaleEndpointQueueReferences_fields
                     schedContextRunQueueConsistent_fields = false) := by
-  exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
+  exact ⟨by decide, by decide, by decide, by decide⟩
 
 -- ============================================================================
 -- Z9-L/M/N/O: Operation-specific cross-subsystem preservation
@@ -2327,9 +2084,9 @@ theorem schedule_preserves_schedContextPredicates
     schedContextStoreConsistent st' ∧
     schedContextNotDualBound st' ∧
     schedContextRunQueueConsistent st' :=
-  ⟨schedContextStoreConsistent_frame st st' hObjects hInv.2.2.2.2.1,
-   schedContextNotDualBound_frame st st' hObjects hInv.2.2.2.2.2.1,
-   schedContextRunQueueConsistent_frame st st' hRunnable hObjects hInv.2.2.2.2.2.2.1⟩
+  ⟨schedContextStoreConsistent_frame st st' hObjects hInv.2.2.1,
+   schedContextNotDualBound_frame st st' hObjects hInv.2.2.2.1,
+   schedContextRunQueueConsistent_frame st st' hRunnable hObjects hInv.2.2.2.2.1⟩
 
 -- ============================================================================
 -- AD4 (F-08): Cross-Subsystem Composition Bridge Lemmas
@@ -2340,19 +2097,15 @@ theorem schedule_preserves_schedContextPredicates
 Phase AD4 of the WS-AD pre-release audit remediation strengthens the
 cross-subsystem invariant composition by adding operation-specific bridge
 lemmas that connect per-subsystem preservation proofs to the full
-9-predicate `crossSubsystemInvariant` bundle.
+7-predicate `crossSubsystemInvariant` bundle.
 
 ### Coverage Matrix (AD4-A)
 
-All kernel operations that modify `objects` other than the register and the
-revoke keep every endpoint's service record — the registry, read off the
-endpoints since WS-ZA ZA5.9 (`SystemState.serviceRegistry`) — and the
-`interfaceRegistry`, so `registryInterfaceValid` is frame-preserved.
-The other predicates require per-subsystem post-state proofs:
+Every predicate reads `objects`, so every operation that modifies `objects`
+requires per-subsystem post-state proofs:
 
 | Predicate | Reads |
 |-----------|-------|
-| `registryEndpointValid` | objects (holds of every state, `registryEndpointValid_holds`) |
 | `noStaleEndpointQueueReferences` | objects |
 | `noStaleNotificationWaitReferences` | objects |
 | `schedContextStoreConsistent` | objects |
@@ -2361,88 +2114,14 @@ The other predicates require per-subsystem post-state proofs:
 | `lifecycleObjectTypeLockstep` | objects + lifecycle |
 | `untypedRegionsDisjoint` | objects + cdt (the carve records) |
 
-### Operation Coverage (one core bridge)
-
-Every operation below goes through `crossSubsystemInvariant_objects_change_bridge`,
-the retype included: until WS-ZA ZA5.4 part 32 a second bridge took the
-retype's growing `objectIndex`, which only the service graph's count bound
-read.
-
-| Operation |
-|-----------|
-| endpointSendDual |
-| endpointReceiveDual |
-| endpointReply |
-| endpointCall |
-| endpointReplyRecv |
-| notificationSignal |
-| notificationWait |
-| schedule |
-| handleYield |
-| timerTick |
-| switchDomain |
-| scheduleDomain |
-| suspendThread |
-| resumeThread |
-| cspaceMint |
-| cspaceCopy |
-| cspaceMove |
-| cspaceMutate |
-| cspaceInsertSlot |
-| cspaceDeleteSlot |
-| cspaceRevoke |
-| schedContextConfigure |
-| schedContextBind |
-| schedContextUnbind |
-| setPriorityOp |
-| setMCPriorityOp |
-| vspaceMapPage |
-| vspaceUnmapPage |
-| setIPCBufferOp |
-| handleInterrupt |
-| untypedRetypeObject |
-
-### Bridge Pattern
-
-Each bridge lemma:
-1. Decomposes `crossSubsystemInvariant st` into its pre-state hypotheses
-2. Applies the frame lemma for `registryInterfaceValid` (`serviceRegistry` and
-   `interfaceRegistry` unchanged)
-3. Takes caller-provided post-state proofs for the objects-reading predicates
-4. Reassembles the 9-predicate conjunction for `st'`
+Since the service registry's removal no predicate is frame-preserved through
+an object-store write, so there is no bridge lemma: each operation proves the
+predicates it can disturb and assembles the conjunction itself.
 -/
-
-
-/-- AD4 (F-08) + AF1-B4: Core bridge — for any operation that modifies `objects`
-    (and potentially `scheduler` or `objectIndex`) while preserving the two
-    registries.  The caller provides post-state proofs for the objects-reading
-    predicates; `registryInterfaceValid` is
-    frame-preserved automatically.
-
-    This is the foundational theorem that all per-operation bridges invoke. -/
-theorem crossSubsystemInvariant_objects_change_bridge
-    (st st' : SystemState)
-    (hPre : crossSubsystemInvariant st)
-    (hSvcReg : st'.serviceRegistry = st.serviceRegistry)
-    (hIfaceReg : st'.interfaceRegistry = st.interfaceRegistry)
-    (hEndpointQ : noStaleEndpointQueueReferences st')
-    (hNotifWait : noStaleNotificationWaitReferences st')
-    (hScStore : schedContextStoreConsistent st')
-    (hScDual : schedContextNotDualBound st')
-    (hScRunQ : schedContextRunQueueConsistent st')
-    (hLockstep : lifecycleObjectTypeLockstep st')
-    (hUntypedDisj : untypedRegionsDisjoint st') :
-    crossSubsystemInvariant st' := by
-  obtain ⟨_, h1i, _, _, _, _, _, _, _⟩ := hPre
-  exact ⟨registryEndpointValid_holds st',
-         registryInterfaceValid_frame st st' hSvcReg hIfaceReg h1i,
-         hEndpointQ, hNotifWait,
-         hScStore, hScDual, hScRunQ, hLockstep, hUntypedDisj⟩
 
 -- ============================================================================
 -- AD4-B: IPC operation cross-subsystem bridge lemmas
 -- ============================================================================
-
 
 -- ============================================================================
 -- AD4-C: Scheduler/Lifecycle operation cross-subsystem bridge lemmas

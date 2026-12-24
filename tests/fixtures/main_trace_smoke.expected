@@ -15,15 +15,6 @@
 [CAT-025] vspace mapChecked valid address accepted
 [CAT-028] adapter register write success path value: 99
 [CAT-029] adapter register write unsupported branch: SeLe4n.Model.KernelError.notImplemented
-[SRG-001] register service success: true
-[SRG-002] duplicate register: SeLe4n.Model.KernelError.illegalState
-[SRG-005] revoke service success: true
-[SRG-007] lookup by cap found sid: 30
-[SRG-008] lookup non-matching: SeLe4n.Model.KernelError.objectNotFound
-[SRG-003] unknown interface: SeLe4n.Model.KernelError.objectNotFound
-[SRG-004] invalid endpoint: SeLe4n.Model.KernelError.invalidCapability 0
-[SRG-006] revoke non-existent: SeLe4n.Model.KernelError.objectNotFound
-[SRG-009] chain success: iface=true svc=true
 [SST-021] deep cnode radix fixture: some 12
 [SST-023] deep cnode path lookup rights: { word := 3 }
 [SST-024] deep cnode path bad-depth branch: SeLe4n.Model.KernelError.failedLookup false (SeLe4n.Model.LookupFault.depthMismatch 13 14)

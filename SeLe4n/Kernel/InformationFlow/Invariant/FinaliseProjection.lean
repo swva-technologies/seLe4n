@@ -1916,76 +1916,74 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
       ⟨r.1, p.2.waitersHidden hP.2.1, p.1.trans hP.2.2⟩)
   have hP0 : P st := ⟨.of_ipcReachable h hLc, hW h0, rfl⟩
   split
-  · split
-    · exact (hEp true _ _ (hEp false _ _ hP0)).2.2
-    · have hLk : ∀ s c, P s → (objectObservable ctx observer c.toObjId = false ∨
-          ∀ sc, s.getSchedContext? c = some sc →
-            objectObservable ctx observer ⟨sc.notificationCode⟩ = false) →
-          P (unbindSchedContextNotification s c) := fun s c hP hHc =>
-        ⟨(hP.1.notificationLink c).1, (fun t tcb ht hw => by
-          obtain ⟨o0, h0', r | ⟨_, rfl, r⟩ | ⟨_, rfl, r⟩⟩ :=
-            unbindSchedContextNotification_objects_back s c hP.1.2.1 _ _ ht
-          · exact hP.2.1 t tcb (by rw [r]; exact h0') hw
-          · cases r
-          · cases r),
-         ((projectedObjectsWrite.unbindSchedContextNotification s c hP.1.2.1 hHc).projection).trans
-           hP.2.2⟩
-      -- The context unbound is the one that names `x` back, so the
-      -- notification whose word is cleared is `x` itself, hidden.
-      have hP1 : P (unbindNotificationSchedContext st x) := by
-        unfold unbindNotificationSchedContext
-        split
-        · split
-          · exact hP0
-          · next k _ =>
-            split
-            · next hNm =>
-              refine hLk st _ hP0 (Or.inr fun sc hS => ?_)
-              unfold schedContextNamesNotification at hNm
-              rw [hS] at hNm
-              simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hNm
-              rw [hNm.2]
-              simpa using hX
-            · exact hP0
-        · exact hP0
-      have hBd1 : ∀ (n : Notification) (t : SeLe4n.ThreadId),
-          (unbindNotificationSchedContext st x).getNotification? x = some n →
-          n.boundTCB = some t → objectObservable ctx observer t.toObjId = false := by
-        intro n t hN hB
-        rcases unbindNotificationSchedContext_cases st x with e | ⟨c, e⟩
-        · rw [e] at hN; exact hBd h0 n t hN hB
-        · rw [e] at hN
-          have hNraw := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
-          obtain ⟨o0, h0', r | ⟨_, rfl, r⟩ | ⟨n0, rfl, r⟩⟩ :=
-            unbindSchedContextNotification_objects_back st c h.2.1 _ _ hNraw
-          · exact hBd h0 n t ((SystemState.getNotification?_eq_some_iff _ _ _).mpr
-              (by rw [r]; exact h0')) hB
-          · cases r
-          · cases r
-            exact hBd h0 n0 t ((SystemState.getNotification?_eq_some_iff _ _ _).mpr h0') hB
-      generalize unbindNotificationSchedContext st x = s0 at hP1 hBd1
-      refine (hNt _ _ ?_).2.2
-      unfold unbindMaybeNotification
+  · exact (hEp true _ _ (hEp false _ _ hP0)).2.2
+  · have hLk : ∀ s c, P s → (objectObservable ctx observer c.toObjId = false ∨
+        ∀ sc, s.getSchedContext? c = some sc →
+          objectObservable ctx observer ⟨sc.notificationCode⟩ = false) →
+        P (unbindSchedContextNotification s c) := fun s c hP hHc =>
+      ⟨(hP.1.notificationLink c).1, (fun t tcb ht hw => by
+        obtain ⟨o0, h0', r | ⟨_, rfl, r⟩ | ⟨_, rfl, r⟩⟩ :=
+          unbindSchedContextNotification_objects_back s c hP.1.2.1 _ _ ht
+        · exact hP.2.1 t tcb (by rw [r]; exact h0') hw
+        · cases r
+        · cases r),
+       ((projectedObjectsWrite.unbindSchedContextNotification s c hP.1.2.1 hHc).projection).trans
+         hP.2.2⟩
+    -- The context unbound is the one that names `x` back, so the
+    -- notification whose word is cleared is `x` itself, hidden.
+    have hP1 : P (unbindNotificationSchedContext st x) := by
+      unfold unbindNotificationSchedContext
       split
-      · next n hN =>
-        split
-        · next t hB =>
+      · split
+        · exact hP0
+        · next k _ =>
           split
-          · next hC =>
-            simp only [Bool.and_eq_true, SeLe4n.ObjId.linkIs, bne_iff_ne, ne_eq, beq_iff_eq] at hC
-            have r := hP1.1.unbind hN hC.1.2 hC.2
-            have p := storeUnbindNotification_hidden ctx observer s0 x n t hP1.1.2.1 hN hX
-              (hBd1 n t hN hB)
-            exact ⟨r.1, p.2.waitersHidden hP1.2.1, p.1.trans hP1.2.2⟩
-          · exact hP1
+          · next hNm =>
+            refine hLk st _ hP0 (Or.inr fun sc hS => ?_)
+            unfold schedContextNamesNotification at hNm
+            rw [hS] at hNm
+            simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hNm
+            rw [hNm.2]
+            simpa using hX
+          · exact hP0
+      · exact hP0
+    have hBd1 : ∀ (n : Notification) (t : SeLe4n.ThreadId),
+        (unbindNotificationSchedContext st x).getNotification? x = some n →
+        n.boundTCB = some t → objectObservable ctx observer t.toObjId = false := by
+      intro n t hN hB
+      rcases unbindNotificationSchedContext_cases st x with e | ⟨c, e⟩
+      · rw [e] at hN; exact hBd h0 n t hN hB
+      · rw [e] at hN
+        have hNraw := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+        obtain ⟨o0, h0', r | ⟨_, rfl, r⟩ | ⟨n0, rfl, r⟩⟩ :=
+          unbindSchedContextNotification_objects_back st c h.2.1 _ _ hNraw
+        · exact hBd h0 n t ((SystemState.getNotification?_eq_some_iff _ _ _).mpr
+            (by rw [r]; exact h0')) hB
+        · cases r
+        · cases r
+          exact hBd h0 n0 t ((SystemState.getNotification?_eq_some_iff _ _ _).mpr h0') hB
+    generalize unbindNotificationSchedContext st x = s0 at hP1 hBd1
+    refine (hNt _ _ ?_).2.2
+    unfold unbindMaybeNotification
+    split
+    · next n hN =>
+      split
+      · next t hB =>
+        split
+        · next hC =>
+          simp only [Bool.and_eq_true, SeLe4n.ObjId.linkIs, bne_iff_ne, ne_eq, beq_iff_eq] at hC
+          have r := hP1.1.unbind hN hC.1.2 hC.2
+          have p := storeUnbindNotification_hidden ctx observer s0 x n t hP1.1.2.1 hN hX
+            (hBd1 n t hN hB)
+          exact ⟨r.1, p.2.waitersHidden hP1.2.1, p.1.trans hP1.2.2⟩
         · exact hP1
       · exact hP1
-    · exact finaliseThread_hidden ctx observer h.2.1 hValid hIdx hX
-        (hTF h0)
-    · exact finaliseSchedContext_hidden ctx observer h.2.1 hX (hSF h0)
-    · exact finaliseReply_hidden ctx observer h.2.1 h.1 hLc hFlow hValid hIdx
-        (hRF h0)
-    · rfl
+    · exact hP1
+  · exact finaliseThread_hidden ctx observer h.2.1 hValid hIdx hX
+      (hTF h0)
+  · exact finaliseSchedContext_hidden ctx observer h.2.1 hX (hSF h0)
+  · exact finaliseReply_hidden ctx observer h.2.1 h.1 hLc hFlow hValid hIdx
+      (hRF h0)
   · rfl
 
 /-- **The retire after the finalisation is invisible** when the finalisation is
@@ -2074,57 +2072,8 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
   · rw [hE]
     exact retireIrqNode_preserves_projection ctx observer st hN (hx (retireTargetsIrqNode_ne_zero hN))
   rw [hE]
-  rcases releaseFinalRegistration_cases target st with hE | ⟨ep, h0, hEp, hC, hRev⟩
-  · rw [hE]
-    exact finaliseThenRetire_preserves_projection ctx observer ec target finalWord h hLc hx hW hBd
-      hTF hSF hRF hFlow hValid hIdx hNamed hLabelled hRP
-  -- WS-ZA ZA5.5: the release revokes the registration the endpoint records,
-  -- which names that endpoint, hidden from the observer; it rewrites that
-  -- endpoint alone, so every hypothesis, which reads threads, notifications,
-  -- contexts, replies, untypeds and the index, holds after it.
-  generalize releaseFinalRegistration target st = s0 at hRev ⊢
-  have hObjInv := h.objects_invExt
-  have hX := hx h0
-  rw [SystemState.getObject?_eq_getElem] at hEp
-  have hP0 : projectState ctx observer s0 = projectState ctx observer st :=
-    revokeServiceByRecordedRegistration_preserves_projection ctx observer _ st s0 hX hObjInv
-      (by unfold revokeServiceByRecordedRegistration; rw [SystemState.getObject?_eq_getElem, hEp]
-          simp only [hC]; unfold revokeService at hRev ⊢
-          exact hRev)
-  have hBk := fun {k} {o} (ho : s0.objects[k]? = some o) (hN : ∀ e, o ≠ .endpoint e) =>
-    revokeService_back hRev hObjInv ho hN
-  have hT0 := revokeService_getTcb? hRev hObjInv
-  have hFr := revokeService_finaliseFrameAny hRev hObjInv
-  have hSetEq : s0.objectIndexSet = st.objectIndexSet := by
-    obtain ⟨_, _, _, rfl⟩ := revokeService_ok hRev
-    rfl
-  refine (finaliseThenRetire_preserves_projection ctx observer ec target finalWord
-    (revokeService_preserves_ipcReachable h hRev)
-    (hLc.of_loanWrite (revokeService_loanWrite hRev hObjInv)) hx
-    (fun _ t tcb ht hw => hW h0 t tcb (hBk ht (fun _ e => by cases e)) hw)
-    (fun _ ntfn t hN hb => hBd h0 ntfn t (by
-      rw [SystemState.getNotification?_eq_some_iff] at hN ⊢
-      exact hBk hN (fun _ e => by cases e)) hb)
-    (fun _ t ht => by
-      rw [SystemState.getObject?_eq_getElem] at ht
-      have := hBk ht (fun _ e => by cases e)
-      rw [hEp] at this; cases this)
-    (fun _ sc hs => hSF h0 sc (by
-      rw [SystemState.getObject?_eq_getElem] at hs ⊢; exact hBk hs (fun _ e => by cases e)))
-    (fun _ => ⟨fun r hr => (hRF h0).1 r (by
-        rw [SystemState.getObject?_eq_getElem] at hr ⊢; exact hBk hr (fun _ e => by cases e)),
-      fun tid t ht => (hRF h0).2.1 tid t (by rw [← hT0]; exact ht),
-      fun r sc hr hN => (hRF h0).2.2 r sc (by
-        rw [SystemState.getObject?_eq_getElem] at hr ⊢; exact hBk hr (fun _ e => by cases e)) hN⟩)
-    (fun holder owner scId hD => hFlow holder owner scId (by
-      unfold replyDonationReturn? lookupTcb at hD ⊢; rw [← hT0]; exact hD))
-    hValid
-    (fun oid hne => by
-      rw [hSetEq]
-      exact hIdx oid (fun hn => hne ((revokeService_objects_none_iff hRev hObjInv oid).2 hn))) hNamed
-    (idPoolsLabelled_of_idPools_eq hLabelled hFr.ghosts.pools.1)
-    (fun h0 => (hRP h0).of_root_back
-      (fun r hr => hBk hr (fun _ e => by cases e)) (.of_pools_eq hFr.ghosts.asidPools hFr.asidPoolView))).trans hP0
+  exact finaliseThenRetire_preserves_projection ctx observer ec target finalWord h hLc hx hW hBd
+    hTF hSF hRF hFlow hValid hIdx hNamed hLabelled hRP
 
 -- ============================================================================
 -- §  The activation at entry exit

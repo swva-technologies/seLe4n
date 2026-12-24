@@ -14,14 +14,12 @@ import SeLe4n.Prelude
 WS-SX SX53.3 part 3.7.4.6: the one binary search of the model.  An array whose
 entries' key words strictly ascend is searched for the first entry whose word
 is at least a given word (`lowerBoundIndex`): a lookup reads that entry and
-compares its word, an insertion places a new entry there.  The interface
-registry (`InterfaceRegistry.search`) and the frozen maps (`FrozenMap.get?`,
-`FrozenMap.insert`) both search through it, so the two sorted stores share one
-compiled search.
+compares its word, an insertion places a new entry there.  The frozen maps
+(`FrozenMap.get?`, `FrozenMap.insert`) search through it.
 
 The key word is read through `key`, an argument rather than a class, so a
-caller passes the projection it stores (`InterfaceSpec`'s id, a frozen map's
-`word`) and no instance is compiled.
+caller passes the projection it stores (a frozen map's `word`) and no instance
+is compiled.
 -/
 
 namespace SeLe4n

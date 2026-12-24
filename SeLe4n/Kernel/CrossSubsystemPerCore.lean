@@ -60,12 +60,10 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 -- §1  Per-core master cross-subsystem invariant
 -- ============================================================================
 
-/-- SM4.D: per-core form of `crossSubsystemInvariant`.  Eight conjuncts
-are core-independent and unchanged; the seventh (`schedContextRunQueueConsistent`)
+/-- SM4.D: per-core form of `crossSubsystemInvariant`.  Six conjuncts
+are core-independent and unchanged; the fifth (`schedContextRunQueueConsistent`)
 is replaced by the SM4.C per-core form `schedContextRunQueueConsistent_perCore`. -/
 def crossSubsystemInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
-  registryEndpointValid st ∧
-  registryInterfaceValid st ∧
   noStaleEndpointQueueReferences st ∧
   noStaleNotificationWaitReferences st ∧
   schedContextStoreConsistent st ∧
@@ -75,7 +73,7 @@ def crossSubsystemInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
   untypedRegionsDisjoint st
 
 /-- SM4.D: the per-core master invariant at `bootCoreId` is the live
-single-core `crossSubsystemInvariant` (the seventh conjunct bridges via
+single-core `crossSubsystemInvariant` (the fifth conjunct bridges via
 the SM4.C `schedContextRunQueueConsistent_perCore_bootCore_iff`). -/
 theorem crossSubsystemInvariant_perCore_bootCore_iff (st : SystemState) :
     crossSubsystemInvariant_perCore st bootCoreId ↔ crossSubsystemInvariant st := by
@@ -94,15 +92,15 @@ theorem crossSubsystemInvariant_smp_to_singleCore (st : SystemState)
 per-core master invariant. -/
 theorem crossSubsystemInvariant_perCore_to_schedContextRunQueueConsistent
     {st : SystemState} {c : CoreId} (h : crossSubsystemInvariant_perCore st c) :
-    schedContextRunQueueConsistent_perCore st c := h.2.2.2.2.2.2.1
+    schedContextRunQueueConsistent_perCore st c := h.2.2.2.2.1
 
 theorem default_crossSubsystemInvariant_perCore (c : CoreId) :
     crossSubsystemInvariant_perCore (default : SystemState) c := by
   have h := default_crossSubsystemInvariant
   unfold crossSubsystemInvariant at h
-  obtain ⟨h1, h2, h3, h4, h5, h6, _h7, h8, h9⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6,
-    default_schedContextRunQueueConsistent_perCore c, h8, h9⟩
+  obtain ⟨h1, h2, h3, h4, _h5, h6, h7⟩ := h
+  exact ⟨h1, h2, h3, h4,
+    default_schedContextRunQueueConsistent_perCore c, h6, h7⟩
 
 theorem default_crossSubsystemInvariant_smp :
     crossSubsystemInvariant_smp (default : SystemState) :=

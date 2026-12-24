@@ -121,7 +121,7 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
   वाला सीमित, विफलता-पर-बंद डीक्लासिफ़िकेशन ऑडिट ट्रेल
 - **संयोजित प्रमाण परत** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) हर उपप्रणाली के अपरिवर्तनीय बंडल
-  (शेड्यूलर, capability, IPC और शेड्यूलर से उसका युग्मन, जीवनचक्र, सेवा रजिस्ट्री,
+  (शेड्यूलर, capability, IPC और शेड्यूलर से उसका युग्मन, जीवनचक्र,
   VSpace, अंतर-उपप्रणाली, TLB और निर्देश-कैश सुसंगति, TLB शूटडाउन, डीक्लासिफ़िकेशन ऑडिट
   लॉग, और हर जुड़ी संरचना की अपने भूत से सहमति) को एक दायित्व में जोड़ती है, जो बूट से
   हर संक्रिया तक बना रहता है
@@ -131,9 +131,6 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
   वाले अपरिवर्तनशील निरूपण में जम जाता है; जमी हुई संक्रियाएँ उन सिस्टम कॉलों को कवर
   करती हैं जिन्हें `frozenOpCoverage` सूचीबद्ध करता है, `frozenOpCoverage_count` द्वारा
   तय
-- **सेवा रजिस्ट्री** — seLe4n का विस्तार, seL4 में नहीं: सेवाएँ `serviceRegistry`
-  capability से पंजीकृत और खोजी जाती हैं और सेवा देने वाले एंडपॉइंट पर दर्ज होती हैं;
-  निर्भरता नीति, seL4 की तरह, उपयोगकर्ता-स्थान सेवा प्रबंधक पर छोड़ी जाती है
 
 ## वर्तमान स्थिति
 
@@ -224,11 +221,11 @@ seLe4n स्तरित अनुबंधों के रूप में �
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -260,7 +257,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -299,7 +295,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **सीमित विलंब** | कोई औपचारिक WCRT सीमा नहीं | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, लाइवनेस मॉड्यूलों पर सिद्ध |
 | **ऑब्जेक्ट स्टोर** | भौतिक पतों पर ऑब्जेक्ट | ऑब्जेक्ट आईडी से अनुक्रमित सरणी: पढ़ना या लिखना एक सेल है; CNode seL4 की तरह सपाट स्लॉट सरणियाँ |
 | **मेमोरी मैपिंग** | कर्नेल W^X लागू नहीं करता | प्रति फ़्रेम W^X अपरिवर्तनीय के रूप में लागू; मेमोरी-प्रकार जाँचें RAM के बिना-कैश उपनाम को अस्वीकार करती हैं |
-| **सेवा प्रबंधन** | कर्नेल से बाहर | एंडपॉइंट पर capability-नियंत्रित सेवा रजिस्ट्री; निर्भरता नीति उपयोगकर्ता-स्थान में |
 | **प्रमाण** | Isabelle/HOL, परिशोधन द्वारा C कोड पर | Lean 4, निष्पादन योग्य संक्रमणों के साथ; शून्य sorry/axiom (गिनती ऊपर की तालिका में) |
 | **प्लेटफ़ॉर्म** | C-स्तरीय HAL | टाइप किए सीमा अनुबंधों वाला `PlatformBinding` टाइपक्लास और Rust HAL |
 

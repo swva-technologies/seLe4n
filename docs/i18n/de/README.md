@@ -142,7 +142,7 @@ folgenden Punkte verweisen darauf.
 - **Zusammengesetzte Beweisschicht** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) verbindet das
   Invariantenbündel jedes Subsystems (Scheduler, Capabilities, IPC und seine
-  Kopplung an den Scheduler, Lebenszyklus, Service-Registry, VSpace,
+  Kopplung an den Scheduler, Lebenszyklus, VSpace,
   subsystemübergreifend, TLB- und Instruktionscache-Kohärenz, TLB-Shootdown,
   Deklassifizierungs-Auditlog und die Übereinstimmung jeder verketteten
   Struktur mit ihrem Geist) zu einer einzigen Verpflichtung, die vom Boot an
@@ -153,10 +153,6 @@ folgenden Punkte verweisen darauf.
   in eine unveränderliche Darstellung mit bewiesener Lookup-Äquivalenz ein; die
   eingefrorenen Operationen decken die Systemaufrufe ab, die
   `frozenOpCoverage` aufführt, festgelegt durch `frozenOpCoverage_count`
-- **Service-Registry** — eine Erweiterung von seLe4n, nicht in seL4: Dienste
-  werden über eine `serviceRegistry`-Capability registriert und gesucht und am
-  bedienenden Endpoint vermerkt; die Abhängigkeitsrichtlinie bleibt, wie in
-  seL4, einem Service-Manager im Userspace überlassen
 
 ## Aktueller Stand
 
@@ -251,11 +247,11 @@ seLe4n ist als geschichtete Verträge organisiert, jeder mit ausführbaren
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -287,7 +283,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -327,7 +322,6 @@ Datei steht in [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Beschränkte Latenz** | Keine formale WCRT-Schranke | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, bewiesen über die Liveness-Module |
 | **Objektspeicher** | Objekte an physischen Adressen | Ein nach Objekt-ID indiziertes Array: Lesen oder Schreiben ist eine Zelle; CNodes sind flache Slot-Arrays wie in seL4 |
 | **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | W^X pro Frame als Invariante erzwungen; Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |
-| **Dienstverwaltung** | Nicht im Kernel | Capability-gesteuerte Service-Registry am Endpoint; Abhängigkeitsrichtlinie im Userspace |
 | **Beweise** | Isabelle/HOL, über den C-Code per Verfeinerung | Lean 4, neben den ausführbaren Übergängen; null sorry/axiom (Anzahl in der Tabelle oben) |
 | **Plattform** | HAL auf C-Ebene | Typklasse `PlatformBinding` mit typisierten Grenzverträgen und einer HAL in Rust |
 

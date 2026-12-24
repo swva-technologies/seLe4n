@@ -55,14 +55,13 @@ static arity: a receive's length is dynamic (0..4 inline) and rides the
 returned `MessageInfo` where seL4 puts it. -/
 inductive ReturnShape where
   /-- `x0 = 0` and the empty `MessageInfo` in `x1`, `x2`-`x5` untouched
-  (seL4's `replyFromKernel_success_empty`, written only for a `Call`) — 26 of
-  the 31 syscalls. -/
+  (seL4's `replyFromKernel_success_empty`, written only for a `Call`) — 37 of
+  the 45 syscalls. -/
   | unit
   /-- `x0` = full-width badge, `x1`-`x5` untouched (`.notificationWait`;
   seL4's `receiveSignal` writes `badgeRegister` alone). -/
   | badge
-  /-- `x0` = a queried scalar (`.serviceQuery`; SM9.A's audit reads join
-  here).  Distinct from `.badge` because the Rust conformance layer types
+  /-- `x0` = a queried scalar (SM9.A's audit reads).  Distinct from `.badge` because the Rust conformance layer types
   them differently (`Badge` vs `u64`), not because the frames differ. -/
   | word
   /-- `x0` = badge, `x1` = `MessageInfo`, `x2`-`x5` = message registers
@@ -105,9 +104,6 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .untypedRetype         => .unit
   | .vspaceMap             => .unit
   | .vspaceUnmap           => .unit
-  | .serviceRegister       => .unit
-  | .serviceRevoke         => .unit
-  | .serviceQuery          => .word
   | .notificationSignal    => .unit
   | .notificationWait      => .badge
   | .replyRecv             => .message
@@ -140,7 +136,7 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .mintReplyCap          => .unit
   | .vspaceUnifyInstruction => .unit
   | .declassify            => .unit
-  -- WS-SM SM9.A.10: the audit reads are the second and third `.word` syscalls.
+  -- WS-SM SM9.A.10: the audit reads are the `.word` syscalls.
   -- `.word` rather than `.badge` for the reason the shape exists: the Rust
   -- conformance layer types a badge and a queried scalar differently, and an
   -- audit word is a scalar the kernel computed, not a badge a sender chose.
@@ -167,12 +163,12 @@ theorem syscallReturnShape_total (sid : SyscallId) :
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`SyscallId.all` (plan §1.3): nine syscalls return a value — the five WS-RA
+`SyscallId.all` (plan §1.3): eight syscalls return a value — the four WS-RA
 classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation
 and WS-ZA ZA6.29's yieldTo invocation. -/
 theorem syscallReturnShape_value_returning :
     SyscallId.all.filter (fun sid => syscallReturnShape sid != .unit) =
-      [.receive, .call, .serviceQuery, .notificationWait, .replyRecv,
+      [.receive, .call, .notificationWait, .replyRecv,
        .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo] := by
   decide
 
@@ -1010,8 +1006,7 @@ theorem stageDeliveredMessage_id_when_blocked
   rw [hTcb]
   simp [hBlocked]
 
-/-- A queried-word frame — `.serviceQuery`'s shape (and SM9.A's audit
-reads): the word in `x0`, success `x1`, no message registers. -/
+/-- A queried-word frame — SM9.A's audit reads' shape: the word in `x0`, success `x1`, no message registers. -/
 def returnFrameOfWord (w : UInt64) : SyscallReturnFrame :=
   { x0 := w }
 
@@ -1044,8 +1039,7 @@ as `copyMRs` writes none); on any other syscall the thread is unchanged. -/
       t.registerContext.x5
   else t
 
-/-- **A value-returning invocation's reply** (`.serviceQuery` and the audit
-reads): the queried word staged into the caller's registers when it trapped
+/-- **A value-returning invocation's reply** (the audit reads): the queried word staged into the caller's registers when it trapped
 with `Call` (`TCB.withCallReturnWord`), and nothing written otherwise.  One
 `updateTcb`, so every frame fact of that primitive is this write's. -/
 def writeCallReturnWord (st : SystemState) (tid : SeLe4n.ThreadId) (w : UInt64) :

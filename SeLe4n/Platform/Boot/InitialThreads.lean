@@ -1202,7 +1202,7 @@ theorem bootFromPlatformCheckedStartedFor_endpointQueueLabelsAgree
   have hS := (bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h).1 k o hk
   cases o with
   | endpoint ep =>
-    obtain ⟨hSH, hST, hRH, hRT, -⟩ := hS.1 ep rfl
+    obtain ⟨hSH, hST, hRH, hRT⟩ := hS.1 ep rfl
     exact ⟨⟨fun t ht => (by rw [hSH] at ht; cases ht), fun t ht => (by rw [hST] at ht; cases ht)⟩,
       ⟨fun t ht => (by rw [hRH] at ht; cases ht), fun t ht => (by rw [hRT] at ht; cases ht)⟩⟩
   | tcb t =>

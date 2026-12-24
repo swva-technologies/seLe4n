@@ -305,7 +305,7 @@ theorem cspaceDeletePerformAt_lower (ec : Concurrency.CoreId) {cnode : SeLe4n.Ob
   cspaceDeleteSlotFinalising_lower hQ (cspaceDeleteSlotFinalising_of_admitted (ec := ec) hA) hO |>.imp id .inl
 
 /-- **The finalisation of a thread's slot target is the thread's**, or nothing
-when the thread's table back-links are not clear. -/
+when its id is the null word. -/
 theorem finaliseFinalObject_of_tcb {st : SystemState} {x : SeLe4n.ObjId} {t : TCB}
     (hO : st.getObject? x = some (.tcb t)) :
     finaliseFinalObject x.word st = finaliseThread x st ∨
@@ -318,9 +318,7 @@ theorem finaliseFinalObject_of_tcb {st : SystemState} {x : SeLe4n.ObjId} {t : TC
   simp only [hTy]
   split
   · exact .inr rfl
-  · split
-    · exact .inl rfl
-    · exact .inr rfl
+  · exact .inl rfl
 
 /-- **A finalisation keeps every finalised thread finalised**: a thread not
 finalised after it was a thread not finalised before (the finalisation keeps

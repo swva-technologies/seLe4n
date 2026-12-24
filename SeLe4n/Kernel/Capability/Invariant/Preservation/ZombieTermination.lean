@@ -109,8 +109,8 @@ theorem zombieDeleteSlot_slots (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
           (st.slotFinalObject cnode slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
       · rw [hR, retireIrqNode_slotCapAt]
       rw [hR, retireFinalObject_slotCapAt ec _ _ _
-          (finaliseReleased_frame _ st2 hI2).invExt r,
-        (finaliseReleased_frame _ st2 hI2).slotCapAt r]
+          (finaliseFinalObject_frame _ st2 hI2).invExt r,
+        (finaliseFinalObject_frame _ st2 hI2).slotCapAt r]
     refine ⟨by rw [hLast, hC2]; exact hC1n, fun r hr => ?_⟩
     rw [hLast, hC2, hC1 r hr]
   · next hA =>
@@ -138,8 +138,8 @@ theorem cspaceDeleteSlotFinalising_slots (ec : Concurrency.CoreId) (addr : CSpac
         (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
     · rw [hR, retireIrqNode_slotCapAt]
     rw [hR, retireFinalObject_slotCapAt ec _ _ _
-        (finaliseReleased_frame _ st2 hI2).invExt r,
-      (finaliseReleased_frame _ st2 hI2).slotCapAt r]
+        (finaliseFinalObject_frame _ st2 hI2).invExt r,
+      (finaliseFinalObject_frame _ st2 hI2).slotCapAt r]
   refine ⟨by rw [hLast, hC2]; exact hC1n, fun r hr => ?_⟩
   rw [hLast, hC2, hC1 r hr]
 

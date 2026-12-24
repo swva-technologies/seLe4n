@@ -594,14 +594,13 @@ run_cmd do
       -- for a gate, and the count is logged so an unexpected collision is
       -- visible rather than silent.
       -- Disambiguate by DISPATCH REACHABILITY, not by name shape.  A short
-      -- name can occur in several namespaces, and the collision that matters
-      -- here is real: `registerService` is both the syscall operation and a
-      -- *boot builder* (`Model.Builder`) that legitimately populates the boot
-      -- core's run queue, because at boot there is no other core.  Unioning
-      -- both reported the builder's correct `runQueueOnCore bootCoreId` as a
-      -- finding against `.serviceRegister`.  Keeping only candidates the API
-      -- dispatch can actually reach removes the builder without an ad-hoc
-      -- namespace exclusion.
+      -- name can occur in several namespaces: an operation and a boot builder
+      -- of the same short name, say, the builder legitimately populating the
+      -- boot core's run queue because at boot there is no other core.
+      -- Unioning both would report the builder's correct
+      -- `runQueueOnCore bootCoreId` as a finding against the syscall.  Keeping
+      -- only candidates the API dispatch can actually reach removes the builder
+      -- without an ad-hoc namespace exclusion.
       let narrowed :=
         if cands.size > 1 then cands.filter dispatchReach.contains else cands
       -- Fail closed.  Silently falling back to the unnarrowed candidates is
@@ -1236,22 +1235,8 @@ def main() -> int:
                   f"The usual cause is a seed in `routeDispatch` that no longer "
                   f"resolves — they are `private`, so they are found by stem.")
             return 1
-
-        # (2) The collision that disambiguation exists for must still be
-        # disambiguated.  `registerService` is both the syscall operation and a
-        # boot builder that legitimately writes `runQueueOnCore bootCoreId`
-        # (at boot there is no other core).  Walking both reported the builder
-        # against `.serviceRegister`; this is that regression as a witness.
         print(f"[per-core-routing] SELF-TEST PASS: dispatch reach {m.group(1)} "
               f"constants, so short-name disambiguation is live.")
-        svc, _ = run_probe(["registerServiceChecked"], depth)
-        if svc.get("registerServiceChecked"):
-            print("[per-core-routing] SELF-TEST FAIL: `registerServiceChecked` picked "
-                  "up findings from a same-named constant outside the dispatch reach "
-                  f"({svc['registerServiceChecked']}).")
-            return 1
-        print("[per-core-routing] SELF-TEST PASS: the `registerService` "
-              "builder/operation collision stays disambiguated.")
 
         print(f"[per-core-routing] SELF-TEST PASS: reach {depth} detects all of "
               f"{sorted(expected)} in the pre-SMP map "

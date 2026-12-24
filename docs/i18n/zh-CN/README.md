@@ -120,15 +120,13 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   的解密审计记录
 - **组合证明层** — `proofLayerInvariantBundle`
   （`SeLe4n/Kernel/Architecture/Invariant.lean`）把每个子系统的不变量束（调度器、
-  能力、IPC 及其与调度器的耦合、生命周期、服务注册表、VSpace、跨子系统、TLB 与
+  能力、IPC 及其与调度器的耦合、生命周期、VSpace、跨子系统、TLB 与
   指令缓存一致性、TLB 击落、解密审计日志，以及每个链接结构与其幽灵的一致性）合
   并为一个义务，从启动起贯穿每个操作
 - **多核** — 四个核心，支持每核调度、跨核 IPC 与唤醒以及 TLB 击落；SMP 完成工作
   流（WS-SM）正在进行
 - **三阶段状态** — 带不变量见证的构建阶段冻结为不可变表示，并证明查找等价；冻结
   操作覆盖 `frozenOpCoverage` 列出的系统调用，由 `frozenOpCoverage_count` 固定
-- **服务注册表** — seLe4n 的扩展，seL4 中没有：服务通过 `serviceRegistry` 能力
-  注册和查找，并记录在提供服务的端点上；依赖策略与 seL4 一样交给用户态服务管理器
 
 ## 当前状态
 
@@ -214,11 +212,11 @@ seLe4n 由分层契约组成，每层都有可执行的转换和经机器检查�
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -250,7 +248,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -288,7 +285,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **有界延迟** | 无形式化 WCRT 上界 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`，在活性模块上证明 |
 | **对象存储** | 位于物理地址的对象 | 按对象 ID 索引的数组：一次查找或写入只是一个单元；CNode 与 seL4 一样是扁平槽位数组 |
 | **内存映射** | 内核不强制 W^X | 按帧强制 W^X 作为不变量；内存类型检查拒绝 RAM 的非缓存别名 |
-| **服务管理** | 不在内核中 | 端点上由能力控制的服务注册表；依赖策略在用户态 |
 | **证明** | Isabelle/HOL，经精化覆盖 C 代码 | Lean 4，与可执行转换放在一起；零 sorry/axiom（数量见上表） |
 | **平台** | C 级 HAL | 带类型化边界契约的 `PlatformBinding` 类型类和 Rust HAL |
 

@@ -135,14 +135,6 @@ def qemuVirtInterruptContract : SeLe4n.Kernel.Architecture.InterruptBoundaryCont
     irqLineSupportedDecidable := by intro irq; infer_instance
     irqHandlerMappedDecidable := by intro st irq; infer_instance }
 
-/-- **WS-ZA ZA5.5**: the service interface the `virt` deployment installs, the
-    one a `.serviceRegister` on the exerciser endpoint names.  No syscall adds
-    an interface, so without it every registration was refused
-    (`registerService`'s interface check). -/
-def qemuVirtExerciserInterface : SeLe4n.Model.InterfaceSpec :=
-  { ifaceId := SeLe4n.InterfaceId.ofNat 1, methodCount := 1, maxMessageSize := 4,
-    maxResponseSize := 4, requiresGrant := false }
-
 /-- **WS-SX SX5.1**: the root task's IPC buffer address — the first page of the
     512 GiB window under level-0 index 2 of its address space, a window the
     allocation exerciser's scenarios never map into (theirs is index 1, the
@@ -177,7 +169,6 @@ instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatf
   bootContract := qemuVirtBootContract
   interruptContract := qemuVirtInterruptContract
   bootVSpaceRoot := some qemuVirtBootVSpaceRootEntry
-  serviceInterfaces := [qemuVirtExerciserInterface]
   rootServerFor := fun _ => qemuVirtRootServerAt qemuVirtRootServerFrameSlot
   objIdRanges := confinedObjIdRanges qemuVirtLowerWitnessIndex qemuVirtUpperDomainBase
   memoryPartitionsFor := fun _ =>

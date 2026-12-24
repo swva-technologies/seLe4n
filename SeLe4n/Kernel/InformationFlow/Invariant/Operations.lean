@@ -24,7 +24,7 @@ import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Operations
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 
 namespace SeLe4n.Kernel
 
@@ -521,7 +521,6 @@ theorem writeReturnFrameToTcb_preserves_projection
             · simp [hEq]
           · rfl)
 
-
 /-- The `Call`-gated reply write (`Architecture.writeCallReturnWord`) is a
 return-frame write or the identity, so it is invisible to every observer. -/
 theorem writeCallReturnWord_preserves_projection
@@ -835,7 +834,6 @@ theorem switchDomain_preserves_lowEquivalent
         | exact congrArg ObservableState.irqSignalLines hLow
         | exact congrArg ObservableState.objectIndex hLow
         | exact congrArg ObservableState.memory hLow
-        | exact congrArg ObservableState.serviceRegistry hLow
         | exact congrArg ObservableState.domainSchedule hLow
         | simp [projectCurrent, projectActiveDomain, projectDomainTimeRemaining,
             projectDomainScheduleIndex, projectMachineRegs]
@@ -1139,7 +1137,6 @@ theorem vspaceLookup_preserves_lowEquivalent
   have h₁ := vspaceLookup_preserves_state s₁ asid vaddr p₁ s₁' hStep₁
   have h₂ := vspaceLookup_preserves_state s₂ asid vaddr p₂ s₂' hStep₂
   subst h₁; subst h₂; exact hLow
-
 
 -- ============================================================================
 -- WS-H9: CSpace NI proofs (Part C)
@@ -3292,7 +3289,6 @@ theorem untypedStage_preserves_lowEquivalent
     (storeObject_preserves_objects_invExt _ _ _ _ hObjInv₁ hStoreChild₁)
     (storeObject_preserves_objects_invExt _ _ _ _ hObjInv₂ hStoreChild₂) hStoreIdx₁ hStoreIdx₂
 
-
 -- ============================================================================
 -- S6-E: Memory scrubbing preserves non-interference
 -- ============================================================================
@@ -3436,7 +3432,6 @@ def endpointSpliceHigh (ctx : LabelingContext) (observer : IfObserver)
             objectObservable ctx observer p.toObjId = false)
           ∧ (∀ n : SeLe4n.ThreadId, tcb.queueNext = some n →
               objectObservable ctx observer n.toObjId = false)
-
 
 /-- AK6-F (Step A): Direct `objects.insert` at a non-observable ID preserves
     projection. This is the direct-insert analog of
@@ -4071,7 +4066,6 @@ theorem runQueue_remove_insert_preserves_projection_at_high
        (threadObservable ctx observer) hTidHigh]
   exact SeLe4n.Kernel.RunQueue.toList_filter_remove_neg
     (st.scheduler.runQueueOnCore bootCoreId) tid (threadObservable ctx observer) hTidHigh
-
 
 -- ============================================================================
 -- AK6-F Step 2: migrateRunQueueBucket preservation
@@ -4709,357 +4703,6 @@ theorem setMCPriorityOp_preserves_projection
       · simp at hStep
   · simp at hStep
 
--- ============================================================================
--- The service registry under the projection: register, revoke and query
--- ============================================================================
-
-/-! A registration carries the label of the endpoint it names
-(`serviceObservable`), so every service operation is a read or a write of that
-endpoint: the register writes the registration and the endpoint's
-`serviceRegistered`, the revoke erases both, and the query reads them.  The
-theorems below prove the writes invisible when the endpoint is, the checked
-writes invisible when their caller is (the write gate puts the endpoint above
-the caller), and the query's answer — the word it stages in the caller's
-`x0` — determined by the observer's projection whenever the caller is
-observable (`lookupServiceChecked_answer_lowEquivalent`). -/
-
-/-- AK6-F.11: the service lookup the kernel runs, `lookupServiceByRecordedRegistration`,
-    is a read-only state query. On success it returns `(reg, st)` with state
-    unchanged; on error it returns `.error _`. This helper extracts the state
-    equality from a success result. -/
-theorem lookupServiceByRecordedRegistration_preserves_state
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (reg : SeLe4n.Model.ServiceRegistration) (st' : SystemState)
-    (hStep : SeLe4n.Kernel.lookupServiceByRecordedRegistration epId st = .ok (reg, st')) :
-    st' = st := by
-  unfold SeLe4n.Kernel.lookupServiceByRecordedRegistration at hStep
-  repeat' split at hStep
-  all_goals first
-    | (simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; exact hStep.2.symm)
-    | cases hStep
-
-/-- A registration the observer cannot see names an endpoint it cannot see. -/
-theorem serviceObservable_false_endpoint {ctx : LabelingContext} {observer : IfObserver}
-    {reg : ServiceRegistration} {e : SeLe4n.ObjId} (hT : reg.endpointCap.target = .object e)
-    (h : serviceObservable ctx observer reg = false) : objectObservable ctx observer e = false := by
-  unfold serviceObservable at h
-  rw [hT] at h
-  exact h
-
-/-- R5-B.2/M-02: `registerService` of a registration the observer cannot see
-preserves the projection: its one write is its endpoint's service record, at an
-unobservable object — and since WS-ZA ZA5.9 that record is the registry. -/
-theorem registerService_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (reg : ServiceRegistration) (st st' : SystemState)
-    (hHigh : serviceObservable ctx observer reg = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : registerService reg st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨epId, ep, hT, -, -, -, rfl⟩ := registerService_ok hStep
-  exact objects_insert_preserves_projection_high ctx observer st epId _
-    (serviceObservable_false_endpoint hT hHigh) hObjInv
-
-/-- AK6-F.12: `revokeService` of a registration the observer cannot see
-preserves the projection: its one write is the service-record clear at the
-registration's endpoint, which the observer cannot see. -/
-theorem revokeService_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (sid : SeLe4n.ServiceId) (st st' : SystemState)
-    (hHigh : ∀ reg, st.serviceRegistry[sid]? = some reg →
-      serviceObservable ctx observer reg = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨ep, hEp, hC, rfl⟩ := SeLe4n.Kernel.revokeService_ok hStep
-  have hR : st.serviceRegistry[sid]? = _ := st.serviceRegistry_of_endpoint hEp hC
-  exact objects_insert_preserves_projection_high ctx observer st _ _
-    (serviceObservable_false_endpoint rfl (hHigh _ hR)) hObjInv
-
-/-- The registration an endpoint records names that endpoint. -/
-theorem recordedRegistration_names_endpoint {st : SystemState} {epId : SeLe4n.ObjId}
-    {ep : Endpoint} {reg : ServiceRegistration}
-    (hEp : st.objects[epId]? = some (.endpoint ep))
-    (hCode : ep.serviceRegistered = true)
-    (hReg : st.serviceRegistry[(⟨epId.word⟩ : ServiceId)]? = some reg) :
-    reg.endpointCap.target = .object epId := by
-  rw [st.serviceRegistry_of_endpoint hEp hCode] at hReg
-  cases hReg; rfl
-
-/-- The revoke the kernel runs, at an endpoint the observer cannot see,
-preserves the projection: the registration it removes is the one that endpoint
-records, which names it (`recordedRegistration_names_endpoint`). -/
-theorem revokeServiceByRecordedRegistration_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (epId : SeLe4n.ObjId) (st st' : SystemState)
-    (hEpHigh : objectObservable ctx observer epId = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : SeLe4n.Kernel.revokeServiceByRecordedRegistration epId st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨ep, hEp, hCode, hRev⟩ := SeLe4n.Kernel.revokeServiceByRecordedRegistration_ok hStep
-  refine revokeService_preserves_projection ctx observer _ st st' ?_ hObjInv hRev
-  intro reg hReg
-  unfold serviceObservable
-  rw [recordedRegistration_names_endpoint hEp hCode hReg]
-  exact hEpHigh
-
-/-- A write the checked wrappers admit lands at an endpoint the observer cannot
-see whenever the caller is one it cannot see: the write gate puts the
-endpoint's label above the caller's. -/
-theorem serviceEndpoint_unobservable_of_writeAdmitted {ctx : LabelingContext}
-    {observer : IfObserver} {caller : SeLe4n.ThreadId} {epId : SeLe4n.ObjId}
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hAdm : serviceEndpointWriteAdmitted ctx caller epId = true) :
-    objectObservable ctx observer epId = false := by
-  cases hObs : objectObservable ctx observer epId with
-  | false => rfl
-  | true =>
-    unfold serviceEndpointWriteAdmitted at hAdm
-    unfold objectObservable at hObs
-    unfold threadObservable at hCallerHigh
-    rw [securityFlowsTo_trans _ _ _ hAdm hObs] at hCallerHigh
-    cases hCallerHigh
-
-/-- **A checked registration by a caller the observer cannot see is
-invisible.** -/
-theorem registerServiceChecked_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (reg : ServiceRegistration) (st st' : SystemState)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : registerServiceChecked ctx caller reg st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  have hAdm := enforcementSoundness_registerServiceChecked ctx caller reg st st' hStep
-  rw [registerServiceChecked_eq_registerService_when_allowed ctx caller reg st hAdm] at hStep
-  refine registerService_preserves_projection ctx observer reg st st' ?_ hObjInv hStep
-  unfold registrationWriteAdmitted at hAdm
-  unfold serviceObservable
-  split at hAdm
-  · rename_i epId hT
-    rw [hT]
-    exact serviceEndpoint_unobservable_of_writeAdmitted hCallerHigh hAdm
-  · cases hAdm
-
-/-- R5-B/M-02: two runs of a checked registration by an unobservable caller
-keep their states low-equivalent. -/
-theorem registerServiceChecked_NI
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (reg : ServiceRegistration)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hObjInv₁ : s₁.objects.invExt) (hObjInv₂ : s₂.objects.invExt)
-    (hStep₁ : registerServiceChecked ctx caller reg s₁ = .ok ((), s₁'))
-    (hStep₂ : registerServiceChecked ctx caller reg s₂ = .ok ((), s₂')) :
-    lowEquivalent ctx observer s₁' s₂' := by
-  unfold lowEquivalent
-  rw [registerServiceChecked_preserves_projection ctx observer caller reg s₁ s₁' hCallerHigh
-      hObjInv₁ hStep₁,
-    registerServiceChecked_preserves_projection ctx observer caller reg s₂ s₂' hCallerHigh
-      hObjInv₂ hStep₂]
-  exact hLow
-
-/-- **A checked revoke by a caller the observer cannot see is invisible.** -/
-theorem revokeServiceChecked_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (st st' : SystemState)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : revokeServiceChecked ctx caller epId st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  have hAdm := enforcementSoundness_revokeServiceChecked ctx caller epId st st' hStep
-  rw [revokeServiceChecked_eq_revoke_when_allowed ctx caller epId st hAdm] at hStep
-  exact revokeServiceByRecordedRegistration_preserves_projection ctx observer epId st st'
-    (serviceEndpoint_unobservable_of_writeAdmitted hCallerHigh hAdm) hObjInv hStep
-
-/-- Two runs of a checked revoke by an unobservable caller keep their states
-low-equivalent. -/
-theorem revokeServiceChecked_NI
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hObjInv₁ : s₁.objects.invExt) (hObjInv₂ : s₂.objects.invExt)
-    (hStep₁ : revokeServiceChecked ctx caller epId s₁ = .ok ((), s₁'))
-    (hStep₂ : revokeServiceChecked ctx caller epId s₂ = .ok ((), s₂')) :
-    lowEquivalent ctx observer s₁' s₂' := by
-  unfold lowEquivalent
-  rw [revokeServiceChecked_preserves_projection ctx observer caller epId s₁ s₁' hCallerHigh
-      hObjInv₁ hStep₁,
-    revokeServiceChecked_preserves_projection ctx observer caller epId s₂ s₂' hCallerHigh
-      hObjInv₂ hStep₂]
-  exact hLow
-
-/-- **The checked query is invisible to every observer**: the lookup leaves
-the state, and the return-frame write is stripped by the projection.  What the
-query reveals goes to its caller's `x0` only, which
-`lookupServiceChecked_answer_lowEquivalent` bounds. -/
-theorem serviceQueryStaged_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (st st' : SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStep : serviceQueryStaged ctx caller epId st = .ok ((), st')) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  unfold serviceQueryStaged at hStep
-  split at hStep
-  · rename_i reg st₁ hLk
-    cases hStep
-    have hU := hLk
-    unfold lookupServiceChecked at hU
-    split at hU
-    · rw [lookupServiceByRecordedRegistration_preserves_state epId st reg st₁ hU]
-      exact writeCallReturnWord_preserves_projection ctx observer st caller _ hObjInv
-    · cases hU
-  · cases hStep
-
-/-- Two runs of the checked query keep their states low-equivalent: each only
-stages its caller's return frame. -/
-theorem serviceQueryStaged_NI
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hObjInv₁ : s₁.objects.invExt) (hObjInv₂ : s₂.objects.invExt)
-    (hStep₁ : serviceQueryStaged ctx caller epId s₁ = .ok ((), s₁'))
-    (hStep₂ : serviceQueryStaged ctx caller epId s₂ = .ok ((), s₂')) :
-    lowEquivalent ctx observer s₁' s₂' := by
-  unfold lowEquivalent
-  rw [serviceQueryStaged_preserves_projection ctx observer caller epId s₁ s₁' hObjInv₁ hStep₁,
-    serviceQueryStaged_preserves_projection ctx observer caller epId s₂ s₂' hObjInv₂ hStep₂]
-  exact hLow
-
-/-- A visible endpoint reads back as the same endpoint in a low-equivalent
-state: the object projection keeps an endpoint whole, its `serviceRegistered`
-included. -/
-theorem endpoint_of_lowEquivalent {ctx : LabelingContext} {observer : IfObserver}
-    {s₁ s₂ : SystemState} {epId : SeLe4n.ObjId} {ep : Endpoint}
-    (hLow : lowEquivalent ctx observer s₁ s₂) (hObs : objectObservable ctx observer epId = true)
-    (h : s₁.objects[epId]? = some (.endpoint ep)) : s₂.objects[epId]? = some (.endpoint ep) := by
-  have hO := congrFun (congrArg ObservableState.objects hLow) epId
-  simp only [projectState, projectObjects, hObs, if_true, SystemState.getObject?, h,
-    Option.map_some] at hO
-  cases h₂ : s₂.objects[epId]? with
-  | none => rw [h₂] at hO; cases hO
-  | some o =>
-    rw [h₂] at hO
-    simp only [Option.map_some, Option.some.injEq] at hO
-    cases o <;> simp [projectKernelObject] at hO
-    subst hO
-    rfl
-
-/-- The lookup at an object that is no endpoint finds nothing. -/
-theorem lookupServiceByRecordedRegistration_not_endpoint {s : SystemState} {epId : SeLe4n.ObjId}
-    (h : ∀ ep, s.objects[epId]? ≠ some (.endpoint ep)) :
-    lookupServiceByRecordedRegistration epId s = .error .objectNotFound := by
-  unfold lookupServiceByRecordedRegistration SystemState.getObject?
-  split
-  · rename_i ep hE
-    exact absurd hE (h ep)
-  · rfl
-
-/-- The lookup at an endpoint reads its flag and the registration its record
-holds, and no table. -/
-theorem lookupServiceByRecordedRegistration_of_endpoint {s : SystemState} {epId : SeLe4n.ObjId}
-    {ep : Endpoint} (h : s.objects[epId]? = some (.endpoint ep)) :
-    lookupServiceByRecordedRegistration epId s =
-      match ep.serviceRegistered with
-      | false => .error .objectNotFound
-      | true => .ok (ep.service.registrationAt epId, s) := by
-  unfold lookupServiceByRecordedRegistration
-  simp only [SystemState.getObject?, h]
-  rfl
-
-/-- **The lookup at a visible endpoint answers alike in low-equivalent
-states.**  The endpoint, its service record with it (the flag and the
-registration's words, WS-ZA ZA5.8), is projected whole, and the lookup reads
-that record alone, so the two states give the same answer. -/
-theorem lookupServiceByRecordedRegistration_answer_lowEquivalent
-    (ctx : LabelingContext) (observer : IfObserver) (epId : SeLe4n.ObjId)
-    (s₁ s₂ : SystemState)
-    (hObs : objectObservable ctx observer epId = true)
-    (hLow : lowEquivalent ctx observer s₁ s₂) :
-    (lookupServiceByRecordedRegistration epId s₁).map Prod.fst =
-      (lookupServiceByRecordedRegistration epId s₂).map Prod.fst := by
-  by_cases hE : ∃ ep, s₁.objects[epId]? = some (.endpoint ep)
-  · obtain ⟨ep, h₁⟩ := hE
-    have h₂ := endpoint_of_lowEquivalent hLow hObs h₁
-    rw [lookupServiceByRecordedRegistration_of_endpoint h₁, lookupServiceByRecordedRegistration_of_endpoint h₂]
-    cases ep.serviceRegistered <;> rfl
-  · rw [lookupServiceByRecordedRegistration_not_endpoint (fun ep h => hE ⟨ep, h⟩),
-      lookupServiceByRecordedRegistration_not_endpoint (fun ep h =>
-        hE ⟨ep, endpoint_of_lowEquivalent (lowEquivalent_symm ctx observer s₁ s₂ hLow) hObs h⟩)]
-
-/-- **The checked query's answer is determined by the observer's projection
-whenever its caller is observable.**  A refused query is `flowDenied` in both
-states; an admitted one reads an endpoint whose label flows to the caller's,
-hence to the observer's, and answers alike
-(`lookupServiceByRecordedRegistration_answer_lowEquivalent`). -/
-theorem lookupServiceChecked_answer_lowEquivalent
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (s₁ s₂ : SystemState)
-    (hCallerLow : threadObservable ctx observer caller = true)
-    (hLow : lowEquivalent ctx observer s₁ s₂) :
-    (lookupServiceChecked ctx caller epId s₁).map Prod.fst =
-      (lookupServiceChecked ctx caller epId s₂).map Prod.fst := by
-  unfold lookupServiceChecked
-  by_cases hA : serviceEndpointReadAdmitted ctx caller epId = true
-  · simp only [if_pos hA]
-    refine lookupServiceByRecordedRegistration_answer_lowEquivalent ctx observer epId s₁ s₂ ?_ hLow
-    unfold serviceEndpointReadAdmitted at hA
-    unfold threadObservable at hCallerLow
-    unfold objectObservable
-    exact securityFlowsTo_trans _ _ _ hA hCallerLow
-  · simp only [if_neg hA]
-
-/-- **The checked query stages the same word in both runs.**  For an observable
-caller and low-equivalent states, the
-query either fails with one error in both, or succeeds in both writing one
-return word — the registration's `ServiceId` — to the caller's frame, and
-nothing else.  This is the dispatcher's `.serviceQuery` arm
-(`dispatchWithCapChecked_serviceQuery_eq`), so the word a low caller reads back
-in `x0` is a function of what the observer sees. -/
-theorem serviceQueryStaged_answer_lowEquivalent
-    (ctx : LabelingContext) (observer : IfObserver)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (s₁ s₂ : SystemState)
-    (hCallerLow : threadObservable ctx observer caller = true)
-    (hLow : lowEquivalent ctx observer s₁ s₂) :
-    (∃ e, serviceQueryStaged ctx caller epId s₁ = .error e ∧
-        serviceQueryStaged ctx caller epId s₂ = .error e) ∨
-    (∃ w : UInt64,
-      serviceQueryStaged ctx caller epId s₁ = .ok ((), Architecture.writeCallReturnWord s₁ caller w) ∧
-      serviceQueryStaged ctx caller epId s₂ = .ok ((), Architecture.writeCallReturnWord s₂ caller w)) := by
-  have hA := lookupServiceChecked_answer_lowEquivalent ctx observer caller epId s₁ s₂ hCallerLow
-    hLow
-  have hState : ∀ s reg s', lookupServiceChecked ctx caller epId s = .ok (reg, s') → s' = s := by
-    intro s reg s' h
-    unfold lookupServiceChecked at h
-    split at h
-    · exact lookupServiceByRecordedRegistration_preserves_state _ _ _ _ h
-    · cases h
-  unfold serviceQueryStaged
-  cases h₁ : lookupServiceChecked ctx caller epId s₁ with
-  | error e₁ =>
-    cases h₂ : lookupServiceChecked ctx caller epId s₂ with
-    | error e₂ =>
-      rw [h₁, h₂] at hA
-      simp only [Except.map, Except.error.injEq] at hA
-      subst hA
-      exact .inl ⟨e₁, rfl, rfl⟩
-    | ok p₂ => rw [h₁, h₂] at hA; simp [Except.map] at hA
-  | ok p₁ =>
-    cases h₂ : lookupServiceChecked ctx caller epId s₂ with
-    | error e₂ => rw [h₁, h₂] at hA; simp [Except.map] at hA
-    | ok p₂ =>
-      obtain ⟨r₁, t₁⟩ := p₁
-      obtain ⟨r₂, t₂⟩ := p₂
-      have ht₁ := hState _ _ _ h₁
-      have ht₂ := hState _ _ _ h₂
-      subst ht₁ ht₂
-      rw [h₁, h₂] at hA
-      simp only [Except.map, Except.ok.injEq] at hA
-      subst hA
-      exact .inr ⟨r₁.sid.word, rfl, rfl⟩
 
 -- ============================================================================
 -- AK6-F.14, F.18, F.19: the bind, the suspend and the resume

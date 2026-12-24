@@ -171,7 +171,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.vspaceUnmapWritesAt", 2),
   ("bignum", "SeLe4n.Model.CapDerivationTree.addEdge._redArg", 2),
   ("bignum", "SeLe4n.Model.CapDerivationTree.withIrqLineIssued", 3),
-  ("bignum", "SeLe4n.Model.InterfaceRegistry.searchFrom", 3),
   ("bignum", "SeLe4n.Model.KernelObjectType.ofNat?", 9),
   ("bignum", "SeLe4n.Model.ObjIdPool.popN", 2),
   ("bignum", "SeLe4n.Model.ObjIdPool.push", 2),

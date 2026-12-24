@@ -1665,7 +1665,7 @@ writes a thread no core runs or holds (`tcbResume_savedRegsKeptOffCore`); the
 unbind, the Consumed invocation, the suspend and the priority arms write the
 caller, a blocked victim or their scheduling point's outgoing thread, each free
 at the entry's start (`*_savedRegsWrittenFree`, read through
-`savedRegsWrittenFree.census`); the service query writes the caller alone; and
+`savedRegsWrittenFree.census`); and
 every other arm keeps every saved context (`savedRegsKept`,
 `*_savedRegsKeptExcept`).  The coverage relation's frames are the step's
 (`stepCovers.currentKept`, `stepCovers.residentKept`). -/
@@ -1698,7 +1698,6 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  all_goals try unfold serviceEndpointArm at h
   all_goals try unfold tcbBindNotificationArm at h
   all_goals (repeat' split at h)
   all_goals first | (cases h; done) | skip
@@ -1721,7 +1720,6 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
     | exact hF (irqControlGet_savedRegsKept hInv
         (irqControlGetFromCap_ok _ _ _ _ _ _ h).choose_spec.choose_spec.choose_spec.2.2.2)
     | exact hSN (irqHandlerSetNotificationFromCap_ok _ _ _ _ _ _ h).choose_spec.choose_spec.2
-    | exact hF (revokeServiceByRecordedRegistration_savedRegsKept hInv h)
     | exact hX (schedControlConfigure_savedRegsKeptExcept hInv h)
     | exact hX (schedContextBind_savedRegsKeptExcept hInv h)
     | exact hF (savedRegsKept.of_unchangedOrNoTcb fun oid =>
@@ -1730,8 +1728,6 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
     | exact hX (schedContextUnbindNotificationObject_savedRegsKeptExcept hInv h)
     | (cases h; rename_i hS
        first
-        | (rw [lookupServiceByRecordedRegistration_preserves_state _ _ _ _ hS]
-           exact writeCallReturnWord_savedRegsKeptOffCore _ hInv P.current hU hN)
         | exact hX (schedContextUnbindAllOnCore_savedRegsKeptExcept hInv hS)
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
         | exact hW (schedContextConsumedOnCore_savedRegsWrittenFree hInv hU hN hS)

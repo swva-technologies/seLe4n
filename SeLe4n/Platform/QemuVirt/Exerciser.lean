@@ -65,7 +65,6 @@ def qemuVirtExerciserBoundPlatformConfig : PlatformConfig :=
     machineConfig := qemuVirtMachineConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := QemuVirtExerciserPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := QemuVirtExerciserPlatform)
-    initialInterfaces := PlatformBinding.serviceInterfaces (platform := QemuVirtExerciserPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := QemuVirtExerciserPlatform)
     memoryPartitions := PlatformBinding.memoryPartitionsFor (platform := QemuVirtExerciserPlatform)
       qemuVirtMachineConfig

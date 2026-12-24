@@ -538,7 +538,7 @@ theorem syscallDispatchEntryState_preserves_liveMappingsRecorded (ctx : Labeling
   (syscallDispatchEntryState_mappingStage ctx e trapped frame bytes n st
     (MappingArmPremises.of_kernelRecordsSound hB hR)).preserves
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1)
-    hB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-! ### The timer, reschedule, fault and FP/SIMD entries -/
 

@@ -604,7 +604,6 @@ def frozenOpUncheckedReason : SyscallId → String
   | .receive => "branch scenarios owed; see frozenBranchUncheckedReason"
   | .cspaceMint => "capability operation; scenario owed"
   | .cspaceDelete => "capability operation; scenario owed"
-  | .serviceQuery => "service lookup; scenario owed"
   | .replyRecv => "compound reply+receive; scenario owed"
   | .schedContextConfigure => "budget operation; scenario owed"
   | .schedContextBind => "budget operation; scenario owed"

@@ -563,19 +563,9 @@ private def runModifiedFieldsChecks : IO Unit := do
   -- The payoff: a disjoint read-set means the operation cannot disturb the
   -- predicate.  Decided here at the list level; the theorem above carries it to
   -- states.
-  assertBool "registerInterface's writes are disjoint from the queue-reference invariant's reads"
+  assertBool "the timer step's writes are disjoint from the queue-reference invariant's reads"
     (decide (fieldsDisjoint noStaleEndpointQueueReferences_fields
-               registerInterface_modifiedFields = true))
-  -- NEGATIVE: the registry is read off the endpoints, so `registryInterfaceValid`
-  -- reads `.objects` and a store is not framed away from it.
-  assertBool "NEGATIVE: storeObject is NOT framed away from registryInterfaceValid"
-    (decide (fieldsDisjoint registryInterfaceValid_fields
-               storeObject_modifiedFields = false))
-  -- NEGATIVE: the revoke clears its endpoint's record of the service, so it
-  -- writes `.objects` and is preserved by a proof, not by the frame.
-  assertBool "NEGATIVE: revokeService is NOT framed away from the queue-reference invariant"
-    (decide (fieldsDisjoint noStaleEndpointQueueReferences_fields
-               revokeService_modifiedFields = false))
+               advanceTimerState_modifiedFields = true))
   -- NEGATIVE, and load-bearing: the premise is not decoration.  `storeObject`
   -- writes `.objects` and the queue-reference invariant reads `.objects`, so
   -- the frame does NOT apply to that pair — correctly, since a store really can
@@ -594,7 +584,7 @@ four lists, the dual-queue and capability composites included. -/
 private def writeSetSurfaceElaborates : Bool :=
   have _ := @SystemState.eq_of_fieldEq_all
   have _ := @storeObject_preservesFieldsOutside
-  have _ := @revokeService_preservesFieldsOutside
+  have _ := @advanceTimerState_preservesFieldsOutside
   have _ := @cspaceMintWithCdt_preservesFieldsOutside
   have _ := @cspaceCopy_preservesFieldsOutside
   have _ := @cspaceMove_preservesFieldsOutside

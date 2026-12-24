@@ -103,9 +103,6 @@
  "ak4a01_shortPathNoOverflow": {
   "tests/DecodingSuite.lean": 2
  },
- "ak4a02_serviceRegisterOverflow": {
-  "tests/DecodingSuite.lean": 2
- },
  "ak4a03_scConfigureUnmappedFails": {
   "tests/DecodingSuite.lean": 2
  },

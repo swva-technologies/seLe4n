@@ -13,7 +13,7 @@ seLe4n uses a layered architecture so semantic changes can be reviewed and prove
    - global object store, scheduler state, typed lookup/store helpers,
    - shared error taxonomy (`KernelError`, including explicit illegal-state/authority lifecycle branches).
 
-3. **Kernel transition subsystems (`Kernel/Scheduler`, `Kernel/Capability`, `Kernel/IPC`, `Kernel/Lifecycle`, `Kernel/Service`, `Kernel/SchedContext`)**
+3. **Kernel transition subsystems (`Kernel/Scheduler`, `Kernel/Capability`, `Kernel/IPC`, `Kernel/Lifecycle`, `Kernel/SchedContext`)**
    - executable transition definitions,
    - local invariants and transition-preservation theorem entrypoints,
    - SchedContext subsystem (WS-Z): CBS budget engine, replenishment queue, scheduling context types, capability-controlled thread binding, timeout endpoints, SchedContext donation for passive servers.
@@ -199,8 +199,7 @@ inventory was written:
     (13 base + IPC compound + SchedContext + TCB/notification + the SM9
     declassification/audit family); accepts `SyscallDecodeResult` (WS-K-C);
     IPC message body population from decoded registers via `extractMessageRegisters`
-    (WS-K-E); SchedContext ops via `dispatchCapabilityOnly` (WS-Z5). *(WS-Q1:
-    `ServiceConfig`-sourced policy for service start/stop removed — registry-only model.)*
+    (WS-K-E); SchedContext ops via `dispatchCapabilityOnly` (WS-Z5).
   - `syscallRequiredRight` — total mapping from `SyscallId` to `AccessRight`,
   - `lookupThreadRegisterContext_state_unchanged`,
   - **the capability-held guarantee on the live, flow-checked path the hardware takes**
@@ -213,8 +212,8 @@ inventory was written:
     `…_of_pre_state` restates it on the state the caller trapped in, and
     `Platform.FFI.syscallDispatchFromAbi_implies_capability_held` carries it to
     the exported seam,
-  - 12 delegation theorems (WS-K-C/K-D/K-E): 4 CSpace + 3 lifecycle/VSpace +
-    2 service + 3 IPC message population,
+  - delegation theorems (WS-K-C/K-D/K-E) for the CSpace, lifecycle/VSpace and
+    IPC message-population arms,
   - `dispatchWithCapChecked_layer2_decode_pure` (WS-K-F); the entry's bundle preservation
     `syscallEntryChecked_preserves_proofLayerInvariantBundle`.
 
@@ -268,9 +267,8 @@ inventory was written:
   - `mkEmptyIntermediateState` — empty state constructor.
 
 - `SeLe4n/Model/Builder.lean` (Q3-B)
-  - 7 builder operations for invariant-preserving state construction:
-    `registerIrq`, `registerService`, `createObject`, `insertCap`,
-    `markRunnable`, `withTaint`, `mapPage`.
+  - builder operations for invariant-preserving state construction:
+    `createObject`, `markRunnable`, `withTaint`.
 
 ### Scheduler subsystem
 
@@ -423,30 +421,6 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
   - AN4-B (H-03): the redundant `lifecycleIdentityNoTypeAliasConflict` conjunct (derivable in one step from `lifecycleIdentityTypeExact` via lookup determinism) was removed; `lifecycleIdentityAliasingInvariant` is now an `abbrev` for the exactness witness. The capability-reference side of the bundle was retired at v0.35.78 — every predicate in it was stated over a reader that read the object store, so each was a tautology — and `lifecycleInvariantBundle` is the exactness witness alone.
 - `SeLe4n/Kernel/Lifecycle/Invariant/SuspendPreservation.lean` — D1: transport lemmas for suspend/resume across all subsystem invariants.
 
-### Service subsystem *(seLe4n extension — not present in seL4)*
-
-The service registry is a **seLe4n-specific extension** with no analogue in
-real seL4, which delegates services entirely to user-level components.  The
-kernel keeps no service table: a registration is recorded on the endpoint that
-serves it, and the registry is read off the endpoints (`SystemState.serviceRegistry`,
-since `v0.36.159`).  There is no dependency graph (removed at
-`v0.36.145`): isolation between services comes from capabilities, and
-dependency policy belongs to a user-level service manager.  See
-`Service/Operations.lean` for the design rationale; the registry's specification
-and its non-interference status are in
-[`docs/spec/SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §11.2.
-
-- `SeLe4n/Kernel/Service/Operations.lean` (re-export hub)
-  - `Registry.lean` — `registerService`, `revokeService` and the lookups
-    (`lookupServiceByRecordedRegistration`, which the kernel runs, and the
-    specification fold `lookupServiceByCap`).
-- `SeLe4n/Kernel/Service/Interface.lean` — the registry's types
-  (`ServiceRegistration`, interface specifications), imported by the model.
-  *(WS-Q1: `serviceStart`/`serviceStop`/`serviceRestart` lifecycle transitions removed.)*
-- `SeLe4n/Kernel/Service/Invariant.lean` (re-export hub)
-  - `Registry/Invariant.lean` — `registryInvariant` and its preservation by
-    register and revoke.
-
 ### Architecture subsystem
 
 - `SeLe4n/Kernel/Architecture/Assumptions.lean`
@@ -517,7 +491,7 @@ and its non-interference status are in
     theorems, 7 error-exclusivity theorems.
   - WS-K-F: 7 encode functions, 7 round-trip theorems (`rcases + rfl`),
     `decode_layer2_roundtrip_all` composed conjunction. Zero sorry/axiom.
-- `SeLe4n/Kernel/Architecture/IpcBufferRead.lean` — AK4-A (R-ABI-C01, v0.29.8): pure read-only `ipcBufferReadMr` helper that resolves the caller's IPC-buffer VAddr through the thread's VSpace and returns the `UInt64` at overflow slot `idx`. All failure modes (missing TCB, missing VSpaceRoot, unmapped VAddr, out-of-range index) collapse into `KernelError.invalidMessageInfo` at the decode boundary. Used by `decodeSyscallArgsFromState` (RegisterDecode.lean) for the two production 5-arg syscalls (`serviceRegister`, `schedContextConfigure`). NI-safety witness: `ipcBufferReadMr_reads_only_caller_tcb` proves the read scope is exclusively the caller's own TCB + VSpace.
+- `SeLe4n/Kernel/Architecture/IpcBufferRead.lean` — AK4-A (R-ABI-C01, v0.29.8): pure read-only `ipcBufferReadMr` helper that resolves the caller's IPC-buffer VAddr through the thread's VSpace and returns the `UInt64` at overflow slot `idx`. All failure modes (missing TCB, missing VSpaceRoot, unmapped VAddr, out-of-range index) collapse into `KernelError.invalidMessageInfo` at the decode boundary. Used by `decodeSyscallArgsFromState` (RegisterDecode.lean) for the production 5-arg syscall (`schedContextConfigure`). NI-safety witness: `ipcBufferReadMr_reads_only_caller_tcb` proves the read scope is exclusively the caller's own TCB + VSpace.
 - `SeLe4n/Kernel/Architecture/IpcBufferValidation.lean` — D3: `setIPCBufferOp` with VSpace bounds checking, page permission validation, determinism and frame lemmas.
 - `SeLe4n/Kernel/Architecture/ExceptionModel.lean` — AG3-C/F: ARM64 exception types (synchronous/irq/fiq/serror), ESR_EL1 classification, exception dispatch routing SVC→`syscallEntryChecked` and faults→`faultDeliverOnCoreChecked` under a caller-supplied labeling context. AG5-G: interrupt-disabled region atomicity proofs (`saveOutgoingContext`, `restoreIncomingContext`, `setCurrentThread`, `interruptDispatchSequence` preservation of `interruptsEnabled`).
 - `SeLe4n/Kernel/Architecture/InterruptDispatch.lean` — AG3-D: GIC-400 interrupt dispatch model (`InterruptId := Fin 320`, `acknowledgeInterrupt`/`endOfInterrupt`/`handleInterrupt`/`interruptDispatchSequence`). AG5-E: `timerInterruptHandler`, `handleInterrupt_timer` theorem. AI2-A: EOI always sent on error path; `interruptDispatchSequence_always_ok` theorem.
@@ -568,9 +542,9 @@ and its non-interference status are in
     (`domainTimeRemaining`, `domainScheduleIndex`, WS-H8), `memory`, and
     the `lowEquivalent` relation scaffold with refl/symm/trans.
 - `SeLe4n/Kernel/InformationFlow/Enforcement.lean` (re-export hub)
-  - `Enforcement/Wrappers.lean` — 7 policy-checked wrappers (`endpointSendDualChecked`,
-    `endpointReceiveDualChecked`, `cspaceMintChecked`, `cspaceCopyChecked`,
-    `cspaceMoveChecked`, `notificationSignalChecked`, `registerServiceChecked`)
+  - `Enforcement/Wrappers.lean` — the policy-checked wrappers (among them
+    `endpointSendDualChecked`, `endpointReceiveDualChecked`, `cspaceMintChecked`,
+    `cspaceCopyChecked`, `cspaceMoveChecked` and `notificationSignalChecked`)
     wiring `securityFlowsTo` policy into enforcement boundaries.
   - `Enforcement/Soundness.lean` — correctness theorems, soundness proofs,
     declassification.
@@ -611,7 +585,7 @@ and its non-interference status are in
 
 Conceptual dependency direction:
 
-`Prelude/Machine` → `Model` → `Scheduler/Capability/IPC/Lifecycle/Service transitions` → `Architecture/InformationFlow` → `Invariant composition` → `API` → `Main trace`
+`Prelude/Machine` → `Model` → `Scheduler/Capability/IPC/Lifecycle transitions` → `Architecture/InformationFlow` → `Invariant composition` → `API` → `Main trace`
 
 ### 3.1 Audit-focused dependency diagram (current state)
 
@@ -626,7 +600,6 @@ SeLe4n.lean
     ├── Kernel/Capability/{Operations,Invariant}.lean
     ├── Kernel/IPC/{Operations,Invariant}.lean
     ├── Kernel/Lifecycle/{Operations,Invariant}.lean
-    ├── Kernel/Service/{Operations,Invariant}.lean
     ├── Kernel/Architecture/{Assumptions,Adapter,VSpace,VSpaceBackend,VSpaceInvariant,Invariant}.lean
     └── Kernel/InformationFlow/{Policy,Projection,Enforcement,Invariant}.lean
 ├── Platform/Contract.lean
@@ -647,8 +620,7 @@ graph TD
   C --> B
   I --> B
   B --> L[Lifecycle]
-  L --> V[Service]
-  V --> A[Architecture Assumptions/Adapter/VSpace/VSpaceBackend]
+  L --> A[Architecture Assumptions/Adapter/VSpace/VSpaceBackend]
   M --> IF[InformationFlow Policy/Projection/Enforcement]
   IF --> IFI[InformationFlow Invariant]
   A --> AI[Architecture Invariant]

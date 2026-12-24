@@ -201,8 +201,7 @@ theorem tcbRestart_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sy
 /-- WS-ZA ZA6.28: **every arm `dispatchCapabilityOnly` routes keeps the executing
 core's agreement**: the finalising deletes, the retype and every arm with no
 scheduling point are covered at another core, whose census they keep; the
-Consumed invocation and the service query write the caller's return window
-alone; the unbind, the suspend, the resume and the priority arms keep it through
+Consumed invocation writes the caller's return window alone; the unbind, the suspend, the resume and the priority arms keep it through
 their prefix and scheduling point. -/
 theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
     {cap : Capability} {tid : SeLe4n.ThreadId} {ec : CoreId} {k : Kernel Unit}
@@ -240,7 +239,6 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  all_goals try unfold serviceEndpointArm at h
   all_goals try unfold tcbBindNotificationArm at h
   all_goals (repeat' split at h)
   all_goals first | (cases h; done) | skip
@@ -266,8 +264,6 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
           (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
           (hBank := banksKeptOffCore_of_eq
             (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])))
-    | exact hF (revokeServiceByRecordedRegistration_savedRegsKept hInv h)
-        ((revokeServiceByRecordedRegistration_keyFrame hInv h).stepCoversInv (e := e'))
     | exact hF (pageTableMap_savedRegsKept hInv h)
         ((pageTableMap_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e'))
     | exact hF (pageTableUnmap_savedRegsKept hInv h)
@@ -301,8 +297,6 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
         (schedContextUnbindNotificationObject_stepCovers (e := e') hInv h)
     | (cases h; rename_i hS
        first
-        | (rw [lookupServiceByRecordedRegistration_preserves_state _ _ _ _ hS]
-           exact (bankFrame.writeCallReturnWord_caller _ hInv).bankAgree hA)
         | exact hX (schedContextUnbindAllOnCore_savedRegsKeptExcept hInv hS)
             (schedContextUnbindAllOnCore_stepCovers _ _ _ e' _ hInv hS)
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
@@ -568,19 +562,6 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
         ((cspaceMove_keyFrame _ _ _ _ hInv h).stepCoversInv (e := e')
           (hRes := by rw [cspaceMove_machine_eq h])
           (hBank := banksKeptOffCore_of_eq (by rw [cspaceMove_machine_eq h])))
-    · cases h
-  case none.serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · exact hF (savedRegsKept.of_serviceRecordRewrite hInv (registerService_serviceRecordRewrite h))
-        ((registerService_keyFrame hInv h).stepCoversInv (e := e')
-          (hRes := by rw [registerService_preserves_machine _ _ _ h])
-          (hBank := banksKeptOffCore_of_eq (by rw [registerService_preserves_machine _ _ _ h])))
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h

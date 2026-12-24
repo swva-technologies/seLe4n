@@ -340,14 +340,10 @@ ensure that information flows only through policy-authorized channels.
 
 ### 3.2 What Is NOT Covered
 
-**The service registry** is inside the NI boundary (since `v0.36.146`).  A
-registration carries the label of the endpoint that serves it
-(`objectLabelOf` of that endpoint; there is no separate service label), and an
-observer's view holds a registration only when it may see that endpoint.
-Registering and revoking need the caller's label to flow to the endpoint's;
-querying needs the endpoint's label to flow to the caller's, and a refused
-query is refused before the lookup.  Label the endpoints a service is reached
-through at the level of the threads meant to find it.
+**Service discovery** is not a kernel operation: as in seL4, the kernel keeps
+no service registry, and a client reaches a service through an endpoint
+capability it was given.  A name server, where a deployment has one, is a
+user-level component whose endpoints are labelled like any other.
 
 **Not covered**: what services exchange over their own IPC, which the
 deployment analyses as it would any other user-level protocol.

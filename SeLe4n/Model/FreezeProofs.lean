@@ -154,11 +154,6 @@ theorem lookup_freeze_asidPools (ist : IntermediateState) (k : SeLe4n.ASID) :
       | none => rfl
       | some p => by_cases h : p.slot = k.poolSlot <;> simp [h]
 
-/-- Q6-A: interfaceRegistry lookup preserved by freeze: the registry is copied
-as it is. -/
-theorem lookup_freeze_interfaceRegistry (ist : IntermediateState) (k : SeLe4n.InterfaceId) :
-    ist.state.interfaceRegistry.get? k = (freeze ist).interfaceRegistry.get? k := rfl
-
 /-- Q6-A: objectTypes lookup preserved by freeze: the ghost map is copied as
 it is. -/
 theorem lookup_freeze_objectTypes (ist : IntermediateState) (k : SeLe4n.ObjId) :
@@ -544,7 +539,7 @@ non-`objects` mutations vacuously preserved `apiInvariantBundle_frozenDirect`.
 The conjuncts cover every field of `FrozenSystemState`:
 
 - **Map fields (lookup-equivalent via `freezeMap`):** `objects` (with
-  `freezeObject`), `interfaceRegistry`, `objectTypes`,
+  `freezeObject`), `objectTypes`,
   `objectIndexSet`, plus scheduler sub-maps
   (`byPriority`, `threadPriority`, `membership`).
 - **The ASID pool table:** copied, so its lookup (`asidLookup`) is the live
@@ -569,8 +564,6 @@ def apiInvariantBundle_frozenDirectFull (fst : FrozenSystemState) : Prop :=
     sst.irqSignalLines = fst.irqSignalLines ∧
     (∀ (asid : SeLe4n.ASID),
         sst.asidLookup asid = fst.asidLookup asid) ∧
-    (∀ (iid : SeLe4n.InterfaceId),
-        sst.interfaceRegistry.get? iid = fst.interfaceRegistry.get? iid) ∧
     -- Lifecycle metadata
     (∀ (oid : ObjId),
         sst.lifecycle.objectTypes.get? oid = fst.objectTypes.get? oid) ∧
@@ -656,18 +649,17 @@ theorem freeze_preserves_direct_invariants_full (ist : IntermediateState)
     (hInv : SeLe4n.Kernel.apiInvariantBundle ist.state) :
     apiInvariantBundle_frozenDirectFull (freeze ist) := by
   refine ⟨ist.state, hInv,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  -- Map fields (9)
+  -- Map fields (8)
   · exact fun oid => lookup_freeze_objects ist oid
   · exact (freeze_irqSignalLines ist).symm
   · exact fun asid => lookup_freeze_asidPools ist asid
-  · exact fun iid => lookup_freeze_interfaceRegistry ist iid
   · exact fun oid => lookup_freeze_objectTypes ist oid
   · exact fun oid => lookup_freeze_objectIndexSet ist oid
-  · exact fun d p => freezeScheduler_byPriority_bucket (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) d p
-  · exact fun tid => freezeScheduler_threadPriority_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
-  · exact fun tid => freezeScheduler_membership_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
+  · exact fun d p => freezeScheduler_byPriority_bucket (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) d p
+  · exact fun tid => freezeScheduler_threadPriority_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
+  · exact fun tid => freezeScheduler_membership_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
   -- Non-map fields (19)
   · exact (freeze_preserves_machine ist).symm
   · exact (freeze_preserves_objectIndex ist).symm
@@ -680,9 +672,9 @@ theorem freeze_preserves_direct_invariants_full (ist : IntermediateState)
   · rfl
   · exact (freeze_preserves_configDefaultTimeSlice ist).symm
   -- WS-ZA ZA6.3: the release queue is read along the links the agreement holds.
-  · exact (freezeScheduler_replenishQueue_entries hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1).symm
-  · rw [(hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId).count]
-    exact (freezeScheduler_replenishQueue_size hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1).symm
+  · exact (freezeScheduler_replenishQueue_entries hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1).symm
+  · rw [(hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId).count]
+    exact (freezeScheduler_replenishQueue_size hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1).symm
   -- WS-SM SM7.C.1: perCoreTlb carried bitwise through freeze
   · exact (freeze_preserves_perCoreTlb ist).symm
   -- WS-SM SM7.D.1: perCoreICache carried bitwise through freeze

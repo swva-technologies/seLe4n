@@ -1154,9 +1154,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- entry runs its refusal-carrying form `dispatchRetypeByR`
   -- (`dispatchRetypeByR_eq`).
   , `SeLe4n.Kernel.dispatchRetypeBy
-  -- WS-ZA ZA5.5: the routed service register's specification arm; the entry
-  -- runs `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq`).
-  , `SeLe4n.Kernel.dispatchServiceRegisterBy
   , `SeLe4n.Kernel.donationChainWitness
   , `SeLe4n.Kernel.endpointCall
   , `SeLe4n.Kernel.endpointCallChecked
@@ -1333,11 +1330,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.interruptEntryState
   , `SeLe4n.Kernel.lifecycleCleanupPipeline
   , `SeLe4n.Kernel.lifecyclePreRetypeCleanupWithToken
-  -- WS-ZA ZA5.4 part 31: the registry fold is the service lookup's
-  -- specification; the kernel runs `lookupServiceByRecordedRegistration`, proven equal
-  -- to it wherever the table references are recorded
-  -- (`lookupServiceByRecordedRegistration_eq_lookupServiceByCap`).
-  , `SeLe4n.Kernel.lookupServiceByCap
   -- A step's result with a thread write applied to its state: the statement
   -- of `receiveTransferCaps_mapTcbInPlace`, through which the in-place
   -- capability transfers are proven equal to the specification's; no seam
@@ -1364,7 +1356,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- same state inline.
   , `SeLe4n.Kernel.perCoreTimerTickPost
   , `SeLe4n.Kernel.purgedAndRestored
-  , `SeLe4n.Kernel.registerInterface
   , `SeLe4n.Kernel.removeRunnable
   , `SeLe4n.Kernel.removeRunnableValid
   -- WS-SX SX32: the in-place theorems split the caller's answer into the fault

@@ -160,14 +160,13 @@ own links too, the scheduling links that answer every other reference to it
 (`schedContextLinkInvariant`) carried along the whole delete chain with the
 reachable state (`reachableDeleteBundle`) (`schedContextRetirable.namedByNone`); since
 `v0.36.143` each of the tables that name objects by id outside every slot
-is answered by the object it names — an endpoint records its registration's code,
-and a notification records the interrupt handler that names it (the service
+is answered by the object it names — a notification records the interrupt
+handler that names it (the service
 graph, which held no entry, is gone since `v0.36.145`), stated as one invariant (`SystemState.tableReferencesRecorded`,
 `Model/TableReferences.lean`) and refused at boot otherwise; since `v0.36.144`
 the boot establishes it, every syscall and kernel entry keeps it, and the retire
 reads the object's own back-links (`SystemState.tableBackLinksClear`) instead of
-walking those tables, the service lookup reading the endpoint's registration flag
-(`lookupServiceByRecordedRegistration`); since `v0.36.147` a thread's finalisation
+walking those tables; since `v0.36.147` a thread's finalisation
 checks before it writes, its pre-state admission carried to the state each
 later step runs on (`finaliseThread_admissionCarried`); the untyped
 invariants hold from boot (`bootFromPlatformCheckedStartedFor_untypedMemoryInvariant`),
@@ -186,16 +185,8 @@ dispatchers and every committing kernel entry
 `v0.36.154` the carve resets a capability with no derivation child, as seL4's
 decode does, carving from index 0 and refusing as the reset does while the
 untyped records a carved object (`retypeFreeIndex`, `retypeResetAdmitted`);
-since `v0.36.155` a registered endpoint's final delete drops its service
-registration before it retires the endpoint (`releaseFinalRegistration`);
-since `v0.36.156` a service's identity is its endpoint's
-(`ServiceRegistration.sid`, derived from the capability it keeps);
-since `v0.36.157` the endpoint records only that a service is registered on
-it (`Endpoint.serviceRegistered`), the service named by the endpoint's id;
-since `v0.36.158` the endpoint holds the registration's words too
-(`Endpoint.service`); and since `v0.36.159` the registry table is retired,
-the registry being read off the endpoints (`SystemState.serviceRegistry`);
-any other busy kernel
+and since the service registry's removal an endpoint carries no service
+registration for its final delete to drop; any other busy kernel
 object still outlives its last capability until its kind's finalise lands
 ([`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §8.6).  Every slot write keeps the bundle,
 the untyped carve included (`untypedRetypeObject_preserves_capabilityInvariantBundle`;
@@ -605,6 +596,7 @@ registryEndpointValid ∧ registryInterfaceValid
 ```
 
 The service dependency graph and its two conjuncts were removed at `v0.36.145`,
+the service registry's two conjuncts with the registry,
 and the blocking graph's acyclicity with priority inheritance at `v0.37.184`.
 
 ### 3.6 Data structures — `RobinHood/`, `RadixTree/`

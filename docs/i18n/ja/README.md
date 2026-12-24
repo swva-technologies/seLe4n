@@ -136,7 +136,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 - **合成された証明層** — `proofLayerInvariantBundle`
   （`SeLe4n/Kernel/Architecture/Invariant.lean`）は、各サブシステムの不変条件の束
   （スケジューラ、ケイパビリティ、IPC とそのスケジューラとの結合、ライフサイク
-  ル、サービスレジストリ、VSpace、サブシステム横断、TLB と命令キャッシュの一貫
+  ル、VSpace、サブシステム横断、TLB と命令キャッシュの一貫
   性、TLB シュートダウン、機密解除の監査ログ、そして連結構造それぞれとそのゴース
   トの一致）を一つの義務にまとめ、起動からすべての操作を通じて保ちます
 - **マルチコア** — コアごとのスケジューリング、コア間 IPC と起床、TLB シュート
@@ -144,10 +144,6 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 - **3 段階の状態** — 不変条件の証拠を持つビルダー段階が、検索の同値性が証明され
   た不変の表現へ凍結されます。凍結された操作は `frozenOpCoverage` が列挙するシス
   テムコールをカバーし、`frozenOpCoverage_count` で固定されます
-- **サービスレジストリ** — seL4 にはない seLe4n の拡張です。サービスは
-  `serviceRegistry` ケイパビリティを通じて登録・検索され、提供するエンドポイント
-  に記録されます。依存関係のポリシーは、seL4 と同じくユーザー空間のサービスマネ
-  ージャーに任されます
 
 ## 現在の状態
 
@@ -239,11 +235,11 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -275,7 +271,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -315,7 +310,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
 | **オブジェクトストア** | 物理アドレス上のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列 |
 | **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |
-| **サービス管理** | カーネル外 | エンドポイント上のケイパビリティ制御のサービスレジストリ。依存関係ポリシーはユーザー空間 |
 | **証明** | Isabelle/HOL、C に対する詳細化 | Lean 4、実行可能な遷移と同じ場所。sorry/axiom ゼロ（件数は上の表） |
 | **プラットフォーム** | C レベルの HAL | 型付き境界契約を持つ `PlatformBinding` 型クラスと Rust の HAL |
 

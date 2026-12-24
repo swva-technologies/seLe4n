@@ -141,7 +141,7 @@ def typedIdDisjointness_smpLatent : SmpLatentAssumption :=
   { identifier        := `SeLe4n.Kernel.typedIdDisjointness
     singleCoreWitness :=
       "Single-core: AN2-D's typedIdDisjointness invariant holds structurally — \
-       ThreadId / SchedContextId / ServiceId never collide on a shared ObjId \
+       ThreadId / SchedContextId never collide on a shared ObjId \
        under the Valid*Id smart-constructor discipline (AL1b/AL8)."
     smpDischarge      :=
       "SMP: the invariant is a Prop on the immutable typed-id namespaces, not \

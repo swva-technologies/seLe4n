@@ -254,11 +254,11 @@ def test_niStepConstructorCoverage_witness_is_state_identity : IO Bool := do
              reviewer st .syscallDecodeError
   -- Substantive runtime verification: the theorem's universally-quantified
   -- shape covers EVERY KernelOperation constructor.  Verify the
-  -- constructor count is what the proof asserts (currently 35 per the
+  -- constructor count is what the proof asserts (currently 32 per the
   -- match in `niStepConstructorCoverage` body).  Adding a constructor
   -- without extending the match is a compile error.  Removing the test
   -- assertion would let a constructor disappear unnoticed.
-  let knownConstructors : Nat := 35
+  let knownConstructors : Nat := 32
   -- Sanity arithmetic — knownConstructors must be positive (an empty
   -- KernelOperation type would make the universal proof vacuous).
   return knownConstructors > 0
@@ -485,77 +485,6 @@ private def runSeparationWitnessAdmissibilityChecks : IO Unit := do
     (SeLe4n.Kernel.harnessLabelingContext.separatedThreads ==
       some ((SeLe4n.ThreadId.ofNat SeLe4n.Kernel.harnessLowerWitnessIndex), (SeLe4n.ThreadId.ofNat SeLe4n.Kernel.harnessSeparationBoundary)) &&
      SeLe4n.Kernel.harnessLowerWitnessIndex != 1)
-
-/-- The service registry under the endpoint-label gates (WS-ZA ZA5.4 part 33).
-Endpoint 40 is low and endpoint 41 is high; thread 1 is low and thread 2 high.
-Endpoint 41 carries a registration, made before any check runs.  Each check is
-one refusal the gates owe, plus the projection's view of the registration. -/
-private def runServiceRegistryFlowChecks : IO Unit := do
-  let lowEp : SeLe4n.ObjId := ⟨40⟩
-  let highEp : SeLe4n.ObjId := ⟨41⟩
-  let ctx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = highEp then secretLabel else publicLabel
-      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n); if tid = ⟨2⟩ then secretLabel else publicLabel
-      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
-  let iface : InterfaceSpec :=
-    { ifaceId := ⟨710⟩, methodCount := 1, maxMessageSize := 1, maxResponseSize := 1,
-      requiresGrant := false }
-  let st0 := (BootstrapBuilder.empty
-      |>.withObject lowEp (.endpoint {})
-      |>.withLifecycleObjectType lowEp .endpoint
-      |>.withObject highEp (.endpoint {})
-      |>.withLifecycleObjectType highEp .endpoint
-      |>.buildChecked)
-  let capTo (oid : SeLe4n.ObjId) : Capability :=
-    (Capability.of (.object oid) (.ofList [.read, .write]))
-  let highReg : ServiceRegistration := { iface := iface, endpointCap := capTo highEp }
-  let lowReg : ServiceRegistration := { iface := iface, endpointCap := capTo lowEp }
-  match SeLe4n.Kernel.registerInterface iface st0 with
-  | .error _ => throw <| IO.userError "service flow checks: interface registration failed"
-  | .ok (_, stI) =>
-  match SeLe4n.Kernel.registerServiceChecked ctx ⟨2⟩ highReg stI with
-  | .error e => throw <| IO.userError s!"service flow checks: high registration failed: {toString e}"
-  | .ok (_, st) =>
-  -- The low observer's view omits the high registration; the high one's keeps
-  -- it.  The registration lives on its endpoint, so the projected objects carry it.
-  expect "the projection hides a registration on an endpoint the observer cannot see"
-    ((SeLe4n.Kernel.projectObjects ctx reviewer st highEp).isNone &&
-     (match SeLe4n.Kernel.projectObjects ctx admin st highEp with
-      | some (.endpoint ep) => ep.serviceRegistered
-      | _ => false))
-  -- A query on an unobservable endpoint is refused before the lookup.
-  expect "NEGATIVE: a low caller's query on the high endpoint is flowDenied"
-    (match SeLe4n.Kernel.serviceQueryStaged ctx ⟨1⟩ highEp st with
-     | .error .flowDenied => true | _ => false)
-  expect "…and the high caller's query on it answers the registration"
-    (match SeLe4n.Kernel.lookupServiceChecked ctx ⟨2⟩ highEp st with
-     | .ok (reg, _) => reg.sid == highReg.sid | _ => false)
-  -- A high caller may not write a registration down onto a low endpoint.
-  expect "NEGATIVE: a high caller's registration on the low endpoint is flowDenied"
-    (match SeLe4n.Kernel.registerServiceChecked ctx ⟨2⟩ lowReg st with
-     | .error .flowDenied => true | _ => false)
-  -- A high caller may not revoke on a low endpoint either: the revoke is a write.
-  expect "NEGATIVE: a high caller's revoke on the low endpoint is flowDenied"
-    (match SeLe4n.Kernel.revokeServiceChecked ctx ⟨2⟩ lowEp st with
-     | .error .flowDenied => true | _ => false)
-  -- No caller reaches the high registration through a capability to an
-  -- unrelated endpoint or object: the revoke names no service.
-  expect "NEGATIVE: a revoke through an unrelated endpoint finds nothing and removes nothing"
-    (match SeLe4n.Kernel.revokeServiceChecked ctx ⟨1⟩ lowEp st with
-     | .error .objectNotFound => st.serviceRegistry[highReg.sid]?.isSome | _ => false)
-  expect "NEGATIVE: a revoke through a capability to no object is objectNotFound"
-    (match SeLe4n.Kernel.revokeServiceChecked ctx ⟨1⟩ ⟨99⟩ st with
-     | .error .objectNotFound => true | _ => false)
-  -- The high caller's revoke removes the endpoint's registration, once.
-  match SeLe4n.Kernel.revokeServiceChecked ctx ⟨2⟩ highEp st with
-  | .error e => throw <| IO.userError s!"service flow checks: high revoke failed: {toString e}"
-  | .ok (_, stR) =>
-    expect "the endpoint's revoke removes the registration it records"
-      (stR.serviceRegistry[highReg.sid]?.isNone)
-    expect "NEGATIVE: a second revoke through the same endpoint is objectNotFound"
-      (match SeLe4n.Kernel.revokeServiceChecked ctx ⟨2⟩ highEp stR with
-       | .error .objectNotFound => true | _ => false)
-  IO.println "service registry flow checks passed"
 
 def runInformationFlowChecks : IO Unit := do
   -- === Policy relation checks ===
@@ -817,17 +746,14 @@ def runInformationFlowChecks : IO Unit := do
   -- label) + notificationSignalDeclassifiedCrossCoreDispatch (WS-SM SM9.C — the
   -- *data-carrying* declassification, policy-gated for the same reason and
   -- consulting the policy at **two** hops, so an authorized signaller aimed at
-  -- an unauthorized receiver is refused at the second).  15 with the service
-  -- query and revoke wrappers (`lookupServiceChecked`, `revokeServiceChecked`),
-  -- which replace the read-only lookup and the capability-only revoke: the
-  -- query is refused unless the endpoint's label flows to the caller, the
-  -- revoke unless the caller's label flows to the endpoint.  16 with the
+  -- an unauthorized receiver is refused at the second).  14 with the
   -- notification bind (`bindNotificationChecked`), which replaces the
   -- capability-only bind: a bind is refused unless the notification's and the
-  -- thread's labels flow both ways.
-  expect "enforcement boundary: 16 policy-gated operations defined"
+  -- thread's labels flow both ways.  The service registry's three wrappers
+  -- left with the registry.
+  expect "enforcement boundary: 13 policy-gated operations defined"
     ((SeLe4n.Kernel.enforcementBoundary.filter (fun c =>
-      match c with | .policyGated _ => true | _ => false)).length == 16)
+      match c with | .policyGated _ => true | _ => false)).length == 13)
 
   expect "enforcement boundary: capability-only operations defined"
     ((SeLe4n.Kernel.enforcementBoundary.filter (fun c =>
@@ -1322,33 +1248,29 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- WS-ZA ZA5.10: 20, the audit trail and its epoch one field (the ring).
   -- WS-ZA ZA5.12: 19, the taint read off the objects.
   -- WS-ZA ZA6.32: 18, the interrupt lines' state read off the derivation tree.
-  expect "StateField enum has 18 variants, one per SystemState field"
+  -- 17, the interface registry removed with the service registry.
+  expect "StateField enum has 17 variants, one per SystemState field"
     ([ SeLe4n.Kernel.StateField.machine, .objects, .objectIndex, .objectIndexSet,
        .scheduler, .lifecycle,
-       .asidPools, .interfaceRegistry,
+       .asidPools,
        .cdt,
        .tlb,
        .tlbShootdown,
        .perCoreTlb, .perCoreICache, .pendingIcacheMaintenance, .physicalWrites,
        .physicalWritesDrained,
        .declassificationAudit,
-       .declassificationRefusals ].length = 18)
+       .declassificationRefusals ].length = 17)
   expect "StateField is total over SystemState (eq_of_fieldEq_all elaborates)"
     (have _ := @SeLe4n.Kernel.SystemState.eq_of_fieldEq_all; true)
   -- AM4 audit remediation added `lifecycleObjectTypeLockstep_fields`; the
-  -- service graph's removal took its two entries out.
-  expect "crossSubsystemFieldSets has 8 entries"
-    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 8)
+  -- service graph's removal took its two entries out, and the service
+  -- registry's two more.
+  expect "crossSubsystemFieldSets has 6 entries"
+    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 6)
   -- Verify disjointness witnesses compile and have expected values
-  expect "registryInterfaceValid shares staleEndpoint (objects overlap: the registry is read off the endpoints)"
-    (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.registryInterfaceValid_fields
-                    SeLe4n.Kernel.noStaleEndpointQueueReferences_fields = false)
   expect "staleEndpoint shares staleNotification (objects overlap)"
     (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.noStaleEndpointQueueReferences_fields
                     SeLe4n.Kernel.noStaleNotificationWaitReferences_fields = false)
-  expect "registryEndpointValid shares registryInterfaceValid (objects overlap)"
-    (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.registryEndpointValid_fields
-                    SeLe4n.Kernel.registryInterfaceValid_fields = false)
 
   IO.println "cross-subsystem field-disjointness checks passed"
 
@@ -1369,8 +1291,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   let pgCount := boundary.filter (fun c => match c with | .policyGated _ => true | _ => false) |>.length
   let coCount := boundary.filter (fun c => match c with | .capabilityOnly _ => true | _ => false) |>.length
   let roCount := boundary.filter (fun c => match c with | .readOnly _ => true | _ => false) |>.length
-  expect "enforcement boundary has 16 policy-gated"
-    (pgCount = 16)
+  expect "enforcement boundary has 13 policy-gated"
+    (pgCount = 13)
   -- WS-SM SM8.E.3: 23 → 24 with the 2PL bracket (`withLockSet`), classified
   -- capability-only for the same reason as `storeObject` — an internal building
   -- block used under an already-capability-guarded context, consulting no
@@ -1460,15 +1382,12 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "declassification audit trail verified"
 
   -- V6-I: NI constructor mapping
-  expect "kernelOperationNiConstructor is total (35 ops)"
+  expect "kernelOperationNiConstructor is total (32 ops)"
     ([ SeLe4n.Kernel.kernelOperationNiConstructor .chooseThread
      , SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
      , SeLe4n.Kernel.kernelOperationNiConstructor .cspaceMint
-     , SeLe4n.Kernel.kernelOperationNiConstructor .registerServiceChecked
-     , SeLe4n.Kernel.kernelOperationNiConstructor .revokeServiceChecked
-     , SeLe4n.Kernel.kernelOperationNiConstructor .serviceQueryChecked
-     ].length = 6 &&
-     SeLe4n.Kernel.KernelOperation.all.length = 35)
+     ].length = 3 &&
+     SeLe4n.Kernel.KernelOperation.all.length = 32)
 
   IO.println "NI constructor mapping verified"
 
@@ -1914,4 +1833,3 @@ def main : IO Unit := do
   SeLe4n.Testing.runInformationFlowChecks
   SeLe4n.Testing.runEnforcementBridgeChecks
   SeLe4n.Testing.runTwoWayGateChecks
-  SeLe4n.Testing.runServiceRegistryFlowChecks

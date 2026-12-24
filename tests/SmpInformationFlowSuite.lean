@@ -319,11 +319,6 @@ set_option maxRecDepth 8192
 #check @vspaceMapPage_confinedToCore
 #check @vspaceUnmapPage_confinedToCore
 #check @vspaceLookup_confinedToCore
-#check @registerService_confinedToCore
-#check @registerServiceChecked_confinedToCore
-#check @revokeService_confinedToCore
-#check @revokeServiceChecked_confinedToCore
-#check @serviceQueryStaged_confinedToCore
 #check @nonInterference_perCore_chooseThread
 #check @nonInterference_perCore_endpointSendDual
 #check @nonInterference_perCore_cspaceMint
@@ -352,9 +347,6 @@ set_option maxRecDepth 8192
 #check @nonInterference_perCore_handleYield
 #check @nonInterference_perCore_timerTick
 #check @nonInterference_perCore_syscallDecodeError
-#check @nonInterference_perCore_registerServiceChecked
-#check @nonInterference_perCore_revokeServiceChecked
-#check @nonInterference_perCore_serviceQueryChecked
 #check @nonInterference_perCore_syscallDispatch
 #check @nonInterference_perCore_endpointCallWithDonation
 #check @nonInterference_perCore_endpointReplyWithReversion
@@ -1510,7 +1502,6 @@ set_option maxRecDepth 8192
 -- SM9.A.12 row already claimed.
 #check @Concurrency.lockSet_auditRead_staging_write_mem
 #check @Concurrency.lockSet_auditDrain_staging_write_mem
-#check @Concurrency.lockSet_serviceQuery_staging_write_mem
 -- (`lockSet_auditRead_size_le` / `_auditDrain_size_le` are anchored in
 -- `DeadlockFreedomSuite`, whose import set carries the §6b size family.)
 -- PR #870 round 7 — the audit trail's singleton discipline, both halves.
@@ -1522,10 +1513,6 @@ set_option maxRecDepth 8192
 #check @Concurrency.lockSet_auditRead_stateLevel_read_mem
 #check @Concurrency.lockSet_auditDrain_stateLevel_write_mem
 #check @Concurrency.auditState_footprints_share_serialization
--- WS-RR RR7.23 (register finding 5): the same pin for the service registry —
--- four writers, all declaring `stateLevelLock`, the retype's registry sweep
--- among them.
-#check @Concurrency.serviceRegistry_footprints_share_serialization
 -- (P1) the occupancy channel: CC-8's inventory entry and witness live in
 -- `CovertChannelPerCore` (§4.8 runs the literals and the record-layer flip);
 -- the bound and the live flip witness live in `AuditRead` §5c; the binding
@@ -5443,14 +5430,14 @@ private def runPerCoreCoverageChecks : IO Unit := do
               , kernelOperationPerCoreNiTheorem .handleInterrupt ]).length = 3) &&
      decide (kernelOperationPerCoreNiTheorem .chooseThread
         ≠ kernelOperationPerCoreNiTheorem .endpointSendDual))
-  assertBool "31 of the 35 operations DERIVE their confinement; exactly 4 do not"
+  assertBool "28 of the 32 operations DERIVE their confinement; exactly 4 do not"
     (decide (perCoreConfinementDerived .endpointSendDual = true) &&
      decide (perCoreConfinementDerived .timerTick = true) &&
      decide (perCoreConfinementDerived .syscallDispatchHigh = false) &&
      decide (perCoreConfinementDerived .handleInterrupt = false) &&
      decide (perCoreConfinementDerived .endpointCallWithDonationHigh = false) &&
      decide (perCoreConfinementDerived .endpointReplyWithReversionHigh = false))
-  assertBool "the taxonomy count is 35 (single-core authority)"
+  assertBool "the taxonomy count is 32 (single-core authority)"
     (have _h : (List.length
         [KernelOperation.chooseThread, .endpointSendDual, .cspaceMint,
          .cspaceRevoke,
@@ -5463,9 +5450,8 @@ private def runPerCoreCoverageChecks : IO Unit := do
          .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
          .cspaceMutateHigh, .handleYield, .timerTick,
          .syscallDecodeError, .syscallDispatchHigh,
-         .registerServiceChecked, .revokeServiceChecked, .serviceQueryChecked,
          .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
-         .handleInterrupt]) = 35 := kernelOperation_count
+         .handleInterrupt]) = 32 := kernelOperation_count
      true)
 
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
@@ -8244,10 +8230,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
     (decide ((KernelOperation.all.filter perCoreConfinementDerived).length
       + (KernelOperation.all.filter (fun op => !perCoreConfinementDerived op)).length
       = KernelOperation.all.length) &&
-     decide (KernelOperation.all.length = 35))
+     decide (KernelOperation.all.length = 32))
   -- LOAD-BEARING NEGATIVE for the enumeration itself: `all` is checked against
   -- the *type*, so a constructor omitted from it cannot pass unnoticed — which
-  -- is what the thirty-five-element literals it replaced could not say.
+  -- is what the thirty-two-element literals it replaced could not say.
   assertBool "the operation enumeration is complete and duplicate-free (theorems)"
     (have _m := @KernelOperation.mem_all
      have _n := KernelOperation.all_nodup
@@ -8257,10 +8243,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
      have _s := niStepCoverage_perCore_count
      decide (KernelOperation.all.eraseDups.length = KernelOperation.all.length))
   -- WS-ZA ZA6.30: the per-core step relation's coverage — the kernel operations
-  -- plus the scheduler steps and the interrupt entry, fifty distinct
+  -- plus the scheduler steps and the interrupt entry, forty-seven distinct
   -- theorems, executed rather than only elaborated.
-  assertBool "per-core NI coverage names fifty distinct theorems"
-    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 50))
+  assertBool "per-core NI coverage names forty-seven distinct theorems"
+    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 47))
 
 
 

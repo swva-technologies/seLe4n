@@ -54,8 +54,7 @@ not read runs the short-arguments arm (`overflowedRoutedArm_eq`). -/
               entryReportLookupAtW)
   | _ => entryReportGeneral (.error (.illegalState, st))
 
-/-- **The overflowed arm**: the configure's, the service register's, the CNode
-copy's, the CNode mint's or the untyped retype's, its fifth word slot 0's and a
+/-- **The overflowed arm**: the configure's, the CNode copy's, the CNode mint's or the untyped retype's, its fifth word slot 0's and a
 mint's or a retype's sixth slot 1's; a retype of five words is refused short of
 its sixth. -/
 @[noinline] def overflowedRoutedArm (ctx : LabelingContext)
@@ -78,9 +77,7 @@ its sixth. -/
       else
         retypeOperandArmR tid executingCore (SeLe4n.CPtr.ofWord capWord) xc rf w
           (overflowWordAt st tid 1)) st
-  | _ =>
-    overflowedLongArmWith executingCore tid sid length capWord xc (fun w rf =>
-      serviceRegisterOperandArmR ctx tid xc rf w) st
+  | _ => shortArgsRoutedArm executingCore tid sid capWord xc st
 
 /-- The overflowed arm is the long operand dispatch of the route's arm
 (`overflowedArmOf`). -/
@@ -91,6 +88,6 @@ theorem overflowedRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurre
       overflowedLongArmWith executingCore tid sid length capWord xc (fun w rf =>
         overflowedArmOf ctx sid rf w (overflowWordAt st tid 1) length
           tid executingCore (SeLe4n.CPtr.ofWord capWord) xc) st := by
-  rcases routedOverflowOne_cases hOv with rfl | rfl | rfl | rfl | rfl <;> rfl
+  rcases routedOverflowOne_cases hOv with rfl | rfl | rfl | rfl <;> rfl
 
 end SeLe4n.Kernel

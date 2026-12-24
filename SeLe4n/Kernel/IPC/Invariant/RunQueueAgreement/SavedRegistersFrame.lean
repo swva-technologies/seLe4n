@@ -137,14 +137,6 @@ theorem of_addressSpaceOnlyWrite {st st' : SystemState} (h : addressSpaceOnlyWri
     · exact .inr fun x hx => by rw [hr] at hx; cases hx
     · exact .inr fun x hx => by rw [hp] at hx; cases hx
 
-/-- The registry's one object write, an endpoint's service record. -/
-theorem of_serviceRecordRewrite {st st' : SystemState} (hInv : st.objects.invExt)
-    (hW : ServiceRecordRewrite st.objects st'.objects) : savedRegsKept st st' :=
-  of_unchangedOrNoTcb fun oid => by
-    rcases hW.lookup hInv oid with e | ⟨_, _, h0, -⟩
-    · exact .inl e
-    · exact .inr fun x hx => by rw [h0] at hx; cases hx
-
 /-- A capability insert stores a CNode over a CNode. -/
 theorem cspaceInsertSlot {st st' : SystemState} {addr : CSpaceAddr} {cap : Capability}
     (hInv : st.objects.invExt) (hStep : SeLe4n.Kernel.cspaceInsertSlot addr cap st = .ok ((), st')) :
@@ -441,14 +433,6 @@ theorem pageTableUnmap_savedRegsKept {tableId : SeLe4n.ObjId} {st st' : SystemSt
               hStep (by rw [Architecture.recordPhysicalWrites_objects]; exact hNT))
 
 /-! ### The service arms -/
-
-/-- **The service revoke** clears the invoked endpoint's service record. -/
-theorem revokeServiceByRecordedRegistration_savedRegsKept {epId : SeLe4n.ObjId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : revokeServiceByRecordedRegistration epId st = .ok ((), st')) :
-    savedRegsKept st st' := by
-  obtain ⟨_, h⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-  exact savedRegsKept.of_serviceRecordRewrite hInv (revokeService_serviceRecordRewrite h)
 
 /-- **The service query's answer names the caller**: the lookup is read-only and
 the registration's id is staged into the caller's saved context, the executing

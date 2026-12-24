@@ -126,14 +126,6 @@ structure PlatformConfig where
       (`Platform.FFI.bindPlatformConfig`: the labeling's two separation
       witnesses), as it supplies the boot VSpace root. -/
   initialThreads : List SeLe4n.ThreadId := []
-  /-- **WS-ZA ZA5.5**: the service interfaces the boot **installs** in the
-      interface registry (`foldInterfaces`), the specifications a
-      `.serviceRegister` names by id.  No syscall adds an interface, so a
-      service can be registered only against one the configuration installs;
-      before this field the boot left the registry empty and every
-      registration was refused.  Ids are distinct and none is the reserved
-      sentinel (`bootInterfacesWellFormed`).  Empty by default. -/
-  initialInterfaces : List InterfaceSpec := []
   /-- **WS-SX SX5.1**: the root server's reservation, from which the boot builds
       the root task's IPC buffer (`Boot.installRootServer`).  `none` by default,
       so every configuration that predates the field boots exactly as it did. -/
@@ -317,113 +309,6 @@ def foldObjects (objs : List ObjectEntry) (ist : IntermediateState)
     : IntermediateState :=
   objs.foldl createBootObject ist
 
-/-- **WS-ZA ZA5.5**: install the configured service interfaces, each under its
-    own id (`registerInterface`).  It writes the interface registry and nothing
-    else (`foldInterfaces_state`). -/
-def foldInterfaces (ifaces : List InterfaceSpec) (ist : IntermediateState)
-    : IntermediateState :=
-  ifaces.foldl registerInterface ist
-
-/-- The interface fold writes the interface registry and nothing else. -/
-theorem foldInterfaces_state (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state =
-      { ist.state with interfaceRegistry := (foldInterfaces ifaces ist).state.interfaceRegistry } := by
-  induction ifaces generalizing ist with
-  | nil => rfl
-  | cons spec rest ih =>
-    simp only [foldInterfaces, List.foldl] at ih ⊢
-    rw [ih (registerInterface ist spec)]
-    rfl
-
-/-- The fields the interface fold leaves alone. -/
-theorem foldInterfaces_scheduler (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.scheduler = ist.state.scheduler :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_objects (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.objects = ist.state.objects :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_asidPools (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.asidPools = ist.state.asidPools :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_irqSignalLines (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.irqSignalLines = ist.state.irqSignalLines :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_cdt (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.cdt = ist.state.cdt :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_tlb (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.tlb = ist.state.tlb :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_tlbShootdown (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.tlbShootdown = ist.state.tlbShootdown :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_perCoreTlb (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.perCoreTlb = ist.state.perCoreTlb :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_perCoreICache (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.perCoreICache = ist.state.perCoreICache :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_pendingIcacheMaintenance (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.pendingIcacheMaintenance = ist.state.pendingIcacheMaintenance :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_declassificationAuditLog (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.declassificationAuditLog = ist.state.declassificationAuditLog :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_declassificationAuditEpoch (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.declassificationAuditEpoch = ist.state.declassificationAuditEpoch :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_declassificationRefusals (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.declassificationRefusals = ist.state.declassificationRefusals :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_declassificationTaint (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.declassificationTaint = ist.state.declassificationTaint :=
-  by rw [foldInterfaces_state]; rfl
-
-theorem foldInterfaces_machine (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.machine = ist.state.machine :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_objectIndex (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.objectIndex = ist.state.objectIndex :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_objectIndexSet (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.objectIndexSet = ist.state.objectIndexSet :=
-  by rw [foldInterfaces_state]
-
-theorem foldInterfaces_lifecycle (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.lifecycle = ist.state.lifecycle :=
-  by rw [foldInterfaces_state]
-
-/-- The interface registry the fold leaves: each configured interface inserted
-    in order. -/
-theorem foldInterfaces_interfaceRegistry (ifaces : List InterfaceSpec) (ist : IntermediateState) :
-    (foldInterfaces ifaces ist).state.interfaceRegistry =
-      ifaces.foldl (fun r spec => r.insert spec) ist.state.interfaceRegistry := by
-  induction ifaces generalizing ist with
-  | nil => rfl
-  | cons spec rest ih =>
-    simp only [foldInterfaces, List.foldl] at ih ⊢
-    exact ih (registerInterface ist spec)
-
--- ============================================================================
--- X2-D: Post-boot machine configuration
--- (AH2-E/F: Moved before bootFromPlatform so it can be called during boot)
--- ============================================================================
-
 /-- X2-D: Apply platform-specific machine configuration to a booted state.
     Sets `physicalAddressWidth` from the platform's `MachineConfig`, ensuring
     runtime PA bounds checks use the correct hardware limit.
@@ -548,10 +433,6 @@ theorem applyMachineConfig_registerCount (ist : IntermediateState) (config : Mac
 /-- AH2-F: `applyMachineConfig` preserves CDT. -/
 theorem applyMachineConfig_cdt_eq (ist : IntermediateState) (config : MachineConfig) :
     (applyMachineConfig ist config).state.cdt = ist.state.cdt := rfl
-
-/-- AH2-F: `applyMachineConfig` preserves interfaceRegistry. -/
-theorem applyMachineConfig_interfaceRegistry_eq (ist : IntermediateState) (config : MachineConfig) :
-    (applyMachineConfig ist config).state.interfaceRegistry = ist.state.interfaceRegistry := rfl
 
 /-- AH2-F: `applyMachineConfig` preserves the ASID pool table. -/
 theorem applyMachineConfig_asidPools_eq (ist : IntermediateState) (config : MachineConfig) :
@@ -831,12 +712,10 @@ capability (`linkBootCapabilities`). -/
 def bootFromPlatform (config : PlatformConfig) : IntermediateState :=
   let initial := bootInitial config
   let withObjects := foldObjects config.initialObjects initial
-  -- WS-ZA ZA5.5: the configured service interfaces, which only the boot adds.
-  let withInterfaces := foldInterfaces config.initialInterfaces withObjects
   -- AH2-F: Integrate machine config into boot pipeline to prevent
   -- PA width misconfiguration (M-03/L-16). Previously callers had to
   -- manually chain `applyMachineConfig` after boot.
-  applyMachineConfig withInterfaces config.machineConfig
+  applyMachineConfig withObjects config.machineConfig
 
 /-- AK9-G (P-M06): Full HAL-parity boot — `bootFromPlatform` followed by the
     `bootEnableInterruptsOp` step that mirrors the Rust HAL Phase-3 IRQ
@@ -897,14 +776,10 @@ theorem objectIdsUnique_empty : objectIdsUnique [] = true := by
 /-- PR #889 review round 8: the fields of a boot **endpoint** that can hold a
     thread id — the two intrusive queues' heads and tails.  Destructured by the
     constructor so that a new `Endpoint` field fails this definition and has to
-    be classified.  The service record (the registration flag and its words)
-    names no thread. -/
+    be classified. -/
 def endpointReferencesReservedIdleSlot (ep : Endpoint) : Bool :=
   match ep with
-  | ⟨_sendHead, _sendTail, _recvHead, _recvTail, _serviceRegistered, _serviceInterfaceId,
-      _serviceMethodCount, _serviceMaxMessageSize, _serviceMaxResponseSize, _serviceRequiresGrant,
-      _serviceCapRights, _serviceCapBadgeWord, _serviceCapBadged, _serviceCapMapAsid,
-      _serviceCapMapVaddr, _serviceCapMapEpoch, _serviceCapMapped, _serviceCapFreeIndex⟩ =>
+  | ⟨_sendHead, _sendTail, _recvHead, _recvTail⟩ =>
     ep.sendQ.head.any SeLe4n.Kernel.isIdleThreadId ||
     ep.sendQ.tail.any SeLe4n.Kernel.isIdleThreadId ||
     ep.receiveQ.head.any SeLe4n.Kernel.isIdleThreadId ||
@@ -1752,26 +1627,7 @@ def bootNotificationBindingBootError : String :=
   "boot: a thread and a notification the configuration binds do not name each " ++
     "other (WS-ZA ZA5.4 part 27)"
 
-/-- **WS-ZA ZA5.5**: the twelfth `wellFormed` conjunct — **the configured
-    service interfaces have distinct ids, none the reserved sentinel, and
-    there are at most `maxInterfaces` of them.**  The fold inserts each under
-    its id (`foldInterfaces`), so a duplicate would be lost silently, the
-    second specification replacing the first; a refusal names it instead.  The
-    registry is a sorted array of at most `maxInterfaces` entries
-    (`InterfaceRegistry`), filled here and nowhere else, so a configuration
-    naming more would lose the ones past the bound; the boot refuses it.  Not
-    attacker-reachable — the configuration is the integrator's. -/
-def bootInterfacesWellFormed (config : PlatformConfig) : Bool :=
-  listAllDistinct (config.initialInterfaces.map (·.ifaceId.val)) &&
-    config.initialInterfaces.all (fun spec => !spec.ifaceId.isReserved) &&
-    decide (config.initialInterfaces.length ≤ 64)
-
-/-- The twelfth conjunct's diagnostic. -/
-def bootInterfaceBootError : String :=
-  "boot: two configured service interfaces share an id, one uses the reserved " ++
-    "sentinel id 0, or more than 64 are configured (WS-ZA ZA5.5)"
-
-/-- **WS-ZA ZA6.32: the thirteenth `wellFormed` conjunct — the interrupt nodes'
+/-- **WS-ZA ZA6.32: the twelfth `wellFormed` conjunct — the interrupt nodes'
     ids are the kernel's.**  The boot installs one interrupt node per line of
     the board at its reserved id (`irqNodeId`, seL4's `intStateIRQNode`, kernel
     memory no untyped covers), so a configured object — an initial object or
@@ -1784,7 +1640,7 @@ def irqNodeIdsReserved (config : PlatformConfig) : Bool :=
   config.initialObjects.all (fun e => !isIrqNodeObjId InterruptLineSet.capacity e.id) &&
     config.bootVSpaceRoot.all (fun r => !isIrqNodeObjId InterruptLineSet.capacity r.id)
 
-/-- The thirteenth conjunct's diagnostic. -/
+/-- The twelfth conjunct's diagnostic. -/
 def irqNodeIdReservationBootError : String :=
   "boot: a configured object holds an interrupt node's reserved id (WS-ZA ZA6.32)"
 
@@ -1858,7 +1714,7 @@ def rootServerVAddrPlaced (r : RootServerReservation) : Bool :=
   r.bufferVAddr.toNat % SeLe4n.pageBytes == 0 &&
     SeLe4n.Kernel.Architecture.pageTableAddressable r.bufferVAddr
 
-/-- **WS-SX SX5.1 (D13, D14)**: the sixteenth `wellFormed` conjunct — **the root
+/-- **WS-SX SX5.1 (D13, D14)**: the fifteenth `wellFormed` conjunct — **the root
     server is placed.**  Vacuous without a reservation; with one, its memory,
     its thread, its object ids and its buffer address are each placed. -/
 def rootServerPlaced (config : PlatformConfig) : Bool :=
@@ -1867,7 +1723,7 @@ def rootServerPlaced (config : PlatformConfig) : Bool :=
   | some r => rootServerMemoryPlaced config r && rootServerTaskPlaced config r &&
       rootServerIdsFresh config r && rootServerVAddrPlaced r
 
-/-- The sixteenth conjunct's diagnostic. -/
+/-- The fifteenth conjunct's diagnostic. -/
 def rootServerPlacementBootError : String :=
   "boot: the root server's reservation is not four pages of RAM clear of every untyped, " ++
     "the kernel and every region map, names no configured thread able to take a buffer, " ++
@@ -1938,7 +1794,7 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
   (labelledBootObjIds config).all (fun x => decide (0 < x ∧ x < maxObjects)) &&
     config.bootVSpaceRoot.all (fun v => decide (0 < v.id.toNat ∧ v.id.toNat < maxObjects))
 
-/-- **WS-SX SX53.1 (D87): the seventeenth `wellFormed` conjunct — the id ranges
+/-- **WS-SX SX53.1 (D87): the sixteenth `wellFormed` conjunct — the id ranges
     are placed.**  No two ranges meet; the ranges, the idle threads, the
     interrupt nodes and the boot VSpace root fit the object table
     (`maxObjects`), so the boot's objects and free ids do
@@ -1965,7 +1821,7 @@ def objIdRangesPlaced (config : PlatformConfig) : Bool :=
       (labelledBootObjIds config).all fun x => config.objIdRanges.any fun r => objIdInRange r x) &&
     bootObjIdsIndexed config
 
-/-- The seventeenth conjunct's diagnostic. -/
+/-- The sixteenth conjunct's diagnostic. -/
 def objIdRangePlacementBootError : String :=
   "boot: two object-id ranges meet, the ranges do not fit the object table, a range " ++
     "holds a reserved id or ends past the physical address space, or a boot object " ++
@@ -1985,7 +1841,7 @@ def untypedLabelled (config : PlatformConfig) (id : SeLe4n.ObjId) (ut : UntypedO
     objIdInRange rp.1 id.toNat && rp.2.any fun e =>
       decide (e.1 ≤ ut.regionBase.toNat) && decide (ut.regionBase.toNat + ut.regionSize ≤ e.1 + e.2)
 
-/-- **WS-SX SX53.1 (D87): the eighteenth `wellFormed` conjunct — the boot
+/-- **WS-SX SX53.1 (D87): the seventeenth `wellFormed` conjunct — the boot
     untypeds are labelled.**  No two labels' memory meets, and, where ranges are
     configured, every boot untyped's id lies in its label's range and its region
     in that label's memory (`untypedLabelled`), so a retype from it draws its
@@ -1997,7 +1853,7 @@ def bootUntypedsLabelled (config : PlatformConfig) : Bool :=
       | .untyped ut => untypedLabelled config e.id ut
       | _ => true)
 
-/-- The eighteenth conjunct's diagnostic. -/
+/-- The seventeenth conjunct's diagnostic. -/
 def bootUntypedLabelBootError : String :=
   "boot: two labels' memory meets, or a boot untyped's id or region lies outside its " ++
     "label's range or memory (WS-SX SX53.1)"
@@ -2076,7 +1932,7 @@ def bootAsidsPooled (config : PlatformConfig) : Bool :=
     config.bootVSpaceRoot.all (fun e => decide (e.root.asid = SeLe4n.ASID.invalid)) &&
     bootPoolsBound config.initialObjects
 
-/-- The nineteenth conjunct's diagnostic. -/
+/-- The eighteenth conjunct's diagnostic. -/
 def bootAsidPoolBootError : String :=
   "boot: an ASID pool object's slot lies outside the pool table or is another's, a " ++
     "pool binds other than the address spaces of its slot, a boot address space's ASID " ++
@@ -2106,7 +1962,7 @@ def bootRootsAsidLabelled (config : PlatformConfig) : Bool :=
     config.initialObjects.all fun e =>
       bootRootAsidLabelled config.objIdRanges (bootPoolPairs config.initialObjects) e.id.val e.obj
 
-/-- The twentieth conjunct's diagnostic. -/
+/-- The nineteenth conjunct's diagnostic. -/
 def bootRootAsidLabelBootError : String :=
   "boot: a boot address space's ASID lies in a pool object of none of its own " ++
     "id ranges (WS-SX SX53.2)"
@@ -2121,8 +1977,7 @@ def bootRootAsidLabelBootError : String :=
     table page of its own, (WS-ZA ZA5.4 part 13) names each boot untyped
     by at most one capability, (part 18) names only objects it installs, and
     (part 27) binds threads and notifications only in reciprocal pairs, and
-    (WS-ZA ZA5.5) installs service interfaces under distinct, non-sentinel
-    ids, and (WS-ZA ZA6.32) names only interrupt lines the board has and
+    (WS-ZA ZA6.32) names only interrupt lines the board has and
     places no object at an interrupt node's reserved id, and (WS-SX SX5.1)
     places its root server's reservation (`rootServerPlaced`), and (WS-SX
     SX53.1) places its id ranges and labels its boot untypeds, and (WS-SX
@@ -2136,16 +1991,10 @@ def PlatformConfig.wellFormed (config : PlatformConfig) : Bool :=
     untypedPlacementRespected config && bootRootTablesPlaced config &&
     untypedCapabilitiesUnique config && bootIssuesNoInterruptHandler config &&
     bootCapabilitiesNameInstalledObjects config && bootCapabilitiesNameObjectsOfTheirKind config &&
-    bootNotificationBindingsReciprocal config && bootInterfacesWellFormed config &&
+    bootNotificationBindingsReciprocal config &&
     irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&
     rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&
     bootAsidsPooled config && bootRootsAsidLabelled config
-
-/-- **WS-ZA ZA5.5**: a well-formed config installs at most `maxInterfaces`
-    service interfaces, with distinct, non-sentinel ids. -/
-theorem PlatformConfig.wellFormed_bootInterfacesWellFormed (config : PlatformConfig)
-    (h : config.wellFormed = true) : bootInterfacesWellFormed config = true := by
-  simp_all only [PlatformConfig.wellFormed, Bool.and_eq_true]
 
 /-- **WS-ZA ZA6.32**: a well-formed config names only interrupt lines the
     board has. -/
@@ -2346,7 +2195,6 @@ def wellFormedConjuncts (config : PlatformConfig) : List (Bool × String) :=
    (bootCapabilitiesNameInstalledObjects config, bootCapabilityDanglingBootError),
    (bootCapabilitiesNameObjectsOfTheirKind config, bootCapabilityKindBootError),
    (bootNotificationBindingsReciprocal config, bootNotificationBindingBootError),
-   (bootInterfacesWellFormed config, bootInterfaceBootError),
    (irqNodeIdsReserved config, irqNodeIdReservationBootError),
    (bootCapabilitiesHaveCNodeGeometry config, bootCapabilityGeometryBootError),
    (rootServerPlaced config, rootServerPlacementBootError),
@@ -2539,27 +2387,17 @@ lemma proved by `rfl` (structure eta), because a `simp only` that unfolds a
 object to `bootSafeVSpaceRootCheck`, so there is no enumeration here to drift —
 a new `VSpaceRoot` field is that checker's to classify, in its own module. -/
 
-/-- A boot **endpoint** is inert: both intrusive queues empty, and no service
-    registered on it.  Since WS-ZA ZA5.9 the flag *is* the registration (the
-    registry is read off the endpoints, `SystemState.serviceRegistry`), and the
-    boot installs none, so an endpoint that came up carrying one would register
-    a service no configuration named — against an interface nothing checked
-    (`serviceRegistry_none_of_bootShape` reads the empty registry off this
-    clause).  The registration's words beside the flag are read only while it is
-    set (`Endpoint.service`), so they are left unconstrained. -/
+/-- A boot **endpoint** is inert: both intrusive queues empty. -/
 def bootSafeEndpointCheck (ep : Endpoint) : Bool :=
   match ep with
-  | ⟨_sendHead, _sendTail, _recvHead, _recvTail, _serviceRegistered, _serviceInterfaceId,
-      _serviceMethodCount, _serviceMaxMessageSize, _serviceMaxResponseSize, _serviceRequiresGrant,
-      _serviceCapRights, _serviceCapBadgeWord, _serviceCapBadged, _serviceCapMapAsid,
-      _serviceCapMapVaddr, _serviceCapMapEpoch, _serviceCapMapped, _serviceCapFreeIndex⟩ =>
+  | ⟨_sendHead, _sendTail, _recvHead, _recvTail⟩ =>
     ep.sendQ.head.isNone && ep.sendQ.tail.isNone &&
-    ep.receiveQ.head.isNone && ep.receiveQ.tail.isNone && !ep.serviceRegistered
+    ep.receiveQ.head.isNone && ep.receiveQ.tail.isNone
 
 @[simp] theorem bootSafeEndpointCheck_def (ep : Endpoint) :
     bootSafeEndpointCheck ep =
       (ep.sendQ.head.isNone && ep.sendQ.tail.isNone &&
-       ep.receiveQ.head.isNone && ep.receiveQ.tail.isNone && !ep.serviceRegistered) := rfl
+       ep.receiveQ.head.isNone && ep.receiveQ.tail.isNone) := rfl
 
 /-- A boot **notification** is idle, unwaited and unbadged, and carries clean
     taint words (the boot records no taint, `SystemState.taintStored`).  `boundTCB` is
@@ -2960,8 +2798,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     -- Endpoints: empty queues
     (∀ ep, obj = .endpoint ep →
       ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
-      ep.receiveQ.head = none ∧ ep.receiveQ.tail = none ∧
-      ep.serviceRegistered = false) ∧
+      ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
     -- Notifications: idle + empty
     (∀ notif, obj = .notification notif →
       notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
@@ -3006,8 +2843,8 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   cases obj with
   | endpoint ep =>
     simp only [bootSafeObjectCheck, bootSafeEndpointCheck_def, Bool.and_eq_true] at h
-    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
-    exact ⟨fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4, by simpa using h5⟩,
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+    exact ⟨fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he⟩
@@ -3106,8 +2943,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
     (h : bootSafeObjectCheck obj = true) :
     (∀ ep, obj = .endpoint ep →
       ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
-      ep.receiveQ.head = none ∧ ep.receiveQ.tail = none ∧
-      ep.serviceRegistered = false) ∧
+      ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
     (∀ notif, obj = .notification notif →
       notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
@@ -3161,7 +2997,6 @@ theorem bootSafeObjectCheck_refuses_rpi5BootVSpaceRoot :
       false := by
   unfold bootSafeObjectCheck
   exact SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_not_bootSafeUser
-
 
 -- ============================================================================
 -- AK9-C (P-M01): IRQ Handler Existence Validation
@@ -3541,7 +3376,6 @@ theorem bootSafeObjectCheck_empty_config :
     ([] : List ObjectEntry).all (fun entry => bootSafeObjectCheck entry.obj) = true := by
   rfl
 
-
 /-- AG1-D: Boot with duplicate detection warnings.
 
 Provides a middle ground between the silent `bootFromPlatform` (last-wins, no
@@ -3648,27 +3482,26 @@ invariant components of `proofLayerInvariantBundle`. Each cell is either
 | 3. coreIpcInvariantBundle   | vacuous      |
 | 4. ipcSchedCoupling         | vacuous      |
 | 5. lifecycleInvariantBundle | substantive  |
-| 6. serviceLifecycleCapBundle| vacuous†     |
-| 7. vspaceInvariantBundle    | vacuous†     |
-| 8. crossSubsystemInvariant  | vacuous†     |
-| 9. tlbConsistent            | vacuous      |
-| 10. schedInvariantExtended  | vacuous†     |
-| 11. notificationWaiterCons. | vacuous†     |
-| 12. pendingBounded (SM7.B)  | vacuous      |
+| 6. vspaceInvariantBundle    | vacuous†     |
+| 7. crossSubsystemInvariant  | vacuous†     |
+| 8. tlbConsistent            | vacuous      |
+| 9. schedInvariantExtended   | vacuous†     |
+| 10. notificationWaiterCons. | vacuous†     |
+| 11. pendingBounded (SM7.B)  | vacuous      |
 
 † The component reads `objects`, which `createObject` modifies. However, the
   component's predicates are quantified over OTHER state fields (scheduler
-  queues, CDT edges, service registry, ASID table) that are UNCHANGED by
+  queues, CDT edges, ASID table) that are UNCHANGED by
   `createObject`. Since the quantification domain is unchanged and existing
   objects are unmodified, preservation is a frame argument. The new object
   is only reachable through the modified `objects` table and doesn't appear
   in any quantification domain (no scheduler membership, no CDT parent, no
-  service backing, no ASID mapping).
+  ASID mapping).
 
 **Key insight**: `createObject` modifies `objects`, `objectIndex`,
-`objectIndexSet`, and `lifecycle.objectTypes`. All 12 components are preserved
+`objectIndexSet`, and `lifecycle.objectTypes`. All 11 components are preserved
 because either they don't read the modified fields, or they quantify over
-state structures (queues, CDT, registries, shootdown queues) that are
+state structures (queues, CDT, shootdown queues) that are
 unmodified.
 
 Note: `lifecycleInvariantBundle` component 5 is "substantive" because it
@@ -3696,13 +3529,9 @@ values. Since:
    scheduler invariants hold vacuously
 2. **CDT** is default (no edges) → CDT/capability derivation invariants
    hold vacuously
-3. **Services**: the interface registry holds the configured interfaces, and
-   no boot endpoint carries a service record (`bootSafeEndpointCheck`), so the
-   registry read off the endpoints is empty → service invariants hold
-   vacuously (`serviceRegistry_none_of_bootShape`)
-4. **AsidTable** is default → ASID invariants hold vacuously
-5. **TLB** is default → TLB consistency holds trivially
-6. **IPC state** (endpoint queues, notifications) — fresh objects from
+3. **AsidTable** is default → ASID invariants hold vacuously
+4. **TLB** is default → TLB consistency holds trivially
+5. **IPC state** (endpoint queues, notifications) — fresh objects from
    boot have no queue membership, no blocking threads → IPC invariants
    hold vacuously
 
@@ -3716,8 +3545,6 @@ or satisfy the boot preconditions.
     (createObject ist id obj).state.scheduler = ist.state.scheduler := rfl
 @[simp] private theorem createObject_cdt (ist : IntermediateState) id obj :
     (createObject ist id obj).state.cdt = ist.state.cdt := rfl
-@[simp] private theorem createObject_interfaceRegistry (ist : IntermediateState) id obj :
-    (createObject ist id obj).state.interfaceRegistry = ist.state.interfaceRegistry := rfl
 @[simp] private theorem createObject_asidPools (ist : IntermediateState) id obj :
     (createObject ist id obj).state.asidPools = ist.state.asidPools := rfl
 @[simp] private theorem createObject_tlb (ist : IntermediateState) id obj :
@@ -3733,8 +3560,6 @@ or satisfy the boot preconditions.
     (createBootObject ist e).state.scheduler = ist.state.scheduler := rfl
 @[simp] private theorem createBootObject_cdt (ist : IntermediateState) (e : ObjectEntry) :
     (createBootObject ist e).state.cdt = ist.state.cdt := rfl
-@[simp] private theorem createBootObject_interfaceRegistry (ist : IntermediateState) (e : ObjectEntry) :
-    (createBootObject ist e).state.interfaceRegistry = ist.state.interfaceRegistry := rfl
 @[simp] private theorem createBootObject_tlb (ist : IntermediateState) (e : ObjectEntry) :
     (createBootObject ist e).state.tlb = ist.state.tlb := rfl
 @[simp] private theorem createBootObject_machine (ist : IntermediateState) (e : ObjectEntry) :
@@ -3778,12 +3603,6 @@ private theorem foldObjects_scheduler (objs : List ObjectEntry) (ist : Intermedi
 
 private theorem foldObjects_cdt (objs : List ObjectEntry) (ist : IntermediateState) :
     (foldObjects objs ist).state.cdt = ist.state.cdt := by
-  induction objs generalizing ist with
-  | nil => rfl
-  | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
-
-theorem foldObjects_interfaceRegistry (objs : List ObjectEntry) (ist : IntermediateState) :
-    (foldObjects objs ist).state.interfaceRegistry = ist.state.interfaceRegistry := by
   induction objs generalizing ist with
   | nil => rfl
   | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
@@ -3874,7 +3693,7 @@ theorem bootFromPlatform_scheduler_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.scheduler =
     (default : SystemState).scheduler := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_scheduler_eq, foldInterfaces_scheduler, foldObjects_scheduler, bootInitial_state_eq]
+  rw [applyMachineConfig_scheduler_eq, foldObjects_scheduler, bootInitial_state_eq]
 
 -- ============================================================================
 -- WS-SM SM4.G: per-core idle-thread identities (plan §3.7)
@@ -5099,9 +4918,6 @@ theorem PlatformConfig.wellFormed_of_withoutExtents (c c' : PlatformConfig)
   rw [hEq, bootNotificationBindingsReciprocal_withoutExtents] at hRecip
   unfold PlatformConfig.wellFormed at hWf ⊢
   simp only [Bool.and_eq_true] at hWf ⊢
-  have hIfaces : bootInterfacesWellFormed c = bootInterfacesWellFormed c' := by
-    have := congrArg PlatformConfig.initialInterfaces hEq
-    unfold bootInterfacesWellFormed; exact this ▸ rfl
   have hLines := bootIssuesNoInterruptHandler_withoutExtents c
   rw [hEq, bootIssuesNoInterruptHandler_withoutExtents] at hLines
   have hNodes := irqNodeIdsReserved_withoutExtents c
@@ -5112,10 +4928,10 @@ theorem PlatformConfig.wellFormed_of_withoutExtents (c c' : PlatformConfig)
   rw [hEq, bootAsidsPooled_withoutExtents] at hAsids
   have hBind := bootRootsAsidLabelled_withoutExtents c
   rw [hEq, bootRootsAsidLabelled_withoutExtents] at hBind
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨w2, w3⟩, w4⟩, w5⟩, w6⟩, _⟩, w7⟩, w8⟩, wLines⟩, w9⟩, wKinds⟩, wRecip⟩,
-    wIf⟩, wNodes⟩, wGeo⟩, _⟩, wRanges⟩, _⟩, wAsids⟩, wBind⟩ := hWf
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h2 ▸ w2, h3 ▸ w3⟩, h4 ▸ w4⟩, h5 ▸ w5⟩, h6 ▸ w6⟩, hPlace⟩, h7 ▸ w7⟩,
-    h8 ▸ w8⟩, hLines ▸ wLines⟩, h9 ▸ w9⟩, hKinds ▸ wKinds⟩, hRecip ▸ wRecip⟩, hIfaces ▸ wIf⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨w2, w3⟩, w4⟩, w5⟩, w6⟩, _⟩, w7⟩, w8⟩, wLines⟩, w9⟩, wKinds⟩, wRecip⟩,
+    wNodes⟩, wGeo⟩, _⟩, wRanges⟩, _⟩, wAsids⟩, wBind⟩ := hWf
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h2 ▸ w2, h3 ▸ w3⟩, h4 ▸ w4⟩, h5 ▸ w5⟩, h6 ▸ w6⟩, hPlace⟩, h7 ▸ w7⟩,
+    h8 ▸ w8⟩, hLines ▸ wLines⟩, h9 ▸ w9⟩, hKinds ▸ wKinds⟩, hRecip ▸ wRecip⟩,
     hNodes ▸ wNodes⟩, hGeo ▸ wGeo⟩, hRoot⟩, hRanges ▸ wRanges⟩, hLabels⟩, hAsids ▸ wAsids⟩,
     hBind ▸ wBind⟩
 
@@ -5390,7 +5206,7 @@ theorem bootFromPlatform_objectIndex_length_le (config : PlatformConfig) :
   have := foldObjects_objectIndex_length_le config.initialObjects
     (bootInitial config)
   rw [hEmpty] at this
-  simpa [bootFromPlatform, applyMachineConfig, foldInterfaces_objectIndex] using this
+  simpa [bootFromPlatform, applyMachineConfig] using this
 
 /-- Enabling interrupts touches `machine` only. -/
 @[simp] theorem bootEnableInterruptsOp_objectIndex (ist : IntermediateState) :
@@ -5704,24 +5520,14 @@ theorem bootFromPlatform_cdt_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.cdt =
     (default : SystemState).cdt := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_cdt_eq, foldInterfaces_cdt, foldObjects_cdt, bootInitial_state_eq]
-
-/-- V4-A3, WS-ZA ZA5.5: the post-boot interface registry is the configured
-    interfaces inserted, in order, into the default's. -/
-theorem bootFromPlatform_interfaceRegistry_eq (config : PlatformConfig) :
-    (bootFromPlatform config).state.interfaceRegistry =
-    config.initialInterfaces.foldl (fun r spec => r.insert spec)
-      (default : SystemState).interfaceRegistry := by
-  show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_interfaceRegistry_eq, foldInterfaces_interfaceRegistry,
-    foldObjects_interfaceRegistry, bootInitial_state_eq]
+  rw [applyMachineConfig_cdt_eq, foldObjects_cdt, bootInitial_state_eq]
 
 /-- V4-A7: The post-boot state preserves TLB from default. -/
 theorem bootFromPlatform_tlb_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.tlb =
     (default : SystemState).tlb := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_tlb_eq, foldInterfaces_tlb, foldObjects_tlb, bootInitial_state_eq]
+  rw [applyMachineConfig_tlb_eq, foldObjects_tlb, bootInitial_state_eq]
 
 /-- WS-SM SM7.B: The post-boot state preserves TLB-shootdown state from
     default — boot never posts a shootdown descriptor, so the post-boot
@@ -5730,7 +5536,7 @@ theorem bootFromPlatform_tlbShootdown_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.tlbShootdown =
     (default : SystemState).tlbShootdown := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_tlbShootdown_eq, foldInterfaces_tlbShootdown, foldObjects_tlbShootdown,
+  rw [applyMachineConfig_tlbShootdown_eq, foldObjects_tlbShootdown,
       bootInitial_state_eq]
 
 /-- WS-SM SM7.C: after boot, every core's TLB view is the empty default —
@@ -5741,7 +5547,7 @@ theorem bootFromPlatform_perCoreTlb_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.perCoreTlb =
     (default : SystemState).perCoreTlb := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_perCoreTlb_eq, foldInterfaces_perCoreTlb, foldObjects_perCoreTlb,
+  rw [applyMachineConfig_perCoreTlb_eq, foldObjects_perCoreTlb,
       bootInitial_state_eq]
 
 /-- WS-SM SM7.D: after boot, every core's instruction cache is the cold default
@@ -5752,7 +5558,7 @@ theorem bootFromPlatform_perCoreICache_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.perCoreICache =
     (default : SystemState).perCoreICache := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_perCoreICache_eq, foldInterfaces_perCoreICache, foldObjects_perCoreICache,
+  rw [applyMachineConfig_perCoreICache_eq, foldObjects_perCoreICache,
       bootInitial_state_eq]
 
 /-- WS-SM SM7.D.1: boot owes no instruction-cache maintenance — it fills no
@@ -5764,7 +5570,7 @@ theorem bootFromPlatform_pendingIcacheMaintenance_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.pendingIcacheMaintenance =
     (default : SystemState).pendingIcacheMaintenance := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_pendingIcacheMaintenance_eq, foldInterfaces_pendingIcacheMaintenance, 
+  rw [applyMachineConfig_pendingIcacheMaintenance_eq, 
       foldObjects_pendingIcacheMaintenance,
       bootInitial_state_eq]
 
@@ -5776,7 +5582,7 @@ theorem bootFromPlatform_declassificationAuditLog_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.declassificationAuditLog =
     (default : SystemState).declassificationAuditLog := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationAuditLog_eq, foldInterfaces_declassificationAuditLog, 
+  rw [applyMachineConfig_declassificationAuditLog_eq, 
       foldObjects_declassificationAuditLog,
       bootInitial_state_eq]
 
@@ -5789,7 +5595,7 @@ theorem bootFromPlatform_declassificationAuditEpoch_eq (config : PlatformConfig)
     (bootFromPlatform config).state.declassificationAuditEpoch =
     (default : SystemState).declassificationAuditEpoch := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationAuditEpoch_eq, foldInterfaces_declassificationAuditEpoch, 
+  rw [applyMachineConfig_declassificationAuditEpoch_eq, 
       foldObjects_declassificationAuditEpoch,
       bootInitial_state_eq]
 
@@ -5802,7 +5608,7 @@ theorem bootFromPlatform_declassificationRefusals_eq (config : PlatformConfig) :
     (bootFromPlatform config).state.declassificationRefusals =
     (default : SystemState).declassificationRefusals := by
   show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationRefusals_eq, foldInterfaces_declassificationRefusals, 
+  rw [applyMachineConfig_declassificationRefusals_eq, 
       foldObjects_declassificationRefusals,
       bootInitial_state_eq]
 
@@ -5845,7 +5651,7 @@ theorem bootFromPlatform_machine_non_config_fields (config : PlatformConfig) :
     (bootFromPlatform config).state.machine.timer = (default : SystemState).machine.timer ∧
     (bootFromPlatform config).state.machine.systemRegisters = (default : SystemState).machine.systemRegisters ∧
     (bootFromPlatform config).state.machine.interruptsEnabled = (default : SystemState).machine.interruptsEnabled := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (show _ = _; unfold bootFromPlatform; simp [applyMachineConfig, foldInterfaces_machine, foldObjects_machine, bootInitial_state_eq, MachineState.regs, MachineState.regsOnCore])
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (show _ = _; unfold bootFromPlatform; simp [applyMachineConfig, foldObjects_machine, bootInitial_state_eq, MachineState.regs, MachineState.regsOnCore])
 
 /-- WS-ZA ZA6.10: **the boot records no core's resident thread**: no stage
     writes a residency code, so every core's is the default `0`. -/
@@ -5853,7 +5659,7 @@ theorem bootFromPlatform_machine_residentCode (config : PlatformConfig) :
     (bootFromPlatform config).state.machine.residentCode =
       (default : SystemState).machine.residentCode := by
   unfold bootFromPlatform
-  simp [applyMachineConfig, foldInterfaces_machine, foldObjects_machine,
+  simp [applyMachineConfig, foldObjects_machine,
     bootInitial_state_eq]
 
 /-- ...and so does the checked boot: the boot root's install is one object
@@ -5978,8 +5784,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
 
 /-- V4-A4: A kernel object is "boot-safe" if it satisfies invariant
     preconditions for a freshly-booted state. During boot, there are no
-    scheduler queues, no CDT edges, no service registrations, and no
-    ASID mappings. Objects must satisfy IPC, queue, and structural
+    scheduler queues, no CDT edges and no ASID mappings. Objects must satisfy IPC, queue, and structural
     constraints for the full 10-component `proofLayerInvariantBundle`.
 
     M-04/AH5-A/AI6-B(M-11): **Design rationale — VSpaceRoot exclusion**. VSpaceRoots are
@@ -6011,8 +5816,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
   -- Endpoints must have empty queues (no thread references)
   (∀ ep, obj = .endpoint ep →
     ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
-    ep.receiveQ.head = none ∧ ep.receiveQ.tail = none ∧
-    ep.serviceRegistered = false) ∧
+    ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
   -- Notifications must be idle with empty wait lists and no pending badge
   -- WS-RC R4.C: `.val = []` references the underlying List projection.
   (∀ notif, obj = .notification notif →
@@ -6131,8 +5935,7 @@ def bootTcbShape (tcb : TCB) : Prop :=
 def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
   (∀ ep, obj = .endpoint ep →
     ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
-    ep.receiveQ.head = none ∧ ep.receiveQ.tail = none ∧
-    ep.serviceRegistered = false) ∧
+    ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
   (∀ notif, obj = .notification notif →
     notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
@@ -6301,7 +6104,7 @@ private theorem bootFromPlatform_objects_bootSafe
     ∀ (oid : SeLe4n.ObjId) (obj : KernelObject), (bootFromPlatform config).state.objects[oid]? = some obj →
     bootSafeObject obj := by
   unfold bootFromPlatform
-  rw [applyMachineConfig_objects_eq, foldInterfaces_objects]
+  rw [applyMachineConfig_objects_eq]
   apply foldObjects_objects_bootSafe
   · -- Base: mkEmpty objects = empty → vacuous
     intro oid obj hLookup
@@ -6349,7 +6152,7 @@ theorem bootFromPlatform_vspaceRoot_vacant (config : PlatformConfig) {oid : SeLe
     vs.mappings.vacant := by
   have hb := h
   unfold bootFromPlatform at hb
-  rw [applyMachineConfig_objects_eq, foldInterfaces_objects] at hb
+  rw [applyMachineConfig_objects_eq] at hb
   rcases foldObjects_objects_reachable config.initialObjects _ _ _ hb with ⟨e, -, -, hObj⟩ | hBase
   · exact e.hMappings vs hObj
   · rw [bootInitial_objects_getElem?] at hBase; cases hBase
@@ -6383,7 +6186,7 @@ theorem idleSlotsFreshAt_of_initialObjects_below_base
           some o := by
       have hb := hLook
       unfold bootFromPlatform at hb
-      rwa [applyMachineConfig_objects_eq, foldInterfaces_objects] at hb
+      rwa [applyMachineConfig_objects_eq] at hb
     rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
       ⟨e, hMem, hId, _hObj⟩ | hBase
     · -- A config object lives at the idle slot ⟹ its id ≥ base, contradicting hBelow.
@@ -6415,7 +6218,7 @@ theorem idleSlotsFreshAt_of_idleSlotsReserved
           some o := by
       have hb := hLook
       unfold bootFromPlatform at hb
-      rwa [applyMachineConfig_objects_eq, foldInterfaces_objects] at hb
+      rwa [applyMachineConfig_objects_eq] at hb
     rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
       ⟨e, hMem, hId, _hObj⟩ | hBase
     · exact idleThreadId_toObjId_ne_of_not_isIdleObjId e.id (hObjs e hMem) c hId.symm
@@ -6435,7 +6238,7 @@ private theorem bootFromPlatform_untypedRegionsDisjoint
     Kernel.untypedRegionsDisjoint (bootFromPlatform config).state := by
   intro oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe _ _
   unfold bootFromPlatform at h₁ h₂
-  rw [applyMachineConfig_objects_eq, foldInterfaces_objects] at h₁ h₂
+  rw [applyMachineConfig_objects_eq] at h₁ h₂
   -- Trace oid₁'s untyped back to initialObjects.
   rcases foldObjects_objects_reachable config.initialObjects
     (bootInitial config) oid₁ _ h₁ with
@@ -6473,19 +6276,6 @@ state satisfies all sixteen components of `proofLayerInvariantBundle`.
 scheduler supplies its own run-queue facts.  The unchecked boot and the
 production boot are its two instances.
 -/
-
-/-- **WS-ZA ZA5.9**: a state whose endpoints all have the boot shape records
-    no service registration — the registry is read off the endpoints' flags
-    (`SystemState.serviceRegistry`), and a boot endpoint's is clear. -/
-theorem serviceRegistry_none_of_bootShape (st : SystemState)
-    (hShape : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
-      st.objects[oid]? = some obj → bootObjectShapeOffLinks obj)
-    (sid : ServiceId) : st.serviceRegistry[sid]? = none := by
-  rw [SystemState.serviceRegistry_getElem?]
-  split
-  · next ep hE =>
-    rw [((hShape _ _ hE).1 ep rfl).2.2.2.2]; rfl
-  · rfl
 
 /-- **WS-BP BP3.5**: the fields a booted state leaves at their defaults —
     every TLB and instruction-cache view, the shootdown state and the audit
@@ -6538,7 +6328,7 @@ theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
 
     What a boot leaves splits cleanly.  The **objects** are boot-shaped
     (`bootObjectShape`): every conjunct that quantifies over the object store
-    — the capability, IPC, lifecycle, service, cross-subsystem and
+    — the capability, IPC, lifecycle, cross-subsystem and
     SchedContext halves, and the VSpace bundle's per-mapping half — is derived
     here from that shape alone.  The **ASID table** is consistent with the
     roots, which is the VSpace bundle's other half (root uniqueness and
@@ -6615,10 +6405,10 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         · -- receiveQ well-formed
           unfold intrusiveQueueWellFormed
           refine ⟨⟨fun _ => ?_, fun _ => ?_⟩, ?_, ?_⟩
-          · exact hEp.2.2.2.1
+          · exact hEp.2.2.2
           · exact hEp.2.2.1
           · intro hd hH; rw [hEp.2.2.1] at hH; exact absurd hH (by simp)
-          · intro tl hT; rw [hEp.2.2.2.1] at hT; exact absurd hT (by simp)
+          · intro tl hT; rw [hEp.2.2.2] at hT; exact absurd hT (by simp)
       · -- tcbQueueLinkIntegrity
         constructor
         · intro a tcbA hObj b hNext
@@ -6751,7 +6541,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         intro epId ep tl tcb hObjEp _
         have hEp := (hBS epId _ hObjEp).1 ep rfl
         constructor
-        · intro hRecv; rw [hEp.2.2.2.1] at hRecv; exact absurd hRecv (by simp)
+        · intro hRecv; rw [hEp.2.2.2] at hRecv; exact absurd hRecv (by simp)
         · intro hSend; rw [hEp.2.1] at hSend; exact absurd hSend (by simp)
       · -- IPC de-threading D4 Slice 2c: queueNextTargetBlocked (20th, vacuous — boot TCBs
         -- have queueNext = none, so no link antecedent can hold).
@@ -6794,12 +6584,6 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       · unfold currentThreadIpcReady; rw [hCur]; trivial
       · unfold currentNotEndpointQueueHead; rw [hCur]; trivial
       · unfold currentNotOnNotificationWaitList; rw [hCur]; trivial
-  -- 6. registryInvariant (no boot endpoint carries a registration → vacuous)
-  have hSvcNone := serviceRegistry_none_of_bootShape ist.state hShape
-  have hServiceBundle : registryInvariant ist.state := by
-    constructor <;> {
-      intro sid reg hLookup; rw [hSvcNone sid] at hLookup; cases hLookup
-    }
   -- 7. vspaceInvariantBundle (WS-BP BP3.5): the ASID half is the table's
   -- consistency — the boot's — with root uniqueness and cross-ASID isolation,
   -- which read bound roots and hold of every state (WS-SX SX53.2 part 7), and
@@ -6815,13 +6599,9 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.1
     · intro oid root v p perms hObj hMap
       exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.2
-  -- 8. crossSubsystemInvariant (Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 9 predicates)
+  -- 8. crossSubsystemInvariant (Z9-D + AM4-A + AK8-A: 7 predicates)
   have hCrossBundle : crossSubsystemInvariant ist.state := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · -- registryEndpointValid
-      exact registryEndpointValid_holds _
-    · -- AE5-C: registryInterfaceValid
-      intro sid reg hLookup; rw [hSvcNone sid] at hLookup; cases hLookup
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · -- noStaleEndpointQueueReferences
       intro oid ep hObj
       have hEp := (hBS oid _ hObj).1 ep rfl
@@ -6829,7 +6609,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       · intro tid hH; rw [hEp.1] at hH; exact absurd hH (by simp)
       · intro tid hH; rw [hEp.2.1] at hH; exact absurd hH (by simp)
       · intro tid hH; rw [hEp.2.2.1] at hH; exact absurd hH (by simp)
-      · intro tid hH; rw [hEp.2.2.2.1] at hH; exact absurd hH (by simp)
+      · intro tid hH; rw [hEp.2.2.2] at hH; exact absurd hH (by simp)
       · -- sendQ interior: head = none ⇒ collectQueueMembers returns some []
         intro members hMem tid hIn
         rw [hEp.1, collectQueueMembers_none] at hMem; cases hMem; simp at hIn
@@ -7003,7 +6783,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       | _ => rfl
   -- Compose all 23 components
   exact ⟨h1, hCapBundle, ⟨h1.1, hCapBundle, hIpcFull⟩, hCouplingBundle,
-         hLifeBundle, hServiceBundle, hVspaceBundle, hCrossBundle, hTlbBundle, hExtBundle,
+         hLifeBundle, hVspaceBundle, hCrossBundle, hTlbBundle, hExtBundle,
          hNtfnWaiter, hPBBundle, hPerCoreTlbBundle, hPerCoreICacheBundle, hAckBounded,
          hAuditBounded, hRun, hMappings, hRel, hRefill, hYield, ⟨ist.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,
            hCarves ▸ .of_empty⟩, hNtfnLinks⟩
@@ -7200,28 +6980,6 @@ theorem PlatformConfig.wellFormed_objectIds_pairwise (config : PlatformConfig)
     listAllDistinct_eq_true_iff, List.Nodup, List.pairwise_map] at hU
   exact hU.imp fun hNe hEq => hNe (congrArg SeLe4n.ObjId.toNat hEq)
 
-/-- **The boot installs every configured interface, and no other**: a
-configuration that passes the interface check (`bootInterfacesWellFormed`:
-distinct ids, at most `maxInterfaces` of them) has each interface in the boot
-state's registry under its own id, and an id no interface names reads as
-absent.  The bound is what makes this hold: the registry is a sorted array of
-at most `maxInterfaces` entries, so the check is the boot's, not the
-registry's. -/
-theorem bootFromPlatform_interfaceRegistry_get? (config : PlatformConfig)
-    (h : bootInterfacesWellFormed config = true) (k : SeLe4n.InterfaceId) :
-    (bootFromPlatform config).state.interfaceRegistry.get? k =
-      config.initialInterfaces.find? (fun s => s.ifaceId == k) := by
-  unfold bootInterfacesWellFormed at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨hDistinct, -⟩, hLen⟩ := h
-  rw [listAllDistinct_eq_true_iff, List.Nodup, List.pairwise_map] at hDistinct
-  rw [bootFromPlatform_interfaceRegistry_eq,
-    InterfaceRegistry.get?_foldl_insert _ _
-      (hDistinct.imp fun hNe hEq => hNe (congrArg SeLe4n.InterfaceId.val hEq))
-      (by rw [maxInterfaces_eq]; show 0 + _ ≤ _; omega),
-    show (default : SystemState).interfaceRegistry = {} from rfl,
-    InterfaceRegistry.get?_emptyCollection, Option.or_none]
-
 /-- **WS-BP BP3.3**: the object fold leaves a key no entry names alone. -/
 theorem foldObjects_objects_ne (objs : List ObjectEntry) (ist : IntermediateState)
     (oid : SeLe4n.ObjId) (h : ∀ e ∈ objs, e.id ≠ oid) :
@@ -7285,7 +7043,7 @@ theorem bootFromPlatformChecked_ok_objects_of_mem (config : PlatformConfig)
   obtain ⟨hWf, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   have hBase : (bootFromPlatform config).state.objects[e.id]? = some e.obj := by
     unfold bootFromPlatform
-    rw [applyMachineConfig_objects_eq, foldInterfaces_objects]
+    rw [applyMachineConfig_objects_eq]
     exact foldObjects_objects_of_mem _ _ (config.wellFormed_objectIds_pairwise hWf) e hMem
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
   · rw [bootEnableInterruptsOp_objects_eq]; exact hBase
@@ -7325,7 +7083,6 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem
     rw [foldl_storeIdleThread_objects_frame_of_not_idle cores base e.id
       (fun c _ => SeLe4n.Kernel.idleThreadId_toObjId_ne_of_not_isIdleObjId e.id hNotIdle c)]
     exact bootFromPlatformChecked_ok_objects_of_mem config base hChecked e hMem
-
 
 -- ============================================================================
 -- PR #889 review: the boot state is `threadStateConsistent`
@@ -7396,7 +7153,7 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
       (bootInitial config)).state.objects[oid]? =
         some (KernelObject.tcb tcb) := by
     unfold bootFromPlatform at hPlain
-    rwa [applyMachineConfig_objects_eq, foldInterfaces_objects] at hPlain
+    rwa [applyMachineConfig_objects_eq] at hPlain
   rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
     ⟨e, hMem, _, hEObj⟩ | hBase
   · have hCheck : bootSafeObjectCheck e.obj = true := List.all_eq_true.mp hSafe e hMem
@@ -7489,7 +7246,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
       (bootInitial config)).state.objects[oid]? =
         some (KernelObject.tcb tcb) := by
     unfold bootFromPlatform at hPlain
-    rwa [applyMachineConfig_objects_eq, foldInterfaces_objects] at hPlain
+    rwa [applyMachineConfig_objects_eq] at hPlain
   rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
     ⟨e, hMem, hId, _⟩ | hBase
   · have := idleSlotsReserved_initialObjects config
@@ -8192,7 +7949,7 @@ theorem bootFromPlatform_objects_of_config (config : PlatformConfig) (oid : SeLe
     (obj : KernelObject) (hB : (bootFromPlatform config).state.objects[oid]? = some obj) :
     ∃ e ∈ config.initialObjects, e.id = oid ∧ e.obj = obj := by
   unfold bootFromPlatform at hB
-  rw [applyMachineConfig_objects_eq, foldInterfaces_objects] at hB
+  rw [applyMachineConfig_objects_eq] at hB
   have hB' : (foldObjects config.initialObjects
       (bootInitial config)).state.objects[oid]? = some obj := by
     exact hB
@@ -8201,7 +7958,6 @@ theorem bootFromPlatform_objects_of_config (config : PlatformConfig) (oid : SeLe
   · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
       exact bootInitial_objects_getElem? _ _
     rw [hEmpty] at hE; cases hE
-
 
 /-! ### WS-SX SX53.2 part 8: the boot's ASID bindings, read through its pool objects
 
@@ -8414,7 +8170,7 @@ theorem bootFromPlatform_objects_of_mem (config : PlatformConfig)
     (he : e ∈ config.initialObjects) :
     (bootFromPlatform config).state.objects[e.id]? = some e.obj := by
   unfold bootFromPlatform
-  rw [applyMachineConfig_objects_eq, foldInterfaces_objects]
+  rw [applyMachineConfig_objects_eq]
   exact foldObjects_objects_of_mem _ _ hIds e he
 
 /-- **The plain boot's pool table names the configured pool objects**, each in
@@ -8423,7 +8179,7 @@ theorem bootFromPlatform_asidPools (config : PlatformConfig) :
     (bootFromPlatform config).state.asidPools =
       AsidPoolTable.withPools (bootPoolPairs config.initialObjects) := by
   unfold bootFromPlatform
-  rw [applyMachineConfig_asidPools_eq, foldInterfaces_asidPools, foldObjects_asidPools]
+  rw [applyMachineConfig_asidPools_eq, foldObjects_asidPools]
   rfl
 
 /-- **WS-BP BP3.5, WS-SX SX53.2 part 8**: the plain boot's ASID bindings are
@@ -8738,7 +8494,7 @@ theorem bootFromPlatform_irqSignalLines (config : PlatformConfig) :
     (bootFromPlatform config).state.irqSignalLines =
       (bootInitial config).state.irqSignalLines := by
   unfold bootFromPlatform
-  exact (foldInterfaces_irqSignalLines _ _).trans (foldObjects_irqSignalLines _ _)
+  exact foldObjects_irqSignalLines _ _
 
 /-- ...and so is the checked boot's. -/
 theorem bootFromPlatformChecked_ok_irqSignalLines (config : PlatformConfig)
@@ -8769,7 +8525,7 @@ theorem bootSafeObjectCheck_taintWords {obj : KernelObject}
 theorem bootFromPlatformChecked_ok_backLinkedObject_of_config (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
     (oid : SeLe4n.ObjId) (obj : KernelObject)
-    (hObj : ist.state.objects[oid]? = some obj) (hb : obj.tableBackLinks ≠ ({}, {})) :
+    (hObj : ist.state.objects[oid]? = some obj) (hb : obj.tableBackLinks ≠ {}) :
     ∃ e ∈ config.initialObjects, e.id = oid ∧ e.obj = obj := by
   have hBase := bootFromPlatform_objects_of_config config oid obj
   obtain ⟨_, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
@@ -8798,14 +8554,14 @@ theorem bootFromPlatformChecked_ok_declassificationTaint (config : PlatformConfi
   | none => rfl
   | some o =>
     have hW : o.taintWords = {} := by
-      by_cases hb : o.tableBackLinks = ({}, {})
-      · simp only [KernelObject.taintWords, hb]
+      by_cases hb : o.tableBackLinks = {}
+      · exact hb
       · obtain ⟨en, hMem, -, hEo⟩ :=
           bootFromPlatformChecked_ok_backLinkedObject_of_config config ist h k o hO hb
         obtain ⟨_, hSafe, -⟩ := bootFromPlatformChecked_ok_shape config ist h
         exact hEo ▸ bootSafeObjectCheck_taintWords (List.all_eq_true.mp hSafe en hMem)
     simp only [objTaint, objTableBackLinks_some]
-    rw [show o.tableBackLinks.2 = o.taintWords from rfl, hW]; rfl
+    rw [show o.tableBackLinks = o.taintWords from rfl, hW]; rfl
 
 /-- **WS-ZA ZA5.4**: ...and the idle store keeps it so: an idle TCB holds no
     capability. -/

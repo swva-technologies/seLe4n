@@ -7402,7 +7402,7 @@ code may assume:
   outside `fs` is unchanged, quantified over the whole field type rather than
   over whatever the author enumerated, and **every one of the lists carries
   a `_preservesFieldsOutside` theorem at its own list** — `storeObject`,
-  `revokeService`, the retype, the four capability
+  the timer step, the retype, the four capability
   operations (`cspaceMintWithCdt`, `cspaceCopy`, `cspaceMove`,
   `cspaceDeleteSlot`) and both dual-queue operations — each false at an
   under-declared list.  (2) **`StateField` is total over `SystemState`, and the

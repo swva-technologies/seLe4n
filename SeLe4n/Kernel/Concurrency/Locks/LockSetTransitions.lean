@@ -210,8 +210,6 @@ one level up.
 * **`lockSet_untypedRetype`**: the carve creates new objects
   (born unbound), no donation.
 * **`lockSet_vspaceMap/Unmap`**: VSpace ops don't touch SCs.
-* **`lockSet_serviceRegister/Revoke/Query`**: service-level
-  ops don't touch SCs.
 * **`lockSet_schedContextConfigure`**: only changes SC params
   + bound TCB domain; bound TCB is already in lockSet.
 * **`lockSet_schedContextBind`**: requires SC to be currently
@@ -3651,157 +3649,6 @@ theorem lockSet_refusalSeam_writer_declares_stateLevel_write
    lockSet_declassifySignal_stateLevel_write_mem callerTid cnodeRootObjId
      notificationObjId waiterTid boundEndpoint boundTcb⟩
 
-/-! ## Service syscalls (3 transitions)
-
-Services are tracked at the SystemState level (not as per-object
-object-store entries).  At SM3.B per-object level, the caller TCB and the
-relevant CNode are the universal locks; `serviceRegister` additionally
-takes a read lock on the endpoint capability target (audit-pass-6
-closure).
-
-**Closed at `v0.34.74` (WS-RR RR7.23)**: this header used to claim the registry
-reads/writes were covered by the table-level `objStoreLock` "implicitly" — a
-convention, not a declared footprint member, so under SM3.C.9's fine locks
-nothing would have acquired it and two concurrent `serviceRegister`s had
-provably disjoint sets while writing the same `serviceRegistry` map.  The same
-defect class the round-7 finding closed for the audit trail, and closed the same
-way: all four registry writers now carry `stateLevelLock` by name — the trio in
-write / write / **read** mode (the query reads the map, so it is the reader,
-exactly as `lockSet_auditRead` is for the trail) and the **retype**, whose
-registry sweep was the writer the prose kept listing and no footprint declared
-(the sweep is deleted since WS-ZA ZA5.4 part 31).  `serviceRegistry_footprints_share_serialization`
-is the pin, and a new registry writer must extend it before it can claim a
-footprint.  Under the SM5.I kernel-entry lock there was no live race, which is
-why the register graded it a medium rather than a blocker.
-
-Since WS-ZA ZA5.9 the registry is no map: a registration is its endpoint's
-service record (`SystemState.serviceRegistry` reads it off the endpoint), so
-the endpoint lock each footprint already declares — write mode at the register
-and the revoke, read mode at the query — is what serialises them.  The
-state-level member stays declared: the register reads the interface registry,
-a state-level table, and the revoke's and query's members over-declare, which
-costs concurrency and never soundness. -/
-
-/-- WS-SM SM3.B.3: `lockSet` for `serviceRegister`.
-
-Audit-pass-6 (P2 closure for chatgpt-codex-connector review on PR #793):
-`Kernel.Service.Registry.registerService` reads
-`st.objects[epId]?` to verify the target object is a `.endpoint`
-variant (R4-C.2 / L-09) and the endpoint capability has Write right
-(R4-C.1 / M-14).  Without locking the endpoint, this transition
-could race with concurrent endpoint writers (e.g., IPC queue
-mutations from `endpointSend` / `endpointReceive`) and observe a
-mid-transition `KernelObject` variant.  The lock is a **write** lock:
-`registerService` records the registration's code on the endpoint
-(`Endpoint.serviceRegistered`, a read-modify-write of the endpoint object), so
-it excludes the endpoint's other writers. -/
-def lockSet_serviceRegister (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) (endpointObjId : ObjId) : LockSet :=
-  lockSetOfList
-    [(tcbLock callerTid, .read),
-     (cnodeLock cnodeRootObjId, .read),
-     (endpointLock endpointObjId, .write),
-     (stateLevelLock, .write)]
-
-/-- WS-SM SM3.B.3: `lockSet` for `serviceRevoke`.
-
-`revokeServiceByRecordedRegistration epId` reads the registration the endpoint
-records and clears that endpoint's service record (`clearServiceRecord`, a
-read-modify-write of it — since WS-ZA ZA5.9 the registration's only home), so
-the footprint is the caller TCB, its CNode, the endpoint in **write** mode and
-the state-level lock.  WS-SX SX6.7: the endpoint is the one the invocation's
-extra capability 0 names (`resolveServiceEndpoint`), resolved through the same
-CNode as the invoked service-registry capability, so the CNode member covers
-both lookups. -/
-def lockSet_serviceRevoke (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) (endpointObjId : ObjId) : LockSet :=
-  lockSetOfList
-    [(tcbLock callerTid, .read),
-     (cnodeLock cnodeRootObjId, .read),
-     (endpointLock endpointObjId, .write),
-     (stateLevelLock, .write)]
-
-/-- WS-SM SM3.B.3: `lockSet` for `serviceQuery`.
-
-`lookupServiceByRecordedRegistration epId` reads the endpoint `st.objects[epId]?`
-and the registration it records, so the endpoint is in **read** mode, and the
-state-level lock too.
-
-Caller TCB **write** (PR #870 round 6): `.serviceQuery` is `.word`-shaped, so
-on success its arm stages the resolved `ServiceId` into the caller's TCB via
-WS-RA's `writeReturnFrameToTcb` — the same committed-dispatch caller write the
-audit pair declares, present since the WS-RA staging landed (v0.33.37) and
-fixed with them (`lockSet_serviceQuery_staging_write_mem`).  CNode **read**
-for capability resolution: the invoked service-registry capability and the
-endpoint, extra capability 0 (WS-SX SX6.7). -/
-def lockSet_serviceQuery (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) (endpointObjId : ObjId) : LockSet :=
-  lockSetOfList
-    [(tcbLock callerTid, .write),
-     (cnodeLock cnodeRootObjId, .read),
-     (endpointLock endpointObjId, .read),
-     (stateLevelLock, .read)]
-
-/-- WS-SM SM3.B.3 (PR #870 round 6): `.serviceQuery`'s staging write is in its
-declared footprint — the sibling of `lockSet_auditRead_staging_write_mem`. -/
-theorem lockSet_serviceQuery_staging_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId endpointObjId : ObjId) :
-    (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_serviceQuery callerTid cnodeRootObjId endpointObjId).pairs := by
-  unfold lockSet_serviceQuery lockSetOfList
-  simp only [List.foldl]
-  exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-    (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-      (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-        (by simp [LockSet.insertOrMerge])))
-
-/-- **WS-RR RR7.23 (register finding 5): every writer of the service registry
-declares the state-level lock.**
-
-`SystemState.serviceRegistry` was a state-level map, exactly like the audit
-trail, and no per-object lock kind could name it.  Until this cut the three
-service footprints and the retype's carried a *convention* — the header above
-this file's service section said the registry was covered by the table-level
-object-store lock "implicitly" — which under SM3.C.9's fine locks is nothing at
-all: two concurrent `serviceRegister`s had provably disjoint sets while
-read-modify-writing the same map, and so did a `serviceRevoke` racing a retype
-that swept the registry.
-
-The in-place retype was a fourth writer — it swept the registry when the object
-it re-purposed was an endpoint — and left with WS-ZA ZA5.4 part 14; the destroy
-path's cleanup swept it too until WS-ZA ZA5.4 part 31 deleted the sweep (the
-retire admits only an endpoint no registration names).  A new registry writer
-must extend this theorem.
-
-The query is the reader — `lookupServiceByRecordedRegistration` reads one
-registration — so it takes the member in **read** mode, exactly as
-`lockSet_auditRead` does for the trail.  (Since WS-ZA ZA5.9 the registration is
-its endpoint's record, and the endpoint lock serialises the three as well; see
-this section's header.)  Read/read does not conflict, so two queries still run concurrently;
-what the member buys is that a query cannot observe a half-applied register or
-revoke.
-
-A new registry writer must extend this theorem before it can claim a
-footprint. -/
-theorem serviceRegistry_footprints_share_serialization :
-    ∀ (callerA : ThreadId) (rootA epA : ObjId)
-      (callerB : ThreadId) (rootB epB : ObjId)
-      (callerC : ThreadId) (rootC epC : ObjId),
-      (stateLevelLock, AccessMode.write)
-        ∈ (lockSet_serviceRegister callerA rootA epA).pairs ∧
-      (stateLevelLock, AccessMode.write)
-        ∈ (lockSet_serviceRevoke callerB rootB epB).pairs ∧
-      (stateLevelLock, AccessMode.read)
-        ∈ (lockSet_serviceQuery callerC rootC epC).pairs := by
-  intro callerA rootA epA callerB rootB epB callerC rootC epC
-  refine ⟨?_, ?_, ?_⟩
-  · unfold lockSet_serviceRegister lockSetOfList; simp only [List.foldl]
-    exact LockSet.mem_insertOrMerge_write_self _ _
-  · unfold lockSet_serviceRevoke lockSetOfList; simp only [List.foldl]
-    exact LockSet.mem_insertOrMerge_write_self _ _
-  · unfold lockSet_serviceQuery lockSetOfList; simp only [List.foldl]
-    exact List.mem_cons_self ..
-
 /-! ## SchedContext syscalls (3 transitions) -/
 
 /-- WS-SM SM3.B.3: `lockSet` for `schedContextConfigure`.
@@ -4188,7 +4035,7 @@ and a thread could be left naming a root that was never coherently validated.
 **The fault endpoint is the sixth lock** (WS-SX SX6.5): seL4-MCS's
 `TCB_SetSpace` installs the fault handler from extra capability 0, and the
 operation reads the endpoint its capability names to check it is one (the kind
-check `serviceRegister` locks its endpoint for), in read mode, as the
+check), in read mode, as the
 operation never writes the endpoint.  The caller
 pre-resolves each capability's `.object` target the way `resolveSetSpace` does;
 `none` when a lookup fails, since the operation then refuses before reading the
@@ -4407,16 +4254,6 @@ def permittedKinds (sid : SyscallId) : List LockKind :=
   -- serialization no per-object kind can express.
   | .auditRead | .auditDrain =>
       [.tcb, .cnode, .objStore]
-  -- Service syscalls.  Each reads or writes the endpoint its registration
-  -- names: `.serviceRegister` and `.serviceRevoke` write its registration flag
-  -- (`Endpoint.serviceRegistered`) and `.serviceQuery` reads it.
-  -- WS-RR RR7.23: `.objStore` on all three — the register reads the
-  -- `SystemState`-level interface registry, and the member that serialises it
-  -- is `stateLevelLock` (kind `.objStore`, hierarchy level 0, so it is acquired
-  -- first and the by-kind ladder stays acyclic).  Since WS-ZA ZA5.9 the service
-  -- registry itself is the endpoints' records, under the `.endpoint` member.
-  | .serviceRegister | .serviceRevoke | .serviceQuery =>
-      [.tcb, .cnode, .endpoint, .objStore]
   -- **WS-RR RR7.38 — `.endpoint` and `.notification` on every arm that can
   -- write a *queued* TCB.**  Splicing a blocked thread out of its wait queue
   -- writes its neighbours' link fields, TCBs the splice holds no `tcbLock` for.
@@ -4549,7 +4386,6 @@ def declaresStaticLockFootprint : SyscallId → Bool
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .mintReplyCap
   | .untypedRetype
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .serviceRegister | .serviceRevoke | .serviceQuery
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
@@ -5948,60 +5784,6 @@ theorem lockSet_consistent_vspaceUnmap (callerTid : ThreadId)
         | some l =>
             cases hpp
             simp [pageLock]; decide)
-
-/-- WS-SM SM3.B.4 for `.serviceRegister`.
-
-Audit-pass-6: the endpoint read lock is now part of the base list.
-The literal-list discharge gains one extra `rcases` step. -/
-theorem lockSet_consistent_serviceRegister (callerTid : ThreadId)
-    (cnRoot epId : ObjId) :
-    ∀ p ∈ (lockSet_serviceRegister callerTid cnRoot epId).pairs,
-      p.fst.kind ∈ permittedKinds .serviceRegister :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-
-/-- WS-SM SM3.B.4 for `.serviceRevoke`. -/
-theorem lockSet_consistent_serviceRevoke (callerTid : ThreadId)
-    (cnRoot epId : ObjId) :
-    ∀ p ∈ (lockSet_serviceRevoke callerTid cnRoot epId).pairs,
-      p.fst.kind ∈ permittedKinds .serviceRevoke :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-
-/-- WS-SM SM3.B.4 for `.serviceQuery`. -/
-theorem lockSet_consistent_serviceQuery (callerTid : ThreadId)
-    (cnRoot epId : ObjId) :
-    ∀ p ∈ (lockSet_serviceQuery callerTid cnRoot epId).pairs,
-      p.fst.kind ∈ permittedKinds .serviceQuery :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
 
 /-- WS-SM SM3.B.4 for `.declassify` (SM8.C.9). -/
 theorem lockSet_consistent_declassify (callerTid : ThreadId)

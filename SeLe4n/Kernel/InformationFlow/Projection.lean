@@ -104,10 +104,6 @@ structure ObservableState where
       own label's roots, so what it binds is that label's state
       (`projectAsidPools`). -/
   asidPools : Nat → Option SeLe4n.ObjId
-  -- The service registry has no field of its own (WS-ZA ZA5.9): it is read off
-  -- the endpoints, which `objects` shows with their service records, so an
-  -- observer sees exactly the registrations of the endpoints it can see
-  -- (`serviceRegistry_eq_of_projectObjects_eq`).
 
 /-- Object observability gate under a labeling context. -/
 def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
@@ -152,7 +148,6 @@ def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target 
   -- arm above.
   | .asidControl _ => true
   | .asidPool p => objectObservable ctx observer p
-  | .serviceRegistry _ => true
   | .irqHandler l => objectObservable ctx observer (irqNodeIdW l)
 
 /-- WS-SX SX9.1 (D34): a word naming a scheduling context is shown to an
@@ -427,11 +422,6 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
   -- notification's queues, an address space's mappings, an untyped's extent, a
   -- frame's `base` and `isDevice` (WS-BP BP7.1: *which* physical memory the
   -- object is), and a page table's `base` and `installedIn`.
-  -- An endpoint's service record (`Endpoint.service`, its flag and the
-  -- registration's words) is the service registered on it (seL4 has no such
-  -- registry); since WS-ZA ZA5.9 it is the registry itself.  It is kept: a
-  -- registration is labelled with the endpoint it names (`serviceObservable`),
-  -- so an observer sees exactly the registrations of visible endpoints.
   | .endpoint e => .endpoint e
   -- WS-ZA ZA5.11: a notification's taint words are erased as a thread's are.
   -- Its scheduling-context link (seL4-MCS's `ntfnSchedContext`) names a context
@@ -821,49 +811,6 @@ theorem projectObjectIndexByTable_eq (ctx : LabelingContext) (observer : IfObser
   refine perm_of_nodup_of_mem_iff ((ObjectStore.toList_keys_nodup _ hInv).filter _) (hA.nodup.filter _) ?_
   intro a
   simp only [List.mem_filter, ObjectStore.mem_toList_keys_iff _ hInv, hA.index]
-
-/-- **A service registration carries the label of the endpoint it names.**  The
-registry is reached only through an endpoint: the register writes the
-registration of the endpoint the invoked capability names, and the query and
-the revoke read and remove the registration that endpoint records
-(`Endpoint.serviceRegistered`).  So a registration is observable exactly when its
-endpoint is, and a registration naming no object (which `registerService`
-never builds) is observable to no one. -/
-def serviceObservable (ctx : LabelingContext) (observer : IfObserver)
-    (reg : ServiceRegistration) : Bool :=
-  match reg.endpointCap.target with
-  | .object epId => objectObservable ctx observer epId
-  | _ => false
-
-/-- **An observer sees a service exactly through its endpoint** (WS-ZA ZA5.9):
-the registration under `sid` is read off the endpoint with that id, and the
-projection keeps a visible endpoint whole, service record included — so for a
-visible endpoint the observer reads the registry off its projected objects. -/
-theorem serviceRegistry_of_projectObjects
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
-    st.serviceRegistry[sid]? =
-      match projectObjects ctx observer st (⟨sid.word⟩ : SeLe4n.ObjId) with
-      | some (.endpoint ep) =>
-        if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
-        else none
-      | _ => none := by
-  rw [SystemState.serviceRegistry_getElem?]
-  unfold projectObjects SystemState.getObject?
-  rw [if_pos hObs]
-  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
-  | none => rfl
-  | some o => cases o <;> rfl
-
-/-- **Low-equivalent objects agree on every observable registration**: the
-registry needs no projection of its own. -/
-theorem serviceRegistry_eq_of_projectObjects_eq
-    (ctx : LabelingContext) (observer : IfObserver) {s₁ s₂ : SystemState}
-    (h : projectObjects ctx observer s₁ = projectObjects ctx observer s₂) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
-    s₁.serviceRegistry[sid]? = s₂.serviceRegistry[sid]? := by
-  rw [serviceRegistry_of_projectObjects ctx observer s₁ sid hObs,
-    serviceRegistry_of_projectObjects ctx observer s₂ sid hObs, h]
 
 /-- WS-H8/A-36: Project domain time remaining (scheduling transparency — always visible). -/
 def projectDomainTimeRemaining (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :

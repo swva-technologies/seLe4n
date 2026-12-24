@@ -27,7 +27,6 @@ Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` 
 
 | Area | seL4 | seLe4n |
 |------|------|--------|
-| **Service registry** | No kernel-level concept | Endpoint-backed registration and lookup; dependency policy in user space |
 | **CDT** | Mutable doubly-linked list | Node-stable with O(1) slot transfer |
 | **IPC queuing** | Intrusive linked list | Dual-queue with O(1) arbitrary removal |
 | **Information flow** | Binary partition | Parameterized N-domain labels |
@@ -39,7 +38,7 @@ Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` 
 ### Completed milestone slices
 
 Bootstrap, M1 (scheduler), M2 (capability), M3/M3.5 (IPC + coherence),
-M4-A/M4-B (lifecycle), M5 (service graph; removed at `v0.36.145`, the registry kept), M6 (architecture boundary),
+M4-A/M4-B (lifecycle), M5 (service graph and registry; the graph removed at `v0.36.145`, the registry with the service syscalls later), M6 (architecture boundary),
 M7 (audit remediation).
 
 ### Where the project is
@@ -188,10 +187,10 @@ what is *not* claimed and who owns each gap.
 ```
 ┌─────────────────────────────────────────────────────┐
 │  Kernel API  (SeLe4n/Kernel/API.lean)               │
-├────────┬────────┬──────┬───────────┬────────────────┤
-│Sched   │Capabil │ IPC  │ Lifecycle │ Service (ext)  │
-│ uler   │  ity   │      │           │                │
-├────────┴────────┴──────┴───────────┴────────────────┤
+├────────┬────────┬──────┬────────────────────────────┤
+│Sched   │Capabil │ IPC  │         Lifecycle          │
+│ uler   │  ity   │      │                            │
+├────────┴────────┴──────┴────────────────────────────┤
 │  Information Flow  (Policy, Projection, Enforcement) │
 ├─────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, Adapter, Assumptions)        │

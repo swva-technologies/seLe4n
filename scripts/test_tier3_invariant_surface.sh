@@ -156,7 +156,6 @@ run_check "INVARIANT" rg -n '^structure Badge($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^structure ASID($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^structure VAddr($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^structure PAddr($|[ ({:\[\]])' SeLe4n/Prelude.lean
-run_check "INVARIANT" rg -n '^structure ServiceId($|[ ({:\[\]])' SeLe4n/Prelude.lean
 # WS-B5 closure anchors, re-pointed by WS-SX SX2: CSpace guard/radix path
 # resolution is seL4's `resolveAddressBits` from a CNode capability.
 run_check "INVARIANT" rg -n '^inductive LookupFault($|[ ({:\[\]])' SeLe4n/Model/KernelError.lean
@@ -194,7 +193,7 @@ run_check "INVARIANT" rg -n 'trace_sequence_probe_manifest\.csv' scripts/test_ti
 run_check "INVARIANT" rg -n '^def runMainTrace($|[ ({:\[\]])' SeLe4n/Testing/MainTraceHarness.lean
 run_check "INVARIANT" rg -n '^def bootstrapState($|[ ({:\[\]])' SeLe4n/Testing/MainTraceHarness.lean
 run_check "INVARIANT" rg -n "^private def runCapabilityAndArchitectureTrace($|[ ({:\[\]])" SeLe4n/Testing/MainTraceHarness.lean
-run_check "INVARIANT" rg -n "^private def runServiceAndStressTrace($|[ ({:\[\]])" SeLe4n/Testing/MainTraceHarness.lean
+run_check "INVARIANT" rg -n "^private def runStressTrace($|[ ({:\[\]])" SeLe4n/Testing/MainTraceHarness.lean
 run_check "INVARIANT" rg -n "^private def runLifecycleAndEndpointTrace($|[ ({:\[\]])" SeLe4n/Testing/MainTraceHarness.lean
 
 # M6 WS-M6-B adapter API anchors.
@@ -483,15 +482,6 @@ run_check "TRACE" rg -n 'adapter register write unsupported branch: SeLe4n.Model
 run_check "TRACE" rg -n 'receiveTaking demoEndpoint ⟨12⟩' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'handshake send matched waiting receiver' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'handshake send matched waiting receiver' tests/fixtures/main_trace_smoke.expected
-# Service registry trace anchors.  The service-graph scenarios (lookup, store,
-# dependency registration, path reachability, isolation edges) were removed with
-# the kernel service graph in WS-ZA ZA5.4 part 32.
-run_check "TRACE" rg -n 'register service success' SeLe4n/Testing/MainTraceHarness.lean
-run_check "TRACE" rg -n 'revoke service success' SeLe4n/Testing/MainTraceHarness.lean
-run_check "TRACE" rg -n 'lookup by cap found sid' SeLe4n/Testing/MainTraceHarness.lean
-run_prose_check "TRACE" rg -n '^\[SRG-001\] register service success: true$' tests/fixtures/main_trace_smoke.expected
-run_prose_check "TRACE" rg -n '^\[SRG-005\] revoke service success: true$' tests/fixtures/main_trace_smoke.expected
-run_prose_check "TRACE" rg -n '^\[SRG-007\] lookup by cap found sid: 30$' tests/fixtures/main_trace_smoke.expected
 
 # Full-suite contract should continue to include Tier 3.
 
@@ -3559,7 +3549,7 @@ run_negative_check "INVARIANT" rg -n '\b(bootSafeObjectCheck_admits_rpi5BootVSpa
 run_check "INVARIANT" rg -n '^def bootVSpaceAsidsDistinct \(config : PlatformConfig\) : Bool :=' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^      if bootVSpaceAsidsDistinct config then$' SeLe4n/Platform/Boot.lean
 # BP3.2 — untyped placement is a conjunct of `wellFormed`, with its own row.
-run_check "INVARIANT" rg -n -U 'objectBudgetRespected config && declaredCoreCountInRange config &&\n    untypedPlacementRespected config && bootRootTablesPlaced config &&\n    untypedCapabilitiesUnique config && bootIssuesNoInterruptHandler config &&\n    bootCapabilitiesNameInstalledObjects config && bootCapabilitiesNameObjectsOfTheirKind config &&\n    bootNotificationBindingsReciprocal config && bootInterfacesWellFormed config &&\n    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U 'objectBudgetRespected config && declaredCoreCountInRange config &&\n    untypedPlacementRespected config && bootRootTablesPlaced config &&\n    untypedCapabilitiesUnique config && bootIssuesNoInterruptHandler config &&\n    bootCapabilitiesNameInstalledObjects config && bootCapabilitiesNameObjectsOfTheirKind config &&\n    bootNotificationBindingsReciprocal config &&\n    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -F '(untypedPlacementRespected config, untypedPlacementBootError)' SeLe4n/Platform/Boot.lean
 # WS-SX SX2 — every boot CNode capability's guard and its CNode's radix fit
 # the 64-bit address, a conjunct of `wellFormed` with its own row.
@@ -4146,9 +4136,8 @@ run_check "INVARIANT" rg -n -U 'def cspaceDeleteThenFinalise[^\n]*(\n([ \t][^\n]
 # order (unbind before cancel; finalise before retire) and that both finalising
 # capability paths route through the finalised retire.
 run_check "INVARIANT" rg -n -U 'def finaliseFinalObject [^\n]*(\n([ \t][^\n]*)?){0,5}\n      \| some \.endpoint => cancelAllIpc x st\n      \| some \.notification =>\n        cancelAllSignals x \(unbindMaybeNotification x \(unbindNotificationSchedContext st x\)\)\n      \| some \.tcb => finaliseThread x st\n      \| some \.schedContext => finaliseSchedContext x st\n      \| some \.reply => finaliseReply x st\n      \| _ => st' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-# Since v0.36.155 the final delete first drops an endpoint's service
-# registration (releaseFinalRegistration), then finalises, then retires.
-run_check "INVARIANT" rg -n -U 'def retireFinalisedObject [^\n]*\n[^\n]*\n  if retireTargetsIrqNode target then retireIrqNode st \(⟨target⟩ : SeLe4n\.ObjId\)\n  else\n    retireFinalObject executingCore target finalWord\n      \(finaliseFinalObject target \(releaseFinalRegistration target st\)\)' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+# The final delete finalises, then retires.
+run_check "INVARIANT" rg -n -U 'def retireFinalisedObject [^\n]*\n[^\n]*\n  if retireTargetsIrqNode target then retireIrqNode st \(⟨target⟩ : SeLe4n\.ObjId\)\n  else\n    retireFinalObject executingCore target finalWord\n      \(finaliseFinalObject target st\)' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n '[^d]Object executingCore target finalWord' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # The IPC bundle, the reachability bundle and the projection are each proven
 # preserved by the finalised retire, and the delete/revoke closures consume them.
@@ -5321,22 +5310,14 @@ run_check "INVARIANT" rg -n '^theorem retireFinalObject_taint_cleared ' SeLe4n/K
 # last capability.  v0.36.141: quiescence is read off the object's own links, a
 # reply's live stash included (seL4's replyTCB), with no walk of the object table.
 run_check "INVARIANT" rg -n -U 'def retireFinalObject[^\n]*\n    \(st : SystemState\) : SystemState :=\n  if finalRetireTaken st target then\n    retireMemoryObject executingCore \(⟨target⟩ : SeLe4n\.ObjId\)\n      \(eraseRetiredObject \(st\.retireCarve ⟨target⟩\) \(⟨target⟩ : SeLe4n\.ObjId\)\)\n  else strandFinalObject named st$' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U 'def passiveObjectRetirable[^\n]*\n  passiveObjectQuiescent st x && st\.tableBackLinksClear x$' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '  \| some \(\.reply r\) =>\n    r\.callerCode == 0 && !st\.replyStashedAt ⟨x\.word⟩ r && r\.prev\.isNone && r\.next\.isNone' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '    t\.tid\.word == x\.word && !isIdleThreadId t\.tid && threadQuiescent t &&\n      !threadHeldOnSomeCore st t\.tid$' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U 'def finaliseFinalObject[^\n]*\n  if target = 0 then st\n  else\n    let x := \(⟨target⟩ : SeLe4n\.ObjId\)\n    if st\.tableBackLinksClear x then' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U 'def finaliseFinalObject[^\n]*\n  if target = 0 then st\n  else\n    let x := \(⟨target⟩ : SeLe4n\.ObjId\)\n    match st\.getObjectType\? x with' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'registryNamesNone|servicesNameNone|irqHandlersNameNone' SeLe4n
-# v0.36.144 (part 31): the service lookup reads its endpoint's registration
-# flag.  Since WS-ZA ZA6.32 no table names an object outside a slot, so the
+# Since WS-ZA ZA6.32 no table names an object outside a slot, so the
 # table-reference invariant the boot and the delete chain carried is retired.
 run_negative_check "INVARIANT" rg -n '\btableReferencesRecorded\b' SeLe4n tests
 run_check "INVARIANT" rg -n -U 'def reachableDeleteBundle[^\n]*\n  ipcReachable s ∧ finalisingDeleteBundle s$' SeLe4n/Kernel/IPC/Invariant/DeleteReachability.lean
-run_check "INVARIANT" rg -n '^theorem lookupServiceByRecordedRegistration_eq_lookupServiceByCap($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry/Invariant.lean
-run_check "INVARIANT" rg -n -U '  \| \.serviceQuery =>\n    some <\| match cap\.target with\n    \| \.serviceRegistry _ =>\n      serviceEndpointArm \.serviceQuery tid decoded\.msgInfo\.extraCaps fun _ epId st =>\n        match lookupServiceByRecordedRegistration epId st with' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U '  \| \.serviceQuery =>\n    match cap\.target with\n    \| \.serviceRegistry _ =>\n      serviceEndpointArm \.serviceQuery tid xc \(fun _ epId => serviceQueryStaged ctx tid epId\) st$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n -U 'def frozenLookupServiceByCap[^\n]*\n[^\n]*\n  fun st =>\n    match frozenLookupEndpoint st epId with' SeLe4n/Kernel/FrozenOps/Operations.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_serviceQuery[^\n]*\n[^\n]*\n  lockSetOfList\n[^\n]*\n[^\n]*\n     \(endpointLock endpointObjId, \.read\)," SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_serviceRevoke[^\n]*\n[^\n]*\n  lockSetOfList\n[^\n]*\n[^\n]*\n     \(endpointLock endpointObjId, \.write\)," SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
 run_negative_check "INVARIANT" rg -n 'cleanupEndpointServiceRegistrations' SeLe4n tests
 run_negative_check "INVARIANT" rg -n 'storeNamesNone|storeNamesThreadNone' SeLe4n
 # v0.36.142 (part 29): a scheduling context is retired on its own links (seL4's
@@ -5374,7 +5355,7 @@ run_check "INVARIANT" rg -n -U 'cspaceRevokeCdtFinalising_closed reachableDelete
 run_check "INVARIANT" rg -n -U 'cspaceDeleteSlotZombie_closed reachableDeleteBundle\n    \(fun c s s. hQ hD => cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle' SeLe4n/Kernel/IPC/Invariant/DeleteReachability.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_preserves_ipcReachable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DeleteReachability.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpacesZombie_preserves_ipcReachable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DeleteReachability.lean
-run_check "INVARIANT" rg -n -U 'def finalRetireAdmitted[^\n]*\n  \(!passiveKindAt st x \|\| passiveObjectRetirable st x\) &&\n    \(!schedulingKindAt st x \|\| schedulingObjectRetirable st x\)' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def finalRetireAdmitted[^\n]*\n  \(!passiveKindAt st x \|\| passiveObjectQuiescent st x\) &&\n    \(!schedulingKindAt st x \|\| schedulingObjectRetirable st x\)' SeLe4n/Kernel/Capability/FinalRetire.lean
 # The passive erase runs through the registered erase primitives (no raw
 # object-table write of its own), and its record form is a theorem.
 run_check "INVARIANT" rg -n -U 'def eraseRetiredObject \(st : SystemState\) \(x : SeLe4n\.ObjId\) : SystemState :=\n  if erasableKindAt st x then\n    withObjectErased st x\n  else st' SeLe4n/Kernel/Capability/FinalRetire.lean
@@ -5723,7 +5704,7 @@ run_check "INVARIANT" rg -n '^theorem cspaceRevokeCdtFinalising_closed($|[ ({:\[
 # frozen phase claims no coverage of a VSpace write it has only a read for.
 run_check "INVARIANT" rg -n -U 'def frozenCspaceMint [^\n]*(\n([ \t][^\n]*)?)*            let slots. := cn\.slots\.insert slot cap\.withoutMapping' SeLe4n/Kernel/FrozenOps/Operations.lean
 run_negative_check "INVARIANT" rg -n '^  \| \.vspace(Map|Unmap) => true' SeLe4n/Kernel/FrozenOps/Operations.lean
-run_check "INVARIANT" rg -n -U '^theorem frozenOpCoverage_count :\n    \(SyscallId\.all\.filter frozenOpCoverage\)\.length = 17 := by' SeLe4n/Kernel/FrozenOps/Operations.lean
+run_check "INVARIANT" rg -n -U '^theorem frozenOpCoverage_count :\n    \(SyscallId\.all\.filter frozenOpCoverage\)\.length = 16 := by' SeLe4n/Kernel/FrozenOps/Operations.lean
 run_check "INVARIANT" rg -n '^theorem frozenOpUncheckedReason_only_when_covered($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Agreement.lean
 run_check "INVARIANT" rg -n 'frozenCspaceMint strips the source.s mapping record' tests/FrozenOpsSuite.lean
 run_check "INVARIANT" rg -n '^theorem finaliseDestroyedCapabilities_ok_tables($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -7869,8 +7850,6 @@ run_check "INVARIANT" rg -n '^theorem cspaceMutate_confinedToCore($|[ ({:\[\]])'
 run_check "INVARIANT" rg -n '^theorem vspaceMapPage_confinedToCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPage_confinedToCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem vspaceLookup_confinedToCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
-run_check "INVARIANT" rg -n '^theorem registerService_confinedToCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
-run_check "INVARIANT" rg -n '^theorem registerServiceChecked_confinedToCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_chooseThread($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_endpointSendDual($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_cspaceMint($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
@@ -7899,7 +7878,6 @@ run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_cspaceMutate($|[ (
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_handleYield($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_timerTick($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_syscallDecodeError($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
-run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_registerServiceChecked($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_syscallDispatch($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_endpointCallWithDonation($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_endpointReplyWithReversion($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
@@ -7907,7 +7885,7 @@ run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_handleInterrupt($|
 run_check "INVARIANT" rg -n '^def kernelOperationPerCoreNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem niStepCoverage_perCore_injective($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem niStepCoverage_perCore_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^    \(PerCoreOperation\.all\.map perCoreOperationNiTheorem\)\.eraseDups\.length = 50 := by$' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
+run_check "INVARIANT" rg -n '^    \(PerCoreOperation\.all\.map perCoreOperationNiTheorem\)\.eraseDups\.length = 47 := by$' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 # WS-ZA ZA6.30: the per-core scheduler steps inside the NI step relation — the
 # tick, the drain, the charges, yieldOnCore, the activation (one-sided for a
 # hidden yielder, two-sided for an observable one), YieldTo, the reschedule SGI,
@@ -9532,7 +9510,7 @@ run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore.length = 70' SeLe4n/Kern
 run_check "INVARIANT" rg -n '^def lockSet_auditRead($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^def lockSet_auditDrain($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 # PR #870 round 6 (the lock domain): a declared footprint covers the COMMITTED
-# dispatch — both audit arms and `.serviceQuery` stage their returned word into
+# dispatch — both audit arms stage their returned word into
 # the caller's TCB via `writeReturnFrameToTcb`, so the caller lock is `.write`,
 # tied to each footprint by name; the audit pair join the §6b size family and
 # the §6c aggregate (which the plan's SM9.A.12 row claimed at landing).  The
@@ -9540,7 +9518,6 @@ run_check "INVARIANT" rg -n '^def lockSet_auditDrain($|[ ({:\[\]])' SeLe4n/Kerne
 # footprint" must not return.
 run_check "INVARIANT" rg -n '^theorem lockSet_auditRead_staging_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_auditDrain_staging_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
-run_check "INVARIANT" rg -n '^theorem lockSet_serviceQuery_staging_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_auditRead_size_le($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/Deadlock.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_auditDrain_size_le($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/Deadlock.lean
 run_check "INVARIANT" rg -n 'SeLe4n\.Kernel\.InformationFlow\.AuditRead' scripts/check_module_axioms.py
@@ -9570,26 +9547,16 @@ run_check "INVARIANT" rg -n '^theorem auditDrain_flips_declassify_outcome($|[ ({
 run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_auditOccupancy_bounded($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
 # (P2) The state-level serialization subject: the SM3.A.10 `.objStore`
 # singleton convention made structural — one canonical spelling, declared in
-# all three audit-state footprints, non-disjoint by theorem.  The retracted
-# claim that the service registry's writes serialise implicitly via the
-# table-level lock must not return; that gap is registered debt, not covered.
+# all three audit-state footprints, non-disjoint by theorem.
 run_check "INVARIANT" rg -n '^@\[inline\] def stateLevelLock' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_declassify_stateLevel_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_auditRead_stateLevel_read_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_auditDrain_stateLevel_write_mem($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem auditState_footprints_share_serialization($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
-# The service registry is a state-level map, so its writers must declare the
-# state-level lock: the register/revoke pair in write mode, the query in read
-# (it folds over the whole map), and the retype, whose pre-retype cleanup sweeps
-# the registry when the object it re-purposes is an endpoint.
-run_check "INVARIANT" rg -n '^theorem serviceRegistry_footprints_share_serialization($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 # The lock-refinement methodology hub: the block fold every bridge is built on,
 # defined once — and each bridge's own fold pinned to it, so the hub is the
 # shared engine rather than a fourth statement of the same method.
 run_check "INVARIANT" rg -n '^def foldBlock($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/Refinement.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_serviceRegister[^\n]*(\n([ \t][^\n]*)?)*stateLevelLock, .write" SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_serviceRevoke[^\n]*(\n([ \t][^\n]*)?)*stateLevelLock, .write" SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_serviceQuery[^\n]*(\n([ \t][^\n]*)?)*stateLevelLock, .read" SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_untypedRetype[^\n]*(\n([ \t][^\n]*)?)*stateLevelLock, .write" SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean'
 
 # SM9.A tests: the anchors, the elaboration examples, the seven runtime groups
@@ -11752,7 +11719,6 @@ run_check "INVARIANT" rg -n 'runNewlyBoundedFootprintChecks' tests/DeadlockFreed
 run_check "INVARIANT" rg -n '^def SystemState.fieldEq($|[ ({:\[\]])' SeLe4n/Kernel/CrossSubsystem.lean
 run_check "INVARIANT" rg -n '^def preservesFieldsOutside($|[ ({:\[\]])' SeLe4n/Kernel/CrossSubsystem.lean
 run_check "INVARIANT" rg -n '^theorem storeObject_preservesFieldsOutside($|[ ({:\[\]])' SeLe4n/Kernel/CrossSubsystem.lean
-run_check "INVARIANT" rg -n '^theorem revokeService_preservesFieldsOutside($|[ ({:\[\]])' SeLe4n/Kernel/CrossSubsystem.lean
 # Since WS-SX SX53.2 part 4 a store binds no ASID, so the list ends at the
 # bookkeeping, and the honesty theorem above carries the pool table among the
 # fields the store keeps.
@@ -11784,7 +11750,6 @@ run_check "INVARIANT" rg -n '^  \| \.tlb, +st, st. => st.\.tlb = st\.tlb' SeLe4n
 # ties the operation named in the step hypothesis to the list in the conclusion
 # on the very next line — no wildcard, so a conclusion moved to another list, or
 # a theorem restated about another operation, fails it.
-run_check "INVARIANT" bash -lc 'rg -U -n "\(hStep : revokeService sid st = \.ok \(\(\), st.\)\) :\n    preservesFieldsOutside revokeService_modifiedFields st st. := by" SeLe4n/Kernel/CrossSubsystem.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\(hStep : cspaceMintWithCdt src dst rights badge st = \.ok \(\(\), st.\)\) :\n    preservesFieldsOutside capabilityOp_modifiedFields st st. := by" SeLe4n/Kernel/CrossSubsystem.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\(hStep : cspaceCopy src dst mask st = \.ok \(\(\), st.\)\) :\n    preservesFieldsOutside capabilityOp_modifiedFields st st. := by" SeLe4n/Kernel/CrossSubsystem.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\(hStep : cspaceMove src dst st = \.ok \(\(\), st.\)\) :\n    preservesFieldsOutside capabilityOp_modifiedFields st st. := by" SeLe4n/Kernel/CrossSubsystem.lean'
@@ -11840,7 +11805,6 @@ run_check "INVARIANT" rg -n '^  runDeleteStuckOnBrokenTreeChecks ' tests/Negativ
 # The payoff: read-set disjoint from write-set means the operation cannot
 # disturb the predicate.  It consumes BOTH families, which is what makes an
 # under-declared write-set a soundness problem rather than stale documentation.
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem registerInterface_preserves_noStaleEndpointQueueReferences\n(    [^\n]*\n)*    noStaleEndpointQueueReferences st. :=\n  predicateFramedByDisjointWrites" SeLe4n/Kernel/CrossSubsystem.lean'
 # The load-bearing negative: the disjointness premise is not decoration.
 # `storeObject` writes `.objects` and the queue-reference invariant reads it, so
 # the frame must NOT apply to that pair.
@@ -12619,30 +12583,9 @@ run_check "INVARIANT" rg -n '^def decodeCSpaceMintArgs($|[ ({:\[\]])' SeLe4n/Ker
 run_check "INVARIANT" rg -n '^def decodePageMapArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^theorem decodePageMapArgs_eq_by($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 
-# WS-Q1-D: Service syscall argument decode structures and roundtrip proofs.
-run_check "INVARIANT" rg -n '^structure ServiceRegisterArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n '^structure ServiceRevokeArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n '^def decodeServiceRegisterArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n 'def encodeServiceRegisterArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-
-# WS-Q1-D: Service registration enforcement wrapper.
-run_check "INVARIANT" rg -n '^def registerServiceChecked($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n '^def lookupServiceChecked($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n '^def revokeServiceChecked($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
+# The capability-only dispatch's checked form, routed for every capability kind.
 run_check "INVARIANT" rg -n '^noncomputable def dispatchCapabilityOnlyChecked($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-# WS-SX SX6.7: the service calls are invocations of the service-registry
-# capability, their endpoint extra capability 0.
-run_check "INVARIANT" rg -n '^(noncomputable )?def resolveServiceEndpoint($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U '^  \| \.serviceRegistry _ =>\n      sid == \.serviceRegister \|\| sid == \.serviceRevoke \|\| sid == \.serviceQuery$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^def revokeServiceByRecordedRegistration($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
 run_check "INVARIANT" rg -n '^  \| some k => dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap k$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U '  \| \.serviceRevoke =>\n    match cap\.target with\n    \| \.serviceRegistry _ =>\n      serviceEndpointArm \.serviceRevoke tid xc \(fun _ epId => revokeServiceChecked ctx tid epId\) st$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n -U '  \| \.serviceQuery =>\n    match cap\.target with\n    \| \.serviceRegistry _ =>\n      serviceEndpointArm \.serviceQuery tid xc fun _ epId => serviceQueryStaged ctx tid epId$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U 'def serviceQueryStaged[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n  fun st =>\n    match lookupServiceChecked ctx caller epId st with' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n -U '  \| \.serviceRevoke =>\n    match cap\.target with\n    \| \.serviceRegistry _ =>\n      serviceEndpointArm \.serviceRevoke tid xc fun _ epId => revokeServiceChecked ctx tid epId$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem registerServiceChecked_eq_registerService_when_allowed($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Soundness.lean
-run_check "INVARIANT" rg -n '^theorem registerServiceChecked_flowDenied($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Soundness.lean
-run_check "INVARIANT" rg -n '^theorem enforcementSoundness_registerServiceChecked($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Soundness.lean
 
 # WS-K-E/Q1: IPC message population anchors (ServiceConfig and serviceStart/Stop dispatch removed in Q1).
 run_check "INVARIANT" rg -n 'def extractMessageRegisters($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/RegisterDecode.lean
@@ -13092,7 +13035,6 @@ run_check "INVARIANT" rg -n '^theorem stageWokenDelivery_preserves_projection($|
 # WS-RA RA.B.8: the per-arm shape-coherence family — the classification and
 # the live dispatch arms cannot disagree (`.call` through the reply arm, §3.5).
 run_check "INVARIANT" rg -n '^theorem dispatchArm_notificationWait_matches_returnShape($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem dispatchArm_serviceQuery_matches_returnShape($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem dispatchArm_receive_matches_returnShape($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem dispatchArm_replyRecv_matches_returnShape($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem dispatchArm_replyRecv_signal_matches_returnShape($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
@@ -13127,8 +13069,6 @@ run_negative_check "INVARIANT" rg -n 'crate::cpu::current_core_id' rust/sele4n-h
 run_check "INVARIANT" rg -n '^noncomputable def capInfo($|[ ({:\[\]])' SeLe4n/Model/Object/Capability.lean
 run_check "INVARIANT" rg -n '^theorem returnMessageInfo_extraCaps_le_capInfo($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallReturn.lean
 run_negative_check "INVARIANT" rg -n 'extraCaps := min msg.caps.size' SeLe4n/Kernel/Architecture/SyscallReturn.lean
-# PR #866 round-2: the query wrapper returns the typed ServiceId.
-run_check "INVARIANT" rg -U -n 'pub fn service_query\(\n    registry_cap: CPtr,\n    endpoint_cap: CPtr,\n    buf: &mut IpcBuffer,\n\) -> KernelResult<ServiceId>' rust/sele4n-sys/src/service.rs
 # PR #866 round-3: the conformance sweep drives the REAL wrappers
 # (host-capture mock trap), and the `.message`-shaped call wrapper carries the
 # badge tuple like its siblings.  The HAL's inline-argument prefilter is
@@ -20389,44 +20329,23 @@ run_check "INVARIANT" rg -n '^def bootCapabilitiesNameInstalledObjects \(config 
 run_check "INVARIANT" rg -n '^   \(bootCapabilitiesNameInstalledObjects config, bootCapabilityDanglingBootError\),$' SeLe4n/Platform/Boot.lean
 # WS-ZA ZA5.4 part 27: the eleventh conjunct, reciprocal notification bindings,
 # with its own diagnostic row.
-run_check "INVARIANT" rg -n '^    bootNotificationBindingsReciprocal config && bootInterfacesWellFormed config &&$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n '^    bootNotificationBindingsReciprocal config &&$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^   \(bootNotificationBindingsReciprocal config, bootNotificationBindingBootError\),$' SeLe4n/Platform/Boot.lean
-# WS-ZA ZA5.5: the boot installs the configured service interfaces (the only
-# writer of the interface registry), the binding supplies them, and the twelfth
-# conjunct refuses a duplicate or sentinel id with its own diagnostic row.
-run_check "INVARIANT" rg -n -U '^   \(bootInterfacesWellFormed config, bootInterfaceBootError\),\n   \(irqNodeIdsReserved config, irqNodeIdReservationBootError\),\n   \(bootCapabilitiesHaveCNodeGeometry config, bootCapabilityGeometryBootError\),\n   \(rootServerPlaced config, rootServerPlacementBootError\),\n   \(objIdRangesPlaced config, objIdRangePlacementBootError\),\n   \(bootUntypedsLabelled config, bootUntypedLabelBootError\),\n   \(bootAsidsPooled config, bootAsidPoolBootError\),\n   \(bootRootsAsidLabelled config, bootRootAsidLabelBootError\)\]$' SeLe4n/Platform/Boot.lean
+# The diagnostic rows after the eleventh conjunct follow it in order.
+run_check "INVARIANT" rg -n -U '^   \(bootNotificationBindingsReciprocal config, bootNotificationBindingBootError\),\n   \(irqNodeIdsReserved config, irqNodeIdReservationBootError\),\n   \(bootCapabilitiesHaveCNodeGeometry config, bootCapabilityGeometryBootError\),\n   \(rootServerPlaced config, rootServerPlacementBootError\),\n   \(objIdRangesPlaced config, objIdRangePlacementBootError\),\n   \(bootUntypedsLabelled config, bootUntypedLabelBootError\),\n   \(bootAsidsPooled config, bootAsidPoolBootError\),\n   \(bootRootsAsidLabelled config, bootRootAsidLabelBootError\)\]$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^   \(bootIssuesNoInterruptHandler config, bootInterruptHandlerBootError\),\n   \(bootCapabilitiesNameInstalledObjects config, bootCapabilityDanglingBootError\),$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^def bootInterfacesWellFormed \(config : PlatformConfig\) : Bool :=' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^  let withInterfaces := foldInterfaces config\.initialInterfaces withObjects$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^  applyMachineConfig withInterfaces config\.machineConfig$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^  ifaces\.foldl registerInterface ist$' SeLe4n/Platform/Boot.lean
-# WS-SX SX53.3 part 3.7.4.2: the interface registry is a sorted array of at
-# most `maxInterfaces` entries read by binary search; the twelfth conjunct
-# bounds the configured count, so the boot installs every interface, and the
-# service register's presence check is the search's, building no `Option`.
-run_check "INVARIANT" rg -n '^noncomputable def maxInterfaces : Nat := 64$' SeLe4n/Kernel/Service/InterfaceRegistry.lean
-run_check "INVARIANT" rg -n '^theorem maxInterfaces_eq : maxInterfaces = 64 := rfl$' SeLe4n/Kernel/Service/InterfaceRegistry.lean
-run_check "INVARIANT" rg -n '^  bounded : entries\.size ≤ maxInterfaces$' SeLe4n/Kernel/Service/InterfaceRegistry.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem get\?_eq_search : @get\? = @search' SeLe4n/Kernel/Service/InterfaceRegistry.lean
-run_check "INVARIANT" rg -n -U '^def bootInterfacesWellFormed \(config : PlatformConfig\) : Bool :=\n  listAllDistinct \(config\.initialInterfaces\.map \(·\.ifaceId\.val\)\) &&\n    config\.initialInterfaces\.all \(fun spec => !spec\.ifaceId\.isReserved\) &&\n    decide \(config\.initialInterfaces\.length ≤ 64\)$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^theorem bootFromPlatform_interfaceRegistry_get\? \(config : PlatformConfig\)$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^    else if 64 ≤ st\.interfaceRegistry\.entries\.size then$' SeLe4n/Kernel/Service/Registry.lean
-run_check "INVARIANT" rg -n '^  if h : \(insertAscending s r\.entries\.toList\)\.length ≤ 64 then$' SeLe4n/Kernel/Service/InterfaceRegistry.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def registerServiceAdmitted \(st : SystemState\) \(reg : ServiceRegistration\) : Bool :=\n  !recordedRegistrationPresent st \(⟨reg\.sid\.word⟩ : SeLe4n\.ObjId\) &&\n    st\.interfaceRegistry\.contains reg\.iface\.ifaceId &&$' SeLe4n/Kernel/Service/Registry.lean
-run_check "INVARIANT" rg -n '^  else if !st\.interfaceRegistry\.contains ifaceId then 3$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^    initialInterfaces := PlatformBinding\.serviceInterfaces \(platform := platform\)$' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^  serviceInterfaces := \[qemuVirtExerciserInterface\]$' SeLe4n/Platform/QemuVirt/Contract.lean
-# WS-ZA ZA5.5: the service register is routed on the register file with the
-# configure, one overflow word read from the IPC buffer, and runs checks first;
+run_check "INVARIANT" rg -n '^  applyMachineConfig withObjects config\.machineConfig$' SeLe4n/Platform/Boot.lean
+# WS-ZA ZA5.5: the configure is routed on the register file, one overflow
+# word read from the IPC buffer, and runs checks first;
 # WS-SX SX6.2: the CNode copy's rights and the mint's rights and badge are
 # overflow words too, in seL4's word order.
-run_check "INVARIANT" rg -n -U '^def routedOverflowOne : SyscallId → Bool\n  \| \.schedContextConfigure \| \.serviceRegister \| \.cspaceMint \| \.cspaceCopy\n  \| \.untypedRetype => true$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
+run_check "INVARIANT" rg -n -U '^def routedOverflowOne : SyscallId → Bool\n  \| \.schedContextConfigure \| \.cspaceMint \| \.cspaceCopy\n  \| \.untypedRetype => true$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 # The CNode operations' source root is the message's extra capability 0,
 # looked up after the destination and refused `TruncatedMessage` when the
 # message names none (seL4's `decodeCNodeInvocation`), and their lengths are
 # seL4's: a copy five words, a mint six.
 run_check "INVARIANT" rg -n -U '^  \| \.ok dst =>\n    match srcRoot with\n    \| none => \.error \.truncatedMessage$' SeLe4n/Kernel/Capability/Operations.lean
-run_check "INVARIANT" rg -n -U '^  \| \.schedContextConfigure \| \.serviceRegister \| \.cspaceCopy => 5\n  \| \.cspaceMint \| \.untypedRetype => 6$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
+run_check "INVARIANT" rg -n -U '^  \| \.schedContextConfigure \| \.cspaceCopy => 5\n  \| \.cspaceMint \| \.untypedRetype => 6$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_negative_check "INVARIANT" rg -n 'CNodeOpWord' SeLe4n rust
 run_check "INVARIANT" rg -U -n '^    if routedOverflowOne sid then\n      if len = size \+ 1 then \.overflowOne sid capAddr else \.overflowed sid capAddr len$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_check "INVARIANT" rg -n '^        \| \.overflowOne sid capAddr =>$' SeLe4n/Kernel/RefusalCarryingEntry.lean
@@ -20438,7 +20357,7 @@ run_check "INVARIANT" rg -n '^        \| \.overflowOne sid capAddr =>$' SeLe4n/K
 # answer, not on a syscall name.  A buffer the kernel cannot read clamps the
 # message to its inline words (`clampToInline`), as seL4's `handleInvocation`
 # clamps a message with no IPC buffer, in each of the three merges.
-run_check "INVARIANT" rg -n -U '^def syscallReadsOverflow : SyscallId → Bool\n  \| \.send \| \.call \| \.reply \| \.replyRecv \| \.schedContextConfigure \| \.serviceRegister\n  \| \.cspaceMint \| \.cspaceCopy \| \.untypedRetype => true\n  \| \.notificationSignal \| \.declassifySignal \| \.receive \| \.notificationWait \| \.yield$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
+run_check "INVARIANT" rg -n -U '^def syscallReadsOverflow : SyscallId → Bool\n  \| \.send \| \.call \| \.reply \| \.replyRecv \| \.schedContextConfigure\n  \| \.cspaceMint \| \.cspaceCopy \| \.untypedRetype => true\n  \| \.notificationSignal \| \.declassifySignal \| \.receive \| \.notificationWait \| \.yield$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_negative_check "INVARIANT" rg -n -U '^(noncomputable )?def syscallReadsOverflow : SyscallId → Bool\n(  \|[^\n]*\n)*  \| _ ' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_check "INVARIANT" rg -n -U '^  else if syscallReadsOverflow base\.syscallId then\n([ \t]*(--[^\n]*)?\n)*    let overflowNeeded := totalLen - inlineSize\n    match \(List\.range overflowNeeded\)\.mapM \(readOverflowWord st tid\) with\n    \| \.ok overflowNats =>\n(      [^\n]*\n)+    \| \.error _ => pure \(clampToInline base\)$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_check "INVARIANT" rg -n -U '^  else if syscallReadsOverflow base\.syscallId then\n    let overflowNeeded := totalLen - inlineSize\n    match \(List\.range overflowNeeded\)\.mapM readOverflow with\n    \| \.ok overflowNats =>\n(      [^\n]*\n)+    \| \.error _ => pure \(clampToInline base\)$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
@@ -20458,37 +20377,13 @@ run_check "INVARIANT" rg -n '^        \(fun _ => replyRecvRoutedArm ctx executin
 run_check "INVARIANT" rg -n '^        \(fun _ => shortArgsRoutedArm executingCore tid sid capWord xc st\)$' SeLe4n/Kernel/RoutedArms/Overflowed.lean
 run_check "INVARIANT" rg -n '^      \(fun _ => shortArgsRoutedArm executingCore tid sid capWord xc st\)$' SeLe4n/Kernel/RoutedArms/OverflowOne.lean
 run_negative_check "INVARIANT" rg -n 'invalidMessageInfo' SeLe4n/Kernel/RoutedArms
-run_check "INVARIANT" rg -n '^  \| \.serviceRegister => dispatchServiceRegisterCheckedR ctx capAddr regs w tid executingCore xc$' SeLe4n/Kernel/RefusalCarryingOverflowed.lean
 run_check "INVARIANT" rg -n '^theorem dispatchOverflowOneCheckedR_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingOverflowed.lean
-run_check "INVARIANT" rg -n '^theorem registerService_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
-# A service's identity is its endpoint's: the registration carries no `sid`
-# field, its `sid` is derived from the capability it keeps, and no builder
-# inserts a registration under a caller-given id.
-run_check "INVARIANT" rg -n -U '^structure ServiceRegistration where\n  iface       : InterfaceSpec\n  endpointCap : Capability\n  deriving' SeLe4n/Kernel/Service/Interface.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def sid \(reg : ServiceRegistration\) : ServiceId :=\n  match reg\.endpointCap\.target with\n  \| \.object e => \(⟨e\.word⟩ : ServiceId\)' SeLe4n/Kernel/Service/Interface.lean
-run_check "INVARIANT" rg -n '^theorem sid_of_target($|[ ({:\[\]])' SeLe4n/Kernel/Service/Interface.lean
-run_negative_check "INVARIANT" rg -n '^(noncomputable )?def registerService \(ist : IntermediateState\)' SeLe4n/Model/Builder.lean
-# The query and the revoke through the endpoint read the recorded registration
-# first and then write in place.
-run_check "INVARIANT" rg -n '^theorem revokeServiceByRecordedRegistration_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
-run_check "INVARIANT" rg -n '^theorem serviceQueryStaged_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n '^        \(serviceEndpointReadAdmitted ctx tid epId && recordedRegistrationPresent st epId\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^        \(serviceEndpointWriteAdmitted ctx tid epId && recordedRegistrationPresent st epId\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-# The query's word is written as the frame's six words, and the endpoint's
-# record is cleared in its slot.
+# A word return is written as the frame's six words.
 run_check "INVARIANT" rg -n '^theorem writeReturnFrameToTcb_ofWord_eq_words($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallReturn.lean
-run_check "INVARIANT" rg -n -U '^      st\.updateTcb caller\n        \(TCB\.withCallReturnWord · epId\.word\)$' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem clearServiceRecord_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem registerServicePerform_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
-# WS-ZA ZA5.9: the compiled register arm reads its checks and builds its record
-# from the decoded words, so an admitted register builds no registration.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem dispatchServiceRegisterByR_eq_impl :$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def revokeServiceByRecordedRegistrationPerform \(st : SystemState\) \(epId : SeLe4n\.ObjId\) :\n    SystemState :=\n  clearServiceRecord st epId$' SeLe4n/Kernel/Service/Registry.lean
 run_negative_check "INVARIANT" rg -n '\bdecodeSyscallArgsFromState_of_routedConfigure\b' SeLe4n/
-# WS-ZA ZA5.5 (fix): an endpoint's final delete drops its service registration
-# before the finalisation, so the endpoint retires and its untyped resets.
-run_check "INVARIANT" rg -n '^      \(finaliseFinalObject target \(releaseFinalRegistration target st\)\)$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n 'deleting a registered endpoint.s last capability drops its registration' tests/VSpaceCapabilityBindingSuite.lean
+# An object's final delete finalises it and retires it, with no registration
+# step between.
+run_check "INVARIANT" rg -n '^      \(finaliseFinalObject target st\)$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^theorem PlatformConfig\.wellFormed_bootCapabilitiesNameInstalledObjects($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThreads_capabilitiesLive($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
@@ -20548,7 +20443,6 @@ run_negative_check "INVARIANT" rg -n '\bstoreObject_absent_preserves_capabilityI
 # copy.  Since WS-ZA ZA6.32 the interrupt table is gone too: a line's handler
 # is the capability in its IRQ node's slot, as in seL4, so nothing is left to
 # keep reciprocal.
-run_check "INVARIANT" rg -n -U '^@\[inline\] def SystemState\.serviceRegistry \(st : SystemState\) : ServiceRegistryView where\n  read sid :=\n    match st\.getEndpoint\? \(⟨sid\.word⟩ : SeLe4n\.ObjId\) with\n    \| some ep =>\n      if ep\.serviceRegistered then' SeLe4n/Model/State.lean
 run_negative_check "INVARIANT" rg -n '^  serviceRegistry :' SeLe4n/Model/State.lean SeLe4n/Model/FrozenState.lean SeLe4n/Kernel/InformationFlow/Projection.lean
 run_negative_check "INVARIANT" rg -n '\b(irqHandlers|irqBound|irqTable|registerIrq|irqHandlersAndNotificationsReciprocal|irqBackLinks)\b' SeLe4n tests Main.lean
 # --- The interrupt nodes (WS-ZA ZA6.32, seL4's interrupt_irq_node) ---
@@ -20567,46 +20461,15 @@ run_check "INVARIANT" rg -n '^  fun irq => objectObservable ctx observer \(irqNo
 run_check "INVARIANT" rg -n '^  if retireTargetsIrqNode target then retireIrqNode st \(⟨target⟩ : SeLe4n\.ObjId\)$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # The issue records the derivation edge from the control capability (cteInsert).
 run_check "INVARIANT" rg -n -U '^  cspaceInstallPerform control dst \(Capability\.irqHandlerOf \(UInt64\.ofNat line\)\) \.mint\n    \(Architecture\.setIrqLineSignal st line true\)$' SeLe4n/Kernel/Capability/IrqControl.lean
-# The consumer: clear back-links mean no table names the object.  Without this
-# the fields would be recorded and never read.
-run_check "INVARIANT" rg -n '^theorem SystemState\.tableBackLinksClear\.namedByNone($|[ ({:\[\]])' SeLe4n/Model/TableReferences.lean
-# The registration's validity and uniqueness hold of every state, the registry
-# being read off the endpoints: one question, one answer.
-run_check "INVARIANT" rg -n '^theorem registryEndpointValid_holds \(st : SystemState\) : registryEndpointValid st :=$' SeLe4n/Kernel/Service/Registry/Invariant.lean
-run_check "INVARIANT" rg -n '^theorem registryEndpointUnique_holds \(st : SystemState\) : registryEndpointUnique st := by$' SeLe4n/Kernel/Service/Registry/Invariant.lean
-# The boot's registry is empty because no boot endpoint carries a flag.
-run_check "INVARIANT" rg -n '^theorem serviceRegistry_none_of_bootShape($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
-# The registry's own check reads the endpoint's field; the registry fold it
-# replaced is gone, so the two cannot drift apart.
 run_negative_check "INVARIANT" rg -n '\bhasEndpointRegistered\b' SeLe4n tests
-# Every kind-preserving write carries both back-links and the mapping view.  Drop
-# a conjunct and an endpoint write could silently forget the registration
-# recorded on it, or a root write a translation no capability records.
+# Every kind-preserving write carries the back-links and the mapping view.  Drop
+# a conjunct and a root write could silently forget a translation no capability
+# records.
 run_check "INVARIANT" rg -n -U '^def kindPreservingWriteAt \(st st. : SystemState\) \(oid : SeLe4n\.ObjId\) : Prop :=(\n([ \t][^\n]*)?)*\n      post\.bindingCodes = pre\.bindingCodes ∧ post\.tableBackLinks = pre\.tableBackLinks ∧\n      post\.mappingView = pre\.mappingView$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^structure kindPreservingWrite \(st st. : SystemState\) : Prop where\n  objectsAt : ∀ oid : SeLe4n\.ObjId, kindPreservingWriteAt st st. oid\n  ghosts : SystemState\.ghostsKept st. st$' SeLe4n/Model/State.lean
-# The boot refuses an endpoint already carrying a registration.
-# The endpoint records only THAT a service is registered on it: a presence
-# flag, since the registration's id is the endpoint's own.  A number stored here
-# would be a second answer to "which service is this" that the id already gives.
-run_check "INVARIANT" rg -n -U '^structure Endpoint where(\n([ \t][^\n]*)?)*\n  serviceRegistered : Bool := false$' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def objTableBackLinks :\n    Option KernelObject → EndpointService × SeLe4n\.Kernel\.TaintWords$' SeLe4n/Model/TableReferences.lean
+# An object's back-link is its taint words alone; an endpoint holds none.
+run_check "INVARIANT" rg -n -U '^@\[inline\] def objTableBackLinks :\n    Option KernelObject → SeLe4n\.Kernel\.TaintWords$' SeLe4n/Model/TableReferences.lean
 run_negative_check "INVARIANT" rg -n '\bserviceCode\b' SeLe4n tests Main.lean
-# The endpoint holds the registration's words beside its flag, and since the
-# table retired (WS-ZA ZA5.9) the registry reads them at the endpoint.  The
-# back-link is the record while the flag is set and the clear record otherwise,
-# so a clear flag is a clear back-link whatever words an endpoint carries.
-run_check "INVARIANT" rg -n '^structure EndpointService where$' SeLe4n/Model/Object/Types.lean
-# Since WS-ZA ZA5.11 the third component is the taint words; an endpoint holds none.
-run_check "INVARIANT" rg -n '^  \| \.endpoint ep => \(if ep\.serviceRegistered then ep\.service else \{\}, \{\}\)$' SeLe4n/Model/ObjectSlots.lean
-run_check "INVARIANT" rg -n '^theorem registrationAt_ofRegistration($|[ ({:\[\]])' SeLe4n/Kernel/Service/Interface.lean
-run_check "INVARIANT" rg -n '^theorem SystemState\.serviceRegistry_of_endpoint($|[ ({:\[\]])' SeLe4n/Model/TableReferences.lean
-# The register's one write: its endpoint's slot, and nothing beside it.
-run_check "INVARIANT" rg -n -U '^            \.ok \(\(\), st\.rewriteObject epId\n                \(\.endpoint \(ep\.withService \(EndpointService\.ofRegistration reg\)\)\)\n                ⟨_, hObj, rfl, rfl⟩\)$' SeLe4n/Kernel/Service/Registry.lean
-# The lookups read the endpoint's record, not the table: the live one and the
-# frozen one.
-run_check "INVARIANT" rg -n -U '^def lookupServiceByRecordedRegistration[^\n]*(\n([ \t][^\n]*)?)*\n      \| true => \.ok \(ep\.service\.registrationAt epId, st\)$' SeLe4n/Kernel/Service/Registry.lean
-run_check "INVARIANT" rg -n -U '^def frozenLookupServiceByCap[^\n]*(\n([ \t][^\n]*)?)*\n      \| true => \.ok \(ep\.service\.registrationAt epId, st\)$' SeLe4n/Kernel/FrozenOps/Operations.lean
-run_check "INVARIANT" rg -n -U '^def bootSafeEndpointCheck[^\n]*(\n([ \t][^\n]*)?)*&& !ep\.serviceRegistered$' SeLe4n/Platform/Boot.lean
 # seL4_SchedContext_Consumed: checked before it writes (the caller and the SC
 # both resolved), then setConsumed into the caller's registers.
 run_check "INVARIANT" rg -n '^def schedContextConsumedOnCore \(' SeLe4n/Kernel/SchedContext/YieldLink.lean

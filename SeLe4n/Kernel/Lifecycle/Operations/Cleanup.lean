@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.IPC.Operations
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
 -- `v0.35.164`: the per-core donation-cancellation arms live here now (they were
 -- in `IPC/CrossCore/Cancellation.lean`, which the destroy path cannot import),

@@ -13,7 +13,7 @@ import SeLe4n.Kernel.IPC.Invariant
 import SeLe4n.Kernel.Capability.Invariant
 import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.Lifecycle.Operations
-import SeLe4n.Kernel.Service.Invariant
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Architecture.VSpace
 
 namespace SeLe4n.Kernel

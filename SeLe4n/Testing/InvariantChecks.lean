@@ -328,7 +328,6 @@ private def slotTargetBacked (st : SystemState) (cap : Capability) : Bool :=
     match st.asidPoolAt? p with
     | some pool => st.asidPools.poolAt? pool.slot == some p
     | none => false
-  | .serviceRegistry _ => true
   | .irqHandler _ => true
 
 /-- One check per occupied capability slot of every listed object: a CNode's
@@ -983,30 +982,6 @@ private def checkSchedContextRunQueueConsistent (st : SystemState) : Bool :=
       | none => true  -- unbound threads pass vacuously
     | none => false
 
-/-- The registrations the endpoints record, each read off its endpoint — since
-WS-ZA ZA5.9 the service registry is these records (`SystemState.serviceRegistry`). -/
-private def recordedRegistrations (st : SystemState) : List ServiceRegistration :=
-  st.objects.fold [] fun acc k o =>
-    match o with
-    | .endpoint ep => if ep.serviceRegistered then ep.service.registrationAt k :: acc else acc
-    | _ => acc
-
-/-- AG1-F audit: checkRegistryEndpointValid — every registered service's endpoint
-targets an existing kernel object. -/
-private def checkRegistryEndpointValid (st : SystemState) : Bool :=
-  (recordedRegistrations st).all fun reg =>
-    match reg.endpointCap.target with
-    -- Kind-agnostic by intent: the AG1-F claim is that the endpoint capability
-    -- names a live object, not that the object is an Endpoint.
-    | .object epId => st.getObject? epId != none
-    | _ => false
-
-/-- AG1-F audit: checkRegistryInterfaceValid — every registered service references
-a known interface specification. -/
-private def checkRegistryInterfaceValid (st : SystemState) : Bool :=
-  (recordedRegistrations st).all fun reg =>
-    st.interfaceRegistry.contains reg.iface.ifaceId
-
 /-- AM4 audit remediation: Runtime check for the AL6-C
 `lifecycleObjectTypeLockstep` conjunct of `crossSubsystemInvariant`.
 Since WS-UC UC2 the recorded type table is a proof-only ghost (its
@@ -1024,14 +999,12 @@ private def checkLifecycleObjectTypeLockstep (st : SystemState) : Bool :=
 
 /-- AG1-F-iv + WS-AM AM4 audit remediation: Compose the cross-subsystem
 predicate checks into a single boolean function.  Returns `true` only if
-all 8 checks pass. The `crossSub:lifecycleObjectTypeLockstep` check was
+all 6 checks pass. The `crossSub:lifecycleObjectTypeLockstep` check was
 added by the WS-AM post-delivery audit to close the gap where the
 Prop-level `crossSubsystemInvariant` had a conjunct this runtime check
 did not exercise. -/
 def checkCrossSubsystemInvariant (st : SystemState) : List (String × Bool) :=
-  [ ("crossSub:registryEndpointValid", checkRegistryEndpointValid st)
-  , ("crossSub:registryInterfaceValid", checkRegistryInterfaceValid st)
-  , ("crossSub:noStaleEndpointQueueRefs", checkNoStaleEndpointQueueRefs st)
+  [ ("crossSub:noStaleEndpointQueueRefs", checkNoStaleEndpointQueueRefs st)
   , ("crossSub:noStaleNotificationWaitRefs", checkNoStaleNotificationWaitRefs st)
   , ("crossSub:schedContextStoreConsistent", checkSchedContextStoreConsistent st)
   , ("crossSub:schedContextNotDualBound", checkSchedContextNotDualBound st)

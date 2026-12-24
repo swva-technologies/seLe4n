@@ -146,7 +146,7 @@ los puntos siguientes remiten a ella.
 - **Capa de pruebas compuesta** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) une el conjunto de invariantes
   de cada subsistema (planificador, capacidades, IPC y su acoplamiento con el
-  planificador, ciclo de vida, registro de servicios, VSpace, entre
+  planificador, ciclo de vida, VSpace, entre
   subsistemas, coherencia de TLB y de caché de instrucciones, shootdown de TLB,
   registro de auditoría de desclasificación, y el acuerdo de cada estructura
   enlazada con su fantasma) en una única obligación que se mantiene desde el
@@ -158,10 +158,6 @@ los puntos siguientes remiten a ella.
   invariantes se congela en una representación inmutable con equivalencia de
   búsqueda demostrada; las operaciones congeladas cubren las llamadas que
   enumera `frozenOpCoverage`, fijadas por `frozenOpCoverage_count`
-- **Registro de servicios** — una extensión de seLe4n, ausente en seL4: los
-  servicios se registran y se buscan mediante una capacidad `serviceRegistry`
-  y se anotan en el endpoint que los sirve; la política de dependencias queda,
-  como en seL4, en un gestor de servicios en espacio de usuario
 
 ## Estado actual
 
@@ -255,11 +251,11 @@ ejecutables y pruebas de preservación de invariantes verificadas por máquina:
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -291,7 +287,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -331,7 +326,6 @@ por archivo, véase [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Latencia acotada** | Sin cota WCRT formal | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, demostrada sobre los módulos de vivacidad |
 | **Almacén de objetos** | Objetos en direcciones físicas | Un arreglo indexado por identificador de objeto: una búsqueda o escritura es una celda; los CNodes son arreglos planos de ranuras como en seL4 |
 | **Mapeo de memoria** | W^X no impuesto por el núcleo | W^X impuesto por marco como invariante; las comprobaciones del tipo de memoria rechazan un alias sin caché de la RAM |
-| **Gestión de servicios** | Fuera del núcleo | Registro de servicios controlado por capacidad sobre el endpoint; política de dependencias en espacio de usuario |
 | **Pruebas** | Isabelle/HOL, sobre el C por refinamiento | Lean 4, junto a las transiciones ejecutables; cero sorry/axiom (recuento en la tabla anterior) |
 | **Plataforma** | HAL a nivel de C | Clase de tipos `PlatformBinding` con contratos de frontera tipados y un HAL en Rust |
 

@@ -41,7 +41,7 @@ import SeLe4n.Kernel.Scheduler.Operations.Preservation
 import SeLe4n.Kernel.Capability.Invariant.Preservation
 import SeLe4n.Kernel.IPC.Invariant.EndpointPreservation
 import SeLe4n.Kernel.Lifecycle.Invariant
-import SeLe4n.Kernel.Service.Invariant
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Architecture.VSpaceInvariant
 import SeLe4n.Kernel.InformationFlow.Invariant.Composition
 import SeLe4n.Kernel.API
@@ -337,7 +337,6 @@ open SeLe4n.Kernel.Concurrency
 #check @replyRecvTransferOnCore_lendersStage
 #check @chainObjectsKept.cspaceMove
 #check @LendersFrame.cspaceMintWithCdt
-#check @LendersFrame.registerService
 #check @LendersFrame.declassifyObjectFromCore
 #check @LendersDispatchPremises
 #check @clearStashStage_lendersStage
@@ -518,7 +517,6 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle
 #check @SeLe4n.Kernel.untypedRetypeFromCap_preserves_capabilityInvariantBundle
 #check @SeLe4n.Kernel.endpointSendDual_preserves_ipcInvariant
-#check @SeLe4n.Kernel.revokeService_preserves_registryInvariant
 #check @SeLe4n.Kernel.Architecture.vspaceMapPage_success_preserves_vspaceInvariantBundle
 #check @SeLe4n.Kernel.step_preserves_projection
 #check @SeLe4n.Kernel.composedNonInterference_step
@@ -1788,9 +1786,6 @@ section LockSet
 #check @SeLe4n.Kernel.Concurrency.lockSet_untypedRetype
 #check @SeLe4n.Kernel.Concurrency.lockSet_vspaceMap
 #check @SeLe4n.Kernel.Concurrency.lockSet_vspaceUnmap
-#check @SeLe4n.Kernel.Concurrency.lockSet_serviceRegister
-#check @SeLe4n.Kernel.Concurrency.lockSet_serviceRevoke
-#check @SeLe4n.Kernel.Concurrency.lockSet_serviceQuery
 #check @SeLe4n.Kernel.Concurrency.lockSet_schedContextConfigure
 #check @SeLe4n.Kernel.Concurrency.lockSet_schedContextBind
 #check @SeLe4n.Kernel.Concurrency.lockSet_schedContextUnbind
@@ -1821,9 +1816,6 @@ section LockSet
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_untypedRetype
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_vspaceMap
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_vspaceUnmap
-#check @SeLe4n.Kernel.Concurrency.lockSet_consistent_serviceRegister
-#check @SeLe4n.Kernel.Concurrency.lockSet_consistent_serviceRevoke
-#check @SeLe4n.Kernel.Concurrency.lockSet_consistent_serviceQuery
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_schedContextConfigure
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_schedContextBind
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_schedContextUnbind

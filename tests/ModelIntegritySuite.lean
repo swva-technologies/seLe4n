@@ -209,11 +209,11 @@ def kindedObjId_thread_schedContext_disjoint : IO Unit := do
   expect "same val different kind" (t.val = s.val)
   expect "distinct kind" (decide (t.kind ≠ s.kind))
 
-/-- All 8 non-unknown kinds are pairwise distinct. -/
+/-- All 7 non-unknown kinds are pairwise distinct. -/
 def objectKind_variants_pairwise_distinct : IO Unit := do
   let kinds : List ObjectKind :=
     [.thread, .schedContext, .endpoint, .notification,
-     .cnode, .vspaceRoot, .untyped, .service]
+     .cnode, .vspaceRoot, .untyped]
   -- All pairs with distinct positions have distinct values
   let pairs := (kinds.zipIdx).filterMap fun (k, i) =>
     let others := kinds.zipIdx.filterMap fun (k', j) =>
@@ -1344,17 +1344,17 @@ def crossSubsystemInvariant_default_has_lockstep : IO Unit := do
   let _ := hLockstep
 
 /-- (audit remediation): `checkCrossSubsystemInvariant` in
-`Testing/InvariantChecks.lean` runs all 8 predicate checks (extended
+`Testing/InvariantChecks.lean` runs all 6 predicate checks (extended
 post-audit to cover the lockstep predicate; the two service-graph checks
-left with the graph).  Guards against future regressions where the
+left with the graph, and the two service-registry checks with the registry).  Guards against future regressions where the
 Prop-level bundle is extended but the boolean runtime check drifts out of
 sync. -/
 def checkCrossSubsystemInvariant_covers_all_predicates : IO Unit := do
   let st : SystemState := default
   let checks := SeLe4n.Testing.checkCrossSubsystemInvariant st
-  -- Must have exactly 8 entries.
-  expect "runtime check list has 8 entries"
-    (checks.length = 8)
+  -- Must have exactly 6 entries.
+  expect "runtime check list has 6 entries"
+    (checks.length = 6)
   -- The new entry must be named and must pass on the default (empty) state.
   let lockstepEntry := checks.find? (fun (n, _) =>
     n = "crossSub:lifecycleObjectTypeLockstep")
@@ -1938,11 +1938,11 @@ def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
       == st.machine.interruptsEnabled)
 
 /-- AN6-F (CX-M05): Positive-state smoke test: the default `SystemState`
-    inhabits `crossSubsystemInvariant`, confirming the 10-predicate
+    inhabits `crossSubsystemInvariant`, confirming the 7-predicate
     conjunction is not only a Prop but holds at a concrete state.
     Anchors the "a post-boot valid state exists" requirement.
 
-    **AN6 post-audit**: each of the 10 conjuncts is individually
+    **AN6 post-audit**: each of the 7 conjuncts is individually
     projected via its dedicated extraction theorem (catches any
     bundle-reordering regression), and the `crossSubsystemInvariant`
     witness is type-ascribed so any future widening/narrowing of the
@@ -1957,16 +1957,15 @@ def an6f_cxm05_crossSubsystemInvariant_positive : IO Unit := do
   -- theorem, one of these references fails to resolve.
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_lifecycleObjectTypeLockstep st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_untypedRegionsDisjoint st bundle
-  let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_registryInterfaceValid st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextStoreConsistent st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextNotDualBound st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextRunQueueConsistent st bundle
-  -- Composition gap documentation theorem extracts all 9 conjuncts as a tuple.
+  -- Composition gap documentation theorem extracts all 7 conjuncts as a tuple.
   let comp := SeLe4n.Kernel.crossSubsystemInvariant_composition_gap_documented st bundle
-  expect "CX-M05 default state: registry endpoint valid (1st conjunct)"
+  expect "CX-M05 default state: no stale endpoint queue references (1st conjunct)"
     ((fun _ => True) comp.1)
-  expect "CX-M05 default state: untypedRegionsDisjoint (last, 9th conjunct)"
-    ((fun _ => True) comp.2.2.2.2.2.2.2.2)
+  expect "CX-M05 default state: untypedRegionsDisjoint (last, 7th conjunct)"
+    ((fun _ => True) comp.2.2.2.2.2.2)
 
 /-- WS-ZA ZA5.4 part 14 (replaces AN6 post-audit AK8-A's zero-`regionBase`
 witness): a child untyped is made only by a carve, and the carve places it at
@@ -2129,7 +2128,7 @@ def main : IO Unit := do
   -- crossSubsystemInvariant 11th-conjunct integration
   crossSubsystemInvariant_default_has_lockstep
   storeObject_preserves_lockstep_under_crossSubsystemInvariant
-  -- crossSubsystemInvariant integration audit remediation: runtime check covers its 9 predicates + detects violations
+  -- crossSubsystemInvariant integration audit remediation: runtime check covers its 6 runtime-checked predicates + detects violations
   checkCrossSubsystemInvariant_covers_all_predicates
   -- cross-cutting integration — defense-in-depth covering
   -- Valid*Id subtypes + kind-guard + null-cap closures

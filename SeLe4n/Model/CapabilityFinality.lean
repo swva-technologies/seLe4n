@@ -53,7 +53,6 @@ line's interrupt node. -/
   | .irqControl _ => false
   | .asidControl _ => false
   | .asidPool p => p.word == o
-  | .serviceRegistry _ => false
   | .irqHandler l => (irqNodeIdW l).word == o
 
 theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
@@ -69,7 +68,6 @@ theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
   | irqControl _ => simp
   | asidControl _ => simp
   | asidPool p => exact hw p
-  | serviceRegistry _ => simp
   | irqHandler l => exact hw _
 
 namespace SystemState
@@ -108,7 +106,6 @@ def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : 
     | .irqControl _ => true
     | .asidControl _ => true
     | .asidPool p => st.linksMissObject ⟨cnode, slot⟩ p.word
-    | .serviceRegistry _ => true
     | .irqHandler l => st.linksMissObject ⟨cnode, slot⟩ (irqNodeIdW l).word
 
 /-- **The specification of finality**: no other slot holds a capability naming
@@ -169,7 +166,6 @@ theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
     | irqControl _ => simp
     | asidControl _ => simp
     | asidPool p => simpa using linksMissObject_iff st r p
-    | serviceRegistry _ => simp
     | irqHandler l => simpa using linksMissObject_iff st r (irqNodeIdW l)
 
 /-- A descent followed by a descent is a descent. -/

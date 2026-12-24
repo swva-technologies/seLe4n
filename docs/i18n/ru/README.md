@@ -141,7 +141,7 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 - **Составной слой доказательств** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) объединяет набор инвариантов
   каждой подсистемы (планировщик, capability, IPC и его связь с
-  планировщиком, жизненный цикл, реестр сервисов, VSpace, межподсистемные,
+  планировщиком, жизненный цикл, VSpace, межподсистемные,
   когерентность TLB и кэша инструкций, shootdown TLB, журнал аудита
   деклассификации и согласие каждой связанной структуры с её призраком) в одно
   обязательство, сохраняемое от загрузки через каждую операцию
@@ -151,10 +151,6 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
   замораживается в неизменяемое представление с доказанной эквивалентностью
   поиска; замороженные операции покрывают вызовы из списка
   `frozenOpCoverage`, закреплённые `frozenOpCoverage_count`
-- **Реестр сервисов** — расширение seLe4n, которого нет в seL4: сервисы
-  регистрируются и ищутся через capability `serviceRegistry` и записываются в
-  обслуживающий endpoint; политика зависимостей, как и в seL4, остаётся
-  менеджеру сервисов в пространстве пользователя
 
 ## Текущее состояние
 
@@ -248,11 +244,11 @@ seLe4n организован как многоуровневые контрак
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -284,7 +280,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -324,7 +319,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Ограниченная задержка** | Нет формальной границы WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доказано над модулями живости |
 | **Хранилище объектов** | Объекты по физическим адресам | Массив, индексируемый идентификатором объекта: поиск или запись — одна ячейка; CNode — плоские массивы слотов, как в seL4 |
 | **Отображение памяти** | W^X ядром не обеспечивается | W^X для каждого кадра как инвариант; проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |
-| **Управление сервисами** | Вне ядра | Реестр сервисов под управлением capability на endpoint; политика зависимостей в пространстве пользователя |
 | **Доказательства** | Isabelle/HOL, над кодом на C через уточнение | Lean 4, рядом с исполняемыми переходами; ноль sorry/axiom (количество в таблице выше) |
 | **Платформа** | HAL на уровне C | Класс типов `PlatformBinding` с типизированными контрактами границы и HAL на Rust |
 

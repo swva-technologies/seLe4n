@@ -168,7 +168,6 @@ structure OffSchedulerAgrees (s1 s2 : SystemState) : Prop where
   irqSignalLines : s2.irqSignalLines = s1.irqSignalLines
   lifecycle : s2.lifecycle = s1.lifecycle
   asidPools : s2.asidPools = s1.asidPools
-  interfaceRegistry : s2.interfaceRegistry = s1.interfaceRegistry
   cdt : s2.cdt = s1.cdt
   tlb : s2.tlb = s1.tlb
   perCoreTlb : s2.perCoreTlb = s1.perCoreTlb
@@ -204,14 +203,14 @@ namespace OffSchedulerAgrees
 
 /-- Reflexivity. -/
 theorem refl (st : SystemState) : OffSchedulerAgrees st st :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Symmetry. -/
 theorem symm {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2) :
     OffSchedulerAgrees s2 s1 :=
   ⟨h.objects.symm, h.machine.symm, h.objectIndex.symm,
    h.objectIndexSet.symm, h.irqSignalLines.symm, h.lifecycle.symm,
-   h.asidPools.symm, h.interfaceRegistry.symm, h.cdt.symm,
+   h.asidPools.symm, h.cdt.symm,
    h.tlb.symm, h.perCoreTlb.symm, h.perCoreICache.symm,
    h.pendingIcacheMaintenance.symm, h.pendingPhysicalWrites.symm, h.declassificationAuditLog.symm,
    h.declassificationAuditEpoch.symm, h.declassificationRefusals.symm, h.idPools.symm⟩
@@ -224,7 +223,6 @@ theorem trans {s1 s2 s3 : SystemState}
    hSecond.objectIndex.trans hFirst.objectIndex, hSecond.objectIndexSet.trans hFirst.objectIndexSet,
    hSecond.irqSignalLines.trans hFirst.irqSignalLines,
    hSecond.lifecycle.trans hFirst.lifecycle, hSecond.asidPools.trans hFirst.asidPools,
-   hSecond.interfaceRegistry.trans hFirst.interfaceRegistry,
    hSecond.cdt.trans hFirst.cdt,
    hSecond.tlb.trans hFirst.tlb,
    hSecond.perCoreTlb.trans hFirst.perCoreTlb, hSecond.perCoreICache.trans hFirst.perCoreICache,
@@ -292,7 +290,7 @@ theorem OffSchedulerAgrees.of_runLinkStep {st st' : SystemState}
     OffSchedulerAgrees st st' := by
   have hD' := hD
   replace hD' := hD'.eq
-  refine ⟨.of_runLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨.of_runLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (rw [hD']; try rfl)
 
 /-- WS-ZA ZA6.3: a step that writes only the release queues — the object store
@@ -302,7 +300,7 @@ theorem OffSchedulerAgrees.of_releaseStep {st st' : SystemState}
     (hW : st'.releaseOnlyWrite st) (hA : st'.objectsAgreeOffReleaseLinks st) :
     OffSchedulerAgrees st st' := by
   have hD' := hW.1
-  refine ⟨.of_releaseLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨.of_releaseLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (rw [hD']; try rfl)
 
 /-- SM6.D: `ensureRunnable` (the single-core boot enqueue) agrees with its
@@ -401,7 +399,7 @@ theorem storeObject_offSchedulerAgrees_of_agree {s1 s2 r1 r2 : SystemState}
     cases h1
     cases h2
     refine ⟨hObjEq, hRel.machine, ?_, ?_, hRel.irqSignalLines, ?_, ?_,
-      hRel.interfaceRegistry, hRel.cdt, hRel.tlb,
+      hRel.cdt, hRel.tlb,
       hRel.perCoreTlb, hRel.perCoreICache, hRel.pendingIcacheMaintenance, hRel.pendingPhysicalWrites,
       hRel.declassificationAuditLog, hRel.declassificationAuditEpoch,
       hRel.declassificationRefusals, hRel.idPools⟩

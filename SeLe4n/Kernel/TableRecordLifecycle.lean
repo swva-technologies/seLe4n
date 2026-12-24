@@ -265,8 +265,8 @@ theorem retireFinalisedObject_preserves_tableRefsRecorded (ec : Concurrency.Core
     tableRefsRecorded (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
   · exact tableRefsRecorded_of_objects (retireIrqNode_objects _ _) hT
-  have hFr := finaliseReleased_frame target st hInv
-  generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
+  have hFr := finaliseFinalObject_frame target st hInv
+  generalize finaliseFinalObject target st = sf at hFr ⊢
   have hFall : objectsFall st (retireFinalObject ec target finalWord sf) :=
     ⟨fun id r' hr => ⟨r', (hFr.write.roots_iff id r').1
         (retireFinalObject_back ec target finalWord sf hFr.invExt hr
@@ -541,8 +541,8 @@ theorem retireFinalisedObject_preserves_clearTablesInvalid (ec : Concurrency.Cor
     clearTablesInvalid (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]
   · exact clearTablesInvalid_of_objects_eq (retireIrqNode_objects _ _) hC
-  have hFr := finaliseReleased_frame target st hInv
-  generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
+  have hFr := finaliseFinalObject_frame target st hInv
+  generalize finaliseFinalObject target st = sf at hFr ⊢
   refine clearTablesInvalid_of_tablesKept hC fun oid t ht => ?_
   exact hFr.write.keeps' (retireFinalObject_back ec target finalWord sf hFr.invExt ht
     (fun _ e => KernelObject.noConfusion e)) (not_finaliseWritableAny_pageTable t)

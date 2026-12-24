@@ -49,12 +49,6 @@ theorem mintReplyCapWithCdt {src dst : CSpaceAddr} {st st' : SystemState}
         · contradiction
     exact K.1.trans (cdtAddChild stM src dst .mint K.2)
 
-theorem revokeService {sid : ServiceId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
-    chainObjectsKept st st' := by
-  obtain ⟨ep, -, -, rfl⟩ := revokeService_ok h
-  exact insert_other hInv (fun _ e => by cases e) (fun _ e => by cases e)
-
 theorem bindNotification {st st' : SystemState} {nid : SeLe4n.ObjId} {tcbId : SeLe4n.ThreadId}
     (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.bindNotification nid tcbId st = .ok ((), st')) :
@@ -310,7 +304,6 @@ theorem schedContextYieldToOnCore {s : SeLe4n.SchedContextId} {c : CoreId}
           · exact yieldToLink _ _ _ _ _ _ _ hI
         · exact setConsumed _ _ _ hI
 
-
 theorem configureResumeBound (st : SystemState) (t : SeLe4n.ThreadId) (sc : SchedContext)
     (hInv : st.objects.invExt) : LendersFrame st (SchedContextOps.configureResumeBound st t sc) := by
   unfold SchedContextOps.configureResumeBound
@@ -472,7 +465,6 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
   · rw [h]
     exact (updateSchedContext st s (fun c => { c with notificationCode := 0 }) (fun _ => rfl)
       hInv).andThen fun h' => insert_notification h1 h'
-
 
 end LendersFrame
 
@@ -983,7 +975,6 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
       have S7 := S6.andThen fun h => LendersStep.of_frame (LendersFrame.cancelYieldTo _ vtid.val h)
       exact S7.andThen fun h => LendersStep.of_frame (LendersFrame.suspendRescheduleOnCore h hStep)
 
-
 namespace LendersFrame
 
 theorem markKeyChangeFrom (pre st : SystemState) (t : SeLe4n.ThreadId)
@@ -1375,7 +1366,7 @@ namespace LendersStep
 variable {ctx : LabelingContext}
 
 /-- **The retire of what a final delete destroyed**, a labelled step: a node's
-line, or the registration's release, the finalisation (whose two reply pops are
+line, or the finalisation (whose two reply pops are
 its labelled steps) and the object's retire. -/
 theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
@@ -1383,12 +1374,7 @@ theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : Sy
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact of_frame ⟨(chainObjectsKept.of_objects_eq (retireIrqNode_objects _ _)).linksShrink,
       by rw [retireIrqNode_objects]; exact hInv⟩
-  · have F1 : LendersFrame st (releaseFinalRegistration target st) :=
-      releaseFinalRegistration_closed (LendersFrame st)
-        (fun _ _ _ F hR => F.andThen fun hI =>
-          .of_kept (chainObjectsKept.revokeService hI hR) (RecordsFrame.revokeService hI hR))
-        target st (.refl hInv)
-    exact (F1.andThenStep fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
+  · exact ((LendersFrame.refl hInv).andThenStep fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
       of_frame ⟨(chainObjectsKept.retireFinalObject ec target finalWord _ hI).linksShrink,
         (retireFinalObject_frame ec target finalWord _ hI).1⟩
 
@@ -1425,7 +1411,6 @@ theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : Sy
     (refl hInv) h
 
 end LendersStep
-
 
 /-! ### The thread-space set and the handler arms
 

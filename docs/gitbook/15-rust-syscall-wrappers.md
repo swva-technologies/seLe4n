@@ -23,9 +23,9 @@ Kernel-side crate:
 
 Core type definitions with zero `unsafe` and zero external dependencies:
 
-- **14 newtype identifiers**: `ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`,
-  `Priority`, `Irq`, `ServiceId`, `InterfaceId`, `Badge`, `Asid`,
-  `VAddr`, `PAddr`, `RegValue` — inner fields are `pub(crate)` with `.raw()`
+- **13 newtype identifiers**: `ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`,
+  `Priority`, `Irq`, `Badge`, `Asid`,
+  `VAddr`, `PAddr`, `RegValue`, `SchedContextId` — inner fields are `pub(crate)` with `.raw()`
   accessors (R8-E/L-11 encapsulation)
 - **`KernelError`**: 58-variant `#[non_exhaustive]` enum — 57 kernel variants at discriminants 0–56 plus the `UnknownKernelError` sentinel at 255 (1:1 with Lean
   `KernelError`; AG3: +VmFault, +UserException, +HardwareFault, +NotSupported, +InvalidIrq)
@@ -56,8 +56,8 @@ was none:
   compiler-checked fact rather than a docstring claim
 - **`RegisterFile`**: Safe bounds-checked wrapper for the 7-element register
   array; `get()`/`set()` return `Option` (U3-G)
-- **Per-syscall argument structures**: CSpace, Lifecycle, VSpace, Service,
-  SchedContext and TCB families — 19 `*Args` structures in the crate's
+- **Per-syscall argument structures**: CSpace, Lifecycle, VSpace,
+  SchedContext and TCB families — 18 `*Args` structures in the crate's
   `args/` tree (5 at the layer's introduction). The notification,
   receive/replyRecv and audit argument shapes have no Rust-side `*Args`
   mirror: their `sele4n-sys` wrappers pass typed parameters straight into
@@ -81,7 +81,6 @@ Safe high-level wrappers across the syscall surface:
 | CSpace | `cspace_mint`, `cspace_copy`, `cspace_move`, `cspace_delete`, `cspace_revoke`, `mint_reply_cap` |
 | Lifecycle | `untyped_retype` (seL4's `Untyped_Retype` words with the destination root as extra capability 0; a window of 1 to `RETYPE_FAN_OUT_LIMIT` (26) objects of one kind, WS-SX SX6.3) (+ `untyped_retype_frame`: carve the next page of an untyped into a frame, BP7.1 v0.36.5) (`untyped_reset`, BP7.1 v0.36.6, is deleted with syscall 37 at v0.37.33: a retype through a childless capability resets the untyped, as seL4's does), and since v0.36.125 one carve per kernel kind: `untyped_retype_tcb`, `untyped_retype_endpoint`, `untyped_retype_notification`, `untyped_retype_reply`, `untyped_retype_cnode` (radix bits), `untyped_retype_sched_context` (size bits); the in-place `lifecycle_retype` and its `retype_*` wrappers are deleted with syscall 8, which stays reserved |
 | VSpace | `vspace_map` (W^X pre-check; + `_read_only` / `_read_write` / `_read_execute` presets), `vspace_unmap` (seL4's `Page_Unmap`: invoked on the frame capability with no message word, since v0.37.33), `vspace_unify_instruction`, `page_table_map` / `page_table_unmap` (install and remove an intermediate page table; a carved address space maps a frame only where its walk is complete, BP7.1 v0.36.12) |
-| Service | `service_register`, `service_revoke`, `service_query` — each invoked on the service-registry capability with the endpoint as extra capability 0 (WS-SX SX6.7); a revoke removes the registration the endpoint records, and a query returns the resolved service id |
 | SchedContext | `sched_context_configure`, `sched_context_bind`, `sched_context_unbind` (seL4-MCS `SchedContext_Unbind`: the holder, by binding or by donation, then the notification, then the reply stack the context heads; WS-SX SX8.3), `sched_context_unbind_object` (label 36: a thread or a notification as extra capability 0) |
 | TCB | `tcb_suspend`, `tcb_resume`, `tcb_set_priority`, `tcb_set_mcp`, `tcb_set_ipc_buffer`, `tcb_set_affinity`, `tcb_set_space` (seL4-MCS `TCB_SetSpace`: put a suspended thread in a CSpace and a VSpace root the caller holds and install its fault endpoint, the three as extra capabilities, BP7.1 v0.36.11, WS-SX SX6.5), `tcb_bind_notification`, `tcb_unbind_notification` |
 | Information flow | `declassify(audit_cap, target_cap, buf)`, `declassify_signal(audit_cap, notification_cap, buf)` (data-carrying, SM9.C): invoked on the audit-trail capability with the object or the notification as extra capability 0 (WS-SX SX6.7). A refused lookup of either is returned as an error, not raised as a capability fault, so the refusal ledger records it — declassification has no seL4 counterpart |
@@ -148,7 +147,7 @@ fault's `seL4_Fault_tag` in the label, and under the offset scheme every
 such delivery decoded as a kernel error.  A fault handler written against
 `sele4n-abi` reads the tag from `SyscallResponse::msg_info().label()`.
 
-Syscalls requiring more than 4 message registers (e.g., `service_register`,
+Syscalls requiring more than 4 message registers (e.g.,
 `sched_context_configure`) write the 5th+ values to the IPC buffer overflow
 slots via `buf.set_mr(index, value)`. The kernel reads these via
 `requireMsgReg` which falls through to the IPC buffer when the inline array

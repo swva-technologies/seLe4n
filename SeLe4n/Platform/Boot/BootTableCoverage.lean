@@ -92,7 +92,7 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
         fun hi => hb (leafEntryIndex_inj hv hAl hi)), mappingWords_of_unmapped (hM v hb)]
 
 /-- **A well-formed configuration's root-server buffer is page aligned**
-(`rootServerVAddrPlaced`, inside the sixteenth `wellFormed` conjunct). -/
+(`rootServerVAddrPlaced`, inside the fifteenth `wellFormed` conjunct). -/
 theorem rootServerBufferAligned_of_wellFormed {config : PlatformConfig}
     (h : config.wellFormed = true) :
     ∀ r, config.rootServer = some r → r.bufferVAddr.toNat % SeLe4n.pageBytes = 0 := by

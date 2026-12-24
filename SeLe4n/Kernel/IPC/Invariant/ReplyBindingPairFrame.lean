@@ -922,7 +922,7 @@ theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjI
     (h : SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
     ntfnContextsAgree st st' :=
   endpointQueueRemoveDual_carry (P := fun s => ntfnContextsAgree st s) endpointId isReceiveQ tid
-    st st' (fun _ _ _ _ hE hI hS _ hP => hP.trans (storeObject hI hS (by rw [hE]; rfl)))
+    st st' (fun _ _ _ _ hE hI hS hP => hP.trans (storeObject hI hS (by rw [hE]; rfl)))
     (fun _ _ _ _ _ _ hI hS hP => hP.trans (modifyTcb hI hS)) hInv h (refl st)
 
 end ntfnContextsAgree

@@ -124,7 +124,7 @@ theorem cspaceDeleteSlotFinalising_threadSlotsDrawnFrom (ec : Concurrency.CoreId
     have hIC : stC.objects.invExt := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
     exact (spliceLostCdtNode_agree hIC (st.slotFinalObject addr.cnode addr.slot) addr).2
   obtain ⟨hI2, -, -, -, hV2⟩ := finaliseDestroyedCapabilities_slots ec _ _ st1 st2 hI1 hF
-  have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
+  have hFr := finaliseFinalObject_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
   have h2 := (cspaceDeleteSlot_threadSlotsDrawnFrom hInv hD).trans hV2.threadSlotsDrawnFrom
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
       (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
@@ -232,7 +232,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
   have hInv1 := cspaceDeleteSlot_preserves_capabilityInvariantBundle st st1 addr hInv hD
   obtain ⟨hI2, -, hC2, -, hV2⟩ :=
     finaliseDestroyedCapabilities_slots ec _ _ st1 st2 hInv1.2.2.2.2.1 hF
-  have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
+  have hFr := finaliseFinalObject_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
   refine ⟨fun rid r' v p perms e hR hB hM hE => ?_,
     hL.2.1.of_drawnFrom (cspaceDeleteSlotFinalising_threadSlotsDrawnFrom ec hW.1 h),
     hK addr st st' hW hL.2.2.1 hL.2.2.2 h⟩
