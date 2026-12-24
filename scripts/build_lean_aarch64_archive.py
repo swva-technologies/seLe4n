@@ -191,9 +191,18 @@ FORCE_ALL = {"SeLe4n": "lean_force_once_cells",
 #     (`Init.Prelude`): declared for the per-import checks there are none of,
 #     and never assigned, which the same check proves.
 GENERATOR_DIAGNOSTICS = {
-    "unused-but-set-variable": re.compile(r"^variable 'x_\d+' set but not used$"),
+    "unused-but-set-variable": re.compile(r"^variable 'v_\w+_\d+_' set but not used$"),
     "unused-variable": re.compile(r"^unused variable 'res'$"),
 }
+# Lean 4.37: a closed term the generator can lay out statically is a `static
+# const` object plus a pointer alias to it; an alias the module's code never
+# reads is an unused variable.  It holds the address of a static persistent
+# object, so nothing is dropped.  An `unused-variable` warning is this shape
+# only when the source line it names is exactly the alias declaration of the
+# variable it names (`static_alias_instance`), and it is counted on its own.
+STATIC_ALIAS = "static-alias"
+STATIC_ALIAS_LINE = re.compile(r"^static const lean_object\* (\w+) = \(const lean_object\*\)&\1_value;$")
+DIAGNOSTIC_COUNTS = (*GENERATOR_DIAGNOSTICS, STATIC_ALIAS)
 CLANG_SUMMARY = re.compile(r"^\d+ warnings? generated\.$")
 DIAGNOSED_NAME = re.compile(r"'(?P<name>[^']+)'")
 
@@ -212,7 +221,7 @@ SCALAR_C_TYPES = frozenset({
 OBJECT_C_TYPES = frozenset({"lean_object *", "struct lean_object *"})
 UNBOXED_IR = frozenset({"u8", "u16", "u32", "u64", "usize", "float", "float32",
                         "tagged", "void", "◾"})
-DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unboxed-binding", "unset")
+DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unset")
 DIAGNOSTIC = re.compile(r"^(?P<loc>\S+?:\d+:\d+): (?P<sev>warning|error): (?P<msg>.*?) \[(?P<flags>-W[^\]]*)\]$")
 
 
@@ -555,13 +564,35 @@ def diagnostics_path(module: str) -> Path:
     return OUT_DIR / "obj" / f"{module}.diag"
 
 
+_SOURCE_LINES: dict[str, list[str]] = {}
+
+
+def static_alias_instance(match: re.Match) -> bool:
+    """Whether a parsed diagnostic is an unused static-closed-term alias: an
+    `unused-variable` warning whose location's source line declares exactly
+    the alias of the variable the message names."""
+    if match.group("sev") != "warning" or match.group("flags").split(",")[-1] != "-Wunused-variable":
+        return False
+    name = DIAGNOSED_NAME.search(match.group("msg"))
+    path, row, _ = match.group("loc").rsplit(":", 2)
+    if path not in _SOURCE_LINES:
+        try:
+            _SOURCE_LINES[path] = Path(path).read_text().splitlines()
+        except OSError:
+            return False
+    lines = _SOURCE_LINES[path]
+    k = int(row) - 1
+    alias = STATIC_ALIAS_LINE.match(lines[k]) if 0 <= k < len(lines) else None
+    return bool(name and alias and alias.group(1) == name.group("name"))
+
+
 def classify_diagnostics(stderr: str) -> tuple[dict[str, int], list[str]]:
     """(count per generator diagnostic, lines that are anything else).
 
     Every non-empty line must be a classified diagnostic or clang's closing
     count; a line that is neither -- a `note:`, an unparsed diagnostic, a
     `fatal error:` -- is unexplained, which is the fail-closed reading."""
-    counts = {name: 0 for name in GENERATOR_DIAGNOSTICS}
+    counts = {name: 0 for name in DIAGNOSTIC_COUNTS}
     unexplained: list[str] = []
     for line in stderr.splitlines():
         if not line.strip() or CLANG_SUMMARY.match(line):
@@ -569,6 +600,9 @@ def classify_diagnostics(stderr: str) -> tuple[dict[str, int], list[str]]:
         match = DIAGNOSTIC.match(line)
         if not match:
             unexplained.append(line)
+            continue
+        if static_alias_instance(match):
+            counts[STATIC_ALIAS] += 1
             continue
         flag = match.group("flags").split(",")[-1].removeprefix("-W")
         shape = GENERATOR_DIAGNOSTICS.get(flag)
@@ -609,7 +643,7 @@ def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
     result = run([tc["clang"], *flags, "-c", str(wrapper_path), "-o", str(partial)])
     _, unexplained = classify_diagnostics(result.stderr)
     if unexplained:
-        raise Refused("diagnostics outside the generator's two shapes:\n"
+        raise Refused("diagnostics outside the generator's shapes:\n"
                       + "\n".join(unexplained[:10]))
     diag.write_text(result.stderr)
     partial.replace(target)
@@ -619,7 +653,7 @@ def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
 def diagnostic_census(modules: list[str]) -> dict[str, int]:
     """Re-read every object's recorded diagnostics, so an up-to-date object
     that was not recompiled this run is still counted and still classified."""
-    total = {name: 0 for name in GENERATOR_DIAGNOSTICS}
+    total = {name: 0 for name in DIAGNOSTIC_COUNTS}
     for module in modules:
         counts, unexplained = classify_diagnostics(diagnostics_path(module).read_text())
         if unexplained:
@@ -634,27 +668,16 @@ def diagnostic_census(modules: list[str]) -> dict[str, int]:
 # the code the C generator emitted the archive's C from).  Each C function is
 # found by the generator's own naming (an `@[export]` name, else the mangled
 # name under its package prefix), and each `@[extern]` declaration by its C
-# name.  Input lines `var<TAB>symbol<TAB>N` ask for the IR type of variable
-# `x_N` (a parameter, a `let`, or a join point's parameter) in the function
-# compiled to `symbol`; `ret<TAB>symbol` asks for the result type of the
-# function or extern compiled to `symbol`.  An answer that cannot be found is
+# name.  Input lines `ret<TAB>symbol` ask for the result type of the function
+# or extern compiled to `symbol`.  An answer that cannot be found is
 # `?`, which the check refuses.
 DROPPED_IR_PROBE_TEMPLATE = """import Lean
 open Lean IR
 
-partial def varType (n : Nat) : FnBody → Option IRType
-  | .vdecl x ty _ b => if x.idx == n then some ty else varType n b
-  | .jdecl _ xs v b =>
-    match xs.find? (·.x.idx == n) with
-    | some p => some p.ty
-    | none => (varType n v).orElse fun _ => varType n b
-  | .case _ _ _ cs => cs.findSome? fun c => varType n c.body
-  | b => if b.isTerminal then none else varType n b.body
-
 def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules (#[@ROOTS@].map ({ module := · })) {} (loadExts := true)
-  let mut fns : Std.HashMap String Decl := {}
+  let mut fns : Std.HashSet String := {}
   let mut rets : Std.HashMap String IRType := {}
   for i in [0:env.header.moduleNames.size] do
     for d in declMapExt.getModuleEntries env i ++ declMapExt.getModuleIREntries env i do
@@ -663,19 +686,13 @@ def main (args : List String) : IO UInt32 := do
         let stem := match getExportNameFor? env d.name with
           | some (.str .anonymous s) => s
           | _ => d.name.mangle (mkPackageSymbolPrefix (env.getModulePackageByIdx? i))
-        fns := fns.insert stem d
+        fns := fns.insert stem
         rets := rets.insert stem d.resultType
       | .extern .. =>
         if let some c := getExternNameFor env `c d.name then
           unless fns.contains c do rets := rets.insert c d.resultType
   for line in ← IO.FS.lines args[0]! do
     match line.splitOn "\\t" with
-    | ["var", sym, n] =>
-      let ty := match fns.get? sym, n.toNat? with
-        | some (.fdecl _ xs _ body _), some k =>
-          ((xs.find? fun (p : Param) => p.x.idx == k).map Param.ty).orElse fun _ => varType k body
-        | _, _ => none
-      IO.println s!"var\\t{sym}\\t{n}\\t{(ty.map toString).getD "?"}"
     | ["ret", sym] => IO.println s!"ret\\t{sym}\\t{((rets.get? sym).map toString).getD "?"}"
     | _ => IO.eprintln s!"unreadable request: {line}"; return 1
   return 0
@@ -683,8 +700,8 @@ def main (args : List String) : IO UInt32 := do
 
 
 def dropped_ir_facts(requests: list[str], roots: list[str]) -> dict[tuple, str]:
-    """Answer `DROPPED_IR_PROBE_TEMPLATE`'s requests: `("var", symbol, N)` ->
-    IR type, `("ret", symbol)` -> result type; `?` where none is found."""
+    """Answer `DROPPED_IR_PROBE_TEMPLATE`'s requests: `("ret", symbol)` ->
+    result type; `?` where none is found."""
     if not requests:
         return {}
     probe_text = DROPPED_IR_PROBE_TEMPLATE.replace(
@@ -811,7 +828,7 @@ def dropped_instances(stderr: str, source: Path) -> dict[int, tuple[str, str]]:
     out = {}
     for line in stderr.splitlines():
         match = DIAGNOSTIC.match(line)
-        if not match:
+        if not match or static_alias_instance(match):
             continue
         path, row, col = match.group("loc").rsplit(":", 2)
         name = DIAGNOSED_NAME.search(match.group("msg"))
@@ -822,23 +839,23 @@ def dropped_instances(stderr: str, source: Path) -> dict[int, tuple[str, str]]:
     return out
 
 
-def classify_dropped(diagnostic: str, fact: dict, ir_var: str, ir_ret) -> str | None:
+def classify_dropped(diagnostic: str, fact: dict, ir_ret) -> str | None:
     """The class of one dropped value, or `None` (refused).
 
     * `scalar`: its C type is a C scalar.
     * `boxed`: a `lean_object*` only ever assigned `lean_box(...)`.
-    * `unboxed-call`: a `lean_object*` whose IR type (`ir_var`) is in
-      `UNBOXED_IR` and every assignment of which is `lean_box(...)` or a
-      call to a function whose IR result type (`ir_ret(callee)`) is too.
-    * `unboxed-binding`: as `unboxed-call`, where an assignment is a closure
-      application (`lean_apply_N`) or another variable (a join point's
-      argument), whose value is typed by the IR binding alone.
+    * `unboxed-call`: a `lean_object*` every assignment of which is
+      `lean_box(...)` or a call to a function whose IR result type
+      (`ir_ret(callee)`) is in `UNBOXED_IR`.
     * `unset`: the `unused-variable` diagnostic's variable, never assigned.
 
-    Anything else -- an unknown C type, an IR type of `obj` or `tobj`, a callee
-    the IR does not know or that returns an object, an assignment of any other
-    form -- is refused: such a value may hold a heap object, and dropping it
-    leaks a reference."""
+    Anything else -- an unknown C type, a callee the IR does not know or that
+    returns an object, a closure application or another variable, an
+    assignment of any other form -- is refused: such a value may hold a heap
+    object, and dropping it leaks a reference.  Lean 4.37 emits C from the
+    compiler's impure LCNF, whose bodies the environment does not keep, so a
+    variable's own type is no evidence here: each value is judged by what was
+    assigned to it, and a callee by the result type its signature records."""
     ctype, assigns = fact["ctype"], fact["assigns"]
     if diagnostic == "unused-variable":
         return "unset" if ctype in OBJECT_C_TYPES and not assigns else None
@@ -850,19 +867,13 @@ def classify_dropped(diagnostic: str, fact: dict, ir_var: str, ir_ret) -> str | 
         return None
     if all(a == ("call", "lean_box") for a in assigns):
         return "boxed"
-    if ir_var not in UNBOXED_IR:
-        return None
-    cls = "unboxed-call"
     for kind, name in assigns:
         if (kind, name) == ("call", "lean_box"):
-            continue
-        if kind == "var" or (kind == "call" and re.fullmatch(r"lean_apply_(\d+|m)", name)):
-            cls = "unboxed-binding"
             continue
         if kind == "call" and ir_ret(name) in UNBOXED_IR:
             continue
         return None
-    return cls
+    return "unboxed-call"
 
 
 def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[str, str],
@@ -896,18 +907,15 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
     requests = []
     for facts in per_module.values():
         for f in facts:
-            if f["name"].startswith("x_"):
-                requests.append(f"var\t{f['function']}\t{f['name'][2:]}")
             requests += [f"ret\t{n}" for k, n in f["assigns"] if k == "call"]
     ir = dropped_ir_facts(requests, roots)
     counts = {c: 0 for c in DROPPED_CLASSES}
     refused = []
     for module, facts in per_module.items():
         for f in facts:
-            ir_var = ir.get(("var", f["function"], f["name"][2:]), "?")
-            cls = classify_dropped(f["diagnostic"], f, ir_var, lambda n: ir.get(("ret", n), "?"))
+            cls = classify_dropped(f["diagnostic"], f, lambda n: ir.get(("ret", n), "?"))
             if cls is None:
-                refused.append(f"{module}: {f['function']}: {f['name']} ({f['ctype']}, IR {ir_var}, "
+                refused.append(f"{module}: {f['function']}: {f['name']} ({f['ctype']}, "
                                f"assigned {f['assigns']})")
             else:
                 counts[cls] += 1
@@ -1619,10 +1627,10 @@ lean_object* l_owned(lean_object*);
 uint8_t l_flag(lean_object*);
 LEAN_EXPORT lean_object* l_f(lean_object* x_1) {
 {
-@DECL@ x_2; uint8_t x_3; lean_object* x_4;
-x_2 = @CALL@(x_1);
-x_3 = l_flag(x_1);
-x_4 = lean_box(0);
+@DECL@ v___x_2_; uint8_t v___x_3_; lean_object* v___x_4_;
+v___x_2_ = @CALL@(x_1);
+v___x_3_ = l_flag(x_1);
+v___x_4_ = lean_box(0);
 return x_1;
 }
 }
@@ -1638,19 +1646,18 @@ return x_1;
                 return {"diagnostics": f"{counts} {unexplained}"}
             instances = dropped_instances(result.stderr, source)
             facts = dropped_c_facts(source, tc, flags, {o: n for o, (_, n) in instances.items()})
-            ir_vars = {"x_2": "obj", "x_3": "u8", "x_4": "tagged"}
-            return {f["name"]: classify_dropped(instances[f["offset"]][0], f, ir_vars[f["name"]], rets)
+            return {f["name"]: classify_dropped(instances[f["offset"]][0], f, rets)
                     for f in facts}
 
     got = fixture_classes("lean_object*", "l_owned")
     expect(f"fixture: an owned call's dropped result refused, its siblings classified ({got})",
-           got == {"x_2": None, "x_3": "scalar", "x_4": "boxed"})
-    # The relation broken, the message kept: the same `variable 'x_2' set but
+           got == {"v___x_2_": None, "v___x_3_": "scalar", "v___x_4_": "boxed"})
+    # The relation broken, the message kept: the same `variable 'v___x_2_' set but
     # not used`, once over a scalar the call returns and once over the heap
     # object.
     got = fixture_classes("uint8_t", "l_flag")
     expect(f"fixture: the same diagnostic over a scalar is classified ({got})",
-           got == {"x_2": "scalar", "x_3": "scalar", "x_4": "boxed"})
+           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed"})
     return failures
 
 
@@ -1757,11 +1764,16 @@ def self_test() -> int:
     ]:
         expect(f"archive refused: {label}", _refused(check_archive_symbols, units, count))
 
-    ours = _units(I=(["initialize_I", "l_x"], []), S=(["initialize_S", "l_y"], []))
+    ours = _units(I=(["initialize_I", "l_x", "lean_force_once_I"], []),
+                  S=(["initialize_S", "l_y", "lean_force_once_S"], []))
     host = {"libInit.a[I.o]": ({"initialize_I", "l_x"}, set()),
             "libStd.a[S.o]": ({"initialize_S", "l_y"}, set()),
             "libStd.a[T.o]": ({"initialize_T"}, set())}
     expect("matching stdlib passes", not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}))
+    expect("a stdlib module without its force function refused",
+           _refused(check_stdlib_fidelity, _units(I=(["initialize_I", "l_x"], []),
+                                                  S=(["initialize_S", "l_y", "lean_force_once_S"], [])),
+                    host, {"initialize_I", "initialize_S"}))
     drift = dict(host)
     drift["libStd.a[S.o]"] = ({"initialize_S", "l_y", "l_z"}, set())
     expect("stdlib drift refused", _refused(check_stdlib_fidelity, ours, drift, {"initialize_I", "initialize_S"}))
@@ -1770,19 +1782,40 @@ def self_test() -> int:
                     {"initialize_I", "initialize_S"}))
 
     counts, other = classify_diagnostics(
-        "a.c:1:2: warning: variable 'x_14' set but not used [-Wunused-but-set-variable]\n"
+        "a.c:1:2: warning: variable 'v___x_14_' set but not used [-Wunused-but-set-variable]\n"
         "b.c:3:4: warning: unused variable 'res' [-Wunused-variable]\n"
         "2 warnings generated.\n")
     expect("the generator's two shapes are classified",
-           counts == {"unused-but-set-variable": 1, "unused-variable": 1} and not other)
+           counts == {"unused-but-set-variable": 1, "unused-variable": 1, STATIC_ALIAS: 0} and not other)
+    with tempfile.TemporaryDirectory() as scratch:
+        src = Path(scratch) / "m.c"
+        src.write_text("static const lean_object* l_c___closed__0 = (const lean_object*)&l_c___closed__0_value;\n"
+                       "static const lean_object* l_c___closed__1 = (const lean_object*)&l_c___closed__0_value;\n"
+                       "static lean_object* l_c___closed__2 = (lean_object*)&l_c___closed__2_value;\n")
+        alias = f"{src}:1:27: warning: unused variable 'l_c___closed__0' [-Wunused-variable]"
+        counts, other = classify_diagnostics(alias + "\n")
+        expect("an unused static closed-term alias is its own shape",
+               counts[STATIC_ALIAS] == 1 and not other)
+        expect("an alias is no dropped value", dropped_instances(alias + "\n", src) == {})
+        for label, line in [
+            ("an alias of another variable's object",
+             f"{src}:2:27: warning: unused variable 'l_c___closed__1' [-Wunused-variable]"),
+            ("a mutable alias", f"{src}:3:21: warning: unused variable 'l_c___closed__2' [-Wunused-variable]"),
+            ("the message names another variable",
+             f"{src}:1:27: warning: unused variable 'l_c___closed__1' [-Wunused-variable]"),
+            ("the line is past the file", f"{src}:9:1: warning: unused variable 'l_c___closed__0' [-Wunused-variable]"),
+            ("another flag on the alias line",
+             f"{src}:1:27: warning: unused variable 'l_c___closed__0' [-Wunused-const-variable]"),
+        ]:
+            expect(f"static alias refused: {label}", bool(classify_diagnostics(line)[1]))
     for label, line in [
         ("a named variable set but not used",
          "a.c:1:2: warning: variable 'count' set but not used [-Wunused-but-set-variable]"),
         ("an unused variable other than the initializer's",
-         "a.c:1:2: warning: unused variable 'x_3' [-Wunused-variable]"),
+         "a.c:1:2: warning: unused variable 'v___x_3_' [-Wunused-variable]"),
         ("any other diagnostic", "a.c:1:2: warning: implicit conversion loses precision [-Wshorten-64-to-32]"),
         ("a generator shape reported as an error",
-         "a.c:1:2: error: variable 'x_1' set but not used [-Werror,-Wunused-but-set-variable]"),
+         "a.c:1:2: error: variable 'v___x_1_' set but not used [-Werror,-Wunused-but-set-variable]"),
         ("an unparsed diagnostic line", "fatal error: too many errors emitted"),
         ("a note", "a.c:1:2: note: declared here"),
         ("a summary that also counts errors", "1 warning and 1 error generated."),
@@ -1791,33 +1824,29 @@ def self_test() -> int:
 
     # The dropped-value check: each class, each refusal, and the relation
     # broken under an unchanged diagnostic.
-    def fact(ctype, assigns, name="x_2"):
+    def fact(ctype, assigns, name="v___x_2_"):
         return {"function": "l_f", "name": name, "offset": 0, "ctype": ctype, "assigns": assigns}
     rets = {"l_flag": "u8", "l_unit": "void", "l_owned": "obj", "l_maybe": "tobj"}.get
     obj, bset = "lean_object *", "unused-but-set-variable"
     for label, args, want in [
-        ("a C scalar", (bset, fact("unsigned char", [("call", "l_flag")]), "?", rets), "scalar"),
-        ("a lean_box", (bset, fact(obj, [("call", "lean_box")]), "?", rets), "boxed"),
-        ("a call whose IR result is unit", (bset, fact(obj, [("call", "l_unit")]), "void", rets),
+        ("a C scalar", (bset, fact("unsigned char", [("call", "l_flag")]), rets), "scalar"),
+        ("a lean_box", (bset, fact(obj, [("call", "lean_box")]), rets), "boxed"),
+        ("a call whose IR result is unit", (bset, fact(obj, [("call", "l_unit")]), rets), "unboxed-call"),
+        ("a lean_box or a unit call", (bset, fact(obj, [("call", "lean_box"), ("call", "l_unit")]), rets),
          "unboxed-call"),
-        ("a closure application typed tagged", (bset, fact(obj, [("call", "lean_apply_2")]), "tagged", rets),
-         "unboxed-binding"),
-        ("a join point's argument typed void", (bset, fact(obj, [("var", "x_9")]), "void", rets),
-         "unboxed-binding"),
-        ("the initializer's unassigned res", ("unused-variable", fact(obj, [], "res"), "?", rets), "unset"),
-        ("a call returning an owned object", (bset, fact(obj, [("call", "l_owned")]), "obj", rets), None),
-        ("an owned result under a binding the IR calls tagged",
-         (bset, fact(obj, [("call", "l_owned")]), "tagged", rets), None),
-        ("a call whose IR result may be an object", (bset, fact(obj, [("call", "l_maybe")]), "tobj", rets), None),
-        ("a callee the IR does not know", (bset, fact(obj, [("call", "l_unknown")]), "tagged", rets), None),
-        ("a closure application typed obj", (bset, fact(obj, [("call", "lean_apply_1")]), "obj", rets), None),
-        ("a binding the IR does not know", (bset, fact(obj, [("var", "x_9")]), "?", rets), None),
-        ("another pointer type", (bset, fact("lean_ctor_object *", [("call", "lean_box")]), "?", rets), None),
-        ("an assignment of another form", (bset, fact(obj, [("other", "ConditionalOperator")]), "tagged", rets),
+        ("the initializer's unassigned res", ("unused-variable", fact(obj, [], "res"), rets), "unset"),
+        ("a call returning an owned object", (bset, fact(obj, [("call", "l_owned")]), rets), None),
+        ("a unit call beside an owned one", (bset, fact(obj, [("call", "l_unit"), ("call", "l_owned")]), rets),
          None),
-        ("a set-but-unused variable never assigned", (bset, fact(obj, []), "void", rets), None),
+        ("a call whose IR result may be an object", (bset, fact(obj, [("call", "l_maybe")]), rets), None),
+        ("a callee the IR does not know", (bset, fact(obj, [("call", "l_unknown")]), rets), None),
+        ("a closure application", (bset, fact(obj, [("call", "lean_apply_2")]), rets), None),
+        ("another variable", (bset, fact(obj, [("var", "v___x_9_")]), rets), None),
+        ("another pointer type", (bset, fact("lean_ctor_object *", [("call", "lean_box")]), rets), None),
+        ("an assignment of another form", (bset, fact(obj, [("other", "ConditionalOperator")]), rets), None),
+        ("a set-but-unused variable never assigned", (bset, fact(obj, []), rets), None),
         ("an unused variable that is assigned", ("unused-variable", fact(obj, [("call", "lean_box")], "res"),
-                                                 "?", rets), None),
+                                                 rets), None),
     ]:
         expect(f"dropped value: {label}", classify_dropped(*args) == want)
 
