@@ -40,7 +40,8 @@ private theorem cspaceDeleteSlot_authority_reduction
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) :
     st'.slotCapAt addr = none ∧ SystemState.lookupSlotCap st' addr = none := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  have hA := (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) addr).1
+  have hA := (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC)
+    (st.slotFinalObject addr.cnode addr.slot) addr).1
   rw [hA.slotCapAt, hA.lookupSlotCap]
   exact cspaceDeleteSlotCore_authority_reduction st stC addr hObjInv hC
 
@@ -168,7 +169,7 @@ theorem cspaceDeleteSlot_lookup_eq_none
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
   have h := cspaceDeleteSlotCore_lookup_eq_none st stC addr hObjInv hC
   rw [cspaceLookupSlot_of_agree
-    (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) addr).1, h]
+    (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt st stC addr hObjInv hC) _ addr).1, h]
   rfl
 
 theorem cspaceRevoke_preserves_source

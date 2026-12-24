@@ -224,41 +224,38 @@ theorem mintReplyCapWithCdt_savedRegsKept {st st' : SystemState} {src dst : CSpa
         · contradiction
     exact hM.1.trans (savedRegsKept.cdtAddChild stM src dst .mint hM.2)
 
-/-- **The carve**: the untyped object's store, the child's store into a slot that
+/-- **The carve**: the child's store into a slot that
 was empty, the free-index store into the authority's CNode, the scrub (memory
 alone), the capability insert and the derivation edge.  The child may be a TCB;
 it is a new one, so no saved context of the pre-state is touched. -/
 theorem untypedRetypeObject_savedRegsKept {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst req st = .ok ((), st')) :
     savedRegsKept st st' := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh hStep
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨_, _, _, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, _, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
   have hAbs : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have hInvUt := storeObject_preserves_objects_invExt _ _ _ _ hInv hStUt
-  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInvUt hStCh
+  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInv hStCh
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvCh hStIdx
-  have k1 := savedRegsKept.storeObject hInv hStUt (fun x hx => by rw [hUt] at hx; cases hx)
-  have k2 := savedRegsKept.storeObject hInvUt hStCh (fun x hx => by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv hStUt, hAbs] at hx; cases hx)
+  have k2 := savedRegsKept.storeObject hInv hStCh (fun x hx => by
+    rw [hAbs] at hx; cases hx)
   have k3 := savedRegsKept.storeObject hInvCh hStIdx (fun x hx => by rw [hOCh] at hx; cases hx)
   have kZ : savedRegsKept st1 (req.scrub st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))) :=
     savedRegsKept.of_objects_eq (CarveRequest.scrub_objects _ _ _ _)
   have hInvZ : (req.scrub st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))).objects.invExt := by
     rw [CarveRequest.scrub_objects]; exact hInv1
   have kI := savedRegsKept.cspaceInsertSlot hInvZ hIns
-  exact ((((k1.trans k2).trans k3).trans kZ).trans kI).trans
-    (savedRegsKept.cdtAddChild st2 src dst .retype
-      (cspaceInsertSlot_preserves_objects_invExt _ _ _ _ hInvZ hIns))
+  exact (((k2.trans k3).trans kZ).trans kI).trans
+    ((savedRegsKept.cdtAddChild st2 src dst .retype
+      (cspaceInsertSlot_preserves_objects_invExt _ _ _ _ hInvZ hIns)).trans
+      (savedRegsKept.of_objects_eq rfl))
 
 /-- **The untyped retype**, through the carve. -/
 theorem untypedRetypeFromCap_savedRegsKept {tid : SeLe4n.ThreadId} {ec : CoreId}

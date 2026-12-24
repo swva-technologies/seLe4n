@@ -1,4 +1,4 @@
-## v0.37.180 — Bound the remaining loops a user program can stretch (WS-SX SX53.3)
+## v0.37.180 — The kernel keeps no list a user program can stretch for its translations, page tables or carved objects (WS-SX SX53.3)
 
 ### The TLB and instruction-cache views are proof-only
 
@@ -52,6 +52,28 @@ tables the address space held.
 - **Test printing.** The suites' `Repr` instances for three deleted types had
   become an instance for every type, so a failing check could print the wrong
   text for a field. They are gone.
+
+### An untyped keeps no child list
+
+An untyped object kept a list of everything carved from it, and each child
+untyped its parent. Every carve and final delete searched those lists, and a
+final delete also climbed the derivation tree to find the untyped recording its
+object. seL4 stores neither: the relation is one its proofs state over the
+derivation tree.
+
+- **The records are proof-only.** `CarveRecords` sits erased in the derivation
+  tree. The untyped memory invariant, the tree's shape and the regions'
+  disjointness read it, and the compiled kernel stores nothing for it. An
+  untyped is now a region and a device flag.
+- **One flag for what a reset must know.** An object a final delete has to leave
+  in use marks its id range (`ObjIdPool.stranded`), and no untyped of a marked
+  range is reset. The carve reads the flag instead of a list.
+- **Disjointness at any depth.** `untypedRegionsDisjoint` now excludes a pair by
+  the transitive relation (`CarvedFrom`). Excluding direct children alone was
+  false of three nested untypeds.
+- **Code removed.** The child lists, the parent word, the climb for the
+  recorder, the adoption of children at a retire, and the boot's check that no
+  configured untyped has children.
 
 ## v0.37.178 — A bound for every loop of a delete (WS-SX SX53.3)
 

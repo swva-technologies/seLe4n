@@ -430,11 +430,11 @@ theorem markKeyChangeFrom_ghostsKept (pre post : SystemState) (tid : SeLe4n.Thre
     SystemState.ghostsKept (markKeyChangeFrom pre post tid) post :=
   have e := markKeyChangeFrom_extract_frame
     (fun s => (s.objectIndex, s.objectIndexSet, s.lifecycle.objectTypes, s.objects.capacity,
-      s.idPools, s.asidPools, s.objects)) pre post tid (fun _ _ => rfl)
+      s.idPools, s.cdt.carves, s.asidPools, s.objects)) pre post tid (fun _ _ => rfl)
   ⟨congrArg (·.1) e, congrArg (·.2.1) e, congrArg (·.2.2.1) e,
-    Nat.le_of_eq (congrArg (·.2.2.2.1) e).symm, congrArg (·.2.2.2.2.1) e,
-    congrArg (·.2.2.2.2.2.1) e,
-    SystemState.poolsKeptFrom.of_objects_eq (congrArg (·.2.2.2.2.2.2) e)⟩
+    Nat.le_of_eq (congrArg (·.2.2.2.1) e).symm, ⟨congrArg (·.2.2.2.2.1) e, congrArg (·.2.2.2.2.2.1) e⟩,
+    congrArg (·.2.2.2.2.2.2.1) e,
+    SystemState.poolsKeptFrom.of_objects_eq (congrArg (·.2.2.2.2.2.2.2) e)⟩
 
 /-- The `.reschedule` SGIs a step owes, from the flag vector captured before
 dispatch and the committed state's: one per core whose flag went

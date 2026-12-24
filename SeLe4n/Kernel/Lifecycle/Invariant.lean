@@ -103,13 +103,13 @@ def untypedFreeIndexInvariant (st : SystemState) : Prop :=
     ut.freeIndexValid cap.freeIndex
 
 /-- WS-F2 / WS-ZA ZA5.4 part 13: **children-bounds invariant** — every child
-carved from an untyped lies below the free index of every capability naming
+carved from an untyped (`CarveRecords.kids`) lies below the free index of every capability naming
 it, so a carve at a capability's index lands on memory nothing carved holds. -/
 def untypedChildrenBoundsInvariant (st : SystemState) : Prop :=
   ∀ (r : SlotRef) (cap : Capability) (oid : SeLe4n.ObjId) (ut : UntypedObject),
     st.slotCapAt r = some cap → cap.target = .object oid →
     st.objects[oid]? = some (KernelObject.untyped ut) →
-    ut.childrenBelow cap.freeIndex
+    UntypedChild.Below (st.cdt.carves.kids oid) cap.freeIndex
 
 /-- WS-ZA ZA5.4 part 13: **sole-carver invariant** — of two slots naming one
 untyped, one holds a full capability (its index at the region's end), so at most
@@ -126,16 +126,12 @@ def untypedSoleCarverInvariant (st : SystemState) : Prop :=
 /-- WS-F2: Untyped children non-overlap invariant — no two child allocations
 within the same untyped region overlap in their address ranges. -/
 def untypedChildrenNonOverlapInvariant (st : SystemState) : Prop :=
-  ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject),
-    st.objects[oid]? = some (KernelObject.untyped ut) →
-    ut.childrenNonOverlap
+  ∀ oid : SeLe4n.ObjId, UntypedChild.NonOverlap (st.cdt.carves.kids oid)
 
 /-- WS-F2: Untyped children unique-id invariant — children within each untyped
 have distinct object identities. -/
 def untypedChildrenUniqueIdsInvariant (st : SystemState) : Prop :=
-  ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject),
-    st.objects[oid]? = some (KernelObject.untyped ut) →
-    ut.childrenUniqueIds
+  ∀ oid : SeLe4n.ObjId, UntypedChild.UniqueIds (st.cdt.carves.kids oid)
 
 /-- WS-F2: Combined untyped memory well-formedness invariant. -/
 def untypedMemoryInvariant (st : SystemState) : Prop :=
@@ -146,7 +142,7 @@ def untypedMemoryInvariant (st : SystemState) : Prop :=
   untypedChildrenUniqueIdsInvariant st
 
 /-- WS-F2: The default (empty) state satisfies the untyped memory invariant
-because no untyped objects exist. -/
+because it holds no untyped and records no carve. -/
 theorem default_systemState_untypedMemoryInvariant :
     untypedMemoryInvariant (default : SystemState) := by
   have hNone : ∀ oid : SeLe4n.ObjId, (default : SystemState).objects[oid]? = none :=
@@ -155,8 +151,12 @@ theorem default_systemState_untypedMemoryInvariant :
   · intro _ _ oid _ _ _ hObj; rw [hNone] at hObj; cases hObj
   · intro _ _ oid _ _ _ hObj; rw [hNone] at hObj; cases hObj
   · intro _ _ _ _ oid _ _ _ _ _ _ hObj; rw [hNone] at hObj; cases hObj
-  · intro oid _ hObj; rw [hNone] at hObj; cases hObj
-  · intro oid _ hObj; rw [hNone] at hObj; cases hObj
+  · intro oid
+    show UntypedChild.NonOverlap (CapDerivationTree.empty.carves.kids oid)
+    rw [CapDerivationTree.empty_carves]; exact UntypedChild.nonOverlap_nil
+  · intro oid
+    show UntypedChild.UniqueIds (CapDerivationTree.empty.carves.kids oid)
+    rw [CapDerivationTree.empty_carves]; exact UntypedChild.uniqueIds_nil
 
 /-- A successful `cspaceLookupSlot` is a slot lookup that found the capability. -/
 theorem cspaceLookupSlot_ok_lookupSlotCap {st st' : SystemState} {addr : CSpaceAddr}
@@ -185,7 +185,7 @@ theorem setCapFreeIndex_preserves_objectTypeMetadataConsistent {st : SystemState
   | none => unfold setCapFreeIndex SystemState.storeCNodeWith; rw [hO]; exact h
 
 /-- WS-F2: The carve's untyped stage (`UntypedStage`) preserves lifecycle metadata consistency.
-Both `storeObject` calls and the free-index write maintain metadata. -/
+The child's store and the free-index write maintain metadata. -/
 theorem untypedStage_preserves_objectTypeMetadataConsistent
     (st st' : SystemState)
     (authority : CSpaceAddr)
@@ -197,18 +197,11 @@ theorem untypedStage_preserves_objectTypeMetadataConsistent
     (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
     SystemState.objectTypeMetadataConsistent st' := by
   rcases untypedStage_ok_decompose st st' authority untypedId childId newObj allocSize hStep with
-    ⟨_ut, ut', _cap, stLookup, stUt, _offset, stCh, _hObj, _hNotDev, _hAllocSz,
-     hLookup, _hAuth, _hAlloc, hStoreUt, hStoreChild, rfl⟩
-  have hLookupSt : stLookup = st :=
-    cspaceLookupSlot_ok_state_eq st authority _ stLookup hLookup
-  rw [hLookupSt] at hStoreUt
-  have hObjInvUt := storeObject_preserves_objects_invExt st stUt untypedId (.untyped ut') hObjInv hStoreUt
-  have hMetaUt : SystemState.objectTypeMetadataConsistent stUt :=
-    storeObject_preserves_objectTypeMetadataConsistent st stUt untypedId (.untyped ut') hMeta hObjInv hStoreUt
-  have hMetaCh := storeObject_preserves_objectTypeMetadataConsistent stUt stCh childId newObj
-    hMetaUt hObjInvUt hStoreChild
+    ⟨_ut, _cap, stCh, _hObj, _hNotDev, _hAllocSz, _hLookup, _hAuth, _hAlloc, hStoreChild, rfl⟩
+  have hMetaCh := storeObject_preserves_objectTypeMetadataConsistent st stCh childId newObj
+    hMeta hObjInv hStoreChild
   exact setCapFreeIndex_preserves_objectTypeMetadataConsistent hMetaCh
-    (storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt hStoreChild)
+    (storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStoreChild)
 
 /-- WS-F2: The carve's untyped stage (`UntypedStage`) preserves the full lifecycle invariant bundle. -/
 theorem untypedStage_preserves_lifecycleInvariantBundle
@@ -252,19 +245,51 @@ theorem untypedOthersFull_of_childless {st : SystemState} {src : SlotRef} {cap :
   · exact hShape.notFullLeaf r c u0 ut0 id hP hTc hU hlt _ e hUs
   · exact CapDerivationTree.CdtChildReachable.not_of_childless hNil e
 
-/-- WS-F2 / WS-ZA ZA5.4 part 13: The carve's untyped stage (`UntypedStage`) preserves the untyped
-memory invariant.  The carve starts at an index below which no child lies, so
-the new child overlaps none; the authority's index is advanced past it; and
-every other capability naming the untyped is full, so the new child lies below
-its index too.  Part 41: through a slot with a derivation child the carve starts
-at the authority's own index — every child lies below it
-(`untypedChildrenBoundsInvariant`), and the others are full by
-`untypedSoleCarverInvariant`, since the authority's index is below the region's
-end; through a slot with none it starts at 0 over an untyped that records no
-child, and the others are full because the slot has no child
-(`untypedOthersFull_of_childless`, which reads the derivation tree's shape).  The new object holds no capability (`hNewSlots`) and no capability
-names its id yet (`hChildUnnamed`), so it is named by no capability after the
-carve; if it is itself an untyped, it must be well-formed. -/
+/-- WS-ZA ZA5.4 part 41: **a reset hands no memory out twice** — an untyped
+whose capability has no derivation child, in an id range with no stranded object
+(`retypeResetAdmitted`), has nothing carved out of it: every object it records
+that some slot names lies below the capability in the tree
+(`TreeShapeOver.lost_of_leaf`), and every one no slot names has its range marked
+(`carvesPooled.not_lost`). -/
+theorem kids_nil_of_reset {st : SystemState} {src : SlotRef} {u : SeLe4n.ObjId}
+    (hShape : SystemState.CapTreeShape st)
+    (hPools : carvesPooled st.cdt.carves st.idPools fun _ => False)
+    (hSrc : SystemState.untypedCapAt st.slotCapAt st.getUntyped? src u)
+    (hNil : st.cdt.childrenOf src = []) (hS : strandedAt st.idPools u = false) :
+    st.cdt.carves.kids u = [] :=
+  CarveRecords.kids_eq_nil_of_not_recordsChild fun _ hx =>
+    hPools.not_lost hS hx (hShape.lost_of_leaf hSrc hNil hx)
+
+/-- WS-H2/B-5: Across the carve's untyped stage, `childId ≠ untypedId`: the
+child id is fresh (`carveIdFresh`) and the untyped's id holds the untyped. -/
+theorem untypedStage_ok_childId_ne
+    (st st' : SystemState)
+    (authority : CSpaceAddr)
+    (untypedId childId : SeLe4n.ObjId)
+    (newObj : KernelObject)
+    (allocSize : Nat)
+    (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
+    childId ≠ untypedId := by
+  obtain ⟨_, _, _, hUt, _, ⟨hF, _⟩, _⟩ := hStep
+  intro h
+  rw [h] at hF
+  rw [SystemState.getObject?_eq_getElem] at hUt
+  rw [hF] at hUt; cases hUt
+
+/-- WS-F2 / WS-ZA ZA5.4 part 13: The carve's untyped stage (`UntypedStage`) with
+its child recorded preserves the untyped memory invariant.  The carve starts at
+an index below which no child lies, so the new child overlaps none; the
+authority's index is advanced past it; and every other capability naming the
+untyped is full, so the new child lies below its index too.  Part 41: through a
+slot with a derivation child the carve starts at the authority's own index —
+every child lies below it (`untypedChildrenBoundsInvariant`), and the others are
+full by `untypedSoleCarverInvariant`, since the authority's index is below the
+region's end; through a slot with none it starts at 0 over an untyped nothing is
+carved out of (`kids_nil_of_reset`), and the others are full because the slot has
+no child (`untypedOthersFull_of_childless`).  The new object holds no capability
+(`hNewSlots`) and no capability names its id yet (`hChildUnnamed`), so it is
+named by no capability after the carve; its id was empty, so nothing records it
+(`TreeShapeOver.childLive`). -/
 theorem untypedStage_preserves_untypedMemoryInvariant
     (st st' : SystemState)
     (authority : CSpaceAddr)
@@ -272,29 +297,28 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     (newObj : KernelObject)
     (allocSize : Nat)
     (hInv : untypedMemoryInvariant st)
-    (hNe : childId ≠ untypedId)
-    (hNewObjWF : ∀ ut_new, newObj = .untyped ut_new → ut_new.wellFormed)
     (hNewSlots : ∀ s, newObj.slotCap s = none)
     (hChildUnnamed : ∀ r cap, st.slotCapAt r = some cap → cap.target ≠ .object childId)
-    (hFresh : ∀ ut, st.objects[untypedId]? = some (.untyped ut) →
-        ∀ c ∈ ut.children, c.objId ≠ childId)
     (hObjInv : st.objects.invExt)
     (hShape : SystemState.CapTreeShape st) (hLinks : LinksAgree st.slotLinkAt st.cdt)
+    (hPools : carvesPooled st.cdt.carves st.idPools fun _ => False)
     (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
-    untypedMemoryInvariant st' := by
+    ∃ ut cap, st.objects[untypedId]? = some (.untyped ut) ∧
+      st.slotCapAt authority = some cap ∧
+      untypedMemoryInvariant (st'.recordCarve untypedId
+        ⟨childId, alignedCarveIndex newObj.objectType allocSize ut
+          (retypeFreeIndex st authority cap), allocSize⟩) := by
+  have hNe := untypedStage_ok_childId_ne st st' authority untypedId childId newObj allocSize hStep
+  have hIrq := untypedStage_childId_notIrqNode authority untypedId childId newObj allocSize
+    st st' hStep
   have hResetOk := untypedStage_ok_resetAdmitted st st' authority untypedId childId newObj
     allocSize hStep
   rcases hInv with ⟨hFI, hCB, hSC, hNO, hUI⟩
   have hFreshId := untypedStage_childId_fresh authority untypedId childId newObj allocSize
     st st' hStep
   rcases untypedStage_ok_decompose st st' authority untypedId childId newObj allocSize hStep with
-    ⟨ut, ut', cap, stLookup, stUt, offset, stCh, hObj, _hNotDev, _hAllocSz,
-     hLookup, hAuth, hAlloc, hStoreUt, hStoreChild, rfl⟩
-  have hLookupSt : stLookup = st :=
-    cspaceLookupSlot_ok_state_eq st authority _ stLookup hLookup
-  rw [hLookupSt] at hStoreUt hLookup
-  have hObjInvUt := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStoreUt
-  have hObjInvCh := storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt hStoreChild
+    ⟨ut, cap, stCh, hObj, _hNotDev, _hAllocSz, hLookup, hAuth, hAlloc, hStoreChild, rfl⟩
+  have hObjInvCh := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStoreChild
   -- The authority slot and its capability.
   obtain ⟨cnA, hObjA, hLkA⟩ := SystemState.lookupSlotCap_cnode (cspaceLookupSlot_ok_lookupSlotCap hLookup)
   have hSlotA : st.slotCapAt authority = some cap := by
@@ -302,19 +326,28 @@ theorem untypedStage_preserves_untypedMemoryInvariant
   have hTgt : cap.target = .object untypedId := by
     unfold lifecycleRetypeAuthority at hAuth
     simpa using hAuth
+  refine ⟨ut, cap, hObj, hSlotA, ?_⟩
+  -- Nothing records the child: every recorded object is in the store.
+  have hFresh : ∀ v, ¬ CarveRecords.recordsChild st.cdt.carves v childId := fun v hv => by
+    obtain ⟨hP, hN⟩ := hShape.childLive v childId hv
+    simp only [SystemState.objectPresent] at hP
+    cases hO : st.objects[childId]? with
+    | none => simp_all
+    | some o => rw [hO] at hFreshId; cases hFreshId
   -- WS-ZA ZA5.4 part 14: the carve is at the index it starts from rounded up;
   -- part 41: that index is the capability's own or, through a childless slot, 0.
   have hLeIdx := le_alignedCarveIndex newObj.objectType allocSize ut
     (retypeFreeIndex st authority cap)
-  generalize hBaseDef : retypeFreeIndex st authority cap = base at hAlloc hLeIdx
+  generalize hBaseDef : retypeFreeIndex st authority cap = base at hAlloc hLeIdx ⊢
   generalize hIdxDef : alignedCarveIndex newObj.objectType allocSize ut base = idx
     at hAlloc hLeIdx ⊢
-  have hCan := ((UntypedObject.allocate_some_iff ut idx childId allocSize _).mp hAlloc).1
+  have hCan := hAlloc
   simp only [UntypedObject.canAllocate, Bool.and_eq_true, decide_eq_true_eq] at hCan
   obtain ⟨utR, hObjR, hReset⟩ := hResetOk
   rw [hObj] at hObjR; cases hObjR
   -- Below the start no child lies, and every other capability to the untyped is full.
-  have hStart : ut.childrenBelow base ∧ ∀ r c, r ≠ authority → st.slotCapAt r = some c →
+  have hStart : UntypedChild.Below (st.cdt.carves.kids untypedId) base ∧
+      ∀ r c, r ≠ authority → st.slotCapAt r = some c →
       c.target = .object untypedId → c.freeIndex = ut.regionSize := by
     rcases retypeFreeIndex_cases (cap := cap) hReset with ⟨_, hB⟩ | ⟨hC, hE, hB⟩
     · rw [hB] at hBaseDef; subst hBaseDef
@@ -323,41 +356,35 @@ theorem untypedStage_preserves_untypedMemoryInvariant
       rcases hSC authority r cap c untypedId ut (Ne.symm hNeR) hSlotA hP hTgt hTc hObj with h | h
       · exact absurd h hIdxNe
       · exact h
-    · rw [hB] at hBaseDef; subst hBaseDef
-      have hNil : st.cdt.childrenOf authority = [] := by
+    · have hNil : st.cdt.childrenOf authority = [] := by
         rw [hasCdtChildren_eq_tree hLinks] at hC; simpa using hC
-      refine ⟨fun ch hMem => (by rw [hE] at hMem; cases hMem), ?_⟩
-      exact untypedOthersFull_of_childless hFI hShape hSlotA hTgt hObj hNil
+      refine ⟨?_, untypedOthersFull_of_childless hFI hShape hSlotA hTgt hObj hNil⟩
+      rw [kids_nil_of_reset hShape hPools ⟨cap, hSlotA, hTgt, by
+        rw [(SystemState.getUntyped?_eq_some_iff st untypedId ut).mpr hObj]; simp⟩ hNil hE]
+      exact UntypedChild.below_nil _
   obtain ⟨hBelow, hFull⟩ := hStart
-  have hCBA : ut.childrenBelow idx := UntypedObject.childrenBelow_mono ut hBelow hLeIdx
-  have hRegion := UntypedObject.allocate_preserves_region ut ut' idx childId allocSize
-    offset hAlloc
+  have hCBA := hBelow.mono hLeIdx
   have hNeAU : authority.cnode ≠ untypedId := by
     intro h; rw [h, hObj] at hObjA; cases hObjA
   have hNeAC : authority.cnode ≠ childId := by
     intro h; rw [← h, hObjA] at hFreshId; cases hFreshId
   have hObjACh : stCh.objects[authority.cnode]? = some (.cnode cnA) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNeAC hObjInvUt hStoreChild,
-      storeObject_objects_ne _ _ _ _ _ hNeAU hObjInv hStoreUt, hObjA]
+    rw [storeObject_objects_ne _ _ _ _ _ hNeAC hObjInv hStoreChild, hObjA]
   -- Where an untyped of the post-state came from.
   have resolve : ∀ oid u,
       (setCapFreeIndex stCh authority (idx + allocSize)).objects[oid]? =
         some (.untyped u) →
-      (oid = childId ∧ newObj = .untyped u) ∨ (oid = untypedId ∧ u = ut') ∨
-      (oid ≠ childId ∧ oid ≠ untypedId ∧ st.objects[oid]? = some (.untyped u)) := by
+      (oid = childId ∧ newObj = .untyped u) ∨
+      (oid ≠ childId ∧ st.objects[oid]? = some (.untyped u)) := by
     intro oid u hPost
     by_cases hA : oid = authority.cnode
     · rw [hA, setCapFreeIndex_objects_self hObjInvCh hObjACh] at hPost; cases hPost
     rw [setCapFreeIndex_objects_ne hObjInvCh hA] at hPost
     by_cases hC : oid = childId
-    · left; rw [hC, storeObject_objects_eq _ _ _ _ hObjInvUt hStoreChild] at hPost
+    · left; rw [hC, storeObject_objects_eq _ _ _ _ hObjInv hStoreChild] at hPost
       cases hPost; exact ⟨hC, rfl⟩
-    rw [storeObject_objects_ne _ _ _ _ _ hC hObjInvUt hStoreChild] at hPost
-    by_cases hU : oid = untypedId
-    · right; left; rw [hU, storeObject_objects_eq _ _ _ _ hObjInv hStoreUt] at hPost
-      cases hPost; exact ⟨hU, rfl⟩
-    right; right
-    exact ⟨hC, hU, by rwa [storeObject_objects_ne _ _ _ _ _ hU hObjInv hStoreUt] at hPost⟩
+    · right
+      exact ⟨hC, by rwa [storeObject_objects_ne _ _ _ _ _ hC hObjInv hStoreChild] at hPost⟩
   -- Where a capability of the post-state came from.
   have slots : ∀ r c,
       (setCapFreeIndex stCh authority (idx + allocSize)).slotCapAt r = some c →
@@ -386,14 +413,9 @@ theorem untypedStage_preserves_untypedMemoryInvariant
       unfold SystemState.slotCapAt SystemState.getObject? at hR ⊢
       rw [setCapFreeIndex_objects_ne hObjInvCh hA] at hR
       by_cases hC : r.cnode = childId
-      · rw [hC, storeObject_objects_eq _ _ _ _ hObjInvUt hStoreChild] at hR
+      · rw [hC, storeObject_objects_eq _ _ _ _ hObjInv hStoreChild] at hR
         simp [hNewSlots] at hR
-      rw [storeObject_objects_ne _ _ _ _ _ hC hObjInvUt hStoreChild] at hR
-      by_cases hU : r.cnode = untypedId
-      · rw [hU, storeObject_objects_eq _ _ _ _ hObjInv hStoreUt] at hR
-        simp [KernelObject.slotCap] at hR
-      rw [storeObject_objects_ne _ _ _ _ _ hU hObjInv hStoreUt] at hR
-      exact hR
+      rwa [storeObject_objects_ne _ _ _ _ _ hC hObjInv hStoreChild] at hR
   -- The advanced capability names the untyped.
   have hTgtA : ∀ oid, (cap.withFreeIndex (idx + allocSize)).target = .object oid →
       oid = untypedId := by
@@ -405,143 +427,71 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre⟩
     · exact hNe (hTgtA _ hT)
     · exact hChildUnnamed r c hPre hT
+  have hFreeA : (cap.withFreeIndex (idx + allocSize)).freeIndex = idx + allocSize :=
+    Capability.withFreeIndex_freeIndex_of_lt _ (Nat.lt_of_le_of_lt hCan.2 ut.regionSize_lt)
+  -- The records after the stage: the untyped's gain the child.
+  have hCdt : (setCapFreeIndex stCh authority (idx + allocSize)).cdt.carves = st.cdt.carves := by
+    rw [setCapFreeIndex_cdt, storeObject_cdt_eq _ _ _ _ hStoreChild]
+  have hKids : ∀ oid, ((setCapFreeIndex stCh authority (idx + allocSize)).recordCarve untypedId
+      ⟨childId, idx, allocSize⟩).cdt.carves.kids oid =
+      if oid = untypedId then ⟨childId, idx, allocSize⟩ :: st.cdt.carves.kids untypedId
+      else st.cdt.carves.kids oid := by
+    intro oid
+    show (((setCapFreeIndex stCh authority (idx + allocSize)).cdt.withCarves
+      (·.record untypedId ⟨childId, idx, allocSize⟩)).carves).kids oid = _
+    rw [CapDerivationTree.withCarves_carves, hCdt]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · -- untypedFreeIndexInvariant
     intro r c oid u hR hT hO
-    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨hU, hUe⟩ | ⟨_, hU, hPre⟩
+    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨_, hPre⟩
     · exact absurd (hC ▸ hT) (hNotChild r c hR)
-    · rw [hUe]; unfold UntypedObject.freeIndexValid; rw [hRegion.2]
-      rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre'⟩
-      · rw [Capability.withFreeIndex_freeIndex_of_lt _
-          (Nat.lt_of_le_of_lt hCan.2 ut.regionSize_lt)]; exact hCan.2
-      · exact hFI r c untypedId ut hPre' (hU ▸ hT) hObj
     · rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre'⟩
-      · exact absurd (hTgtA _ hT) hU
+      · obtain rfl := hTgtA _ hT
+        rw [hObj] at hPre; cases hPre
+        unfold UntypedObject.freeIndexValid; rw [hFreeA]; exact hCan.2
       · exact hFI r c oid u hPre' hT hPre
   · -- untypedChildrenBoundsInvariant
     intro r c oid u hR hT hO
-    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨hU, hUe⟩ | ⟨_, hU, hPre⟩
+    rw [hKids]
+    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨_, hPre⟩
     · exact absurd (hC ▸ hT) (hNotChild r c hR)
-    · rw [hUe]
-      rcases slots r c hR with ⟨_, rfl⟩ | ⟨hNeA, hPre'⟩
-      · rw [Capability.withFreeIndex_freeIndex_of_lt _
-          (Nat.lt_of_le_of_lt hCan.2 ut.regionSize_lt)]
-        exact UntypedObject.allocate_preserves_childrenBelow ut ut' _ childId allocSize offset
-          hCBA hAlloc
-      · have hT' : c.target = .object untypedId := hU ▸ hT
-        have hFullC := hFull r c hNeA hPre' hT'
-        exact UntypedObject.allocate_preserves_childrenBelow_full ut ut' _ childId allocSize offset
-          c.freeIndex (hCB r c untypedId ut hPre' hT' hObj) (by omega) hAlloc
-    · rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre'⟩
-      · exact absurd (hTgtA _ hT) hU
-      · exact hCB r c oid u hPre' hT hPre
+    · rcases slots r c hR with ⟨_, rfl⟩ | ⟨hNeA, hPre'⟩
+      · obtain rfl := hTgtA _ hT
+        rw [if_pos rfl, hFreeA]
+        exact (hCBA.mono (Nat.le_add_right _ _)).cons (Nat.le_refl _)
+      · by_cases hU : oid = untypedId
+        · subst hU
+          rw [hObj] at hPre; cases hPre
+          rw [if_pos rfl]
+          refine (hCB r c oid ut hPre' hT hObj).cons ?_
+          rw [hFull r c hNeA hPre' hT]; exact hCan.2
+        · rw [if_neg hU]; exact hCB r c oid u hPre' hT hPre
   · -- untypedSoleCarverInvariant
     intro r₁ r₂ c₁ c₂ oid u hNe12 h1 h2 t1 t2 hO
-    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨hU, hUe⟩ | ⟨_, hU, hPre⟩
+    rcases resolve oid u hO with ⟨hC, _⟩ | ⟨_, hPre⟩
     · exact absurd (hC ▸ t1) (hNotChild r₁ c₁ h1)
-    · rw [hUe, hRegion.2]
-      have t1' : c₁.target = .object untypedId := hU ▸ t1
-      have t2' : c₂.target = .object untypedId := hU ▸ t2
-      rcases slots r₁ c₁ h1 with ⟨hr₁, rfl⟩ | ⟨hNe₁, hP₁⟩ <;>
+    · rcases slots r₁ c₁ h1 with ⟨hr₁, rfl⟩ | ⟨hNe₁, hP₁⟩ <;>
         rcases slots r₂ c₂ h2 with ⟨hr₂, rfl⟩ | ⟨hNe₂, hP₂⟩
       · exact absurd (hr₁.trans hr₂.symm) hNe12
-      · exact Or.inr (hFull r₂ c₂ hNe₂ hP₂ t2')
-      · exact Or.inl (hFull r₁ c₁ hNe₁ hP₁ t1')
-      · exact hSC r₁ r₂ c₁ c₂ untypedId ut hNe12 hP₁ hP₂ t1' t2' hObj
-    · rcases slots r₁ c₁ h1 with ⟨_, rfl⟩ | ⟨_, hP₁⟩
-      · exact absurd (hTgtA _ t1) hU
-      rcases slots r₂ c₂ h2 with ⟨_, rfl⟩ | ⟨_, hP₂⟩
-      · exact absurd (hTgtA _ t2) hU
-      exact hSC r₁ r₂ c₁ c₂ oid u hNe12 hP₁ hP₂ t1 t2 hPre
+      · obtain rfl := hTgtA _ t1
+        rw [hObj] at hPre; cases hPre
+        exact Or.inr (hFull r₂ c₂ hNe₂ hP₂ t2)
+      · obtain rfl := hTgtA _ t2
+        rw [hObj] at hPre; cases hPre
+        exact Or.inl (hFull r₁ c₁ hNe₁ hP₁ t1)
+      · exact hSC r₁ r₂ c₁ c₂ oid u hNe12 hP₁ hP₂ t1 t2 hPre
   · -- untypedChildrenNonOverlapInvariant
-    intro oid u hO
-    rcases resolve oid u hO with ⟨_, hNewEq⟩ | ⟨_, hUe⟩ | ⟨_, _, hPre⟩
-    · exact (hNewObjWF u hNewEq).2.1
-    · rw [hUe]
-      exact UntypedObject.allocate_preserves_childrenNonOverlap ut ut' _ childId allocSize offset
-        (hNO untypedId ut hObj) hCBA hAlloc
-    · exact hNO oid u hPre
+    intro oid
+    rw [hKids]
+    split
+    · exact (hNO untypedId).cons hCBA
+    · exact hNO oid
   · -- untypedChildrenUniqueIdsInvariant
-    intro oid u hO
-    rcases resolve oid u hO with ⟨_, hNewEq⟩ | ⟨_, hUe⟩ | ⟨_, _, hPre⟩
-    · exact (hNewObjWF u hNewEq).2.2
-    · rw [hUe]
-      exact UntypedObject.allocate_preserves_childrenUniqueIds ut ut' _ childId allocSize offset
-        (hUI untypedId ut hObj) (hFresh ut hObj) hAlloc
-    · exact hUI oid u hPre
-
-/-- WS-H2/B-5: Across the carve's untyped stage, `childId ≠ untypedId`: the
-child id is fresh (`carveIdFresh`) and the untyped's id holds the untyped. -/
-theorem untypedStage_ok_childId_ne
-    (st st' : SystemState)
-    (authority : CSpaceAddr)
-    (untypedId childId : SeLe4n.ObjId)
-    (newObj : KernelObject)
-    (allocSize : Nat)
-    (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
-    childId ≠ untypedId := by
-  obtain ⟨_, _, _, hUt, _, ⟨hF, _⟩, _⟩ := hStep
-  intro h
-  rw [h] at hF
-  rw [SystemState.getObject?_eq_getElem] at hUt
-  rw [hF] at hUt; cases hUt
-
-/-- WS-H2/B-5: Across the carve's untyped stage, the childId is fresh among
-the source untyped's existing children (`carveIdFresh`). This eliminates the
-manual `hFresh` proof obligation. -/
-theorem untypedStage_ok_childId_fresh
-    (st st' : SystemState)
-    (authority : CSpaceAddr)
-    (untypedId childId : SeLe4n.ObjId)
-    (newObj : KernelObject)
-    (allocSize : Nat)
-    (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
-    ∀ ut, st.objects[untypedId]? = some (.untyped ut) →
-      ∀ c ∈ ut.children, c.objId ≠ childId := by
-  intro ut hObj c hMem hEq
-  obtain ⟨cap, ut₀, hLk, hUt, hA, ⟨_, _, hKids, _⟩, _⟩ := hStep
-  have hU : ut₀ = ut := by
-    have h := hUt.symm.trans hObj
-    cases h; rfl
-  subst hU
-  have hTgt : cap.target = .object untypedId := by
-    have hAuth := (untypedStageAdmitted_parts hA).2.2.2.1
-    simpa [lifecycleRetypeAuthority] using hAuth
-  have hFrF := hKids cap untypedId ut₀ hLk hTgt
-    ((SystemState.getUntyped?_eq_some_iff st untypedId ut₀).mpr hUt)
-  rw [childrenNameNone_eq] at hFrF
-  have hAny : (ut₀.children.any fun c' => c'.objId == childId) = true :=
-    List.any_eq_true.mpr ⟨c, hMem, by simp [hEq]⟩
-  rw [hAny] at hFrF
-  cases hFrF
-
-/-- WS-H2/B-5: Auto-derivation variant of
-`untypedStage_preserves_untypedMemoryInvariant` that eliminates the
-manual `hNe` and `hFresh` proof obligations. Both conditions are derived
-from the carve's untyped stage, whose child id is fresh (`carveIdFresh`). Callers need only supply the
-invariant precondition, the new-object well-formedness hypothesis, and the
-success hypothesis (and the two facts about the new object's capabilities). -/
-theorem untypedStage_preserves_untypedMemoryInvariant_auto
-    (st st' : SystemState)
-    (authority : CSpaceAddr)
-    (untypedId childId : SeLe4n.ObjId)
-    (newObj : KernelObject)
-    (allocSize : Nat)
-    (hInv : untypedMemoryInvariant st)
-    (hNewObjWF : ∀ ut_new, newObj = .untyped ut_new → ut_new.wellFormed)
-    (hNewSlots : ∀ s, newObj.slotCap s = none)
-    (hChildUnnamed : ∀ r cap, st.slotCapAt r = some cap → cap.target ≠ .object childId)
-    (hObjInv : st.objects.invExt)
-    (hShape : SystemState.CapTreeShape st) (hLinks : LinksAgree st.slotLinkAt st.cdt)
-    (hStep : UntypedStage authority untypedId childId newObj allocSize st st') :
-    untypedMemoryInvariant st' :=
-  untypedStage_preserves_untypedMemoryInvariant
-    st st' authority untypedId childId newObj allocSize hInv
-    (untypedStage_ok_childId_ne st st' authority untypedId childId newObj allocSize hStep)
-    hNewObjWF hNewSlots hChildUnnamed
-    (untypedStage_ok_childId_fresh st st' authority untypedId childId newObj allocSize hStep)
-    hObjInv hShape hLinks
-    hStep
+    intro oid
+    rw [hKids]
+    split
+    · exact (hUI untypedId).cons fun c hc e => hFresh untypedId ⟨c, hc, e⟩
+    · exact hUI oid
 
 /-- WS-ZA ZA5.4 part 36: **a state whose untypeds are pristine satisfies the
 untyped memory invariant** — every capability naming an untyped is at index 0,
@@ -549,7 +499,7 @@ no untyped records a child, and no untyped is named from two slots.  It is what
 a boot leaves (`bootFromPlatformCheckedStartedFor_untypedMemoryInvariant`). -/
 theorem untypedMemoryInvariant_of_pristine {st : SystemState}
     (hIdx : ∀ r c, st.slotCapAt r = some c → c.freeIndex = 0)
-    (hUncarved : ∀ u U, st.getUntyped? u = some U → U.children = [])
+    (hUncarved : ∀ u, st.cdt.carves.kids u = [])
     (hUnique : ∀ u r r', SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r' u → r = r') :
     untypedMemoryInvariant st := by
@@ -559,15 +509,12 @@ theorem untypedMemoryInvariant_of_pristine {st : SystemState}
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro r c oid u hR _ _
     unfold UntypedObject.freeIndexValid; rw [hIdx r c hR]; exact Nat.zero_le _
-  · intro r c oid u _ _ hO ch hMem
-    rw [hUncarved oid u (hU oid u hO)] at hMem; cases hMem
+  · intro r c oid u _ _ _; rw [hUncarved]; exact UntypedChild.below_nil _
   · intro r₁ r₂ c₁ c₂ oid u hNe h1 h2 t1 t2 hO
     exact absurd (hUnique oid r₁ r₂ ⟨c₁, h1, t1, by rw [hU oid u hO]; simp⟩
       ⟨c₂, h2, t2, by rw [hU oid u hO]; simp⟩) hNe
-  · intro oid u hO c₁ c₂ hMem
-    rw [hUncarved oid u (hU oid u hO)] at hMem; cases hMem
-  · intro oid u hO c₁ c₂ hMem
-    rw [hUncarved oid u (hU oid u hO)] at hMem; cases hMem
+  · intro oid; rw [hUncarved]; exact UntypedChild.nonOverlap_nil
+  · intro oid; rw [hUncarved]; exact UntypedChild.uniqueIds_nil
 
 -- ============================================================================
 -- S6-D: Memory scrubbing preserves lifecycle invariants

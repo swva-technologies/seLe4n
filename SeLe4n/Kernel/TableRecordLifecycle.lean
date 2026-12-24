@@ -74,9 +74,9 @@ theorem tableRefsRecorded_of_agree {st st' : SystemState}
 
 /-- **A carved address space's top level is invalid**: only a carved address
 space is a root, and it is carved with every entry invalid. -/
-theorem CarveRequest.object_rootTopClear (untypedId childId : SeLe4n.ObjId)
+theorem CarveRequest.object_rootTopClear (childId : SeLe4n.ObjId)
     (ut : UntypedObject) (idx : Nat) (req : CarveRequest) :
-    ∀ root, req.object untypedId childId ut idx = .vspaceRoot root →
+    ∀ root, req.object childId ut idx = .vspaceRoot root →
       ∀ j, root.topEntries.entryIs j 0 0 := by
   intro root hR
   cases req <;> simp only [CarveRequest.object] at hR <;> (try cases hR) <;>
@@ -88,28 +88,22 @@ no walk finds), the free index and the capability insert in CNodes, the scrub
 of memory alone, and the derivation edge's link words. -/
 theorem untypedRetypeObject_preserves_tableRefsRecorded {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
-    (hInv : st.objects.invExt) (hIdFresh : carveIdFresh st src childId)
+    (hInv : st.objects.invExt) (hIdFresh : carveIdFresh st childId)
     (hT : tableRefsRecorded st)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) : tableRefsRecorded st' := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, _, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
-  have hChildNone : stUt.objects[childId]? = none := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv hStUt]
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have hChildNone : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have hInvUt := storeObject_preserves_objects_invExt _ _ _ _ hInv hStUt
-  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInvUt hStCh
+  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInv hStCh
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvCh hStIdx
-  have k1 := tableRefsRecorded_store hT hInv hUt (fun _ e => by cases e) (fun _ e => by cases e)
-    (fun _ e => by cases e) hStUt
-  have k2 := tableRefsRecorded_storeFresh k1 hInvUt hChildNone
-    (CarveRequest.object_rootTopClear _ _ _ _ _) hStCh
+  have k2 := tableRefsRecorded_storeFresh hT hInv hChildNone
+    (CarveRequest.object_rootTopClear _ _ _ _) hStCh
   have k3 := tableRefsRecorded_store k2 hInvCh hOCh (fun _ e => by cases e)
     (fun _ e => by cases e) (fun _ e => by cases e) hStIdx
   have hZ := CarveRequest.scrub_objects st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap)) req
@@ -120,8 +114,8 @@ theorem untypedRetypeObject_preserves_tableRefsRecorded {src dst : CSpaceAddr}
   have k4 := tableRefsRecorded_store (tableRefsRecorded_of_objects hZ k3) hInvZ hCnO
     (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e) hS
   have hInv2 := storeObject_preserves_objects_invExt _ _ _ _ hInvZ hS
-  exact tableRefsRecorded_of_agree
-    (SystemState.cdtAddChild_agreeObjects hInv2 src dst .retype).1 k4
+  exact tableRefsRecorded_of_objects rfl (tableRefsRecorded_of_agree
+    (SystemState.cdtAddChild_agreeObjects hInv2 src dst .retype).1 k4)
 
 /-- **The live `.untypedRetype` arm keeps every table recorded.** -/
 theorem untypedRetypeFromCap_preserves_tableRefsRecorded {tid : SeLe4n.ThreadId}
@@ -264,20 +258,20 @@ retires**: an interrupt node's retire writes no object; the release and the
 finalisation write no root and no page table; the object retire keeps every
 root it does not erase, and erases a page table only at its target. -/
 theorem retireFinalisedObject_preserves_tableRefsRecorded (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ r l i, walkTable st r l i ≠ 0 → walkTable st r l i ≠ target)
     (hT : tableRefsRecorded st) :
-    tableRefsRecorded (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
+    tableRefsRecorded (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
   · exact tableRefsRecorded_of_objects (retireIrqNode_objects _ _) hT
   have hFr := finaliseReleased_frame target st hInv
   generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
-  have hFall : objectsFall st (retireFinalObject ec target recorder sf) :=
+  have hFall : objectsFall st (retireFinalObject ec target finalWord sf) :=
     ⟨fun id r' hr => ⟨r', (hFr.write.roots_iff id r').1
-        (retireFinalObject_back ec target recorder sf hFr.invExt hr
+        (retireFinalObject_back ec target finalWord sf hFr.invExt hr
           (fun _ e => KernelObject.noConfusion e)), rootFalls.refl r'⟩,
-      fun id t' ht => ⟨t', hFr.write.keeps' (retireFinalObject_back ec target recorder sf
+      fun id t' ht => ⟨t', hFr.write.keeps' (retireFinalObject_back ec target finalWord sf
         hFr.invExt ht (fun _ e => KernelObject.noConfusion e))
         (not_finaliseWritableAny_pageTable t'), entriesFall.refl _⟩⟩
   refine tableRefsRecorded_of_fall hT
@@ -286,12 +280,11 @@ theorem retireFinalisedObject_preserves_tableRefsRecorded (ec : Concurrency.Core
   refine ⟨pt, ?_, rfl⟩
   have hpf := hFr.write.keeps hpt (not_finaliseWritableAny_pageTable pt)
   by_cases hz : target = 0
-  · subst hz; rw [retireFinalObject_zero]; exact hpf
-  rcases (retireFinalObject_frame ec target recorder sf hFr.invExt).2.2.2.2 ⟨walkTable st r l i⟩ with
-    e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -, -⟩ | ⟨_, p, -, -, -, -, hp, -, -⟩
+  · subst hz; rw [retireFinalObject_zero_objects]; exact hpf
+  rcases (retireFinalObject_frame ec target finalWord sf hFr.invExt).2.2.2.2 ⟨walkTable st r l i⟩ with
+    e | ⟨hx, -, -⟩ | ⟨_, p, -, -, -, -, hp, -, -⟩
   · rw [e]; exact hpf
   · exact absurd (SeLe4n.ObjId.mk.inj hx) (hX hIrq hz r l i hW0)
-  · rw [hpf] at hU; cases hU
   · rw [hpf] at hp; cases hp
 
 /-- **The slot delete keeps every table recorded and moves no page table**: it
@@ -310,7 +303,7 @@ theorem cspaceDeleteSlot_tables {addr : CSpaceAddr} {st st' : SystemState}
   have hNO : ∀ pt, o ≠ .pageTable pt := by
     intro pt h; subst h; simp [KernelObject.holdsSlots] at hH
   have hInvC := storeObject_preserves_objects_invExt st _ _ _ hObjInv hS
-  have hAg := (spliceDeletedCdtNode_reach stC addr).agree hInvC
+  have hAg := (spliceLostCdtNode_agree hInvC (st.slotFinalObject addr.cnode addr.slot) addr).1
   refine ⟨fun ht => tableRefsRecorded_of_agree hAg (tableRefsRecorded_of_objects (st := stC) rfl
     (tableRefsRecorded_store ht hObjInv hO hNO hNR hNP hS)), fun oid pt hp => ?_⟩
   have hpC : stC.objects[oid]? = some (.pageTable pt) := by
@@ -543,15 +536,15 @@ theorem finaliseDestroyedCapabilities_preserves_clearTablesInvalid (ec : Concurr
 /-- **The retire keeps every table installed nowhere cleared**: every table
 after it was a table before it. -/
 theorem retireFinalisedObject_preserves_clearTablesInvalid (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hC : clearTablesInvalid st) :
-    clearTablesInvalid (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]
+    clearTablesInvalid (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]
   · exact clearTablesInvalid_of_objects_eq (retireIrqNode_objects _ _) hC
   have hFr := finaliseReleased_frame target st hInv
   generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
   refine clearTablesInvalid_of_tablesKept hC fun oid t ht => ?_
-  exact hFr.write.keeps' (retireFinalObject_back ec target recorder sf hFr.invExt ht
+  exact hFr.write.keeps' (retireFinalObject_back ec target finalWord sf hFr.invExt ht
     (fun _ e => KernelObject.noConfusion e)) (not_finaliseWritableAny_pageTable t)
 
 /-- **The finalising delete keeps every table recorded and every table

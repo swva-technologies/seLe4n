@@ -640,31 +640,23 @@ in CNodes, the scrub of memory alone, and the derivation edge's link words. -/
 theorem untypedRetypeObject_preserves_tableEntriesAgree {src dst : CSpaceAddr}
     {childId : SeLe4n.ObjId} {req : CarveRequest} {st st' : SystemState}
     (hInv : st.objects.invExt) (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : untypedRetypeObject src childId dst req st = .ok ((), st')) : tableEntriesAgree st' := by
   obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, _, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
-  have hChildNone : stUt.objects[childId]? = none := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv hStUt]
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have hChildNone : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have hInvUt := storeObject_preserves_objects_invExt _ _ _ _ hInv hStUt
-  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInvUt hStCh
+  have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hInv hStCh
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvCh hStIdx
-  have r1 := tableRefsRecorded_store hRefs hInv hUt (fun _ e => by cases e)
-    (fun _ e => by cases e) (fun _ e => by cases e) hStUt
-  have a1 := tableEntriesAgree_storeOther hInv hRefs hA (fun pt e => by rw [hUt] at e; cases e)
-    (fun _ e => by cases e) (fun _ e => by cases e) hStUt
-  have r2 := tableRefsRecorded_storeFresh r1 hInvUt hChildNone
-    (CarveRequest.object_rootTopClear _ _ _ _ _) hStCh
-  have a2 := tableEntriesAgree_storeFresh hInvUt r1 a1 hChildNone hIdFresh.2.2.2
-    (fun r hr => ⟨CarveRequest.object_rootTopClear _ _ _ _ _ r hr, by
+  have r2 := tableRefsRecorded_storeFresh hRefs hInv hChildNone
+    (CarveRequest.object_rootTopClear _ _ _ _) hStCh
+  have a2 := tableEntriesAgree_storeFresh hInv hRefs hA hChildNone hIdFresh.2.2
+    (fun r hr => ⟨CarveRequest.object_rootTopClear _ _ _ _ r hr, by
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr
       subst hr
@@ -687,7 +679,8 @@ theorem untypedRetypeObject_preserves_tableEntriesAgree {src dst : CSpaceAddr}
     (fun _ e => by cases e) (fun _ e => by cases e) hS
   have hInv2 := storeObject_preserves_objects_invExt _ _ _ _ hInvZ hS
   exact tableEntriesAgree_of_tableLinksKept
-    (tableLinksKept_of_agree (SystemState.cdtAddChild_agreeObjects hInv2 src dst .retype).1) r4 a4
+    ((tableLinksKept_of_agree (SystemState.cdtAddChild_agreeObjects hInv2 src dst .retype).1).trans
+      (tableLinksKept_of_objects rfl)) r4 a4
 
 /-- **The live `.untypedRetype` arm keeps the table entries agreeing with the
 table links.** -/
@@ -724,7 +717,8 @@ theorem cspaceDeleteSlot_tableLinksKept {addr : CSpaceAddr} {st st' : SystemStat
     (fun pt e => by rw [hO] at e; cases e; simp [KernelObject.holdsSlots] at hH)
     hNP (fun r hr => absurd hr (hNR r)) hS
   have hInvC := storeObject_preserves_objects_invExt st _ _ _ hObjInv hS
-  exact k1.trans (tableLinksKept_of_agree ((spliceDeletedCdtNode_reach stC addr).agree hInvC))
+  exact k1.trans (tableLinksKept_of_agree
+    (spliceLostCdtNode_agree hInvC (st.slotFinalObject addr.cnode addr.slot) addr).1)
 
 /-- **The finalisation keeps the table entries agreeing with the table links**:
 its detach (`detachPageTablesState_orphaned_preserves_tableEntriesAgree`), then
@@ -748,35 +742,34 @@ finalisation write no root and no page table; the object retire leaves every
 root and table it does not erase as it was, and erases a page table only at its
 target; no walk starts from a root it erases. -/
 theorem retireFinalisedObject_preserves_tableEntriesAgree (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ r l i, walkTable st r l i ≠ 0 → walkTable st r l i ≠ target)
     (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st) :
-    tableEntriesAgree (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
+    tableEntriesAgree (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨hIrq, hR⟩ <;> rw [hR]
   · exact tableEntriesAgree_of_tableLinksKept (tableLinksKept_of_objects (retireIrqNode_objects _ _))
       hRefs hA
   have hFr := finaliseReleased_frame target st hInv
   generalize finaliseFinalObject target (releaseFinalRegistration target st) = sf at hFr ⊢
   have hKf := tableLinksKept_of_finaliseWriteAny hFr.write
   have hRoot : ∀ (id : SeLe4n.ObjId) (r : VSpaceRoot),
-      (retireFinalObject ec target recorder sf).objects[id]? = some (.vspaceRoot r) →
+      (retireFinalObject ec target finalWord sf).objects[id]? = some (.vspaceRoot r) →
       st.objects[id]? = some (.vspaceRoot r) := fun id r h =>
-    (hFr.write.roots_iff id r).1 (retireFinalObject_back ec target recorder sf hFr.invExt h
+    (hFr.write.roots_iff id r).1 (retireFinalObject_back ec target finalWord sf hFr.invExt h
       (fun _ e => by cases e))
   refine tableEntriesAgree_of_frame hA hRefs
     ⟨fun id r hr => ⟨r, hRoot id r hr, rfl, rfl⟩, fun r l i _ h0 t ht => ⟨t, ?_, rfl, rfl⟩⟩
     (fun id r hr => ⟨r, hRoot id r hr, rfl, rfl, rfl⟩)
-    (fun id t ht => ⟨t, (hKf.2 id t).1 (retireFinalObject_back ec target recorder sf hFr.invExt ht
+    (fun id t ht => ⟨t, (hKf.2 id t).1 (retireFinalObject_back ec target finalWord sf hFr.invExt ht
       (fun _ e => by cases e)), rfl, fun h => h⟩)
   have hpf := (hKf.2 _ t).2 ht
   by_cases hz : target = 0
-  · subst hz; rw [retireFinalObject_zero]; exact hpf
-  rcases (retireFinalObject_frame ec target recorder sf hFr.invExt).2.2.2.2 ⟨walkTable st r l i⟩ with
-    e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -, -⟩ | ⟨_, p, -, -, -, -, hp, -, -⟩
+  · subst hz; rw [retireFinalObject_zero_objects]; exact hpf
+  rcases (retireFinalObject_frame ec target finalWord sf hFr.invExt).2.2.2.2 ⟨walkTable st r l i⟩ with
+    e | ⟨hx, -, -⟩ | ⟨_, p, -, -, -, -, hp, -, -⟩
   · rw [e]; exact hpf
   · exact absurd (SeLe4n.ObjId.mk.inj hx) (hX hIrq hz r l i h0)
-  · rw [hpf] at hU; cases hU
   · rw [hpf] at hp; cases hp
 
 /-- **`.cspaceDelete` keeps the table entries agreeing with the table links**:

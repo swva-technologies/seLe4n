@@ -223,24 +223,22 @@ namespace RecordsStage
 index, the scrub, the capability insert and the derivation edge. -/
 theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState}
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : _root_.SeLe4n.Kernel.untypedRetypeObject src childId dst req st = .ok ((), st')) :
     RecordsStage st st' := by
   intro hK
   have hInv := KernelRecords.objects_invExt hK
-  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
+  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, hE⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
+  generalize UntypedChild.mk _ _ _ = ch at hE
+  subst hE
   have hFresh := untypedStage_childId_fresh src untypedId childId _ _ st st1 hRt
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, hLk, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hNe : childId ≠ untypedId := by
-    intro h; rw [h, hUt] at hFresh; simp at hFresh
-  have hChildNone : stUt.objects[childId]? = none := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv hStUt]
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have hChildNone : st.objects[childId]? = none := by
     cases h : st.objects[childId]? with
     | none => rfl
     | some _ => rw [h] at hFresh; simp at hFresh
-  have k1 := (RecordsFrame.storeObject hInv hStUt (by rw [hUt]; rfl)).preserves hK
   have k2 := storeFresh (hS := hStCh) hChildNone
     (fun t ht => by
       cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
@@ -257,14 +255,15 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     (fun p hp a => by
       cases req <;> simp only [CarveRequest.object, KernelObject.asidPool.injEq,
         reduceCtorEq] at hp
-      subst hp; exact AsidPoolEntries.root?_fresh a) k1
+      subst hp; exact AsidPoolEntries.root?_fresh a) hK
   have k3 := (RecordsFrame.storeObject (KernelRecords.objects_invExt k2) hStIdx (by rw [hOCh]; rfl)).preserves k2
   have k4 := (RecordsFrame.of_objects_eq (KernelRecords.objects_invExt k3)
     (CarveRequest.scrub_objects st1 ut _ req) (CarveRequest.scrub_asidPools st1 ut _ req)
     (CarveRequest.scrub_physicalAddressWidth st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap))
       req)).preserves k3
   have k5 := (RecordsFrame.cspaceInsertSlot (KernelRecords.objects_invExt k4) hIns).preserves k4
-  exact (RecordsFrame.cdtAddChild st2 _ _ _ (KernelRecords.objects_invExt k5)).preserves k5
+  have k6 := (RecordsFrame.cdtAddChild st2 src dst .retype (KernelRecords.objects_invExt k5)).preserves k5
+  exact (RecordsFrame.of_objects_eq (KernelRecords.objects_invExt k6) rfl rfl rfl).preserves k6
 
 /-- The live `.untypedRetype` arm: the carve. -/
 theorem untypedRetypeFromCap {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}

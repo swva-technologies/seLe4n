@@ -1387,7 +1387,7 @@ def frozenCspaceMint (rootId : SeLe4n.ObjId) (slot : SeLe4n.Slot)
 
 /-- The frozen mirror of `Architecture.nextTableWord`: the table entry `index`
 of the page table `table` names, `0` where `table` is `0` or no page table. -/
-def frozenNextTableWord (st : FrozenSystemState) (table : UInt64) (index : Nat) : UInt64 :=
+@[inline] def frozenNextTableWord (st : FrozenSystemState) (table : UInt64) (index : Nat) : UInt64 :=
   if table == 0 then 0
   else match st.getPageTable? ⟨table⟩ with
     | some t => t.entries.secondWord index

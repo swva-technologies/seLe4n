@@ -866,9 +866,7 @@ private def row_untypedAllocSizeTooSmall : KernelErrorRejection :=
       let ut : UntypedObject :=
         { regionBase := SeLe4n.PAddr.ofNat 0x10000
           regionSizeWord := 4096
-          isDevice := false
-          children := []
-          parentWord := 0 }
+          isDevice := false }
       let authCap : Capability :=
         (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
@@ -899,9 +897,7 @@ private def row_addressOutOfBounds_childExtent : KernelErrorRejection :=
       let ut : UntypedObject :=
         { regionBase := SeLe4n.PAddr.ofNat 0x10000
           regionSizeWord := 4096
-          isDevice := false
-          children := []
-          parentWord := 0 }
+          isDevice := false }
       let authCap : Capability :=
         (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap
@@ -927,9 +923,7 @@ private def row_untypedDeviceRestriction : KernelErrorRejection :=
       let ut : UntypedObject :=
         { regionBase := SeLe4n.PAddr.ofNat 0xFE000000  -- an arbitrary device range
           regionSizeWord := 4096
-          isDevice := true   -- device untyped
-          children := []
-          parentWord := 0 }
+          isDevice := true   }  -- device untyped
       let authCap : Capability :=
         (Capability.of (.object untypedId) (AccessRightSet.singleton .write))
       let cn : CNode := mkEmptyCNode.insert (SeLe4n.Slot.ofNat 0) authCap

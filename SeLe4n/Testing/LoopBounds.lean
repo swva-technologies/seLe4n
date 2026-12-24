@@ -144,9 +144,6 @@ def bounds : List (Bound × List String) := [
   -- one slot down a turn
   (.turns ``deleteDescentLimit, [
     "SeLe4n.Kernel.deleteUnitAt"]),
-  -- one slot up a turn
-  (.turns ``recorderClimb, [
-    "SeLe4n.Kernel.recorderAbove"]),
   -- at least one address bit a turn
   (.turns ``Model.maxCSpaceDepth, [
     "SeLe4n.Kernel.resolveNodeWalk._at_.SeLe4n.Kernel.lookupSlotForCNodeOpImpl.spec_0._redArg",
@@ -182,15 +179,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
     "SeLe4n.Kernel.drainDueOnCore",
     "SeLe4n.Model.SystemState.releasePredBefore"]),
-  -- an untyped's child list and the search for the untyped that records an object
-  (.owed, [
-    "SeLe4n.Kernel.childListAdoptImpl",
-    "SeLe4n.Kernel.childListErase",
-    "SeLe4n.Kernel.childListRebase",
-    "SeLe4n.Kernel.childListRecords",
-    "SeLe4n.Kernel.childListSpliceOnto",
-    "SeLe4n.Kernel.reparentChildren",
-    "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.recorderInStore.spec_0"]),
   -- the scheduler's selection, priority and release walks
   (.owed, [
     "SeLe4n.Kernel.PriorityInheritance.maxWaiterCode",

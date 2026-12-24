@@ -263,7 +263,10 @@ which keeps every view, and the splice writes links alone. -/
 theorem cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : st.objects.invExt)
     (hStep : SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st')) : ReachLinkFrame st st' := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  refine trans ?_ (spliceDeletedCdtNode stC addr (cspaceDeleteSlotCore_invExt _ _ _ hInv hCore))
+  have hIC := cspaceDeleteSlotCore_invExt _ _ _ hInv hCore
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  refine trans ?_ ((of_objects_eq (st := stC) (st' := stC.loseCarve named) rfl rfl).trans
+    (spliceDeletedCdtNode (stC.loseCarve named) addr hIC))
   rcases cspaceDeleteSlotCore_ok_cases hCore with ⟨cn, hO, hS⟩ | ⟨t, hO, hS⟩
   · exact storeObject hInv hS (by rw [hO]; rfl)
   · exact storeObject hInv hS (by rw [hO]; rfl)
@@ -335,10 +338,10 @@ theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt64) (s
 /-- **The retire after the finalisation keeps the reachable state and the
 bundle.** -/
 theorem retireFinalisedObject_preserves_reachableDeleteBundle (ec : CoreId)
-    (target recorder : UInt64) (st : SystemState) (h : reachableDeleteBundle st) :
-    reachableDeleteBundle (retireFinalisedObject ec target recorder st) :=
-  ⟨retireFinalisedObject_preserves_ipcReachable ec target recorder h.1 h.2,
-    retireFinalisedObject_preserves_finalisingDeleteBundle ec target recorder st h.2⟩
+    (target finalWord : UInt64) (st : SystemState) (h : reachableDeleteBundle st) :
+    reachableDeleteBundle (retireFinalisedObject ec target finalWord st) :=
+  ⟨retireFinalisedObject_preserves_ipcReachable ec target finalWord h.1 h.2,
+    retireFinalisedObject_preserves_finalisingDeleteBundle ec target finalWord st h.2⟩
 
 /-- **The slot delete and the page teardown keep the reachable state and the
 bundle**: the bundle by its own theorem, the queues by the frame. -/

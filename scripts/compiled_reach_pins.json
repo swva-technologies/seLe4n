@@ -1153,7 +1153,6 @@
   "SeLe4n.Kernel.chainObjectsKept.storeObject_other._auto_1",
   "SeLe4n.Kernel.chainObjectsKept.updateTcb._auto_1",
   "SeLe4n.Kernel.checkedDispatchEnforcementCoverage",
-  "SeLe4n.Kernel.childrenNameNone",
   "SeLe4n.Kernel.chooseBestInBucket",
   "SeLe4n.Kernel.chooseBestInBucketEffective",
   "SeLe4n.Kernel.chooseBestInWalksEffective",
@@ -1339,12 +1338,10 @@
   "SeLe4n.Kernel.isFailedLookupError",
   "SeLe4n.Kernel.lifecycleCleanupPipeline",
   "SeLe4n.Kernel.lifecyclePreRetypeCleanupWithToken",
-  "SeLe4n.Kernel.liveMappingsRecorded_of_rootShrinkStore._auto_1",
   "SeLe4n.Kernel.longCallDecode",
   "SeLe4n.Kernel.longMessageDecode",
   "SeLe4n.Kernel.longSendDecode",
   "SeLe4n.Kernel.markRefillKeyChange",
-  "SeLe4n.Kernel.maxRetypeDepth",
   "SeLe4n.Kernel.mintDerivedCapNonNull",
   "SeLe4n.Kernel.mkRetypeTarget",
   "SeLe4n.Kernel.modifyTcbOpt_kindPreservingWrite._auto_1",
@@ -1930,8 +1927,8 @@
   "SeLe4n.Model.SystemState.asidPoolAt?_of_kind._auto_1",
   "SeLe4n.Model.SystemState.asidPoolAt?_of_pointwise._auto_1",
   "SeLe4n.Model.SystemState.asidPoolAt?_of_pointwise._auto_3",
-  "SeLe4n.Model.SystemState.bookkeepingAgrees.of_frame._auto_1",
-  "SeLe4n.Model.SystemState.bookkeepingAgrees.of_frame._auto_3",
+  "SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_frame._auto_1",
+  "SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_frame._auto_3",
   "SeLe4n.Model.SystemState.bookkeepingAgreesUnbounded.of_frame._auto_1",
   "SeLe4n.Model.SystemState.ghostsKept.asidPoolObjects._autoParam",
   "SeLe4n.Model.SystemState.ghostsKept.asidPools._autoParam",
@@ -2056,7 +2053,6 @@
   "SeLe4n.Model.instBEqICacheLine",
   "SeLe4n.Model.instCoeFunKindPreservingWriteForallKindPreservingWriteAt",
   "SeLe4n.Model.instCoeHeadNonNullCapCapability",
-  "SeLe4n.Model.instCoeHeadUntypedObjectValidUntypedObject",
   "SeLe4n.Model.instDecidableEqCapDerivationEdge",
   "SeLe4n.Model.instDecidableEqCapDerivationEdge.decEq",
   "SeLe4n.Model.instDecidableEqCapType",
@@ -4381,6 +4377,10 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenWalkTable",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenWithObjectStored",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
@@ -6417,10 +6417,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.untypedAncestorChain",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.untypedCapability",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
@@ -6825,10 +6821,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.SystemState.storePageTableWith",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.SystemState.updateSchedContextImpl",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7021,14 +7013,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.instDecidableEqUntypedChild",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqUntypedChild.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.instDecidableEqUntypedObject.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7134,10 +7118,6 @@
   },
   {
    "constant": "SeLe4n.Model.instReprThreadState.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instReprUntypedChild.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

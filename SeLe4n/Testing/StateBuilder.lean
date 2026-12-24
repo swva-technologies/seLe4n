@@ -1128,10 +1128,11 @@ only free id is `id`, when no object holds it.  A retype draws its ids from the
 range its untyped's id lies in, so a fixture that asserts on a child's id names
 it here.  An id an object holds is never free (the store's bookkeeping,
 `SystemState.idPoolsFresh`, which the window's admission takes in place of
-checking its ids), so seeding one leaves the range with no free id. -/
+checking its ids), so seeding one leaves the range with no free id.  A state with
+a stranded object keeps it: the seeded range is marked as the old ones were. -/
 def withNextObjId (st : SystemState) (id : Nat) (bound : Nat := 0x1_0000) : SystemState :=
-  { st with idPools := #[SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) fun x =>
-      x.toNat != id || (st.getObject? x).isSome] }
+  { st with idPools := #[{ SeLe4n.Model.ObjIdPool.ofRange 0 (min bound 0x8000_0000) (by omega) (fun x =>
+      x.toNat != id || (st.getObject? x).isSome) with stranded := st.idPools.any (·.stranded) }] }
 
 /-- Queue `entries` on core `c`, in order, through the kernel's own enqueue
 (`runEnqueueOnCore`): each thread's TCB carries the run-queue links the kernel

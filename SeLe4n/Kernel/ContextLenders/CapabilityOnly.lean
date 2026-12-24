@@ -1093,20 +1093,18 @@ object or context is born with no link and no caller, seL4's zeroed object),
 the free index, the scrub, the capability insert and the derivation edge. -/
 theorem untypedRetypeObject_linksShrink {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     {req : CarveRequest} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hIdFresh : carveIdFresh st src childId)
+    (hIdFresh : carveIdFresh st childId)
     (h : _root_.SeLe4n.Kernel.untypedRetypeObject src childId dst req st = .ok ((), st')) :
     contextStackLinksShrink st st' := by
-  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, rfl⟩ :=
+  obtain ⟨utCap, untypedId, ut, st1, st2, _, _, _, hRt, hIns, hE⟩ :=
     untypedRetypeObject_ok_decompose src dst childId req st st' hInv hIdFresh h
-  obtain ⟨ut₀, ut', cap, stUt, _, stCh, cn, hUt, _, _, _, _, _, _, hLk, _, _, hStUt, hStCh, hOCh,
-    hStIdx⟩ := untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
-  have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hStUt
-  have hI2 := storeObject_preserves_objects_invExt _ _ _ _ hI1 hStCh
+  generalize UntypedChild.mk _ _ _ = ch at hE
+  obtain ⟨_, _, stCh, _, _, _, _, _, _, _, _, _, _, _, hStCh, hOCh, hStIdx⟩ :=
+    untypedStage_ok_stores st st1 src untypedId childId _ _ hInv hRt
+  have hI2 := storeObject_preserves_objects_invExt _ _ _ _ hInv hStCh
   have hI3 := storeObject_preserves_objects_invExt _ _ _ _ hI2 hStIdx
-  have L1 := (chainObjectsKept.storeObject_other hInv hStUt (fun _ e => by cases e)
-    (fun _ e => by cases e)).linksShrink
-  have L2 : contextStackLinksShrink stUt stCh := by
-    refine contextStackLinksShrink_storeObject hI1 hStCh (fun _ r _ hr => ?_) (fun x hx => ?_)
+  have L2 : contextStackLinksShrink st stCh := by
+    refine contextStackLinksShrink_storeObject hInv hStCh (fun _ r _ hr => ?_) (fun x hx => ?_)
       (fun l hl => ?_) (.of_free (by cases req <;> rfl))
     · cases req <;> simp [CarveRequest.object, objStackHead, SchedContext.scReply,
         SeLe4n.Kernel.SchedContext.empty] at hr
@@ -1122,7 +1120,11 @@ theorem untypedRetypeObject_linksShrink {src dst : CSpaceAddr} {childId : SeLe4n
   have L5 := (chainObjectsKept.cspaceInsertSlot hIZ hIns).linksShrink
   have L6 := (chainObjectsKept.cdtAddChild st2 src dst .retype
     (cspaceInsertSlot_preserves_objects_invExt _ _ _ _ hIZ hIns)).linksShrink
-  exact ((((L1.trans L2).trans L3).trans L4).trans L5).trans L6
+  have L7 : contextStackLinksShrink (st2.cdtAddChild src dst .retype)
+      ((st2.cdtAddChild src dst .retype).recordCarve untypedId ch) :=
+    (chainObjectsKept.of_objects_eq (st := st2.cdtAddChild src dst .retype)
+      (st' := (st2.cdtAddChild src dst .retype).recordCarve untypedId ch) rfl).linksShrink
+  exact hE ▸ (((L2.trans L3).trans L4).trans L5).trans (L6.trans L7)
 
 namespace LendersFrame
 
@@ -1346,9 +1348,12 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
     chainObjectsKept st st' := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   have F := RecordsFrame.cspaceDeleteSlotCore hInv hC
-  have F2 := F.trans (RecordsFrame.withCdt stC (stC.cdt.spliceNode addr) F.invExt)
-  exact ((cspaceDeleteSlotCore hInv hC).trans (withCdt stC (stC.cdt.spliceNode addr))).trans
-    (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
+  have F2 := F.trans (RecordsFrame.withCdt stC
+    ((stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)).cdt.spliceNode addr) F.invExt)
+  exact ((cspaceDeleteSlotCore hInv hC).trans (withCdt stC
+    ((stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)).cdt.spliceNode addr))).trans
+    (of_linkReach
+      (spliceDeletedCdtNode_reach (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)) addr) F2.invExt)
 
 /-- An exchange of two slots refills two slot-holding objects, then writes the
 tree and its links. -/
@@ -1362,20 +1367,18 @@ theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotR
     (.of_eq (by rw [hO]; cases o <;> rfl))) <;>
     cases o <;> simp_all [KernelObject.insertSlotCap, KernelObject.holdsSlots]
 
-theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
-    chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) := by
+    chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) := by
   refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => ?_⟩ <;>
-    rcases retireFinalObject_key ec target recorder st hInv x with
-      e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨P, hP⟩⟩
+    rcases retireFinalObject_key ec target finalWord st hInv x with
+      e | ⟨-, -, hn | ⟨P, hP⟩⟩
   all_goals first
     | (rw [← e]; exact hx)
     | (rw [hn] at hx; cases hx)
-    | (rw [hU] at hx; cases hx)
     | (rw [hP] at hx; cases hx)
     | exact .of_eq (by rw [e])
     | exact .of_free (by rw [hn]; rfl)
-    | exact .of_free (by rw [hU]; rfl)
     | exact .of_free (by rw [hP]; rfl)
 
 end chainObjectsKept
@@ -1399,10 +1402,10 @@ variable {ctx : LabelingContext}
 /-- **The retire of what a final delete destroyed**, a labelled step: a node's
 line, or the registration's release, the finalisation (whose two reply pops are
 its labelled steps) and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
-    LendersStep ctx st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
+    LendersStep ctx st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact of_frame ⟨(chainObjectsKept.of_objects_eq (retireIrqNode_objects _ _)).linksShrink,
       by rw [retireIrqNode_objects]; exact hInv⟩
   · have F1 : LendersFrame st (releaseFinalRegistration target st) :=
@@ -1411,8 +1414,8 @@ theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : Sys
           .of_kept (chainObjectsKept.revokeService hI hR) (RecordsFrame.revokeService hI hR))
         target st (.refl hInv)
     exact (F1.andThenStep fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
-      of_frame ⟨(chainObjectsKept.retireFinalObject ec target recorder _ hI).linksShrink,
-        (retireFinalObject_frame ec target recorder _ hI).1⟩
+      of_frame ⟨(chainObjectsKept.retireFinalObject ec target finalWord _ hI).linksShrink,
+        (retireFinalObject_frame ec target finalWord _ hI).1⟩
 
 /-- **The finalising delete**: the slot's delete, the destroyed capabilities'
 finalisation, then the retire. -/
@@ -1467,12 +1470,18 @@ theorem threadSlotCopied {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
   have F1 := RecordsFrame.storeObject hInv (threadSlotCleared_store hT slot) (by rw [hPre]; rfl)
   have K1 := storeObject_other hInv (threadSlotCleared_store hT slot) (fun _ h => by cases h)
     (fun _ h => by cases h)
-  have F2 := F1.trans (RecordsFrame.withCdt _ ((threadSlotCleared tid.toObjId slot st).cdt.spliceNode
+  have F2 := F1.trans (RecordsFrame.withCdt _ (((threadSlotCleared tid.toObjId slot st).loseCarve
+    (st.slotFinalObject tid.toObjId slot)).cdt.spliceNode
     { cnode := tid.toObjId, slot := slot }) F1.invExt)
-  have K3 := (K1.trans (withCdt _ ((threadSlotCleared tid.toObjId slot st).cdt.spliceNode
+  have K3 := (K1.trans (withCdt _ (((threadSlotCleared tid.toObjId slot st).loseCarve
+    (st.slotFinalObject tid.toObjId slot)).cdt.spliceNode
     { cnode := tid.toObjId, slot := slot }))).trans
-      (of_linkReach (spliceDeletedCdtNode_reach _ _) F2.invExt)
-  have F3 := F2.trans (RecordsFrame.of_linkReach (spliceDeletedCdtNode_reach _ _) F2.invExt)
+      (of_linkReach (spliceDeletedCdtNode_reach
+      ((threadSlotCleared tid.toObjId slot st).loseCarve (st.slotFinalObject tid.toObjId slot))
+      { cnode := tid.toObjId, slot := slot }) F2.invExt)
+  have F3 := F2.trans (RecordsFrame.of_linkReach (spliceDeletedCdtNode_reach
+      ((threadSlotCleared tid.toObjId slot st).loseCarve (st.slotFinalObject tid.toObjId slot))
+      { cnode := tid.toObjId, slot := slot }) F2.invExt)
   rcases threadSlotCopied_cases st tid slot srcCNode srcSlot rights data with ⟨-, e⟩ | ⟨cap, -, e⟩
   · rw [e]; exact K3
   · rw [e]

@@ -50,11 +50,11 @@ theorem untypedSourceSetFull_preserves_bookkeepingAgrees {st : SystemState} {src
   untypedSourceSetFull_of (P := SystemState.bookkeepingAgrees) hB
     fun _ => setCapFreeIndex_preserves_bookkeepingAgrees hInv hB
 
-theorem cdtAddChild_preserves_bookkeepingAgrees {st : SystemState} {p c : SlotRef}
-    {op : DerivationOp} (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
-    (st.cdtAddChild p c op).bookkeepingAgrees :=
+theorem cdtAddChild_preserves_bookkeepingAgrees {q : SeLe4n.ObjId → Prop} {st : SystemState}
+    {p c : SlotRef} {op : DerivationOp} (hInv : st.objects.invExt)
+    (hB : st.bookkeepingAgreesBut q) : (st.cdtAddChild p c op).bookkeepingAgreesBut q :=
   (SystemState.cdtAddChild_reach st p c op).bookkeepingAgrees hInv
-    (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+    (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
 
 /-! ### The writes of a carve, before its window draws its id
 
@@ -93,7 +93,7 @@ theorem cdtMove_preserves_bookkeepingAgrees {st : SystemState} {old new : SlotRe
     (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
     (st.cdtMove old new).bookkeepingAgrees :=
   (SystemState.cdtMove_reach st old new).bookkeepingAgrees hInv
-    (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+    (hB.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
 
 theorem cspaceDeleteSlotCore_preserves_bookkeepingAgrees {addr : CSpaceAddr}
     {st st' : SystemState} (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees)
@@ -101,18 +101,91 @@ theorem cspaceDeleteSlotCore_preserves_bookkeepingAgrees {addr : CSpaceAddr}
   obtain ⟨_, hO, _, hS⟩ := cspaceDeleteSlotCore_ok h
   exact storeObject_preserves_bookkeepingAgrees_of_some hB hInv hS hO
 
-/-- The delete: the slot emptied, then its derivation node spliced out. -/
+/-- **The agreement after a step that rewrites the derivation tree and marks a
+range stranded at most**: given the new carve records agree with the new pools,
+the objects excused changing with them. -/
+theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_carves
+    {p q : SeLe4n.ObjId → Prop} {st : SystemState} (h : st.bookkeepingAgreesBut p)
+    {cdt : CapDerivationTree} {pools : Array ObjIdPool}
+    (hP : pools = st.idPools ∨ ∃ x, pools = strandObjId st.idPools x)
+    (hC : carvesPooled cdt.carves pools q) :
+    ({ st with cdt := cdt, idPools := pools } : SystemState).bookkeepingAgreesBut q where
+  toUnbounded := ⟨h.index, h.nodup, h.indexSet, h.types, ⟨h.presized.objectsBootSized⟩⟩
+  poolsFresh := by
+    rcases hP with rfl | ⟨x, rfl⟩
+    · exact h.poolsFresh
+    · intro k P hk y hy
+      have e := strandObjId_free st.idPools x k
+      rw [show (strandObjId st.idPools x)[k]? = some P from hk] at e
+      cases hq : st.idPools[k]? with
+      | none => rw [hq] at e; cases e
+      | some Q =>
+        rw [hq] at e
+        exact h.poolsFresh k Q hq y (Option.some.inj e ▸ hy)
+  poolsPlaced := by
+    rcases hP with rfl | ⟨x, rfl⟩
+    · exact h.poolsPlaced
+    · exact h.poolsPlaced.of_extent (strandObjId_extent _ x)
+  poolsCounted := by
+    rcases hP with rfl | ⟨x, rfl⟩
+    · exact h.poolsCounted
+    · show st.objectIndex.length + idPoolsFreeCount (strandObjId st.idPools x) ≤ maxObjects
+      rw [strandObjId_freeCount]; exact h.poolsCounted
+  indexBounded := h.indexBounded
+  carvesPooled := hC
+
+/-- **Marking an object lost keeps the agreement**, that object excused. -/
+theorem loseCarve_preserves_bookkeepingAgrees {st : SystemState} (named : UInt64)
+    (hB : st.bookkeepingAgrees) : (st.loseCarve named).bookkeepingAgreesBut (· = ⟨named⟩) :=
+  hB.of_carves (.inl rfl) (by
+    show carvesPooled (st.cdt.withCarves (·.lose _)).carves _ _
+    rw [CapDerivationTree.withCarves_carves]
+    have hL := hB.carvesPooled.lose (· = (⟨named⟩ : SeLe4n.ObjId))
+    exact ⟨hL.pooled, fun u x hr hl => (hL.stranded u x hr hl).imp (·.resolve_left id) id⟩)
+
+/-- **An object no range holds needs no excuse**: no untyped records it. -/
+theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.excused
+    {st : SystemState} {x : SeLe4n.ObjId} (h : st.bookkeepingAgreesBut (· = x))
+    (hx : poolIndexOf? st.idPools x = none) : st.bookkeepingAgrees :=
+  h.of_carves (cdt := st.cdt) (.inl rfl) ⟨h.carvesPooled.pooled, fun u y hy hl =>
+    .inr ((h.carvesPooled.stranded u y hy hl).resolve_left fun e => by
+      subst e
+      obtain ⟨k, -, hk⟩ := h.carvesPooled.pooled u y hy
+      rw [hx] at hk; cases hk)⟩
+
+/-- No range holds an id outside every placed range. -/
+theorem poolIndexOf?_none_of_placed {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+    {x : SeLe4n.ObjId}
+    (hx : x.toNat = 0 ∨ isIrqNodeObjId InterruptLineSet.capacity x = true) :
+    poolIndexOf? pools x = none := by
+  unfold poolIndexOf?
+  rw [Array.findIdx?_eq_none_iff]
+  intro P hP
+  obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.mp hP
+  obtain ⟨h0, hN⟩ := h.clear k _ (Array.getElem?_eq_getElem hk)
+  cases hH : (pools[k]).holds x with
+  | false => rfl
+  | true =>
+    simp only [ObjIdPool.holds, Bool.and_eq_true, decide_eq_true_eq] at hH
+    rcases hx with hx | hx
+    · omega
+    · rw [hN x hH.1 hH.2] at hx; cases hx
+
+/-- The delete: the slot emptied, its object marked lost when it was the last to
+name it, then its derivation node spliced out. -/
 theorem cspaceDeleteSlot_preserves_bookkeepingAgrees {addr : CSpaceAddr}
     {st st' : SystemState} (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees)
     (h : cspaceDeleteSlot addr st = .ok ((), st')) :
-    st'.objects.invExt ∧ st'.bookkeepingAgrees := by
+    st'.objects.invExt ∧
+      st'.bookkeepingAgreesBut (· = ⟨st.slotFinalObject addr.cnode addr.slot⟩) := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   obtain ⟨_, _, _, hS⟩ := cspaceDeleteSlotCore_ok hC
   have hIC := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
-  exact ⟨(spliceDeletedCdtNode_reach stC addr).invExt hIC,
-    (spliceDeletedCdtNode_reach stC addr).bookkeepingAgrees hIC
-      ((cspaceDeleteSlotCore_preserves_bookkeepingAgrees hInv hB hC).of_objects_ghosts rfl
-        ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)⟩
+  exact ⟨(spliceDeletedCdtNode_reach _ addr).invExt hIC,
+    (spliceDeletedCdtNode_reach _ addr).bookkeepingAgrees hIC
+      ((loseCarve_preserves_bookkeepingAgrees _
+        (cspaceDeleteSlotCore_preserves_bookkeepingAgrees hInv hB hC)).of_objects_ghosts rfl
+        ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)⟩
 
 theorem cspaceCopy_preserves_bookkeepingAgrees {src dst : CSpaceAddr} {mask : AccessRightSet} {st st' : SystemState}
     (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees)
@@ -222,9 +295,10 @@ theorem mintReplyCapWithCdt_preserves_bookkeepingAgrees {src dst : CSpaceAddr}
 
 /-- A step that writes roots as roots, tables as tables and none of the ghosts
 keeps the agreement. -/
-theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgrees.of_vspaceObjectOnlyWrite
-    {st st' : SystemState} (h : st.bookkeepingAgrees) (hW : vspaceObjectOnlyWrite st st')
-    (hG : SystemState.ghostsKept st' st) : st'.bookkeepingAgrees :=
+theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_vspaceObjectOnlyWrite
+    {p : SeLe4n.ObjId → Prop} {st st' : SystemState} (h : st.bookkeepingAgreesBut p)
+    (hW : vspaceObjectOnlyWrite st st')
+    (hG : SystemState.ghostsKept st' st) : st'.bookkeepingAgreesBut p :=
   h.of_kept ⟨hG.index, hG.indexSet, hG.types, fun x => by
     rcases hW x with e | ⟨⟨r, hr⟩, ⟨r', hr'⟩⟩ | ⟨_, _, hr, hr', -⟩
     · rw [e]
@@ -237,7 +311,8 @@ theorem withAsidEntry_bookkeepingKept (st : SystemState) (a : SeLe4n.ASID) (w : 
     SystemState.BookkeepingKept (st.withAsidEntry a w) st := by
   have hE := SystemState.withAsidEntry_eq_objects st a w
   refine ⟨by rw [hE], by rw [hE], by rw [hE], fun x => ?_,
-    by rw [SystemState.withAsidEntry_objects_capacity]; exact Nat.le_refl _, by rw [hE]⟩
+    by rw [SystemState.withAsidEntry_objects_capacity]; exact Nat.le_refl _,
+    ⟨by rw [hE], by rw [hE]⟩⟩
   rcases SystemState.withAsidEntry_objects st a w x with e | ⟨⟨p, hp⟩, ⟨p', hp'⟩⟩
   · rw [e]
   · rw [hp, hp']; rfl
@@ -267,7 +342,7 @@ theorem unmapPageState_ghostsKept (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
           st :=
         (storeObjectState_ghostsKept (old := .vspaceRoot root) (obj := .vspaceRoot (root.unmapPage vaddr))
           (st := Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
-          (by rw [Architecture.recordPhysicalWrites_objects]; exact hO) rfl).trans ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+          (by rw [Architecture.recordPhysicalWrites_objects]; exact hO) rfl).trans ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
       have hG := (writeSlotEntryState_ghostsKept rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _).trans hG
       dsimp only
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hG ⊢
@@ -292,8 +367,8 @@ theorem performDetachWrites_ghostsKept (st : SystemState) (root : VSpaceRoot)
   rw [Architecture.detachIcacheBroadcast_eq_with]
   split
   · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]
-    exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
-  · exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+    exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
 
 theorem detachPageTablesState_ghostsKept :
     ∀ (os : List (SeLe4n.ObjId × PageTableInstall)) (st : SystemState),
@@ -316,10 +391,10 @@ theorem detachPageTablesState_ghostsKept :
 /-- **The teardown keeps the agreement**: it writes roots as roots, tables as
 tables and no ghost. -/
 theorem finaliseDestroyedCapabilities_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (named : List SeLe4n.ObjId) (pages : List MappedPage) {st st' : SystemState}
-    (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees)
+    (named : List SeLe4n.ObjId) (pages : List MappedPage) {p : SeLe4n.ObjId → Prop}
+    {st st' : SystemState} (hInv : st.objects.invExt) (hB : st.bookkeepingAgreesBut p)
     (h : finaliseDestroyedCapabilities ec named pages st = .ok ((), st')) :
-    st'.objects.invExt ∧ st'.bookkeepingAgrees := by
+    st'.objects.invExt ∧ st'.bookkeepingAgreesBut p := by
   obtain ⟨hI', -, -, -, hV⟩ := finaliseDestroyedCapabilities_slots ec _ _ st st' hInv h
   have hG : SystemState.ghostsKept st' st := by
     rw [finaliseDestroyedCapabilities_eq_ok_state] at h
@@ -355,43 +430,9 @@ theorem finaliseDestroyedCapabilities_idPools (ec : Concurrency.CoreId)
   simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
   subst h
   unfold finaliseDestroyedCapabilitiesState
-  exact ((unmapLivePagesState_ghostsKept ec _ _).trans (detachPageTablesState_ghostsKept _ _)).pools
+  exact ((unmapLivePagesState_ghostsKept ec _ _).trans (detachPageTablesState_ghostsKept _ _)).pools.1
 
 /-! ### The retire -/
-
-theorem storeUntypedWith_preserves_bookkeepingAgrees (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
-    (st.storeUntypedWith w f).bookkeepingAgrees := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]; exact hB
-  | some o =>
-    cases o with
-    | untyped U =>
-      exact storeObject_preserves_bookkeepingAgrees_of_some hB hInv
-        (SystemState.storeObject_untyped_eq_storeUntypedWith hW f) hW
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW]; exact hB)
-
-theorem reparentChildren_preserves_bookkeepingAgrees (recorder : UInt64) :
-    ∀ (kids : List UntypedChild) (st : SystemState), st.objects.invExt →
-      st.objects.size < st.objects.capacity → st.bookkeepingAgrees →
-      (reparentChildren recorder kids st).bookkeepingAgrees
-  | [], _, _, _, hB => hB
-  | c :: rest, st, hInv, hSz, hB => by
-    simp only [reparentChildren]
-    obtain ⟨hI1, hS1, -⟩ := storeUntypedWith_frame st c.objId
-      (fun U => { U with parentWord := recorder }) hInv hSz
-    exact reparentChildren_preserves_bookkeepingAgrees recorder rest _ hI1 hS1
-      (storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hInv hB)
-
-theorem retireUnrecord_preserves_bookkeepingAgrees (recorder : UInt64) (x : SeLe4n.ObjId)
-    (st : SystemState) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
-    (hB : st.bookkeepingAgrees) : (retireUnrecord recorder x st).bookkeepingAgrees := by
-  have hR := reparentChildren_preserves_bookkeepingAgrees recorder (retiredChildren st x) st
-    hInv hSz hB
-  obtain ⟨hI0, -⟩ := reparentChildren_frame recorder (retiredChildren st x) st hInv hSz
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  exact storeUntypedWith_preserves_bookkeepingAgrees _ _ _ hI0 hR
 
 theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
@@ -430,47 +471,62 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
       · exact hB2
       · generalize withObjectErased _ id = st2 at hB2 ⊢
         exact hB2.of_objects_ghosts rfl
-          ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+          ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   · unfold retireCarvedObject
     rw [if_neg hG]
     exact hB
 
-theorem retireRecordedObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
+theorem retireMemoryObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
+    (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
     (hSz : st.objects.size < st.objects.capacity) (hB : st.bookkeepingAgrees) :
-    (retireRecordedObject ec recorder x st).bookkeepingAgrees := by
-  obtain ⟨i1, room1, -⟩ := retireUnrecord_frame recorder x st hInv hSz
-  have hB1 := retireUnrecord_preserves_bookkeepingAgrees recorder x st hInv hSz hB
-  have hB2 := retireCarvedObject_preserves_bookkeepingAgrees _ x i1 room1 hB1
-  unfold retireRecordedObject
-  dsimp only
+    (retireMemoryObject ec x st).bookkeepingAgrees := by
+  have hB2 := retireCarvedObject_preserves_bookkeepingAgrees st x hInv hSz hB
+  unfold retireMemoryObject
   split
   · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _ (retireCarvedObject _ x)
     rw [hR]
-    exact hB2.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+    exact hB2.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   · exact hB2
 
+/-- **The object a delete left without a capability is accounted for by the
+retire**: it leaves the carve records with the store, or its range is marked
+stranded; so the agreement holds with no object excused. -/
 theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
-    (hB : st.bookkeepingAgrees) : (retireFinalObject ec target recorder st).bookkeepingAgrees := by
-  unfold retireFinalObject
-  split
-  · exact hB
-  split
-  · next hSz =>
-    dsimp only
+    (target named : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (hT : target = 0 ∨ target = named)
+    (hB : st.bookkeepingAgreesBut (· = ⟨named⟩)) :
+    (retireFinalObject ec target named st).bookkeepingAgrees := by
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨h0, hSz, -, -, e⟩
+  · rw [e]
+    unfold strandFinalObject strandFinalPools
+    by_cases hz : named = 0
+    · subst hz
+      rw [if_pos rfl]
+      exact hB.excused (poolIndexOf?_none_of_placed hB.poolsPlaced (.inl rfl))
+    · rw [if_neg hz]
+      exact hB.of_carves (cdt := st.cdt) (.inr ⟨_, rfl⟩) hB.carvesPooled.strand
+  · obtain rfl := hT.resolve_left h0
+    rw [e]
+    have hR : (st.retireCarve ⟨target⟩).bookkeepingAgrees :=
+      hB.of_carves (.inl rfl) (by
+        show carvesPooled (st.cdt.withCarves (·.retire _)).carves _ _
+        rw [CapDerivationTree.withCarves_carves]
+        exact hB.carvesPooled.retire)
+    obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz
+    refine retireMemoryObject_preserves_bookkeepingAgrees ec _ _ i0 room0 ?_
+    unfold eraseRetiredObject
     split
-    · obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame st _ hInv hSz
-      refine retireRecordedObject_preserves_bookkeepingAgrees ec recorder _ _ i0 room0 ?_
-      unfold eraseRetiredObject
-      split
-      · next hE =>
-        refine withObjectErased_preserves_bookkeepingAgrees st _ hB hInv hSz fun hN => ?_
-        simp [erasableKindAt, passiveKindAt, schedulingKindAt,
-          SystemState.getObjectType?_eq_none_of_getElem hN] at hE
-      · exact hB
-    · exact hB
-  · exact hB
+    · next hE =>
+      refine withObjectErased_preserves_bookkeepingAgrees _ _ hR hInv hSz fun hN => ?_
+      simp [erasableKindAt, passiveKindAt, schedulingKindAt,
+        SystemState.getObjectType?_eq_none_of_getElem hN] at hE
+    · exact hR
+
+/-- The retire target is the object the slot was the last to name, or none. -/
+theorem slotRetireTarget_zero_or_final (st : SystemState) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) : slotRetireTarget st cnode slot = 0 ∨
+      slotRetireTarget st cnode slot = st.slotFinalObject cnode slot :=
+  Decidable.byCases .inl fun h => .inr (slotRetireTarget_eq_final h)
 
 /-- **The finalising delete keeps the agreement**: the delete, the teardown, and
 the retire — a node's line, or the finalisation and the object's erase. -/
@@ -482,21 +538,29 @@ theorem cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees (ec : Concurrency
   obtain ⟨hI1, hB1⟩ := cspaceDeleteSlot_preserves_bookkeepingAgrees hInv hB hD
   obtain ⟨hI2, hB2⟩ := finaliseDestroyedCapabilities_preserves_bookkeepingAgrees ec _ _ hI1 hB1 hF
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-      (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+      (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨hN, hR⟩ | ⟨-, hR⟩
   · rw [hR]
+    have hF := (slotRetireTarget_zero_or_final st addr.cnode addr.slot).resolve_left
+      (retireTargetsIrqNode_ne_zero hN)
+    unfold retireTargetsIrqNode at hN
+    rw [Bool.and_eq_true] at hN
+    have hB3 := hB2.excused (poolIndexOf?_none_of_placed hB2.poolsPlaced (.inr (hF ▸ hN.2)))
     refine ⟨by rw [retireIrqNode_objects]; exact hI2,
-      hB2.of_objects_ghosts (retireIrqNode_objects _ _) ⟨?_, ?_, ?_, ?_, ?_, ?_,
+      hB3.of_objects_ghosts (retireIrqNode_objects _ _) ⟨?_, ?_, ?_, ?_, ?_, ?_,
         .of_objects_eq (retireIrqNode_objects _ _)⟩⟩
     · exact Architecture.setIrqLineSignal_objectIndex _ _ _
     · exact Architecture.setIrqLineSignal_objectIndexSet _ _ _
     · exact congrArg (·.objectTypes) (Architecture.setIrqLineSignal_lifecycle _ _ _)
     · rw [retireIrqNode_objects]; exact Nat.le_refl _
-    · exact Architecture.setIrqLineSignal_idPools _ _ _
+    · refine ⟨Architecture.setIrqLineSignal_idPools _ _ _, ?_⟩
+      unfold retireIrqNode
+      rw [Architecture.setIrqLineSignal_cdt, CapDerivationTree.withIrqLineIssued_carves]
     · exact Architecture.setIrqLineSignal_asidPools _ _ _
   · rw [hR]
     have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
     exact ⟨(retireFinalObject_frame ec _ _ _ hFr.invExt).1,
-      retireFinalObject_preserves_bookkeepingAgrees ec _ _ _ hFr.invExt (hFr.bookkeepingAgrees hB2)⟩
+      retireFinalObject_preserves_bookkeepingAgrees ec _ _ _ hFr.invExt
+        (slotRetireTarget_zero_or_final st addr.cnode addr.slot) (hFr.bookkeepingAgrees hB2)⟩
 
 theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
@@ -509,13 +573,24 @@ theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt64) (st : 
 then writes the tree and its links. -/
 theorem exchangeSlots_preserves_bookkeepingAgrees {st : SystemState} (hInv : st.objects.invExt)
     (hB : st.bookkeepingAgrees) (a b : SlotRef) :
-    (st.exchangeSlots a b).objects.invExt ∧ (st.exchangeSlots a b).bookkeepingAgrees :=
-  ⟨SystemState.exchangeSlots_invExt hInv a b,
-    SystemState.exchangeSlots_closed SystemState.bookkeepingAgrees
-      (fun _ _ _ _ _ hI h hO _ _ hS => storeObject_preserves_bookkeepingAgrees_of_some h hI hS hO)
-      (fun _ _ h => h.of_objects_ghosts rfl
-        ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, .of_objects_eq rfl⟩)
-      (fun _ _ hI h hR => hR.bookkeepingAgrees hI h) hInv a b hB⟩
+    (st.exchangeSlots a b).objects.invExt ∧ (st.exchangeSlots a b).bookkeepingAgrees := by
+  refine ⟨SystemState.exchangeSlots_invExt hInv a b, ?_⟩
+  cases ha : st.slotCapAt a with
+  | none => unfold SystemState.exchangeSlots; rw [ha]; exact hB
+  | some ca =>
+    cases hb : st.slotCapAt b with
+    | none => unfold SystemState.exchangeSlots; rw [ha, hb]; exact hB
+    | some cb =>
+      obtain ⟨oa, st1, ob, st2, hOa, -, -, h1, hOb, -, -, h2, hE⟩ :=
+        SystemState.exchangeSlots_decompose hInv ha hb
+      have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv h1
+      have hI2 := storeObject_preserves_objects_invExt _ _ _ _ hI1 h2
+      have hB2 := storeObject_preserves_bookkeepingAgrees_of_some
+        (storeObject_preserves_bookkeepingAgrees_of_some hB hInv h1 hOa) hI1 h2 hOb
+      rw [hE]
+      have hL := SystemState.cdtExchange_reach st2 a b
+      exact hL.bookkeepingAgrees hI2 (hB2.of_objects_ghosts rfl
+          ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, .of_objects_eq rfl⟩)
 
 /-- **The finalising revocation keeps the agreement**: a run of finalising
 deletes and finalisations. -/
@@ -545,14 +620,18 @@ theorem threadSlotCopied_preserves_bookkeepingAgrees {st : SystemState} {tid : S
     {t : TCB} (hInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64)
     (hB : st.bookkeepingAgrees) :
-    (threadSlotCopied st tid slot srcCNode srcSlot rights data).bookkeepingAgrees := by
+    (threadSlotCopied st tid slot srcCNode srcSlot rights data).bookkeepingAgreesBut
+      (· = ⟨st.slotFinalObject tid.toObjId slot⟩) := by
   have hS := threadSlotCleared_store hT slot
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
   have hBC := storeObject_preserves_bookkeepingAgrees_of_some hB hInv hS
     ((SystemState.getTcb?_eq_some_iff st tid t).mp hT)
-  have hR := spliceDeletedCdtNode_reach (threadSlotCleared tid.toObjId slot st)
+  have hR := spliceDeletedCdtNode_reach ((threadSlotCleared tid.toObjId slot st).loseCarve
+      (st.slotFinalObject tid.toObjId slot))
     { cnode := tid.toObjId, slot := slot }
-  have hBD := hR.bookkeepingAgrees hInvC (hBC.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+  have hBD := hR.bookkeepingAgrees hInvC
+    ((loseCarve_preserves_bookkeepingAgrees _ hBC).of_objects_ghosts rfl
+      ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
   have hID := hR.invExt hInvC
   rcases threadSlotCopied_cases st tid slot srcCNode srcSlot rights data with ⟨-, e⟩ | ⟨cap, -, e⟩
   · rw [e]; exact hBD
@@ -571,7 +650,9 @@ theorem threadSlotSet_preserves_bookkeepingAgrees (ec : Concurrency.CoreId) {st 
   unfold threadSlotSet
   dsimp only
   exact ⟨(retireFinalObject_frame ec _ _ _ hI).1, retireFinalObject_preserves_bookkeepingAgrees
-    ec _ _ _ hI (threadSlotCopied_preserves_bookkeepingAgrees hInv hT slot srcCNode srcSlot rights data hB)⟩
+    ec _ _ _ hI ((threadSlotRetireTarget_eq st tid.toObjId slot).elim .inl fun e =>
+      e ▸ slotRetireTarget_zero_or_final st tid.toObjId slot)
+    (threadSlotCopied_preserves_bookkeepingAgrees hInv hT slot srcCNode srcSlot rights data hB)⟩
 
 theorem copyThreadSpaces_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
     {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64}

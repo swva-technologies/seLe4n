@@ -29,8 +29,7 @@ notification, a reply or a CNode goes the same way when seL4's `finaliseCap`
 would have nothing to cancel (`passiveObjectQuiescent`, read off the object's
 own links) and nothing names it outside a slot (`passiveObjectRetirable`: no
 service registration, no interrupt handler); it leaves the store
-first (`eraseRetiredObject`), then its recorder's list.  No object names a
-quiescent one by id under the reachable invariants
+(`eraseRetiredObject`).  No object names a quiescent one by id under the reachable invariants
 (`passiveObjectQuiescent.namedByNone`), so the guard walks no object table.  One
 that fails either check outlives its last capability, recorded; its
 finalisation (`finaliseFinalObject`) is what brings it here.
@@ -43,35 +42,22 @@ untyped, or a passive kernel kind.  Under the capability bundle a final capabili
 is the only slot naming its object (`capIsFinal_iff_capFinalSpec`), so once the
 slot is emptied no slot names it.
 
-**What the untyped's child list needs.**  seL4 records nothing in an untyped
+**What the proofs record of a carve.**  seL4 records nothing in an untyped
 but its capability's free index: a carved object is found through the mapping
-database alone.  This model's untypeds keep a child list besides
-(`UntypedObject.children`), which the capability bundle reads: every child it
-records is in the store (`TreeShapeOver.childLive`) and an object is recorded
-by one untyped at most (`childUnique`).  So retiring an object takes it out of
-the one list that records it too (`retireUnrecord`).  The recorder
-is found before the slot is emptied (`recorderWord`): the slot's ancestors are
-read through their parent words, each ancestor's capability naming an untyped
-whose list records the object being the answer — the carve made the object's
-capability a child of the capability it was carved through, and an object's
-capabilities lie below every capability to its recorder (`carvedBelow`) — and
-when none does, the store's untypeds are searched (`recorderInStore`), which
-is what an object no untyped records (a boot object) costs.  Removing an
-object from a list that records it shrinks the "carved from" relation and
-leaves every other record, so `childLive`, `childUnique` and `carvedBelow`
-hold after the retire (`TreeShapeOver.retire`).
+database alone.  Here too the compiled kernel records nothing; the proofs keep
+which untyped each object was carved from beside the derivation tree
+(`CapDerivationTree.carves`), and the capability bundle reads it: every recorded
+object is in the store (`TreeShapeOver.childLive`), is recorded once
+(`childUnique`), and is named by some slot or marked lost (`recordedNamed`).  A
+delete marks the object its capability was the last to name before it empties
+the slot (`SystemState.loseCarve`), and retiring the object takes it out of the
+records, its recorder adopting its children as seL4's mapping database splices
+a deleted node's children into its parent (`SystemState.retireCarve`).
 
-**An untyped that still records children** (part 26, `v0.36.139`) is retired
-like any other, its children handed to its recorder as seL4's mapping database
-splices a deleted node's children into its parent: the recorder records each
-child in place of the untyped, its offset rebased onto the untyped's
-(`childListAdopt`), and each child untyped names the recorder as its parent
-(`reparentChildren`).  A child keeps its record, so the recorder's reset still
-refuses while it lives (`retypeResetAdmitted`) and no carve is handed its memory; "carved from" only shrinks, since a
-record moved up a level was carved from the recorder through the retired
-untyped.  An untyped no untyped records (a boot untyped) leaves its children
-recorded by none; its region is then covered by no untyped, so nothing carves
-from it again.
+**An object the finalisation leaves in use** outlives its last capability: it
+stays recorded and lost, and its id range is marked (`strandFinalObject`,
+`ObjIdPool.stranded`), so no untyped of the range is reset while it lives
+(`retypeResetAdmitted`) and no carve is handed its memory.
 
 **An address-space root** leaves the ASID table with it (`retireCarvedObject`
 erases its entry and records the ASID's invalidation), and its ASID gets one
@@ -89,373 +75,11 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 -- ============================================================================
--- §1  An untyped's child list, read and shrunk without a closure
--- ============================================================================
-
-/-- **Whether a child list records `x`**: the list walked in place, so no
-closure or `Option` is built. -/
-def childListRecords : List UntypedChild → SeLe4n.ObjId → Bool
-  | [], _ => false
-  | ch :: rest, x => ch.objId == x || childListRecords rest x
-
-/-- **A child list without its records of `x`**: `List.filter`, written as a
-recursion so an exclusively owned list is rewritten in place. -/
-def childListErase : List UntypedChild → SeLe4n.ObjId → List UntypedChild
-  | [], _ => []
-  | ch :: rest, x => if ch.objId == x then childListErase rest x else ch :: childListErase rest x
-
-theorem childListRecords_iff (l : List UntypedChild) (x : SeLe4n.ObjId) :
-    childListRecords l x = true ↔ ∃ ch ∈ l, ch.objId = x := by
-  induction l with
-  | nil => simp [childListRecords]
-  | cons ch rest ih => simp [childListRecords, ih]
-
-theorem mem_childListErase {l : List UntypedChild} {x : SeLe4n.ObjId} {ch : UntypedChild} :
-    ch ∈ childListErase l x ↔ ch ∈ l ∧ ch.objId ≠ x := by
-  induction l with
-  | nil => simp [childListErase]
-  | cons c rest ih =>
-    unfold childListErase
-    by_cases h : c.objId = x
-    · simp only [h, beq_self_eq_true, ↓reduceIte, ih, List.mem_cons]
-      constructor
-      · rintro ⟨hm, hn⟩; exact ⟨Or.inr hm, hn⟩
-      · rintro ⟨rfl | hm, hn⟩
-        · exact absurd h hn
-        · exact ⟨hm, hn⟩
-    · have hb : (c.objId == x) = false := by simpa using h
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, List.mem_cons, ih]
-      constructor
-      · rintro (rfl | ⟨hm, hn⟩)
-        · exact ⟨Or.inl rfl, h⟩
-        · exact ⟨Or.inr hm, hn⟩
-      · rintro ⟨rfl | hm, hn⟩
-        · exact Or.inl rfl
-        · exact Or.inr ⟨hm, hn⟩
-
-theorem childListErase_eq_filter (l : List UntypedChild) (x : SeLe4n.ObjId) :
-    childListErase l x = l.filter (fun ch => ch.objId != x) := by
-  induction l with
-  | nil => rfl
-  | cons c rest ih =>
-    unfold childListErase
-    by_cases h : c.objId = x
-    · simp [h, ih]
-    · have hb : (c.objId == x) = false := by simpa using h
-      simp [hb, ih, h]
-
-/-- **Child records moved one level up**: each offset rebased by `b`, the offset
-of the untyped that recorded them within its own recorder. -/
-def childListRebase : List UntypedChild → Nat → List UntypedChild
-  | [], _ => []
-  | c :: rest, b => { c with offset := b + c.offset } :: childListRebase rest b
-
-/-- **seL4's derivation splice on a child list**: each record of `x` replaced by
-`xs`, `x`'s own children (less any record of `x` itself), rebased onto that
-record's offset.  With `xs` empty it is `childListErase` (`childListAdopt_nil`). -/
-noncomputable def childListAdopt : List UntypedChild → SeLe4n.ObjId → List UntypedChild → List UntypedChild
-  | [], _, _ => []
-  | ch :: rest, x, xs =>
-    if ch.objId == x then childListRebase (childListErase xs x) ch.offset ++ childListAdopt rest x xs
-    else ch :: childListAdopt rest x xs
-
-theorem mem_childListRebase {l : List UntypedChild} {b : Nat} {c : UntypedChild} :
-    c ∈ childListRebase l b → ∃ c0 ∈ l, c0.objId = c.objId := by
-  induction l with
-  | nil => simp [childListRebase]
-  | cons a rest ih =>
-    intro h
-    simp only [childListRebase, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨a, List.mem_cons_self, rfl⟩
-    · obtain ⟨c0, hm, he⟩ := ih h; exact ⟨c0, List.mem_cons_of_mem _ hm, he⟩
-
-theorem childListRebase_nil (b : Nat) : childListRebase [] b = [] := rfl
-
-theorem childListAdopt_nil (l : List UntypedChild) (x : SeLe4n.ObjId) :
-    childListAdopt l x [] = childListErase l x := by
-  induction l with
-  | nil => rfl
-  | cons ch rest ih =>
-    unfold childListAdopt childListErase
-    split <;> simp [ih, childListRebase]
-
-theorem mem_childListAdopt {l xs : List UntypedChild} {x : SeLe4n.ObjId} {c : UntypedChild}
-    (h : c ∈ childListAdopt l x xs) :
-    c.objId ≠ x ∧ ((c ∈ l) ∨ (childListRecords l x = true ∧ ∃ c0 ∈ xs, c0.objId = c.objId)) := by
-  induction l with
-  | nil => simp [childListAdopt] at h
-  | cons ch rest ih =>
-    unfold childListAdopt at h
-    by_cases hx : ch.objId = x
-    · simp only [hx, beq_self_eq_true, ↓reduceIte, List.mem_append] at h
-      rcases h with h | h
-      · obtain ⟨c0, hm, he⟩ := mem_childListRebase h
-        have := mem_childListErase.mp hm
-        refine ⟨he ▸ this.2, .inr ⟨?_, c0, this.1, he⟩⟩
-        simp [childListRecords, hx]
-      · obtain ⟨hn, h'⟩ := ih h
-        refine ⟨hn, ?_⟩
-        rcases h' with h' | ⟨_, h'⟩
-        · exact .inl (List.mem_cons_of_mem _ h')
-        · exact .inr ⟨by simp [childListRecords, hx], h'⟩
-    · have hb : (ch.objId == x) = false := by simpa using hx
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, List.mem_cons] at h
-      rcases h with rfl | h
-      · exact ⟨hx, .inl List.mem_cons_self⟩
-      · obtain ⟨hn, h'⟩ := ih h
-        refine ⟨hn, ?_⟩
-        rcases h' with h' | ⟨hr, h'⟩
-        · exact .inl (List.mem_cons_of_mem _ h')
-        · exact .inr ⟨by simp [childListRecords, hr], h'⟩
-
-theorem childListAdopt_of_not_records {l : List UntypedChild} {x : SeLe4n.ObjId}
-    (kids : List UntypedChild) (h : childListRecords l x = false) : childListAdopt l x kids = l := by
-  induction l with
-  | nil => rfl
-  | cons ch rest ih =>
-    simp only [childListRecords, Bool.or_eq_false_iff] at h
-    unfold childListAdopt
-    rw [if_neg (by simpa using h.1), ih h.2]
-
-/-- **`x`'s children spliced onto `tail`**: each record of `x` dropped, the rest
-rebased by `b`, then `tail`, in one recursion, so an exclusively owned list has
-each of its cells rewritten in place (`childListSpliceOnto_eq`). -/
-def childListSpliceOnto : List UntypedChild → SeLe4n.ObjId → Nat → List UntypedChild →
-    List UntypedChild
-  | [], _, _, tail => tail
-  | c :: r, x, b, tail =>
-    if c.objId == x then childListSpliceOnto r x b tail
-    else { c with offset := b + c.offset } :: childListSpliceOnto r x b tail
-
-theorem childListSpliceOnto_eq (xs : List UntypedChild) (x : SeLe4n.ObjId) (b : Nat)
-    (tail : List UntypedChild) :
-    childListSpliceOnto xs x b tail = childListRebase (childListErase xs x) b ++ tail := by
-  induction xs with
-  | nil => rfl
-  | cons c r ih =>
-    unfold childListSpliceOnto childListErase
-    split <;> simp [ih, childListRebase]
-
-/-- **The compiled `childListAdopt`**: at a record of `x` that is the list's last,
-`x`'s children are spliced onto the rest (`childListSpliceOnto`), the only use
-of `xs`, so its cells are rewritten in place; the specification's splice kept
-`xs` for the rest of the walk and so copied each cell of it.  Proven equal
-(`childListAdopt_eq_impl`). -/
-def childListAdoptImpl : List UntypedChild → SeLe4n.ObjId → List UntypedChild → List UntypedChild
-  | [], _, _ => []
-  | ch :: rest, x, xs =>
-    if ch.objId == x then
-      if childListRecords rest x then
-        childListRebase (childListErase xs x) ch.offset ++ childListAdoptImpl rest x xs
-      else childListSpliceOnto xs x ch.offset rest
-    else ch :: childListAdoptImpl rest x xs
-
-@[csimp] theorem childListAdopt_eq_impl : @childListAdopt = @childListAdoptImpl := by
-  funext l x xs
-  induction l with
-  | nil => rfl
-  | cons ch rest ih =>
-    unfold childListAdopt childListAdoptImpl
-    split
-    · split
-      · rw [ih]
-      · next hr =>
-        rw [childListSpliceOnto_eq,
-          childListAdopt_of_not_records _ (by simpa using hr)]
-    · rw [ih]
-
--- ============================================================================
--- §2  The untyped that records an object
--- ============================================================================
-
-/-- **Whether the untyped at `w` records `x`** in its child list. -/
-@[inline] def untypedRecordsChild (st : SystemState) (w x : SeLe4n.ObjId) : Bool :=
-  match st.getUntyped? w with
-  | some U => childListRecords U.children x
-  | none => false
-
-theorem untypedRecordsChild_iff (st : SystemState) (w x : SeLe4n.ObjId) :
-    untypedRecordsChild st w x = true ↔ SystemState.recordsChild st.getUntyped? w x := by
-  unfold untypedRecordsChild SystemState.recordsChild
-  cases h : st.objects[w]? with
-  | none => simp [SystemState.getUntyped?, h]
-  | some o =>
-    cases o <;> simp [SystemState.getUntyped?, h, childListRecords_iff]
-
-/-- The most slots `recorderAbove` climbs before the store is searched instead: a
-fixed bound, so no derivation tree lengthens the climb. -/
-noncomputable def recorderClimb : Nat := 64
-
-/-- **The recorder among the slots a slot is reached from**, as a word (the id
-of the untyped, `0` for none): the climb follows each slot's previous link, which
-names the sibling before it or, for a first child, its parent, and the first of
-them whose capability names an untyped recording `x` gives the answer.  At most
-`fuel` slots, `recorderClimb` in the kernel.  Word reads only. -/
-def recorderAbove (st : SystemState) (x : SeLe4n.ObjId) :
-    Nat → SeLe4n.ObjId → SeLe4n.Slot → UInt64
-  | 0, _, _ => 0
-  | n + 1, cnode, slot =>
-    let pc := st.slotLinkNodeWord cnode slot .prev
-    if pc = 0 then 0
-    else
-      let pn : SeLe4n.ObjId := ⟨pc⟩
-      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .prev⟩
-      match st.slotCapAt ⟨pn, ps⟩ with
-      | some k =>
-        match k.target with
-        | .object w =>
-          if untypedRecordsChild st w x then w.word else recorderAbove st x n pn ps
-        | _ => recorderAbove st x n pn ps
-      | none => recorderAbove st x n pn ps
-
-/-- **The recorder of `x` searched for in the store**, as a word: the first
-untyped the object table holds whose child list records `x`. -/
-def recorderInStore (st : SystemState) (x : SeLe4n.ObjId) : UInt64 :=
-  st.objects.fold 0 fun acc k o =>
-    if acc != 0 then acc
-    else
-      match o with
-      | .untyped U => if childListRecords U.children x then k.word else 0
-      | _ => 0
-
-/-- **The untyped recording `x`**, read before the capability in slot `slot` of
-`cnode` is destroyed, as a word: the slots before and above it
-first (`recorderAbove`), then the store (`recorderInStore`). -/
-noncomputable def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
-    (slot : SeLe4n.Slot) : UInt64 :=
-  let w := recorderAbove st x recorderClimb cnode slot
-  if w != 0 then w else recorderInStore st x
-
-/-- `recorderWord` with the bound as a literal, so the image holds no constant for
-it; `recorderClimb` is the one owner (`recorderWord_eq_literal`). -/
-@[inline] def recorderWordLiteral (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
-    (slot : SeLe4n.Slot) : UInt64 :=
-  let w := recorderAbove st x 64 cnode slot
-  if w != 0 then w else recorderInStore st x
-
-@[csimp] theorem recorderWord_eq_literal : @recorderWord = @recorderWordLiteral := rfl
-
-theorem recorderAbove_spec (st : SystemState) (x : SeLe4n.ObjId) :
-    ∀ (n : Nat) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot),
-      recorderAbove st x n cnode slot = 0 ∨
-        ∃ w, recorderAbove st x n cnode slot = w.word ∧ untypedRecordsChild st w x = true
-  | 0, _, _ => .inl rfl
-  | n + 1, cnode, slot => by
-    unfold recorderAbove
-    dsimp only
-    split
-    · exact .inl rfl
-    · split
-      · split
-        · split
-          · next w _ hR => exact .inr ⟨w, rfl, hR⟩
-          · exact recorderAbove_spec st x n _ _
-        · exact recorderAbove_spec st x n _ _
-      · exact recorderAbove_spec st x n _ _
-
-/-- The store search's body: an answer found is kept, otherwise an untyped
-recording `x` gives its word. -/
-private theorem recorderInStore_step {x : SeLe4n.ObjId} {acc : UInt64} {k : SeLe4n.ObjId}
-    {o : KernelObject} :
-    (if acc != 0 then acc
-      else match o with
-        | .untyped U => if childListRecords U.children x then k.word else 0
-        | _ => 0) = 0 → acc = 0 ∧ ∀ U, o = .untyped U → k.word ≠ 0 → childListRecords U.children x = false := by
-  intro h
-  by_cases ha : acc = 0
-  · subst ha
-    refine ⟨rfl, fun U hU hk => ?_⟩
-    subst hU
-    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-    cases hr : childListRecords U.children x
-    · rfl
-    · rw [hr] at h; exact absurd h hk
-  · simp [ha] at h
-
-/-- **What the store search answers**: a word it gives names an untyped
-recording `x`, and when it gives none, no untyped but one at the null id records `x`. -/
-theorem recorderInStore_spec (st : SystemState) (x : SeLe4n.ObjId) (hInv : st.objects.invExt) :
-    (recorderInStore st x = 0 ∨
-      ∃ w, recorderInStore st x = w.word ∧ untypedRecordsChild st w x = true) ∧
-    (recorderInStore st x = 0 → ∀ w : SeLe4n.ObjId, w.word ≠ 0 →
-      untypedRecordsChild st w x = false) := by
-  refine ⟨?_, ?_⟩
-  · unfold recorderInStore
-    refine ObjectStore.fold_preserves_of_lookup st.objects 0 _
-      (fun acc => acc = 0 ∨ ∃ w, acc = w.word ∧ untypedRecordsChild st w x)
-      hInv (.inl rfl) (fun acc k o hGet hAcc => ?_)
-    by_cases ha : acc = 0
-    · subst ha
-      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      cases o with
-      | untyped U =>
-        dsimp only
-        split
-        · next hr =>
-          refine .inr ⟨k, rfl, ?_⟩
-          unfold untypedRecordsChild SystemState.getUntyped?
-          rw [show st.objects[k]? = some (.untyped U) from hGet]
-          exact hr
-        · exact .inl rfl
-      | _ => exact .inl rfl
-    · simp only [show (acc != 0) = true by simpa using ha, ↓reduceIte]
-      exact hAcc
-  · intro h0 w hwz
-    cases hw : st.objects[w]? with
-    | none => simp [untypedRecordsChild, SystemState.getUntyped?, hw]
-    | some v =>
-      have hQ := ObjectStore.fold_pointwise st.objects 0
-        (fun acc k o =>
-          if acc != 0 then acc
-          else match o with
-            | .untyped U => if childListRecords U.children x then k.word else 0
-            | _ => 0)
-        (fun _ _ => True)
-        (fun k acc => acc = 0 → k.word ≠ 0 → untypedRecordsChild st k x = false) hInv
-        (fun _ => trivial) (fun _ _ _ _ _ _ => trivial)
-        (fun acc k o hGet _ hz hkz => by
-          obtain ⟨-, hU⟩ := recorderInStore_step hz
-          unfold untypedRecordsChild SystemState.getUntyped?
-          rw [show st.objects[k]? = some o from hGet]
-          cases o with
-          | untyped U => exact hU U rfl hkz
-          | _ => rfl)
-        (fun acc k k' o' _ hQ hz hkz => hQ (recorderInStore_step hz).1 hkz)
-        w v hw
-      exact hQ h0 hwz
-
-/-- **What the recorder read answers**: a word it gives names an untyped
-recording `x`, and when it gives none, no untyped but one at the null id records `x`. -/
-theorem recorderWord_spec (st : SystemState) (x cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot)
-    (hInv : st.objects.invExt) :
-    (recorderWord st x cnode slot ≠ 0 →
-      untypedRecordsChild st ((⟨recorderWord st x cnode slot⟩ : SeLe4n.ObjId)) x = true) ∧
-    (recorderWord st x cnode slot = 0 → ∀ w : SeLe4n.ObjId, w.word ≠ 0 →
-      untypedRecordsChild st w x = false) := by
-  unfold recorderWord
-  dsimp only
-  obtain ⟨hS1, hS0⟩ := recorderInStore_spec st x hInv
-  by_cases hA : recorderAbove st x recorderClimb cnode slot = 0
-  · simp only [hA, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨fun hne => ?_, hS0⟩
-    rcases hS1 with h | ⟨w, hw, hr⟩
-    · exact absurd h hne
-    · rw [hw]; simpa using hr
-  · simp only [show (recorderAbove st x recorderClimb cnode slot != 0) = true by
-      simpa using hA, ↓reduceIte]
-    refine ⟨fun _ => ?_, fun h => absurd h hA⟩
-    rcases recorderAbove_spec st x recorderClimb cnode slot with h | ⟨w, hw, hr⟩
-    · exact absurd h hA
-    · rw [hw]; simpa using hr
-
--- ============================================================================
 -- §3  What a final delete retires, and the retire
 -- ============================================================================
 
 /-- **Whether the object at `x` is one a final delete retires**: a frame, a
-page table, an address-space root, an untyped (its children handed to its
-recorder, `retireUnrecord`), or one of the four passive kernel kinds (an endpoint, a notification,
+page table, an address-space root, an untyped, or one of the four passive kernel kinds (an endpoint, a notification,
 a reply or a CNode), which the retire takes out only while it is quiescent and
 unreferenced (`passiveObjectRetirable`), or a thread or a scheduling context,
 which the retire takes out only once the finalisation has left it detached
@@ -544,33 +168,12 @@ own capability, after the finalisation has detached or unmapped what it held
       else 0
   | none => 0
 
-/-- The recorder word of the target word `t` (`0` for none), read from slot
-`slot` of `cnode`. -/
-@[inline] def recorderFor (st : SystemState) (t : UInt64) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    UInt64 :=
-  if t = 0 then 0 else recorderWord st ((⟨t⟩ : SeLe4n.ObjId)) cnode slot
-
-/-- **The recorder of what slot `slot` of `cnode` retires**, as a word, read
-before the slot is emptied: `0` when it retires nothing. -/
-@[inline] def slotRetireRecorder (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    UInt64 :=
-  recorderFor st (slotRetireTarget st cnode slot) cnode slot
-
 /-- **Whether destroying `cap`, held in slot `slot` of `cnode`, retires
 nothing**: the check a delete's fast path asks of the capability it read
-(`slotRetireTarget_eq_zero_iff`). -/
+(`slotFinalObject_eq_zero_iff`): the capability is not the last to an object. -/
 @[inline] def capabilityRetiresNothing (st : SystemState) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) (cap : Capability) : Bool :=
-  match cap.target with
-  | .object x => x.word == 0 || !(retirableKind st x && st.capIsFinal cnode slot)
-  | .replyCap r => r.word == 0 || !(retirableAs st r.toObjId .reply && st.capIsFinal cnode slot)
-  | .auditTrail _ => true
-  | .schedControl _ => true
-  | .irqControl _ => true
-  | .asidControl _ => true
-  | .asidPool p => p.word == 0 || !(retirableAs st p .asidPool && st.capIsFinal cnode slot)
-  | .serviceRegistry _ => true
-  | .irqHandler l => !(retirableIrqNode st l && st.capIsFinal cnode slot)
+  cap.namedWord == 0 || !st.capIsFinal cnode slot
 
 /-- A retirable interrupt node's id is in the reserved range, so it is not the
 null word. -/
@@ -585,27 +188,12 @@ theorem retirableIrqNode_word_ne_zero {st : SystemState} {l : UInt64}
   rw [hz] at this
   exact absurd this (by decide)
 
-theorem slotRetireTarget_eq_zero_iff {st : SystemState} {cnode : SeLe4n.ObjId}
+theorem slotFinalObject_eq_zero_iff {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} {cap : Capability} (h : st.slotCapAt ⟨cnode, slot⟩ = some cap) :
-    slotRetireTarget st cnode slot = 0 ↔ capabilityRetiresNothing st cnode slot cap = true := by
-  unfold slotRetireTarget capabilityRetiresNothing
+    st.slotFinalObject cnode slot = 0 ↔ capabilityRetiresNothing st cnode slot cap = true := by
+  unfold SystemState.slotFinalObject capabilityRetiresNothing
   rw [h]
-  dsimp only
-  cases cap.target with
-  | object x => by_cases hz : x.word = 0 <;> cases retirableKind st x <;> cases st.capIsFinal cnode slot <;> simp [hz]
-  | replyCap r =>
-    have : r.toObjId.word = r.word := rfl
-    by_cases hz : r.word = 0 <;> cases retirableAs st r.toObjId .reply <;> cases st.capIsFinal cnode slot <;> simp [hz, this]
-  | auditTrail _ => simp
-  | schedControl _ => simp
-  | irqControl _ => simp
-  | asidControl _ => simp
-  | asidPool p => by_cases hz : p.word = 0 <;> cases retirableAs st p .asidPool <;> cases st.capIsFinal cnode slot <;> simp [hz]
-  | serviceRegistry _ => simp
-  | irqHandler l =>
-    cases hr : retirableIrqNode st l with
-    | false => simp [hr]
-    | true => cases st.capIsFinal cnode slot <;> simp [retirableIrqNode_word_ne_zero hr]
+  by_cases hz : cap.namedWord = 0 <;> cases st.capIsFinal cnode slot <;> simp [hz]
 
 theorem slotRetireTarget_of_empty {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} (h : st.slotCapAt ⟨cnode, slot⟩ = none) :
@@ -669,6 +257,23 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
+
+/-- **The retire target is the final object** wherever it is not `0`. -/
+theorem slotRetireTarget_eq_final {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hT : slotRetireTarget st cnode slot ≠ 0) :
+    slotRetireTarget st cnode slot = st.slotFinalObject cnode slot := by
+  obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_names hT
+  have hw := Capability.namedWord_of_namedObject hn
+  unfold SystemState.slotFinalObject
+  rw [hc]
+  simp only [hw, hf, if_true]
+  rw [if_neg (by simpa using hT)]
+
+/-- A capability that is not the last to an object retires nothing. -/
+theorem slotRetireTarget_eq_zero_of_final {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (h : st.slotFinalObject cnode slot = 0) :
+    slotRetireTarget st cnode slot = 0 :=
+  Decidable.byContradiction fun hT => hT ((slotRetireTarget_eq_final hT).trans h)
 
 /-- **The kind a final delete retires is the kind its capability names**, as
 seL4's `finaliseCap` dispatches on the capability's type: the target was named
@@ -1078,221 +683,26 @@ theorem eraseRetiredObject_eq (st : SystemState) (x : SeLe4n.ObjId) :
             idPools := returnObjId st.idPools x }
       else st := rfl
 
-/-- **The children the untyped at `x` records**, read before it is retired;
-none when `x` holds no untyped. -/
-@[inline] def retiredChildren (st : SystemState) (x : SeLe4n.ObjId) : List UntypedChild :=
-  match st.getUntyped? x with
-  | some X => X.children
-  | none => []
-
-/-- **Each untyped a record of `kids` names takes the recorder as its parent**, written in its slot; a record naming anything else is
-skipped. -/
-def reparentChildren (recorder : UInt64) : List UntypedChild → SystemState → SystemState
-  | [], st => st
-  | c :: rest, st =>
-    reparentChildren recorder rest
-      (st.storeUntypedWith c.objId fun U => { U with parentWord := recorder })
-
-/-- **The untyped at `w` adopts `kids` in place of its records of `x`**
-(`childListAdopt`), written in its slot. -/
-@[inline] def adoptChildren (st : SystemState) (w x : SeLe4n.ObjId) (kids : List UntypedChild) :
-    SystemState :=
-  st.storeUntypedWith w fun U => { U with children := childListAdopt U.children x kids }
-
-/-- **`x` taken out of the records**, seL4's derivation splice: each child
-untyped `x` recorded names the recorder as its parent (`reparentChildren`), and
-the recorder records `x`'s children in place of `x` (`adoptChildren`).  With no
-recorder (a boot object, word `0`) the children are recorded by none: the adopt
-is the identity where the null id holds no untyped.  An object that is
-no untyped records nothing, so this is then the erase of `x`'s record alone. -/
-@[inline] def retireUnrecord (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  let kids := retiredChildren st x
-  adoptChildren (reparentChildren recorder kids st) ⟨recorder⟩ x kids
-
-/-- A child `x` records, as the store reads it. -/
-theorem mem_retiredChildren {st : SystemState} {x : SeLe4n.ObjId} {c : UntypedChild}
-    (h : c ∈ retiredChildren st x) : untypedRecordsChild st x c.objId = true := by
-  unfold retiredChildren at h
-  unfold untypedRecordsChild
-  cases hX : st.getUntyped? x with
-  | none => rw [hX] at h; cases h
-  | some X =>
-    rw [hX] at h
-    exact (childListRecords_iff _ _).mpr ⟨c, h, rfl⟩
-
-/-- **The retire after the passive erase**: `x` leaves the child list of its
-recorder (`recorder`, a word as `slotRetireRecorder` reads it), the recorder
-adopting `x`'s own children (`retireUnrecord`), a carved `x`
-leaves the store, and a root's ASID gets its acknowledged round.  `x`'s
+/-- **The retire after the passive erase**: a carved `x` leaves the store, and a
+root's ASID gets its acknowledged round.  `x`'s
 declassification provenance leaves with it: a thread or a notification at `x`
 is an erasable kind, so the passive erase takes its taint words out
 (`retireFinalObject_taint_cleared`). -/
-def retireRecordedObject (executingCore : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId)
+def retireMemoryObject (executingCore : Concurrency.CoreId) (x : SeLe4n.ObjId)
     (st : SystemState) : SystemState :=
-  let st1 := retireUnrecord recorder x st
-  match st1.getVSpaceRoot? x with
-  | some root => asidReleaseRound executingCore (releasedAsid st1 x root) (retireCarvedObject st1 x)
-  | none => retireCarvedObject st1 x
+  match st.getVSpaceRoot? x with
+  | some root => asidReleaseRound executingCore (releasedAsid st x root) (retireCarvedObject st x)
+  | none => retireCarvedObject st x
 
--- ============================================================================
--- §3a  The retire of an untyped with children, its child list taken out first
--- ============================================================================
+/-- **An object left in the store without a capability** (`named`, the word
+`slotFinalObject` read; nothing for `0`): its id range is marked, so no untyped
+of the range is reset while it lives (`retypeResetAdmitted`). -/
+@[inline] def strandFinalPools (named : UInt64) (pools : Array ObjIdPool) : Array ObjIdPool :=
+  if named = 0 then pools else strandObjId pools ⟨named⟩
 
-/-- **`x`'s child list taken out of its record**, in its slot: the children
-of an untyped at `x` emptied, any other object left as it is.  The retire
-erases `x` afterwards, so what its record holds then is never read
-(`retireRecordedObject_eq_impl`); taking the list out first is what leaves the
-retire's own copy of it, `retiredChildren`, the list's only reference, so the
-recorder's adopt rewrites its cells in place. -/
-@[noinline] def clearRetiredChildren (st : SystemState) (x : SeLe4n.ObjId) : SystemState :=
-  { st with
-      objects := st.objects.mapValueAt x (SystemState.mapUntypedObject fun U => { U with children := [] }) }
-
-open SeLe4n.Kernel.RobinHood in
-theorem clearRetiredChildren_objects_ne (st : SystemState) {x y : SeLe4n.ObjId} (h : y ≠ x) :
-    (clearRetiredChildren st x).objects[y]? = st.objects[y]? := by
-  unfold clearRetiredChildren
-  rw [ObjectStore.getElem?_mapValueAt, if_neg (fun e => h (eq_of_beq e).symm)]
-
-open SeLe4n.Kernel.RobinHood in
-theorem clearRetiredChildren_objects_self (st : SystemState) (x : SeLe4n.ObjId) :
-    (clearRetiredChildren st x).objects[x]? =
-      (st.objects[x]?).map (SystemState.mapUntypedObject fun U => { U with children := [] }) := by
-  unfold clearRetiredChildren
-  rw [ObjectStore.getElem?_mapValueAt, if_pos (beq_self_eq_true _)]
-
-open SeLe4n.Kernel.RobinHood in
-/-- A store to an untyped other than `x` commutes with the take-out at `x`: both
-are slot writes there. -/
-theorem storeUntypedWith_clearRetiredChildren (st : SystemState) {x y : SeLe4n.ObjId}
-    (f : UntypedObject → UntypedObject) (hne : y ≠ x) :
-    (clearRetiredChildren st x).storeUntypedWith y f =
-        clearRetiredChildren (st.storeUntypedWith y f) x := by
-  have hG := clearRetiredChildren_objects_ne st hne
-  unfold SystemState.storeUntypedWith
-  rw [hG]
-  cases hy : st.objects[y]? with
-  | none => rfl
-  | some o =>
-    cases o with
-    | untyped u =>
-      dsimp only
-      have hL : storeLeavesIndexAndTypes (clearRetiredChildren st x) y .untyped =
-          storeLeavesIndexAndTypes st y .untyped := by
-        unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hG]
-      rw [hL]
-      split
-      · unfold SystemState.modifyObject clearRetiredChildren
-        dsimp only
-        rw [ObjectStore.modify_eq_mapValueAt _ _, ObjectStore.modify_eq_mapValueAt _ _,
-          ObjectStore.mapValueAt_comm _ _ _ hne]
-      · rename_i hNot
-        exact absurd (by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hy]; rfl) hNot
-    | _ => rfl
-
-/-- The reparent of children none of which is `x` commutes with the take-out at
-`x`. -/
-theorem reparentChildren_clearRetiredChildren (recorder : UInt64) {x : SeLe4n.ObjId} :
-    ∀ (kids : List UntypedChild) (st : SystemState), childListRecords kids x = false →
-      reparentChildren recorder kids (clearRetiredChildren st x) =
-          clearRetiredChildren (reparentChildren recorder kids st) x
-  | [], _, _ => rfl
-  | c :: rest, st, hK => by
-    simp only [childListRecords, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hK
-    simp only [reparentChildren]
-    rw [storeUntypedWith_clearRetiredChildren st
-      (fun U => { U with parentWord := recorder }) hK.1]
-    exact reparentChildren_clearRetiredChildren recorder rest _ hK.2
-
-open SeLe4n.Kernel.RobinHood in
-/-- The erase of a carved `x`, and the ASID round of a root at `x`, read the
-same after the take-out at `x`: it keeps the object's kind and the erase
-forgets the slot (`RHTable.erase_mapValueAt`). -/
-theorem retireCarved_clearRetiredChildren (ec : Concurrency.CoreId) (st : SystemState)
-    (x : SeLe4n.ObjId) :
-    (match (clearRetiredChildren st x).getVSpaceRoot? x with
-     | some root => asidReleaseRound ec (releasedAsid (clearRetiredChildren st x) x root)
-         (retireCarvedObject (clearRetiredChildren st x) x)
-     | none => retireCarvedObject (clearRetiredChildren st x) x) =
-    (match st.getVSpaceRoot? x with
-     | some root => asidReleaseRound ec (releasedAsid st x root) (retireCarvedObject st x)
-     | none => retireCarvedObject st x) := by
-  -- At any key but an untyped the take-out is the identity.
-  have hId : (∀ u, st.objects[x]? ≠ some (.untyped u)) → clearRetiredChildren st x = st := by
-    intro hNU
-    unfold clearRetiredChildren
-    cases hx : st.objects[x]? with
-    | none => rw [ObjectStore.mapValueAt_of_getElem?_none hx]
-    | some v =>
-      rw [ObjectStore.mapValueAt_congr hx (G := id) (by
-        cases v with
-        | untyped u => exact absurd hx (hNU u)
-        | _ => rfl), ObjectStore.mapValueAt_id]
-  by_cases hU : ∃ u, st.objects[x]? = some (.untyped u)
-  · obtain ⟨u, hu⟩ := hU
-    have hS := clearRetiredChildren_objects_self st x
-    have hu' : st.objects[x]? = some (.untyped u) := hu
-    rw [hu'] at hS
-    have hVs : (clearRetiredChildren st x).getVSpaceRoot? x = none := by
-      unfold SystemState.getVSpaceRoot?; rw [hS]; rfl
-    have hVs' : st.getVSpaceRoot? x = none := by
-      unfold SystemState.getVSpaceRoot?; rw [hu']
-    rw [hVs, hVs']
-    dsimp only
-    have hG : ∀ s : SystemState, (s.getUntyped? x).isSome = true →
-        ((s.getFrame? x).isSome || (s.getUntyped? x).isSome || (s.getVSpaceRoot? x).isSome ||
-          (s.getPageTable? x).isSome) = true := by
-      intro s h; simp [h]
-    have hUC : ((clearRetiredChildren st x).getUntyped? x).isSome = true := by
-      unfold SystemState.getUntyped?; rw [hS]; rfl
-    have hUS : (st.getUntyped? x).isSome = true := by
-      unfold SystemState.getUntyped?; rw [hu']; rfl
-    have hEr : (clearRetiredChildren st x).objects.erase x = st.objects.erase x :=
-      ObjectStore.erase_mapValueAt _ _ _
-    unfold retireCarvedObject
-    rw [if_pos (hG _ hUC), if_pos (hG _ hUS), hVs, hVs']
-    dsimp only
-    rw [hEr]
-    simp only [clearRetiredChildren]
-  · rw [hId (fun u h => hU ⟨u, h⟩)]
-
-/-- **The compiled `retireRecordedObject`**: when the recorder is not `x` and `x`
-does not record itself, `x`'s
-children are read, its record's list taken out (`clearRetiredChildren`), and the
-specification's reparent, adopt and erase follow.  The list then has no other
-reference, so the adopt rebuilds none of its cells (on an untyped with children
-the specification's adopt copied each record and its list cell, since `x`'s own
-record still held them).  Any other case takes the specification.  Proven equal
-(`retireRecordedObject_eq_impl`). -/
-def retireRecordedObjectImpl (executingCore : Concurrency.CoreId) (recorder : UInt64)
-    (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=
-  if recorder != x.word &&
-      !childListRecords (retiredChildren st x) x then
-    let kids := retiredChildren st x
-    let st1 := adoptChildren (reparentChildren recorder kids (clearRetiredChildren st x))
-      ⟨recorder⟩ x kids
-    match st1.getVSpaceRoot? x with
-    | some root => asidReleaseRound executingCore (releasedAsid st1 x root) (retireCarvedObject st1 x)
-    | none => retireCarvedObject st1 x
-  else retireRecordedObject executingCore recorder x st
-
-@[csimp] theorem retireRecordedObject_eq_impl :
-    @retireRecordedObject = @retireRecordedObjectImpl := by
-  funext ec recorder x st
-  unfold retireRecordedObjectImpl
-  split
-  · next hC =>
-    simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hC
-    obtain ⟨hW, hK⟩ := hC
-    have hRp := reparentChildren_clearRetiredChildren recorder (retiredChildren st x) st hK
-    unfold retireRecordedObject retireUnrecord
-    dsimp only
-    rw [hRp]
-    have hW' : (⟨recorder⟩ : SeLe4n.ObjId) ≠ x := fun h => hW (by rw [← h])
-    unfold adoptChildren
-    rw [storeUntypedWith_clearRetiredChildren _ _ hW']
-    exact (retireCarved_clearRetiredChildren ec _ x).symm
-  · rfl
+/-- The state with the object left in it marked (`strandFinalPools`). -/
+@[inline] def strandFinalObject (named : UInt64) (st : SystemState) : SystemState :=
+  { st with idPools := strandFinalPools named st.idPools }
 
 /-- **WS-ZA ZA6.32: the retire of interrupt node `x`**, seL4's
 `deletedIRQHandler`: its line put at `IRQInactive` and masked
@@ -1302,282 +712,65 @@ line's next `seL4_IRQControl_Get`. -/
 @[inline] def retireIrqNode (st : SystemState) (x : SeLe4n.ObjId) : SystemState :=
   Architecture.setIrqLineSignal st (x.toNat - irqNodeIdBase) false
 
-/-- **Retire what a final delete destroyed** (`target`, `recorder`: the words
-`slotRetireTarget` and `slotRetireRecorder` read before the slot was emptied):
-a passive kernel kind leaves the store (`eraseRetiredObject`, the identity on
-any other kind), the object leaves its recorder's child list, a carved object
-leaves the store (`retireCarvedObject`, the identity on an absent key), and a
-root's ASID gets its acknowledged round.  Nothing when the target word is
-`0`, when the object table has no headroom for the erase, or when the target is
-a passive object `passiveObjectRetirable` refuses, which outlives its last
-capability (`finalRetireAdmitted`).  An interrupt node never reaches it: the
-kernel keeps its nodes (`retireFinalisedObject` retires a node's line instead,
-`retireIrqNode`). -/
-def retireFinalObject (executingCore : Concurrency.CoreId) (target recorder : UInt64)
+/-- **Whether the final-delete retire takes `target` out**: there is a target,
+the object table has headroom for the erase, and the finalisation left it
+retirable (`finalRetireAdmitted`). -/
+@[inline] def finalRetireTaken (st : SystemState) (target : UInt64) : Bool :=
+  target != 0 && decide (st.objects.size < st.objects.capacity) &&
+    finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId)
+
+/-- **Retire what a final delete destroyed** (`target`, `named`: the words
+`slotRetireTarget` and `slotFinalObject` read before the slot was emptied):
+the object leaves the carve records (`SystemState.retireCarve`, for the proofs
+alone), a passive kernel kind leaves the store (`eraseRetiredObject`, the
+identity on any other kind), a carved object leaves the store
+(`retireCarvedObject`, the identity on an absent key), and a root's ASID gets its
+acknowledged round.  When the target word is `0`, the object table has no
+headroom for the erase, or the target is one `finalRetireAdmitted` refuses, the
+object the capability named outlives it (`strandFinalObject`).  An interrupt
+node never reaches it: the kernel keeps its nodes (`retireFinalisedObject`
+retires a node's line instead, `retireIrqNode`). -/
+def retireFinalObject (executingCore : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) : SystemState :=
-  if target = 0 then st
-  else if st.objects.size < st.objects.capacity then
-    let x := (⟨target⟩ : SeLe4n.ObjId)
-    if finalRetireAdmitted st x then
-      retireRecordedObject executingCore recorder x (eraseRetiredObject st x)
-    else st
-  else st
-
--- ============================================================================
--- §4  The retire keeps the tree's shape
--- ============================================================================
-
-/-- **Retiring an object no slot names keeps the shape.**  The slots and the
-tree are unchanged; every object but `x` stays in the store, and `x` is no
-untyped after; every untyped the new reading has was an untyped before, of the
-same region, and each record it holds names what one of its records named, or
-— the splice — a child of `x`, which it recorded.  None names `x`.  So "carved
-from" only shrinks (a record moved up a level was carved from it through `x`),
-every record still names a live object, an object is still recorded once (its
-record moved off `x`, which is gone), and no capability reads differently. -/
-theorem _root_.SeLe4n.Model.SystemState.TreeShapeOver.retire
-    {cdt : CapDerivationTree} {cap : SlotRef → Option Capability}
-    {present present' : SeLe4n.ObjId → Prop} {ut ut' : SeLe4n.ObjId → Option UntypedObject}
-    {off : SlotRef → Prop} (h : SystemState.TreeShapeOver cdt cap present ut off)
-    {x : SeLe4n.ObjId} (hx : ∀ r, ¬ SystemState.namesAt cap r x)
-    (hP : ∀ o, present o → o ≠ x → present' o)
-    (hUt : ∀ u U', ut' u = some U' → ∃ U, ut u = some U ∧ U'.regionSize = U.regionSize ∧
-      ∀ ch ∈ U'.children, ch.objId ≠ x ∧
-        ((∃ c ∈ U.children, c.objId = ch.objId) ∨
-          (SystemState.recordsChild ut u x ∧ SystemState.recordsChild ut x ch.objId)))
-    (hGone : ut' x = none) :
-    SystemState.TreeShapeOver cdt cap present' ut' off := by
-  have hSome : ∀ {u}, ut' u ≠ none → ut u ≠ none := fun {u} hu => by
-    cases h' : ut' u with
-    | none => exact absurd h' hu
-    | some U' =>
-      obtain ⟨U, hU, -⟩ := hUt u U' h'
-      rw [hU]; exact Option.some_ne_none _
-  have hCap : ∀ {r u}, SystemState.untypedCapAt cap ut' r u → SystemState.untypedCapAt cap ut r u :=
-    fun ⟨c, hc, ht, hu⟩ => ⟨c, hc, ht, hSome hu⟩
-  have hCapBack : ∀ {r u}, SystemState.untypedCapAt cap ut r u → ut' u ≠ none →
-      SystemState.untypedCapAt cap ut' r u :=
-    fun ⟨c, hc, ht, _⟩ hu => ⟨c, hc, ht, hu⟩
-  -- a post record of `y` in `u` is a pre record, or `u` recorded `x`, which recorded `y`
-  have hRec : ∀ {u y}, SystemState.recordsChild ut' u y →
-      SystemState.recordsChild ut u y ∨
-        (SystemState.recordsChild ut u x ∧ SystemState.recordsChild ut x y) := by
-    rintro u y ⟨U', hU', ch, hch, hc⟩
-    obtain ⟨U, hU, -, hS⟩ := hUt u U' hU'
-    rcases (hS ch hch).2 with ⟨c, hcm, he⟩ | hr
-    · exact .inl ⟨U, hU, c, hcm, he.trans hc⟩
-    · exact .inr (hc ▸ hr)
-  have hCarved : ∀ {u y}, SystemState.CarvedFrom ut' u y → SystemState.CarvedFrom ut u y := by
-    have one : ∀ {u y}, SystemState.recordsChild ut' u y → SystemState.CarvedFrom ut u y :=
-      fun hr => (hRec hr).elim .child fun ⟨a, b⟩ => .trans (.child a) b
-    intro u y hc
-    induction hc with
-    | child hr => exact one hr
-    | trans _ hr ih =>
-      rcases hRec hr with hr' | ⟨a, b⟩
-      · exact .trans ih hr'
-      · exact .trans (.trans ih a) b
-  have hUniq : ∀ {u v y}, SystemState.recordsChild ut u y → SystemState.recordsChild ut v y → u = v :=
-    fun ⟨U, hU, ch, hch, hc⟩ ⟨V, hV, ch', hch', hc'⟩ =>
-      h.childUnique _ _ U V hU hV ch hch ch' hch' (hc.trans hc'.symm)
-  have hNotX : ∀ {v}, ut' v ≠ none → v ≠ x := fun {v} hv e => hv (e ▸ hGone)
-  refine ⟨h.inTree, h.ordered, fun r o hr => hP o (h.live r o hr) (fun e => hx r (e ▸ hr)),
-    h.below, fun u p r hp hr => h.chainLinear u p r (hCap hp) (hCap hr),
-    fun u p r hp hr hpr => ?_, fun p c u U' ho hc ht hu hf r hr hru => ?_,
-    fun u y hy p r hp hr => h.carvedBelow u y (hCarved hy) p r (hCap hp) hr,
-    fun u U' hu ch hch => ?_, fun u v U' V' hu hv ch hch ch' hch' he => ?_,
-    fun r u hr hu => hCapBack (h.untypedNamed r u hr (hSome hu)) hu, h.sameObjectContiguous⟩
-  · obtain ⟨c, hc, hcu, hcr⟩ := h.chainFirst u p r (hCap hp) (hCap hr) hpr
-    obtain ⟨-, -, -, hpu⟩ := hp
-    exact ⟨c, hc, hCapBack hcu hpu, hcr⟩
-  · obtain ⟨U, hU, hSz, -⟩ := hUt u U' hu
-    exact h.notFullLeaf p c u U ho hc ht hU (hSz ▸ hf) r hr (hCap hru)
-  · obtain ⟨U, hU, -, hS⟩ := hUt u U' hu
-    obtain ⟨hne, hm⟩ := hS ch hch
-    have hc : present ch.objId ∧ isIrqNodeObjId InterruptLineSet.capacity ch.objId = false := by
-      rcases hm with ⟨c, hcm, he⟩ | ⟨-, X, hX, c, hcm, he⟩
-      · exact he ▸ h.childLive u U hU c hcm
-      · exact he ▸ h.childLive x X hX c hcm
-    exact ⟨hP _ hc.1 hne, hc.2⟩
-  · have hu' : SystemState.recordsChild ut' u ch.objId := ⟨U', hu, ch, hch, rfl⟩
-    have hv' : SystemState.recordsChild ut' v ch.objId := ⟨V', hv, ch', hch', he.symm⟩
-    have hun : ut' u ≠ none := by rw [hu]; exact Option.some_ne_none _
-    have hvn : ut' v ≠ none := by rw [hv]; exact Option.some_ne_none _
-    rcases hRec hu' with a | ⟨a1, a2⟩ <;> rcases hRec hv' with b | ⟨b1, b2⟩
-    · exact hUniq a b
-    · exact absurd (hUniq a b2) (hNotX hun)
-    · exact absurd (hUniq b a2) (hNotX hvn)
-    · exact hUniq a1 b1
+  if finalRetireTaken st target then
+    retireMemoryObject executingCore (⟨target⟩ : SeLe4n.ObjId)
+      (eraseRetiredObject (st.retireCarve ⟨target⟩) (⟨target⟩ : SeLe4n.ObjId))
+  else strandFinalObject named st
 
 -- ============================================================================
 -- §5  What the retire writes
 -- ============================================================================
 
-/-- **A store through `storeUntypedWith` is a store of the untyped**, or
-nothing where no untyped stands: the table keeps its invariant and headroom,
-the scheduler, the machine and the tree are unchanged, and only `w` changes. -/
-theorem storeUntypedWith_frame (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    (st.storeUntypedWith w f).objects.invExt ∧
-    (st.storeUntypedWith w f).objects.size < (st.storeUntypedWith w f).objects.capacity ∧
-    (st.storeUntypedWith w f).scheduler = st.scheduler ∧
-    (st.storeUntypedWith w f).machine = st.machine ∧
-    (st.storeUntypedWith w f).cdt = st.cdt ∧
-    ∀ oid : SeLe4n.ObjId, (st.storeUntypedWith w f).objects[oid]? = st.objects[oid]? ∨
-      ∃ U, oid = w ∧ st.objects[oid]? = some (KernelObject.untyped U) ∧
-        (st.storeUntypedWith w f).objects[oid]? = some (KernelObject.untyped (f U)) := by
-  cases hW : st.objects[w]? with
-  | none =>
-    have hE : st.storeUntypedWith w f = st := by unfold SystemState.storeUntypedWith; rw [hW]
-    rw [hE]; exact ⟨hInv, hSz, rfl, rfl, rfl, fun _ => .inl rfl⟩
-  | some o =>
-    cases o with
-    | untyped U =>
-      have hS := SystemState.storeObject_untyped_eq_storeUntypedWith hW f
-      have hObj : (st.storeUntypedWith w f).objects = st.objects.insert w (.untyped (f U)) := by
-        have hE := hS
-        unfold storeObject at hE
-        simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hE
-        rw [← hE]
-      refine ⟨storeObject_preserves_objects_invExt _ _ _ _ hInv hS, ?_,
-        storeObject_scheduler_eq _ _ _ _ hS, storeObject_machine_eq _ _ _ _ hS,
-        storeObject_cdt_eq _ _ _ _ hS, fun oid => ?_⟩
-      · rw [hObj]
-        exact ObjectStore.insert_size_lt_capacity _ _ _ hInv hSz
-      · by_cases hK : oid = w
-        · subst hK
-          exact .inr ⟨U, rfl, hW, storeObject_objects_eq _ _ _ _ hInv hS⟩
-        · exact .inl (storeObject_objects_ne _ _ _ _ _ hK hInv hS)
-    | _ =>
-      all_goals
-        have hE : st.storeUntypedWith w f = st := by unfold SystemState.storeUntypedWith; rw [hW]
-        rw [hE]; exact ⟨hInv, hSz, rfl, rfl, rfl, fun _ => .inl rfl⟩
+/-- **The retire's two shapes**: the object the capability named, if any, is
+left in the store and marked (`strandFinalObject`), or the target leaves the
+carve records and the store. -/
+theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target named : UInt64)
+    (st : SystemState) :
+    (finalRetireTaken st target = false ∧
+      retireFinalObject ec target named st = strandFinalObject named st) ∨
+    (target ≠ 0 ∧ st.objects.size < st.objects.capacity ∧
+     finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId) = true ∧
+     finalRetireTaken st target = true ∧
+     retireFinalObject ec target named st =
+       retireMemoryObject ec (⟨target⟩ : SeLe4n.ObjId)
+         (eraseRetiredObject (st.retireCarve ⟨target⟩) (⟨target⟩ : SeLe4n.ObjId))) := by
+  unfold retireFinalObject
+  cases hT : finalRetireTaken st target with
+  | false => exact .inl ⟨rfl, rfl⟩
+  | true =>
+    have h := hT
+    unfold finalRetireTaken at h
+    simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h
+    exact .inr ⟨h.1.1, h.1.2, h.2, rfl, rfl⟩
 
-/-- **The reparent's frame**: only the untypeds the records name change, and
-only in their parent. -/
-theorem reparentChildren_frame (recorder : UInt64) (kids : List UntypedChild) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    (reparentChildren recorder kids st).objects.invExt ∧
-    (reparentChildren recorder kids st).objects.size <
-      (reparentChildren recorder kids st).objects.capacity ∧
-    (reparentChildren recorder kids st).scheduler = st.scheduler ∧
-    (reparentChildren recorder kids st).machine = st.machine ∧
-    (reparentChildren recorder kids st).cdt = st.cdt ∧
-    ∀ oid : SeLe4n.ObjId, (reparentChildren recorder kids st).objects[oid]? = st.objects[oid]? ∨
-      ∃ U U', st.objects[oid]? = some (KernelObject.untyped U) ∧
-        (reparentChildren recorder kids st).objects[oid]? = some (KernelObject.untyped U') ∧
-        U'.regionBase = U.regionBase ∧ U'.regionSize = U.regionSize ∧
-        U'.isDevice = U.isDevice ∧ U'.children = U.children ∧ ∃ c ∈ kids, c.objId = oid := by
-  induction kids generalizing st with
-  | nil => exact ⟨hInv, hSz, rfl, rfl, rfl, fun _ => .inl rfl⟩
-  | cons c rest ih =>
-    obtain ⟨i1, hSz1, s1, m1, c1, w1⟩ := storeUntypedWith_frame st c.objId
-      (fun U => { U with parentWord := recorder }) hInv hSz
-    obtain ⟨i2, hSz2, s2, m2, c2, w2⟩ := ih _ i1 hSz1
-    refine ⟨i2, hSz2, s2.trans s1, m2.trans m1, c2.trans c1, fun oid => ?_⟩
-    simp only [reparentChildren]
-    rcases w2 oid with e2 | ⟨U1, U2, h1, h2, b, s, d, ch, k, hk, hko⟩ <;>
-      rcases w1 oid with e1 | ⟨U, hK, hU, hU1⟩
-    · exact .inl (e2.trans e1)
-    · exact .inr ⟨U, _, hU, e2.trans hU1, rfl, rfl, rfl, rfl, c, List.mem_cons_self, hK.symm⟩
-    · exact .inr ⟨U1, U2, e1 ▸ h1, h2, b, s, d, ch, k, List.mem_cons_of_mem _ hk, hko⟩
-    · rw [hU1] at h1; cases h1
-      exact .inr ⟨U, U2, hU, h2, b, s, d, ch, k, List.mem_cons_of_mem _ hk, hko⟩
-
-theorem storeUntypedWith_asidPools (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) : (st.storeUntypedWith w f).asidPools = st.asidPools := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]
-  | some o =>
-    cases o with
-    | untyped U =>
-      exact storeObject_asidPools (SystemState.storeObject_untyped_eq_storeUntypedWith hW f)
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW])
-
-theorem reparentChildren_asidPools (recorder : UInt64) (kids : List UntypedChild) (st : SystemState) :
-    (reparentChildren recorder kids st).asidPools = st.asidPools := by
-  induction kids generalizing st with
-  | nil => rfl
-  | cons c rest ih => simp only [reparentChildren]; rw [ih, storeUntypedWith_asidPools]
-
-theorem retireUnrecord_asidPools (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) :
-    (retireUnrecord recorder x st).asidPools = st.asidPools := by
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  rw [storeUntypedWith_asidPools, reparentChildren_asidPools]
-
-theorem storeUntypedWith_fields (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) :
-    (st.storeUntypedWith w f).cdt = st.cdt ∧ (st.storeUntypedWith w f).scheduler = st.scheduler ∧
-      (st.storeUntypedWith w f).machine = st.machine := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl, rfl⟩
-  | some o =>
-    cases o with
-    | untyped U =>
-      have hS := SystemState.storeObject_untyped_eq_storeUntypedWith hW f
-      exact ⟨storeObject_cdt_eq _ _ _ _ hS, storeObject_scheduler_eq _ _ _ _ hS,
-        storeObject_machine_eq _ _ _ _ hS⟩
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl, rfl⟩)
-
-theorem retireUnrecord_fields (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) :
-    (retireUnrecord recorder x st).cdt = st.cdt ∧
-      (retireUnrecord recorder x st).scheduler = st.scheduler ∧
-      (retireUnrecord recorder x st).machine = st.machine := by
-  have hR : ∀ kids st, (reparentChildren recorder kids st).cdt = st.cdt ∧
-      (reparentChildren recorder kids st).scheduler = st.scheduler ∧
-      (reparentChildren recorder kids st).machine = st.machine := by
-    intro kids
-    induction kids with
-    | nil => intro st; exact ⟨rfl, rfl, rfl⟩
-    | cons c rest ih =>
-      intro st
-      simp only [reparentChildren]
-      obtain ⟨a, b, d⟩ := ih (st.storeUntypedWith c.objId _)
-      obtain ⟨a', b', d'⟩ := storeUntypedWith_fields st c.objId
-        (fun U => { U with parentWord := recorder })
-      exact ⟨a.trans a', b.trans b', d.trans d'⟩
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  obtain ⟨a, b, d⟩ := hR (retiredChildren st x) st
-  obtain ⟨a', b', d'⟩ := storeUntypedWith_fields (reparentChildren recorder (retiredChildren st x) st)
-    ⟨recorder⟩ _
-  exact ⟨a'.trans a, b'.trans b, d'.trans d⟩
-
-/-- **A store of an untyped writes no id pool.** -/
-theorem storeUntypedWith_idPools (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) : (st.storeUntypedWith w f).idPools = st.idPools := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]
-  | some o =>
-    cases o with
-    | untyped U => exact storeObject_idPools (SystemState.storeObject_untyped_eq_storeUntypedWith hW f)
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW])
-
-/-- **Taking `x` out of the records writes no id pool.** -/
-theorem retireUnrecord_idPools (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) :
-    (retireUnrecord recorder x st).idPools = st.idPools := by
-  have hR : ∀ kids st, (reparentChildren recorder kids st).idPools = st.idPools := by
-    intro kids
-    induction kids with
-    | nil => intro st; rfl
-    | cons c rest ih =>
-      intro st
-      simp only [reparentChildren]
-      exact (ih _).trans (storeUntypedWith_idPools _ _ _)
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  exact (storeUntypedWith_idPools _ _ _).trans (hR _ _)
-
-/-- **The final-delete retire returns only its target's id**: every pool write
-it makes is the return of `target`'s id (`returnObjId`, by the passive
-erase and by the carved erase), so any property of the pools a return of that
-id keeps, the retire keeps. -/
-theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target recorder : UInt64)
+/-- **The final-delete retire returns only its target's id**, or marks the
+pool of the object it leaves in the store: any property of the pools both keep,
+the retire keeps. -/
+theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (Q : Array ObjIdPool → Prop) (h0 : Q st.idPools)
-    (hStep : target ≠ 0 → ∀ P, Q P → Q (returnObjId P (⟨target⟩ : SeLe4n.ObjId))) :
-    Q (retireFinalObject ec target recorder st).idPools := by
+    (hStep : target ≠ 0 → ∀ P, Q P → Q (returnObjId P (⟨target⟩ : SeLe4n.ObjId)))
+    (hStrand : named ≠ 0 → ∀ P, Q P → Q (strandObjId P (⟨named⟩ : SeLe4n.ObjId))) :
+    Q (retireFinalObject ec target named st).idPools := by
   have hE : ∀ (s : SystemState) (y : SeLe4n.ObjId),
       (eraseRetiredObject s y).idPools = s.idPools ∨
         (eraseRetiredObject s y).idPools = returnObjId s.idPools y := by
@@ -1592,180 +785,45 @@ theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target re
     · exact .inl rfl
   have hQ : target ≠ 0 → ∀ (s : SystemState) (y : SeLe4n.ObjId),
       y = (⟨target⟩ : SeLe4n.ObjId) →
-      Q s.idPools → Q (retireRecordedObject ec recorder y s).idPools := by
+      Q s.idPools → Q (retireMemoryObject ec y s).idPools := by
     intro ht s y hy hs
-    have hU := retireUnrecord_idPools recorder y s
-    have hQ1 : Q (retireCarvedObject (retireUnrecord recorder y s) y).idPools := by
-      rcases hC (retireUnrecord recorder y s) y with h | h <;> rw [h, hU]
+    have hC1 : Q (retireCarvedObject s y).idPools := by
+      rcases hC s y with h | h <;> rw [h]
       · exact hs
       · subst hy; exact hStep ht _ hs
-    unfold retireRecordedObject; dsimp only
+    unfold retireMemoryObject
     split
-    · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _
-        (retireCarvedObject (retireUnrecord recorder y s) y)
-      rw [hR]; exact hQ1
-    · exact hQ1
-  unfold retireFinalObject
-  split
-  · exact h0
-  next ht =>
-  split
-  · dsimp only
+    · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _ (retireCarvedObject s y)
+      rw [hR]; exact hC1
+    · exact hC1
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨ht, -, -, -, e⟩
+  · rw [e]
+    show Q (strandFinalPools named st.idPools)
+    unfold strandFinalPools
     split
-    · refine hQ ht _ _ rfl ?_
-      rcases hE st (⟨target⟩ : SeLe4n.ObjId) with h | h <;> rw [h]
-      · exact h0
-      · exact hStep ht _ h0
     · exact h0
-  · exact h0
+    · next hn => exact hStrand hn _ h0
+  · rw [e]
+    refine hQ ht _ _ rfl ?_
+    rcases hE (st.retireCarve ⟨target⟩) (⟨target⟩ : SeLe4n.ObjId) with h | h <;> rw [h]
+    · exact h0
+    · exact hStep ht _ h0
 
 /-- WS-SX SX53.2 part 8: **the retire leaves the pool table**: a root's
 release clears its entry in the pool object (`retireCarvedObject`), and no
 step writes the table. -/
-theorem retireFinalObject_asidPools (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) : (retireFinalObject ec target recorder st).asidPools = st.asidPools := by
+theorem retireFinalObject_asidPools (ec : Concurrency.CoreId) (target named : UInt64)
+    (st : SystemState) : (retireFinalObject ec target named st).asidPools = st.asidPools := by
   have hE : ∀ (s : SystemState) (y : SeLe4n.ObjId),
       (eraseRetiredObject s y).asidPools = s.asidPools := by
     intro s y; rw [eraseRetiredObject_eq]; split <;> rfl
-  unfold retireFinalObject
-  split
-  · rfl
-  split
-  · dsimp only
-    split
-    · unfold retireRecordedObject; dsimp only
-      split
-      · rw [asidReleaseRound_asidPools, retireCarvedObject_asidPools, retireUnrecord_asidPools, hE]
-      · rw [retireCarvedObject_asidPools, retireUnrecord_asidPools, hE]
-    · rfl
-  · rfl
-
-theorem storeUntypedWith_tables (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) (p : SeLe4n.ObjId → Bool) :
-    (st.storeUntypedWith w f).irqSignalLines = st.irqSignalLines ∧
-      (st.storeUntypedWith w f).objectIndex.filter p = st.objectIndex.filter p := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl⟩
-  | some o =>
-    cases o with
-    | untyped U =>
-      have hS := SystemState.storeObject_untyped_eq_storeUntypedWith hW f
-      unfold storeObject at hS
-      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hS
-      rw [← hS]
-      refine ⟨rfl, ?_⟩
-      dsimp only
-      simp only [hW, Option.isSome_some, ↓reduceIte]
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl⟩)
-
-/-- **The unrecord keeps the interrupt table, and the object index
-on the keys a predicate admits**, when the predicate admits neither the
-recorder nor a child `x` records. -/
-theorem retireUnrecord_tables (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (p : SeLe4n.ObjId → Bool)
-    (hK : ∀ c ∈ retiredChildren st x, p c.objId = false) :
-    (retireUnrecord recorder x st).irqSignalLines = st.irqSignalLines ∧
-      (retireUnrecord recorder x st).objectIndex.filter p = st.objectIndex.filter p := by
-  have hP : ∀ kids st, (∀ c ∈ kids, p c.objId = false) →
-      (reparentChildren recorder kids st).irqSignalLines = st.irqSignalLines ∧
-      (reparentChildren recorder kids st).objectIndex.filter p = st.objectIndex.filter p := by
-    intro kids
-    induction kids with
-    | nil => intro st _; exact ⟨rfl, rfl⟩
-    | cons c rest ih =>
-      intro st hk
-      simp only [reparentChildren]
-      obtain ⟨b, d⟩ := ih (st.storeUntypedWith c.objId _) (fun c' hc' => hk c' (List.mem_cons_of_mem _ hc'))
-      obtain ⟨b', d'⟩ := storeUntypedWith_tables st c.objId
-        (fun U => { U with parentWord := recorder }) p
-      exact ⟨b.trans b', d.trans d'⟩
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  obtain ⟨b, d⟩ := hP (retiredChildren st x) st hK
-  obtain ⟨b', d'⟩ := storeUntypedWith_tables (reparentChildren recorder (retiredChildren st x) st)
-    ⟨recorder⟩ _ p
-  exact ⟨b'.trans b, d'.trans d⟩
-
-/-- **The unrecord's frame**: the table keeps its invariant and headroom, the
-scheduler, the machine and the tree are unchanged, and every key holds what it
-held, or an untyped of the same region whose child list is its own or its own
-with `x`'s children adopted in place of `x`; a key that changes records `x` or
-is one of `x`'s children. -/
-theorem retireUnrecord_frame (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    (retireUnrecord recorder x st).objects.invExt ∧
-    (retireUnrecord recorder x st).objects.size < (retireUnrecord recorder x st).objects.capacity ∧
-    (retireUnrecord recorder x st).scheduler = st.scheduler ∧
-    (retireUnrecord recorder x st).machine = st.machine ∧
-    (retireUnrecord recorder x st).cdt = st.cdt ∧
-    ∀ oid : SeLe4n.ObjId, (retireUnrecord recorder x st).objects[oid]? = st.objects[oid]? ∨
-      ∃ U U', st.objects[oid]? = some (KernelObject.untyped U) ∧
-        (retireUnrecord recorder x st).objects[oid]? = some (KernelObject.untyped U') ∧
-        U'.regionBase = U.regionBase ∧ U'.regionSize = U.regionSize ∧ U'.isDevice = U.isDevice ∧
-        (U'.children = U.children ∨
-          U'.children = childListAdopt U.children x (retiredChildren st x)) ∧
-        (U' = U ∨ childListRecords U.children x = true ∨
-          ∃ c ∈ retiredChildren st x, c.objId = oid) := by
-  obtain ⟨i0, hSz0, s0, m0, c0, w0⟩ := reparentChildren_frame recorder (retiredChildren st x) st hInv hSz
-  unfold retireUnrecord
-  dsimp only
-  generalize reparentChildren recorder (retiredChildren st x) st = st0 at i0 hSz0 s0 m0 c0 w0
-  obtain ⟨i1, hSz1, s1, m1, c1, w1⟩ := storeUntypedWith_frame st0 (⟨recorder⟩ : SeLe4n.ObjId)
-    (fun U => { U with children := childListAdopt U.children x (retiredChildren st x) }) i0 hSz0
-  refine ⟨i1, hSz1, s1.trans s0, m1.trans m0, c1.trans c0, fun oid => ?_⟩
-  unfold adoptChildren
-  rcases w1 oid with e1 | ⟨U1, -, hU1, hU2⟩ <;> rcases w0 oid with e0 | ⟨U, U', hU, hU', b, s, d, ch, k⟩
-  · exact .inl (e1.trans e0)
-  · exact .inr ⟨U, U', hU, e1.trans hU', b, s, d, .inl ch, .inr (.inr k)⟩
-  · rw [e0] at hU1
-    refine .inr ⟨U1, _, hU1, hU2, rfl, rfl, rfl, .inr rfl, ?_⟩
-    cases hr : childListRecords U1.children x with
-    | true => exact .inr (.inl rfl)
-    | false =>
-      refine .inl ?_
-      rw [childListAdopt_of_not_records _ hr]
-  · rw [hU'] at hU1; cases hU1
-    exact .inr ⟨U, _, hU, hU2, b, s, d, .inr (by rw [ch]), .inr (.inr k)⟩
-
-/-- WS-SX SX53.2 part 8: **the unrecord keeps every pool object**: it rewrites
-untypeds alone. -/
-theorem retireUnrecord_asidPoolAt? (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) (o : SeLe4n.ObjId) :
-    (retireUnrecord recorder x st).asidPoolAt? o = st.asidPoolAt? o := by
-  obtain ⟨-, -, -, -, -, hK⟩ := retireUnrecord_frame recorder x st hInv hSz
-  unfold SystemState.asidPoolAt?
-  rcases hK o with e | ⟨U, U', hU, hU', -⟩
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, -, -, -, e⟩
+  · rw [e]; rfl
   · rw [e]
-  · rw [hU, hU']
-
-/-- **The unrecord binds as it did.** -/
-theorem retireUnrecord_asidLookup (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    (retireUnrecord recorder x st).asidLookup = st.asidLookup :=
-  SystemState.asidLookup_congr (SystemState.asidPoolView_congr (retireUnrecord_asidPools _ _ _)
-    (retireUnrecord_asidPoolAt? recorder x st hInv hSz))
-
-/-- **The recorder adopts**: with the recorder word naming an untyped,
-the unrecord leaves that untyped recording `x`'s children in place of `x`. -/
-theorem retireUnrecord_recorder (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
-    {U : UntypedObject}
-    (hU : st.objects[(⟨recorder⟩ : SeLe4n.ObjId)]? = some (KernelObject.untyped U)) :
-    ∃ U', (retireUnrecord recorder x st).objects[(⟨recorder⟩ : SeLe4n.ObjId)]? =
-        some (KernelObject.untyped U') ∧
-      U'.children = childListAdopt U.children x (retiredChildren st x) := by
-  obtain ⟨i0, hSz0, -, -, -, w0⟩ := reparentChildren_frame recorder (retiredChildren st x) st hInv hSz
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  generalize reparentChildren recorder (retiredChildren st x) st = st0 at i0 hSz0 w0
-  have h1 : ∃ U1, st0.objects[(⟨recorder⟩ : SeLe4n.ObjId)]? = some (KernelObject.untyped U1) ∧
-      U1.children = U.children := by
-    rcases w0 (⟨recorder⟩ : SeLe4n.ObjId) with e | ⟨U0, U1, hU0, hU1, -, -, -, ch, -⟩
-    · exact ⟨U, e.trans hU, rfl⟩
-    · rw [hU] at hU0; cases hU0; exact ⟨U1, hU1, ch⟩
-  obtain ⟨U1, hU1, hch⟩ := h1
-  refine ⟨_, storeObject_objects_eq _ _ _ _ i0
-    (SystemState.storeObject_untyped_eq_storeUntypedWith hU1 _), by simp only [hch]⟩
+    unfold retireMemoryObject
+    split
+    · rw [asidReleaseRound_asidPools, retireCarvedObject_asidPools, hE]; rfl
+    · rw [retireCarvedObject_asidPools, hE]; rfl
 
 theorem retireCarvedObject_scheduler_machine_cdt (st : SystemState) (id : SeLe4n.ObjId) :
     (retireCarvedObject st id).scheduler = st.scheduler ∧
@@ -1827,65 +885,6 @@ theorem asidReleaseRound_preserves_tlbInvalidationConsistent_perCore
       · exact ⟨d', hd', by rw [hop]; exact Architecture.tlbEntryMatches_vmalle1 e⟩
     · exact Or.inl (hFr (hOther c e hmem hA))
 
-/-- A store into an untyped's slot writes no TLB view and no shootdown state. -/
-theorem storeUntypedWith_tlbViews (st : SystemState) (w : SeLe4n.ObjId)
-    (f : UntypedObject → UntypedObject) :
-    (st.storeUntypedWith w f).perCoreTlb = st.perCoreTlb ∧
-      (st.storeUntypedWith w f).tlbShootdown = st.tlbShootdown := by
-  cases hW : st.objects[w]? with
-  | none => unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl⟩
-  | some o =>
-    cases o with
-    | untyped U =>
-      have hS := SystemState.storeObject_untyped_eq_storeUntypedWith hW f
-      exact ⟨storeObject_perCoreTlb_eq _ _ _ _ hS, storeObject_tlbShootdown_eq _ _ _ _ hS⟩
-    | _ => all_goals (unfold SystemState.storeUntypedWith; rw [hW]; exact ⟨rfl, rfl⟩)
-
-/-- The unrecord writes no TLB view and no shootdown state. -/
-theorem retireUnrecord_tlbViews (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) :
-    (retireUnrecord recorder x st).perCoreTlb = st.perCoreTlb ∧
-      (retireUnrecord recorder x st).tlbShootdown = st.tlbShootdown := by
-  have hRe : ∀ (kids : List UntypedChild) (s : SystemState),
-      (reparentChildren recorder kids s).perCoreTlb = s.perCoreTlb ∧
-        (reparentChildren recorder kids s).tlbShootdown = s.tlbShootdown := by
-    intro kids
-    induction kids with
-    | nil => intro s; exact ⟨rfl, rfl⟩
-    | cons c rest ih =>
-      intro s
-      simp only [reparentChildren]
-      obtain ⟨h1, h2⟩ := ih (s.storeUntypedWith c.objId
-        fun U => { U with parentWord := recorder })
-      obtain ⟨h3, h4⟩ := storeUntypedWith_tlbViews s c.objId
-        (fun U => { U with parentWord := recorder })
-      exact ⟨h1.trans h3, h2.trans h4⟩
-  unfold retireUnrecord adoptChildren
-  dsimp only
-  obtain ⟨h1, h2⟩ := hRe (retiredChildren st x) st
-  obtain ⟨h3, h4⟩ := storeUntypedWith_tlbViews
-    (reparentChildren recorder (retiredChildren st x) st) ⟨recorder⟩
-    (fun U => { U with children := childListAdopt U.children x (retiredChildren st x) })
-  exact ⟨h3.trans h1, h4.trans h2⟩
-
-/-- The unrecord leaves every ASID resolving as it did: it writes untypeds
-alone, and the ASID table not at all. -/
-theorem retireUnrecord_resolveAsidRoot (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) (b : SeLe4n.ASID) :
-    Architecture.resolveAsidRoot (retireUnrecord recorder x st) b =
-      Architecture.resolveAsidRoot st b := by
-  obtain ⟨-, -, -, -, -, hK⟩ := retireUnrecord_frame recorder x st hInv hSz
-  have hR : ∀ oid, (retireUnrecord recorder x st).getVSpaceRoot? oid = st.getVSpaceRoot? oid := by
-    intro oid
-    unfold SystemState.getVSpaceRoot?
-    rcases hK oid with h | ⟨U, U', hU, hU', -⟩
-    · rw [h]
-    · rw [hU, hU']
-  unfold Architecture.resolveAsidRoot
-  rw [retireUnrecord_asidLookup recorder x st hInv hSz]
-  cases st.asidLookup b with
-  | none => rfl
-  | some oid => dsimp only; rw [hR oid]
-
 /-- The retire of a carved object writes no TLB view and no shootdown state. -/
 theorem retireCarvedObject_tlbViews (st : SystemState) (id : SeLe4n.ObjId) :
     (retireCarvedObject st id).perCoreTlb = st.perCoreTlb ∧
@@ -1939,45 +938,39 @@ theorem retireCarvedObject_resolveAsidRoot_ne (st : SystemState) (id : SeLe4n.Ob
 
 /-- WS-SX SX43 (review): **the final-delete retire keeps every core's cached
 translations admissible** (`tlbInvalidationConsistent_perCore`) from a
-quiescent shootdown state.  The unrecord and the erase write no TLB view and
-leave every other ASID resolving as it did; a root's ASID is released by
+quiescent shootdown state.  The erase writes no TLB view and
+leaves every other ASID resolving as it did; a root's ASID is released by
 `asidReleaseRound`, which retires the ASID's entries on the executing core's
 own view and covers them on every other core
 (`asidReleaseRound_preserves_tlbInvalidationConsistent_perCore`). -/
-theorem retireRecordedObject_preserves_tlbInvalidationConsistent_perCore
-    (ec : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId) {st : SystemState}
+theorem retireMemoryObject_preserves_tlbInvalidationConsistent_perCore
+    (ec : Concurrency.CoreId) (x : SeLe4n.ObjId) {st : SystemState}
     (hq : Architecture.shootdownQuiescent st.tlbShootdown)
     (hC : Architecture.tlbInvalidationConsistent_perCore st)
     (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    Architecture.tlbInvalidationConsistent_perCore (retireRecordedObject ec recorder x st) := by
+    Architecture.tlbInvalidationConsistent_perCore (retireMemoryObject ec x st) := by
   have hCon : ∀ c, ∀ e ∈ (Architecture.tlbOnCore st c).entries,
       Architecture.tlbEntryConsistent st e :=
     fun c e he => Architecture.tlbEntryConsistent_of_ok_of_quiescent hq (hC c e he)
-  obtain ⟨hInv1, hSz1, -⟩ := retireUnrecord_frame recorder x st hInv hSz
-  obtain ⟨hV1, -⟩ := retireUnrecord_tlbViews recorder x st
-  have hRes1 := retireUnrecord_resolveAsidRoot recorder x st hInv hSz
-  generalize hS1 : retireUnrecord recorder x st = st1 at hInv1 hSz1 hV1 hRes1
-  have hMem : ∀ c e, e ∈ (Architecture.tlbOnCore (retireCarvedObject st1 x) c).entries →
+  have hMem : ∀ c e, e ∈ (Architecture.tlbOnCore (retireCarvedObject st x) c).entries →
       e ∈ (Architecture.tlbOnCore st c).entries := by
     intro c e he
     unfold Architecture.tlbOnCore at he ⊢
-    rw [(retireCarvedObject_tlbViews st1 x).1, hV1] at he
+    rw [(retireCarvedObject_tlbViews st x).1] at he
     exact he
   have hKeep : ∀ e, Architecture.tlbEntryConsistent st e →
-      (∀ root, st1.getVSpaceRoot? x = some root → e.asid ≠ releasedAsid st1 x root) →
-      Architecture.tlbEntryConsistent (retireCarvedObject st1 x) e := by
+      (∀ root, st.getVSpaceRoot? x = some root → e.asid ≠ releasedAsid st x root) →
+      Architecture.tlbEntryConsistent (retireCarvedObject st x) e := by
     intro e ⟨rid, r, hr, hl⟩ hne
     refine ⟨rid, r, ?_, hl⟩
-    rw [retireCarvedObject_resolveAsidRoot_ne st1 x hInv1 hSz1 hne, hRes1]
+    rw [retireCarvedObject_resolveAsidRoot_ne st x hInv hSz hne]
     exact hr
-  unfold retireRecordedObject
-  rw [hS1]
-  dsimp only
-  cases hX : st1.getVSpaceRoot? x with
+  unfold retireMemoryObject
+  cases hX : st.getVSpaceRoot? x with
   | some root =>
     dsimp only
     refine asidReleaseRound_preserves_tlbInvalidationConsistent_perCore ec
-      (releasedAsid st1 x root) ?_ ?_
+      (releasedAsid st x root) ?_ ?_
     · intro c e he hne
       exact hKeep e (hCon c e (hMem c e he)) (fun r hr => by
         rw [hX] at hr; cases hr; exact hne)
@@ -2081,27 +1074,14 @@ theorem eraseRetiredObject_frame (st : SystemState) (x : SeLe4n.ObjId)
   · rw [eraseRetiredObject_of_not st x hP]
     exact ⟨hInv, hSz, rfl, rfl, rfl, rfl, fun _ _ => rfl, .inl rfl⟩
 
-/-- **What a retire leaves of an untyped at `oid`**, `x`'s children being
-`kids`: the same region, its child list its own or its own with `kids` adopted
-in place of `x` (`childListAdopt`), and the untyped itself unchanged unless it
-recorded `x` or is one of `kids`. -/
-def untypedRetireStep (kids : List UntypedChild) (x oid : SeLe4n.ObjId) (U U' : UntypedObject) : Prop :=
-  U'.regionBase = U.regionBase ∧ U'.regionSize = U.regionSize ∧ U'.isDevice = U.isDevice ∧
-    (U'.children = U.children ∨ U'.children = childListAdopt U.children x kids) ∧
-    (U' = U ∨ childListRecords U.children x = true ∨ ∃ c ∈ kids, c.objId = oid)
-
 /-- **A final-delete retire write** of `x`: every key holds what it held, but
-`x`, a carved or passive object now absent, untypeds other than `x` that
-record `x` or are its children, rewritten by the splice (`untypedRetireStep`),
+`x`, a carved or passive object now absent,
 and (WS-SX SX53.2 part 8) the pool whose entry for `x`'s ASID is cleared, `x`
 a root that entry binds (`releasedPoolWrite`). -/
 def finalRetireWrite (st st' : SystemState) (x : SeLe4n.ObjId) : Prop :=
   ∀ oid : SeLe4n.ObjId, st'.objects[oid]? = st.objects[oid]? ∨
     (oid = x ∧ (carvedAt st oid ∨ erasableKernelObject st.objects[oid]?) ∧
       st'.objects[oid]? = none) ∨
-    (∃ U U', oid ≠ x ∧ st.objects[oid]? = some (KernelObject.untyped U) ∧
-      st'.objects[oid]? = some (KernelObject.untyped U') ∧
-      untypedRetireStep (retiredChildren st x) x oid U U') ∨
     releasedPoolWrite st st' x oid
 
 /-- WS-SX SX53.2 part 8: **a retire write binds within every pool**: it erases
@@ -2110,93 +1090,33 @@ theorem finalRetireWrite.poolsBindWithin {st st' : SystemState} {x : SeLe4n.ObjI
     (F : finalRetireWrite st st' x) : SystemState.poolsBindWithin st st' := by
   intro o p' h
   unfold SystemState.asidPoolAt? at h ⊢
-  rcases F o with e | ⟨-, -, hn⟩ | ⟨U, U', -, -, hU1, -⟩ | ⟨_, p, q, -, -, -, h1, h2, hB⟩
+  rcases F o with e | ⟨-, -, hn⟩ | ⟨_, p, q, -, -, -, h1, h2, hB⟩
   · rw [e] at h; exact ⟨p', h, AsidPool.bindsWithin.refl _⟩
   · rw [hn] at h; cases h
-  · rw [hU1] at h; cases h
   · rw [h2] at h; cases h; rw [h1]; exact ⟨p, rfl, hB⟩
 
-/-- **A write that keeps `x`, or erases a kernel object there, keeps the
-children `x` records**: an erasable object is no untyped. -/
-theorem retiredChildren_of_write {st st0 : SystemState} {x : SeLe4n.ObjId}
-    (h : st0.objects[x]? = st.objects[x]? ∨
-      (erasableKernelObject st.objects[x]? ∧ st0.objects[x]? = none)) :
-    retiredChildren st0 x = retiredChildren st x := by
-  unfold retiredChildren SystemState.getUntyped?
-  rcases h with e | ⟨hp, hn⟩
-  · rw [e]
-  · rw [hn]; revert hp
-    cases st.objects[x]? with
-    | none => intro _; rfl
-    | some o => cases o <;> first | (intro _; rfl) | (intro h; simp [erasableKernelObject] at h)
-
 /-- **A retire write keeps every key a predicate admits**, when the predicate
-admits neither `x`, nor any untyped recording it, nor any child it records,
-nor the pool whose entry for `x`'s ASID it clears. -/
+admits neither `x` nor the pool whose entry for `x`'s ASID it clears. -/
 theorem finalRetireWrite.objects_of_excluded {st st' : SystemState} {x : SeLe4n.ObjId}
     (F : finalRetireWrite st st' x) (p : SeLe4n.ObjId → Bool) (hx : p x = false)
-    (hU : ∀ w, untypedRecordsChild st w x = true → p w = false)
-    (hK : ∀ y, untypedRecordsChild st x y = true → p y = false)
     (hP : ∀ k, releasedPoolWrite st st' x k → p k = false)
     (o : SeLe4n.ObjId) (ho : p o = true) : st'.objects[o]? = st.objects[o]? := by
-  rcases F o with e | ⟨hxo, -, -⟩ | ⟨U, U', -, hU0, hU1, -, -, -, -, hk⟩ | hw
+  rcases F o with e | ⟨hxo, -, -⟩ | hw
   · exact e
   · subst hxo; rw [hx] at ho; cases ho
-  · rcases hk with rfl | hr | ⟨c, hc, he⟩
-    · rw [hU0, hU1]
-    · have : untypedRecordsChild st o x = true := by
-        unfold untypedRecordsChild; rw [(SystemState.getUntyped?_eq_some_iff st o U).mpr hU0]; exact hr
-      rw [hU o this] at ho; cases ho
-    · rw [← he, hK _ (mem_retiredChildren hc)] at ho; cases ho
   · rw [hP o hw] at ho; cases ho
 
 /-- WS-SX SX53.2 part 5: **a retire write keeps every VSpace root it leaves**:
-it erases `x` or rewrites untypeds and a pool, so a root after it was there
+it erases `x` or rewrites a pool, so a root after it was there
 before. -/
 theorem finalRetireWrite.vspaceRoot_back {st st' : SystemState} {x : SeLe4n.ObjId}
     (F : finalRetireWrite st st' x) {o : SeLe4n.ObjId} {r : VSpaceRoot}
     (h : st'.objects[o]? = some (KernelObject.vspaceRoot r)) :
     st.objects[o]? = some (KernelObject.vspaceRoot r) := by
-  rcases F o with e | ⟨-, -, hn⟩ | ⟨U, U', -, -, hU1, -⟩ | ⟨_, _, _, -, -, -, -, h2, -⟩
+  rcases F o with e | ⟨-, -, hn⟩ | ⟨_, _, _, -, -, -, -, h2, -⟩
   · rwa [← e]
   · rw [hn] at h; cases h
-  · rw [hU1] at h; cases h
   · rw [h2] at h; cases h
-
-/-- **A retire write records no child but those it adopts**: an untyped that
-records `o` after it recorded `o` before, or recorded `x`, which recorded `o`. -/
-theorem finalRetireWrite.recordsChild {st st' : SystemState} {x : SeLe4n.ObjId}
-    (F : finalRetireWrite st st' x) {w o : SeLe4n.ObjId}
-    (h : untypedRecordsChild st' w o = true) :
-    untypedRecordsChild st w o = true ∨
-      (untypedRecordsChild st w x = true ∧ untypedRecordsChild st x o = true) := by
-  unfold untypedRecordsChild at h
-  cases hA : st'.getUntyped? w with
-  | none => rw [hA] at h; cases h
-  | some U' =>
-    rw [hA] at h
-    dsimp only at h
-    have hA' := (SystemState.getUntyped?_eq_some_iff _ w U').mp hA
-    rcases F w with e | ⟨-, -, hn⟩ | ⟨U, U'', -, hU0, hU1, -, -, -, hch, -⟩ |
-        ⟨_, _, _, -, -, -, -, h5, -⟩
-    · left; unfold untypedRecordsChild
-      rw [e] at hA'; rw [(SystemState.getUntyped?_eq_some_iff st w U').mpr hA']; exact h
-    · rw [hn] at hA'; cases hA'
-    · rw [hU1] at hA'; cases hA'
-      have hw : st.getUntyped? w = some U := (SystemState.getUntyped?_eq_some_iff st w U).mpr hU0
-      obtain ⟨ch, hm, he⟩ := (childListRecords_iff _ _).mp h
-      rcases hch with e | e
-      · left; unfold untypedRecordsChild; rw [hw]
-        exact (childListRecords_iff _ _).mpr ⟨ch, e ▸ hm, he⟩
-      · rw [e] at hm
-        rcases (mem_childListAdopt hm).2 with hm' | ⟨hr, c0, hc0, he0⟩
-        · left; unfold untypedRecordsChild; rw [hw]
-          exact (childListRecords_iff _ _).mpr ⟨ch, hm', he⟩
-        · right
-          refine ⟨by unfold untypedRecordsChild; rw [hw]; exact hr, ?_⟩
-          have := mem_retiredChildren hc0
-          rw [he0, he] at this; exact this
-    · rw [h5] at hA'; cases hA'
 
 /-- **The passive erase as a write**: every key holds what it held, but `x`,
 a passive object now absent. -/
@@ -2240,7 +1160,7 @@ theorem finalRetireWrite.of_passive {st st0 st' : SystemState} {x : SeLe4n.ObjId
     (hT : st0.asidPools = st.asidPools)
     (h : finalRetireWrite st0 st' x) : finalRetireWrite st st' x := by
   intro oid
-  rcases h oid with e | ⟨hx, hcp, hn⟩ | ⟨U, U', hx, hU, hU', hS⟩ | hw
+  rcases h oid with e | ⟨hx, hcp, hn⟩ | hw
   · rcases h0 oid with e0 | ⟨hx, hp, hn0⟩
     · exact .inl (e.trans e0)
     · exact .inr (.inl ⟨hx, .inr hp, e.trans hn0⟩)
@@ -2254,12 +1174,7 @@ theorem finalRetireWrite.of_passive {st st0 st' : SystemState} {x : SeLe4n.ObjId
       · rw [hn0] at hr; cases hr
       · rw [hn0] at hp; cases hp
       · rw [hn0] at hp; exact hp
-  · have hK : retiredChildren st0 x = retiredChildren st x := retiredChildren_of_write
-      ((h0 x).imp_right fun ⟨_, hp, hn⟩ => ⟨hp, hn⟩)
-    rcases h0 oid with e0 | ⟨-, -, hn0⟩
-    · exact .inr (.inr (.inl ⟨U, U', hx, e0 ▸ hU, hU', hK ▸ hS⟩))
-    · rw [hn0] at hU; cases hU
-  · refine .inr (.inr (.inr (hw.of_pre hT (fun r hr => ?_) (fun k q hq => ?_))))
+  · refine .inr (.inr (hw.of_pre hT (fun r hr => ?_) (fun k q hq => ?_)))
     · rcases h0 x with e0 | ⟨-, -, hn0⟩
       · rwa [← e0]
       · rw [hn0] at hr; cases hr
@@ -2271,56 +1186,35 @@ theorem finalRetireWrite.of_passive {st st0 st' : SystemState} {x : SeLe4n.ObjId
 /-- **The recorded retire's frame**: the table keeps its invariant; the
 scheduler, the machine and the tree are unchanged; and the objects change by a
 final-delete retire write of `x`. -/
-theorem retireRecordedObject_frame (ec : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId)
+theorem retireMemoryObject_frame (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
     (st : SystemState) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
-    (retireRecordedObject ec recorder x st).objects.invExt ∧
-    (retireRecordedObject ec recorder x st).scheduler = st.scheduler ∧
-    (retireRecordedObject ec recorder x st).machine = st.machine ∧
-    (retireRecordedObject ec recorder x st).cdt = st.cdt ∧
-    finalRetireWrite st (retireRecordedObject ec recorder x st) x := by
-  unfold retireRecordedObject
-  dsimp only
-  obtain ⟨i1, room1, s1, m1, c1, w1⟩ := retireUnrecord_frame recorder x st hInv hSz
-  have hT1 := retireUnrecord_asidPools recorder x st
-  have hP1 := retireUnrecord_asidPoolAt? recorder x st hInv hSz
-  generalize retireUnrecord recorder x st = st1 at i1 room1 s1 m1 c1 w1 hT1 hP1
-  obtain ⟨i2, -, -, -, -⟩ := retireCarvedObject_frame st1 x i1 room1
-  obtain ⟨s2, m2, c2⟩ := retireCarvedObject_scheduler_machine_cdt st1 x
-  have hW : finalRetireWrite st (retireCarvedObject st1 x) x := by
+    (retireMemoryObject ec x st).objects.invExt ∧
+    (retireMemoryObject ec x st).scheduler = st.scheduler ∧
+    (retireMemoryObject ec x st).machine = st.machine ∧
+    (retireMemoryObject ec x st).cdt = st.cdt ∧
+    finalRetireWrite st (retireMemoryObject ec x st) x := by
+  unfold retireMemoryObject
+  obtain ⟨i2, -, -, hO, -⟩ := retireCarvedObject_frame st x hInv hSz
+  obtain ⟨s2, m2, c2⟩ := retireCarvedObject_scheduler_machine_cdt st x
+  have hW : finalRetireWrite st (retireCarvedObject st x) x := by
     intro oid
     by_cases hK : oid = x
     · subst hK
-      rcases (retireCarvedObject_frame st1 oid i1 room1).2.2.2.1 oid with e | ⟨hc, hn⟩ |
-          ⟨r, _, _, hr, -, -, hp, -, -⟩
-      · rw [e]
-        rcases w1 oid with e1 | ⟨U, U', hU, hU', -⟩
-        · exact .inl e1
-        · exfalso
-          have := (retireCarvedObject_frame st1 oid i1 room1).2.2.2.2 (.inr (.inr (.inl ⟨U', hU'⟩)))
-          rw [e, hU'] at this; cases this
-      · refine .inr (.inl ⟨rfl, .inl ?_, hn⟩)
-        rcases w1 oid with e1 | ⟨U, U', hU, -⟩
-        · unfold carvedAt at hc ⊢; rw [← e1]; exact hc
-        · exact .inr (.inl ⟨U, hU⟩)
-      · rw [hr] at hp; cases hp
-    · rcases retireCarvedObject_objects_ne st1 x oid hK i1 room1 with e2 | hw
-      · rw [e2]
-        rcases w1 oid with e1 | ⟨U, U', hU, hU', h⟩
-        · exact .inl e1
-        · exact .inr (.inr (.inl ⟨U, U', hK, hU, hU', h⟩))
-      · refine .inr (.inr (.inr (hw.of_pre hT1 (fun r hr => ?_)
-          (fun k q hq => by rwa [hP1] at hq))))
-        rcases w1 x with e1 | ⟨U, U', -, hU', -⟩
-        · rwa [← e1]
-        · rw [hU'] at hr; cases hr
-  have hAll : ∀ s : SystemState, s.objects = (retireCarvedObject st1 x).objects →
-      s.scheduler = (retireCarvedObject st1 x).scheduler →
-      s.machine = (retireCarvedObject st1 x).machine →
-      s.cdt = (retireCarvedObject st1 x).cdt →
+      rcases hO oid with e | ⟨hc, hn⟩ | hw
+      · exact .inl e
+      · exact .inr (.inl ⟨rfl, .inl hc, hn⟩)
+      · exact .inr (.inr hw)
+    · rcases retireCarvedObject_objects_ne st x oid hK hInv hSz with e2 | hw
+      · exact .inl e2
+      · exact .inr (.inr hw)
+  have hAll : ∀ s : SystemState, s.objects = (retireCarvedObject st x).objects →
+      s.scheduler = (retireCarvedObject st x).scheduler →
+      s.machine = (retireCarvedObject st x).machine →
+      s.cdt = (retireCarvedObject st x).cdt →
       s.objects.invExt ∧ s.scheduler = st.scheduler ∧ s.machine = st.machine ∧
         s.cdt = st.cdt ∧ finalRetireWrite st s x := by
     intro s hO hSc hM hC
-    refine ⟨hO ▸ i2, hSc.trans (s2.trans s1), hM.trans (m2.trans m1), hC.trans (c2.trans c1),
+    refine ⟨hO ▸ i2, hSc.trans s2, hM.trans m2, hC.trans c2,
       ?_⟩
     unfold finalRetireWrite releasedPoolWrite at hW ⊢; rw [hO]; exact hW
   split
@@ -2330,40 +1224,43 @@ theorem retireRecordedObject_frame (ec : Concurrency.CoreId) (recorder : UInt64)
       ((asidReleaseRound_cdt _ _ _))
   · exact hAll _ rfl rfl rfl rfl
 
-/-- **The retire's frame**: the table keeps its invariant; the scheduler, the
-machine and the tree are unchanged; and the objects change by a final-delete
+/-- **What the retire does to the carve records**: a target it takes out leaves
+them. -/
+noncomputable def finalRetireCarves (st : SystemState) (target : UInt64) : CarveRecords → CarveRecords :=
+  if finalRetireTaken st target then (·.retire ⟨target⟩) else id
+
+/-- **The retire's frame**: the table keeps its invariant; the scheduler and
+the machine are unchanged, and the tree but for its carve records
+(`finalRetireCarves`); and the objects change by a final-delete
 retire write of the target. -/
-theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    (retireFinalObject ec target recorder st).objects.invExt ∧
-    (retireFinalObject ec target recorder st).scheduler = st.scheduler ∧
-    (retireFinalObject ec target recorder st).machine = st.machine ∧
-    (retireFinalObject ec target recorder st).cdt = st.cdt ∧
-    finalRetireWrite st (retireFinalObject ec target recorder st)
+    (retireFinalObject ec target named st).objects.invExt ∧
+    (retireFinalObject ec target named st).scheduler = st.scheduler ∧
+    (retireFinalObject ec target named st).machine = st.machine ∧
+    (retireFinalObject ec target named st).cdt =
+      st.cdt.withCarves (finalRetireCarves st target) ∧
+    finalRetireWrite st (retireFinalObject ec target named st)
       (⟨target⟩ : SeLe4n.ObjId) := by
-  unfold retireFinalObject
-  split
-  · exact ⟨hInv, rfl, rfl, rfl, fun _ => .inl rfl⟩
-  split
-  · next hSz =>
-    dsimp only
-    split
-    · obtain ⟨i0, room0, s0, m0, c0, -, -, -⟩ := eraseRetiredObject_frame st _ hInv hSz
-      obtain ⟨i, s, m, c, w⟩ := retireRecordedObject_frame ec recorder _ _ i0 room0
-      exact ⟨i, s.trans s0, m.trans m0, c.trans c0,
-        finalRetireWrite.of_passive (eraseRetiredObject_write st _ hInv hSz)
-          (eraseRetiredObject_frame st _ hInv hSz).2.2.2.2.2.1 w⟩
-    · exact ⟨hInv, rfl, rfl, rfl, fun _ => .inl rfl⟩
-  · exact ⟨hInv, rfl, rfl, rfl, fun _ => .inl rfl⟩
+  rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, hSz, -, hT, e⟩
+  · rw [e, finalRetireCarves, hT]
+    exact ⟨hInv, rfl, rfl, (CapDerivationTree.withCarves_id _).symm, fun _ => .inl rfl⟩
+  · rw [e, finalRetireCarves, hT, if_pos rfl]
+    obtain ⟨i0, room0, s0, m0, c0, a0, -, -⟩ :=
+      eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz
+    obtain ⟨i, s, m, c, w⟩ := retireMemoryObject_frame ec ⟨target⟩ _ i0 room0
+    exact ⟨i, s.trans s0, m.trans m0, c.trans c0,
+      finalRetireWrite.of_passive
+        (eraseRetiredObject_write (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz) a0 w⟩
 
 /-- WS-SX SX53.2 part 5, part 8: **the retire binds no ASID**: it keeps the
 pool table and clears at most the erased root's entry in its pool object
 (`retireCarvedObject`), so every binding after it was one before it. -/
-theorem retireFinalObject_asidLookup_sub (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_asidLookup_sub (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (a : SeLe4n.ASID) (o : SeLe4n.ObjId) :
-    (retireFinalObject ec target recorder st).asidLookup a = some o → st.asidLookup a = some o :=
-  SystemState.asidLookup_of_poolsBindWithin (retireFinalObject_asidPools ec target recorder st)
-    (retireFinalObject_frame ec target recorder st hInv).2.2.2.2.poolsBindWithin
+    (retireFinalObject ec target named st).asidLookup a = some o → st.asidLookup a = some o :=
+  SystemState.asidLookup_of_poolsBindWithin (retireFinalObject_asidPools ec target named st)
+    (retireFinalObject_frame ec target named st hInv).2.2.2.2.poolsBindWithin
 
 /-- **The object kinds a final-delete retire touches without erasing them as a
 thread or a scheduling context**: the memory kinds (`memoryKindOrAbsent`) and the
@@ -2396,7 +1293,7 @@ theorem finalRetireWrite.touched {st st' : SystemState} {x : SeLe4n.ObjId}
     st'.objects[oid]? = st.objects[oid]? ∨
       (retireTouched st.objects[oid]? ∧ retireTouched st'.objects[oid]?) ∨
       (oid = x ∧ st'.objects[oid]? = none ∧ schedulingKernelObject st.objects[oid]?) := by
-  rcases h oid with e | ⟨hx, hcp, hn⟩ | ⟨U, U', -, hU, hU', -⟩ | ⟨_, _, _, -, -, -, h1, h2, -⟩
+  rcases h oid with e | ⟨hx, hcp, hn⟩ | ⟨_, _, _, -, -, -, h1, h2, -⟩
   · exact .inl e
   · rcases hcp with (⟨f, hf⟩ | ⟨u, hu⟩ | ⟨r, hr⟩ | ⟨p, hp⟩) | hp
     · exact .inr (.inl ⟨by rw [hf]; trivial, by rw [hn]; trivial⟩)
@@ -2411,180 +1308,17 @@ theorem finalRetireWrite.touched {st st' : SystemState} {x : SeLe4n.ObjId}
           | (intro _; exact .inr (.inl ⟨trivial, by rw [hn]; trivial⟩))
           | (intro _; exact .inr (.inr ⟨hx, hn, trivial⟩))
           | (intro h; simp [erasableKernelObject] at h)
-  · rw [hU, hU']; exact .inr (.inl ⟨trivial, trivial⟩)
   · rw [h1, h2]; exact .inr (.inl ⟨trivial, trivial⟩)
 
-/-- **The passive erase moves no record**: it erases no untyped. -/
-theorem eraseRetiredObject_untypedRecordsChild (st : SystemState) (x : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) (w y : SeLe4n.ObjId) :
-    untypedRecordsChild (eraseRetiredObject st x) w y = untypedRecordsChild st w y := by
-  unfold untypedRecordsChild SystemState.getUntyped?
-  rcases eraseRetiredObject_write st x hInv hSz w with e | ⟨-, hp, hn⟩
-  · rw [e]
-  · rw [hn]; revert hp
-    cases st.objects[w]? with
-    | none => intro _; rfl
-    | some o => cases o <;> first | (intro _; rfl) | (intro h; simp [erasableKernelObject] at h)
-
-/-- **After the recorded retire no untyped records `x`**, when the recorder
-word answers truly and at most one untyped recorded `x`: the recorder's records
-of `x` are replaced by `x`'s children, and no other untyped recorded `x`.  Nor
-is `x` an untyped after (`retireRecordedObject_target_gone`). -/
-theorem retireRecordedObject_unrecorded (ec : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId)
-    (st : SystemState) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
-    (hR1 : recorder ≠ 0 → untypedRecordsChild st (⟨recorder⟩ : SeLe4n.ObjId) x = true)
-    (hR0 : recorder = 0 → ∀ w : SeLe4n.ObjId, w.word ≠ 0 → untypedRecordsChild st w x = false)
-    (hUniq : ∀ u v, untypedRecordsChild st u x = true → untypedRecordsChild st v x = true → u = v) :
-    ∀ (u : SeLe4n.ObjId) (U' : UntypedObject),
-      (retireRecordedObject ec recorder x st).objects[u]? = some (KernelObject.untyped U') →
-      ∀ ch ∈ U'.children, ch.objId ≠ x := by
-  have recU : ∀ {u U}, st.objects[u]? = some (KernelObject.untyped U) →
-      childListRecords U.children x = true → untypedRecordsChild st u x = true := by
-    intro u U hU hr
-    unfold untypedRecordsChild; rw [(SystemState.getUntyped?_eq_some_iff st u U).mpr hU]; exact hr
-  -- what the unrecord leaves: no untyped recording `x`
-  have h1 : ∀ (u : SeLe4n.ObjId) (U' : UntypedObject),
-      (retireUnrecord recorder x st).objects[u]? = some (KernelObject.untyped U') →
-      ∀ ch ∈ U'.children, ch.objId ≠ x := by
-    intro u U' hu ch hch hc
-    obtain ⟨-, -, -, -, -, w1⟩ := retireUnrecord_frame recorder x st hInv hSz
-    -- a pre-state untyped at `u` holding `U0`, with `U'.children` its own or adopted
-    have hpre : ∃ U0, st.objects[u]? = some (KernelObject.untyped U0) ∧
-        (U'.children = U0.children ∨
-          U'.children = childListAdopt U0.children x (retiredChildren st x)) := by
-      rcases w1 u with e | ⟨U0, U1, hU0, hU1, -, -, -, ch', -⟩
-      · exact ⟨U', e ▸ hu, .inl rfl⟩
-      · rw [hu] at hU1; cases hU1; exact ⟨U0, hU0, ch'⟩
-    obtain ⟨U0, hU0, hch'⟩ := hpre
-    rcases hch' with e | e
-    · rw [e] at hch
-      have hr := recU hU0 ((childListRecords_iff _ _).mpr ⟨ch, hch, hc⟩)
-      have hw : u = ⟨recorder⟩ := by
-        by_cases h0 : recorder = 0
-        · by_cases hz : u.word = 0
-          · cases u; simp_all
-          · rw [hR0 h0 u hz] at hr; cases hr
-        · exact hUniq _ _ hr (hR1 h0)
-      subst hw
-      obtain ⟨U2, hU2, hc2⟩ := retireUnrecord_recorder recorder x st hInv hSz hU0
-      rw [hu] at hU2; cases hU2
-      rw [← e, hc2] at hch
-      exact (mem_childListAdopt hch).1 hc
-    · rw [e] at hch; exact (mem_childListAdopt hch).1 hc
-  unfold retireRecordedObject
-  dsimp only
-  obtain ⟨i1, room1, -⟩ := retireUnrecord_frame recorder x st hInv hSz
-  generalize retireUnrecord recorder x st = st1 at h1 i1 room1
-  have hR : ∀ (u : SeLe4n.ObjId) (U' : UntypedObject),
-      (retireCarvedObject st1 x).objects[u]? = some (KernelObject.untyped U') →
-      ∀ ch ∈ U'.children, ch.objId ≠ x := by
-    intro u U' hu
-    by_cases hK : u = x
-    · subst hK
-      rcases (retireCarvedObject_frame st1 u i1 room1).2.2.2.1 u with e | ⟨-, hn⟩ |
-          ⟨_, _, _, -, -, -, -, h5, -⟩
-      · rw [e] at hu; exact h1 u U' hu
-      · rw [hn] at hu; cases hu
-      · rw [h5] at hu; cases hu
-    · rcases retireCarvedObject_objects_ne st1 x u hK i1 room1 with e | ⟨_, _, _, -, -, -, -, h5, -⟩
-      · rw [e] at hu; exact h1 u U' hu
-      · rw [h5] at hu; cases hu
-  split
-  · intro u U' hu
-    rw [asidReleaseRound_objects] at hu
-    exact hR u U' hu
-  · intro u U' hu
-    exact hR u U' hu
-
-/-- **After the recorded retire `x` is no untyped**: an untyped is carved, and
-the carved retire takes it out. -/
-theorem retireRecordedObject_target_gone (ec : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId)
-    (st : SystemState) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
-    (U' : UntypedObject) :
-    (retireRecordedObject ec recorder x st).objects[x]? ≠ some (KernelObject.untyped U') := by
-  unfold retireRecordedObject
-  dsimp only
-  obtain ⟨i1, room1, -⟩ := retireUnrecord_frame recorder x st hInv hSz
-  generalize retireUnrecord recorder x st = st1 at i1 room1
-  have hX : (retireCarvedObject st1 x).objects[x]? ≠ some (KernelObject.untyped U') := by
-    intro hu
-    rcases (retireCarvedObject_frame st1 x i1 room1).2.2.2.1 x with e | ⟨-, hn⟩ |
-        ⟨_, _, _, -, -, -, -, h5, -⟩
-    · have := (retireCarvedObject_frame st1 x i1 room1).2.2.2.2 (.inr (.inr (.inl ⟨U', e ▸ hu⟩)))
-      rw [hu] at this; cases this
-    · rw [hn] at hu; cases hu
-    · rw [h5] at hu; cases hu
-  split
-  · rw [asidReleaseRound_objects]; exact hX
-  · exact hX
-
-/-- **After the retire no untyped records its target**, when the recorder word
-answers truly and at most one untyped recorded the target — or the retire
-wrote nothing. -/
-theorem retireFinalObject_unrecorded (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) (hInv : st.objects.invExt)
-    (hRec : target ≠ 0 →
-      (recorder ≠ 0 → untypedRecordsChild st (⟨recorder⟩ : SeLe4n.ObjId)
-        (⟨target⟩ : SeLe4n.ObjId) = true) ∧
-      (recorder = 0 → ∀ w : SeLe4n.ObjId, w.word ≠ 0 →
-        untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = false))
-    (hUniq : ∀ u v, untypedRecordsChild st u (⟨target⟩ : SeLe4n.ObjId) = true →
-      untypedRecordsChild st v (⟨target⟩ : SeLe4n.ObjId) = true → u = v) :
-    retireFinalObject ec target recorder st = st ∨
-    ∀ (u : SeLe4n.ObjId) (U' : UntypedObject),
-      (retireFinalObject ec target recorder st).objects[u]? = some (KernelObject.untyped U') →
-      ∀ ch ∈ U'.children, ch.objId ≠ (⟨target⟩ : SeLe4n.ObjId) := by
-  unfold retireFinalObject
-  split
-  · exact .inl rfl
-  split
-  · next hT hSz =>
-    obtain ⟨hR1, hR0⟩ := hRec hT
-    dsimp only
-    split
-    · right
-      obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame st (⟨target⟩ : SeLe4n.ObjId) hInv hSz
-      have hT0 := eraseRetiredObject_untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) hInv hSz
-      exact retireRecordedObject_unrecorded ec recorder _ _ i0 room0
-        (fun h => (hT0 _ _).trans (hR1 h)) (fun h w hz => (hT0 _ _).trans (hR0 h w hz))
-        (fun u v hu hv => hUniq u v ((hT0 _ _).symm.trans hu) ((hT0 _ _).symm.trans hv))
-    · exact .inl rfl
-  · exact .inl rfl
-
-/-- **The retire writes only what its admission allows**: nothing, or the
-admitted retire of its target (`finalRetireAdmitted`). -/
-theorem retireFinalObject_admitted (ec : Concurrency.CoreId) (target recorder : UInt64)
+/-- **The retire writes an object only as its admission allows**: none, or as
+the admitted retire of its target (`finalRetireAdmitted`). -/
+theorem retireFinalObject_admitted (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) :
-    retireFinalObject ec target recorder st = st ∨
+    (retireFinalObject ec target named st).objects = st.objects ∨
       finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId) = true := by
-  unfold retireFinalObject
-  split
-  · exact .inl rfl
-  split
-  · dsimp only
-    split
-    · next h => exact .inr h
-    · exact .inl rfl
-  · exact .inl rfl
-
-/-- **After the retire its target is no untyped** — or the retire wrote
-nothing. -/
-theorem retireFinalObject_target_gone (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) (hInv : st.objects.invExt) :
-    retireFinalObject ec target recorder st = st ∨
-    ∀ U', (retireFinalObject ec target recorder st).objects[(⟨target⟩ : SeLe4n.ObjId)]? ≠
-      some (KernelObject.untyped U') := by
-  unfold retireFinalObject
-  split
-  · exact .inl rfl
-  split
-  · next hSz =>
-    dsimp only
-    split
-    · obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame st (⟨target⟩ : SeLe4n.ObjId) hInv hSz
-      exact .inr (retireRecordedObject_target_gone ec recorder _ _ i0 room0)
-    · exact .inl rfl
-  · exact .inl rfl
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, -, h, -, -⟩
+  · rw [e]; exact .inl rfl
+  · exact .inr h
 
 theorem passiveObjectRetirable_parts {st : SystemState} {x : SeLe4n.ObjId}
     (h : passiveObjectRetirable st x = true) :
@@ -2789,16 +1523,16 @@ theorem finalRetireAdmitted.slotCap {st : SystemState} {x : SeLe4n.ObjId}
 /-- **What the retire touches, key by key**: what it held, or a kind
 `retireTouched` admits on both sides, or a thread or scheduling context the
 retire admitted as detached (`schedulingObjectRetirable`), now absent. -/
-theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) :
-    (retireFinalObject ec target recorder st).objects[oid]? = st.objects[oid]? ∨
+    (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
       (retireTouched st.objects[oid]? ∧
-        retireTouched (retireFinalObject ec target recorder st).objects[oid]?) ∨
-      ((retireFinalObject ec target recorder st).objects[oid]? = none ∧
+        retireTouched (retireFinalObject ec target named st).objects[oid]?) ∨
+      ((retireFinalObject ec target named st).objects[oid]? = none ∧
         schedulingKernelObject st.objects[oid]? ∧ schedulingObjectRetirable st oid = true) := by
-  rcases retireFinalObject_admitted ec target recorder st with hE | hAdm
+  rcases retireFinalObject_admitted ec target named st with hE | hAdm
   · rw [hE]; exact .inl rfl
-  rcases ((retireFinalObject_frame ec target recorder st hInv).2.2.2.2).touched oid with
+  rcases ((retireFinalObject_frame ec target named st hInv).2.2.2.2).touched oid with
     e | t | ⟨hx, hn, hS⟩
   · exact .inl e
   · exact .inr (.inl t)
@@ -2883,7 +1617,7 @@ theorem finalRetireWrite.memoryKindOrAbsent {st st' : SystemState} {x : SeLe4n.O
     (oid : SeLe4n.ObjId) :
     st'.objects[oid]? = st.objects[oid]? ∨
       (memoryKindOrAbsent st.objects[oid]? ∧ memoryKindOrAbsent st'.objects[oid]?) := by
-  rcases h oid with e | ⟨hx, hcp, hn⟩ | ⟨U, U', -, hU, hU', -⟩ | ⟨_, _, _, -, -, -, h1, h2, -⟩
+  rcases h oid with e | ⟨hx, hcp, hn⟩ | ⟨_, _, _, -, -, -, h1, h2, -⟩
   · exact .inl e
   · refine .inr ⟨?_, by rw [hn]; trivial⟩
     rcases hcp with (⟨f, hf⟩ | ⟨u, hu⟩ | ⟨r, hr⟩ | ⟨p, hp⟩) | hp
@@ -2892,25 +1626,23 @@ theorem finalRetireWrite.memoryKindOrAbsent {st st' : SystemState} {x : SeLe4n.O
     · rw [hr]; trivial
     · rw [hp]; trivial
     · subst hx; exact absurd hp hNP
-  · rw [hU, hU']; exact .inr ⟨trivial, trivial⟩
   · rw [h1, h2]; exact .inr ⟨trivial, trivial⟩
 
 /-- **What the retire leaves at each key**: what it held, or — where it held no
-thread and no capability — nothing, an untyped or (WS-SX SX53.2 part 8) the
+thread and no capability — nothing, or (WS-SX SX53.2 part 8) the
 pool whose entry it clears. -/
-theorem retireFinalObject_key (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_key (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) :
-    (retireFinalObject ec target recorder st).objects[oid]? = st.objects[oid]? ∨
+    (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
       ((∀ o, st.objects[oid]? = some o → ∀ s, o.slotCap s = none) ∧
         (∀ t, st.objects[oid]? = some (.tcb t) → threadRetirable st oid = true) ∧
-        ((retireFinalObject ec target recorder st).objects[oid]? = none ∨
-          (∃ U, (retireFinalObject ec target recorder st).objects[oid]? = some (.untyped U)) ∨
-          ∃ p, (retireFinalObject ec target recorder st).objects[oid]? = some (.asidPool p))) := by
-  rcases retireFinalObject_admitted ec target recorder st with hE | hAdm
+        ((retireFinalObject ec target named st).objects[oid]? = none ∨
+          ∃ p, (retireFinalObject ec target named st).objects[oid]? = some (.asidPool p))) := by
+  rcases retireFinalObject_admitted ec target named st with hE | hAdm
   · rw [hE]; exact .inl rfl
-  have hW := (retireFinalObject_frame ec target recorder st hInv).2.2.2.2
-  generalize retireFinalObject ec target recorder st = st' at hW ⊢
-  rcases hW oid with e | ⟨hxo, hcp, hn⟩ | ⟨U, U', -, hU, hU', -⟩ | ⟨_, _, p', -, -, -, h1, h2, -⟩
+  have hW := (retireFinalObject_frame ec target named st hInv).2.2.2.2
+  generalize retireFinalObject ec target named st = st' at hW ⊢
+  rcases hW oid with e | ⟨hxo, hcp, hn⟩ | ⟨_, _, p', -, -, -, h1, h2, -⟩
   · exact .inl e
   · refine .inr ⟨?_, ?_, .inl hn⟩
     · intro o hO s
@@ -2930,70 +1662,58 @@ theorem retireFinalObject_key (ec : Concurrency.CoreId) (target recorder : UInt6
       · subst hxo
         exact schedulingObjectRetirable_tcb (finalRetireAdmitted.schedulingRetirable hAdm
           ((schedulingKindAt_iff st _).mpr (by rw [hT]; trivial))) hT
-  · exact .inr ⟨fun o hO s => (by rw [hU] at hO; cases hO; rfl),
-      fun t hT => (by rw [hU] at hT; cases hT), .inr (.inl ⟨_, hU'⟩)⟩
   · exact .inr ⟨fun o hO s => (by rw [h1] at hO; cases hO; rfl),
-      fun t hT => (by rw [h1] at hT; cases hT), .inr (.inr ⟨p', h2⟩)⟩
+      fun t hT => (by rw [h1] at hT; cases hT), .inr ⟨p', h2⟩⟩
 
 /-- **The retire keeps or clears every slot's binding words** (WS-SX SX15.1):
 the sibling of `retireFinalObject_key`, which forgets them; a key it writes is
-left empty or holding an untyped, neither of which holds a binding word. -/
+left empty or holding a pool, neither of which holds a binding word. -/
 theorem retireFinalObject_bindingWordsKeptOrCleared (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
-    bindingWordsKeptOrCleared st (retireFinalObject ec target recorder st) := fun x => by
-  rcases retireFinalObject_key ec target recorder st hInv x with e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨p, hp⟩⟩
+    (target named : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
+    bindingWordsKeptOrCleared st (retireFinalObject ec target named st) := fun x => by
+  rcases retireFinalObject_key ec target named st hInv x with e | ⟨-, -, hn | ⟨p, hp⟩⟩
   · exact .inl (by rw [e])
   · exact .inr (by rw [hn]; rfl)
-  · exact .inr (by rw [hU]; rfl)
   · exact .inr (by rw [hp]; rfl)
 
 /-- **The retire makes no thread**: a thread after it was there before. -/
-theorem retireFinalObject_tcb_back (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_back (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
-    (h : (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t)) :
+    (h : (retireFinalObject ec target named st).objects[oid]? = some (.tcb t)) :
     st.objects[oid]? = some (.tcb t) := by
-  rcases retireFinalObject_key ec target recorder st hInv oid with e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨p, hp⟩⟩
+  rcases retireFinalObject_key ec target named st hInv oid with e | ⟨-, -, hn | ⟨p, hp⟩⟩
   · rw [← e]; exact h
   · rw [hn] at h; cases h
-  · rw [hU] at h; cases h
   · rw [hp] at h; cases h
 
 /-- **The retire keeps every thread but one it admits as detached**, key by
 key: a thread stays, or the retire guard admitted it (`threadRetirable`) and it
 is gone. -/
-theorem retireFinalObject_tcb_cases (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_cases (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) :
-    (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t) ∨
-      ((retireFinalObject ec target recorder st).objects[oid]? = none ∧
+    (retireFinalObject ec target named st).objects[oid]? = some (.tcb t) ∨
+      ((retireFinalObject ec target named st).objects[oid]? = none ∧
         threadRetirable st oid = true) := by
-  rcases retireFinalObject_key ec target recorder st hInv oid with e | ⟨-, hR, hn | ⟨U, hU⟩ | ⟨p, hp⟩⟩
+  rcases retireFinalObject_key ec target named st hInv oid with e | ⟨-, hR, hn | ⟨p, hp⟩⟩
   · rw [e]; exact .inl h
   · exact .inr ⟨hn, hR t h⟩
   · exfalso
-    rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 oid with
-      e | ⟨-, -, hn'⟩ | ⟨U', -, -, hU0, -⟩ | ⟨_, _, _, -, -, -, h1, -, -⟩
-    · rw [e, h] at hU; cases hU
-    · rw [hn'] at hU; cases hU
-    · rw [h] at hU0; cases hU0
-    · rw [h] at h1; cases h1
-  · exfalso
-    rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 oid with
-      e | ⟨-, -, hn'⟩ | ⟨_, _, -, -, hU1, -⟩ | ⟨_, _, _, -, -, -, h1, -, -⟩
+    rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 oid with
+      e | ⟨-, -, hn'⟩ | ⟨_, _, _, -, -, -, h1, -, -⟩
     · rw [e, h] at hp; cases hp
     · rw [hn'] at hp; cases hp
-    · rw [hU1] at hp; cases hp
     · rw [h] at h1; cases h1
 
 /-- **The retire keeps a thread that holds a capability**: a thread with a
 filled space slot is not quiescent, so the retire guard refuses it. -/
-theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {tid : SeLe4n.ThreadId} {t : TCB}
     (h : st.getTcb? tid = some t) {s : SeLe4n.Slot} (hs : (t.spaceSlotCap s).isSome = true) :
-    (retireFinalObject ec target recorder st).getTcb? tid = some t := by
+    (retireFinalObject ec target named st).getTcb? tid = some t := by
   have hPre := (SystemState.getTcb?_eq_some_iff st tid t).mp h
   refine (SystemState.getTcb?_eq_some_iff _ tid t).mpr ?_
-  rcases retireFinalObject_tcb_cases ec target recorder st hInv hPre with e | ⟨-, hR⟩
+  rcases retireFinalObject_tcb_cases ec target named st hInv hPre with e | ⟨-, hR⟩
   · exact e
   · obtain ⟨t', hT', -, -, hQ, -⟩ := threadRetirable_parts hR
     rw [hPre] at hT'; cases hT'
@@ -3002,26 +1722,25 @@ theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target r
     rw [this] at hs; cases hs
 
 /-- **The retire keeps every thread the retire guard refuses.** -/
-theorem retireFinalObject_tcb_kept (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_kept (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) (hR : threadRetirable st oid = false) :
-    (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t) := by
-  rcases retireFinalObject_tcb_cases ec target recorder st hInv h with e | ⟨-, h'⟩
+    (retireFinalObject ec target named st).objects[oid]? = some (.tcb t) := by
+  rcases retireFinalObject_tcb_cases ec target named st hInv h with e | ⟨-, h'⟩
   · exact e
   · rw [hR] at h'; cases h'
 
 /-- **The retire keeps every slot's capability**: a key it changes held none. -/
-theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (r : SlotRef) :
-    (retireFinalObject ec target recorder st).slotCapAt r = st.slotCapAt r := by
+    (retireFinalObject ec target named st).slotCapAt r = st.slotCapAt r := by
   rw [SystemState.slotCapAt_eq_bind, SystemState.slotCapAt_eq_bind]
-  rcases retireFinalObject_key ec target recorder st hInv r.cnode with e | ⟨hb, -, ha⟩
+  rcases retireFinalObject_key ec target named st hInv r.cnode with e | ⟨hb, -, ha⟩
   · rw [e]
-  · have l : ((retireFinalObject ec target recorder st).objects[r.cnode]?).bind
+  · have l : ((retireFinalObject ec target named st).objects[r.cnode]?).bind
         (fun o => o.slotCap r.slot) = none := by
-      rcases ha with hn | ⟨U, hU⟩ | ⟨q, hq⟩
+      rcases ha with hn | ⟨q, hq⟩
       · rw [hn]; rfl
-      · rw [hU]; rfl
       · rw [hq]; rfl
     have r' : (st.objects[r.cnode]?).bind (fun o => o.slotCap r.slot) = none := by
       cases hs : st.objects[r.cnode]? with
@@ -3030,11 +1749,11 @@ theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target recorder :
     rw [l, r']
 
 /-- **The retire keeps every CNode slot lookup.** -/
-theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (r : SlotRef) :
-    SystemState.lookupSlotCap (retireFinalObject ec target recorder st) r =
+    SystemState.lookupSlotCap (retireFinalObject ec target named st) r =
       SystemState.lookupSlotCap st r := by
-  rcases retireFinalObject_key ec target recorder st hInv r.cnode with e | ⟨hb, -, ha⟩
+  rcases retireFinalObject_key ec target named st hInv r.cnode with e | ⟨hb, -, ha⟩
   · unfold SystemState.lookupSlotCap SystemState.lookupCNode; rw [e]
   · have hR : SystemState.lookupSlotCap st r = none := by
       unfold SystemState.lookupSlotCap SystemState.lookupCNode
@@ -3046,22 +1765,20 @@ theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target record
         | _ => rfl
     rw [hR]
     unfold SystemState.lookupSlotCap SystemState.lookupCNode
-    rcases ha with hn | ⟨U, hU⟩ | ⟨q, hq⟩
+    rcases ha with hn | ⟨q, hq⟩
     · rw [hn]
-    · rw [hU]
     · rw [hq]
 
 /-- **The retire makes no untyped**: a key that held none holds none after. -/
-theorem retireFinalObject_getUntyped?_none (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_getUntyped?_none (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {u : SeLe4n.ObjId}
     (h : st.getUntyped? u = none) :
-    (retireFinalObject ec target recorder st).getUntyped? u = none := by
+    (retireFinalObject ec target named st).getUntyped? u = none := by
   rw [SystemState.getUntyped?_eq_bind] at h ⊢
-  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 u with e | ⟨-, -, hn⟩ |
-      ⟨U, -, -, hU, -⟩ | ⟨_, _, _, -, -, -, -, h5, -⟩
+  rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 u with e | ⟨-, -, hn⟩ |
+      ⟨_, _, _, -, -, -, -, h5, -⟩
   · rw [e]; exact h
   · rw [hn]; rfl
-  · rw [hU] at h; simp [KernelObject.untyped?] at h
   · rw [h5]; rfl
 
 -- ============================================================================
@@ -3158,48 +1875,26 @@ theorem retireCarvedObject_preserves_teardownWellFormed (st : SystemState) (x : 
     exact ⟨r, (hNeR o hox r).2 hr, hra⟩
 
 /-- **The recorded retire keeps the teardown's state well formed and only
-shrinks roots**: the unrecord writes an untyped where an untyped stands, the
+shrinks roots**: the
 retire takes one carved object out
 (`retireCarvedObject_preserves_teardownWellFormed`), and the ASID round writes
 neither the objects nor the ASID table. -/
-theorem retireRecordedObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (recorder : UInt64) (x : SeLe4n.ObjId) (st : SystemState) (hW : teardownWellFormed st)
+theorem retireMemoryObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
+    (x : SeLe4n.ObjId) (st : SystemState) (hW : teardownWellFormed st)
     (hSz : st.objects.size < st.objects.capacity) :
-    teardownWellFormed (retireRecordedObject ec recorder x st) ∧
-      vspaceRootsShrink st (retireRecordedObject ec recorder x st) := by
-  unfold retireRecordedObject
-  dsimp only
-  have h1 : teardownWellFormed (retireUnrecord recorder x st) ∧
-      vspaceRootsShrink st (retireUnrecord recorder x st) ∧
-      (retireUnrecord recorder x st).objects.size < (retireUnrecord recorder x st).objects.capacity := by
-    obtain ⟨hI, hZ, -, -, -, hK⟩ := retireUnrecord_frame recorder x st hW.1 hSz
-    have hR : ∀ (oid : SeLe4n.ObjId) (r : VSpaceRoot),
-        (retireUnrecord recorder x st).objects[oid]? =
-          some (KernelObject.vspaceRoot r) ↔ st.objects[oid]? = some (KernelObject.vspaceRoot r) := by
-      intro oid r
-      rcases hK oid with e | ⟨U, U', hU, hU', -⟩
-      · rw [e]
-      · rw [hU, hU']; simp
-    have hL := retireUnrecord_asidLookup recorder x st hW.1 hSz
-    have hF := Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_of_each fun o => by
-      rcases hK o with e | ⟨_, _, -, hU', -⟩
-      · exact .inl e
-      · exact .inr ⟨fun _ h => (by rw [hU'] at h; cases h), fun _ h => (by rw [hU'] at h; cases h)⟩)
-    exact ⟨teardownWellFormed_of_roots_eq hI hL hR hW,
-      fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, hF oid,
-        Architecture.entriesFall.refl _, fun hb => by rwa [hL] at hb⟩, hZ⟩
-  generalize retireUnrecord recorder x st = st1 at h1
-  obtain ⟨hW1, hS1', hRoom1⟩ := h1
-  obtain ⟨hW2, hS2⟩ := retireCarvedObject_preserves_teardownWellFormed st1 x hW1 hRoom1
+    teardownWellFormed (retireMemoryObject ec x st) ∧
+      vspaceRootsShrink st (retireMemoryObject ec x st) := by
+  unfold retireMemoryObject
+  obtain ⟨hW2, hS2⟩ := retireCarvedObject_preserves_teardownWellFormed st x hW hSz
   split
   · refine ⟨teardownWellFormed_of_tables_eq
       ((asidReleaseRound_objects _ _ _))
       ((asidReleaseRound_asidPools _ _ _)) hW2, ?_⟩
-    refine hS1'.trans (hS2.trans ?_)
+    refine hS2.trans ?_
     exact vspaceRootsShrink_of_pools_eq (asidReleaseRound_objects _ _ _)
       (asidReleaseRound_asidPools _ _ _)
   · exact ⟨teardownWellFormed_of_tables_eq rfl rfl hW2,
-      hS1'.trans (hS2.trans (vspaceRootsShrink.refl _))⟩
+      hS2.trans (vspaceRootsShrink.refl _)⟩
 
 /-- **The passive erase keeps the teardown's state well formed and keeps every
 root**: a passive object is no root, and the ASID table is not written. -/
@@ -3229,29 +1924,33 @@ theorem eraseRetiredObject_preserves_teardownWellFormed (st : SystemState) (x : 
 /-- **The retire keeps the teardown's state well formed and only shrinks
 roots**: the passive erase keeps every root
 (`eraseRetiredObject_preserves_teardownWellFormed`), and the recorded retire
-takes one carved object out (`retireRecordedObject_preserves_teardownWellFormed`). -/
+takes one carved object out (`retireMemoryObject_preserves_teardownWellFormed`). -/
 theorem retireFinalObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
-    teardownWellFormed (retireFinalObject ec target recorder st) ∧
-      vspaceRootsShrink st (retireFinalObject ec target recorder st) := by
-  unfold retireFinalObject
-  split
-  · exact ⟨hW, vspaceRootsShrink.refl st⟩
-  split
-  · next hSz =>
-    dsimp only
-    split
-    · obtain ⟨hW0, hS0⟩ := eraseRetiredObject_preserves_teardownWellFormed st _ hW hSz
-      obtain ⟨-, room0, -⟩ := eraseRetiredObject_frame st (⟨target⟩ : SeLe4n.ObjId) hW.1 hSz
-      obtain ⟨hW1, hS1⟩ := retireRecordedObject_preserves_teardownWellFormed ec recorder _ _ hW0 room0
-      exact ⟨hW1, hS0.trans hS1⟩
-    · exact ⟨hW, vspaceRootsShrink.refl st⟩
-  · exact ⟨hW, vspaceRootsShrink.refl st⟩
+    (target named : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
+    teardownWellFormed (retireFinalObject ec target named st) ∧
+      vspaceRootsShrink st (retireFinalObject ec target named st) := by
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, hSz, -, -, e⟩
+  · rw [e]
+    exact ⟨teardownWellFormed_of_tables_eq rfl rfl hW, vspaceRootsShrink_of_pools_eq rfl rfl⟩
+  · rw [e]
+    have hW' : teardownWellFormed (st.retireCarve ⟨target⟩) :=
+      teardownWellFormed_of_tables_eq rfl rfl hW
+    obtain ⟨hW0, hS0⟩ := eraseRetiredObject_preserves_teardownWellFormed
+      (st.retireCarve ⟨target⟩) (⟨target⟩ : SeLe4n.ObjId) hW' hSz
+    obtain ⟨-, room0, -⟩ :=
+      eraseRetiredObject_frame (st.retireCarve ⟨target⟩) (⟨target⟩ : SeLe4n.ObjId) hW.1 hSz
+    obtain ⟨hW1, hS1⟩ := retireMemoryObject_preserves_teardownWellFormed ec _ _ hW0 room0
+    exact ⟨hW1, (vspaceRootsShrink_of_pools_eq (st' := st.retireCarve ⟨target⟩) rfl rfl).trans
+      (hS0.trans hS1)⟩
 
-/-- A retire of nothing is the identity. -/
-theorem retireFinalObject_zero (ec : Concurrency.CoreId) (recorder : UInt64) (st : SystemState) :
-    retireFinalObject ec 0 recorder st = st := by
-  unfold retireFinalObject; rfl
+/-- **Deleting a capability that is not the last to its object retires
+nothing.** -/
+theorem retireFinalObject_zero (ec : Concurrency.CoreId) (st : SystemState) :
+    retireFinalObject ec 0 0 st = st := rfl
+
+/-- A retire with no target writes no object. -/
+theorem retireFinalObject_zero_objects (ec : Concurrency.CoreId) (named : UInt64)
+    (st : SystemState) : (retireFinalObject ec 0 named st).objects = st.objects := rfl
 
 theorem eraseRetiredObject_fields (st : SystemState) (x : SeLe4n.ObjId) :
     (eraseRetiredObject st x).cdt = st.cdt ∧
@@ -3259,73 +1958,46 @@ theorem eraseRetiredObject_fields (st : SystemState) (x : SeLe4n.ObjId) :
     (eraseRetiredObject st x).machine = st.machine := by
   rw [eraseRetiredObject_eq]; split <;> exact ⟨rfl, rfl, rfl⟩
 
-theorem retireRecordedObject_fields (ec : Concurrency.CoreId) (recorder : UInt64) (x : SeLe4n.ObjId)
+theorem retireMemoryObject_fields (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
     (st : SystemState) :
-    (retireRecordedObject ec recorder x st).cdt = st.cdt ∧
-    (retireRecordedObject ec recorder x st).scheduler = st.scheduler ∧
-    (retireRecordedObject ec recorder x st).machine = st.machine := by
-  unfold retireRecordedObject
-  dsimp only
-  have h1 := retireUnrecord_fields recorder x st
-  generalize retireUnrecord recorder x st = st1 at h1
-  obtain ⟨s2, m2, c2⟩ := retireCarvedObject_scheduler_machine_cdt st1 x
+    (retireMemoryObject ec x st).cdt = st.cdt ∧
+    (retireMemoryObject ec x st).scheduler = st.scheduler ∧
+    (retireMemoryObject ec x st).machine = st.machine := by
+  unfold retireMemoryObject
+  obtain ⟨s2, m2, c2⟩ := retireCarvedObject_scheduler_machine_cdt st x
   split
   · rw [asidReleaseRound_cdt, asidReleaseRound_scheduler, asidReleaseRound_machine,
       c2, s2, m2]
-    exact h1
+    exact ⟨rfl, rfl, rfl⟩
   · rw [c2, s2, m2]
-    exact h1
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- **The retire writes no derivation edge, no scheduler and no machine
-state.** -/
-theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target recorder : UInt64) (st : SystemState) :
-    (retireFinalObject ec target recorder st).cdt = st.cdt ∧
-    (retireFinalObject ec target recorder st).scheduler = st.scheduler ∧
-    (retireFinalObject ec target recorder st).machine = st.machine := by
-  unfold retireFinalObject
-  split
-  · exact ⟨rfl, rfl, rfl⟩
-  split
-  · dsimp only
-    split
-    · obtain ⟨c0, s0, m0⟩ := eraseRetiredObject_fields st (⟨target⟩ : SeLe4n.ObjId)
-      obtain ⟨c1, s1, m1⟩ := retireRecordedObject_fields ec recorder (⟨target⟩ : SeLe4n.ObjId)
-        (eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId))
-      exact ⟨c1.trans c0, s1.trans s0, m1.trans m0⟩
-    · exact ⟨rfl, rfl, rfl⟩
-  · exact ⟨rfl, rfl, rfl⟩
-
-/-- **The retire's two shapes**: it writes nothing, or it is admitted at its
-target and is the recorded retire of the erased target. -/
-theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) :
-    retireFinalObject ec target recorder st = st ∨
-    (target ≠ 0 ∧ st.objects.size < st.objects.capacity ∧
-     finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId) = true ∧
-     retireFinalObject ec target recorder st =
-       retireRecordedObject ec recorder (⟨target⟩ : SeLe4n.ObjId)
-         (eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId))) := by
-  unfold retireFinalObject
-  split
-  · exact .inl rfl
-  split
-  · next hT hSz =>
-    dsimp only
-    split
-    · next hAdm => exact .inr ⟨hT, hSz, hAdm, rfl⟩
-    · exact .inl rfl
-  · exact .inl rfl
+state**: of the tree, its carve records alone. -/
+theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
+    (retireFinalObject ec target named st).cdt =
+      st.cdt.withCarves (finalRetireCarves st target) ∧
+    (retireFinalObject ec target named st).scheduler = st.scheduler ∧
+    (retireFinalObject ec target named st).machine = st.machine := by
+  rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, -, -, hT, e⟩
+  · rw [e, finalRetireCarves, hT]
+    exact ⟨(CapDerivationTree.withCarves_id _).symm, rfl, rfl⟩
+  · rw [e, finalRetireCarves, hT, if_pos rfl]
+    obtain ⟨c0, s0, m0⟩ := eraseRetiredObject_fields (st.retireCarve ⟨target⟩) ⟨target⟩
+    obtain ⟨c1, s1, m1⟩ := retireMemoryObject_fields ec ⟨target⟩
+      (eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩)
+    exact ⟨c1.trans c0, s1.trans s0, m1.trans m0⟩
 
 /-- **An admitted retire leaves no thread or notification at its target**: one
 there is an erasable kind (`erasableKindAt` reads the store), so the passive
 erase takes it out, and nothing after writes a thread or a notification. -/
-theorem retireFinalObject_target_taint_empty (ec : Concurrency.CoreId) (recorder : UInt64)
+theorem retireFinalObject_target_taint_empty (ec : Concurrency.CoreId)
     (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
     (hSz : st.objects.size < st.objects.capacity) :
-    objTaint (retireRecordedObject ec recorder x (eraseRetiredObject st x)).objects[x]? =
+    objTaint (retireMemoryObject ec x (eraseRetiredObject st x)).objects[x]? =
       DeclassificationTaint.empty := by
   obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame st x hInv hSz
-  have hW := (retireRecordedObject_frame ec recorder x _ i0 room0).2.2.2.2 x
+  have hW := (retireMemoryObject_frame ec x _ i0 room0).2.2.2.2 x
   have h0 : objTaint (eraseRetiredObject st x).objects[x]? = DeclassificationTaint.empty := by
     rw [eraseRetiredObject_eq]
     split
@@ -3340,87 +2012,63 @@ theorem retireFinalObject_target_taint_empty (ec : Concurrency.CoreId) (recorder
       cases st.objects[x]? with
       | none => intro _; rfl
       | some o => cases o <;> intro hNot <;> first | rfl | exact absurd trivial hNot
-  rcases hW with e | ⟨-, -, hn⟩ | ⟨-, -, hne, -⟩ | ⟨_, _, _, h1, -, -, h4, -, -⟩
+  rcases hW with e | ⟨-, -, hn⟩ | ⟨_, _, _, h1, -, -, h4, -, -⟩
   · rw [e]; exact h0
   · rw [hn]; rfl
-  · exact absurd rfl hne
   · rw [h1] at h4; cases h4
 
 /-- **The retire forgets its target's declassification provenance and keeps
-every other object's**, or writes nothing: a thread or a notification at the
+every other object's**, or writes no object: a thread or a notification at the
 target is an erasable kind, so the passive erase takes its taint words out
 (`retireFinalObject_target_taint_empty`), and the retire rewrites no other
 thread's or notification's words.  So the id it frees carries no taint, and an
 object a later carve puts there inherits none. -/
-theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    retireFinalObject ec target recorder st = st ∨
-      (retireFinalObject ec target recorder st).declassificationTaint =
+    (retireFinalObject ec target named st).objects = st.objects ∨
+      (retireFinalObject ec target named st).declassificationTaint =
         st.declassificationTaint.clearAt (⟨target⟩ : SeLe4n.ObjId) := by
-  rcases retireFinalObject_cases ec target recorder st with hEq | ⟨-, hSz, -, hSt⟩
-  · exact .inl hEq
+  rcases retireFinalObject_cases ec target named st with ⟨-, hEq⟩ | ⟨-, hSz, -, -, hSt⟩
+  · exact .inl (by rw [hEq]; rfl)
   refine .inr (funext fun k => ?_)
   by_cases hk : k = (⟨target⟩ : SeLe4n.ObjId)
   · subst hk
     rw [TaintMap.clearAt_self, SystemState.taintStored, hSt,
-      retireFinalObject_target_taint_empty ec recorder _ st hInv hSz]
+      retireFinalObject_target_taint_empty ec _ (st.retireCarve ⟨target⟩) hInv hSz]
   · rw [TaintMap.clearAt_ne _ hk, SystemState.taintStored, SystemState.taintStored]
-    rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 k with
-      e | ⟨hxo, -, -⟩ | ⟨U, U', -, hU, hU', -⟩ | ⟨_, _, _, -, -, -, h4, h5, -⟩
+    rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 k with
+      e | ⟨hxo, -, -⟩ | ⟨_, _, _, -, -, -, h4, h5, -⟩
     · rw [e]
     · exact absurd hxo hk
-    · rw [hU, hU']; rfl
     · rw [h4, h5]; rfl
 
-/-- **The retire writes no derivation edge.** -/
-theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target recorder : UInt64) (st : SystemState) :
-    (retireFinalObject ec target recorder st).cdt = st.cdt :=
-  (retireFinalObject_fields ec target recorder st).1
+/-- **The retire writes no derivation edge**: of the tree, its carve records
+alone. -/
+theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
+    (retireFinalObject ec target named st).cdt =
+      st.cdt.withCarves (finalRetireCarves st target) :=
+  (retireFinalObject_fields ec target named st).1
 
 -- ============================================================================
 -- §9  What the retire leaves of the keys a predicate admits
 -- ============================================================================
 
-theorem childListErase_of_not_records {l : List UntypedChild} {x : SeLe4n.ObjId}
-    (h : childListRecords l x = false) : childListErase l x = l := by
-  rw [childListErase_eq_filter, List.filter_eq_self]
-  intro ch hm
-  have hne : ch.objId ≠ x := fun e => by
-    have hr := (childListRecords_iff l x).mpr ⟨ch, hm, e⟩
-    rw [h] at hr; cases hr
-  simpa using hne
-
 /-- **The retire keeps every key a predicate admits**, when the predicate admits
-neither the target, nor any untyped recording it, nor any child it records,
-nor (WS-SX SX53.2 part 8) the pool the table names for the ASID of a root at
+neither the target nor (WS-SX SX53.2 part 8) the pool the table names for the ASID of a root at
 the target that the ASID binds. -/
-theorem retireFinalObject_objects_of_excluded (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_objects_of_excluded (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (p : SeLe4n.ObjId → Bool)
     (hx : target ≠ 0 → p (⟨target⟩ : SeLe4n.ObjId) = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
-      p w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      p y = false)
     (hP : target ≠ 0 → ∀ (root : VSpaceRoot) (k : SeLe4n.ObjId),
       st.objects[(⟨target⟩ : SeLe4n.ObjId)]? = some (KernelObject.vspaceRoot root) →
       st.asidLookup root.asid = some (⟨target⟩ : SeLe4n.ObjId) →
       st.asidPools.poolAt? root.asid.poolSlot = some k → p k = false)
     (o : SeLe4n.ObjId) (ho : p o = true) :
-    (retireFinalObject ec target recorder st).objects[o]? = st.objects[o]? := by
+    (retireFinalObject ec target named st).objects[o]? = st.objects[o]? := by
   by_cases h0 : target = 0
-  · rw [h0, retireFinalObject_zero]
-  exact ((retireFinalObject_frame ec target recorder st hInv).2.2.2.2).objects_of_excluded p
-    (hx h0) (hU h0) (hK h0) (fun k ⟨root, _, _, h1, h2, h3, _⟩ => hP h0 root k h1 h2 h3) o ho
-
-/-- **The retire records no child but those it adopts**: an untyped that records
-`o` after it recorded `o` before, or recorded the target, which recorded `o`. -/
-theorem retireFinalObject_untypedRecordsChild (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) (hInv : st.objects.invExt) {w o : SeLe4n.ObjId}
-    (h : untypedRecordsChild (retireFinalObject ec target recorder st) w o = true) :
-    untypedRecordsChild st w o = true ∨
-      (untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true ∧
-        untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) o = true) :=
-  ((retireFinalObject_frame ec target recorder st hInv).2.2.2.2).recordsChild h
+  · rw [h0, retireFinalObject_zero_objects]
+  exact ((retireFinalObject_frame ec target named st hInv).2.2.2.2).objects_of_excluded p
+    (hx h0) (fun k ⟨root, _, _, h1, h2, h3, _⟩ => hP h0 root k h1 h2 h3) o ho
 
 theorem filter_bne_filter {l : List SeLe4n.ObjId} {x : SeLe4n.ObjId} {p : SeLe4n.ObjId → Bool}
     (hx : p x = false) : (l.filter (· != x)).filter p = l.filter p := by
@@ -3432,62 +2080,42 @@ theorem filter_bne_filter {l : List SeLe4n.ObjId} {x : SeLe4n.ObjId} {p : SeLe4n
     · simp [List.filter_cons, h, ih]
 
 /-- **The retire keeps the interrupt table, and the object index
-on the keys a predicate admits**, when the predicate admits neither the target
-nor any child its untyped records. -/
-theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target recorder : UInt64)
-    (st : SystemState) (hInv : st.objects.invExt) (p : SeLe4n.ObjId → Bool)
-    (hx : target ≠ 0 → p (⟨target⟩ : SeLe4n.ObjId) = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      p y = false) :
-    (retireFinalObject ec target recorder st).irqSignalLines = st.irqSignalLines ∧
-    (retireFinalObject ec target recorder st).objectIndex.filter p = st.objectIndex.filter p := by
-  unfold retireFinalObject
-  split
-  · exact ⟨rfl, rfl⟩
-  next h0 =>
-  split
-  · next hSz =>
-    dsimp only
+on the keys a predicate admits**, when the predicate does not admit the
+target. -/
+theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target named : UInt64)
+    (st : SystemState) (p : SeLe4n.ObjId → Bool)
+    (hx : target ≠ 0 → p (⟨target⟩ : SeLe4n.ObjId) = false) :
+    (retireFinalObject ec target named st).irqSignalLines = st.irqSignalLines ∧
+    (retireFinalObject ec target named st).objectIndex.filter p = st.objectIndex.filter p := by
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨h0, -, -, -, e⟩
+  · rw [e]; exact ⟨rfl, rfl⟩
+  rw [e]
+  have h1 : (eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩).irqSignalLines =
+        st.irqSignalLines ∧
+      (eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩).objectIndex.filter p =
+        st.objectIndex.filter p := by
+    rw [eraseRetiredObject_eq]
     split
-    · have hS0 : ∀ y, untypedRecordsChild (eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId))
-          (⟨target⟩ : SeLe4n.ObjId) y = untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y :=
-        fun y => eraseRetiredObject_untypedRecordsChild st _ hInv hSz _ y
-      have h1 : (eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId)).irqSignalLines = st.irqSignalLines ∧
-          (eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId)).objectIndex.filter p =
-            st.objectIndex.filter p := by
-        rw [eraseRetiredObject_eq]
-        split
-        · refine ⟨rfl, ?_⟩
-          simp only [SystemState.objectIndex, SeLe4n.Erased.out_map]
-          exact filter_bne_filter (hx h0)
-        · exact ⟨rfl, rfl⟩
-      generalize eraseRetiredObject st (⟨target⟩ : SeLe4n.ObjId) = s0 at h1 hS0 ⊢
-      unfold retireRecordedObject
-      dsimp only
-      have hK0 : ∀ c ∈ retiredChildren s0 (⟨target⟩ : SeLe4n.ObjId), p c.objId = false := by
-        intro c hc
-        have := mem_retiredChildren hc
-        rw [hS0] at this
-        exact hK h0 _ this
-      have h2 := retireUnrecord_tables recorder (⟨target⟩ : SeLe4n.ObjId) s0 p hK0
-      rw [h1.1, h1.2] at h2
-      generalize retireUnrecord recorder (⟨target⟩ : SeLe4n.ObjId) s0 = s1 at h2 ⊢
-      have h3 : (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId)).irqSignalLines = st.irqSignalLines ∧
-          (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId)).objectIndex.filter p =
-            st.objectIndex.filter p := by
-        unfold retireCarvedObject
-        split
-        · refine ⟨h2.1, ?_⟩
-          simp only [SystemState.objectIndex, SeLe4n.Erased.out_map]
-          exact (filter_bne_filter (hx h0)).trans h2.2
-        · exact h2
-      split
-      · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _
-          (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId))
-        rw [hR]; exact h3
-      · exact h3
+    · refine ⟨rfl, ?_⟩
+      simp only [SystemState.objectIndex, SeLe4n.Erased.out_map]
+      exact filter_bne_filter (hx h0)
     · exact ⟨rfl, rfl⟩
-  · exact ⟨rfl, rfl⟩
+  generalize eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩ = s1 at h1 ⊢
+  unfold retireMemoryObject
+  have h3 : (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId)).irqSignalLines = st.irqSignalLines ∧
+      (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId)).objectIndex.filter p =
+        st.objectIndex.filter p := by
+    unfold retireCarvedObject
+    split
+    · refine ⟨h1.1, ?_⟩
+      simp only [SystemState.objectIndex, SeLe4n.Erased.out_map]
+      exact (filter_bne_filter (hx h0)).trans h1.2
+    · exact h1
+  split
+  · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _
+      (retireCarvedObject s1 (⟨target⟩ : SeLe4n.ObjId))
+    rw [hR]; exact h3
+  · exact h3
 
 -- ============================================================================
 -- §10  What the retire keeps of the objects other objects name
@@ -3495,86 +2123,81 @@ theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target recorder : UI
 
 /-- **The retire keeps a busy passive object**: one whose own links are not
 quiescent is not admitted. -/
-theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId}
     (hP : passiveKernelObject st.objects[o]?) (hKeep : passiveObjectQuiescent st o = false) :
-    (retireFinalObject ec target recorder st).objects[o]? = st.objects[o]? := by
-  rcases retireFinalObject_admitted ec target recorder st with hE | hAdm
+    (retireFinalObject ec target named st).objects[o]? = st.objects[o]? := by
+  rcases retireFinalObject_admitted ec target named st with hE | hAdm
   · rw [hE]
-  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 o with
-    e | ⟨hxo, -, -⟩ | ⟨U, -, -, hU, -⟩ | ⟨_, _, _, -, -, -, h4, -, -⟩
+  rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 o with
+    e | ⟨hxo, -, -⟩ | ⟨_, _, _, -, -, -, h4, -, -⟩
   · exact e
   · subst hxo
     have hR := passiveObjectRetirable_parts (finalRetireAdmitted.retirable hAdm hP)
     rw [hR.1] at hKeep; cases hKeep
-  · rw [hU] at hP; simp only [passiveKernelObject] at hP
   · rw [h4] at hP; simp only [passiveKernelObject] at hP
 
-/-- **The retire keeps every key holding no carved, passive, untyped or pool
+/-- **The retire keeps every key holding no carved, passive or pool
 object** — a thread or a scheduling context. -/
-theorem retireFinalObject_kept_of_unretirable (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_kept_of_unretirable (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId}
     (hC : ¬ carvedAt st o) (hP : ¬ erasableKernelObject st.objects[o]?)
-    (hU : ∀ U, st.objects[o]? ≠ some (.untyped U))
     (hA : ∀ p, st.objects[o]? ≠ some (.asidPool p)) :
-    (retireFinalObject ec target recorder st).objects[o]? = st.objects[o]? := by
-  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 o with
-    e | ⟨-, hcp, -⟩ | ⟨U, -, -, hU0, -⟩ | ⟨_, p, _, -, -, -, h4, -, -⟩
+    (retireFinalObject ec target named st).objects[o]? = st.objects[o]? := by
+  rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 o with
+    e | ⟨-, hcp, -⟩ | ⟨_, p, _, -, -, -, h4, -, -⟩
   · exact e
   · rcases hcp with h | h
     · exact absurd h hC
     · exact absurd h hP
-  · exact absurd hU0 (hU U)
   · exact absurd h4 (hA p)
 
 /-- **The retire keeps every scheduling context but one it admits as
 detached**: a context stays, or the retire guard admitted it
 (`schedContextRetirable`) and it is gone. -/
-theorem retireFinalObject_schedContext_cases (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_schedContext_cases (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) :
-    (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc) ∨
-      ((retireFinalObject ec target recorder st).objects[o]? = none ∧
+    (retireFinalObject ec target named st).objects[o]? = some (.schedContext sc) ∨
+      ((retireFinalObject ec target named st).objects[o]? = none ∧
         schedContextRetirable st o = true) := by
-  rcases retireFinalObject_touched ec target recorder st hInv o with e | ⟨hT, -⟩ | ⟨hn, -, hR⟩
+  rcases retireFinalObject_touched ec target named st hInv o with e | ⟨hT, -⟩ | ⟨hn, -, hR⟩
   · rw [e]; exact .inl h
   · rw [h] at hT; exact hT.elim
   · exact .inr ⟨hn, schedulingObjectRetirable_schedContext hR h⟩
 
 /-- **The retire keeps every scheduling context the retire guard refuses.** -/
-theorem retireFinalObject_schedContext (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_schedContext (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) (hR : schedContextRetirable st o = false) :
-    (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc) := by
-  rcases retireFinalObject_schedContext_cases ec target recorder st hInv h with e | ⟨-, h'⟩
+    (retireFinalObject ec target named st).objects[o]? = some (.schedContext sc) := by
+  rcases retireFinalObject_schedContext_cases ec target named st hInv h with e | ⟨-, h'⟩
   · exact e
   · rw [hR] at h'; cases h'
 
-/-- **What the retire leaves at a key that is not an untyped, nor (WS-SX
-SX53.2 part 8) an ASID pool, was there before.** -/
-theorem retireFinalObject_back (ec : Concurrency.CoreId) (target recorder : UInt64)
+/-- **What the retire leaves at a key that is not an ASID pool (WS-SX SX53.2
+part 8) was there before.** -/
+theorem retireFinalObject_back (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {obj : KernelObject}
-    (h : (retireFinalObject ec target recorder st).objects[o]? = some obj)
-    (hNU : ∀ U, obj ≠ .untyped U)
+    (h : (retireFinalObject ec target named st).objects[o]? = some obj)
     (hNP : ∀ p, obj ≠ .asidPool p := by intro _ e; cases e) :
     st.objects[o]? = some obj := by
-  rcases retireFinalObject_key ec target recorder st hInv o with e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨p, hp⟩⟩
+  rcases retireFinalObject_key ec target named st hInv o with e | ⟨-, -, hn | ⟨p, hp⟩⟩
   · rw [← e]; exact h
   · rw [hn] at h; cases h
-  · rw [hU] at h; cases h; exact absurd rfl (hNU U)
   · rw [hp] at h; cases h; exact absurd rfl (hNP p)
 
 /-- WS-ZA ZA6.3: **the retire holds every release queue.**  It writes no
 scheduler field, keeps every context the guard refuses, and erases only one the
 guard admits — linked into no core's release queue (`schedContextRetirable`) —
 so every key reads the same release link on every core. -/
-theorem retireFinalObject_releaseStateAgree (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_releaseStateAgree (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    SystemState.releaseStateAgree (retireFinalObject ec target recorder st) st := by
+    SystemState.releaseStateAgree (retireFinalObject ec target named st) st := by
   refine ⟨.of_objReleaseLinkOn fun k c => ?_,
-    by rw [(retireFinalObject_fields ec target recorder st).2.1]⟩
+    by rw [(retireFinalObject_fields ec target named st).2.1]⟩
   have hNoSc : (∀ sc, st.objects[k]? ≠ some (.schedContext sc)) →
-      SystemState.objReleaseLinkOn (retireFinalObject ec target recorder st).objects[k]? c =
+      SystemState.objReleaseLinkOn (retireFinalObject ec target named st).objects[k]? c =
         SystemState.objReleaseLinkOn st.objects[k]? c := by
     intro hN
     have hPre : SystemState.objReleaseLinkOn st.objects[k]? c = none := by
@@ -3582,19 +2205,18 @@ theorem retireFinalObject_releaseStateAgree (ec : Concurrency.CoreId) (target re
       | none => rfl
       | some o => cases o <;> first | rfl | exact absurd hP (hN _)
     rw [hPre]
-    cases hQ : (retireFinalObject ec target recorder st).objects[k]? with
+    cases hQ : (retireFinalObject ec target named st).objects[k]? with
     | none => rfl
     | some o =>
       cases o <;> first | rfl | skip
       rename_i sc
-      exact absurd (retireFinalObject_back ec target recorder st hInv hQ
-        (fun _ h => KernelObject.noConfusion h)) (hN sc)
+      exact absurd (retireFinalObject_back ec target named st hInv hQ) (hN sc)
   cases hP : st.objects[k]? with
   | none => rw [← hP]; exact hNoSc (fun _ h => by rw [hP] at h; cases h)
   | some o =>
     cases o with
     | schedContext sc =>
-      rcases retireFinalObject_schedContext_cases ec target recorder st hInv hP with e | ⟨e, hR⟩
+      rcases retireFinalObject_schedContext_cases ec target named st hInv hP with e | ⟨e, hR⟩
       · rw [e]
       · obtain ⟨sc', hS', -, -, h0, -⟩ := schedContextRetirable_parts hR
         rw [hP] at hS'; cases hS'
@@ -3613,10 +2235,10 @@ theorem objYieldCodes_of_retireTouched {o : Option KernelObject} (h : retireTouc
 a context only when the guard admits it, and the guard admits neither with a
 yield link end (`threadLinksQuiescent`, `schedContextRetirable`), so every key
 reads the codes it read. -/
-theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    YieldLinksKept (retireFinalObject ec target recorder st) st := fun k => by
-  rcases retireFinalObject_touched ec target recorder st hInv k with e | ⟨t1, t2⟩ | ⟨hn, -, hR⟩
+    YieldLinksKept (retireFinalObject ec target named st) st := fun k => by
+  rcases retireFinalObject_touched ec target named st hInv k with e | ⟨t1, t2⟩ | ⟨hn, -, hR⟩
   · rw [e]
   · rw [objYieldCodes_of_retireTouched t1, objYieldCodes_of_retireTouched t2]
   · rw [hn]
@@ -3642,16 +2264,15 @@ theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target recor
 a notification only when it is quiescent (`passiveObjectQuiescent`: bound to no
 context) and a context only when the guard admits it (`schedContextRetirable`:
 bound to no notification), so every key reads the codes it read. -/
-theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    NotificationLinksKept (retireFinalObject ec target recorder st) st := fun k => by
-  rcases retireFinalObject_key ec target recorder st hInv k with e | ⟨-, -, hpost⟩
+    NotificationLinksKept (retireFinalObject ec target named st) st := fun k => by
+  rcases retireFinalObject_key ec target named st hInv k with e | ⟨-, -, hpost⟩
   · rw [e]
-  · have hPost : objNotificationLinkCodes (retireFinalObject ec target recorder st).objects[k]? =
+  · have hPost : objNotificationLinkCodes (retireFinalObject ec target named st).objects[k]? =
         (0, 0) := by
-      rcases hpost with hn | ⟨U, hU⟩ | ⟨q, hq⟩
+      rcases hpost with hn | ⟨q, hq⟩
       · rw [hn]; rfl
-      · rw [hU]; rfl
       · rw [hq]; rfl
     rw [hPost]
     cases hP : st.objects[k]? with
@@ -3663,14 +2284,14 @@ theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (targe
         · simp [objNotificationLinkCodes, h0, SeLe4n.SchedContextId.optCode]
         · have hq : passiveObjectQuiescent st k = false := by
             simp [passiveObjectQuiescent, SystemState.getObject?, hP, h0]
-          have hK := retireFinalObject_passive_kept ec target recorder st hInv
+          have hK := retireFinalObject_passive_kept ec target named st hInv
             (by rw [hP]; trivial) hq
           rw [hK, hP] at hpost
-          rcases hpost with hn | ⟨U, hU⟩ | ⟨q, hq⟩ <;> first | cases hn | cases hU | cases hq
+          rcases hpost with hn | ⟨q, hq⟩ <;> first | cases hn | cases hq
       | schedContext sc =>
-        rcases retireFinalObject_schedContext_cases ec target recorder st hInv hP with e | ⟨-, hR⟩
+        rcases retireFinalObject_schedContext_cases ec target named st hInv hP with e | ⟨-, hR⟩
         · rw [e] at hpost
-          rcases hpost with hn | ⟨U, hU⟩ | ⟨q, hq⟩ <;> first | cases hn | cases hU | cases hq
+          rcases hpost with hn | ⟨q, hq⟩ <;> first | cases hn | cases hq
         · obtain ⟨sc', hS', -, -, -, -, h0⟩ := schedContextRetirable_parts hR
           rw [hP] at hS'; cases hS'
           simp [objNotificationLinkCodes, h0]
@@ -3712,23 +2333,23 @@ theorem schedContextRetirable_false_of_scReply {st : SystemState} {x : SeLe4n.Ob
 -- ============================================================================
 
 /-- **A thread after the retire is the thread before it**, at its key. -/
-theorem retireFinalObject_tcb_post (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_post (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
-    (h : (retireFinalObject ec target recorder st).objects[oid]? = some (.tcb t)) :
-    (retireFinalObject ec target recorder st).objects[oid]? = st.objects[oid]? := by
-  rw [h, retireFinalObject_tcb_back ec target recorder st hInv h]
+    (h : (retireFinalObject ec target named st).objects[oid]? = some (.tcb t)) :
+    (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? := by
+  rw [h, retireFinalObject_tcb_back ec target named st hInv h]
 
 /-- **The retire keeps every thread but a quiescent one it erases**: a thread
 stays, or it is gone and it was stored under its own id, quiescent, held by no
 core and no idle thread. -/
-theorem retireFinalObject_tcb_kept_or_quiescent (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_tcb_kept_or_quiescent (ec : Concurrency.CoreId) (target named : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) :
-    (retireFinalObject ec target recorder st).objects[oid]? = st.objects[oid]? ∨
-      ((retireFinalObject ec target recorder st).objects[oid]? = none ∧
+    (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
+      ((retireFinalObject ec target named st).objects[oid]? = none ∧
         t.tid.val = oid.val ∧ isIdleThreadId t.tid = false ∧ threadQuiescent t = true ∧
         threadHeldOnSomeCore st t.tid = false) := by
-  rcases retireFinalObject_tcb_cases ec target recorder st hInv h with e | ⟨hn, hR⟩
+  rcases retireFinalObject_tcb_cases ec target named st hInv h with e | ⟨hn, hR⟩
   · rw [e, h]; exact .inl rfl
   · obtain ⟨t', hT', hId, hIdle, hQ, hH⟩ := threadRetirable_parts hR
     rw [h] at hT'; cases hT'
@@ -3752,55 +2373,55 @@ theorem threadQuiescent_runLinkOn {t : TCB} (h : threadQuiescent t = true) (c : 
 
 /-- **The retire keeps every run-queue link**: a thread it keeps keeps its
 links, and the thread it erases was on no core's queue. -/
-theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target named : UInt64)
     {st : SystemState} (hObjInv : st.objects.invExt) (c : Concurrency.CoreId)
     (t : SeLe4n.ThreadId) :
-    (retireFinalObject ec target recorder st).runLinkOn c t = st.runLinkOn c t := by
+    (retireFinalObject ec target named st).runLinkOn c t = st.runLinkOn c t := by
   unfold SystemState.runLinkOn SystemState.getTcb?
   cases hk : st.objects[t.toObjId]? with
   | none =>
-    cases hp : (retireFinalObject ec target recorder st).objects[t.toObjId]? with
+    cases hp : (retireFinalObject ec target named st).objects[t.toObjId]? with
     | none => rfl
     | some o =>
       cases o with
-      | tcb x => rw [retireFinalObject_tcb_back ec target recorder st hObjInv hp] at hk; cases hk
+      | tcb x => rw [retireFinalObject_tcb_back ec target named st hObjInv hp] at hk; cases hk
       | _ => rfl
   | some o =>
     cases o with
     | tcb x =>
-      rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hObjInv hk with
+      rcases retireFinalObject_tcb_kept_or_quiescent ec target named st hObjInv hk with
         e | ⟨hn, -, -, hQ, -⟩
       · rw [e, hk]
       · rw [hn]
         simp only [TCB.runLinkOn, if_neg (threadQuiescent_runLinkOn hQ c)]
     | _ =>
-      cases hp : (retireFinalObject ec target recorder st).objects[t.toObjId]? with
+      cases hp : (retireFinalObject ec target named st).objects[t.toObjId]? with
       | none => rfl
       | some o' =>
         cases o' with
-        | tcb x => rw [retireFinalObject_tcb_back ec target recorder st hObjInv hp] at hk; cases hk
+        | tcb x => rw [retireFinalObject_tcb_back ec target named st hObjInv hp] at hk; cases hk
         | _ => rfl
 
 /-- **The retire keeps the state fields monotone**: every thread but the one it
 erases is kept, and that one was suspended, so it was neither runnable nor
 active. -/
-theorem retireFinalObject_stateMono (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_stateMono (ec : Concurrency.CoreId) (target named : UInt64)
     {st : SystemState} (hObjInv : st.objects.invExt) :
-    SystemState.StateMono st (retireFinalObject ec target recorder st) := by
+    SystemState.StateMono st (retireFinalObject ec target named st) := by
   refine SystemState.StateMono.of_pointwise_erase (fun t x hx => ?_) (fun t x' hx' hc => ?_)
     (fun t x' hx' hn => ?_)
   · have hk := (SystemState.getTcb?_eq_some_iff st t x).mp hx
-    rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hObjInv hk with
+    rcases retireFinalObject_tcb_kept_or_quiescent ec target named st hObjInv hk with
       e | ⟨hn, -, -, hQ, -⟩
     · exact .inl ⟨x, (SystemState.getTcb?_eq_some_iff _ t x).mpr (e.trans hk), ⟨id, id, rfl⟩⟩
     · refine .inr ⟨?_, fun hA => hA (threadQuiescent_codes hQ).1⟩
       unfold SystemState.getTcb?; rw [hn]
   · have hp := (SystemState.getTcb?_eq_some_iff _ t x').mp hx'
     exact hc x' ((SystemState.getTcb?_eq_some_iff st t x').mpr
-      (retireFinalObject_tcb_back ec target recorder st hObjInv hp))
+      (retireFinalObject_tcb_back ec target named st hObjInv hp))
   · have hp := (SystemState.getTcb?_eq_some_iff _ t x').mp hx'
     rw [(SystemState.getTcb?_eq_some_iff st t x').mpr
-      (retireFinalObject_tcb_back ec target recorder st hObjInv hp)] at hn
+      (retireFinalObject_tcb_back ec target named st hObjInv hp)] at hn
     cases hn
 
 /-- A conjunction folded from `false` stays `false`. -/

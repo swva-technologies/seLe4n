@@ -1164,7 +1164,7 @@ theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.O
 /-- The two words of the entry naming level `l` on the walk to the buffer: the
 level-`l` table's descriptor and object, or at level 4 the buffer page's
 descriptor and epoch `1`. -/
-def rootServerEntryWords (r : RootServerReservation) (l : Nat) : UInt64 × UInt64 :=
+noncomputable def rootServerEntryWords (r : RootServerReservation) (l : Nat) : UInt64 × UInt64 :=
   if l ≤ 3 then (tableDescriptorWord (r.pageAddr l), tableEntryObjectWord (r.objId l))
   else (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms, 1)
 
@@ -1585,7 +1585,8 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
   have hsch := installRootServer_scheduler config ist
   refine ⟨fun oid obj hObj => ?_, installRootServer_bootQuiescentFields config ist hFields,
     ⟨fun asid oid hA => ?_, SystemState.asidLookup_invalid _, fun oid root hR => ?_⟩,
-    untypedRegionsDisjoint_of_untyped_subset hUnt fun oid ut hU => ?_,
+    untypedRegionsDisjoint_of_untyped_subset hUnt (congrArg CapDerivationTree.carves
+      ((installRootServer_bootQuiescentFields config ist hFields).1.trans hFields.1.symm)) fun oid ut hU => ?_,
     ⟨rq, re, rp, hsch.trans hSch⟩,
     SystemState.runQueueRefined_of_frame (fun c tid => ?_)
       (congrArg SchedulerState.runQueue hsch) (congrArg SchedulerState.runQueueEnds hsch) hRun,
@@ -1799,13 +1800,12 @@ theorem installRootServer_freeIndexZero (config : PlatformConfig) (ist : Interme
 /-- **The stage keeps what the linking reads of the slots**, with its own slots
     listed after the configuration's (`bootLinkOrder`): every slot's
     capability is listed, names a present object, and an untyped's capability
-    is unique, uncarved and the one naming it. -/
+    is unique and the one naming it. -/
 theorem installRootServer_linkInputs (config : PlatformConfig) (ist : IntermediateState)
     (hListed : bootSlotsListed (bootCapabilitySlots config.initialObjects) ist.state)
     (hLive : ∀ r o, SystemState.namesAt ist.state.slotCapAt r o → ist.state.objectPresent o)
     (hUnique : ∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r')
-    (hUncarved : ∀ u U, ist.state.getUntyped? u = some U → U.children = [])
     (hNamedU : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u) :
     let st := (installRootServer config ist).state
@@ -1813,14 +1813,13 @@ theorem installRootServer_linkInputs (config : PlatformConfig) (ist : Intermedia
     (∀ r o, SystemState.namesAt st.slotCapAt r o → st.objectPresent o) ∧
     (∀ u r r', SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r' u → r = r') ∧
-    (∀ u U, st.getUntyped? u = some U → U.children = []) ∧
     (∀ r u, SystemState.namesAt st.slotCapAt r u → st.getUntyped? u ≠ none →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u) := by
   intro st
   have hU : st.getUntyped? = ist.state.getUntyped? := installRootServer_getUntyped? config ist
   have hUC := installRootServer_untypedCapAt config ist
   refine ⟨fun r hr => ?_, fun r o ⟨c, hc, hn⟩ => ?_, fun u r r' h h' => hUnique u r r' (hUC r u h)
-    (hUC r' u h'), fun u U h => hUncarved u U (hU ▸ h), fun r u ⟨c, hc, hn⟩ hu => ?_⟩
+    (hUC r' u h'), fun r u ⟨c, hc, hn⟩ hu => ?_⟩
   · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hr
     rcases installRootServer_slotCapAt_cases config ist r with e | ⟨-, hm, -⟩
     · exact mem_bootCapabilitySlots_extra (hListed r (by rw [← e]; exact hr)) _
@@ -2019,7 +2018,7 @@ theorem proofLayerInvariantBundle_drainBootPhysicalWrites (ist : IntermediateSta
          crossSubsystemInvariant_clearPhysicalWrites bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := ist.state) rfl bNtfn),
          bPending, bPerCoreTlb, bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield,
-         bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
+         bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-- An object the stage neither adds nor rewrites — no thread, CNode or
     address space — is where it was. -/

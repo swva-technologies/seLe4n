@@ -1704,7 +1704,7 @@ ACCESSOR_BODIES = {
     ("SeLe4n/Model/State.lean", d): "live object-store write primitive, compiled form"
     for d in ("storeKeepsKind", "storeObjectImpl", "updateTcbImpl",
               "storeCNodeWith", "storeTcbWith", "storeVSpaceRootWith", "storeFrameWith", "storeReplyWith",
-              "storePageTableWith", "storeUntypedWith", "storeIsFresh")
+              "storePageTableWith", "storeIsFresh")
 } | {
     # The frozen object store -- `FrozenSystemState.objects`, which holds the
     # live `TCB` / `Reply` / `SchedContext` records verbatim.
@@ -1770,8 +1770,6 @@ WRITE_PRIMITIVE_BODIES = {
         "a scheduling context rewritten in its slot: the release queue's link writes",
     ("SeLe4n/Model/State.lean", "storeAsidPoolWith"):
         "an ASID pool rewritten in its slot: the assign's and the release's entry writes",
-    ("SeLe4n/Kernel/Capability/FinalRetire.lean", "clearRetiredChildren"):
-        "an untyped's child list taken out in its slot before the retire erases it",
     ("SeLe4n/Kernel/InformationFlow/TaintPropagation.lean",
      "_root_.SeLe4n.Model.SystemState.mapObjectAt"):
         "one id's object rewritten in its slot: its callers write only its taint words",

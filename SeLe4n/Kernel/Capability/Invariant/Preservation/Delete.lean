@@ -176,25 +176,44 @@ theorem cspaceDeleteSlot_preserves_capabilityInvariantBundle
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) :
     capabilityInvariantBundle st' := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  have hInvC := cspaceDeleteSlotCore_preserves_capabilityInvariantBundleOff
+  have hOffC := cspaceDeleteSlotCore_preserves_capabilityInvariantBundleOff
     st stC addr hInv.offCoverage hCore
-  have hTree := capabilityInvariantBundle_of_off_cdt_update stC _ _ hInvC
+  have hE := cspaceDeleteSlotCore_slotCapAt hInv.2.2.2.2.1 hCore
+  have hCdtC := cspaceDeleteSlotCore_cdt_eq st stC addr hCore
+  have hNm : ∀ r o, SystemState.namesAt st.slotCapAt r o →
+      (∃ r', SystemState.namesAt stC.slotCapAt r' o) ∨
+        (st.loseCarve (st.slotFinalObject addr.cnode addr.slot)).cdt.carves.lost o := fun r o h => by
+    unfold SystemState.loseCarve SystemState.modifyCdt
+    dsimp only
+    rw [CapDerivationTree.withCarves_carves]
+    exact (SystemState.named_elsewhere_or_final (capIsFinal_iff_capFinalSpec hInv addr).mpr h).imp
+      (fun ⟨t, ht, hn⟩ => ⟨t, (SystemState.namesAt_of_eq (hE.2 t ht)).mpr hn⟩) .inr
+  have hLost := SystemState.TreeShapeOver.lose hInv.treeShape
+    (· = ⟨st.slotFinalObject addr.cnode addr.slot⟩)
+  generalize st.slotFinalObject addr.cnode addr.slot = lost at hNm hLost ⊢
+  have hInvC : capabilityInvariantBundleOff (stC.loseCarve lost) (· = addr) := by
+    obtain ⟨-, h2, h3, h4, h5, h6, h7, h8⟩ := hOffC
+    exact ⟨cspaceLookupSound_holds _, fun r hm => h2 r hm, h3, fun c cn hc => h4 c cn hc, h5, h6,
+      ⟨CapDerivationTree.linksAgree_withCarves.mpr h7.1, h7.2⟩, fun r hm => h8 r hm⟩
+  have hTree := capabilityInvariantBundle_of_off_cdt_update (stC.loseCarve lost) _ _ hInvC
     (CapDerivationTree.spliceNode_edgeWellFounded _ addr hInvC.2.2.1)
-    (CapDerivationTree.spliceNode_mentions stC.cdt addr)
+    (CapDerivationTree.spliceNode_mentions (stC.loseCarve lost).cdt addr)
     fun ref hEq => by
       subst hEq; exact CapDerivationTree.spliceNode_not_mentions_self _ _ hInvC.2.2.1
   obtain ⟨hA, hI⟩ := spliceDeletedCdtNode_agree hInvC.2.2.2.2.1 addr
   have hL := hInv.linksAgree.1
-  have hE := cspaceDeleteSlotCore_slotCapAt hInv.2.2.2.2.1 hCore
-  exact capabilityInvariantBundle_of_agree hTree hA (spliceDeletedCdtNode_reach stC addr).cdt hI
+  exact capabilityInvariantBundle_of_agree hTree hA (spliceDeletedCdtNode_reach _ addr).cdt hI
     (SystemState.cdtSplice_agree hInvC.2.2.2.2.1 hInvC.2.2.2.2.2.2.1
       hInvC.2.2.2.2.2.2.2 hInvC.2.2.1 addr)
-    (hInv.treeShape.splice (st' := { stC with cdt := stC.cdt.spliceNode addr })
+    (SystemState.CapTreeShape.splice (st := st.loseCarve lost)
+      (st' := { stC with cdt := (stC.loseCarve lost).cdt.spliceNode addr }) hLost
       hL.childrenUnique hL.rootsParentless
       (hL.parentOf_ne_self_of_wf hInv.2.2.1 addr)
-      (by show stC.cdt.spliceNode addr = _; rw [cspaceDeleteSlotCore_cdt_eq st stC addr hCore])
+      (by show (stC.cdt.withCarves _).spliceNode addr = _; rw [hCdtC]; rfl)
       hE.1 hE.2 (fun o hp => cspaceDeleteSlotCore_objectPresent (st' := stC) hInv.2.2.2.2.1 hCore o hp)
-      (cspaceDeleteSlotCore_getUntyped? (st' := stC) hInv.2.2.2.2.1 hCore)
+      hNm
+      (show stC.getUntyped? = st.getUntyped? from
+        cspaceDeleteSlotCore_getUntyped? hInv.2.2.2.2.1 hCore)
       hInv.cdtCompleteness.slotCapAt_of_children)
 
 /-- The slots of `cn` (stored at `cnodeId`) the local revoke empties: every
@@ -220,7 +239,8 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
     (hOrig : ∀ s c, cn.lookup s = some c →
       CNode.revokeTargetLocalKeeps sourceSlot target s c = false → cap₀ ⟨cnodeId, s⟩ = some c)
     (hGone : ∀ s c, cn.lookup s = some c → CNode.revokeTargetLocalKeeps sourceSlot target s c = false →
-      st.slotCapAt ⟨cnodeId, s⟩ = none) :
+      st.slotCapAt ⟨cnodeId, s⟩ = none)
+    (hNamed : ∀ r o, SystemState.namesAt cap₀ r o → ∃ r', SystemState.namesAt st.slotCapAt r' o) :
     let st' := detachRevokedSlots st cnodeId cn sourceSlot target
     cdtCompleteness st' ∧ cdtAcyclicity st' ∧
       cnodeCapGeometry st' ∧ st'.objects.invExt ∧ cdtLinksAgree st' ∧
@@ -228,7 +248,19 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
   classical
   -- The shape is carried over the pre-revoke reading of every slot the tree
   -- still names (`cap₀`): an emptied slot keeps what it held until its splice
-  -- takes it out of the tree, so each splice sees its slot's capability.
+  -- takes it out of the tree, so each splice sees its slot's capability.  Every
+  -- object named then is named by a slot the revoke keeps (`hNamed`): the
+  -- emptied slots name the source's object, which the source still names.
+  have hNm : ∀ (M : SlotRef → Prop) (f : SlotRef → Option Capability),
+      (∀ r, f r = st.slotCapAt r) → ∀ o, (∃ r, SystemState.namesAt cap₀ r o) →
+      ∃ r', SystemState.namesAt (fun r => if M r then cap₀ r else f r) r' o :=
+    fun M f hf o ⟨r, h⟩ => by
+      obtain ⟨r', h'⟩ := hNamed r o h
+      refine ⟨r', (SystemState.namesAt_of_eq ?_).mpr h'⟩
+      dsimp only
+      split
+      · exact (hSub r' (SystemState.namesAt_occupied h')).symm
+      · exact hf r'
   unfold detachRevokedSlots
   obtain ⟨⟨h2, h3, h4, h5, h6, -, h8, h9⟩, hR⟩ := SeLe4n.Model.CNode.foldCells_preserves_visited cn st
     (fun acc slot cap =>
@@ -252,7 +284,7 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
         · next hm =>
           rcases hr with hr | hr
           · rw [if_neg hm] at hr; exact hSub r hr
-          · exact absurd hr hm) fun _ h => h,
+          · exact absurd hr hm) (fun _ h => h) fun r o h => .inl (hNm _ _ (fun _ => rfl) o ⟨r, h⟩),
       fun _ => rfl⟩
     (fun acc slot cap hLk h => by
       simp only [] at h ⊢
@@ -292,6 +324,13 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
                 · rfl)
             (fun o hp => hA.present
               (by rw [spliceDeletedCdtNode, SystemState.cdtSplice_irqSignalLines]) o hp)
+            (fun r o h => .inl (hNm _ _ (fun x => (hA.slotCapAt x).trans (g9 x)) o (by
+              by_cases hm : acc.cdt.mentions r
+              · exact ⟨r, (SystemState.namesAt_of_eq (by simp only [if_pos hm])).mp h⟩
+              · have h' := (SystemState.namesAt_of_eq (cap := st.slotCapAt) (r := r)
+                  (by simp only [if_neg hm]; exact g9 r)).mp h
+                exact ⟨r, (SystemState.namesAt_of_eq
+                  (hSub r (SystemState.namesAt_occupied h'))).mp h'⟩)))
             (fun hc => by
               have hm : acc.cdt.mentions ⟨cnodeId, slot⟩ :=
                 (CapDerivationTree.mentions_iff _ _).mpr (.inr (.inl hc))
@@ -318,7 +357,13 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
       show _ = ite _ _ _
       split
       · rw [h9] at hr' ⊢; exact hSub r hr'
-      · rfl) fun _ h => h⟩
+      · rfl) (fun _ h => h) fun r o h => .inl (by
+        obtain ⟨r', h'⟩ := hNamed r o (by
+          revert h; unfold SystemState.namesAt; dsimp only
+          split
+          · exact id
+          · rw [h9]; intro h; rw [← hSub r (SystemState.namesAt_occupied h)]; exact h)
+        exact ⟨r', (SystemState.namesAt_of_eq (h9 r')).mpr h'⟩)⟩
 
 /-- Detaching the revoked siblings names no slot the tree did not. -/
 theorem detachRevokedSlots_mentions_sub (st : SystemState) (cnodeId : SeLe4n.ObjId)
@@ -478,7 +523,8 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
               st.slotCapAt
               (by rw [hCdtMid, SystemState.getUntyped?_storeObject_cnode hObjInv hPre hStore]
                   exact SystemState.TreeShapeOver.of_sub hShape (fun _ _ => rfl)
-                    (SystemState.objectPresent_storeObject hObjInv hStore))
+                    (SystemState.objectPresent_storeObject hObjInv hStore)
+                    fun r _ h => .inl ⟨r, h⟩)
               (fun r hr => by
                 rw [SystemState.slotCapAt_storeObject hObjInv hStore] at hr ⊢
                 by_cases hc : r.cnode = addr.cnode
@@ -496,6 +542,30 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
                 rw [SystemState.slotCapAt_storeObject hObjInv hStore, if_pos rfl]
                 exact CNode.lookup_revokeTargetLocal_of_not_keeps preCn addr.slot parent.target s c
                   (CNode.slotsUnique_holds _) hL hK)
+              (fun r o ⟨c, hc, ho⟩ => by
+                have hRead := fun r => SystemState.slotCapAt_storeObject (r := r) hObjInv hStore
+                by_cases hcn : r.cnode = addr.cnode
+                · have hcR : preCn.lookup r.slot = some c :=
+                    (SystemState.slotCapAt_of_object (r := r) (o := .cnode preCn) (hcn ▸ hPre)).symm.trans hc
+                  cases hK : CNode.revokeTargetLocalKeeps addr.slot parent.target r.slot c with
+                  | false =>
+                    have ht : c.target = parent.target := by
+                      simp only [CNode.revokeTargetLocalKeeps, Bool.or_eq_false_iff,
+                        Bool.not_eq_false', beq_iff_eq] at hK
+                      exact hK.2
+                    refine ⟨addr, parent, ?_, by rw [← Capability.namedObject_of_target ht]; exact ho⟩
+                    rw [hRead, if_pos rfl]
+                    exact CNode.lookup_revokeTargetLocal_of_keeps preCn addr.slot parent.target _ _
+                      (CNode.slotsUnique_holds _)
+                      ((SystemState.slotCapAt_of_object (r := addr) hPre).symm.trans
+                        (SystemState.slotCapAt_of_lookupSlotCap
+                          ((cspaceLookupSlot_ok_iff_lookupSlotCap st addr parent).mp hLookup2))) (by simp [CNode.revokeTargetLocalKeeps])
+                  | true =>
+                    refine ⟨r, c, ?_, ho⟩
+                    rw [hRead, if_pos hcn]
+                    exact CNode.lookup_revokeTargetLocal_of_keeps preCn addr.slot parent.target _ _
+                      (CNode.slotsUnique_holds _) hcR hK
+                · exact ⟨r, c, by rw [hRead, if_neg hcn]; exact hc, ho⟩)
   exact ⟨cspaceLookupSound_holds st',
     hComp', hAcyclic', hDepth', hObjInv',
     cspaceRevoke_preserves_capTargetKindBacked st st' addr hRCPV hObjInv hStep, hLinks', hShape'⟩

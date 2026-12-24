@@ -2313,11 +2313,9 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
 
 /-- **The retire after the finalisation is invisible** when the finalisation is
 (`finaliseFinalObject_preserves_projection`) and the retire is
-(`retireFinalObject_preserves_projection`): the finalisation records no untyped
-child, so the untypeds recording the object, and the children it records, are
-the pre-state's. -/
+(`retireFinalObject_preserves_projection`). -/
 private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target recorder : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2335,21 +2333,15 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
       threadObservable ctx observer t = false →
       PriorityInheritance.blockingServer s t = some server →
       threadObservable ctx observer server = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
-      objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      objectObservable ctx observer y = false)
+    (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
     (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
     projectState ctx observer
-        (retireFinalObject ec target recorder (finaliseFinalObject target st)) =
+        (retireFinalObject ec target finalWord (finaliseFinalObject target st)) =
       projectState ctx observer st := by
   have hF := finaliseFinalObject_frame target st h.2.1
-  have hUt := hF.getUntyped?
-  rw [retireFinalObject_preserves_projection ctx observer ec target recorder hF.invExt hx
-    (fun h0 w hw => hU h0 w (by unfold untypedRecordsChild at hw ⊢; rw [hUt] at hw; exact hw))
-    (fun h0 y hy => hK h0 y (by unfold untypedRecordsChild at hy ⊢; rw [hUt] at hy; exact hy))
-    (idPoolsLabelled_of_idPools_eq hLabelled hF.ghosts.pools)
+  rw [retireFinalObject_preserves_projection ctx observer ec target finalWord hF.invExt hx hNamed
+    (idPoolsLabelled_of_idPools_eq hLabelled hF.ghosts.pools.1)
     (fun h0 => (hRP h0).of_root_back (fun r hr => (hF.write.roots_iff _ r).1 hr)
       (.of_pools_eq hF.ghosts.asidPools hF.asidPoolView)),
     finaliseFinalObject_preserves_projection ctx observer target h hLc hx hW hBd hTF hSF hRF hFlow
@@ -2386,7 +2378,7 @@ theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : I
     (by rw [retireTargetsIrqNode_irqNodeId hN]; exact hx)
 
 theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target recorder : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2404,22 +2396,19 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
       threadObservable ctx observer t = false →
       PriorityInheritance.blockingServer s t = some server →
       threadObservable ctx observer server = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
-      objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      objectObservable ctx observer y = false)
+    (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
     (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
-    projectState ctx observer (retireFinalisedObject ec target recorder st) =
+    projectState ctx observer (retireFinalisedObject ec target finalWord st) =
       projectState ctx observer st := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨hN, hE⟩ | ⟨-, hE⟩
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨hN, hE⟩ | ⟨-, hE⟩
   · rw [hE]
     exact retireIrqNode_preserves_projection ctx observer st hN (hx (retireTargetsIrqNode_ne_zero hN))
   rw [hE]
   rcases releaseFinalRegistration_cases target st with hE | ⟨ep, h0, hEp, hC, hRev⟩
   · rw [hE]
-    exact finaliseThenRetire_preserves_projection ctx observer ec target recorder h hLc hx hW hBd
-      hTF hSF hRF hFlow hValid hIdx hBlockingChainHigh hU hK hLabelled hRP
+    exact finaliseThenRetire_preserves_projection ctx observer ec target finalWord h hLc hx hW hBd
+      hTF hSF hRF hFlow hValid hIdx hBlockingChainHigh hNamed hLabelled hRP
   -- WS-ZA ZA5.5: the release revokes the registration the endpoint records,
   -- which names that endpoint, hidden from the observer; it rewrites that
   -- endpoint alone, so every hypothesis, which reads threads, notifications,
@@ -2437,11 +2426,10 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     revokeService_back hRev hObjInv ho hN
   have hT0 := revokeService_getTcb? hRev hObjInv
   have hFr := revokeService_finaliseFrameAny hRev hObjInv
-  have hUt := hFr.getUntyped?
   have hSetEq : s0.objectIndexSet = st.objectIndexSet := by
     obtain ⟨_, _, _, rfl⟩ := revokeService_ok hRev
     rfl
-  refine (finaliseThenRetire_preserves_projection ctx observer ec target recorder
+  refine (finaliseThenRetire_preserves_projection ctx observer ec target finalWord
     (revokeService_preserves_ipcReachable h hRev)
     (hLc.of_loanWrite (revokeService_loanWrite hRev hObjInv)) hx
     (fun _ t tcb ht hw => hW h0 t tcb (hBk ht (fun _ e => by cases e)) hw)
@@ -2465,10 +2453,8 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     (fun oid hne => by
       rw [hSetEq]
       exact hIdx oid (fun hn => hne ((revokeService_objects_none_iff hRev hObjInv oid).2 hn)))
-    hBlockingChainHigh
-    (fun h0 w hw => hU h0 w (by unfold untypedRecordsChild at hw ⊢; rw [hUt] at hw; exact hw))
-    (fun h0 y hy => hK h0 y (by unfold untypedRecordsChild at hy ⊢; rw [hUt] at hy; exact hy))
-    (idPoolsLabelled_of_idPools_eq hLabelled hFr.ghosts.pools)
+    hBlockingChainHigh hNamed
+    (idPoolsLabelled_of_idPools_eq hLabelled hFr.ghosts.pools.1)
     (fun h0 => (hRP h0).of_root_back
       (fun r hr => hBk hr (fun _ e => by cases e)) (.of_pools_eq hFr.ghosts.asidPools hFr.asidPoolView))).trans hP0
 

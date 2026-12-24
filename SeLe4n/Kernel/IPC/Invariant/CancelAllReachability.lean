@@ -2399,10 +2399,10 @@ release's (`revokeService_preserves_ipcReachable`), the finalisation's
 (`finaliseFinalObject_preserves_ipcReachable`), then the retire's
 (`retireFinalObject_preserves_ipcReachable`). -/
 theorem retireFinalisedObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target recorder : UInt64) {st : SystemState} (h : ipcReachable st)
+    (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st)
     (hB : finalisingDeleteBundle st) :
-    ipcReachable (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩
+    ipcReachable (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩
   · exact hE ▸ setIrqLineSignal_preserves_ipcReachable st _ false h
   rw [hE]
   have h0 := releaseFinalRegistration_closed
@@ -2410,7 +2410,7 @@ theorem retireFinalisedObject_preserves_ipcReachable (ec : Concurrency.CoreId)
     (fun _ _ _ hs hR => ⟨revokeService_preserves_ipcReachable hs.1 hR,
       revokeService_preserves_finalisingDeleteBundle hs.2 hR⟩)
     target st ⟨h, hB⟩
-  exact retireFinalObject_preserves_ipcReachable ec target recorder
+  exact retireFinalObject_preserves_ipcReachable ec target finalWord
     (finaliseFinalObject_preserves_ipcReachable target h0.1 h0.2.1.2.2 h0.2.2)
 
 

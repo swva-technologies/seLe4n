@@ -166,9 +166,9 @@ folgenden Punkte verweisen darauf.
 |----------|------|
 | **Version** | `0.37.180` |
 | **Lean-Toolchain** | `v4.28.0` |
-| **Produktions-LoC (Lean)** | 773.812 über 816 Dateien |
-| **Test-LoC (Lean)** | 96.181 über 74 Testsuiten |
-| **Bewiesene Deklarationen** | 29.418 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
+| **Produktions-LoC (Lean)** | 772.361 über 816 Dateien |
+| **Test-LoC (Lean)** | 95.956 über 74 Testsuiten |
+| **Bewiesene Deklarationen** | 29.419 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |

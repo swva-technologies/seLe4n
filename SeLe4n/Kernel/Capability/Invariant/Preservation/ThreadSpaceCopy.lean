@@ -49,13 +49,14 @@ theorem untyped?_of_agreeAt {st st' : SystemState} {k : SeLe4n.ObjId}
 over a thread and writes links. -/
 theorem threadSlotDeleted_getUntyped? {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot) :
-    (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
       { cnode := tid.toObjId, slot := slot }).getUntyped? = st.getUntyped? := by
   have hPre : st.objects[tid.toObjId]? = some (.tcb t) :=
     (SystemState.getTcb?_eq_some_iff st tid t).mp hT
   have hS := threadSlotCleared_store hT slot
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  exact (spliceDeletedCdtNode_agree hInvC _).1.getUntyped?.trans
+  exact (spliceLostCdtNode_agree hInvC _ _).1.getUntyped?.trans
     (SystemState.getUntyped?_storeObject hObjInv hS (by rw [hPre]; rfl))
 
 /-- **A thread slot's copy keeps every untyped record**: off the thread it keeps
@@ -255,12 +256,13 @@ over a thread and writes links. -/
 theorem threadSlotDeleted_cnodeRadix {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (id : SeLe4n.ObjId) (cn' : CNode)
-    (h : (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    (h : (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
       { cnode := tid.toObjId, slot := slot }).getCNode? id = some cn') :
     ∃ cn, st.getCNode? id = some cn ∧ cn'.radixWidth = cn.radixWidth := by
   have hS := threadSlotCleared_store hT slot
   have hInvC := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  obtain ⟨cn, hc, hw⟩ := (spliceDeletedCdtNode_agree hInvC _).1.cnode_back
+  obtain ⟨cn, hc, hw⟩ := (spliceLostCdtNode_agree hInvC _ _).1.cnode_back
     ((SystemState.getCNode?_eq_some_iff _ _ _).mp h)
   have hne : id ≠ tid.toObjId := by
     intro e; subst e
@@ -299,7 +301,8 @@ theorem threadSlotCopied_preserves_capabilityInvariantBundle
       rw [← h]; unfold TCB.spaceSlotCap; rw [hCells]
     have hCapSt : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap := by
       rw [← threadSlotDeleted_lookupSlotCap hObjInv hT slot]; exact hCap
-    have hGeom : cnodeCapGeometryAt (spliceDeletedCdtNode (threadSlotCleared tid.toObjId slot st)
+    have hGeom : cnodeCapGeometryAt (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+        (st.slotFinalObject tid.toObjId slot))
         { cnode := tid.toObjId, slot := slot }) (TCB.spaceCopyOf cap rights data) := by
       by_cases h0 : data = 0
       · subst h0
@@ -378,9 +381,7 @@ theorem threadSlotCopied_retireTargetUnnamed {st : SystemState} {tid : SeLe4n.Th
 (`threadSlotCopied_preserves_capabilityInvariantBundle`), and the retire of what
 the old capability was the last capability to keeps it
 (`retireFinalObject_preserves_capabilityInvariantBundle`): after the copy no
-slot names that object (`threadSlotCopied_retireTargetUnnamed`), and the
-recorder word, read before, still answers truly, as the copy keeps every
-untyped record. -/
+slot names that object (`threadSlotCopied_retireTargetUnnamed`). -/
 theorem threadSlotSet_preserves_capabilityInvariantBundle (ec : Concurrency.CoreId)
     {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB} {slot : SeLe4n.Slot}
     (hInv : capabilityInvariantBundle st) (hT : st.getTcb? tid = some t)
@@ -392,22 +393,12 @@ theorem threadSlotSet_preserves_capabilityInvariantBundle (ec : Concurrency.Core
       some cap → cap.target = .object id → st.getCNode? id = some cn → data ≠ 0 →
       (capDataGuardSize data).toNat + cn.radixWidth ≤ 64) :
     capabilityInvariantBundle (threadSlotSet ec st tid slot srcCNode srcSlot rights data) := by
-  have hObjInv := objects_invExt_of_capabilityInvariantBundle st hInv
   have h1 := threadSlotCopied_preserves_capabilityInvariantBundle hInv hT hs srcCNode srcSlot
     rights data hSrcNotUt hData
   unfold threadSlotSet
   dsimp only
-  refine retireFinalObject_preserves_capabilityInvariantBundle ec _ _ _ h1
-    (threadSlotCopied_retireTargetUnnamed hInv hT hs srcCNode srcSlot rights data) (fun hT0 => ?_)
-  have hU := threadSlotCopied_getUntyped? hObjInv hT slot srcCNode srcSlot rights data
-  obtain ⟨hS1, hS0⟩ := recorderWord_spec st
-    (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) tid.toObjId slot
-    hInv.2.2.2.2.1
-  unfold recorderFor
-  rw [if_neg hT0]
-  refine ⟨fun hne => ?_, fun h0 w hz => ?_⟩
-  · rw [untypedRecordsChild_congr hU]; exact hS1 hne
-  · rw [untypedRecordsChild_congr hU]; exact hS0 h0 w hz
+  exact retireFinalObject_preserves_capabilityInvariantBundle ec _ _ _ h1
+    (threadSlotCopied_retireTargetUnnamed hInv hT hs srcCNode srcSlot rights data)
 
 /-- **A source naming a CNode or a VSpace root names no untyped.** -/
 theorem sourceAdmitted_notUntyped {st : SystemState} {src : CSpaceAddr}
@@ -495,12 +486,10 @@ theorem rootSets_getTcb? (ec : Concurrency.CoreId) {st : SystemState}
     (by decide) TCB.cspaceRootRights cnData (srcCNode := cnSrc.cnode) (srcSlot := cnSrc.slot) hCL
   have hTr1 := retireFinalObject_getTcb?_of_slotCap ec
     (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
-      TCB.cspaceRootSlot) _ hI1 hT1' hF1
+    (st.slotFinalObject tid.toObjId TCB.cspaceRootSlot) _ hI1 hT1' hF1
   have hIr1 := (retireFinalObject_frame ec
     (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
-      TCB.cspaceRootSlot) _ hI1).1
+    (st.slotFinalObject tid.toObjId TCB.cspaceRootSlot) _ hI1).1
   unfold threadSlotSet
   dsimp only
   obtain ⟨-, t2, hT2, hW2⟩ := threadSlotCopied_frame hIr1 hTr1 TCB.vspaceRootSlot

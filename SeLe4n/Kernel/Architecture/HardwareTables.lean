@@ -59,7 +59,7 @@ namespace SeLe4n.Kernel.Architecture
 open SeLe4n.Model
 
 /-- The address of entry `index` of the table page at `base`. -/
-def tableEntryAddress (base : SeLe4n.PAddr) (index : Nat) : SeLe4n.PAddr :=
+noncomputable def tableEntryAddress (base : SeLe4n.PAddr) (index : Nat) : SeLe4n.PAddr :=
   SeLe4n.PAddr.ofWord (base.word + (index.toUInt64 % 512) * 8)
 
 /-- `tableEntryAddress` with the index a word. -/

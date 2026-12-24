@@ -475,58 +475,37 @@ theorem storeObjectKindChecked_preserves_lifecycleObjectTypeLockstep
 /-- AK8-A (C-M01 / MEDIUM): Physical-region disjointness invariant for untyped
 memory objects.
 
-**Problem addressed:** the carve, `untypedRetypeObject` (Lifecycle/Operations.lean), rejects
-child-ID collisions only *within* the same untyped object (via the
-`ut.children.any` guard at line 667). Two separate untypeds whose
+**Problem addressed:** two separate untypeds whose
 `[regionBase, regionBase + regionSize)` ranges overlap could both successfully
 allocate at the same underlying physical address, violating memory safety at
 the physical layer.
 
-**Invariant semantics:** For any two distinct untypeds `ut₁` / `ut₂` in the
+**Invariant semantics:** for any two distinct untypeds `ut₁` / `ut₂` in the
 object store (distinct by their ObjId key `oid₁ ≠ oid₂`), if **neither is
-a direct child of the other** (i.e., `oid₂ ∉ ut₁.children.map .objId` AND
-`oid₁ ∉ ut₂.children.map .objId`), their physical memory regions must not
+carved from the other**, their physical memory regions must not
 overlap. Two regions `[b₁, b₁+s₁)` and `[b₂, b₂+s₂)` are disjoint iff
 `b₁ + s₁ ≤ b₂ ∨ b₂ + s₂ ≤ b₁`.
 
-**Parent-child containment:** Retype operations carve a sub-region from the
-parent's allocation area for the child. In this case the child's region
-*must* lie inside the parent's region — a clear overlap — which is why the
-invariant explicitly excludes direct parent-child pairs. The `children` list
-on an `UntypedObject` tracks which ObjIds are its direct descendants; the
-invariant uses this list to exclude the legitimate-overlap pairs from the
-disjointness requirement.
+**Containment:** a carve takes a sub-region of the untyped it is made
+through, so an untyped carved from another, at any depth, *must* lie inside it
+— a clear overlap — which is why the invariant excludes the pairs
+`CarveRecords.CarvedFrom` relates: the transitive closure of the carve records
+the derivation tree keeps for the proofs (`CapDerivationTree.carves`).  Excluding
+the recorder's own children alone would make the invariant false of a chain of
+three untypeds.
 
-**Scope and transitive chains:** The invariant's "not a direct child"
-side-condition handles one level of parent-child nesting. Transitive
-grandparent/grandchild chains (retype → retype → retype) can produce
-multi-level containment overlap that is NOT captured by this direct-child
-exclusion. A child untyped is made only by the carve (`untypedNextChild`,
-which stamps its parent and places it inside the parent's region; the in-place
-retype that could build a parentless one at `regionBase = 0` is retired). A
-richer invariant (transitive
-ancestor/descendant tracking via a CDT-style closure) would be a
-standalone model-refinement effort; it is NOT part of the Phase AK8
-scope; it is registered in the *Registered debt index* (table C.1) in
-`docs/REGISTERED_DEBT.md`, row 27.
-See `untypedStage_preserves_untypedRegionsDisjoint_nonUntypedChild`
-for the machine-checked non-`.untyped` retype preservation proof that
-covers every retype path currently exercised by the API.
-
-**Boot establishment:** Boot is responsible for establishing this invariant by
-partitioning the platform's physical RAM map into non-overlapping untyped
-regions (analogous to the existing `mmioRegionDisjointCheck` at
-`StateBuilder.lean` for MMIO regions). At boot, all untypeds are top-level
-(no parent-child relationships) so the `children` side-conditions are vacuous
-and the invariant reduces to pairwise region disjointness across the entire
-boot-time untyped set. -/
+**Boot establishment:** boot partitions the platform's physical RAM map into
+non-overlapping untyped regions (analogous to the existing
+`mmioRegionDisjointCheck` at `StateBuilder.lean` for MMIO regions).  At boot
+nothing has been carved, so the side-conditions are vacuous and the invariant
+is pairwise region disjointness across the entire boot-time untyped set. -/
 def untypedRegionsDisjoint (st : SystemState) : Prop :=
   ∀ (oid₁ oid₂ : SeLe4n.ObjId) (ut₁ ut₂ : UntypedObject),
     st.objects[oid₁]? = some (.untyped ut₁) →
     st.objects[oid₂]? = some (.untyped ut₂) →
     oid₁ ≠ oid₂ →
-    (∀ c ∈ ut₁.children, c.objId ≠ oid₂) →
-    (∀ c ∈ ut₂.children, c.objId ≠ oid₁) →
+    ¬ CarveRecords.CarvedFrom st.cdt.carves oid₁ oid₂ →
+    ¬ CarveRecords.CarvedFrom st.cdt.carves oid₂ oid₁ →
     ut₁.regionBase.val + ut₁.regionSize ≤ ut₂.regionBase.val ∨
     ut₂.regionBase.val + ut₂.regionSize ≤ ut₁.regionBase.val
 
@@ -539,15 +518,17 @@ theorem default_untypedRegionsDisjoint :
   rw [SystemState.default_objects_getElem?] at h₁; cases h₁
 
 /-- AK8-A: Frame lemma — if `st'.objects = st.objects` (no object-store
-mutation), then `untypedRegionsDisjoint` is preserved. This discharges the
-predicate for every kernel operation that modifies only non-object fields
-(scheduler, machine, cdt, registries, etc.). -/
+mutation) and the carve records are kept, then `untypedRegionsDisjoint` is
+preserved. This discharges the predicate for every kernel operation that
+modifies only non-object fields (scheduler, machine, registries, etc.). -/
 theorem untypedRegionsDisjoint_frame
     (st st' : SystemState) (hObjects : st'.objects = st.objects)
+    (hCarves : st'.cdt.carves = st.cdt.carves)
     (hPre : untypedRegionsDisjoint st) :
     untypedRegionsDisjoint st' := by
   intro oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
   rw [hObjects] at h₁ h₂
+  rw [hCarves] at hChildren₁ hChildren₂
   exact hPre oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
 
 /-- AK8-A: `storeObject` of a non-`.untyped` variant preserves the set of
@@ -580,63 +561,6 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     · rw [ObjectStore.getElem?_insert_ne _ _ hEq₁ hObjInv] at h₁
       rw [ObjectStore.getElem?_insert_ne _ _ hEq₂ hObjInv] at h₂
       exact hPre oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
-
-/-- AK8-A: `storeObject` of an `.untyped` variant with the same `regionBase`
-and `regionSize` as the pre-existing entry at that key — and whose
-`children` list is a superset of the pre-existing entry's — preserves
-`untypedRegionsDisjoint`. This is the preservation shape for the FIRST
-`storeObject` in the carve's parent-update step: `allocate`
-prepends the new child to `children`, and leaves
-`regionBase` / `regionSize` unchanged (see
-`UntypedObject.allocate_preserves_region`).
-
-The `hChildrenExt` hypothesis captures the key containment property: every
-descendant already tracked in `utPre.children` is still tracked in
-`ut'.children` (retype only adds new children, never removes). This lets
-us transport root status from the richer post-state back to the smaller
-pre-state where the inductive invariant applies: if an ObjId is a root in
-post-state (not in any post-state untyped's `children` list), then it is
-also a root in pre-state (since pre-state children lists are subsets of
-post-state children lists). -/
-theorem storeObject_sameRegion_untyped_preserves_untypedRegionsDisjoint
-    (st st' : SystemState) (id : SeLe4n.ObjId) (ut' : UntypedObject)
-    (utPre : UntypedObject)
-    (hPreExists : st.objects[id]? = some (.untyped utPre))
-    (hBaseEq : ut'.regionBase = utPre.regionBase)
-    (hSizeEq : ut'.regionSize = utPre.regionSize)
-    (hChildrenExt : ∀ c, c ∈ utPre.children → c ∈ ut'.children)
-    (hPre : untypedRegionsDisjoint st)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeObject id (.untyped ut') st = .ok ((), st')) :
-    untypedRegionsDisjoint st' := by
-  intro oid₁ oid₂ ut₁ ut₂ h₁ h₂ hNe hChildren₁ hChildren₂
-  unfold storeObject at hStep; cases hStep
-  -- Returns the pre-state untyped together with the region equalities and a
-  -- children-list-containment fact, so child-exclusion hypotheses transport
-  -- backward from post- to pre-state.
-  have hCvt : ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject),
-      (st.objects.insert id (KernelObject.untyped ut'))[oid]? =
-        some (KernelObject.untyped ut) →
-      ∃ (utₓ : UntypedObject), st.objects[oid]? = some (.untyped utₓ) ∧
-        ut.regionBase = utₓ.regionBase ∧ ut.regionSize = utₓ.regionSize ∧
-        (∀ c, c ∈ utₓ.children → c ∈ ut.children) := by
-    intro oid ut hLookup
-    by_cases hEq : oid = id
-    · subst hEq
-      rw [ObjectStore.getElem?_insert_self _ _ _ hObjInv] at hLookup
-      cases hLookup
-      exact ⟨utPre, hPreExists, hBaseEq, hSizeEq, hChildrenExt⟩
-    · rw [ObjectStore.getElem?_insert_ne _ _ hEq hObjInv] at hLookup
-      exact ⟨ut, hLookup, rfl, rfl, fun _ h => h⟩
-  obtain ⟨utₓ, h₁x, hBase₁, hSize₁, hCx₁⟩ := hCvt oid₁ ut₁ h₁
-  obtain ⟨utᵧ, h₂x, hBase₂, hSize₂, hCx₂⟩ := hCvt oid₂ ut₂ h₂
-  -- Pre-state child-exclusion derived from post-state hypotheses + hCx.
-  have hPreC₁ : ∀ c ∈ utₓ.children, c.objId ≠ oid₂ :=
-    fun c hc => hChildren₁ c (hCx₁ c hc)
-  have hPreC₂ : ∀ c ∈ utᵧ.children, c.objId ≠ oid₁ :=
-    fun c hc => hChildren₂ c (hCx₂ c hc)
-  have hDisj := hPre oid₁ oid₂ utₓ utᵧ h₁x h₂x hNe hPreC₁ hPreC₂
-  rw [hBase₁, hSize₁, hBase₂, hSize₂]; exact hDisj
 
 /-- R4-E.1 + T5-J + Z9-D + AE5-C: Cross-subsystem invariant composing
     registry endpoint validity, interface validity, stale queue reference
@@ -1477,10 +1401,14 @@ theorem cspaceDeleteSlot_preservesFieldsOutside
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) :
     preservesFieldsOutside capabilityOp_modifiedFields st st' := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
+  have hLose : preservesFieldsOutside capabilityOp_modifiedFields stC
+      (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)) :=
+    withCdt_preservesFieldsOutside stC _
   exact preservesFieldsOutside_trans
     (cspaceDeleteSlotCore_preservesFieldsOutside _ _ _ hCore)
-    (preservesFieldsOutside_trans (withCdt_preservesFieldsOutside _ _)
-      (linkReach_preservesFieldsOutside (spliceDeletedCdtNode_reach stC addr)))
+    (preservesFieldsOutside_trans hLose
+      (preservesFieldsOutside_trans (withCdt_preservesFieldsOutside _ _)
+        (linkReach_preservesFieldsOutside (spliceDeletedCdtNode_reach _ addr))))
 
 theorem cspaceMint_preservesFieldsOutside
     (src dst : CSpaceAddr) (rights : AccessRightSet) (badge : Option SeLe4n.Badge)
@@ -2359,8 +2287,8 @@ theorem revokeService_preserves_sharingPairs_objects
 
 /-- X3-C (H-4): **Cross-subsystem invariant preservation under objects-only changes.**
     When an operation preserves `objects` and the fields the other predicates
-    read (`serviceRegistry`, `interfaceRegistry`, the object types and the
-    run queue), the full `crossSubsystemInvariant` is preserved.
+    read (`serviceRegistry`, `interfaceRegistry`, the object types, the
+    run queue and the carve records), the full `crossSubsystemInvariant` is preserved.
     This covers the 3 sharing pairs via frame lemma composition. -/
 theorem crossSubsystemInvariant_objects_frame
     (st st' : SystemState)
@@ -2369,6 +2297,7 @@ theorem crossSubsystemInvariant_objects_frame
     (hIfaceReg : st'.interfaceRegistry = st.interfaceRegistry)
     (hObjTypes : st'.lifecycle.objectTypes = st.lifecycle.objectTypes)
     (hRunnable : st'.scheduler.runnable = st.scheduler.runnable)
+    (hCarves : st'.cdt.carves = st.cdt.carves)
     (hInv : crossSubsystemInvariant st) :
     crossSubsystemInvariant st' := by
   obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h9, h10, h11⟩ := hInv
@@ -2387,8 +2316,8 @@ theorem crossSubsystemInvariant_objects_frame
     rw [hObjects] at hObj'
     rw [hObjTypes]
     exact h10 oid obj hObj'
-  · -- AK8-A: untypedRegionsDisjoint frame-preserved when objects unchanged.
-    exact untypedRegionsDisjoint_frame st st' hObjects h11
+  · -- AK8-A: untypedRegionsDisjoint frame-preserved when objects and records unchanged.
+    exact untypedRegionsDisjoint_frame st st' hObjects hCarves h11
 
 -- ============================================================================
 -- X3-D (H-4, part 2): Cross-subsystem composition tightness
@@ -2470,7 +2399,7 @@ The other predicates require per-subsystem post-state proofs:
 | `schedContextRunQueueConsistent` | scheduler + objects |
 | `blockingAcyclic` | objects |
 | `lifecycleObjectTypeLockstep` | objects + lifecycle |
-| `untypedRegionsDisjoint` | objects |
+| `untypedRegionsDisjoint` | objects + cdt (the carve records) |
 
 ### Operation Coverage (one core bridge)
 
@@ -2642,150 +2571,6 @@ WS-AN AN6-F addresses five CX MEDIUM items from the v0.30.6 audit:
   runtime test in `tests/Ak7RegressionSuite.lean` asserting that a
   post-boot `crossSubsystemInvariant`-valid state exists (namely the
   default state via `default_crossSubsystemInvariant`). -/
-
--- AN6-C (H-09): Transitive `untypedAncestorRegionsDisjoint` foundation
--- ============================================================================
-
-/-! ## AN6-C (H-09) — Transitive ancestor-disjointness foundation
-
-The pre-AN6 `untypedRegionsDisjoint` (last conjunct of
-`crossSubsystemInvariant`) handles *direct* parent-child
-exclusion via the `ut.children` side-condition. It does NOT cover
-multi-level grandparent/grandchild chains: a three-level retype chain
-(A → B → C, where B is a child of A and C is a child of B) produces
-regions `C ⊂ B ⊂ A`, but A and C are not direct parent/child, so the
-existing predicate would wrongly flag A/C as disjointness violations
-(they necessarily overlap by construction).
-
-AN6-C adds *transitive* ancestor tracking via a new
-`UntypedObject.parent : Option ObjId` field (AN6-C.1, defined in
-`Model/Object/Types.lean`) plus a parent-chain walker and a transitive
-disjointness predicate. The full 11th-conjunct integration (preservation
-proofs + 130-site rename cascade) is a multi-day workstream, registered
-as row 27 of `docs/REGISTERED_DEBT.md` table C.1 (transitive
-ancestor/descendant tracking; first planned as WS-AN AN6-C.5..C.10).
-This section lands
-the foundation pieces (C.1 through C.4) so future commits can compose
-on the predicate without re-doing the design work.
-
-**Retype-to-untyped scope**: this paragraph predates the child-untyped
-carve (WS-BP BP7.1 slice 4), which stamps a child's parent; it said that
-every reachable `UntypedObject` had no parent. Multi-level
-ancestor chains therefore never arise *under today's API* — the
-transitive predicate is semantically equivalent to
-`untypedRegionsDisjoint` on every production state. The predicate is
-nevertheless kept distinct so that a future extension of retype to
-produce `.untyped` children (a model-refinement effort) has a ready
-invariant to preserve.
--/
-
-/-- AN6-C.3 (H-09): Walker over the `parent`-chain of an `UntypedObject`.
-    Bounded by `fuel` to guarantee termination; returns the list of
-    visited ObjIds in the order `[self, parent, grandparent, …]`. Under
-    `maxRetypeDepth` fuel (256), the walker is sufficient for any chain
-    the kernel can produce since the kernel's object count is bounded. -/
-def untypedAncestorChain (st : SystemState) (oid : SeLe4n.ObjId) :
-    Nat → List SeLe4n.ObjId
-  | 0 => []
-  | n + 1 =>
-    match st.getUntyped? oid with
-    | some ut =>
-        match ut.parent with
-        | none => [oid]
-        | some pid => oid :: untypedAncestorChain st pid n
-    | none => []
-
-/-- AN6-C.3 (H-09): Maximum retype chain depth bound.
-
-    Set to 256. The RPi5 object store capacity is 16384
-    (`maxObjects = 16384` per `Model/State.lean`), so even a
-    pathological chain cannot exceed 16384 levels. A 256-level bound is
-    more than enough for any realistic workload (typical seL4 chains
-    bottom out at 3-4 levels: boot untyped → Endpoint untyped →
-    Notification untyped). The bound is expressed as a constant so
-    that downstream fuel-sufficiency proofs can specialize to the
-    specific platform. -/
-def maxRetypeDepth : Nat := 256
-
-/-- AN6-C.3 (H-09): The walker output length is bounded by fuel. -/
-theorem untypedAncestorChain_bounded (st : SystemState) (oid : SeLe4n.ObjId)
-    (fuel : Nat) :
-    (untypedAncestorChain st oid fuel).length ≤ fuel := by
-  induction fuel generalizing oid with
-  | zero => unfold untypedAncestorChain; simp
-  | succ n ih =>
-    unfold untypedAncestorChain SystemState.getUntyped?
-    split
-    · split
-      · simp
-      · rename_i _ut pid _hParent
-        simp only [List.length_cons]
-        exact Nat.succ_le_succ (ih pid)
-    · simp
-
-/-- AN6-C.4 (H-09): Transitive ancestor-disjointness predicate.
-
-    Two distinct untypeds `ut₁` / `ut₂` have non-overlapping physical
-    regions UNLESS one is in the other's ancestor chain (reflecting the
-    by-construction parent-region containment of retype). This
-    strengthens `untypedRegionsDisjoint` (the 12th conjunct of
-    `crossSubsystemInvariant`) from *direct* parent-child exclusion to
-    *transitive* ancestor-chain exclusion.
-
-    **Under current API dispatch**: every `UntypedObject` has
-    `parent := none` (true before the child-untyped carve, which stamps
-    `parent := some _`). On such
-    states, the predicate reduces to `untypedRegionsDisjoint` because
-    every ancestor chain has length 1 (just the self-referential ObjId).
-
-    **Planned integration**: AN6-C.5..C.10 (follow-up workstream) adds
-    this predicate as the 11th conjunct of `crossSubsystemInvariant`
-    alongside preservation proofs, retires the weaker
-    `untypedRegionsDisjoint`, and cascades through ~130 call sites.
-    That integration is beyond the scope of this commit but the
-    predicate is committed here so it can be composed into downstream
-    proofs without re-engineering. -/
-def untypedAncestorRegionsDisjoint (st : SystemState) : Prop :=
-  ∀ (oid₁ oid₂ : SeLe4n.ObjId) (ut₁ ut₂ : UntypedObject),
-    st.objects[oid₁]? = some (.untyped ut₁) →
-    st.objects[oid₂]? = some (.untyped ut₂) →
-    oid₁ ≠ oid₂ →
-    oid₂ ∉ untypedAncestorChain st oid₁ maxRetypeDepth →
-    oid₁ ∉ untypedAncestorChain st oid₂ maxRetypeDepth →
-    ut₁.regionBase.val + ut₁.regionSize ≤ ut₂.regionBase.val ∨
-    ut₂.regionBase.val + ut₂.regionSize ≤ ut₁.regionBase.val
-
-/-- AN6-C.4 (H-09): The default `SystemState` satisfies
-    `untypedAncestorRegionsDisjoint` vacuously because its `objects`
-    table is empty. -/
-theorem default_untypedAncestorRegionsDisjoint :
-    untypedAncestorRegionsDisjoint (default : SystemState) := by
-  intro oid₁ oid₂ ut₁ ut₂ h₁ _ _ _ _
-  rw [SystemState.default_objects_getElem?] at h₁; cases h₁
-
-/-- AN6-C.4 (H-09) operational soundness: on a state where every
-    `UntypedObject` has `parentWord := 0` (the condition structurally
-    enforced before the child-untyped carve), the walker `untypedAncestorChain` collapses to the
-    single-element list `[oid]` for every queried `oid` that resolves
-    to an untyped. This is the substantive bridge that, combined with
-    the future 13-conjunct cascade (AN6-C.5..C.10), will prove
-    `untypedAncestorRegionsDisjoint` on every reachable state. The
-    follow-up slice then lifts the constraint so the predicate holds
-    in the presence of a multi-level retype chain (requires parent
-    provenance tracking through every retype path). -/
-theorem untypedAncestorChain_collapses_when_all_parents_none
-    (st : SystemState) (oid : SeLe4n.ObjId)
-    (ut : UntypedObject)
-    (hLookup : st.objects[oid]? = some (.untyped ut))
-    (hNoParent : ut.parent = none) (fuel : Nat) (hFuel : fuel > 0) :
-    untypedAncestorChain st oid fuel = [oid] := by
-  cases fuel with
-  | zero => exact absurd hFuel (by decide)
-  | succ n =>
-    unfold untypedAncestorChain SystemState.getUntyped?
-    rw [hLookup]
-    simp only
-    rw [hNoParent]
 
 -- CX-M01: collectQueueMembers structural properties
 -- ============================================================================

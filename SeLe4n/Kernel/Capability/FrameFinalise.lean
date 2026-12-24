@@ -106,9 +106,9 @@ teardown are retired.
 **Retire on final delete (`v0.36.132`).**  seL4's `finaliseCap` acts on the
 final capability, and for memory it ends the object: a delete that destroys the
 final capability to a frame, a page table, an address-space root or an untyped
-that records no child retires it after the teardown (`retireFinalObject`,
-`Capability/FinalRetire.lean`), the object and the untyped that records it read
-before the slot is emptied (`slotRetireTarget`, `slotRetireRecorder`).  The
+retires it after the teardown (`retireFinalObject`,
+`Capability/FinalRetire.lean`), what it takes with it read
+before the slot is emptied (`slotRetireTarget`, `SystemState.slotFinalObject`).  The
 delete fast path admits only a delete that retires nothing
 (`capabilityRetiresNothing`), and every revoke retires through its deletes.
 
@@ -795,13 +795,13 @@ theorem finaliseDestroyedCapabilities_ok_wellFormed (ec : Concurrency.CoreId)
 
 /-- The delete, then the teardown of what its capability named (`named`,
 `pages`), then the retire of the object it was the final capability to
-(`target`, `recorder`, `retireFinalisedObject`: the object finalised, then
+(`target`, `finalWord`, `retireFinalisedObject`: the object finalised, then
 retired), all read before the delete by
 `cspaceDeleteSlotFinalising`.  Kept out of line so those reads are made before
 the delete writes: the state from before the delete is then dead when the
 delete runs, and its stores are made in place. -/
 @[noinline] noncomputable def cspaceDeleteThenFinalise (executingCore : Concurrency.CoreId)
-    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target recorder : UInt64)
+    (named : List SeLe4n.ObjId) (pages : List MappedPage) (target finalWord : UInt64)
     (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match cspaceDeleteSlot addr st with
@@ -809,14 +809,14 @@ delete runs, and its stores are made in place. -/
     | .ok ((), st1) =>
       match finaliseDestroyedCapabilities executingCore named pages st1 with
       | .error e => .error e
-      | .ok ((), st2) => .ok ((), retireFinalisedObject executingCore target recorder st2)
+      | .ok ((), st2) => .ok ((), retireFinalisedObject executingCore target finalWord st2)
 
 /-- **`.cspaceDelete`: delete the capability in `addr`, then remove the mapping it
 records, then retire the object it was the last capability to.**  The page and
 the page table the destroyed capability names are read off its slot before the
 delete (`slotMappedPages`, `slotPageTables`), and so is the object a final
-capability takes with it and the untyped recording that object
-(`slotRetireTarget`, `slotRetireRecorder`), as seL4's `cteDelete` decides
+capability takes with it and the object it was the last to name
+(`slotRetireTarget`, `SystemState.slotFinalObject`), as seL4's `cteDelete` decides
 `isFinalCapability` before it empties the slot; the delete writes only CNodes
 and the CDT, so they are still what that capability named when the teardown
 runs, and nothing reads the state from before the delete once it has run. -/
@@ -825,7 +825,7 @@ noncomputable def cspaceDeleteSlotFinalising (executingCore : Concurrency.CoreId
   fun st =>
     cspaceDeleteThenFinalise executingCore (slotPageTables st addr)
       (slotMappedPages st addr) (slotRetireTarget st addr.cnode addr.slot)
-      (slotRetireRecorder st addr.cnode addr.slot) addr st
+      (st.slotFinalObject addr.cnode addr.slot) addr st
 
 /-- What a successful finalising delete is: the delete, then the teardown of the
 page the destroyed capability recorded, then the retire. -/
@@ -835,7 +835,7 @@ theorem cspaceDeleteSlotFinalising_ok (ec : Concurrency.CoreId) (addr : CSpaceAd
       finaliseDestroyedCapabilities ec (slotPageTables st addr) (slotMappedPages st addr)
         st1 = .ok ((), st2) ∧
       st' = retireFinalisedObject ec (slotRetireTarget st addr.cnode addr.slot)
-        (slotRetireRecorder st addr.cnode addr.slot) st2 := by
+        (st.slotFinalObject addr.cnode addr.slot) st2 := by
   unfold cspaceDeleteSlotFinalising cspaceDeleteThenFinalise at h
   cases hD : cspaceDeleteSlot addr st with
   | error e => rw [hD] at h; cases h
@@ -905,7 +905,7 @@ theorem cspaceDeleteSlot_preserves_teardownWellFormed {addr : CSpaceAddr} {st st
     (hW : teardownWellFormed st) (h : cspaceDeleteSlot addr st = .ok ((), st')) :
     teardownWellFormed st' := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
-  exact teardownWellFormed_of_linkReach (spliceDeletedCdtNode_reach stC addr)
+  exact teardownWellFormed_of_linkReach (spliceDeletedCdtNode_reach _ addr)
     (teardownWellFormed_of_tables_eq (st := stC) rfl rfl
       (cspaceDeleteSlotCore_preserves_teardownWellFormed hW hC))
 
@@ -1200,9 +1200,11 @@ thread's slots joined it. -/
 
 /-- WS-ZA ZA5.3: **an admitted delete's writes**: the slot emptied where its
 object stands (`slotCleared`), then spliced out of the derivation tree
-(`spliceDeletedCdtNode`). -/
+(`spliceDeletedCdtNode`), the object it was the last to name marked lost, a
+record the proofs alone read (`SystemState.loseCarve`). -/
 @[inline] def cspaceDeletePerform (addr : CSpaceAddr) (st : SystemState) : SystemState :=
-  spliceDeletedCdtNode (slotCleared addr st) addr
+  spliceDeletedCdtNode ((slotCleared addr st).loseCarve (st.slotFinalObject addr.cnode addr.slot))
+    addr
 
 /-- A finalisation of nothing is the identity. -/
 theorem finaliseDestroyedCapabilities_nil (ec : Concurrency.CoreId) (st : SystemState) :
@@ -1222,11 +1224,11 @@ theorem cspaceDeleteSlotFinalising_of_admitted {ec : Concurrency.CoreId} {addr :
     obtain ⟨hH, h⟩ := h
     have hLk : st.slotCapAt addr = o.slotCap addr.slot := SystemState.slotCapAt_of_object hO
     have hNamed : slotPageTables st addr = [] ∧ slotMappedPages st addr = [] ∧
-        slotRetireTarget st addr.cnode addr.slot = 0 := by
+        st.slotFinalObject addr.cnode addr.slot = 0 := by
       cases hC : o.slotCap addr.slot with
       | none =>
         refine ⟨by simp [slotPageTables, hLk, hC],
-          by simp [slotMappedPages, hLk, hC], slotRetireTarget_of_empty ?_⟩
+          by simp [slotMappedPages, hLk, hC], SystemState.slotFinalObject_of_empty ?_⟩
         rw [hLk, hC]
       | some cap =>
         rw [hC] at h
@@ -1234,11 +1236,11 @@ theorem cspaceDeleteSlotFinalising_of_admitted {ec : Concurrency.CoreId} {addr :
         obtain ⟨h, hRet⟩ := h
         simp only [capabilityFinalisesNothing, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
         obtain ⟨hM, hT⟩ := h
-        refine ⟨?_, ?_, (slotRetireTarget_eq_zero_iff (by rw [hLk, hC])).mpr hRet⟩
+        refine ⟨?_, ?_, (slotFinalObject_eq_zero_iff (by rw [hLk, hC])).mpr hRet⟩
         · cases hTg : cap.target <;> simp_all [slotPageTables, capabilityPageTable]
         · simp [slotMappedPages, hLk, hC, capabilityMappedPage, hM]
     unfold cspaceDeleteSlotFinalising cspaceDeleteThenFinalise
-    rw [hNamed.1, hNamed.2.1, hNamed.2.2]
+    rw [hNamed.1, hNamed.2.1, hNamed.2.2, slotRetireTarget_eq_zero_of_final hNamed.2.2]
     have hDel : cspaceDeleteSlot addr st = .ok ((), cspaceDeletePerform addr st) := by
       unfold cspaceDeleteSlot cspaceDeletePerform
       rw [cspaceDeleteSlotCore_eq_slotCleared hO hH]
@@ -1275,8 +1277,8 @@ the lists. -/
   let named := slotPageTables st addr
   let pages := slotMappedPages st addr
   let target := slotRetireTarget st cnode slot
-  let recorder := recorderFor st target cnode slot
-  retireFinalisedObject executingCore target recorder
+  let finalWord := st.slotFinalObject cnode slot
+  retireFinalisedObject executingCore target finalWord
     (finaliseDestroyedCapabilitiesState executingCore named pages (cspaceDeletePerform addr st))
 
 /-- `cspaceDeletePerform` on slot `slot` of `cnode`: the dispatcher hands the
@@ -1304,9 +1306,9 @@ capability here; for those this is `cspaceDeleteTeardownAt`
       match st.getFrame? frameId with
       | some f =>
         let target := slotRetireTarget st cnode slot
-        let recorder := recorderFor st target cnode slot
+        let finalWord := st.slotFinalObject cnode slot
         let st1 := cspaceDeletePerformAt cnode slot st
-        retireFinalisedObject executingCore target recorder
+        retireFinalisedObject executingCore target finalWord
           (match cap.mapping with
            | some m =>
              if mappedPageLiveWords st1 m.asid m.vaddr f.base m.epoch then
@@ -1315,16 +1317,16 @@ capability here; for those this is `cspaceDeleteTeardownAt`
            | none => st1)
       | none =>
         let target := slotRetireTarget st cnode slot
-        let recorder := recorderFor st target cnode slot
-        retireFinalisedObject executingCore target recorder (cspaceDeletePerformAt cnode slot st)
+        let finalWord := st.slotFinalObject cnode slot
+        retireFinalisedObject executingCore target finalWord (cspaceDeletePerformAt cnode slot st)
     | _ =>
       let target := slotRetireTarget st cnode slot
-      let recorder := recorderFor st target cnode slot
-      retireFinalisedObject executingCore target recorder (cspaceDeletePerformAt cnode slot st)
+      let finalWord := st.slotFinalObject cnode slot
+      retireFinalisedObject executingCore target finalWord (cspaceDeletePerformAt cnode slot st)
   | none =>
     let target := slotRetireTarget st cnode slot
-    let recorder := recorderFor st target cnode slot
-    retireFinalisedObject executingCore target recorder (cspaceDeletePerformAt cnode slot st)
+    let finalWord := st.slotFinalObject cnode slot
+    retireFinalisedObject executingCore target finalWord (cspaceDeletePerformAt cnode slot st)
 
 /-- A teardown of nothing is the identity. -/
 theorem finaliseDestroyedCapabilitiesState_nil (ec : Concurrency.CoreId) (st : SystemState) :
@@ -1341,7 +1343,7 @@ theorem cspaceDeleteTeardownAt_of_nothing (ec : Concurrency.CoreId) (cnode : SeL
     (hPages : slotMappedPages st ⟨cnode, slot⟩ = []) :
     cspaceDeleteTeardownAt ec cnode slot st =
       retireFinalisedObject ec (slotRetireTarget st cnode slot)
-        (recorderFor st (slotRetireTarget st cnode slot) cnode slot)
+        (st.slotFinalObject cnode slot)
         (cspaceDeletePerformAt cnode slot st) := by
   unfold cspaceDeleteTeardownAt
   dsimp only
@@ -1680,8 +1682,8 @@ built.  Any other capability takes `cspaceDeleteTeardownAtFrame`
       match st.getPageTable? tableId with
       | some _ =>
         let target := slotRetireTarget st cnode slot
-        let recorder := recorderFor st target cnode slot
-        retireFinalisedObject executingCore target recorder
+        let finalWord := st.slotFinalObject cnode slot
+        retireFinalisedObject executingCore target finalWord
           (if st.capIsFinal cnode slot then
             let st1 := cspaceDeletePerformAt cnode slot st
             if Architecture.pageTableInstallLive st1 tableId then
@@ -1791,7 +1793,6 @@ theorem cspaceDeleteSlotFinalising_of_slotHolder {ec : Concurrency.CoreId} {cnod
     rw [cspaceDeleteSlot_of_slotHolder h]
     dsimp only
     rw [finaliseDestroyedCapabilities_eq_ok_state]
-    rfl
 
 -- Extracts no boot-time constants into the kernel image.
 set_option compiler.extract_closed false in
@@ -1872,11 +1873,13 @@ theorem cspaceDeleteSlot_shrinks {addr : CSpaceAddr} {st st' : SystemState}
     vspaceRootsShrink st st' := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   have hWC := cspaceDeleteSlotCore_preserves_teardownWellFormed hW hC
-  have hR := (spliceDeletedCdtNode_reach stC addr).agree hWC.1
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  have hR := (spliceLostCdtNode_agree hWC.1 named addr).1
+  have hV : (spliceDeletedCdtNode (stC.loseCarve named) addr).asidPoolView = stC.asidPoolView :=
+    ((spliceDeletedCdtNode_reach (stC.loseCarve named) addr).asidPoolView hWC.1).trans rfl
   exact (cspaceDeleteSlotCore_shrinks hW.1 hC).trans
     (vspaceRootsShrink_of_roots (fun oid r h => (vspaceRoot_iff_of_agree hR oid r).1 h)
-      (fun oid t h => pageTable_of_agree hR oid t h)
-      (SystemState.asidLookup_congr ((spliceDeletedCdtNode_reach stC addr).asidPoolView hWC.1)))
+      (fun oid t h => pageTable_of_agree hR oid t h) (SystemState.asidLookup_congr hV))
 
 /-- **The finalisation only shrinks roots**: the table detach, then the unmap
 pass. -/

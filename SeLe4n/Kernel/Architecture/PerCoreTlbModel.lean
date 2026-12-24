@@ -2985,7 +2985,7 @@ theorem tlbInvalidateAsidBroadcast_eq_with (st : SystemState) (asid : SeLe4n.ASI
 theorem tlbInvalidateAsidBroadcast_ghostsKept (st : SystemState) (asid : SeLe4n.ASID) :
     SystemState.ghostsKept (tlbInvalidateAsidBroadcast st asid) st := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [tlbInvalidateAsidBroadcast_eq_with] <;>
-    first | rfl | exact Nat.le_refl _ | (intro h; exact ⟨h, fun _ => rfl⟩)
+    first | rfl | exact ⟨rfl, rfl⟩ | exact Nat.le_refl _ | (intro h; exact ⟨h, fun _ => rfl⟩)
 
 /-- An entry left on any core's view after the broadcast was there before, of
 another ASID. -/

@@ -78,9 +78,9 @@ theorem cspaceDeleteSlot_threadSlotsDrawnFrom {addr : CSpaceAddr} {st st' : Syst
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   obtain ⟨o, -, -, hS⟩ := cspaceDeleteSlotCore_ok hC
   have hIC : stC.objects.invExt := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
-  have hSplice : SystemState.threadSlotsDrawnFrom stC (spliceDeletedCdtNode stC addr) :=
-    SystemState.threadSlotsDrawnFrom.of_agreeOffLinks ((spliceDeletedCdtNode_reach stC addr).agree hIC)
-  exact (cspaceDeleteSlotCore_threadSlotsDrawnFrom hInv hC).trans hSplice
+  exact (cspaceDeleteSlotCore_threadSlotsDrawnFrom hInv hC).trans
+    (SystemState.threadSlotsDrawnFrom.of_agreeOffLinks
+      (spliceLostCdtNode_agree hIC (st.slotFinalObject addr.cnode addr.slot) addr).1)
 
 /-- **A teardown of address translation objects alone draws every thread slot
 from the pre-state.** -/
@@ -99,16 +99,16 @@ theorem FinaliseFrameAny.threadSlotsDrawnFrom {st st' : SystemState} (h : Finali
   SystemState.threadSlotsDrawnFrom.of_tcbSlots h.kind.tcbSlots
 
 /-- **The retire draws every thread slot from the pre-state**: every key holds
-what it held, or nothing, or an untyped. -/
-theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target recorder : UInt64)
+what it held, or nothing, or an ASID
+pool. -/
+theorem retireFinalObject_threadSlotsDrawnFrom (ec : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) :
-    SystemState.threadSlotsDrawnFrom st (retireFinalObject ec target recorder st) :=
+    SystemState.threadSlotsDrawnFrom st (retireFinalObject ec target finalWord st) :=
   fun tid t' s cap hT hC => by
-    rcases retireFinalObject_key ec target recorder st hInv tid with
-      e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨p, hP⟩⟩
+    rcases retireFinalObject_key ec target finalWord st hInv tid with
+      e | ⟨-, -, hn | ⟨p, hP⟩⟩
     · exact .inr ⟨t', e ▸ hT, hC⟩
     · rw [hT] at hn; cases hn
-    · rw [hT] at hU; cases hU
     · rw [hT] at hP; cases hP
 
 /-- **The finalising delete draws every thread slot from the pre-state**: the
@@ -122,12 +122,12 @@ theorem cspaceDeleteSlotFinalising_threadSlotsDrawnFrom (ec : Concurrency.CoreId
     obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st1 hD
     obtain ⟨o, -, -, hS⟩ := cspaceDeleteSlotCore_ok hC
     have hIC : stC.objects.invExt := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
-    exact (spliceDeletedCdtNode_reach stC addr).invExt hIC
+    exact (spliceLostCdtNode_agree hIC (st.slotFinalObject addr.cnode addr.slot) addr).2
   obtain ⟨hI2, -, -, -, hV2⟩ := finaliseDestroyedCapabilities_slots ec _ _ st1 st2 hI1 hF
   have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
   have h2 := (cspaceDeleteSlot_threadSlotsDrawnFrom hInv hD).trans hV2.threadSlotsDrawnFrom
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-      (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+      (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
   · rw [hR]
     exact h2.trans fun _ t _ _ hT hC => .inr ⟨t, by rwa [retireIrqNode_objects] at hT, hC⟩
   · rw [hR]
@@ -169,7 +169,7 @@ theorem cspaceDeleteSlot_keeps_frame {addr : CSpaceAddr} {st st' : SystemState}
     · subst hK; rw [hO] at hf; cases hf; simp [KernelObject.holdsSlots] at hH
     · rwa [storeObject_objects_ne st _ _ fid _ hK hObjInv hS]
   have hInvC := storeObject_preserves_objects_invExt st _ _ _ hObjInv hS
-  rcases (spliceDeletedCdtNode_reach stC addr).agree hInvC fid with
+  rcases (spliceLostCdtNode_agree hInvC (st.slotFinalObject addr.cnode addr.slot) addr).1 fid with
     hE | ⟨cn, cn', h1, h2, -⟩ | ⟨t, t', h1, h2, -⟩
   · rw [hE]; exact hfC
   all_goals first | (rw [h1] at hfC; cases hfC) | (rw [h2] at hfC; cases hfC)
@@ -184,18 +184,17 @@ theorem vspaceObjectOnlyWrite.keeps_frame {st st' : SystemState} (h : vspaceObje
   · rw [hf] at hr; cases hr
 
 /-- **The retire keeps every frame but its target.** -/
-theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {fid : SeLe4n.ObjId} {f : FrameObject}
     (hf : st.objects[fid]? = some (.frame f)) :
-    (retireFinalObject ec target recorder st).objects[fid]? = some (.frame f) ∨
+    (retireFinalObject ec target finalWord st).objects[fid]? = some (.frame f) ∨
       (target ≠ 0 ∧ fid = (⟨target⟩ : SeLe4n.ObjId)) := by
   by_cases h0 : target = 0
-  · subst h0; rw [retireFinalObject_zero]; exact .inl hf
-  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 fid with
-    e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
+  · subst h0; rw [retireFinalObject_zero_objects]; exact .inl hf
+  rcases (retireFinalObject_frame ec target finalWord st hInv).2.2.2.2 fid with
+    e | ⟨hx, -, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
   · rw [e]; exact .inl hf
   · exact .inr ⟨h0, hx⟩
-  · rw [hf] at hU; cases hU
   · rw [hf] at hP; cases hP
 
 /-- **The finalising delete keeps every table named by one slot**, as a
@@ -256,7 +255,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
   · refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, ha ▸ hmap⟩
     · rw [hEq]
       rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-          (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+          (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
       · rw [hR, retireIrqNode_slotCapAt, hC2, hC1 s hs]
         exact hc
       rw [hR, retireFinalObject_slotCapAt _ _ _ _ hFr.invExt, hFr.slotCapAt, hC2, hC1 s hs]
@@ -265,10 +264,10 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
       have hf3 := hFr.write.keeps hf2 (not_finaliseWritableAny_frame f)
       rw [hEq]
       rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
-          (slotRetireRecorder st addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
+          (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
       · rw [hR, retireIrqNode_objects]; exact hf2
       rw [hR]
-      rcases retireFinalObject_keeps_frame ec _ (slotRetireRecorder st addr.cnode addr.slot) _
+      rcases retireFinalObject_keeps_frame ec _ (st.slotFinalObject addr.cnode addr.slot) _
           hFr.invExt hf3 with hk | ⟨hT, hx⟩
       · exact hk
       · exfalso

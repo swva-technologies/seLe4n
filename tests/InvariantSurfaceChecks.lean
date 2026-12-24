@@ -818,14 +818,12 @@ section ConcurrencyFoundation
 #check @SeLe4n.Platform.Boot.cnodeReferencesReservedIdleSlot
 #check @SeLe4n.Platform.Boot.tcbReferencesReservedIdleSlot
 #check @SeLe4n.Platform.Boot.vspaceRootReferencesReservedIdleSlot
-#check @SeLe4n.Platform.Boot.untypedReferencesReservedIdleSlot
 #check @SeLe4n.Platform.Boot.schedContextReferencesReservedIdleSlot
 #check @SeLe4n.Platform.Boot.replyReferencesReservedIdleSlot
 #check @SeLe4n.Platform.Boot.bootSafeEndpointCheck
 #check @SeLe4n.Platform.Boot.bootSafeNotificationCheck
 #check @SeLe4n.Platform.Boot.bootSafeCnodeCheck
 #check @SeLe4n.Platform.Boot.bootSafeTcbCheck
-#check @SeLe4n.Platform.Boot.bootSafeUntypedCheck
 #check @SeLe4n.Platform.Boot.bootSafeSchedContextCheck
 #check @SeLe4n.Platform.Boot.bootSafeReplyCheck
 #check @SeLe4n.Platform.Boot.idleSlotsReserved_no_idle_queuePPrev

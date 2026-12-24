@@ -454,10 +454,10 @@ theorem treeShape_addEdge_after_insert (st st1 : SystemState) (src dst : SlotRef
           (∀ u, cap.namedObject = some u → st.getUntyped? u ≠ none → cap.target = .object u) ∧
           ∀ o, cap.namedObject = some o → (∀ r, ¬ SystemState.namesAt st.slotCapAt r o) ∧
             st1.objectPresent o ∧
-            (∀ t, SystemState.CarvedFrom st.getUntyped? t o →
+            (∀ t, CarveRecords.CarvedFrom st.cdt.carves t o →
               ∀ p, SystemState.untypedCapAt st.slotCapAt st.getUntyped? p t →
                 p = src ∨ CapDerivationTree.CdtChildReachable st.cdt p src) ∧
-            (∀ U, st.getUntyped? o = some U → U.children = []))) :
+            (∀ y, ¬ CarveRecords.recordsChild st.cdt.carves o y))) :
     SystemState.CapTreeShapeOff { st1 with cdt := st1.cdt.addEdge src dst op } src := by
   obtain ⟨cn, hGet, -, hEmpty, hStore⟩ := cspaceInsertSlot_ok_decompose st st1 dst cap hIns
   have hPre : st.objects[dst.cnode]? = some (.cnode cn) :=
@@ -507,10 +507,10 @@ theorem treeShape_addEdge_after_fresh (st st1 : SystemState) (src dst : SlotRef)
     (hDstT : ∀ u, cap.namedObject = some u → st.getUntyped? u ≠ none → cap.target = .object u)
     (hFresh : ∀ o, cap.namedObject = some o → (∀ r, ¬ SystemState.namesAt st.slotCapAt r o) ∧
       st1.objectPresent o ∧
-      (∀ t, SystemState.CarvedFrom st.getUntyped? t o →
+      (∀ t, CarveRecords.CarvedFrom st.cdt.carves t o →
         ∀ p, SystemState.untypedCapAt st.slotCapAt st.getUntyped? p t →
           p = src ∨ CapDerivationTree.CdtChildReachable st.cdt p src) ∧
-      (∀ U, st.getUntyped? o = some U → U.children = [])) :
+      (∀ y, ¬ CarveRecords.recordsChild st.cdt.carves o y)) :
     SystemState.CapTreeShape { st1 with cdt := st1.cdt.addEdge src dst op } := by
   obtain ⟨cn, hGet, -, hEmpty, hStore⟩ := cspaceInsertSlot_ok_decompose st st1 dst cap hIns
   have hPre : st.objects[dst.cnode]? = some (.cnode cn) :=

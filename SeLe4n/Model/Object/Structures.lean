@@ -2155,6 +2155,106 @@ def isParentOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
 
 end CapDerivationEdge
 
+/-- **What each untyped was carved into** (ghost): seL4 finds a carved object
+through its mapping database alone, and these records are what the proofs state
+its derivation facts about (seL4's `untyped_mdb` and `untyped_inc`).  The
+kernel stores none of them. -/
+structure CarveRecords where
+  /-- The objects carved from each untyped that are still in the store. -/
+  kids : SeLe4n.ObjId → List UntypedChild
+  /-- The carved objects whose final capability is deleted: one that is retired
+  leaves the records, and one its finalisation left in use stays here. -/
+  lost : SeLe4n.ObjId → Prop
+
+namespace CarveRecords
+
+/-- Nothing carved. -/
+def empty : CarveRecords := ⟨fun _ => [], fun _ => False⟩
+
+/-- Untyped `u` records the child `ch`, an object just carved, so not lost. -/
+def record (r : CarveRecords) (u : SeLe4n.ObjId) (ch : UntypedChild) : CarveRecords :=
+  { kids := fun v => if v = u then ch :: r.kids u else r.kids v
+    lost := fun y => r.lost y ∧ y ≠ ch.objId }
+
+/-- **Object `x` leaves the records**, seL4's derivation splice: its recorder
+adopts its children, it records nothing, and it is lost no longer. -/
+def retire (r : CarveRecords) (x : SeLe4n.ObjId) : CarveRecords :=
+  { kids := fun v => if v = x then [] else UntypedChild.adopt (r.kids v) x (r.kids x)
+    lost := fun y => r.lost y ∧ y ≠ x }
+
+/-- The objects `p` holds of are lost. -/
+def lose (r : CarveRecords) (p : SeLe4n.ObjId → Prop) : CarveRecords :=
+  { r with lost := fun y => r.lost y ∨ p y }
+
+/-- **Untyped `u` records `x` among the objects carved from it** (ghost). -/
+def recordsChild (R : CarveRecords) (u x : SeLe4n.ObjId) : Prop :=
+  ∃ ch ∈ R.kids u, ch.objId = x
+
+/-- **`x` is memory carved from untyped `u`**: the transitive closure of the
+carve records, seL4's `untyped_mdb` "carved from". -/
+inductive CarvedFrom (R : CarveRecords) : SeLe4n.ObjId → SeLe4n.ObjId → Prop
+  | child {u x : SeLe4n.ObjId} : recordsChild R u x → CarvedFrom R u x
+  | trans {u v x : SeLe4n.ObjId} : CarvedFrom R u v → recordsChild R v x → CarvedFrom R u x
+
+/-- Memory is carved from an untyped only if the untyped records a child. -/
+theorem CarvedFrom.first {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (h : CarvedFrom R u x) : ∃ v, recordsChild R u v := by
+  induction h with
+  | child h => exact ⟨_, h⟩
+  | trans _ _ ih => exact ih
+
+/-- Memory is carved from an untyped only if some untyped records it. -/
+theorem CarvedFrom.last {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (h : CarvedFrom R u x) : ∃ v, recordsChild R v x := by
+  cases h with
+  | child h => exact ⟨_, h⟩
+  | trans _ h => exact ⟨_, h⟩
+
+/-- An untyped recording no child has nothing carved from it. -/
+theorem CarvedFrom.not_of_childless {R : CarveRecords} {u x : SeLe4n.ObjId}
+    (hU : ∀ y, ¬ recordsChild R u y) : ¬ CarvedFrom R u x := fun h =>
+  let ⟨v, hv⟩ := h.first; hU v hv
+
+/-- An untyped with no record records nothing. -/
+theorem not_recordsChild_of_nil {R : CarveRecords} {u : SeLe4n.ObjId} (h : R.kids u = [])
+    (x : SeLe4n.ObjId) : ¬ recordsChild R u x := fun ⟨_, hc, _⟩ => by rw [h] at hc; cases hc
+
+/-- An untyped that records nothing has no record. -/
+theorem kids_eq_nil_of_not_recordsChild {R : CarveRecords} {u : SeLe4n.ObjId}
+    (h : ∀ x, ¬ recordsChild R u x) : R.kids u = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun ch hch => h ch.objId ⟨ch, hch, rfl⟩
+
+/-- A new record adds its own pair alone. -/
+theorem recordsChild_record {R : CarveRecords} {u v x : SeLe4n.ObjId} {ch : UntypedChild} :
+    recordsChild (R.record u ch) v x ↔ recordsChild R v x ∨ (v = u ∧ x = ch.objId) := by
+  unfold recordsChild CarveRecords.record
+  by_cases e : v = u
+  · subst e
+    simp only [if_pos, List.mem_cons, exists_eq_or_imp, true_and]
+    exact ⟨fun h => h.symm.imp id Eq.symm, fun h => h.symm.imp Eq.symm id⟩
+  · simp only [e, if_false, false_and, or_false]
+
+/-- Marking objects lost changes no record. -/
+theorem recordsChild_lose {R : CarveRecords} {p : SeLe4n.ObjId → Prop} {v x : SeLe4n.ObjId} :
+    recordsChild (R.lose p) v x ↔ recordsChild R v x := Iff.rfl
+
+/-- **What a retire leaves recorded**: `x` records nothing and is recorded by
+nothing, and its recorder has taken its children over. -/
+theorem recordsChild_retire {R : CarveRecords} {v x y : SeLe4n.ObjId}
+    (h : recordsChild (R.retire x) v y) :
+    v ≠ x ∧ y ≠ x ∧
+      (recordsChild R v y ∨ (recordsChild R v x ∧ recordsChild R x y)) := by
+  obtain ⟨ch, hch, hy⟩ := h
+  unfold CarveRecords.retire at hch
+  by_cases e : v = x
+  · simp only [if_pos e] at hch; cases hch
+  · simp only [if_neg e] at hch
+    rcases UntypedChild.mem_adopt.mp hch with ⟨hc, hne⟩ | ⟨c, hc, hcx, k, hk, hkx, rfl⟩
+    · exact ⟨e, hy ▸ hne, .inl ⟨ch, hc, hy⟩⟩
+    · exact ⟨e, hy ▸ hkx, .inr ⟨⟨c, hc, hcx⟩, k, hk, hy⟩⟩
+
+end CarveRecords
+
 /-- The Capability Derivation Tree stored at the system level.
 
 WS-E4/C-03: A list of derivation edges forming a forest. Operations maintain
@@ -2179,6 +2279,9 @@ structure CapDerivationTree where
   mapping database links every capability.  A parentless slot no chain lists
   is a chain of its own.  Boot lays its capabilities in one chain. -/
   rootChainsGhost : SeLe4n.Erased (List (List SlotRef))
+  /-- What each untyped was carved into (ghost, `CarveRecords`).  Kept with the
+  tree, as the facts it states are about the tree. -/
+  carvesGhost : SeLe4n.Erased CarveRecords
   /-- A bound on the number of edges, kept as a word: the fuel of the link
   walks that read the tree (`SystemState.linkChildrenOf`, the revoke loop).
   Each added edge raises it by one and no other change lowers it. -/
@@ -2209,19 +2312,27 @@ the chains through the `next` and `prev` links that agree with them. -/
 noncomputable def rootChains (cdt : CapDerivationTree) : List (List SlotRef) :=
   cdt.rootChainsGhost.out
 
-/-- Two trees with the same edges, root chains, bound and issued lines are equal. -/
+/-- **What each untyped was carved into** (ghost). -/
+noncomputable def carves (cdt : CapDerivationTree) : CarveRecords :=
+  cdt.carvesGhost.out
+
+/-- Two trees with the same edges, root chains, carve records, bound and issued
+lines are equal. -/
 theorem ext {a b : CapDerivationTree} (hE : a.edges = b.edges) (hR : a.rootChains = b.rootChains)
-    (hB : a.edgeBound = b.edgeBound) (hI : a.issuedIrqLines = b.issuedIrqLines) : a = b := by
+    (hC : a.carves = b.carves) (hB : a.edgeBound = b.edgeBound) (hI : a.issuedIrqLines = b.issuedIrqLines) : a = b := by
   cases a; cases b
   simp only at hB hI; subst hB; subst hI
   have : _ = _ := SeLe4n.Erased.ext hE
   subst this
   have : _ = _ := SeLe4n.Erased.ext hR
+  subst this
+  have : _ = _ := SeLe4n.Erased.ext hC
   subst this; rfl
 
 /-- T2-C (H-2): The canonical empty CDT with no edges. -/
 def empty : CapDerivationTree :=
-  CapDerivationTree.mk (SeLe4n.Erased.mk []) (SeLe4n.Erased.mk []) 0 (by simp) {}
+  CapDerivationTree.mk (SeLe4n.Erased.mk []) (SeLe4n.Erased.mk [])
+    (SeLe4n.Erased.mk CarveRecords.empty) 0 (by simp) {}
 
 @[simp] theorem empty_edges : CapDerivationTree.empty.edges = [] := by
   simp [empty, edges]
@@ -2230,7 +2341,7 @@ def empty : CapDerivationTree :=
 not; its edges and chains as they were. -/
 def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
     CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
     (cdt.issuedIrqLines.set line issued)
 
 @[simp] theorem withIrqLineIssued_edges (cdt : CapDerivationTree) (line : Nat) (b : Bool) :
@@ -2249,11 +2360,47 @@ def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
     (b : Bool) :
     (cdt.withIrqLineIssued line b).issuedIrqLines = cdt.issuedIrqLines.set line b := rfl
 
+@[simp] theorem withIrqLineIssued_carves (cdt : CapDerivationTree) (line : Nat) (b : Bool) :
+    (cdt.withIrqLineIssued line b).carves = cdt.carves := rfl
+
+/-- The tree with its carve records rewritten by `f` (ghost): its edges, its
+chains and its issued lines as they were. -/
+@[inline] def withCarves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) : CapDerivationTree :=
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost (cdt.carvesGhost.map f) cdt.edgeBound
+    cdt.edges_le cdt.issuedIrqLines
+
+@[simp] theorem withCarves_carves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).carves = f cdt.carves := SeLe4n.Erased.out_map _ _
+
+@[simp] theorem withCarves_edges (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).edges = cdt.edges := rfl
+
+@[simp] theorem withCarves_rootChains (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) : (cdt.withCarves f).rootChains = cdt.rootChains := rfl
+
+@[simp] theorem withCarves_edgeBound (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) : (cdt.withCarves f).edgeBound = cdt.edgeBound := rfl
+
+@[simp] theorem withCarves_issuedIrqLines (cdt : CapDerivationTree)
+    (f : CarveRecords → CarveRecords) :
+    (cdt.withCarves f).issuedIrqLines = cdt.issuedIrqLines := rfl
+
+/-- Rewriting the carve records by nothing keeps the tree. -/
+@[simp] theorem withCarves_id (cdt : CapDerivationTree) :
+    cdt.withCarves id = cdt := by
+  have h : cdt.carvesGhost.map id = cdt.carvesGhost :=
+    SeLe4n.Erased.ext (SeLe4n.Erased.out_map _ _)
+  unfold withCarves
+  simp only [h]
+
+@[simp] theorem empty_carves : CapDerivationTree.empty.carves = CarveRecords.empty :=
+  SeLe4n.Erased.out_mk _
+
 /-- WS-ZA ZA6.32: the tree with its issued-line set in a cell of its own
 (`InterruptLineSet.fresh`), so the first issue after boot writes it in place.
 The tree itself (`withFreshIrqLines_eq`). -/
 def withFreshIrqLines (cdt : CapDerivationTree) : CapDerivationTree :=
-  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.edgeBound cdt.edges_le
+  CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost cdt.carvesGhost cdt.edgeBound cdt.edges_le
     cdt.issuedIrqLines.fresh
 
 theorem withFreshIrqLines_eq (cdt : CapDerivationTree) : cdt.withFreshIrqLines = cdt := by
@@ -2269,7 +2416,7 @@ capability in the mapping database. -/
 def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map ({ parent, child, op } :: ·)) cdt.rootChainsGhost
-    (cdt.edgeBound + 1)
+    cdt.carvesGhost (cdt.edgeBound + 1)
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem addEdge_edges (cdt : CapDerivationTree) (parent child : SlotRef)
@@ -2279,6 +2426,10 @@ def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
 
 @[simp] theorem addEdge_rootChains (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : (cdt.addEdge parent child op).rootChains = cdt.rootChains := rfl
+
+@[simp] theorem addEdge_carves (cdt : CapDerivationTree) (parent child : SlotRef)
+    (op : DerivationOp) :
+    (cdt.addEdge parent child op).carves = cdt.carves := rfl
 
 @[simp] theorem addEdge_edgeBound (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) : (cdt.addEdge parent child op).edgeBound = cdt.edgeBound + 1 := rfl
@@ -2295,13 +2446,16 @@ def appendRoot (cdt : CapDerivationTree) (r : SlotRef) : CapDerivationTree :=
     (cdt.rootChainsGhost.map fun cs => match cs with
       | [] => [[r]]
       | c :: rest => (c ++ [r]) :: rest)
-    cdt.edgeBound cdt.edges_le cdt.issuedIrqLines
+    cdt.carvesGhost cdt.edgeBound cdt.edges_le cdt.issuedIrqLines
 
 @[simp] theorem appendRoot_edges (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).edges = cdt.edges := rfl
 
 @[simp] theorem appendRoot_issuedIrqLines (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).issuedIrqLines = cdt.issuedIrqLines := rfl
+
+@[simp] theorem appendRoot_carves (cdt : CapDerivationTree) (r : SlotRef) :
+    (cdt.appendRoot r).carves = cdt.carves := rfl
 
 @[simp] theorem appendRoot_edgeBound (cdt : CapDerivationTree) (r : SlotRef) :
     (cdt.appendRoot r).edgeBound = cdt.edgeBound := rfl
@@ -2978,7 +3132,7 @@ def spliceNode (cdt : CapDerivationTree) (node : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (spliceEdges · node))
     (SeLe4n.Erased.mk (if hasParentEdge cdt.edges node then cdt.rootChains.map (replaceSlot node [])
       else spliceRootChains cdt.rootChains node (cdt.childrenOf node)))
-    cdt.edgeBound
+    cdt.carvesGhost cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map] using
       Nat.le_trans (spliceEdges_length_le _ node) cdt.edges_le) cdt.issuedIrqLines
 
@@ -2994,6 +3148,9 @@ theorem spliceNode_rootChains (cdt : CapDerivationTree) (node : SlotRef) :
       if hasParentEdge cdt.edges node then cdt.rootChains.map (replaceSlot node [])
       else spliceRootChains cdt.rootChains node (cdt.childrenOf node) := by
   unfold rootChains spliceNode; exact SeLe4n.Erased.out_mk _
+
+@[simp] theorem spliceNode_carves (cdt : CapDerivationTree) (node : SlotRef) :
+    (cdt.spliceNode node).carves = cdt.carves := rfl
 
 @[simp] theorem spliceNode_edgeBound (cdt : CapDerivationTree) (node : SlotRef) :
     (cdt.spliceNode node).edgeBound = cdt.edgeBound := rfl
@@ -3020,7 +3177,8 @@ outside the tree moves nothing.
 tree: every delete splices its slot out of it (`spliceNode`). -/
 def moveNode (cdt : CapDerivationTree) (old new : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (moveEdges · old new))
-    (cdt.rootChainsGhost.map (·.map (·.map (renameSlot old new)))) cdt.edgeBound
+    (cdt.rootChainsGhost.map (·.map (·.map (renameSlot old new)))) cdt.carvesGhost
+    cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map, moveEdges] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem moveNode_issuedIrqLines (cdt : CapDerivationTree) (old new : SlotRef) :
@@ -3033,6 +3191,9 @@ def moveNode (cdt : CapDerivationTree) (old new : SlotRef) : CapDerivationTree :
 theorem moveNode_rootChains (cdt : CapDerivationTree) (old new : SlotRef) :
     (cdt.moveNode old new).rootChains = cdt.rootChains.map (·.map (renameSlot old new)) := by
   unfold rootChains moveNode; exact SeLe4n.Erased.out_map _ _
+
+@[simp] theorem moveNode_carves (cdt : CapDerivationTree) (old new : SlotRef) :
+    (cdt.moveNode old new).carves = cdt.carves := rfl
 
 @[simp] theorem moveNode_edgeBound (cdt : CapDerivationTree) (old new : SlotRef) :
     (cdt.moveNode old new).edgeBound = cdt.edgeBound := rfl
@@ -3219,7 +3380,8 @@ exchanged in every edge and root chain, so each slot takes the other's parent,
 children and place among its siblings. -/
 def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree :=
   CapDerivationTree.mk (cdt.edgesGhost.map (·.map (swapEdge a b)))
-    (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.edgeBound
+    (cdt.rootChainsGhost.map (·.map (·.map (swapSlot a b)))) cdt.carvesGhost
+    cdt.edgeBound
     (by simpa [SeLe4n.Erased.out_map] using cdt.edges_le) cdt.issuedIrqLines
 
 @[simp] theorem exchangeNodes_issuedIrqLines (cdt : CapDerivationTree) (a b : SlotRef) :
@@ -3232,6 +3394,9 @@ def exchangeNodes (cdt : CapDerivationTree) (a b : SlotRef) : CapDerivationTree 
 theorem exchangeNodes_rootChains (cdt : CapDerivationTree) (a b : SlotRef) :
     (cdt.exchangeNodes a b).rootChains = cdt.rootChains.map (·.map (swapSlot a b)) := by
   unfold rootChains exchangeNodes; exact SeLe4n.Erased.out_map _ _
+
+@[simp] theorem exchangeNodes_carves (cdt : CapDerivationTree) (a b : SlotRef) :
+    (cdt.exchangeNodes a b).carves = cdt.carves := rfl
 
 @[simp] theorem exchangeNodes_edgeBound (cdt : CapDerivationTree) (a b : SlotRef) :
     (cdt.exchangeNodes a b).edgeBound = cdt.edgeBound := rfl

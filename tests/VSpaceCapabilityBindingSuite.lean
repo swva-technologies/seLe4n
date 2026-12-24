@@ -981,16 +981,14 @@ private def runCarveChecks : IO Unit := do
 /-- Whether the next carve through the untyped capability at `slot` of the
 owner's CSpace root resets it, as seL4's `Untyped_Retype` resets a capability
 with no derivation child (`retypeFreeIndex`): the slot has no derivation child
-and the untyped records no carved object (`retypeResetAdmitted`). -/
+and no object of the untyped's range is stranded (`retypeResetAdmitted`). -/
 private def carveResets (st : SystemState) (slot : Nat) : Bool :=
   let addr : CSpaceAddr := { cnode := carveCn, slot := SeLe4n.Slot.ofNat slot }
   match SystemState.lookupSlotCap st addr with
   | some cap =>
     match cap.target with
     | .object id =>
-      match st.getUntyped? id with
-      | some ut => !hasCdtChildren st addr && retypeResetAdmitted st addr ut
-      | none => false
+      (st.getUntyped? id).isSome && !hasCdtChildren st addr && retypeResetAdmitted st addr id
     | _ => false
   | none => false
 
@@ -1195,8 +1193,7 @@ private def runRevokeThenCarveChecks : IO Unit := do
 /-- WS-ZA ZA5.4 part 41: **the carve resets a capability with no derivation
 child**, as seL4's `decodeUntypedInvocation` does: through such a capability the
 carve starts at index 0, through one with a child at its free index, and an
-untyped whose child list still records a carved object is refused as the reset
-refuses it. -/
+untyped whose range has a stranded object is refused as the reset refuses it. -/
 private def runRetypeResetChecks : IO Unit := do
   IO.println "-- §5e `.untypedRetype` through a childless capability resets it (WS-ZA ZA5.4)"
   let isErr (e : KernelError) (r : Except KernelError (Unit × SystemState)) : Bool :=
@@ -1219,42 +1216,29 @@ private def runRetypeResetChecks : IO Unit := do
       assertBool "a carve through a capability with a child carves at its free index"
         (frameAt stNext 952 == some { base := SeLe4n.PAddr.ofNat (carveUtBase + 2 * SeLe4n.pageBytes) } &&
          freeIndexAt stNext slotUtRetype == some (3 * SeLe4n.pageBytes))
-    -- A duplicate placed with no derivation of its own is childless, but the
-    -- untyped records the frames carved through slot 0: the carve resets, and
-    -- the reset refuses.
-    match SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat slotUtRetype } with
-    | none => assertBool "the untyped capability is in slot 0" false
-    | some utCap =>
-      match SeLe4n.Kernel.cspaceInsertSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat 10 }
-          (utCap.withFreeIndex 0) st with
-      | .error e => assertBool s!"placing the duplicate succeeds (got {repr e})" false
-      | .ok ((), stDup) =>
-        assertBool "a carve through a childless duplicate over recorded objects is refused (revocationRequired)"
-          (isErr .revocationRequired (carve 10 953 11 stDup))
     -- Revoke the frames: the capability is childless, its index still two pages
-    -- in, and the untyped records nothing.
+    -- in, and no object outlived its capability.
     match dispatchSyscallAsCurrent (decodeRevoke slotUtRetype) carveOwner Concurrency.bootCoreId st with
     | .error e => assertBool s!"revoking the untyped capability succeeds (got {repr e})" false
     | .ok ((), stRev) => do
-      assertBool "after the revocation the capability keeps its index and the untyped records nothing"
+      assertBool "after the revocation the capability keeps its index and the next carve resets it"
         (freeIndexAt stRev slotUtRetype == some (2 * SeLe4n.pageBytes) &&
-         (stRev.getUntyped? carveUt).map (·.children.length) == some 0)
+         carveResets stRev slotUtRetype)
       match carve slotUtRetype 954 slotCarved stRev with
       | .error e => assertBool s!"a carve through the childless capability succeeds (got {repr e})" false
       | .ok ((), stCarved) => do
         assertBool "a carve through a childless capability carves at index 0 (the region's first page)"
           (frameAt stCarved 954 == some { base := SeLe4n.PAddr.ofNat carveUtBase } &&
            freeIndexAt stCarved slotUtRetype == some SeLe4n.pageBytes)
-  -- An untyped whose child list records a carved object, under a capability
-  -- with no derivation child: the carve resets, and is refused as the reset is.
-  let utWithObjChild : UntypedObject :=
-    { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSizeWord := 0x3000,
-      children := [{ objId := carveVsp, offset := 0, size := SeLe4n.pageBytes }] }
-  match storeObject carveUt (.untyped utWithObjChild) carveScenario with
-  | .error _ => assertBool "the recorded-object fixture stores" false
-  | .ok ((), stObj) =>
-    assertBool "a carve over an untyped recording a carved object is refused (revocationRequired)"
-      (isErr .revocationRequired (carve slotUtRetype 955 slotCarved stObj))
+  -- An object of the untyped's range that outlived its last capability, under a
+  -- capability with no derivation child: the carve resets, and the reset refuses.
+  let stStranded : SystemState :=
+    let seeded := withNextObjId carveScenario 955
+    { seeded with idPools := strandFinalPools carveUt.word seeded.idPools }
+  assertBool "CONTROL: the same carve with no stranded object succeeds"
+    (match carve slotUtRetype 955 slotCarved carveScenario with | .ok _ => true | .error _ => false)
+  assertBool "a carve over an untyped whose range has a stranded object is refused (revocationRequired)"
+    (isErr .revocationRequired (carve slotUtRetype 955 slotCarved stStranded))
 
 -- ============================================================================
 -- §5g  WS-BP BP7.1 slice 4 (`v0.36.8`) — child untypeds, and subtree resets
@@ -1289,12 +1273,13 @@ private def runChildUntypedChecks : IO Unit := do
       carveOwner Concurrency.bootCoreId st with
   | .error e => assertBool s!"the child-untyped carve succeeds (got {repr e})" false
   | .ok ((), st1) => do
-    assertBool "the child untyped is the parent's first page, parent stamped, nothing carved"
+    assertBool "the child untyped is the parent's first page, nothing carved"
       ((st1.getUntyped? (SeLe4n.ObjId.ofNat 970)).map
-          (fun u => (u.regionBase.toNat, u.regionSize, u.parent,
-                     u.children.length, u.isDevice))
-        == some (carveUtBase, SeLe4n.pageBytes, some carveUt, 0, false) &&
+          (fun u => (u.regionBase.toNat, u.regionSize, u.isDevice))
+        == some (carveUtBase, SeLe4n.pageBytes, false) &&
        freeIndexAt st1 12 == some 0)
+    assertBool "with the child carved, the next carve through the parent does not reset it"
+      (!carveResets st1 slotUtRetype)
     assertBool "the parent capability's free index advances by the child's size"
       (freeIndexAt st1 slotUtRetype == some SeLe4n.pageBytes)
     assertBool "carving an untyped scrubs none of its memory (the frame carve zeroes a page)"
@@ -1333,11 +1318,11 @@ private def runChildUntypedChecks : IO Unit := do
         -- final delete retired the child with it (WS-ZA ZA5.4 part 26: an
         -- untyped is retired and spliced out of the derivation tree), the
         -- grandchild frame having been retired with its own capability: the
-        -- parent records no child, and no memory is stranded.
+        -- next carve through the parent resets it, and no memory is stranded.
         assertBool "the revocation retires the child untyped and the grandchild frame"
           ((stRev.objects[SeLe4n.ObjId.ofNat 970]?).isNone &&
            (stRev.objects[SeLe4n.ObjId.ofNat 971]?).isNone &&
-           (stRev.getUntyped? carveUt).map (·.children.length) == some 0)
+           carveResets stRev slotUtRetype)
         assertBool "and the grandchild's page is mapped nowhere"
           (mappedPaddr stRev carveAsid (SeLe4n.Testing.fixtureUserVAddr 0x60000) == none)
         -- Both ids and the memory are reusable: carve a larger child in the same place.
@@ -2197,9 +2182,8 @@ private def runPageTableChecks : IO Unit := do
             | .error e => assertBool s!"revoking the child's capability succeeds (got {repr e})" false
             | .ok ((), st5Live) => do
               -- WS-ZA ZA5.4 part 21: the table goes with its last capability.
-              assertBool "the revocation retires the child's table and its record"
-                ((st5Live.objects[SeLe4n.ObjId.ofNat 991]?).isNone &&
-                 (st5Live.getUntyped? (SeLe4n.ObjId.ofNat 990)).map (·.children.length) == some 0)
+              assertBool "the revocation retires the child's table"
+                (st5Live.objects[SeLe4n.ObjId.ofNat 991]?).isNone
               assertBool "the revocation took the child's table out of the parent's root"
                 (slotsOf st5Live 980 == slotsOf st4 980)
               assertBool "the next carve through the child resets it"
@@ -2222,12 +2206,9 @@ private def runPageTableChecks : IO Unit := do
                   | .error e => assertBool s!"revoking the child succeeds (got {repr e})" false
                   | .ok ((), st6) => do
                     -- v0.36.132: the revocation destroys the root's final
-                    -- capability, so it retires the root and its record.
-                    assertBool "the child's revocation retires its root and the child's record of it"
-                      ((st6.objects[SeLe4n.ObjId.ofNat 993]?).isNone &&
-                       (match st6.getUntyped? (SeLe4n.ObjId.ofNat 990) with
-                        | some u => !(u.children.any (fun c => c.objId == SeLe4n.ObjId.ofNat 993))
-                        | none => false))
+                    -- capability, so it retires the root.
+                    assertBool "the child's revocation retires its root"
+                      (st6.objects[SeLe4n.ObjId.ofNat 993]?).isNone
                     assertBool "the parent's table survives the root it was installed in"
                       ((st6.objects[SeLe4n.ObjId.ofNat 994]?).isSome)
                     assertBool "so the child, with nothing carved from it surviving, resets on the next carve"
@@ -2671,11 +2652,19 @@ private def runPhysicalWriteChecks : IO Unit := do
 -- §5l  WS-ZA ZA5.4 part 21 — a memory object goes with its final capability
 -- ============================================================================
 
-/-- Does untyped `ut` record `oid` among its children? -/
+/-- Does the store hold untyped `ut`, and is a capability naming `oid` derived
+from one naming `ut`?  Along the derivation links alone (`linkedDerivationEdges`),
+as a revoke of the untyped finds it: the carve records are proof-only. -/
 private def recordsChildAt (st : SystemState) (ut : SeLe4n.ObjId) (oid : Nat) : Bool :=
-  match st.getUntyped? ut with
-  | some u => u.children.any (·.objId == SeLe4n.ObjId.ofNat oid)
-  | none => false
+  let edges := linkedDerivationEdges st
+  let names (r : SlotRef) (o : SeLe4n.ObjId) : Bool :=
+    (st.slotCapAt r).any fun c => c.namedObject == some o
+  let rec under (fuel : Nat) (r : SlotRef) : Bool :=
+    match fuel, edges.find? (·.2 == r) with
+    | fuel + 1, some (p, _) => names p ut || under fuel p
+    | _, _ => false
+  (st.getUntyped? ut).isSome &&
+    edges.any fun (_, c) => names c (SeLe4n.ObjId.ofNat oid) && under edges.length c
 
 private def runFinalDeleteRetireChecks : IO Unit := do
   IO.println "-- §5l the final capability's delete retires its memory object (WS-ZA ZA5.4)"
@@ -2697,11 +2686,11 @@ private def runFinalDeleteRetireChecks : IO Unit := do
       | .ok ((), st2) => do
         assertBool "deleting the last capability retires the frame from the store"
           ((st2.objects[SeLe4n.ObjId.ofNat 950]?).isNone)
-        assertBool "and from the untyped's child list"
+        assertBool "and nothing below the untyped's capability names it"
           (!recordsChildAt st2 carveUt 950 && (st2.getUntyped? carveUt).isSome)
-        assertBool "RETIRED: the plain delete left the frame in the store and recorded"
+        assertBool "CONTROL: the plain delete leaves the frame in the store, below no capability"
           (match cspaceDeleteSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat slotCarved } st1 with
-            | .ok ((), stOld) => (frameAt stOld 950).isSome && recordsChildAt stOld carveUt 950
+            | .ok ((), stOld) => (frameAt stOld 950).isSome && !recordsChildAt stOld carveUt 950
             | .error _ => false)
   -- A carved address space: its last capability's delete retires it and
   -- releases its ASID.
@@ -2822,11 +2811,11 @@ private def runPassiveRetireChecks : IO Unit := do
         match runAll st1 [decodeDelete 12] with
         | .error e => assertBool s!"deleting the {name}'s last capability succeeds (got {repr e})" false
         | .ok st2 => do
-          assertBool s!"deleting the {name}'s last capability retires it from the store and the untyped's list"
+          assertBool s!"deleting the {name}'s last capability retires it, and nothing below the untyped's capability names it"
             (!storedAt st2 960 && !recordsChildAt st2 carveUt 960 && (st2.getUntyped? carveUt).isSome)
-          assertBool s!"RETIRED: the plain delete left the {name} in the store and recorded"
+          assertBool s!"CONTROL: the plain delete leaves the {name} in the store, below no capability"
             (match cspaceDeleteSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 } st1 with
-              | .ok ((), stOld) => storedAt stOld 960 && recordsChildAt stOld carveUt 960
+              | .ok ((), stOld) => storedAt stOld 960 && !recordsChildAt stOld carveUt 960
               | .error _ => false)
           assertBool s!"the retired {name}'s id carves again"
             ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
@@ -2883,7 +2872,7 @@ private def runPassiveRetireChecks : IO Unit := do
     | .ok st1 => do
       assertBool "deleting a bound notification's last capability unbinds its thread"
         ((st1.getTcb? spaceWorker).map (·.boundNotification) == some none)
-      assertBool "...and retires it from the store and the untyped's list"
+      assertBool "...and retires it, and nothing below the untyped's capability names it"
         (!storedAt st1 960 && !recordsChildAt st1 carveUt 960)
   -- The space-slot replace destroys what the slot held: a VSpace root whose
   -- last capability is the worker's slot is retired with it.
@@ -2965,7 +2954,7 @@ private def runThreadFinaliseChecks : IO Unit := do
         match runAll st1 [decodeDelete 12] with
         | .error e => assertBool s!"deleting the {name}'s last capability succeeds (got {repr e})" false
         | .ok st2 => do
-          assertBool s!"deleting the {name}'s last capability finalises it and retires it from the store and the untyped's list"
+          assertBool s!"deleting the {name}'s last capability finalises it and retires it, and nothing below the untyped's capability names it"
             (!storedAt st2 960 && !recordsChildAt st2 carveUt 960 && (st2.getUntyped? carveUt).isSome)
           assertBool s!"the finalised {name}'s id carves again"
             ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)

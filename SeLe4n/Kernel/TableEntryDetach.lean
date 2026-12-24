@@ -311,9 +311,9 @@ theorem untypedNextPageTable_clear (ut : UntypedObject) (idx : Nat) :
   ⟨rfl, fun j => TableEntries.fresh_entryIs () j⟩
 
 /-- **Every table a carve makes is clear.** -/
-theorem CarveRequest.object_pageTable_clear {untypedId childId : SeLe4n.ObjId}
+theorem CarveRequest.object_pageTable_clear {childId : SeLe4n.ObjId}
     {ut : UntypedObject} {idx : Nat} {req : CarveRequest} {t : PageTableObject}
-    (h : req.object untypedId childId ut idx = .pageTable t) :
+    (h : req.object childId ut idx = .pageTable t) :
     t.installedIn = none ∧ ∀ j, t.entries.entryIs j 0 0 := by
   cases req <;> simp only [CarveRequest.object, KernelObject.pageTable.injEq] at h
   all_goals first

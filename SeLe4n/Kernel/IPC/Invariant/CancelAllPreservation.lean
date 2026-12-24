@@ -1250,9 +1250,9 @@ the retire's (`retireFinalObject_preserves_ipcInvariantFull`,
 `retireFinalObject_keepsLentContextHeads`,
 `retireFinalObject_preserves_schedContextLinkInvariant`). -/
 theorem retireFinalisedObject_preserves_finalisingDeleteBundle (ec : Concurrency.CoreId)
-    (target recorder : UInt64) (st : SystemState) (h : finalisingDeleteBundle st) :
-    finalisingDeleteBundle (retireFinalisedObject ec target recorder st) := by
-  rcases retireFinalisedObject_cases ec target recorder st with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
+    (target finalWord : UInt64) (st : SystemState) (h : finalisingDeleteBundle st) :
+    finalisingDeleteBundle (retireFinalisedObject ec target finalWord st) := by
+  rcases retireFinalisedObject_cases ec target finalWord st with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
   · -- WS-ZA ZA6.32: an interrupt node's retire writes no object and no
     -- scheduler field.
     have hO := retireIrqNode_objects st (⟨target⟩ : SeLe4n.ObjId)
@@ -1266,10 +1266,10 @@ theorem retireFinalisedObject_preserves_finalisingDeleteBundle (ec : Concurrency
   have h0 := releaseFinalRegistration_closed finalisingDeleteBundle
     (fun _ _ _ hs hR => revokeService_preserves_finalisingDeleteBundle hs hR) target st h
   obtain ⟨h1, hL⟩ := finaliseFinalObject_preserves_finalisingDeleteBundle target _ h0
-  have h2 := retireFinalObject_preserves_ipcInvariantFull ec target recorder _ h1.2.1 h1.1
+  have h2 := retireFinalObject_preserves_ipcInvariantFull ec target finalWord _ h1.2.1 h1.1
     hL.budgets
-  exact ⟨⟨h2.1, h2.2, retireFinalObject_keepsLentContextHeads ec target recorder _ h1.2.1 h1.2.2⟩,
-    retireFinalObject_preserves_schedContextLinkInvariant ec target recorder _ h1.2.1 hL⟩
+  exact ⟨⟨h2.1, h2.2, retireFinalObject_keepsLentContextHeads ec target finalWord _ h1.2.1 h1.2.2⟩,
+    retireFinalObject_preserves_schedContextLinkInvariant ec target finalWord _ h1.2.1 hL⟩
 
 -- ============================================================================
 -- §5  The finalising delete and revocation

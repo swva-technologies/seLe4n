@@ -1792,7 +1792,7 @@ invariants hold from boot (`bootFromPlatformCheckedStartedFor_untypedMemoryInvar
 and the reset preserves them (`untypedResetSlot_preserves_untypedMemoryInvariant`).
 (2) **Carved objects leave by their final delete**, not by the reset: the
 finalising delete removes the mapping a frame capability recorded, and the retire
-on final delete (`retireFinalObject`, `retireRecordedObject`) erases the object
+on final delete (`retireFinalObject`, `retireMemoryObject`) erases the object
 (`retireCarvedObject`, `Lifecycle/Operations/CarvedObjectErase.lean`, the one
 object-store erase, registered in `WRITE_PRIMITIVE_BODIES`), releases a root's
 ASID and clears the freed id's taint.  An
@@ -1952,7 +1952,7 @@ ASID is valid, so no carve binds.  (2) **`tableBase` is `some` exactly
 for a carved root**; a boot-configured root has none and cannot be installed
 until the boot places a page for it.  (3) **Retiring a root is finalising it**:
 since `v0.36.149` a root leaves the store when its final capability is deleted
-(`retireRecordedObject`), which erases its ASID entry when that entry still names
+(`retireMemoryObject`), which erases its ASID entry when that entry still names
 the root (since `v0.37.111`, seL4's `deleteASID` check: a stale root, its pool
 deleted, releases nothing, `releasedAsid`).  **And every PE leaves a
 retired root before that delete returns** (`v0.36.37`): the retire posts one
@@ -6684,7 +6684,7 @@ code may assume:
   The reservation also covers every object a config entry *references*
   (`bootObjectReferencesReservedIdleSlot`, total over `KernelObject` and over
   every field that can hold an object, thread or scheduling-context id — a
-  notification's `boundTCB`, an untyped's `children` and `parent`, a
+  notification's `boundTCB`, a
   TCB's own `tid` and (round 8) its `queuePPrev`, reply references and
   carried capabilities, a Reply's own id and `prev` link and a
   SchedContext's own id included, PR #889 review rounds 2, 4, 6, 7 and 8; a

@@ -19,7 +19,7 @@ address-space root or a page table (`retireCarvedObject`) — with its index row
 its index-set entry, its object-type metadata and, for a root, its ASID-table
 entry and the ASID's invalidation.  The final-delete retire runs it on the
 object whose last capability a delete or revoke destroyed
-(`retireRecordedObject`, `Capability/FinalRetire.lean`), as seL4's `finaliseCap`
+(`retireMemoryObject`, `Capability/FinalRetire.lean`), as seL4's `finaliseCap`
 frees an object with its last capability; it is the identity on any other kind.
 
 The compiled form erases one table at a time, each write out of line over the
@@ -81,9 +81,8 @@ theorem releasedAsid_of_lookup {st : SystemState} {id : SeLe4n.ObjId} {root : VS
 object-type metadata.  A no-op at a key holding anything else, so no other kind
 of object can be erased through it.  The final-delete retire runs it once the
 object's last capability is gone and its finalisation has unmapped and detached
-what it held (`retireRecordedObject`): a frame or an untyped is then named only
-by its recorder's child list, which the retire updates; a VSpace root is named
-besides by its ASID's entry in its pool, which is cleared here with its
+what it held (`retireMemoryObject`): a frame or an untyped is then named by
+nothing the kernel holds; a VSpace root is named by its ASID's entry in its pool, which is cleared here with its
 invalidation recorded (seL4's `deleteASID`), so the root's ASID is free for the
 next assign; a page table by the
 root it was installed in, from which the finalisation detached it. -/
@@ -137,10 +136,11 @@ writes compute nothing and the table erase is the whole of the compiled work. -/
 open SeLe4n.Kernel.RobinHood in
 /-- WS-UC UC2: **the erase keeps the bookkeeping in agreement**: the key leaves
 the object table, the index, the index set and the type table together. -/
-theorem withObjectErased_preserves_bookkeepingAgrees (st : SystemState) (id : SeLe4n.ObjId)
-    (h : st.bookkeepingAgrees) (hInv : st.objects.invExt)
+theorem withObjectErased_preserves_bookkeepingAgrees {p : SeLe4n.ObjId → Prop}
+    (st : SystemState) (id : SeLe4n.ObjId)
+    (h : st.bookkeepingAgreesBut p) (hInv : st.objects.invExt)
     (hSz : st.objects.size < st.objects.capacity) (hPres : st.objects[id]? ≠ none) :
-    (withObjectErased st id).bookkeepingAgrees := by
+    (withObjectErased st id).bookkeepingAgreesBut p := by
   have hObj : ∀ k, (withObjectErased st id).objects[k]? =
       if id = k then none else st.objects[k]? := by
     intro k
@@ -154,7 +154,7 @@ theorem withObjectErased_preserves_bookkeepingAgrees (st : SystemState) (id : Se
     simp [withObjectErased]
   have hT : (withObjectErased st id).lifecycle.objectTypes = st.lifecycle.objectTypes.erase id := by
     simp [withObjectErased]
-  refine ⟨⟨fun k => ?_, ?_, fun k => ?_, fun k => ?_, ?_⟩, ?_, ?_, ?_, fun k hk => ?_⟩
+  refine ⟨⟨fun k => ?_, ?_, fun k => ?_, fun k => ?_, ?_⟩, ?_, ?_, ?_, fun k hk => ?_, ?_⟩
   · rw [hI, hObj k, List.mem_filter, h.index k]
     by_cases e : id = k
     · subst e; simp
@@ -209,6 +209,8 @@ theorem withObjectErased_preserves_bookkeepingAgrees (st : SystemState) (id : Se
     rw [hI, show (withObjectErased st id).idPools = returnObjId st.idPools id from rfl]
     omega
   · rw [hI] at hk; exact h.indexBounded k (List.mem_filter.mp hk).1
+  · exact h.carvesPooled.of_pools (returnObjId_extent st.idPools id)
+      fun x hx => (strandedAt_returnObjId st.idPools id x).trans hx
 
 /-- WS-SX SX53.2 part 8: `asid`'s entry cleared in its pool object, out of
 line, so the state is handed over and the pool's array written in place

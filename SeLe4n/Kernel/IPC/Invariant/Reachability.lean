@@ -827,21 +827,21 @@ theorem notificationWaiterConsistent.waitedOn_not_quiescent {st : SystemState}
 every notification it leaves, and erases none a thread waits on — that one's
 queue has a head, so it is not quiescent. -/
 theorem retireFinalObject_preserves_notificationWaiterConsistent (ec : Concurrency.CoreId)
-    (target recorder : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target finalWord : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : notificationWaiterConsistent st) :
-    notificationWaiterConsistent (retireFinalObject ec target recorder st) := by
-  have hPost : ∀ k t, (retireFinalObject ec target recorder st).objects[k]? =
+    notificationWaiterConsistent (retireFinalObject ec target finalWord st) := by
+  have hPost : ∀ k t, (retireFinalObject ec target finalWord st).objects[k]? =
       some (KernelObject.tcb t) →
-      (retireFinalObject ec target recorder st).objects[k]? = st.objects[k]? :=
-    fun _ _ hk => retireFinalObject_tcb_post ec target recorder st hObjInv hk
+      (retireFinalObject ec target finalWord st).objects[k]? = st.objects[k]? :=
+    fun _ _ hk => retireFinalObject_tcb_post ec target finalWord st hObjInv hk
   refine notificationWaiterConsistent_frame h
-    (fun _ _ hN => retireFinalObject_back ec target recorder st hObjInv hN (fun _ e => by cases e))
+    (fun _ _ hN => retireFinalObject_back ec target finalWord st hObjInv hN (fun _ e => by cases e))
     (fun _ _ _ _ hN hTt hB => by
-      rw [retireFinalObject_passive_kept ec target recorder st hObjInv (by rw [hN]; trivial)
+      rw [retireFinalObject_passive_kept ec target finalWord st hObjInv (by rw [hN]; trivial)
         (h.waitedOn_not_quiescent hTt hB)]
       exact hN)
     (fun _ tcb _ hTt hB => by
-      rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hObjInv hTt with
+      rcases retireFinalObject_tcb_kept_or_quiescent ec target finalWord st hObjInv hTt with
         e | ⟨-, -, -, hQ, -⟩
       · exact e
       · rw [threadQuiescent_ipcState hQ] at hB; cases hB)
@@ -855,35 +855,35 @@ context, a context down to its head, a lower frame up to the frame above, an
 upper frame down to the one below, every member upward), so none is
 quiescent. -/
 theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.CoreId)
-    (target recorder : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target finalWord : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : donationChainWellFormed st) :
-    donationChainWellFormed (retireFinalObject ec target recorder st) := by
+    donationChainWellFormed (retireFinalObject ec target finalWord st) := by
   have back : ∀ {o : SeLe4n.ObjId} {obj : KernelObject},
-      (retireFinalObject ec target recorder st).objects[o]? = some obj →
-      (∀ U, obj ≠ .untyped U) → (∀ p, obj ≠ .asidPool p) → st.objects[o]? = some obj :=
-    fun hp hn hq => retireFinalObject_back ec target recorder st hObjInv hp hn hq
+      (retireFinalObject ec target finalWord st).objects[o]? = some obj →
+      (∀ p, obj ≠ .asidPool p) → st.objects[o]? = some obj :=
+    fun hp hq => retireFinalObject_back ec target finalWord st hObjInv hp hq
   have keepReply : ∀ {o : SeLe4n.ObjId} {r : Reply}, st.objects[o]? = some (.reply r) →
       r.prev.isSome = true ∨ r.next.isSome = true →
-      (retireFinalObject ec target recorder st).objects[o]? = some (.reply r) :=
+      (retireFinalObject ec target finalWord st).objects[o]? = some (.reply r) :=
     fun hR hL => by
-      rw [retireFinalObject_passive_kept ec target recorder st hObjInv (by rw [hR]; trivial)
+      rw [retireFinalObject_passive_kept ec target finalWord st hObjInv (by rw [hR]; trivial)
         (hL.elim (passiveObjectQuiescent_of_prev hR) (passiveObjectQuiescent_of_next hR))]
       exact hR
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro rid r hR
-    exact h.replyWellFormed rid r (back hR (fun _ e => by cases e) (fun _ e => by cases e))
+    exact h.replyWellFormed rid r (back hR (fun _ e => by cases e))
   · intro scId sc hSc rid hr
-    obtain ⟨r, hR, hN⟩ := h.headLinkReciprocal scId sc (back hSc (fun _ e => by cases e) (fun _ e => by cases e)) rid hr
+    obtain ⟨r, hR, hN⟩ := h.headLinkReciprocal scId sc (back hSc (fun _ e => by cases e)) rid hr
     exact ⟨r, keepReply hR (.inr (by rw [hN]; rfl)), hN⟩
   · intro rid r scId hR hN
-    obtain ⟨sc, hSc, hS⟩ := h.headLinkResolves rid r scId (back hR (fun _ e => by cases e) (fun _ e => by cases e)) hN
-    exact ⟨sc, retireFinalObject_schedContext ec target recorder st hObjInv hSc
+    obtain ⟨sc, hSc, hS⟩ := h.headLinkResolves rid r scId (back hR (fun _ e => by cases e)) hN
+    exact ⟨sc, retireFinalObject_schedContext ec target finalWord st hObjInv hSc
       (schedContextRetirable_false_of_scReply hSc hS), hS⟩
   · intro rid r below hR hP
-    obtain ⟨b, hB, hBN⟩ := h.prevLinkReciprocal rid r below (back hR (fun _ e => by cases e) (fun _ e => by cases e)) hP
+    obtain ⟨b, hB, hBN⟩ := h.prevLinkReciprocal rid r below (back hR (fun _ e => by cases e)) hP
     exact ⟨b, keepReply hB (.inr (by rw [hBN]; rfl)), hBN⟩
   · intro scId sc hSc
-    obtain ⟨fuel, chain, hC⟩ := h.headTerminates scId sc (back hSc (fun _ e => by cases e) (fun _ e => by cases e))
+    obtain ⟨fuel, chain, hC⟩ := h.headTerminates scId sc (back hSc (fun _ e => by cases e))
     refine ⟨fuel, chain, ?_⟩
     unfold donationChainFrom at hC ⊢
     refine donationChainWalk_congr_on_chain fuel _ _ chain hC (fun m hm => ?_)
@@ -891,20 +891,20 @@ theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.Co
     unfold replyStackLinksAt? SystemState.getObject?
     rw [keepReply hR (.inr hNs), hR]
   · intro rid r above hR hN
-    obtain ⟨a, hA, hAP⟩ := h.nextLinkReciprocal rid r above (back hR (fun _ e => by cases e) (fun _ e => by cases e)) hN
+    obtain ⟨a, hA, hAP⟩ := h.nextLinkReciprocal rid r above (back hR (fun _ e => by cases e)) hN
     exact ⟨a, keepReply hA (.inl (by rw [hAP]; rfl)), hAP⟩
 
 /-- **The retire keeps every thread's reply view but a quiescent thread's**:
 a key keeps its view, or loses an idle one — the retired thread's, which waits on
 no server and heads no queue. -/
-theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target finalWord : UInt64)
     {st : SystemState} (hObjInv : st.objects.invExt) (k : SeLe4n.ObjId) :
-    (retireFinalObject ec target recorder st).replyViews k = st.replyViews k ∨
-      ((retireFinalObject ec target recorder st).replyViews k = none ∧
+    (retireFinalObject ec target finalWord st).replyViews k = st.replyViews k ∨
+      ((retireFinalObject ec target finalWord st).replyViews k = none ∧
         ∃ v, st.replyViews k = some v ∧ v.server = none ∧ v.headCode = 0) := by
   unfold SystemState.replyViews SystemState.getObject?
-  rcases retireFinalObject_key ec target recorder st hObjInv k with
-    e | ⟨-, hNT, hn | ⟨U, hU⟩ | ⟨p, hp⟩⟩
+  rcases retireFinalObject_key ec target finalWord st hObjInv k with
+    e | ⟨-, hNT, hn | ⟨p, hp⟩⟩
   · rw [e]; exact .inl rfl
   · cases hk : st.objects[k]? with
     | none => rw [hn]; exact .inl rfl
@@ -916,30 +916,16 @@ theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target recorder 
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes hQ
         exact h0
       | _ => rw [hn]; exact .inl rfl
-  · rw [hU]
-    cases hk : st.objects[k]? with
-    | none => exact .inl rfl
-    | some o => cases o with
-      | tcb t =>
-        exfalso
-        rcases (retireFinalObject_frame ec target recorder st hObjInv).2.2.2.2 k with
-          e | ⟨-, -, hn'⟩ | ⟨U', -, -, hU0, -, -⟩ | ⟨_, _, _, _, _, _, _, hP', _⟩
-        · rw [e, hk] at hU; cases hU
-        · rw [hn'] at hU; cases hU
-        · rw [hk] at hU0; cases hU0
-        · rw [hP'] at hU; cases hU
-      | _ => exact .inl rfl
   · rw [hp]
     cases hk : st.objects[k]? with
     | none => exact .inl rfl
     | some o => cases o with
       | tcb t =>
         exfalso
-        rcases (retireFinalObject_frame ec target recorder st hObjInv).2.2.2.2 k with
-          e | ⟨-, -, hn'⟩ | ⟨-, U', -, -, hU', -⟩ | ⟨_, _, _, _, _, _, hP0, _, _⟩
+        rcases (retireFinalObject_frame ec target finalWord st hObjInv).2.2.2.2 k with
+          e | ⟨-, -, hn'⟩ | ⟨_, _, _, _, _, _, hP0, _, _⟩
         · rw [e, hk] at hp; cases hp
         · rw [hn'] at hp; cases hp
-        · rw [hU'] at hp; cases hp
         · rw [hk] at hP0; cases hP0
       | _ => exact .inl rfl
 
@@ -949,23 +935,23 @@ invariant, the timeout budgets and run-queue links (it keeps every thread and
 the scheduler), the notification queues, the donation chains and the
 reply-waiter queues. -/
 theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target recorder : UInt64) {st : SystemState} (h : ipcReachable st) :
-    ipcReachable (retireFinalObject ec target recorder st) := by
+    (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st) :
+    ipcReachable (retireFinalObject ec target finalWord st) := by
   have hObjInv := h.objects_invExt
-  obtain ⟨hI, hE⟩ := retireFinalObject_preserves_ipcInvariantFull ec target recorder st hObjInv
+  obtain ⟨hI, hE⟩ := retireFinalObject_preserves_ipcInvariantFull ec target finalWord st hObjInv
     h.ipcInvariantFull h.allTimeoutBudgetsNone
-  have hS := (retireFinalObject_fields ec target recorder st).2.1
+  have hS := (retireFinalObject_fields ec target finalWord st).2.1
   refine ⟨hI, hE, fun tid tcb hT => h.allTimeoutBudgetsNone tid tcb
-      (retireFinalObject_tcb_back ec target recorder st hObjInv hT),
-    retireFinalObject_preserves_notificationWaiterConsistent ec target recorder hObjInv
+      (retireFinalObject_tcb_back ec target finalWord st hObjInv hT),
+    retireFinalObject_preserves_notificationWaiterConsistent ec target finalWord hObjInv
       h.notificationWaiterConsistent,
-    retireFinalObject_preserves_donationChainWellFormed ec target recorder hObjInv
+    retireFinalObject_preserves_donationChainWellFormed ec target finalWord hObjInv
       h.donationChainWellFormed,
     SystemState.runQueueRefined_of_frame
-      (fun c t => retireFinalObject_runLinkOn ec target recorder hObjInv c t)
+      (fun c t => retireFinalObject_runLinkOn ec target finalWord hObjInv c t)
       (by rw [hS]) (by rw [hS]) h.runQueueRefined,
     SystemState.replyWaitersConsistent.of_views_erased
-      (retireFinalObject_replyViews ec target recorder hObjInv) h.replyWaitersConsistent⟩
+      (retireFinalObject_replyViews ec target finalWord hObjInv) h.replyWaitersConsistent⟩
 
 -- ============================================================================
 -- §  What the retire's own-link guards answer: an admitted object is named by none

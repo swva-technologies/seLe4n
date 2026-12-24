@@ -727,7 +727,7 @@ UC3), closed by `capacity_kept` from the writes' capacity lemmas. -/
 theorem ghostsKept {a b : SystemState} (h : onlyObjectsSchedulerDiffer b a)
     (hC : a.objects.capacity ≤ b.objects.capacity := by capacity_kept) :
     SystemState.ghostsKept b a :=
-  ⟨by rw [h.eq], by rw [h.eq], by rw [h.eq], hC, by rw [h.eq], by rw [h.eq], h.asidPoolObjects⟩
+  ⟨by rw [h.eq], by rw [h.eq], by rw [h.eq], hC, ⟨by rw [h.eq], by rw [h.eq]⟩, by rw [h.eq], h.asidPoolObjects⟩
 
 end onlyObjectsSchedulerDiffer
 

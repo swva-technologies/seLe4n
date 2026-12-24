@@ -38,7 +38,7 @@ open SeLe4n.Model
 ASID's entries on the scalar view and on the executing core's own view
 (`Architecture.tlbInvalidateOnCore`, WS-SX SX43 review), then the coalescing
 `.aside1` round to the remote targets.  The final-delete retire posts it for an
-address-space root it erases (`retireRecordedObject`), so every PE leaves the
+address-space root it erases (`retireMemoryObject`), so every PE leaves the
 root before the next carve can hand its page out.  A root that holds no ASID
 (`ASID.invalid`: carved and never assigned, WS-SX SX53.2 part 4) has none to
 release, so it gets no round, as seL4's `deleteASID` runs only for a mapped

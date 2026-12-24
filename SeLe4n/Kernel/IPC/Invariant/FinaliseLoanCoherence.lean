@@ -830,18 +830,16 @@ theorem lentContextHeadsLenderFrame.of_finalRetireWrite {st st' : SystemState} {
   have back : ∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       st.objects[k]? = some (.tcb tx) := by
     intro k tx hk
-    rcases F k with e | ⟨-, -, hn⟩ | ⟨U, U', -, -, hU', -⟩ | ⟨_, _, _, -, -, -, -, hP', -⟩
+    rcases F k with e | ⟨-, -, hn⟩ | ⟨_, _, _, -, -, -, -, hP', -⟩
     · rw [← e]; exact hk
     · rw [hn] at hk; cases hk
-    · rw [hU'] at hk; cases hk
     · rw [hP'] at hk; cases hk
   intro holder ht scId owner ot hH hB hO
   obtain ⟨rid, r, hRO, hR, hN⟩ := hW holder ht scId owner ot (back _ _ hH) hB (back _ _ hO)
   refine ⟨rid, r, hRO, ?_, hN⟩
-  rcases F rid.toObjId with e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
+  rcases F rid.toObjId with e | ⟨hx, -, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
   · rw [e]; exact hR
   · rw [hx] at hR; rw [hX r hR] at hN; cases hN
-  · rw [hR] at hU; cases hU
   · rw [hR] at hP; cases hP
 
 /-- **An admitted retire erases no reply that heads a stack**: a reply is a
@@ -858,12 +856,14 @@ theorem finalRetireAdmitted_reply_unlinked {st : SystemState} {x : SeLe4n.ObjId}
   exact hQ.2
 
 /-- **The retire keeps the fact.** -/
-theorem retireFinalObject_keepsLentContextHeads (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_keepsLentContextHeads (ec : Concurrency.CoreId) (target finalWord : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) (hW : lentContextHeadsLenderFrame st) :
-    lentContextHeadsLenderFrame (retireFinalObject ec target recorder st) := by
-  rcases retireFinalObject_admitted ec target recorder st with e | hA
-  · rw [e]; exact hW
-  exact hW.of_finalRetireWrite (retireFinalObject_frame ec target recorder st hInv).2.2.2.2
+    lentContextHeadsLenderFrame (retireFinalObject ec target finalWord st) := by
+  rcases retireFinalObject_admitted ec target finalWord st with e | hA
+  · intro holder ht scId owner ot hH hB hO
+    rw [e] at hH hO ⊢
+    exact hW holder ht scId owner ot hH hB hO
+  exact hW.of_finalRetireWrite (retireFinalObject_frame ec target finalWord st hInv).2.2.2.2
     (fun r hR => finalRetireAdmitted_reply_unlinked hA hR)
 
 /-- **Writes off the derivation links keep it**: a CNode is no thread and no
@@ -895,7 +895,7 @@ theorem cspaceDeleteSlot_keepsLentContextHeads (st st' : SystemState) (addr : CS
         (objectLoanKept_of_inert (fun _ e => by cases e) (fun _ e => by cases e))
     · exact loanWrite.of_storeObject hInv hPre hS (objectLoanKept_tcb ⟨rfl, fun _ _ h => h⟩)
   exact (hW.of_loanWrite hC).of_loanWrite (loanWrite.of_agreeOffDerivationLinks
-    (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hInv hCore) addr).1)
+    (spliceLostCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hInv hCore) _ addr).1)
 
 /-- **An exchange of two slots keeps the fact**: it writes CNodes and threads'
 space slots, then derivation links. -/

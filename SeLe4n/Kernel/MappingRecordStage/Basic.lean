@@ -182,7 +182,7 @@ theorem rewriteObject (id : SeLe4n.ObjId) (new : KernelObject) (hA : st.rewriteA
       new.mappingView = old.mappingView := by intro old _; cases old <;> rfl) :
     MappingStage st (st.rewriteObject id new hA) := by
   have hG : ghostsKept (st.rewriteObject id new hA) st :=
-    ⟨rfl, rfl, rfl, by unfold SystemState.rewriteObject; capacity_kept, rfl, rfl,
+    ⟨rfl, rfl, rfl, by unfold SystemState.rewriteObject; capacity_kept, ⟨rfl, rfl⟩, rfl,
       .rewriteObject st id new hA⟩
   obtain ⟨pre, hPre, hKind, hNeutral⟩ := hA
   refine insert (pre := pre) rfl hPre hKind.symm ?_ (hSlots pre hPre) (hMapping pre hPre) ?_

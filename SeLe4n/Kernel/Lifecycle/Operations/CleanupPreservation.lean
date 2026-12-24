@@ -2102,7 +2102,7 @@ def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
     -- either, so the freed ASID's stale TLB entries met the next root carved
     -- under it.  The delete of a root's last capability is the path that
     -- retires it — the root leaves the store with its mappings and its ASID is
-    -- released behind an acknowledged invalidation round (`retireRecordedObject`)
+    -- released behind an acknowledged invalidation round (`retireMemoryObject`)
     -- — so a root goes back where it came from, as every other memory-backed
     -- kind does.
     .error .revocationRequired

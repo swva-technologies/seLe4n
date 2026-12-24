@@ -3126,7 +3126,6 @@ structure UntypedChild where
   objId : SeLe4n.ObjId
   offset : Nat
   size : Nat
-  deriving Repr, DecidableEq
 
 /-- WS-F2: Untyped memory object — the foundational seL4 memory safety mechanism.
 
@@ -3137,12 +3136,9 @@ from which typed kernel objects are carved by `untypedRetypeObject`.
 the free pointer is the capability's `capFreeIndex`, the offset of the next carve
 is each untyped capability's own word (`Capability.freeIndex`): a carve starts at
 the invoked capability's index and advances it in that capability's slot.  The
-object keeps what every capability to it shares — its region, its memory kind,
-its ancestry, and the record of what was carved from it.
-
-seL4 reference: `Untyped_D` in the abstract spec — tracks device/non-device flag
-and region bounds.  Our model keeps an explicit child list for non-overlap proofs
-rather than relying on CSpace derivation tree ancestry. -/
+object keeps what every capability to it shares: its region and its memory kind,
+as `Untyped_D` in seL4's abstract specification.  What was carved from it is
+proof state, kept with the derivation tree (`CapDerivationTree.carves`). -/
 structure UntypedObject where
   /-- Base physical address of the untyped region. -/
   regionBase : SeLe4n.PAddr
@@ -3150,38 +3146,12 @@ structure UntypedObject where
       its size as `capBlockSize` bits of a word).  Read through the `regionSize`
       view. -/
   regionSizeWord : UInt64
-  /-- List of typed objects carved from this region. Each child records
-      its ObjId, offset within the region, and size. -/
-  children : List UntypedChild := []
   /-- Whether this untyped covers device memory (MMIO). Device untypeds
       cannot back TCBs, CNodes, or other kernel objects. -/
   isDevice : Bool := false
-  /-- AN6-C.1 (H-09): the parent untyped's id word, for transitive ancestor
-      tracking, read through the `parent` view.  `0` (no parent: object id 0
-      names nothing) for top-level (boot-allocated) untypeds; the id for
-      untypeds carved out by a carve (`untypedRetypeObject`) with `.untyped`
-      target. Enables the transitive `untypedAncestorRegionsDisjoint`
-      invariant (AN6-C.4 in `CrossSubsystem.lean`) to walk ancestor
-      chains and avoid false-overlap reports for grandparent-grandchild
-      nesting. For non-`.untyped` children (e.g., TCBs, Endpoints) the
-      parent relationship is irrelevant and the field is unused since
-      non-untyped objects do not carry an `UntypedObject` record.
-
-      **Default** is `0` to preserve backward compatibility with
-      existing tests + fixtures that construct `UntypedObject` via named
-      field syntax. Existing code that does not set it defaults to
-      "top-level" semantics, which is correct for boot-constructed
-      untypeds and for any test that does not exercise multi-level
-      retype chains. -/
-  parentWord : UInt64 := 0
   deriving Repr, DecidableEq
 
 namespace UntypedObject
-
-/-- **The parent untyped**, the view of its id word: none for a top-level
-untyped. -/
-def parent (ut : UntypedObject) : Option SeLe4n.ObjId :=
-  if ut.parentWord = 0 then none else some ⟨ut.parentWord⟩
 
 /-- **The region's size in bytes**, the `Nat` view of its word. -/
 @[inline] def regionSize (ut : UntypedObject) : Nat := ut.regionSizeWord.toNat
@@ -3194,104 +3164,18 @@ the view of the record it updates. -/
 @[simp] theorem regionSizeWord_toNat (ut : UntypedObject) :
     ut.regionSizeWord.toNat = ut.regionSize := rfl
 
-@[simp] theorem regionSize_mk (b : SeLe4n.PAddr) (w : UInt64) (c : List UntypedChild) (d : Bool)
-    (p : UInt64) :
-    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parentWord := p } :
-      UntypedObject).regionSize = w.toNat := rfl
+@[simp] theorem regionSize_mk (b : SeLe4n.PAddr) (w : UInt64) (d : Bool) :
+    ({ regionBase := b, regionSizeWord := w, isDevice := d } : UntypedObject).regionSize =
+      w.toNat := rfl
 
 /-- Check whether an allocation of `size` bytes at free index `idx` fits within
 the region. -/
 noncomputable def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
   size > 0 && idx + size ≤ ut.regionSize
 
-/-- Allocate `size` bytes from the region at free index `idx` (the invoking
-    capability's `Capability.freeIndex`), returning the updated untyped and the
-    byte offset of the new allocation, which is `idx`.
-
-    S4-H: New children are prepended to the `children` list, creating
-    reverse-chronological order (most recent allocation first). Proofs that
-    traverse children must account for this ordering — in particular,
-    `List.mem` witnesses are preserved across allocations since prepending
-    does not remove existing elements. -/
-noncomputable def allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat) :
-    Option (UntypedObject × Nat) :=
-  if ut.canAllocate idx size then
-    some ({ ut with
-      children := { objId := childId, offset := idx, size := size } :: ut.children
-    }, idx)
-  else
-    none
-
-/-- AK7-K (F-L14 / LOW): Allocation with an explicit positive-size
-precondition. `allocateChecked idx size h` rejects zero-size child
-allocations statically via the `h : size > 0` witness, in addition to
-the `canAllocate` region check performed by `allocate`.
-
-A zero-size child is not ill-formed in the abstract model (the
-free index is unchanged, the child list gains an empty-extent entry),
-but it indicates a caller bug — no production syscall path allocates a
-zero-size object. The checked variant surfaces this at the type level,
-matching the F-L14 guard recommendation without breaking existing
-callers. -/
-noncomputable def allocateChecked (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
-    (_hPos : size > 0) : Option (UntypedObject × Nat) :=
-  ut.allocate idx childId size
-
-/-- AK7-K (F-L14): `allocateChecked` agrees with `allocate` on positive
-sizes — it simply adds the positive-size proof obligation at the type
-level without changing the body. -/
-theorem allocateChecked_eq_allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId)
-    (size : Nat) (hPos : size > 0) :
-    ut.allocateChecked idx childId size hPos = ut.allocate idx childId size := rfl
-
 /-- WS-ZA ZA5.4 part 13: a free index is within the region's bounds. -/
 def freeIndexValid (ut : UntypedObject) (idx : Nat) : Prop :=
   idx ≤ ut.regionSize
-
-/-- WS-ZA ZA5.4 part 13: every child lies below free index `idx` — what a
-capability's index promises: nothing carved lies at or after it. -/
-def childrenBelow (ut : UntypedObject) (idx : Nat) : Prop :=
-  ∀ c ∈ ut.children, c.offset + c.size ≤ idx
-
-/-- No two children overlap in the allocated region. -/
-def childrenNonOverlap (ut : UntypedObject) : Prop :=
-  ∀ c₁ c₂, c₁ ∈ ut.children → c₂ ∈ ut.children →
-    c₁ ≠ c₂ → c₁.offset + c₁.size ≤ c₂.offset ∨ c₂.offset + c₂.size ≤ c₁.offset
-
-/-- Children have distinct object identities. -/
-def childrenUniqueIds (ut : UntypedObject) : Prop :=
-  ∀ c₁ c₂, c₁ ∈ ut.children → c₂ ∈ ut.children →
-    c₁.objId = c₂.objId → c₁ = c₂
-
-/-- Combined well-formedness predicate for the untyped object: its children lie
-inside the region, apart, with distinct identities.  What a capability's free
-index adds is the capability's own (`freeIndexValid`, `childrenBelow`). -/
-def wellFormed (ut : UntypedObject) : Prop :=
-  ut.childrenBelow ut.regionSize ∧ ut.childrenNonOverlap ∧ ut.childrenUniqueIds
-
-theorem empty_childrenBelow (base : SeLe4n.PAddr) (size : UInt64) (idx : Nat) :
-    ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenBelow idx := by
-  intro c hMem
-  simp at hMem
-
-theorem empty_childrenNonOverlap (base : SeLe4n.PAddr) (size : UInt64) :
-    ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenNonOverlap := by
-  intro c₁ c₂ hMem₁
-  simp at hMem₁
-
-theorem empty_childrenUniqueIds (base : SeLe4n.PAddr) (size : UInt64) :
-    ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).childrenUniqueIds := by
-  intro c₁ c₂ hMem₁
-  simp at hMem₁
-
-theorem empty_wellFormed (base : SeLe4n.PAddr) (size : UInt64) :
-    ({ regionBase := base, regionSizeWord := size,
-                       children := [], isDevice := false, parentWord := 0 } : UntypedObject).wellFormed :=
-  ⟨empty_childrenBelow base size size.toNat,
-   empty_childrenNonOverlap base size, empty_childrenUniqueIds base size⟩
 
 /-- `canAllocate` being true implies the allocation fits within region bounds. -/
 theorem canAllocate_implies_fits (ut : UntypedObject) (idx size : Nat)
@@ -3300,224 +3184,114 @@ theorem canAllocate_implies_fits (ut : UntypedObject) (idx size : Nat)
   simp [canAllocate] at hCan
   exact hCan.2
 
-/-- Decomposition lemma: a successful `allocate` produces a specific updated state. -/
-theorem allocate_some_iff (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
-    (result : UntypedObject × Nat) :
-    ut.allocate idx childId size = some result ↔
-      ut.canAllocate idx size = true ∧
-      result = ({ ut with
-        children := { objId := childId, offset := idx, size := size } :: ut.children
-      }, idx) := by
-  constructor
-  · intro h
-    unfold allocate at h
-    by_cases hCan : ut.canAllocate idx size
-    · simp [hCan] at h; exact ⟨hCan, h.symm⟩
-    · simp [hCan] at h
-  · intro ⟨hCan, hEq⟩
-    unfold allocate
-    simp [hCan, hEq]
-
-/-- After a successful `allocate`, the returned offset is the free index it was
-handed. -/
-theorem allocate_offset_eq (ut ut' : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId)
-    (size offset : Nat) (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    offset = idx := by
-  rw [allocate_some_iff] at hAlloc
-  exact (Prod.mk.inj hAlloc.2).2
-
-/-- A successful allocation leaves the advanced free index `idx + size` valid. -/
-theorem allocate_freeIndexValid (ut ut' : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId)
-    (size offset : Nat) (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.freeIndexValid (idx + size) := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨hCan, hEq⟩
-  have hFits := canAllocate_implies_fits ut idx size hCan
-  have hU := (Prod.mk.inj hEq).1
-  subst hU; simp [freeIndexValid]; omega
-
-/-- `allocate` does not change the region base or size. -/
-theorem allocate_preserves_region (ut ut' : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId)
-    (size offset : Nat) (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.regionBase = ut.regionBase ∧ ut'.regionSize = ut.regionSize := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_, hEq⟩
-  have hU := (Prod.mk.inj hEq).1
-  subst hU; exact ⟨rfl, rfl⟩
-
-/-- AK8-A (WS-AK / C-M01): `allocate` extends the children list — every
-existing entry in `ut.children` is still present in `ut'.children`. Used
-by the cross-untyped disjointness preservation proof to transport
-child-exclusion hypotheses across the allocation step. -/
-theorem allocate_children_extends (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ∀ c, c ∈ ut.children → c ∈ ut'.children := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  intro c hc; exact List.mem_cons_of_mem _ hc
-
-/-- AK8-A (WS-AK / C-M01): `allocate` places the new child at the head of
-the children list, with exact bookkeeping for `objId`, `offset`, and
-`size`. -/
-theorem allocate_children_new (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    { objId := childId, offset := idx, size := size : UntypedChild }
-      ∈ ut'.children := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  exact List.mem_cons_self ..
-
-/-- AK8-A (WS-AK / C-M01): `allocate`'s post-state `children` list equals
-the new child prepended onto the pre-state list. -/
-theorem allocate_children_eq (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.children =
-      { objId := childId, offset := idx, size := size }
-        :: ut.children := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU; rfl
-
-/-- AK8-A (WS-AK / C-M01): A successful `allocate` witnesses that the
-requested size fits within the parent's region — the new child's
-`[parent.regionBase + offset, parent.regionBase + offset + size)` range
-lies entirely inside `[parent.regionBase, parent.regionBase + parent.regionSize)`. -/
-theorem allocate_child_fits_parent (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    offset + size ≤ ut.regionSize := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨hCan, hEq⟩
-  have hOffsetEq : offset = idx := (Prod.mk.inj hEq).2
-  have hFits := canAllocate_implies_fits ut idx size hCan
-  omega
-
-/-- WS-ZA ZA5.4 part 14: children below an index are below every later one —
-what lets a carve at the index rounded up (`alignedCarveIndex`) reuse the
-bound its capability's own index carries. -/
-theorem childrenBelow_mono (ut : UntypedObject) {idx idx' : Nat}
-    (h : ut.childrenBelow idx) (hLe : idx ≤ idx') : ut.childrenBelow idx' :=
-  fun c hc => Nat.le_trans (h c hc) hLe
-
-/-- WS-F2, restated over the capability's free index at WS-ZA ZA5.4 part 13:
-a successful allocation at `idx` keeps every child below the advanced index.
-Existing children are below `idx` (so below `idx + size`), and the new child
-occupies `[idx, idx + size)`. -/
-theorem allocate_preserves_childrenBelow (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hBounds : ut.childrenBelow idx)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.childrenBelow (idx + size) := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_hCan, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  intro c hMem
-  simp at hMem ⊢
-  rcases hMem with rfl | hOld
-  · dsimp; omega
-  · have := hBounds c hOld; omega
-
-/-- WS-ZA ZA5.4 part 13: a successful allocation keeps every child below any
-free index at or past the region's end — the index of a capability set full. -/
-theorem allocate_preserves_childrenBelow_full (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset bound : Nat)
-    (hBounds : ut.childrenBelow bound) (hFull : ut.regionSize ≤ bound)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.childrenBelow bound := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨hCan, hEq⟩
-  have hFits := canAllocate_implies_fits ut idx size hCan
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  intro c hMem
-  simp at hMem
-  rcases hMem with rfl | hOld
-  · dsimp; omega
-  · exact hBounds c hOld
-
-/-- WS-F2: A successful allocation preserves childrenNonOverlap, given that
-existing children lie below the free index it was handed.  Since the new child
-starts at that index and every existing child ends at or before it, no overlap
-is possible. -/
-theorem allocate_preserves_childrenNonOverlap (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hNonOverlap : ut.childrenNonOverlap)
-    (hBounds : ut.childrenBelow idx)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.childrenNonOverlap := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_hCan, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  intro c₁ c₂ hMem₁ hMem₂ hNe
-  simp at hMem₁ hMem₂
-  rcases hMem₁ with rfl | hOld₁ <;> rcases hMem₂ with rfl | hOld₂
-  · exact absurd rfl hNe
-  · -- new child vs old child: old child ends ≤ idx = new child offset
-    right; have := hBounds c₂ hOld₂; dsimp; omega
-  · -- old child vs new child: old child ends ≤ idx = new child offset
-    left; have := hBounds c₁ hOld₁; dsimp; omega
-  · -- two old children: by pre-condition
-    exact hNonOverlap c₁ c₂ hOld₁ hOld₂ hNe
-
-/-- WS-F2: A successful allocation preserves childrenUniqueIds, given that
-the new child's ID does not collide with any existing child. -/
-theorem allocate_preserves_childrenUniqueIds (ut ut' : UntypedObject) (idx : Nat)
-    (childId : SeLe4n.ObjId) (size offset : Nat)
-    (hUnique : ut.childrenUniqueIds)
-    (hFresh : ∀ c ∈ ut.children, c.objId ≠ childId)
-    (hAlloc : ut.allocate idx childId size = some (ut', offset)) :
-    ut'.childrenUniqueIds := by
-  rw [allocate_some_iff] at hAlloc
-  rcases hAlloc with ⟨_hCan, hEq⟩
-  have hU := (Prod.mk.inj hEq).1; subst hU
-  intro c₁ c₂ hMem₁ hMem₂ hIdEq
-  simp at hMem₁ hMem₂
-  rcases hMem₁ with rfl | hOld₁ <;> rcases hMem₂ with rfl | hOld₂
-  · rfl
-  · -- new child has objId = childId, old child has objId ≠ childId
-    dsimp at hIdEq; exact absurd hIdEq.symm (hFresh c₂ hOld₂)
-  · dsimp at hIdEq; exact absurd hIdEq (hFresh c₁ hOld₁)
-  · exact hUnique c₁ c₂ hOld₁ hOld₂ hIdEq
-
 end UntypedObject
 
-/-! ### AN2-F.3 / FND-M03 — `UntypedObjectValid` subtype
+namespace UntypedChild
 
-    A proof-carrying refinement of `UntypedObject` whose well-formedness
-    has been discharged at construction time. Production paths (retype,
-    capability derivation) that require a well-formed untyped region
-    should accept this subtype rather than bare `UntypedObject` + a
-    run-time `wellFormed` check.
+/-- WS-ZA ZA5.4 part 13: every child of the list lies below free index `idx`:
+what a capability's index promises, that nothing carved lies at or after it. -/
+def Below (l : List UntypedChild) (idx : Nat) : Prop :=
+  ∀ c ∈ l, c.offset + c.size ≤ idx
 
-    Current state (AN2-landed subset): the subtype is defined and a
-    convenience `UntypedObjectValid.empty` smart constructor is provided.
-    Tightening `allocate` / the carve (`untypedRetypeObject`) entry signatures to take
-    `UntypedObjectValid` (instead of a bare `UntypedObject`) is tracked
-    as an AN2-continuation cascade — each caller needs to produce the
-    `.wellFormed` witness locally, which typically reduces to the
-    `crossSubsystemInvariant`
-    chain already present at kernel-entry boundaries. -/
-def UntypedObjectValid : Type := { ut : UntypedObject // ut.wellFormed }
+/-- No two children of the list overlap in the region they are carved from. -/
+def NonOverlap (l : List UntypedChild) : Prop :=
+  ∀ c₁ c₂, c₁ ∈ l → c₂ ∈ l →
+    c₁ ≠ c₂ → c₁.offset + c₁.size ≤ c₂.offset ∨ c₂.offset + c₂.size ≤ c₁.offset
 
-namespace UntypedObjectValid
+/-- The children of the list have distinct object identities. -/
+def UniqueIds (l : List UntypedChild) : Prop :=
+  ∀ c₁ c₂, c₁ ∈ l → c₂ ∈ l → c₁.objId = c₂.objId → c₁ = c₂
 
-/-- AN2-F.3: Project the underlying `UntypedObject`. -/
-@[inline] def toUntyped (u : UntypedObjectValid) : UntypedObject := u.val
+theorem below_nil (idx : Nat) : Below [] idx := fun _ h => nomatch h
 
-/-- AN2-F.3: Canonical empty constructor — a fresh untyped region at `base`
-    with `size` capacity, zero children, is well-formed by `empty_wellFormed`. -/
-@[inline] def empty (base : SeLe4n.PAddr) (size : UInt64) : UntypedObjectValid :=
-  ⟨({ regionBase := base, regionSizeWord := size,
-      children := [], isDevice := false, parentWord := 0 } : UntypedObject),
-   UntypedObject.empty_wellFormed base size⟩
+theorem nonOverlap_nil : NonOverlap [] := fun _ _ h => nomatch h
 
-end UntypedObjectValid
+theorem uniqueIds_nil : UniqueIds [] := fun _ _ h => nomatch h
 
-instance : CoeHead UntypedObjectValid UntypedObject := ⟨UntypedObjectValid.toUntyped⟩
+/-- WS-ZA ZA5.4 part 14: children below an index are below every later one,
+what lets a carve at the index rounded up (`alignedCarveIndex`) reuse the
+bound its capability's own index carries. -/
+theorem Below.mono {l : List UntypedChild} {idx idx' : Nat} (h : Below l idx)
+    (hLe : idx ≤ idx') : Below l idx' := fun c hc => Nat.le_trans (h c hc) hLe
+
+/-- A child recorded at the index its siblings lie below leaves every child
+below any index at or past the new child's end. -/
+theorem Below.cons {l : List UntypedChild} {ch : UntypedChild} {bound : Nat}
+    (h : Below l bound) (hCh : ch.offset + ch.size ≤ bound) : Below (ch :: l) bound := by
+  intro c hc
+  rcases List.mem_cons.mp hc with rfl | hc
+  · exact hCh
+  · exact h c hc
+
+/-- WS-F2: a child recorded at the index its siblings lie below overlaps none
+of them. -/
+theorem NonOverlap.cons {l : List UntypedChild} {ch : UntypedChild} (h : NonOverlap l)
+    (hB : Below l ch.offset) : NonOverlap (ch :: l) := by
+  intro c₁ c₂ h₁ h₂ hNe
+  rcases List.mem_cons.mp h₁ with rfl | m₁ <;> rcases List.mem_cons.mp h₂ with rfl | m₂
+  · exact absurd rfl hNe
+  · exact .inr (hB c₂ m₂)
+  · exact .inl (hB c₁ m₁)
+  · exact h c₁ c₂ m₁ m₂ hNe
+
+/-- WS-F2: a child recorded with an identity none of its siblings has keeps the
+identities distinct. -/
+theorem UniqueIds.cons {l : List UntypedChild} {ch : UntypedChild} (h : UniqueIds l)
+    (hF : ∀ c ∈ l, c.objId ≠ ch.objId) : UniqueIds (ch :: l) := by
+  intro c₁ c₂ h₁ h₂ hE
+  rcases List.mem_cons.mp h₁ with rfl | m₁ <;> rcases List.mem_cons.mp h₂ with rfl | m₂
+  · rfl
+  · exact absurd hE.symm (hF c₂ m₂)
+  · exact absurd hE (hF c₁ m₁)
+  · exact h c₁ c₂ m₁ m₂ hE
+
+/-- **Child records moved one level up**: each offset moved by `b`, the offset
+of the untyped that recorded them within its own recorder. -/
+def rebase (l : List UntypedChild) (b : Nat) : List UntypedChild :=
+  l.map fun c => { c with offset := b + c.offset }
+
+/-- **seL4's derivation splice on a child list**: each record of `x` replaced by
+`xs`, `x`'s own children (less any record of `x` itself), moved by that
+record's offset. -/
+def adopt (l : List UntypedChild) (x : SeLe4n.ObjId) (xs : List UntypedChild) :
+    List UntypedChild :=
+  l.flatMap fun ch =>
+    if ch.objId = x then rebase (xs.filter (·.objId ≠ x)) ch.offset else [ch]
+
+/-- What an adoption records: a record of the old list that is not `x`'s, or one
+of `x`'s children moved by the offset of `x`'s record. -/
+theorem mem_adopt {l xs : List UntypedChild} {x : SeLe4n.ObjId} {c : UntypedChild} :
+    c ∈ adopt l x xs ↔ (c ∈ l ∧ c.objId ≠ x) ∨
+      ∃ ch ∈ l, ch.objId = x ∧ ∃ k ∈ xs, k.objId ≠ x ∧
+        c = { k with offset := ch.offset + k.offset } := by
+  unfold adopt rebase
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨ch, hch, hc⟩
+    by_cases e : ch.objId = x
+    · rw [if_pos e] at hc
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hc
+      obtain ⟨hk, hn⟩ := List.mem_filter.mp hk
+      exact .inr ⟨ch, hch, e, k, hk, by simpa using hn, rfl⟩
+    · rw [if_neg e, List.mem_singleton] at hc
+      subst hc; exact .inl ⟨hch, e⟩
+  · rintro (⟨hc, hn⟩ | ⟨ch, hch, e, k, hk, hn, rfl⟩)
+    · exact ⟨c, hc, by rw [if_neg hn]; exact List.mem_singleton_self c⟩
+    · exact ⟨ch, hch, by
+        rw [if_pos e]
+        exact List.mem_map.mpr ⟨k, List.mem_filter.mpr ⟨hk, by simpa using hn⟩, rfl⟩⟩
+
+/-- An adoption at an object the list does not record leaves the list. -/
+theorem adopt_of_not_records {l : List UntypedChild} {x : SeLe4n.ObjId} (xs : List UntypedChild)
+    (h : ∀ c ∈ l, c.objId ≠ x) : adopt l x xs = l := by
+  induction l with
+  | nil => rfl
+  | cons c rest ih =>
+    have := ih fun c' hc' => h c' (List.mem_cons_of_mem _ hc')
+    unfold adopt at this ⊢
+    rw [List.flatMap_cons, if_neg (h c (List.mem_cons_self ..)), this]; rfl
+
+end UntypedChild
 
 -- ============================================================================
 -- Syscall decode types — register-sourced syscall argument decoding

@@ -438,40 +438,6 @@ private def asidBindingConsistencyChecks (objectIds : List SeLe4n.ObjId) (st : S
     | none => none
   completenessChecks ++ soundnessChecks
 
-/-- WS-F2, WS-ZA ZA5.4: untyped free-index validity, read from the capabilities
-(seL4's `untyped_inc`): every CNode slot naming an untyped carries a free index
-within the region with the untyped's children below it, and at most one of the
-capabilities naming an untyped is not full (the sole carver). -/
-private def untypedFreeIndexChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
-    List (String × Bool) :=
-  let untypedCaps : List (SeLe4n.ObjId × UntypedObject × Nat) :=
-    objectIds.foldr (fun cnId acc =>
-      match st.getCNode? cnId with
-      | some cn =>
-          cn.caps.view.toList.foldr (fun cell acc' =>
-            match cell with
-            | some cap =>
-                match cap.target with
-                | .object oid =>
-                    match st.getUntyped? oid with
-                    | some ut => (oid, ut, cap.freeIndex) :: acc'
-                    | none => acc'
-                | _ => acc'
-            | none => acc') acc
-      | none => acc) []
-  let perCap := untypedCaps.foldr (fun (oid, ut, idx) acc =>
-    (s!"untyped free index valid: oid={oid}", decide (idx ≤ ut.regionSize)) ::
-    (s!"untyped children below free index: oid={oid}",
-      ut.children.all fun c => c.offset + c.size ≤ idx) :: acc) []
-  let soleCarver := objectIds.foldr (fun oid acc =>
-    match st.getUntyped? oid with
-    | some ut =>
-        (s!"untyped sole carver: oid={oid}",
-          decide ((untypedCaps.filter fun (o, _, idx) => o == oid && idx != ut.regionSize).length ≤ 1))
-          :: acc
-    | none => acc) []
-  perCap ++ soleCarver
-
 /-- WS-G7, WS-ZA ZA4.4: is `t` a TCB blocked on notification `oid`? -/
 private def blockedOnNotificationB (st : SystemState) (oid : SeLe4n.ObjId)
     (t : SeLe4n.ThreadId) : Bool :=
@@ -784,6 +750,41 @@ private def cdtLinksConsistentCheck (st : SystemState) : List (String × Bool) :
    ("cdt child chains list each parent's children",
      linked.all runEnds && parentOf.size == edges.length),
    ("cdt edge bound covers the slot links", edges.length ≤ st.cdt.edgeBound)]
+
+/-- WS-F2, WS-ZA ZA5.4: untyped free-index validity, read from the capabilities
+(seL4's `untyped_inc`): every CNode slot naming an untyped carries a free index
+within the region, the regions carved through it and still held lie below that
+index, and at most one of the capabilities naming an untyped is not full (the
+sole carver).  What was carved is read off the derivation links, as the carve
+records are proof-only: each child capability along them
+(`linkedDerivationEdges`) that names another untyped names one whose region
+ends at or below the index. -/
+private def untypedFreeIndexChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
+    List (String × Bool) :=
+  let untypedCaps : List (SlotRef × SeLe4n.ObjId × UntypedObject × Nat) :=
+    (objectLinkSlots st).filterMap fun r =>
+      match st.slotCapAt r with
+      | some cap =>
+          match cap.target with
+          | .object oid => (st.getUntyped? oid).map fun ut => (r, oid, ut, cap.freeIndex)
+          | _ => none
+      | none => none
+  let edges := linkedDerivationEdges st
+  let carvedBelow (r : SlotRef) (oid : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat) : Bool :=
+    edges.all fun (p, c) => p != r || untypedCaps.all fun (r', oid', ut', _) =>
+      r' != c || oid' == oid ||
+        ut'.regionBase.toNat + ut'.regionSize ≤ ut.regionBase.toNat + idx
+  let perCap := untypedCaps.foldr (fun (r, oid, ut, idx) acc =>
+    (s!"untyped free index valid: oid={oid}", decide (idx ≤ ut.regionSize)) ::
+    (s!"untyped children below free index: oid={oid}", carvedBelow r oid ut idx) :: acc) []
+  let soleCarver := objectIds.foldr (fun oid acc =>
+    match st.getUntyped? oid with
+    | some ut =>
+        (s!"untyped sole carver: oid={oid}",
+          decide ((untypedCaps.filter fun (_, o, _, idx) =>
+            o == oid && idx != ut.regionSize).length ≤ 1)) :: acc
+    | none => acc) []
+  perCap ++ soleCarver
 
 def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=

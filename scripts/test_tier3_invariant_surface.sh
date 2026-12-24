@@ -466,9 +466,6 @@ run_check "INVARIANT" rg -n '^theorem endpointReplyRecv_preserves_ipcSchedulerCo
 
 # WS-F2 untyped memory invariant preservation anchors.
 run_check "INVARIANT" rg -n '^theorem untypedStage_preserves_untypedMemoryInvariant($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Invariant.lean
-run_check "INVARIANT" rg -n '^theorem allocate_preserves_childrenBelow($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n '^theorem allocate_preserves_childrenNonOverlap($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n '^theorem allocate_preserves_childrenUniqueIds($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
 
 # M3.5 step-7 executable demonstration closure anchors.
 run_check "TRACE" rg -n 'adapter timer success path value' SeLe4n/Testing/MainTraceHarness.lean
@@ -3821,13 +3818,11 @@ run_check "INVARIANT" rg -n '^def bootSafeCapCheck($|[ ({:\[\]])' SeLe4n/Platfor
 run_check "INVARIANT" rg -n -U '^    cn\.allSlots \(fun _ cap => bootSafeCapCheck cap\) &&\n    cn\.linksClear$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootSafeObjectCheck_sound \(obj : KernelObject\)$' SeLe4n/Platform/Boot.lean
 run_negative_check "INVARIANT" rg -n 'bootSafeObjectCheck_sound_structural' SeLe4n tests
-# The v0.36.2 audit: a boot untyped is pristine — the check reads its carve
-# state, the Prop has the clause, and the soundness bridge concludes it.  The
-# negative refuses the `=> true` arm coming back inside the declaration.
-run_check "INVARIANT" rg -n '^    ut\.children\.isEmpty && ut\.parent\.isNone$' SeLe4n/Platform/Boot.lean
-run_negative_check "INVARIANT" rg -n -U 'def bootSafeUntypedCheck[^\n]*(\n([ \t][^\n]*)?)*=> true' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U 'def bootSafeObject \(obj : KernelObject\) : Prop :=[^\n]*(\n([ \t][^\n]*)?)*  \(∀ ut, obj = \.untyped ut →\n    ut\.children = \[\] ∧ ut\.parent = none\)' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U 'theorem bootSafeObjectCheck_sound \(obj : KernelObject\)[^\n]*(\n([ \t][^\n]*)?)*    \(∀ ut, obj = \.untyped ut →\n      ut\.children = \[\] ∧ ut\.parent = none\) ∧\n    \(∀ f, obj ≠ \.frame f\) ∧ \(∀ p, obj ≠ \.pageTable p\) := by' SeLe4n/Platform/Boot.lean
+# A boot untyped is its region and device flag, matched field by field so a
+# new field is classified here; what was carved from it is the derivation
+# tree's record, which the boot leaves empty.
+run_check "INVARIANT" rg -n '^  \| \.untyped ⟨_regionBase, _regionSize, _isDevice⟩ => true$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U 'theorem bootSafeObjectCheck_sound \(obj : KernelObject\)[^\n]*(\n([ \t][^\n]*)?)*    \(∀ f, obj ≠ \.frame f\) ∧ \(∀ p, obj ≠ \.pageTable p\) := by' SeLe4n/Platform/Boot.lean
 # WS-BP BP7.1: a boot configuration may not carry a frame — a frame is memory
 # authority, and no boot check places one.  The check refuses it, the Prop
 # states it, and the soundness bridge concludes it; the negative refuses the
@@ -3835,7 +3830,6 @@ run_check "INVARIANT" rg -n -U 'theorem bootSafeObjectCheck_sound \(obj : Kernel
 run_check "INVARIANT" rg -n '^  \| \.frame _ => false$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^  \(∀ f, obj ≠ \.frame f\) ∧$' SeLe4n/Platform/Boot.lean
 run_negative_check "INVARIANT" rg -n -U 'def bootSafeObjectCheck[^\n]*(\n([ \t][^\n]*)?)*\| \.frame _ => true' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^  bootUntypedMustBePristine$' tests/
 # WS-BP BP7.1 slice 1: memory is authority.  `.vspaceMap`'s MR2 is a frame
 # capability resolved with `.read` through the caller's own CSpace, and the arm
 # maps through the one named definition; the retired raw-address decode and the
@@ -3937,9 +3931,9 @@ run_check "INVARIANT" rg -n -U '^def UntypedStage[^\n]*(\n([ \t][^\n]*)?)*    st
 # carve that resets refuses an untyped still recording a carved object, as the
 # reset does — after the authority check, before the allocation.
 run_check "INVARIANT" rg -n -U '^@\[inline\] def retypeFreeIndexWord \(st : SystemState\) \(authority : CSpaceAddr\) \(cap : Capability\) :\n    UInt64 :=\n  if hasCdtChildren st authority then cap\.freeIndexWord else 0$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def retypeResetAdmitted[^\n]*\n[^\n]*\n  hasCdtChildren st authority \|\| ut\.children\.isEmpty$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U 'def untypedStageAdmitted[^\n]*(\n([ \t][^\n]*)?)*  lifecycleRetypeAuthority authCap untypedId &&\n  retypeResetAdmitted st \{ cnode := authCnode, slot := authSlot \} ut &&\n  carveFits' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U 'def untypedStageAdmitted[^\n]*(\n([ \t][^\n]*)?)*  retypeResetAdmitted st \{ cnode := authCnode, slot := authSlot \} ut &&\n  carveFits ty size 1 ut \(retypeFreeIndexWord st \{ cnode := authCnode, slot := authSlot \} authCap\)$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^@\[inline\] def retypeResetAdmitted[^\n]*\n[^\n]*\n  hasCdtChildren st authority \|\| !strandedAt st\.idPools untypedId$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedStageAdmitted[^\n]*(\n([ \t][^\n]*)?)*  lifecycleRetypeAuthority authCap untypedId &&\n  retypeResetAdmitted st \{ cnode := authCnode, slot := authSlot \} untypedId &&\n  carveFits' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedStageAdmitted[^\n]*(\n([ \t][^\n]*)?)*  retypeResetAdmitted st \{ cnode := authCnode, slot := authSlot \} untypedId &&\n  carveFits ty size 1 ut \(retypeFreeIndexWord st \{ cnode := authCnode, slot := authSlot \} authCap\)$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedStage_ok_resetAdmitted($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedOthersFull_of_childless($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Invariant.lean
 run_check "INVARIANT" rg -n '^theorem untypedStage_authority_noUntypedBelow($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
@@ -3962,7 +3956,7 @@ run_check "INVARIANT" rg -n -U 'def untypedRetypeWindow \(src[^\n]*(\n([ \t][^\n
 # free ids than the window is the object-table refusal, scoped to the range.
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypeWindowResult[^\n]*\n[^\n]*\n  \{ untypedRetypeWindowWrites src dst \(windowObjId st\.idPools \(windowUntypedId st src\)\) req 0\n      count st with\n    idPools := drawObjIds st\.idPools \(windowUntypedId st src\) count \}$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n -U '          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
-run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*        match retypeWindowSlotsRefusal st dst\.cnode dst\.slot 0 count with(\n([ \t][^\n]*)?)*          if !retypeResetAdmitted st src ut then some \.revocationRequired\n          else(\n[ \t]*(--[^\n]*)?)?\n          let idx := retypeFreeIndexWord st src utCap\n          if !carveFits ty size count ut idx then' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*        match retypeWindowSlotsRefusal st dst\.cnode dst\.slot 0 count with(\n([ \t][^\n]*)?)*          if !retypeResetAdmitted st src untypedId then some \.revocationRequired\n          else(\n[ \t]*(--[^\n]*)?)?\n          let idx := retypeFreeIndexWord st src utCap\n          if !carveFits ty size count ut idx then' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindowResult_steps \{src dst : CSpaceAddr\} \{req : CarveRequest\}\n    \{count : Nat\} \{st : SystemState\} \(hR : st\.retypeReady\)\n    \(h : untypedRetypeWindowRefusal st src dst req count = none\) :\n    RetypeWindowSteps st \(untypedRetypeWindowResult src dst req count st\)' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n '^theorem RetypeWindowFrame\.carveIdFresh($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_negative_check "INVARIANT" rg -n '^theorem untypedRetypeWindowWrites_chain($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
@@ -3971,9 +3965,9 @@ run_negative_check "INVARIANT" rg -n '^theorem untypedRetypeWindowWrites_chain($
 # and the store's retype readiness reaches the syscall arms through their
 # premise bundles, the mapping arms' derived from the proof-layer bundle and the
 # kernel's records.
-run_check "INVARIANT" rg -n -U '^def carveIdFresh \(st : SystemState\) \(authority : CSpaceAddr\) \(childId : SeLe4n\.ObjId\) : Prop :=\n  st\.objects\[childId\]\? = none ∧\n    isIrqNodeObjId InterruptLineSet\.capacity childId = false ∧\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^def UntypedStage [^\n]*(\n([ \t][^\n]*)?)*      newObj\.objectType allocSize ut = true ∧\n    carveIdFresh st authority childId ∧\n    st. = untypedStageWrites authority' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(src dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st src childId\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U '^def carveIdFresh \(st : SystemState\) \(childId : SeLe4n\.ObjId\) : Prop :=\n  st\.objects\[childId\]\? = none ∧\n    isIrqNodeObjId InterruptLineSet\.capacity childId = false ∧\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^def UntypedStage [^\n]*(\n([ \t][^\n]*)?)*      newObj\.objectType allocSize ut = true ∧\n    carveIdFresh st childId ∧\n    st. = untypedStageWrites authority' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(src dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st childId\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_check "INVARIANT" rg -n -U '^theorem of_kernelRecordsSound \(hB : Architecture\.proofLayerInvariantBundle st\)\n    \(hR : st\.kernelRecordsSound\) : MappingArmPremises st :=\n  ⟨hB\.2\.1, hR\.1, hB\.bookkeepingAgrees, hR\.2\.2\.2⟩$' SeLe4n/Kernel/MappingRecordStage/Capability.lean
 run_check "INVARIANT" rg -n -U '^      exact untypedRetypeFromCap_mappingStage P\.retypeReady hStep$' SeLe4n/Kernel/MappingRecordStage/Dispatch.lean
 run_check "INVARIANT" rg -n -U '^      exact RecordsStage\.untypedRetypeFromCap P\.ready hStep$' SeLe4n/Kernel/KernelRecords/Dispatch.lean
@@ -3995,7 +3989,7 @@ run_check "INVARIANT" rg -n '^theorem untypedRetypeWindow_admitsEveryCarve($|[ (
 # the retype's hidden-write premise names no child id (its third conjunct is the
 # untyped's), and the window's theorem takes the ranges' labelling, from which
 # the drawn ids are hidden and the draw is invisible.
-run_check "INVARIANT" rg -n '^  freeIds : Nat → Option \(Nat × Nat × List SeLe4n\.ObjId\)$' SeLe4n/Kernel/InformationFlow/Projection.lean
+run_check "INVARIANT" rg -n '^  freeIds : Nat → Option \(Nat × Nat × List SeLe4n\.ObjId × Bool\)$' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n -U '^    memory := projectMemory ctx observer st\n    freeIds := projectFreeIds ctx observer st\n    asidPools := projectAsidPools ctx observer st$' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n -U '^def untypedRetypeWindowHidden \(ctx : LabelingContext\) \(observer : IfObserver\)\n    \(st : SystemState\) \(src dst : CSpaceAddr\) : Prop :=\n  objectObservable ctx observer src\.cnode = false ∧\n  objectObservable ctx observer dst\.cnode = false ∧\n  ∀ cap U ut,' SeLe4n/Kernel/InformationFlow/RetypeNonInterference.lean
 run_check "INVARIANT" rg -n -U '^    \(hLabelled : idPoolsLabelled ctx st\)\n    \(hHidden : untypedRetypeWindowHidden ctx observer st src dst\)\n    \(h : untypedRetypeWindow src dst req count st = \.ok \(\(\), st.\)\) :$' SeLe4n/Kernel/InformationFlow/RetypeNonInterference.lean
@@ -4009,7 +4003,7 @@ run_check "INVARIANT" rg -n -U '^  memory : projectMemory ctx observer st. = pro
 # of the self, collision, interrupt-node, idle and sentinel checks.
 run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded\n          else\n            match retypeWindowAddressRefusal st untypedId 0 count with$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_negative_check "INVARIANT" rg -n 'retypeWindowIdsRefusal' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
-run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindow_admitsEveryCarve[^\n]*\n[^\n]*\n[^\n]*\n    \(hB : st\.bookkeepingAgrees\) \(hShape : st\.CapTreeShape\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
+run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindow_admitsEveryCarve[^\n]*\n[^\n]*\n    \(hInv : st\.objects\.invExt\) \(hB : st\.bookkeepingAgrees\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n '^theorem windowObjId_admissible($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 # Every binding's labeling is constant on each of its id ranges.
 run_check "INVARIANT" rg -n '^  labelingConstant : labelingConstantOnRanges deploymentLabeling objIdRanges := by$' SeLe4n/Platform/Contract.lean
@@ -4051,9 +4045,9 @@ run_check "INVARIANT" rg -n '^theorem resolveRetypeSlotsK_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'resolveIssuingSlots[^A]|issuingDestinationCapNumber' SeLe4n tests
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypeObject[^\n]*\n[^\n]*\n  fun st =>\n    if untypedRetypeAdmittedAt st src dst childId req then\n      \.ok \(\(\), untypedRetypePerformAt src dst childId req st\)\n    else\n      \.error \(untypedRetypeRefusalWith st src dst childId' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^@\[inline\] def untypedRetypeAdmittedAt[^\n]*(\n([ \t][^\n]*)?)*        cspaceDstAdmitted dst st &&\n        untypedStageAdmitted st src\.cnode src\.slot utCap untypedId childId req\.objectType' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypePerformAt[^\n]*(\n([ \t][^\n]*)?)*        let st1 := untypedStageWrites src idx untypedId childId\n          \(req\.object untypedId childId ut idx\) req\.size ut st\n        \(\(req\.scrub st1 ut idx\)\.storeCNodeWith dst\.cnode\n          \(·\.insert dst\.slot \(req\.capability childId\)\)\)\.cdtAddChild src dst \.retype' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U '^(noncomputable )?def untypedRetypePerformAt[^\n]*(\n([ \t][^\n]*)?)*        let st1 := untypedStageWrites src idx childId \(req\.object childId ut idx\) req\.size st\n        \(\(\(req\.scrub st1 ut idx\)\.storeCNodeWith dst\.cnode\n          \(·\.insert dst\.slot \(req\.capability childId\)\)\)\.cdtAddChild src dst \.retype\)\.recordCarve\n            untypedId \{ objId := childId, offset := idx, size := req\.size \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U 'def CarveRequest\.scrub[^\n]*\n    CarveRequest → SystemState\n  \| \.frame => carveZeroFrame st \(untypedNextFrame ut idx\)\n  \| \.untyped _ => st' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U 'def untypedNextChild[^\n]*(\n([ \t][^\n]*)?)*    parentWord := parentId\.word \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedNextChild[^\n]*(\n([ \t][^\n]*)?)*    isDevice := ut\.isDevice \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 # A child untyped is aligned to its own size (seL4's alignUp(freeRef, 2^b)),
 # not to a page.
 run_check "INVARIANT" rg -n -U 'def requiresSizeAlignment[^\n]*(\n([ \t][^\n]*)?)*  \| \.untyped => true' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -4083,7 +4077,7 @@ run_check "INVARIANT" rg -n -U 'case untypedRetype =>(\n([ \t][^\n]*)?)*      ex
 # takes the bound as a hypothesis.
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Capability\.Invariant\.Preservation\.Carve$' SeLe4n/Kernel/Capability/Invariant/Preservation.lean
 run_check "INVARIANT" rg -n '^theorem storeObject_absent_preserves_capabilityBundleOffLinks($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
-run_check "INVARIANT" rg -n -U '^theorem untypedStage_preserves_capabilityInvariantBundle(\n([ \t][^\n]*)?)*  obtain ⟨hBCh, hLCh⟩ := storeObject_absent_preserves_capabilityBundleOffLinks hBUt hLUt hChildUt\n    hStCh hLinks hUnnamed hCaps\n    \(untypedStage_childId_ne_zero [^\n]*\)\n  have hShapeCh := untypedStage_stores_shape hInv\.treeShape [^\n]*(\n([ \t][^\n]*)?)*  refine storeObject_capRewrite_restores_capabilityInvariantBundle stCh st. authority cn cap _\n    hBCh hLCh hShapeCh ' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
+run_check "INVARIANT" rg -n -U '^theorem untypedStage_preserves_capabilityInvariantBundle(\n([ \t][^\n]*)?)*  obtain ⟨hBCh, hLCh⟩ := storeObject_absent_preserves_capabilityBundleOffLinks hOff\n    hInv\.linksAgree hChild hStCh hLinks\n[^\n]*\n[^\n]*hCaps\n    \(untypedStage_childId_ne_zero [^\n]*\)\n  have hShapeCh := storeObject_absent_preserves_treeShape hInv\.treeShape [^\n]*(\n([ \t][^\n]*)?)*  refine storeObject_capRewrite_restores_capabilityInvariantBundle stCh st. authority cn cap _\n    hBCh hLCh hShapeCh ' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeObject_preserves_capabilityInvariantBundle(\n([ \t][^\n]*)?)*  have hInv1 := untypedStage_preserves_capabilityInvariantBundle [^\n]*(\n([ \t][^\n]*)?)*  have hCdt := cdt_addEdge_after_insert _ st2 src dst _ \.retype [^\n]*(\n([ \t][^\n]*)?)*  have hShape := treeShape_addEdge_after_fresh _ st2 src dst _ \.retype ' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
 run_check "INVARIANT" rg -n '^  \| cnode \(radixBits : Nat\) \(bounded : radixBits ≤ maxCSpaceDepth\)$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem maxCNodeRadixBits_le_maxCSpaceDepth : maxCNodeRadixBits ≤ maxCSpaceDepth := by decide$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -4307,14 +4301,14 @@ run_check "INVARIANT" rg -n -U '  \| \.cspaceDelete =>\n    some <\| match cap\.
 run_check "INVARIANT" rg -n -U '  \| \.cspaceRevoke =>\n    some <\| match cap\.target with(\n([ \t][^\n]*)?){0,9}            cspaceRevokeCdtFinalising executingCore addr st' SeLe4n/Kernel/API.lean
 # v0.36.132: the teardown lists, the retire target and its recorder are all
 # read on the pre-delete state `st` (seL4 decides finality before emptying the slot).
-run_check "INVARIANT" rg -n -U 'def cspaceDeleteSlotFinalising[^\n]*\n[^\n]*\n  fun st =>\n    cspaceDeleteThenFinalise executingCore \(slotPageTables st addr\)\n      \(slotMappedPages st addr\) \(slotRetireTarget st addr\.cnode addr\.slot\)\n      \(slotRetireRecorder st addr\.cnode addr\.slot\) addr st' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U 'def cspaceDeleteSlotFinalising[^\n]*\n[^\n]*\n  fun st =>\n    cspaceDeleteThenFinalise executingCore \(slotPageTables st addr\)\n      \(slotMappedPages st addr\) \(slotRetireTarget st addr\.cnode addr\.slot\)\n      \(st\.slotFinalObject addr\.cnode addr\.slot\) addr st' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # v0.36.132: a delete that destroys the final capability to a frame, page table,
 # address-space root or childless untyped retires it (seL4's finaliseCap on
 # isFinalCapability).  The retire is the last write of the finalising delete; the
 # target is a final `.object` capability to a retirable kind; a root's retire posts
 # its ASID's acknowledged round; and the delete fast path admits only a delete
 # that retires nothing.
-run_check "INVARIANT" rg -n -U 'def cspaceDeleteThenFinalise[^\n]*(\n([ \t][^\n]*)?){0,9}\n      \| \.ok \(\(\), st2\) => \.ok \(\(\), retireFinalisedObject executingCore target recorder st2\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U 'def cspaceDeleteThenFinalise[^\n]*(\n([ \t][^\n]*)?){0,9}\n      \| \.ok \(\(\), st2\) => \.ok \(\(\), retireFinalisedObject executingCore target finalWord st2\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # v0.36.134: the final delete FINALISES before it retires (seL4's finaliseCap):
 # an endpoint's waiters are cancelled (cancelAllIPC), a notification is unbound
 # from its scheduling context (schedContext_maybeUnbindNtfn), then from its
@@ -4325,8 +4319,8 @@ run_check "INVARIANT" rg -n -U 'def cspaceDeleteThenFinalise[^\n]*(\n([ \t][^\n]
 run_check "INVARIANT" rg -n -U 'def finaliseFinalObject [^\n]*(\n([ \t][^\n]*)?){0,5}\n      \| some \.endpoint => cancelAllIpc x st\n      \| some \.notification =>\n        cancelAllSignals x \(unbindMaybeNotification x \(unbindNotificationSchedContext st x\)\)\n      \| some \.tcb => finaliseThread x st\n      \| some \.schedContext => finaliseSchedContext x st\n      \| some \.reply => finaliseReply x st\n      \| _ => st' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # Since v0.36.155 the final delete first drops an endpoint's service
 # registration (releaseFinalRegistration), then finalises, then retires.
-run_check "INVARIANT" rg -n -U 'def retireFinalisedObject [^\n]*\n[^\n]*\n  if retireTargetsIrqNode target then retireIrqNode st \(⟨target⟩ : SeLe4n\.ObjId\)\n  else\n    retireFinalObject executingCore target recorder\n      \(finaliseFinalObject target \(releaseFinalRegistration target st\)\)' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_negative_check "INVARIANT" rg -n '[^d]Object executingCore target recorder' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U 'def retireFinalisedObject [^\n]*\n[^\n]*\n  if retireTargetsIrqNode target then retireIrqNode st \(⟨target⟩ : SeLe4n\.ObjId\)\n  else\n    retireFinalObject executingCore target finalWord\n      \(finaliseFinalObject target \(releaseFinalRegistration target st\)\)' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_negative_check "INVARIANT" rg -n '[^d]Object executingCore target finalWord' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # The IPC bundle, the reachability bundle and the projection are each proven
 # preserved by the finalised retire, and the delete/revoke closures consume them.
 run_check "INVARIANT" rg -n '^theorem finaliseFinalObject_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllPreservation.lean
@@ -5185,8 +5179,8 @@ run_check "INVARIANT" rg -n -U '^def _root_\.SeLe4n\.Model\.SystemState\.residen
 run_check "INVARIANT" rg -n -U '^def residentTcbKeptOffCore \(e : CoreId\) \(pre post : SystemState\) : Prop :=\n  ∀ c, c ≠ e → ∀ t, post\.machine\.residentOnCore c = some t →\n    \(pre\.getTcb\? t\)\.isSome → \(post\.getTcb\? t\)\.isSome$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n '^  residentTcbKept : residentTcbKeptOffCore e pre post$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
 run_check "INVARIANT" rg -n -U '^def tcbsKept \(pre post : SystemState\) : Prop :=\n  ∀ t, \(pre\.getTcb\? t\)\.isSome → \(post\.getTcb\? t\)\.isSome$' SeLe4n/Kernel/Scheduler/Invariant/ReschedulePendingCoverage.lean
-run_check "INVARIANT" rg -n -U '^    \(st : SystemState\) \(hObjInv : st\.objects\.invExt\) :\n    residentTcbKeptOffCore e st \(retireFinalObject ec target recorder st\) :=' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target recorder st hObjInv⟩,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
+run_check "INVARIANT" rg -n -U '^    \(st : SystemState\) \(hObjInv : st\.objects\.invExt\) :\n    residentTcbKeptOffCore e st \(retireFinalObject ec target finalWord st\) :=' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
+run_check "INVARIANT" rg -n '^    retireFinalObject_residentTcbKept e ec target finalWord st hObjInv⟩,$' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem of_tail($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateOnCore_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
 run_check "INVARIANT" rg -n '^theorem settleThenActivateAt_residentsHaveTcbs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ResidentsHaveTcbs.lean
@@ -5232,7 +5226,7 @@ run_check "INVARIANT" rg -n -U '^def savedRegsKeptExcept \(W : SeLe4n\.ThreadId 
 run_check "INVARIANT" rg -n -U '^def savedRegsWrittenFree \(e : CoreId\) \(base pre post : SystemState\) : Prop :=\n  ∀ t, post\.savedRegs t = pre\.savedRegs t ∨ offCoreFree e base t$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(hInv : st\.objects\.invExt\) :\n    savedRegsKeptExcept \(· = v\) st \(Lifecycle\.Suspend\.cancelIpcBlocking st v tcb\) :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(hL : finalisingDeleteBundle s\) \(target : UInt64\) :\n    savedRegsWrittenFree e st s \(finaliseFinalObject target s\) :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
-run_check "INVARIANT" rg -n -U '^    \(retireFinalObject ec target recorder st\)\.savedRegs t = st\.savedRegs t ∨ offCoreFree e st t :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
+run_check "INVARIANT" rg -n -U '^    \(retireFinalObject ec target finalWord st\)\.savedRegs t = st\.savedRegs t ∨ offCoreFree e st t :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    ∀ t, s.\.savedRegs t = s\.savedRegs t ∨ offCoreFree e st t ∨ offCoreFree e s. t :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(h : cspaceDeleteSlotZombie ec addr st = \.ok \(\(\), st.\)\) : savedRegsKeptOffCore e st st. :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(h : cspaceRevokeCdtFinalising ec addr st = \.ok \(\(\), st.\)\) : savedRegsKeptOffCore e st st. :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
@@ -5496,12 +5490,14 @@ run_negative_check "INVARIANT" rg -n 'spaceCellOver|threadSpaceCell ' SeLe4n
 run_check "INVARIANT" rg -n -U '@\[noinline, never_extract\] def KernelObject\.unshareFresh \(o : KernelObject\) : KernelObject :=\n  o\.unshare' SeLe4n/Model/Object/Unshare.lean
 run_check "INVARIANT" rg -n -U 'def slotRetireTarget[^\n]*(\n([ \t][^\n]*)?){0,4}\n    \| \.object x => if retirableKind st x && st\.capIsFinal cnode slot then x\.word else 0' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectType\? x with\n  \| some \.frame \| some \.pageTable \| some \.vspaceRoot => true\n  \| some \.endpoint \| some \.notification \| some \.reply \| some \.cnode => true\n  \| some \.tcb \| some \.schedContext => true\n  \| some \.untyped => true\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
-# v0.36.139: a final delete of an untyped with children splices it out, as
-# seL4's derivation tree does: each child names the recorder as its parent, and
-# the recorder records the children, rebased onto the retired record's offset.
-run_check "INVARIANT" rg -n -U 'def childListAdopt : List UntypedChild → SeLe4n\.ObjId → List UntypedChild → List UntypedChild\n  \| \[\], _, _ => \[\]\n  \| ch :: rest, x, xs =>\n    if ch\.objId == x then childListRebase \(childListErase xs x\) ch\.offset \+\+ childListAdopt rest x xs\n    else ch :: childListAdopt rest x xs' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U '@\[inline\] def retireUnrecord \(recorder : UInt64\) \(x : SeLe4n\.ObjId\) \(st : SystemState\) : SystemState :=\n  let kids := retiredChildren st x\n  adoptChildren \(reparentChildren recorder kids st\) ⟨recorder⟩ x kids' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U 'def retireRecordedObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  let st1 := retireUnrecord recorder x st\n' SeLe4n/Kernel/Capability/FinalRetire.lean
+# A final delete of an untyped with children splices it out of the carve
+# records, as seL4's derivation tree does: its recorder adopts its children, no
+# compiled code walks them, and an object that outlives its last capability is
+# marked on its untyped's id pool, which the reset reads.
+run_check "INVARIANT" rg -n '^inductive CarvedFrom \(R : CarveRecords\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/Object/Structures.lean
+run_check "INVARIANT" rg -n '^theorem recordsChild_retire \{R : CarveRecords\} \{v x y : SeLe4n\.ObjId\}$' SeLe4n/Model/Object/Structures.lean
+run_check "INVARIANT" rg -n -U '@\[inline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_negative_check "INVARIANT" rg -n 'childListAdopt|childListErase|childListRebase|retireUnrecord|recorderFor ' SeLe4n tests
 # WS-SX SX43 (review): a released ASID's round retires the ASID on the
 # executing core's own view, in the specification and as compiled, and the
 # final-delete retire keeps every core's cached translations admissible.
@@ -5509,13 +5505,12 @@ run_check "INVARIANT" rg -n -U 'noncomputable def asidReleaseRound \(executingCo
 run_check "INVARIANT" rg -n -U 'def asidReleaseRoundImpl \(executingCore[^\n]*\n[^\n]*\n  if a = SeLe4n\.ASID\.invalid then s else\n  Architecture\.tlbShootdownBroadcastAsid\n    \(Architecture\.tlbInvalidateOnCore \{ s with tlb := adapterFlushTlbByAsid s\.tlb a \}\n      executingCore \(Architecture\.encodeAsidInvalidation a\)\)\n    executingCore \(Architecture\.shootdownTargets executingCore\) a$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidReleaseRound_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWrappers.lean
 run_check "INVARIANT" rg -n '^theorem asidReleaseRound_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n '^theorem retireRecordedObject_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n '^theorem retireFinalObject_target_gone ' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n '^theorem retireMemoryObject_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_negative_check "INVARIANT" rg -n 'unrecordChild|untypedWithoutChild' SeLe4n
 # A capability's target is a tag and one word, whatever its constructor.
 run_check "INVARIANT" rg -n '^  \| asidPool \(pool : SeLe4n\.ObjId\)$' SeLe4n/Model/Object/Capability.lean
 run_negative_check "INVARIANT" rg -n 'replyCapOver|schedControlOver|auditTrailOver|irqControlOver|cnodeSlotWordOver|cnodeSlotOver|CapTarget\.ofCnodeSlot |\| cnodeSlot|pairWords' SeLe4n
-run_check "INVARIANT" rg -n -U 'def retireRecordedObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st1\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st1 x root\) \(retireCarvedObject st1 x\)\n  \| none => retireCarvedObject st1 x' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retireMemoryObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st x root\) \(retireCarvedObject st x\)\n  \| none => retireCarvedObject st x' SeLe4n/Kernel/Capability/FinalRetire.lean
 # v0.36.139: the retire forgets the freed id's declassification provenance.
 # WS-ZA ZA5.12: the provenance is the target's own taint words, which the
 # passive erase takes out, so the separate table clear is gone.
@@ -5527,7 +5522,7 @@ run_check "INVARIANT" rg -n '^theorem retireFinalObject_taint_cleared ' SeLe4n/K
 # state, the passive erase comes first, and a refused passive object outlives its
 # last capability.  v0.36.141: quiescence is read off the object's own links, a
 # reply's live stash included (seL4's replyTCB), with no walk of the object table.
-run_check "INVARIANT" rg -n -U 'def retireFinalObject[^\n]*(\n([ \t][^\n]*)?){0,4}\n    if finalRetireAdmitted st x then\n      retireRecordedObject executingCore recorder x \(eraseRetiredObject st x\)\n    else st' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retireFinalObject[^\n]*\n    \(st : SystemState\) : SystemState :=\n  if finalRetireTaken st target then\n    retireMemoryObject executingCore \(⟨target⟩ : SeLe4n\.ObjId\)\n      \(eraseRetiredObject \(st\.retireCarve ⟨target⟩\) \(⟨target⟩ : SeLe4n\.ObjId\)\)\n  else strandFinalObject named st$' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U 'def passiveObjectRetirable[^\n]*\n  passiveObjectQuiescent st x && st\.tableBackLinksClear x$' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '  \| some \(\.reply r\) =>\n    r\.callerCode == 0 && !st\.replyStashedAt ⟨x\.word⟩ r && r\.prev\.isNone && r\.next\.isNone' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '    t\.tid\.word == x\.word && !isIdleThreadId t\.tid && threadQuiescent t &&\n      !threadHeldOnSomeCore st t\.tid$' SeLe4n/Kernel/Capability/FinalRetire.lean
@@ -5600,7 +5595,7 @@ run_check "INVARIANT" rg -n -U '\(hNtfnFwd : ∀ \(noid : SeLe4n\.ObjId\) \(ntfn
 # A delete whose capability names no page table and records no page builds no
 # slot address and no list: the frame teardown retires it directly.
 run_check "INVARIANT" rg -n '^theorem cspaceDeleteTeardownAt_of_nothing ' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '      \| none =>\n        let target := slotRetireTarget st cnode slot\n        let recorder := recorderFor st target cnode slot\n        retireFinalisedObject executingCore target recorder \(cspaceDeletePerformAt cnode slot st\)\n    \| _ =>\n      let target' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '      \| none =>\n        let target := slotRetireTarget st cnode slot\n        let finalWord := st\.slotFinalObject cnode slot\n        retireFinalisedObject executingCore target finalWord \(cspaceDeletePerformAt cnode slot st\)\n    \| _ =>\n      let target' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem eraseRetiredObject_frame ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem eraseRetiredObject_preserves_teardownWellFormed ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem passiveObjectQuiescent\.slotCap ' SeLe4n/Kernel/Capability/FinalRetire.lean
@@ -5614,7 +5609,7 @@ run_negative_check "INVARIANT" rg -n 'RunQueueStage\.of_resetTouched|capabilityK
 run_check "INVARIANT" rg -n -U '       \| some cap =>\n         capabilityFinalisesNothing st cap && capabilityRetiresNothing st addr\.cnode addr\.slot cap' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '    \| some cap => capabilityFinalisesNothing st cap && capabilityRetiresNothing st tcbId slot cap' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '    \| some cap =>\n      capabilityFinalisesNothing st cap && capabilityRetiresNothing st addr\.cnode addr\.slot cap\n    \| none => true\n  \| none => threadSlotDeleteAdmitted' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n '^theorem _root_\.SeLe4n\.Model\.SystemState\.TreeShapeOver\.retire$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n '^theorem retireRecord \(h : TreeShapeOver cdt cap present ut off\)' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_frame ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_preserves_teardownWellFormed ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_preserves_capabilityInvariantBundle ' SeLe4n/Kernel/Capability/Invariant/Preservation/Revoke.lean
@@ -5739,7 +5734,7 @@ run_negative_check "INVARIANT" rg -n 'if tcb\.threadState != \.Inactive then \.e
 run_check "INVARIANT" rg -n -U 'def copyThreadSpaces [^\n]*(\n([ \t][^\n]*)?)*    else if !cspaceRootSourceAdmitted st cnSrc cnData then \.error \.illegalState\n    else if !vspaceRootSourceAdmitted st vrSrc then \.error \.illegalState\n    else if !faultHandlerSourceAdmitted st fhSrc then\n      \.error \(\.invalidCapability setSpaceFaultHandlerCapNumber\)\n    else \.ok \(copyThreadSpacesPerform executingCore st vtid\.val cnSrc\.cnode cnSrc\.slot vrSrc\.cnode\n      vrSrc\.slot cnData fhSrc\.cnode fhSrc\.slot\)' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 # Each slot is set as seL4 sets it: the slot delete (clear, then splice out of the
 # derivation tree), then the copy of the source's capability with the edge from it.
-run_check "INVARIANT" rg -n -U 'def threadSlotCopied [^\n]*(\n([ \t][^\n]*)?)*  let stD := spliceDeletedCdtNode \(threadSlotCleared tid\.toObjId slot st\)(\n([ \t][^\n]*)?)*    \(stD\.updateTcb tid \(·\.insertSpaceCap slot \(TCB\.spaceCopyOf cap rights data\)\)\)\.cdtAddChild\n      \{ cnode := srcCNode, slot := srcSlot \} \{ cnode := tid\.toObjId, slot := slot \} \.copy' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
+run_check "INVARIANT" rg -n -U 'def threadSlotCopied [^\n]*(\n([ \t][^\n]*)?)*  let stD := spliceDeletedCdtNode \(\(threadSlotCleared tid\.toObjId slot st\)\.loseCarve\n        \(st\.slotFinalObject tid\.toObjId slot\)\)(\n([ \t][^\n]*)?)*    \(stD\.updateTcb tid \(·\.insertSpaceCap slot \(TCB\.spaceCopyOf cap rights data\)\)\)\.cdtAddChild\n      \{ cnode := srcCNode, slot := srcSlot \} \{ cnode := tid\.toObjId, slot := slot \} \.copy' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 run_check "INVARIANT" rg -n '^theorem copyIntoThreadSlot_delete($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_ok($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_ok_tcb($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
@@ -5748,7 +5743,7 @@ run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_preserves_ipcInvariantFul
 run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_preserves_capabilityInvariantBundle($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/ThreadSpaceCopy.lean
 run_check "INVARIANT" rg -n '^theorem copyThreadSpaces_preserves_projection($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Operations.lean
 # WS-ZA ZA5.4 part 22: each space slot is set through the finalising retire.
-run_check "INVARIANT" rg -n -U 'def threadSlotSet [^\n]*(\n([ \t][^\n]*)?){0,3}\n  let target := threadSlotRetireTarget st tid\.toObjId slot\n  retireFinalObject executingCore target \(recorderFor st target tid\.toObjId slot\)\n    \(threadSlotCopied st tid slot srcCNode srcSlot rights data\)' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
+run_check "INVARIANT" rg -n -U 'def threadSlotSet [^\n]*(\n([ \t][^\n]*)?){0,3}\n  let target := threadSlotRetireTarget st tid\.toObjId slot\n  retireFinalObject executingCore target \(st\.slotFinalObject tid\.toObjId slot\)\n    \(threadSlotCopied st tid slot srcCNode srcSlot rights data\)' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 run_check "INVARIANT" rg -n -U 'def copyThreadSpacesPerform [^\n]*(\n([ \t][^\n]*)?){0,3}\n  threadSlotSet executingCore\n    \(threadSlotSet executingCore\n      \(threadSlotSet executingCore st tid TCB\.cspaceRootSlot cnCNode cnSlot TCB\.cspaceRootRights\n        cnData\)\n      tid TCB\.vspaceRootSlot vrCNode vrSlot TCB\.vspaceRootRights 0\)\n    tid TCB\.faultHandlerSlot fhCNode fhSlot TCB\.faultHandlerRights 0' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
 run_negative_check "INVARIANT" rg -n 'threadSlotCopied \(threadSlotCopied' SeLe4n
 run_check "INVARIANT" rg -n '^theorem threadSlotSet_preserves_capabilityInvariantBundle ' SeLe4n/Kernel/Capability/Invariant/Preservation/ThreadSpaceCopy.lean
@@ -5773,7 +5768,6 @@ run_check "INVARIANT" rg -n '^theorem threadSlotSet_preserves_projection ' SeLe4
 run_check "INVARIANT" rg -n -U 'theorem copyThreadSpaces_preserves_projection [^\n]*(\n([ \t][^\n]*)?){0,4}\n    \(hHid : ∀ s ∈ \[TCB\.cspaceRootSlot, TCB\.vspaceRootSlot, TCB\.faultHandlerSlot\],\n      threadSlotHidden ctx observer st vtid\.val s\)' SeLe4n/Kernel/InformationFlow/Invariant/Operations.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_objects_of_excluded ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_tables ' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n '^theorem retireFinalObject_untypedRecordsChild ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem slotRetireTarget_names ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^  runPassiveRetireChecks$' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n 'deleting the \{name\}.s last capability retires it from the store and the untyped.s list' tests/VSpaceCapabilityBindingSuite.lean
@@ -5811,7 +5805,7 @@ run_check "INVARIANT" rg -n '^  \| \.tcbSetSpace           => some \.write$' SeL
 run_check "INVARIANT" rg -n '^theorem lockSet_tcbSetSpace_size_le($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/Deadlock.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_consistent_tcbSetSpace($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n 'runSetSpaceChecks$' tests/VSpaceCapabilityBindingSuite.lean
-run_check "INVARIANT" rg -n 'a carve through a childless duplicate over recorded objects is refused' tests/VSpaceCapabilityBindingSuite.lean
+run_check "INVARIANT" rg -n 'a carve over an untyped whose range has a stranded object is refused' tests/VSpaceCapabilityBindingSuite.lean
 # WS-ZA ZA5.4 part 13 (v0.36.124): an untyped capability is derived by seL4's
 # rule on every path — refused with children, the source set full otherwise —
 # and the free-index write is declared as a write of the source's CNode.
@@ -5884,7 +5878,7 @@ run_check "INVARIANT" rg -n -U 'def cspaceDeleteThenFinalise [^\n]*(\n([ \t][^\n
 run_check "INVARIANT" rg -n -U 'def pageTablesOrphaned [^\n]*(\n([ \t][^\n]*)?)*          if Architecture\.pageTableInstallLive st id then\n            \(id, inst\) :: acc' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_negative_check "INVARIANT" rg -n -U 'def pageTablesOrphaned [^\n]*(\n([ \t][^\n]*)?)*carvedSubtreeUnreferenced' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n -U '^@\[inline\] def slotPageTables \(st : SystemState\) \(addr : CSpaceAddr\) : List SeLe4n\.ObjId :=\n  match \(st\.slotCapAt addr\)\.bind \(capabilityPageTable st\) with\n  \| some id => if st\.capIsFinal addr\.cnode addr\.slot then \[id\] else \[\]\n  \| none => \[\]$' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U 'def cspaceDeleteTeardownAtTable [^\n]*(\n([ \t][^\n]*)?)*      \| some _ =>\n        let target := slotRetireTarget st cnode slot\n        let recorder := recorderFor st target cnode slot\n        retireFinalisedObject executingCore target recorder\n          \(if st\.capIsFinal cnode slot then\n            let st1 := cspaceDeletePerformAt cnode slot st\n            if Architecture\.pageTableInstallLive st1 tableId then\n              finaliseInstalledTableCells executingCore tableId st1\n            else st1\n          else cspaceDeletePerformAt cnode slot st\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U 'def cspaceDeleteTeardownAtTable [^\n]*(\n([ \t][^\n]*)?)*      \| some _ =>\n        let target := slotRetireTarget st cnode slot\n        let finalWord := st\.slotFinalObject cnode slot\n        retireFinalisedObject executingCore target finalWord\n          \(if st\.capIsFinal cnode slot then\n            let st1 := cspaceDeletePerformAt cnode slot st\n            if Architecture\.pageTableInstallLive st1 tableId then\n              finaliseInstalledTableCells executingCore tableId st1\n            else st1\n          else cspaceDeletePerformAt cnode slot st\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # The compiled finalisation of one table is the specification's, proven equal;
 # any case it does not write in place takes the specification.
 run_check "INVARIANT" rg -n -U '^theorem finaliseInstalledTableCells_eq [^\n]*\n[^\n]*\n    finaliseInstalledTableCells ec tableId st = finaliseDestroyedCapabilitiesState ec \[tableId\] \[\] st :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -10580,16 +10574,16 @@ run_check "INVARIANT" rg -n '^  hLifecycleConsistent := SystemState\.bootEmpty_b
 # count given the free ids its refusal asked of the range; the boot bundle
 # takes the started boot's count, proved from the placed ranges, whose check
 # leaves the boot VSpace root its id.
-run_check "INVARIANT" rg -n -U '^structure SystemState\.bookkeepingAgrees \(st : SystemState\) : Prop\n    extends toUnbounded : SystemState\.bookkeepingAgreesUnbounded st where\n  poolsFresh : st\.idPoolsFresh\n  poolsPlaced : idPoolsPlaced st\.idPools\n  poolsCounted : st\.idPoolsCounted$' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n -U '^structure SystemState\.bookkeepingAgreesBut \(st : SystemState\) \(p : SeLe4n\.ObjId → Prop\) : Prop\n    extends toUnbounded : SystemState\.bookkeepingAgreesUnbounded st where\n  poolsFresh : st\.idPoolsFresh\n  poolsPlaced : idPoolsPlaced st\.idPools\n  poolsCounted : st\.idPoolsCounted\n  indexBounded : st\.objectIndexBounded\n  carvesPooled : carvesPooled st\.cdt\.carves st\.idPools p$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^def SystemState\.idPoolsCounted \(st : SystemState\) : Prop :=\n  st\.objectIndex\.length \+ idPoolsFreeCount st\.idPools ≤ maxObjects$' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^theorem SystemState\.bookkeepingAgrees\.countBounded \{st : SystemState\}\n    \(h : SystemState\.bookkeepingAgrees st\) : st\.objectIndex\.length ≤ maxObjects :=$' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n -U '^theorem SystemState\.bookkeepingAgreesBut\.countBounded \{p : SeLe4n\.ObjId → Prop\} \{st : SystemState\}\n    \(h : SystemState\.bookkeepingAgreesBut st p\) : st\.objectIndex\.length ≤ maxObjects :=$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^def SystemState\.idPoolsFresh \(st : SystemState\) : Prop :=\n  ∀ \(k : Nat\) \(p : ObjIdPool\), st\.idPools\[k\]\? = some p → ∀ x ∈ p\.free\.toList,\n    st\.objects\[x\]\? = none$' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^theorem storeObject_preserves_bookkeepingAgrees\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hSome : \(st\.objects\[id\]\?\)\.isSome\)' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n -U '^theorem storeObject_preserves_bookkeepingAgrees \{p : SeLe4n\.ObjId → Prop\}\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n    \(hSome : \(st\.objects\[id\]\?\)\.isSome\)' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees \{src dst : CSpaceAddr\}\n    \{req : CarveRequest\} \{count : Nat\} \{st : SystemState\} \(hReady : st\.retypeReady\)\n    \(hR : untypedRetypeWindowRefusal st src dst req count = none\) :\n[^\n]*\n  have hInv := hReady\.objectsInv\n  have hB := hReady\.bookkeeping\n  have hD := untypedRetypeWindowRefusal_none_drawable hR$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
 run_check "INVARIANT" rg -n -U '    fun _ _ => untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hR$' SeLe4n/Kernel/MappingRecordStage/Retype.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_idPoolsCounted($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n -U '^    \(bootFromPlatformCheckedStartedFor_idPoolsSound cores config ist h\)\.2\n    \(bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h\)$' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed⟩, hNtfnLinks⟩' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^def objIdRangesPlaced \(config : PlatformConfig\) : Bool :=\n  extentsPairwiseDisjoint config\.objIdRanges &&\n    decide \(extentsTotalSize config\.objIdRanges \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n      InterruptLineSet\.capacity \+ 1 ≤ maxObjects\) &&$' SeLe4n/Platform/Boot.lean
 # No global count refuses a carve: neither the window's refusal nor a carve's
 # admission nor the caller-id carve reads `maxObjects`.
@@ -19859,7 +19853,7 @@ run_negative_check "INVARIANT" rg -n '^(noncomputable )?def (lifecycleRetypeObje
 run_negative_check "INVARIANT" rg -n '^  \| lifecycleRetype\s*$' SeLe4n/Model/Object/Types.lean
 # The carve's per-kind facts: every kind's object, its type, its identity and the
 # capability it mints are one request's answers.
-run_check "INVARIANT" rg -n '^noncomputable def CarveRequest\.object \(untypedId childId : SeLe4n\.ObjId\)' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n '^noncomputable def CarveRequest\.object \(childId : SeLe4n\.ObjId\)' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem CarveRequest\.object_objectType ' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem CarveRequest\.object_embeddedIdentityMatches ' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem CarveRequest\.capability_eq ' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -20766,7 +20760,7 @@ run_check "INVARIANT" rg -n -U '    cnodeCapGeometry st ∧ st\.objects\.invExt 
 run_check "INVARIANT" rg -n -U '  if revoking then ⟨st\.slotLinkNodeWord src srcSlot \.firstChild⟩ else src$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem linkDescendantsOf_eq($|[ ({:\[\]])' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def spliceDeletedCdtNode($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Operations.lean
-run_check "INVARIANT" rg -n -U '    \| \.ok \(\(\), st.\) => \.ok \(\(\), spliceDeletedCdtNode st. addr\)' SeLe4n/Kernel/Capability/Operations.lean
+run_check "INVARIANT" rg -n -U '    \| \.ok \(\(\), st.\) =>\n      \.ok \(\(\), spliceDeletedCdtNode \(st.\.loseCarve \(st\.slotFinalObject addr\.cnode addr\.slot\)\) addr\)' SeLe4n/Kernel/Capability/Operations.lean
 run_check "INVARIANT" rg -n -U '  cn\.foldCells st \(fun acc slot _cap =>\n    spliceDeletedCdtNode acc \{ cnode := cnodeId, slot := slot \}' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 run_check "INVARIANT" rg -n -U '    if CNode\.revokeTargetLocalKeeps sourceSlot target slot cap then acc\n    else spliceDeletedCdtNode acc \{ cnode := cnodeId, slot := slot \}' SeLe4n/Kernel/Capability/Operations.lean
 run_check "INVARIANT" rg -n -U '            \| \.ok \(\(\), st..\) =>\n                \.ok \(\(\), detachRevokedSlots st.. addr\.cnode cn addr\.slot parent\.target\)' SeLe4n/Kernel/Capability/Operations.lean
@@ -20803,7 +20797,7 @@ run_check "INVARIANT" rg -n -U '^@\[inline\] def cdtAppendRoot \(st : SystemStat
 run_check "INVARIANT" rg -n '^theorem cdtSplice_agree \{st : SystemState\}' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^theorem cdtMove_agree \{st : SystemState\}' SeLe4n/Model/SlotLinks.lean
 run_check "INVARIANT" rg -n '^theorem cdtAppendRoot_agree \{st : SystemState\}' SeLe4n/Model/SlotLinks.lean
-run_check "INVARIANT" rg -n -U '^def bootDerivationTreeSound \(st : SystemState\) : Prop :=\n  cdtCompleteness st ∧ cdtAcyclicity st ∧ cdtLinksAgree st ∧ st\.CapTreeShape ∧\n    capTargetKindBacked st ∧ cnodeCapGeometry st$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^def bootDerivationTreeSound \(st : SystemState\) : Prop :=\n  cdtCompleteness st ∧ cdtAcyclicity st ∧ cdtLinksAgree st ∧ st\.CapTreeShape ∧\n    capTargetKindBacked st ∧ cnodeCapGeometry st ∧ st\.cdt\.carves = CarveRecords\.empty$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^def bootLinkedShape($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem proofLayerInvariantBundle_of_bootLinkedShape($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '        match a\.roots\.find\? \(fun q => decide \(q\.2 = cap\.namedObject\)\) with\n        \| some q => \{ a with st := a\.st\.cdtAddChild q\.1 r \.copy, done := r :: a\.done \}\n        \| none =>\n            \{ st := a\.st\.cdtAppendRoot a\.last r, last := some r, done := r :: a\.done,' SeLe4n/Platform/Boot/CapabilityLinks.lean
@@ -20964,13 +20958,12 @@ run_check "INVARIANT" rg -n 'a reply capability naming an installed non-Reply is
 run_check "INVARIANT" rg -n '^def untyped\? \(o : KernelObject\) : Option UntypedObject :=$' SeLe4n/Model/ObjectSlots.lean
 run_check "INVARIANT" rg -n '^      post\.tcbSlots = pre\.tcbSlots ∧ post\.untyped\? = pre\.untyped\?$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n '^    \(hUntyped : obj\.untyped\? = pre\.untyped\? := by rfl\)' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '^inductive CarvedFrom \(ut : SeLe4n\.ObjId → Option UntypedObject\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^  chainLinear : ∀ u p r, untypedCapAt cap ut p u → untypedCapAt cap ut r u →\n    p = r ∨ CapDerivationTree\.CdtChildReachable cdt p r ∨\n      CapDerivationTree\.CdtChildReachable cdt r p$' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^  chainFirst : ∀ u p r, untypedCapAt cap ut p u → untypedCapAt cap ut r u →\n    CapDerivationTree\.CdtChildReachable cdt p r →\n    ∃ c, \(cdt\.childrenOf p\)\.head\? = some c ∧ untypedCapAt cap ut c u ∧' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^  notFullLeaf : ∀ p c u U, ¬ off p → cap p = some c → c\.target = \.object u → ut u = some U →\n    c\.freeIndex < U\.regionSize →\n    ∀ r, CapDerivationTree\.CdtChildReachable cdt p r → ¬ untypedCapAt cap ut r u$' SeLe4n/Model/SlotTreeShape.lean
-run_check "INVARIANT" rg -n -U '^  carvedBelow : ∀ u x, CarvedFrom ut u x → ∀ p r, untypedCapAt cap ut p u → namesAt cap r x →\n    CapDerivationTree\.CdtChildReachable cdt p r$' SeLe4n/Model/SlotTreeShape.lean
-run_check "INVARIANT" rg -n -U '^  childLive : ∀ u U, ut u = some U → ∀ ch ∈ U\.children,\n    present ch\.objId ∧ isIrqNodeObjId InterruptLineSet\.capacity ch\.objId = false$' SeLe4n/Model/SlotTreeShape.lean
-run_check "INVARIANT" rg -n -U '^  childUnique : ∀ u v U V, ut u = some U → ut v = some V → ∀ ch ∈ U\.children,\n    ∀ ch. ∈ V\.children, ch\.objId = ch.\.objId → u = v$' SeLe4n/Model/SlotTreeShape.lean
+run_check "INVARIANT" rg -n -U '^  carvedBelow : ∀ u x, CarvedFrom cdt\.carves u x → ∀ p r, untypedCapAt cap ut p u → namesAt cap r x →\n    CapDerivationTree\.CdtChildReachable cdt p r$' SeLe4n/Model/SlotTreeShape.lean
+run_check "INVARIANT" rg -n -U '^  childLive : ∀ u x, recordsChild cdt\.carves u x →\n    present x ∧ isIrqNodeObjId InterruptLineSet\.capacity x = false$' SeLe4n/Model/SlotTreeShape.lean
+run_check "INVARIANT" rg -n -U '^  childUnique : ∀ u v x, recordsChild cdt\.carves u x → recordsChild cdt\.carves v x → u = v$' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^abbrev CapTreeShapeOff \(st : SystemState\) \(a : SlotRef\) : Prop :=\n  TreeShapeOver st\.cdt st\.slotCapAt st\.objectPresent st\.getUntyped\? \(· = a\)$' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^theorem addChild \(h : TreeShapeOver cdt cap present ut \(fun _ => False\)\) \{src dst : SlotRef\}(\n([ \t][^\n]*)?)*    TreeShapeOver cdt. cap. present. ut \(· = src\) := by$' SeLe4n/Model/SlotTreeShape.lean
 run_check "INVARIANT" rg -n -U '^def capabilityBundleOffSource \(st : SystemState\) \(src : SlotRef\) : Prop :=\n  capabilityBundleOffLinks st ∧ cdtLinksAgree st ∧ SystemState\.CapTreeShapeOff st src$' SeLe4n/Kernel/Capability/Invariant/Defs.lean
@@ -20982,12 +20975,10 @@ run_check "INVARIANT" rg -n -U '^theorem cspaceMintWithCdt_preserves_capabilityI
 run_check "INVARIANT" rg -n -U '^theorem ipcTransferSingleCap_preserves_capabilityInvariantBundle[^\n]*(\n([ \t][^\n]*)?)*  have hMid := capabilityBundleOffSource_of_linkReach [^\n]*(\n([ \t][^\n]*)?)*    exact untypedSourceSetFull_preserves_capabilityInvariantBundle _ srcNode cnS cap hMid ' SeLe4n/Kernel/Capability/Invariant/Preservation/BadgeIpcCapsAndCdtMaps.lean
 run_check "INVARIANT" rg -n '^theorem untypedStage_authority_leaf($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
 run_check "INVARIANT" rg -n '^theorem untypedStage_fresh_child($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
-run_check "INVARIANT" rg -n '^theorem CarveRequest\.object_untyped_children($|[ ({:\[\]])' SeLe4n/Kernel/Capability/Invariant/Preservation/Carve.lean
 run_check "INVARIANT" rg -n -U '^theorem threadSlotFilled_preserves_capabilityInvariantBundle[^\n]*(\n([ \t][^\n]*)?)*    \(hNotUt : ∀ u, cap\.target = \.object u → st\.getUntyped\? u = none\) :' SeLe4n/Kernel/Capability/Invariant/Preservation/ThreadSpaceCopy.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^theorem startInitialThreads_untypedsSole($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -n -U '^  have hSole := startInitialThreads_untypedsSole _ _ _ hStart\n    ⟨bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase,\n      bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved cores config base hBase⟩\n  obtain ⟨hListed0, hLive0, hUnique0, hUncarved0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _' SeLe4n/Platform/Boot/InitialThreads.lean
+run_check "INVARIANT" rg -n '^theorem startInitialThreads_untypedCapUnique($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
+run_check "INVARIANT" rg -n -U '^  have hSole := startInitialThreads_untypedCapUnique _ _ _ hStart\n    \(bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase\)\n  obtain ⟨hListed0, hLive0, hUnique0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _' SeLe4n/Platform/Boot/InitialThreads.lean
 run_negative_check "INVARIANT" rg -n '\bstoreObject_absent_preserves_capabilityInvariantBundle\b' SeLe4n
 
 # --- The tables that named objects by id, and the objects' back-links to them ---

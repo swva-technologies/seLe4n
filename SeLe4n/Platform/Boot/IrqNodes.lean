@@ -365,7 +365,9 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
       (fun i e _ hq => createBootObject_bootQuiescentFields i e hq) ist hFields,
     asidShape_of_rootsKept (installIrqNodes_asidLookup hFresh) (fun oid root hr => ?_)
       (fun oid root hR => ?_) hAsidShape,
-    untypedRegionsDisjoint_of_untyped_subset hUnt fun oid ut hO => ?_,
+    untypedRegionsDisjoint_of_untyped_subset hUnt (congrArg CapDerivationTree.carves
+      ((installIrqNodes_induct (fun i => bootQuiescentFields i.state) n
+        (fun i e _ hq => createBootObject_bootQuiescentFields i e hq) ist hFields).1.trans hFields.1.symm)) fun oid ut hO => ?_,
     ⟨rq, re, rp, (installIrqNodes_scheduler n ist).trans hSch⟩,
     SystemState.runQueueRefined_of_frame
       (fun c t => SystemState.runLinkOn_of_getTcb? (hTcb t) c)
@@ -422,7 +424,6 @@ theorem installIrqNodes_linkInputs {n : Nat} {ist : IntermediateState}
     (hLive : ∀ r o, SystemState.namesAt ist.state.slotCapAt r o → ist.state.objectPresent o)
     (hUnique : ∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r')
-    (hUncarved : ∀ u U, ist.state.getUntyped? u = some U → U.children = [])
     (hNamedU : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u) :
     let st := (installIrqNodes n ist).state
@@ -430,16 +431,14 @@ theorem installIrqNodes_linkInputs {n : Nat} {ist : IntermediateState}
     (∀ r o, SystemState.namesAt st.slotCapAt r o → st.objectPresent o) ∧
     (∀ u r r', SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r' u → r = r') ∧
-    (∀ u U, st.getUntyped? u = some U → U.children = []) ∧
     (∀ r u, SystemState.namesAt st.slotCapAt r u → st.getUntyped? u ≠ none →
       SystemState.untypedCapAt st.slotCapAt st.getUntyped? r u) := by
   intro st
   have hC : st.slotCapAt = ist.state.slotCapAt := installIrqNodes_slotCapAt hFresh
   have hU : st.getUntyped? = ist.state.getUntyped? := installIrqNodes_getUntyped? hFresh
-  refine ⟨fun r hr => hListed r (by rw [← hC]; exact hr), fun r o hn => ?_, ?_, ?_, ?_⟩
+  refine ⟨fun r hr => hListed r (by rw [← hC]; exact hr), fun r o hn => ?_, ?_, ?_⟩
   · rw [hC] at hn; exact installIrqNodes_objectPresent hFresh o (hLive r o hn)
   · rw [hC, hU]; exact hUnique
-  · rw [hU]; exact hUncarved
   · rw [hC, hU]; exact hNamedU
 
 -- ============================================================================

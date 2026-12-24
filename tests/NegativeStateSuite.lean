@@ -202,7 +202,6 @@ private def f2UntypedState : SystemState :=
     |>.withObject f2UntypedObjId (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x10000)
       regionSizeWord := 256
-      children := []
       isDevice := false
     })
     |>.withObject f2UntypedAuthCnode (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
@@ -224,7 +223,6 @@ private def f2DeviceState : SystemState :=
     |>.withObject f2DeviceUntypedId (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x20000)
       regionSizeWord := 4096
-      children := []
       isDevice := true
     })
     |>.withObject f2UntypedAuthCnode (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
@@ -933,7 +931,6 @@ private def runUntypedF2NegativeChecks : IO Unit := do
       |>.withObject f2UntypedObjId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10001)  -- deliberately misaligned (not 4KB-aligned)
         regionSizeWord := 8192
-        children := []
         isDevice := false
       })
       |>.withObject f2UntypedAuthCnode (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
@@ -2521,7 +2518,6 @@ def runWSH16LifecycleChecks : IO Unit := do
       |>.withObject fullRegionUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
         regionSizeWord := 16
-        children := []
         isDevice := false
       })
       |>.withObject fullRegionCnodeId (.cnode (CNode.ofList 2 [
@@ -2560,7 +2556,6 @@ def runWSH16LifecycleChecks : IO Unit := do
       |>.withObject deviceUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x20000)
         regionSizeWord := 8192
-        children := []
         isDevice := true     -- device untyped
       })
       |>.withObject deviceCnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
@@ -3802,7 +3797,6 @@ private def runS2HLifecycleErrorTests : IO Unit := do
       |>.withObject exhaustedUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
         regionSizeWord := 16
-        children := []
         isDevice := false
       })
       |>.withObject exhaustedAuthCnode (.cnode (CNode.ofList 2 [
@@ -4739,11 +4733,10 @@ private def runOffBoardInterruptLineChecks : IO Unit := do
       SeLe4n.Kernel.Architecture.deviceInterruptLine st 287 == true &&
       SeLe4n.Kernel.Architecture.deviceInterruptLine st 288 == false)
 
-/-- **A final delete of an untyped with children splices it out**, as seL4's
-derivation tree does: untyped 30 records untyped 31 at offset 0x1000, and 31
-records endpoint 32 at 0 and untyped 33 at 0x200.  Deleting the last capability
-to 31 retires it; 30 then records 32 and 33 at 0x1000 and 0x1200, and 33 names
-30 as its parent. -/
+/-- **A final delete of an untyped leaves what was carved from it**, as seL4's
+does: untyped 31 lies in untyped 30, and endpoint 32 and untyped 33 lie in 31.
+Deleting the last capability to 31 retires it alone; its children stay as they
+were. -/
 private def runUntypedRetireSpliceChecks : IO Unit := do
   let cnId : SeLe4n.ObjId := ⟨10⟩
   let u0 : SeLe4n.ObjId := ⟨30⟩
@@ -4757,37 +4750,25 @@ private def runUntypedRetireSpliceChecks : IO Unit := do
           [(SeLe4n.Slot.ofNat 0, (Capability.of (.object u1) rw))]))
       |>.withObject u0 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x100000)
-          regionSizeWord := 0x4000
-          children := [{ objId := u1, offset := 0x1000, size := 0x1000 }] })
+          regionSizeWord := 0x4000 })
       |>.withObject u1 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101000)
-          regionSizeWord := 0x1000
-          parentWord := u0.word
-          children := [{ objId := epId, offset := 0, size := 0x100 },
-            { objId := u2, offset := 0x200, size := 0x200 }] })
+          regionSizeWord := 0x1000 })
       |>.withObject epId (.endpoint {})
       |>.withObject u2 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101200)
-          regionSizeWord := 0x200
-          parentWord := u1.word })
+          regionSizeWord := 0x200 })
       |>.buildChecked)
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 0 }
-  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.word &&
-      SeLe4n.Kernel.slotRetireRecorder st cnId addr.slot == u0.word do
-    throw <| IO.userError "the final capability to untyped 31 must retire it, recorded by 30"
+  unless SeLe4n.Kernel.slotRetireTarget st cnId addr.slot == u1.word do
+    throw <| IO.userError "the final capability to untyped 31 must retire it"
   match SeLe4n.Kernel.cspaceDeleteSlotFinalising bootCoreId addr st with
   | .error e => throw <| IO.userError s!"the final delete of untyped 31 must succeed, got {repr e}"
   | .ok ((), st') =>
-    let kids := match st'.getUntyped? u0 with
-      | some U => U.children.map fun c => (c.objId, c.offset)
-      | none => []
     unless (st'.getObject? u1).isNone && (st'.getObject? epId).isSome &&
-        kids == [(epId, 0x1000), (u2, 0x1200)] do
-      throw <| IO.userError
-        s!"the recorder must adopt the retired untyped's children, rebased; got {repr kids}"
-    unless (st'.getUntyped? u2).map (·.parent) == some (some u0) do
-      throw <| IO.userError "the adopted child untyped must name the recorder as its parent"
-  IO.println "positive check passed [a final untyped delete splices its children into the recorder]"
+        (st'.getUntyped? u2).isSome && (st'.getUntyped? u0).isSome do
+      throw <| IO.userError "the delete must retire untyped 31 and nothing else"
+  IO.println "positive check passed [a final untyped delete retires the untyped and keeps its children]"
 
 end SeLe4n.Testing
 

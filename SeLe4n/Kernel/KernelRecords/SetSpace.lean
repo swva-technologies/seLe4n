@@ -38,9 +38,12 @@ theorem threadSlotCopied {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     RecordsFrame st (_root_.SeLe4n.Kernel.threadSlotCopied st tid slot srcCNode srcSlot rights data) := by
   have hPre := (SystemState.getTcb?_eq_some_iff st tid t).mp hT
   have F1 := storeObject hInv (threadSlotCleared_store hT slot) (by rw [hPre]; rfl)
-  have F2 := F1.trans (withCdt _ ((threadSlotCleared tid.toObjId slot st).cdt.spliceNode
+  have F2 := F1.trans (withCdt _ (((threadSlotCleared tid.toObjId slot st).loseCarve
+    (st.slotFinalObject tid.toObjId slot)).cdt.spliceNode
     { cnode := tid.toObjId, slot := slot }) F1.invExt)
-  have F3 := F2.trans (of_linkReach (spliceDeletedCdtNode_reach _ _) F2.invExt)
+  have F3 := F2.trans (of_linkReach (spliceDeletedCdtNode_reach
+    ((threadSlotCleared tid.toObjId slot st).loseCarve (st.slotFinalObject tid.toObjId slot))
+    { cnode := tid.toObjId, slot := slot }) F2.invExt)
   rcases threadSlotCopied_cases st tid slot srcCNode srcSlot rights data with ⟨-, e⟩ | ⟨cap, -, e⟩
   · rw [e]; exact F3
   · rw [e]
@@ -53,15 +56,15 @@ end RecordsFrame
 /-- **The retire of a final object carries the records** once the reply-waiter
 queues are carried: it keeps the teardown's well-formedness, leaves no thread
 that was not one before, and writes no machine state. -/
-theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target recorder : UInt64)
+theorem retireFinalObject_kernelRecordsSound (ec : Concurrency.CoreId) (target finalWord : UInt64)
     {s : SystemState} (h : s.kernelRecordsSound)
-    (hRW : (retireFinalObject ec target recorder s).replyWaitersConsistent) :
-    (retireFinalObject ec target recorder s).kernelRecordsSound :=
-  have hT := retireFinalObject_preserves_teardownWellFormed ec target recorder s h.1
+    (hRW : (retireFinalObject ec target finalWord s).replyWaitersConsistent) :
+    (retireFinalObject ec target finalWord s).kernelRecordsSound :=
+  have hT := retireFinalObject_preserves_teardownWellFormed ec target finalWord s h.1
   ⟨hT.1, hRW,
-    (FaultsStayParked.of_tcb_back fun _ _ hT => retireFinalObject_tcb_back ec target recorder s
+    (FaultsStayParked.of_tcb_back fun _ _ hT => retireFinalObject_tcb_back ec target finalWord s
       (KernelRecords.objects_invExt h) hT).preserves h.2.2.1,
-    h.2.2.2.of_eq (by rw [(retireFinalObject_fields ec target recorder s).2.2])⟩
+    h.2.2.2.of_eq (by rw [(retireFinalObject_fields ec target finalWord s).2.2])⟩
 
 /-- **A thread space slot's set carries the records**, the reachable state
 carrying the reply-waiter queues. -/

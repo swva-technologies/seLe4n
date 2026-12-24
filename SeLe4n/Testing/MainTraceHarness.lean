@@ -99,7 +99,6 @@ def bootstrapState : SystemState :=
     |>.withObject demoUntyped (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x100000)
       regionSizeWord := 16384
-      children := []
       isDevice := false
     })
     |>.withRunnable [⟨1⟩, ⟨12⟩]
@@ -865,10 +864,12 @@ private def runUntypedMemoryTrace (counter : IO.Ref Nat) (st0 : SystemState) : I
   | .ok (childEp, stRetyped) =>
       IO.println s!"[UMT-002] retype-from-untyped success object kind: {reprStr <| stRetyped.getObjectType? childEp}"
       -- Check the authority capability's free index advanced
+      let authRef : SlotRef := { cnode := untypedAuthSlot.cnode, slot := untypedAuthSlot.slot }
+      let carved := (linkedDerivationEdges stRetyped).filter (·.1 == authRef)
       match stRetyped.getUntyped? demoUntyped, stRetyped.lookupSlotCap untypedAuthSlot with
-      | some ut, some cap =>
+      | some _, some cap =>
           IO.println s!"[UMT-003] untyped free index after retype: {cap.freeIndex}"
-          IO.println s!"[UMT-004] untyped children count: {ut.children.length}"
+          IO.println s!"[UMT-004] untyped children count: {carved.length}"
       | _, _ => IO.println "[UMT-005] untyped object missing after retype"
       -- F2-02: Retype a second object from the same untyped.  WS-ZA ZA5.4
       -- part 14: a second endpoint, since a kernel object is carved on a
@@ -908,7 +909,7 @@ private def runUntypedMemoryTrace (counter : IO.Ref Nat) (st0 : SystemState) : I
   let stDevice : SystemState := withTraceIdRange <|
     st0.withObjectStored deviceUntypedId (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x200000), regionSizeWord := 8192,
-          children := [], isDevice := true })
+          isDevice := true })
         -- WS-RR RR8.16 (`v0.35.201`): eight addressable slots — this variant
         -- holds capabilities at 0, 5, 6 and 7.
         |>.withObjectStored ⟨10⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 3 ([

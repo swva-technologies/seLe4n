@@ -90,9 +90,11 @@ structure ObservableState where
   /-- WS-SX SX53.1 part 7: each id range's extent and free ids, pool by pool,
       where the observer can see the range (its first id): a carve takes its
       id from its untyped's range and a delete returns one there, so which
-      ids of a range are free is the range's label's state
+      ids of a range are free is the range's label's state, and so is whether
+      an object of the range was left in the store by its last capability's
+      delete (`ObjIdPool.stranded`), which a reset reads
       (`projectFreeIds`). -/
-  freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId)
+  freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId × Bool)
   /-- WS-SX SX53.2 part 2, part 5, part 8: **each slot of the ASID pool table
       the observer can see**, the pool object it names, where that object is
       one the observer can see (`asidPoolObservable`; the slot's label is its
@@ -914,14 +916,14 @@ def memoryAddressObservable (ctx : LabelingContext) (observer : IfObserver)
       | some dom => securityFlowsTo (ownership.domainLabelOf dom) observer.clearance
 
 /-- WS-SX SX53.1 part 7: **the free ids of each id range the observer can
-see**, pool by pool: the range's extent and its free list where the range's
-first id is observable, nothing where it is not.  A range carries one label
+see**, pool by pool: the range's extent, its free list and its stranded mark
+where the range's first id is observable, nothing where it is not.  A range carries one label
 (`idPoolsLabelled`), so its first id's is every id's. -/
 def projectFreeIds (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
-    Nat → Option (Nat × Nat × List SeLe4n.ObjId) :=
+    Nat → Option (Nat × Nat × List SeLe4n.ObjId × Bool) :=
   fun k => (st.idPools[k]?).bind fun p =>
     if objectObservable ctx observer (SeLe4n.ObjId.ofNat p.base) then
-      some (p.base, p.size, p.free.toList)
+      some (p.base, p.size, p.free.toList, p.stranded)
     else none
 
 /-- WS-SX SX53.2 part 8: **whether the observer can see slot `k` of the ASID
@@ -1081,6 +1083,24 @@ theorem projectFreeIds_returnObjId {ctx : LabelingContext} {observer : IfObserve
       simp [hk, hB]
     · simp [hk]
 
+/-- **Marking a hidden object's range keeps the ranges the observer sees**: the
+range holds the object, so is hidden when the ranges are labelled. -/
+theorem projectFreeIds_strandObjId {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} {x : SeLe4n.ObjId} (hL : idPoolsLabelled ctx st)
+    (hx : objectObservable ctx observer x = false)
+    (h : st'.idPools = strandObjId st.idPools x) :
+    projectFreeIds ctx observer st' = projectFreeIds ctx observer st := by
+  funext k; unfold projectFreeIds; rw [h, strandObjId_getElem?]
+  cases hp : st.idPools[k]? with
+  | none => rfl
+  | some p =>
+    by_cases hk : poolIndexOf? st.idPools x = some k
+    · obtain ⟨q, hq, hhold⟩ := poolIndexOf?_holds hk
+      rw [hp] at hq; cases hq
+      have hB := hL.hidden hp hhold hx
+      simp [hk, hB]
+    · simp [hk]
+
 /-- **Pools `P` in place of `st`'s that are labelled and show the observer
 `st`'s free ids.** -/
 def freeIdsKept (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
@@ -1095,6 +1115,14 @@ theorem freeIdsKept_returnObjId {ctx : LabelingContext} {observer : IfObserver}
     freeIdsKept ctx observer st (returnObjId P x) :=
   ⟨idPoolsLabelled_of_extent h.1 (fun k => returnObjId_extent P x k),
     (projectFreeIds_returnObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
+
+/-- **Marking a hidden object's range keeps `freeIdsKept`.** -/
+theorem freeIdsKept_strandObjId {ctx : LabelingContext} {observer : IfObserver}
+    {st : SystemState} {x : SeLe4n.ObjId} (hx : objectObservable ctx observer x = false)
+    {P : Array ObjIdPool} (h : freeIdsKept ctx observer st P) :
+    freeIdsKept ctx observer st (strandObjId P x) :=
+  ⟨idPoolsLabelled_of_extent h.1 (fun k => strandObjId_extent P x k),
+    (projectFreeIds_strandObjId (st := { st with idPools := P }) h.1 hx rfl).trans h.2⟩
 
 /-- **A draw from a hidden untyped's pool keeps the free ids the observer
 sees**: the pool it pops holds the untyped, so is hidden when the ranges are

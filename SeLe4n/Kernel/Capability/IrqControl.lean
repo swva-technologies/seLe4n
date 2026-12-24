@@ -443,10 +443,11 @@ theorem irqHandlerSetNotification_deleteCopyAdmitted {line : Nat} {src : CSpaceA
     have hObj := (SystemState.getCNode?_eq_some_iff st _ cn).mp hG
     have hStore := SystemState.storeObject_cnode_eq_storeCNodeWith hObj (·.remove irqNodeSlot)
     have hInvC := storeObject_preserves_objects_invExt st _ _ _ hInv hStore
-    have hAg := (spliceDeletedCdtNode_agree hInvC (irqNodeAddr line)).1
+    have hAg := (spliceLostCdtNode_agree hInvC
+      (st.slotFinalObject (irqNodeId line) irqNodeSlot) (irqNodeAddr line)).1
     have hDel : cspaceDeletePerform (irqNodeAddr line) st =
-        spliceDeletedCdtNode (st.storeCNodeWith (irqNodeId line) (·.remove irqNodeSlot))
-          (irqNodeAddr line) := by
+        spliceDeletedCdtNode ((st.storeCNodeWith (irqNodeId line) (·.remove irqNodeSlot)).loseCarve
+          (st.slotFinalObject (irqNodeId line) irqNodeSlot)) (irqNodeAddr line) := by
       unfold cspaceDeletePerform slotCleared
       rw [show (irqNodeAddr line).cnode = irqNodeId line from rfl, hG]
       rfl
@@ -486,7 +487,8 @@ theorem irqHandlerSetNotification_deleteCopyAdmitted {line : Nat} {src : CSpaceA
     have hAd : cn'.slotAddressable irqNodeSlot = true := by
       rw [CNode.proj_eq_of_withoutLinks_eq (·.slotAddressable irqNodeSlot) hW]
       exact hSA
-    refine ⟨hLD, hU, ?_, by rw [hDel]; exact (spliceDeletedCdtNode_agree hInvC (irqNodeAddr line)).2⟩
+    refine ⟨hLD, hU, ?_, by rw [hDel]; exact (spliceLostCdtNode_agree hInvC
+      (st.slotFinalObject (irqNodeId line) irqNodeSlot) (irqNodeAddr line)).2⟩
     simp only [cspaceDstAdmitted, show (irqNodeAddr line).cnode = irqNodeId line from rfl,
       show (irqNodeAddr line).slot = irqNodeSlot from rfl, hG', hLk, hAd,
       Bool.and_true, Option.isNone_none]
@@ -581,12 +583,11 @@ theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : UInt64)
       fun n hn => retireFinalObject_getUntyped?_none ec T R s1 hInv1 (hU1 n hn), ?_⟩
     have hW := (retireFinalObject_frame ec T R s1 hInv1).2.2.2.2
     unfold cspaceDstAdmitted SystemState.getCNode? at hD1 ⊢
-    rcases hW dst.cnode with e | ⟨hx, -, -⟩ | ⟨U, U', -, hU0, -, -⟩ | ⟨_, _, _, -, -, -, hP0, -, -⟩
+    rcases hW dst.cnode with e | ⟨hx, -, -⟩ | ⟨_, _, _, -, -, -, hP0, -, -⟩
     · rw [e]; exact hD1
     · rcases hX with h0 | hne
-      · subst h0; unfold retireFinalObject; simp only [↓reduceIte]; exact hD1
+      · subst h0; rw [retireFinalObject_zero_objects]; exact hD1
       · exact absurd hx.symm hne
-    · rw [hU0] at hD1; cases hD1
     · rw [hP0] at hD1; cases hD1
 
 /-- **The node slot's notification capability, read**: the capability and the
@@ -618,8 +619,7 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
     zombieDeleteRun ec (irqNodeAddr line).cnode (irqNodeAddr line).slot st =
       if cspaceDeleteAdmitted (irqNodeAddr line) st then cspaceDeletePerform (irqNodeAddr line) st
       else retireFinalisedObject ec (slotRetireTarget st (irqNodeId line) irqNodeSlot)
-        (recorderFor st (slotRetireTarget st (irqNodeId line) irqNodeSlot) (irqNodeId line)
-          irqNodeSlot)
+        (st.slotFinalObject (irqNodeId line) irqNodeSlot)
         (cspaceDeletePerform (irqNodeAddr line) st) := by
   obtain ⟨c, n, ntf, hc, ht, hN⟩ := irqNodeHoldsNotificationCap_parts h
   have hON : st.objects[n]? = some (.notification ntf) :=

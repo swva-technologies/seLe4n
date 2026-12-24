@@ -191,7 +191,7 @@ theorem cspaceDeleteSlot_slotless_back {addr : CSpaceAddr} {st st' : SystemState
   obtain ⟨o, hO, hH, hS⟩ := cspaceDeleteSlotCore_ok hC
   have hIC := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
   have hkC : stC.objects[k]? = some x := by
-    rcases (spliceDeletedCdtNode_agree hIC addr).1 k with e | ⟨_, _, -, q, -⟩ | ⟨_, _, -, q, -⟩
+    rcases (spliceLostCdtNode_agree hIC (st.slotFinalObject addr.cnode addr.slot) addr).1 k with e | ⟨_, _, -, q, -⟩ | ⟨_, _, -, q, -⟩
     · rw [← e]; exact hk
     · rw [q] at hk; cases hk; cases hx
     · rw [q] at hk; cases hk; cases hx
@@ -312,9 +312,11 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
       | tcb t => exact .inr (.inr (.inl ⟨t, _, rfl, rfl, rfl⟩))
       | _ => simp [KernelObject.holdsSlots] at hH
     · exact .inl (storeObject_objects_ne st _ _ oid _ hK hInv hS)
-  have hSp := spliceDeletedCdtNode_agree hIC addr
-  have hIdx : (spliceDeletedCdtNode stC addr).objectIndexSet = stC.objectIndexSet := by
-    rw [spliceDeletedCdtNode_fields]
+  have hSp := spliceLostCdtNode_agree hIC (st.slotFinalObject addr.cnode addr.slot) addr
+  have hIdx : (spliceDeletedCdtNode
+      (stC.loseCarve (st.slotFinalObject addr.cnode addr.slot)) addr).objectIndexSet =
+      stC.objectIndexSet := by
+    rw [spliceDeletedCdtNode_fields]; rfl
   exact hCore.trans (of_agree hSp.1 hIdx)
 
 /-- **The teardown is one**: it writes roots as roots, tables as tables, and
@@ -387,9 +389,8 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
 
 /-- **What the retire of a final capability's object writes is hidden**
 (`retireFinalisedObject_preserves_projection`'s premises, for `target`): the
-object, the threads waiting on it, the thread a notification is bound to, what
-a thread's, a context's or a reply's finalisation writes, and the untypeds
-recording the object and the children it records. -/
+object, the threads waiting on it, the thread a notification is bound to, and
+what a thread's, a context's or a reply's finalisation writes. -/
 def retireHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (target : UInt64) : Prop :=
   target ≠ 0 →
@@ -400,30 +401,11 @@ def retireHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemSta
       ntfn.boundTCB = some t → objectObservable ctx observer t.toObjId = false) ∧
     threadFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
     schedContextFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
-    replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId) ∧
-    (∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
-      objectObservable ctx observer w = false) ∧
-    (∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      objectObservable ctx observer y = false)
+    replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)
 
 namespace spaceRootWrite
 
 variable {st s : SystemState}
-
-theorem getUntyped? (h : spaceRootWrite st s) (w : SeLe4n.ObjId) :
-    s.getUntyped? w = st.getUntyped? w := by
-  rw [SystemState.getUntyped?_eq_bind, SystemState.getUntyped?_eq_bind]
-  rcases h.2 w with e | ⟨c1, c2, p1, q1⟩ | ⟨u1, u2, p2, q2, -⟩ | ⟨r1, r2, p3, q3⟩ |
-      ⟨g1, g2, p4, q4⟩
-  · rw [e]
-  · rw [p1, q1]; rfl
-  · rw [p2, q2]; rfl
-  · rw [p3, q3]; rfl
-  · rw [p4, q4]; rfl
-
-theorem untypedRecordsChild (h : spaceRootWrite st s) (w x : SeLe4n.ObjId) :
-    SeLe4n.Kernel.untypedRecordsChild s w x = SeLe4n.Kernel.untypedRecordsChild st w x := by
-  unfold SeLe4n.Kernel.untypedRecordsChild; rw [h.getUntyped? w]
 
 theorem waitersHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
     (hW : SeLe4n.Kernel.waitersHidden ctx observer x st) :
@@ -473,11 +455,9 @@ theorem retireHidden (h : spaceRootWrite st s) {target : UInt64}
     (hH : SeLe4n.Kernel.retireHidden ctx observer st target) :
     SeLe4n.Kernel.retireHidden ctx observer s target := by
   intro h0
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := hH h0
+  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := hH h0
   refine ⟨b1, h.waitersHidden b2, fun ntfn t hN hB => b3 ntfn t ?_ hB,
-    h.threadFinaliseHidden b4, h.schedContextFinaliseHidden b5, h.replyFinaliseHidden b6,
-    fun w hw => b7 w (by rw [← h.untypedRecordsChild]; exact hw),
-    fun y hy => b8 y (by rw [← h.untypedRecordsChild]; exact hy)⟩
+    h.threadFinaliseHidden b4, h.schedContextFinaliseHidden b5, h.replyFinaliseHidden b6⟩
   rw [SystemState.getNotification?_eq_some_iff] at hN ⊢
   exact h.back hN (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
 
@@ -520,7 +500,8 @@ named, installed, and of each page it recorded (the teardown,
 `cspaceDeleteSlotTeardown_preserves_projection`); and what the retire of the
 object it was the final capability to writes (`retireHidden`, carried to the
 retire across the delete and the teardown, which write only CNodes, the space
-slots of threads, roots and page tables, `spaceRootWrite`).  The kernel
+slots of threads, roots and page tables, `spaceRootWrite`); and that object,
+whose range the retire marks when it leaves the object in the store.  The kernel
 invariants are the delete chain's own (`reachableDeleteBundle`,
 `teardownWellFormed`), the object index, and the donation flow the
 finalisations read.  The table detach clears the entry that named each detached
@@ -536,6 +517,9 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
       Architecture.resolveAsidRoot st p.asid = some (rid, r) →
         objectObservable ctx observer rid = false)
     (hRet : retireHidden ctx observer st (slotRetireTarget st addr.cnode addr.slot))
+    (hNamed : st.slotFinalObject addr.cnode addr.slot ≠ 0 →
+      objectObservable ctx observer
+        (⟨st.slotFinalObject addr.cnode addr.slot⟩ : SeLe4n.ObjId) = false)
     (hW : teardownWellFormed st) (hB : reachableDeleteBundle st)
     (hFlow : donationOwnerFlowsToHolder ctx st) (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
@@ -563,8 +547,8 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
   rw [retireFinalisedObject_preserves_projection ctx observer ec _ _ hB2.1 hB2.2.1.2.2
       (fun h0 => (hR2 h0).1) (fun h0 => (hR2 h0).2.1) (fun h0 => (hR2 h0).2.2.1)
       (fun h0 => (hR2 h0).2.2.2.1) (fun h0 => (hR2 h0).2.2.2.2.1)
-      (fun h0 => (hR2 h0).2.2.2.2.2.1) (hFr.donationOwnerFlowsToHolder hFlow) hValid hIdx2
-      hBlockingChainHigh (fun h0 => (hR2 h0).2.2.2.2.2.2.1) (fun h0 => (hR2 h0).2.2.2.2.2.2.2)
+      (fun h0 => (hR2 h0).2.2.2.2.2) (hFr.donationOwnerFlowsToHolder hFlow) hValid hIdx2
+      hBlockingChainHigh hNamed
       (idPoolsLabelled_of_idPools_eq hLabelled
         ((finaliseDestroyedCapabilities_idPools _ _ _ hF).trans (cspaceDeleteSlot_idPools hD)))
       (fun h0 => retiredRootPoolHidden_of_bindings hBL2 (hR2 h0).1),
@@ -587,6 +571,9 @@ theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : C
       Architecture.resolveAsidRoot st p.asid = some (rid, r) →
         objectObservable ctx observer rid = false)
     (hRet : retireHidden ctx observer st (slotRetireTarget st addr.cnode addr.slot))
+    (hNamed : st.slotFinalObject addr.cnode addr.slot ≠ 0 →
+      objectObservable ctx observer
+        (⟨st.slotFinalObject addr.cnode addr.slot⟩ : SeLe4n.ObjId) = false)
     (hW : teardownWellFormed st) (hB : reachableDeleteBundle st)
     (hFlow : donationOwnerFlowsToHolder ctx st) (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
@@ -599,7 +586,7 @@ theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : C
     (hTableLabels : tableLabelsFollowRoots ctx st) :
     projectState ctx observer st' = projectState ctx observer st := by
   rw [cspaceDeleteSlotZombie_of_leaf hLeaf] at hStep
-  exact cspaceDeleteSlotFinalising_preserves_projection hCNodeHigh hTables hPages hRet hW hB hFlow
+  exact cspaceDeleteSlotFinalising_preserves_projection hCNodeHigh hTables hPages hRet hNamed hW hB hFlow
     hValid hIdx hBlockingChainHigh hStep hLabelled hBL hTableLabels
 
 end FinalisingDeleteProjection

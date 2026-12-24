@@ -380,7 +380,7 @@ theorem detachIcacheBroadcast_eq_with (st : SystemState) :
 theorem detachIcacheBroadcast_ghostsKept (st : SystemState) :
     SystemState.ghostsKept (detachIcacheBroadcast st) st := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [detachIcacheBroadcast_eq_with] <;>
-    first | rfl | exact Nat.le_refl _ | (intro h; exact ⟨h, fun _ => rfl⟩)
+    first | rfl | exact ⟨rfl, rfl⟩ | exact Nat.le_refl _ | (intro h; exact ⟨h, fun _ => rfl⟩)
 
 @[simp] theorem detachIcacheBroadcast_objects (st : SystemState) :
     (detachIcacheBroadcast st).objects = st.objects := rfl

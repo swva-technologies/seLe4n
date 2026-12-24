@@ -1167,14 +1167,17 @@ theorem cspaceDeleteSlot_preserves_projection
     (hStep : cspaceDeleteSlot addr st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨stC, hCore, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' hStep
-  have hLeaf : projectState ctx observer (spliceDeletedCdtNode stC addr) =
-      projectState ctx observer stC :=
+  have hIC := cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore
+  generalize st.slotFinalObject addr.cnode addr.slot = named
+  have hLeaf : projectState ctx observer (spliceDeletedCdtNode (stC.loseCarve named) addr) =
+      projectState ctx observer (stC.loseCarve named) :=
     projectState_of_agreeOffDerivationLinks ctx observer
-      (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hObjInv hCore) addr).1
-      (by rw [spliceDeletedCdtNode_cdt]; exact spliceDeletedCdtNode_fields stC addr)
+      (spliceDeletedCdtNode_agree (st := stC.loseCarve named) hIC addr).1
+      (by rw [spliceDeletedCdtNode_cdt]; exact spliceDeletedCdtNode_fields _ addr)
       (by rw [spliceDeletedCdtNode, SystemState.cdtSplice_irqSignalLines])
   rw [hLeaf]
-  exact cspaceDeleteSlotCore_preserves_projection ctx observer addr st stC hAddrHigh hObjInv hCore
+  exact (show projectState ctx observer (stC.loseCarve named) = projectState ctx observer stC from rfl).trans
+    (cspaceDeleteSlotCore_preserves_projection ctx observer addr st stC hAddrHigh hObjInv hCore)
 
 /-- WS-H9: cspaceDeleteSlot preserves low-equivalence. -/
 theorem cspaceDeleteSlot_preserves_lowEquivalent
@@ -3320,10 +3323,10 @@ theorem timerTick_preserves_lowEquivalent
 
 /-- WS-K-F5: the carve (`untypedRetypeObject`) at non-observable targets preserves
 low-equivalence. The operation decomposes (via `untypedStage_ok_stores`)
-into a read-only `cspaceLookupSlot` followed by three stores — the child's
-record in the untyped, the new child, and (WS-ZA ZA5.4 part 13) the authority
-capability's advanced free index in its CNode. All three targets are
-non-observable, so each store preserves low-equivalence. -/
+into a read-only `cspaceLookupSlot` followed by two stores — the new child and
+(WS-ZA ZA5.4 part 13) the authority capability's advanced free index in its
+CNode. Both targets are non-observable, so each store preserves
+low-equivalence. -/
 theorem untypedStage_preserves_lowEquivalent
     (ctx : LabelingContext) (observer : IfObserver)
     (authority : CSpaceAddr)
@@ -3331,7 +3334,6 @@ theorem untypedStage_preserves_lowEquivalent
     (newObj : KernelObject) (allocSize : Nat)
     (s₁ s₂ s₁' s₂' : SystemState)
     (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hUntypedHigh : objectObservable ctx observer untypedId = false)
     (hChildHigh : objectObservable ctx observer childId = false)
     (hAuthorityHigh : objectObservable ctx observer authority.cnode = false)
     (hObjInv₁ : s₁.objects.invExt)
@@ -3340,29 +3342,20 @@ theorem untypedStage_preserves_lowEquivalent
     (hStep₂ : UntypedStage authority untypedId childId newObj allocSize s₂ s₂') :
     lowEquivalent ctx observer s₁' s₂' := by
   -- Decompose each step into constituent storeObject calls
-  obtain ⟨ut₁, ut₁', _, stUt₁, _, stCh₁, _, _, _, _, _, _, _, _, _, _, _, hStoreUt₁,
-    hStoreChild₁, _, hStoreIdx₁⟩ :=
+  obtain ⟨ut₁, _, stCh₁, _, _, _, _, _, _, _, _, _, _, _, hStoreChild₁, _, hStoreIdx₁⟩ :=
     untypedStage_ok_stores s₁ s₁' authority untypedId childId newObj allocSize hObjInv₁ hStep₁
-  obtain ⟨ut₂, ut₂', _, stUt₂, _, stCh₂, _, _, _, _, _, _, _, _, _, _, _, hStoreUt₂,
-    hStoreChild₂, _, hStoreIdx₂⟩ :=
+  obtain ⟨ut₂, _, stCh₂, _, _, _, _, _, _, _, _, _, _, _, hStoreChild₂, _, hStoreIdx₂⟩ :=
     untypedStage_ok_stores s₂ s₂' authority untypedId childId newObj allocSize hObjInv₂ hStep₂
-  -- First storeObject (untyped update) at non-observable untypedId
+  -- First storeObject (child creation) at non-observable childId
   have hMid := storeObject_at_unobservable_preserves_lowEquivalent
-    ctx observer untypedId (.untyped ut₁') (.untyped ut₂') s₁ s₂ stUt₁ stUt₂
-    hLow hUntypedHigh hObjInv₁ hObjInv₂ hStoreUt₁ hStoreUt₂
-  -- Propagate invExt through first storeObject
-  have hObjInvUt₁ := storeObject_preserves_objects_invExt s₁ stUt₁ untypedId _ hObjInv₁ hStoreUt₁
-  have hObjInvUt₂ := storeObject_preserves_objects_invExt s₂ stUt₂ untypedId _ hObjInv₂ hStoreUt₂
-  -- Second storeObject (child creation) at non-observable childId
-  have hMid2 := storeObject_at_unobservable_preserves_lowEquivalent
-    ctx observer childId newObj newObj stUt₁ stUt₂ stCh₁ stCh₂
-    hMid hChildHigh hObjInvUt₁ hObjInvUt₂ hStoreChild₁ hStoreChild₂
-  -- Third store (the authority's free index) at the non-observable authority CNode
+    ctx observer childId newObj newObj s₁ s₂ stCh₁ stCh₂
+    hLow hChildHigh hObjInv₁ hObjInv₂ hStoreChild₁ hStoreChild₂
+  -- Second store (the authority's free index) at the non-observable authority CNode
   exact storeObject_at_unobservable_preserves_lowEquivalent
     ctx observer authority.cnode _ _ stCh₁ stCh₂ s₁' s₂'
-    hMid2 hAuthorityHigh
-    (storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt₁ hStoreChild₁)
-    (storeObject_preserves_objects_invExt _ _ _ _ hObjInvUt₂ hStoreChild₂) hStoreIdx₁ hStoreIdx₂
+    hMid hAuthorityHigh
+    (storeObject_preserves_objects_invExt _ _ _ _ hObjInv₁ hStoreChild₁)
+    (storeObject_preserves_objects_invExt _ _ _ _ hObjInv₂ hStoreChild₂) hStoreIdx₁ hStoreIdx₂
 
 
 -- ============================================================================
@@ -5429,41 +5422,38 @@ theorem retiredRootPoolHidden.of_root_back {ctx : LabelingContext} {observer : I
   fun root hR hL => (asidPoolObservable_of_poolAt ctx observer (hA _ _ hL).2).trans
     (h root (hB root hR) (hA _ _ hL).1)
 
-/-- **A final-delete retire is invisible to an observer it hides the target,
-every untyped recording it and every child it records from**:
-it writes only the target's key and the child lists of its recorders and of
-the untypeds it records (the splice re-parents them), filters the target out of the
-object index, and otherwise writes the address-space and TLB tables the
+/-- **A final-delete retire is invisible to an observer it hides the target
+and the object the capability named from**: it writes only the target's key and
+its pool, filters the target out of the object index, marks the range of an
+object it leaves in the store (`freeIdsKept_strandObjId`), and otherwise writes the address-space and TLB tables the
 projection omits (`retireFinalObject_objects_of_excluded`,
 `retireFinalObject_tables`, `retireFinalObject_fields`). -/
 theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (ec : Concurrency.CoreId) (target recorder : UInt64) {st : SystemState}
+    (ec : Concurrency.CoreId) (target finalWord : UInt64) {st : SystemState}
     (hObjInv : st.objects.invExt)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
-      objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
-      objectObservable ctx observer y = false)
+    (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
     (hAsid : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
-    projectState ctx observer (retireFinalObject ec target recorder st) =
+    projectState ctx observer (retireFinalObject ec target finalWord st) =
       projectState ctx observer st := by
-  obtain ⟨-, hS, hM⟩ := retireFinalObject_fields ec target recorder st
-  obtain ⟨hIrq, hIdx⟩ := retireFinalObject_tables ec target recorder st hObjInv _ hx hK
-  have hO := retireFinalObject_objects_of_excluded ec target recorder st hObjInv _ hx hU hK
+  obtain ⟨-, hS, hM⟩ := retireFinalObject_fields ec target finalWord st
+  obtain ⟨hIrq, hIdx⟩ := retireFinalObject_tables ec target finalWord st _ hx
+  have hO := retireFinalObject_objects_of_excluded ec target finalWord st hObjInv _ hx
     (fun ht root k hR hB hk => by
       have h := hAsid ht root hR hB
       unfold asidPoolObservable at h
       rwa [hk] at h)
-  have hF : projectFreeIds ctx observer (retireFinalObject ec target recorder st) =
+  have hF : projectFreeIds ctx observer (retireFinalObject ec target finalWord st) =
       projectFreeIds ctx observer st :=
     (projectFreeIds_eq_of_idPools_eq ctx observer rfl).trans
-      (retireFinalObject_idPools_of_return ec target recorder st (freeIdsKept ctx observer st)
-        ⟨hLabelled, rfl⟩ (fun ht _ h => freeIdsKept_returnObjId (hx ht) h)).2
-  have hA : projectAsidPools ctx observer (retireFinalObject ec target recorder st) =
+      (retireFinalObject_idPools_of_return ec target finalWord st (freeIdsKept ctx observer st)
+        ⟨hLabelled, rfl⟩ (fun ht _ h => freeIdsKept_returnObjId (hx ht) h)
+        (fun hn _ h => freeIdsKept_strandObjId (hNamed hn) h)).2
+  have hA : projectAsidPools ctx observer (retireFinalObject ec target finalWord st) =
       projectAsidPools ctx observer st :=
-    projectAsidPools_eq_of_asidPools_eq ctx observer (retireFinalObject_asidPools ec target recorder st)
-  generalize retireFinalObject ec target recorder st = s at hS hM hIrq hIdx hO hF hA
+    projectAsidPools_eq_of_asidPools_eq ctx observer (retireFinalObject_asidPools ec target finalWord st)
+  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA
   have hPO : projectObjects ctx observer s = projectObjects ctx observer st := by
     funext o
     unfold projectObjects
@@ -5481,14 +5471,16 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
     projectMachineRegs, hS, hM, hIdx, hF, hA]
 
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
-ids, which keeps every range (`returnObjId_extent`). -/
+ids or marks a range, which keeps every range (`returnObjId_extent`,
+`strandObjId_extent`). -/
 theorem retireFinalObject_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
-    (target recorder : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
-    idPoolsLabelled ctx (retireFinalObject ec target recorder st) :=
-  idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target recorder st).idPools })
-    (retireFinalObject_idPools_of_return ec target recorder st
+    (target finalWord : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
+    idPoolsLabelled ctx (retireFinalObject ec target finalWord st) :=
+  idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target finalWord st).idPools })
+    (retireFinalObject_idPools_of_return ec target finalWord st
       (fun P => idPoolsLabelled ctx { st with idPools := P }) hL
-      (fun _ P h => idPoolsLabelled_of_extent h (fun k => returnObjId_extent P _ k))) rfl
+      (fun _ P h => idPoolsLabelled_of_extent h (fun k => returnObjId_extent P _ k))
+      (fun _ P h => idPoolsLabelled_of_extent h (fun k => strandObjId_extent P _ k))) rfl
 
 /-- **A thread slot's set keeps the id ranges labelled.** -/
 theorem threadSlotSet_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
@@ -5534,43 +5526,28 @@ theorem threadSlotRootPoolHidden_of_bindings {ctx : LabelingContext} {observer :
 /-- **Setting a hidden thread's space slot is invisible when what it retires
 is hidden**: the copy is (`threadSlotCopied_preserves_projection`), and the
 retire after it is (`retireFinalObject_preserves_projection`) when the object
-the slot's old capability names, and every untyped recording it, are hidden. -/
+the slot's old capability names is hidden. -/
 theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     (ec : Concurrency.CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hHigh : objectObservable ctx observer tid.toObjId = false)
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
     (hHid : ∀ c o, st.slotCapAt ⟨tid.toObjId, slot⟩ = some c → c.namedObject = some o →
-      objectObservable ctx observer o = false ∧
-        (∀ w, untypedRecordsChild st w o = true → objectObservable ctx observer w = false) ∧
-        ∀ y, untypedRecordsChild st o y = true → objectObservable ctx observer y = false)
+      objectObservable ctx observer o = false)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64)
     (hLabelled : idPoolsLabelled ctx st)
     (hRoot : threadSlotRootPoolHidden ctx observer st tid slot) :
     projectState ctx observer (threadSlotSet ec st tid slot srcCNode srcSlot rights data) =
       projectState ctx observer st := by
   have hI := (threadSlotCopied_tcb hObjInv hT slot srcCNode srcSlot rights data).2
-  have hUt := threadSlotCopied_getUntyped? hObjInv hT slot srcCNode srcSlot rights data
-  have hRec : ∀ w o, untypedRecordsChild (threadSlotCopied st tid slot srcCNode srcSlot rights data) w o =
-      untypedRecordsChild st w o := by
-    intro w o; unfold untypedRecordsChild; rw [hUt]
-  have hNamed : threadSlotRetireTarget st tid.toObjId slot ≠ 0 →
-      objectObservable ctx observer
-          (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = false ∧
-        (∀ w, untypedRecordsChild st w
-            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = true →
-          objectObservable ctx observer w = false) ∧
-        ∀ y, untypedRecordsChild st
-            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) y = true →
-          objectObservable ctx observer y = false := by
-    intro h0
-    obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
-    exact hHid c _ hc hn
   unfold threadSlotSet
   dsimp only
   rw [retireFinalObject_preserves_projection ctx observer ec _ _ hI
-    (fun h0 => (hNamed h0).1)
-    (fun h0 w hw => (hNamed h0).2.1 w (by rw [← hRec]; exact hw))
-    (fun h0 y hy => (hNamed h0).2.2 y (by rw [← hRec]; exact hy))
+    (fun h0 => by
+      obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
+      exact hHid c _ hc hn)
+    (fun h0 => by
+      obtain ⟨c, hc, hn, -⟩ := SystemState.slotFinalObject_names h0
+      exact hHid c _ hc hn)
     (idPoolsLabelled_of_idPools_eq hLabelled (threadSlotCopied_idPools _ _ _ _ _ _ _))
     (fun h0 => by
       obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
@@ -5582,8 +5559,7 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
 /-- **WS-SX SX6.6: a hidden thread's buffer change is invisible when what it
 retires is hidden** — AK6-F.2b (NI-H02) restated over the frame capability: the
 buffer slot's set is (`threadSlotSet_preserves_projection`), given that the
-object the slot's old capability names, and every untyped recording it, are
-hidden; and the address write rewrites the hidden thread alone. -/
+object the slot's old capability names is hidden; and the address write rewrites the hidden thread alone. -/
 theorem setIPCBufferOp_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     {ec : Concurrency.CoreId} {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {callerTid : SeLe4n.ThreadId} {bufferCap? : Option SeLe4n.CPtr} {addr : SeLe4n.VAddr}
@@ -5591,9 +5567,7 @@ theorem setIPCBufferOp_preserves_projection (ctx : LabelingContext) (observer : 
     (hObjInv : st.objects.invExt)
     (hHid : ∀ c o, st.slotCapAt ⟨vtid.val.toObjId, TCB.ipcBufferSlot⟩ = some c →
       c.namedObject = some o →
-        objectObservable ctx observer o = false ∧
-          (∀ w, untypedRecordsChild st w o = true → objectObservable ctx observer w = false) ∧
-          ∀ y, untypedRecordsChild st o y = true → objectObservable ctx observer y = false)
+        objectObservable ctx observer o = false)
     (hStep : Architecture.IpcBufferValidation.setIPCBufferOp ec st vtid callerTid bufferCap? addr
       = .ok st')
     (hLabelled : idPoolsLabelled ctx st)
@@ -5609,7 +5583,7 @@ theorem setIPCBufferOp_preserves_projection (ctx : LabelingContext) (observer : 
     TCB.ipcBufferSlot hHid (Architecture.IpcBufferValidation.ipcBufferSourceCNode vtid.val c addr)
     (Architecture.IpcBufferValidation.ipcBufferSourceSlot s addr)
     Architecture.IpcBufferValidation.ipcBufferSlotRights 0 hLabelled
-    (threadSlotRootPoolHidden_of_bindings hBL (fun c o hc hn => (hHid c o hc hn).1))
+    (threadSlotRootPoolHidden_of_bindings hBL hHid)
   rw [hS1] at hP1
   rw [← hP1]
   cases hT1 : st1.getTcb? vtid.val with
@@ -5622,59 +5596,28 @@ theorem setIPCBufferOp_preserves_projection (ctx : LabelingContext) (observer : 
     exact objects_insert_preserves_projection_high ctx observer st1 _ _ hHigh hI1
 
 /-- **What a thread's slot names is hidden in `st`**: the object the slot's
-capability names, every untyped recording it, and every child it records. -/
+capability names. -/
 def threadSlotHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot) : Prop :=
   ∀ c o, st.slotCapAt ⟨tid.toObjId, slot⟩ = some c → c.namedObject = some o →
-    objectObservable ctx observer o = false ∧
-      (∀ w, untypedRecordsChild st w o = true → objectObservable ctx observer w = false) ∧
-      ∀ y, untypedRecordsChild st o y = true → objectObservable ctx observer y = false
+    objectObservable ctx observer o = false
 
-/-- **A thread slot's set keeps another of its slots hidden** when what the set
-slot names is hidden: the set writes no other slot of the thread, and a record
-the retire after it makes is a splice through the set slot's old target, which
-that slot names, so its recorder and children are hidden. -/
+/-- **A thread slot's set keeps another of its slots hidden**: the set writes no
+other slot of the thread. -/
 theorem threadSlotSet_keepsHidden (ctx : LabelingContext) (observer : IfObserver)
     (ec : Concurrency.CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) {slot b : SeLe4n.Slot}
     (hs : slot.toNat < 4) (hne : b ≠ slot)
-    (hHidA : threadSlotHidden ctx observer st tid slot)
     (hHidB : threadSlotHidden ctx observer st tid b)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     threadSlotHidden ctx observer (threadSlotSet ec st tid slot srcCNode srcSlot rights data) tid b := by
   have hI1 := (threadSlotCopied_tcb hObjInv hT slot srcCNode srcSlot rights data).2
-  have hUt := threadSlotCopied_getUntyped? hObjInv hT slot srcCNode srcSlot rights data
   intro c o hc hn
-  unfold threadSlotSet at hc ⊢
-  dsimp only at hc ⊢
+  unfold threadSlotSet at hc
+  dsimp only at hc
   rw [retireFinalObject_slotCapAt _ _ _ _ hI1, threadSlotCopied_slotCapAt hObjInv hT hs,
     if_neg (fun h => absurd h.2 hne)] at hc
-  obtain ⟨hob, hw, hy⟩ := hHidB c o hc hn
-  have hRec : ∀ a b, untypedRecordsChild
-      (threadSlotCopied st tid slot srcCNode srcSlot rights data) a b = untypedRecordsChild st a b := by
-    intro a b; unfold untypedRecordsChild; rw [hUt]
-  have hSplice : ∀ a b, untypedRecordsChild (retireFinalObject ec
-      (threadSlotRetireTarget st tid.toObjId slot)
-      (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
-      (threadSlotCopied st tid slot srcCNode srcSlot rights data)) a b = true →
-      untypedRecordsChild st a b = true ∨
-        (objectObservable ctx observer a = false ∧ objectObservable ctx observer b = false) := by
-    intro a b hr
-    by_cases h0 : threadSlotRetireTarget st tid.toObjId slot = 0
-    · rw [h0, retireFinalObject_zero, hRec] at hr; exact .inl hr
-    rcases retireFinalObject_untypedRecordsChild _ _ _ _ hI1 hr with hr' | ⟨ha, hb⟩
-    · rw [hRec] at hr'; exact .inl hr'
-    · rw [hRec] at ha hb
-      obtain ⟨c1, hc1, hn1, -⟩ := threadSlotRetireTarget_names h0
-      obtain ⟨-, hw1, hy1⟩ := hHidA c1 _ hc1 hn1
-      exact .inr ⟨hw1 a ha, hy1 b hb⟩
-  refine ⟨hob, fun w hr => ?_, fun y hr => ?_⟩
-  · rcases hSplice w o hr with h | h
-    · exact hw w h
-    · exact h.1
-  · rcases hSplice o y hr with h | h
-    · exact hy y h
-    · exact h.2
+  exact hHidB c o hc hn
 
 /-- WS-SX SX53.2 part 5: **a thread slot's set keeps another of its slots' root
 pools hidden**: the set writes no other slot of the thread, and keeps every
@@ -5703,10 +5646,8 @@ theorem threadSlotSet_keepsRootPoolHidden (ctx : LabelingContext) (observer : If
 /-- **Setting a hidden thread's space is invisible when what it retires is
 hidden**: each of its three slot sets is (`threadSlotSet_preserves_projection`),
 given that the objects the thread's CSpace root, VSpace root and fault-handler
-slots name, and every untyped recording one, are hidden.  Each set after the
-first reads the state the ones before it leave, which holds the same later
-slots and records no new child but through a hidden object
-(`threadSlotSet_keepsHidden`). -/
+slots name are hidden.  Each set after the first reads the state the ones before
+it leave, which holds the same later slots (`threadSlotSet_keepsHidden`). -/
 theorem copyThreadSpaces_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     {ec : Concurrency.CoreId} {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr}
@@ -5722,11 +5663,11 @@ theorem copyThreadSpaces_preserves_projection (ctx : LabelingContext) (observer 
   have hC := hHid TCB.cspaceRootSlot (by decide)
   have hV := hHid TCB.vspaceRootSlot (by decide)
   have hF := hHid TCB.faultHandlerSlot (by decide)
-  have hV1 := threadSlotSet_keepsHidden ctx observer ec hObjInv hT (by decide) (by decide) hC hV
+  have hV1 := threadSlotSet_keepsHidden ctx observer ec (slot := TCB.cspaceRootSlot) hObjInv hT (by decide) (by decide) hV
     cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  have hF1 := threadSlotSet_keepsHidden ctx observer ec hObjInv hT (by decide) (by decide) hC hF
+  have hF1 := threadSlotSet_keepsHidden ctx observer ec (slot := TCB.cspaceRootSlot) hObjInv hT (by decide) (by decide) hF
     cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
-  have hF2 := threadSlotSet_keepsHidden ctx observer ec hI1 hT1 (by decide) (by decide) hV1 hF1
+  have hF2 := threadSlotSet_keepsHidden ctx observer ec (slot := TCB.vspaceRootSlot) hI1 hT1 (by decide) (by decide) hF1
     vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0
   have hL1 := threadSlotSet_idPoolsLabelled ec hLabelled vtid.val TCB.cspaceRootSlot
     cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
@@ -5734,7 +5675,7 @@ theorem copyThreadSpaces_preserves_projection (ctx : LabelingContext) (observer 
     vrSrc.cnode vrSrc.slot TCB.vspaceRootRights 0
   have hRoot : ∀ s ∈ [TCB.cspaceRootSlot, TCB.vspaceRootSlot, TCB.faultHandlerSlot],
       threadSlotRootPoolHidden ctx observer st vtid.val s := fun s hs =>
-    threadSlotRootPoolHidden_of_bindings hBL (fun c o hc hn => (hHid s hs c o hc hn).1)
+    threadSlotRootPoolHidden_of_bindings hBL (hHid s hs)
   have hRC := hRoot TCB.cspaceRootSlot (by decide)
   have hRV1 := threadSlotSet_keepsRootPoolHidden ctx observer ec (slot := TCB.cspaceRootSlot) hObjInv hT (by decide) (by decide)
     (hRoot TCB.vspaceRootSlot (by decide)) cnSrc.cnode cnSrc.slot TCB.cspaceRootRights cnData
