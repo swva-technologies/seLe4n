@@ -587,17 +587,6 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
 
 @[simp] theorem of_rights (t : CapTarget) (r : AccessRightSet) : (of t r).rights = r := rfl
 
-/-- **Two capabilities are equal exactly when their fields are**, the two target
-words read as one target. -/
-theorem ext_target {a b : Capability} (hT : a.target = b.target) (hR : a.rights = b.rights)
-    (hBw : a.badgeWord = b.badgeWord) (hB : a.badged = b.badged) (hA : a.mapAsid = b.mapAsid)
-    (hV : a.mapVaddr = b.mapVaddr) (hE : a.mapEpoch = b.mapEpoch) (hM : a.mapped = b.mapped)
-    (hF : a.freeIndexWord = b.freeIndexWord) (hG : a.cnodeGuard = b.cnodeGuard)
-    (hGs : a.cnodeGuardSize = b.cnodeGuardSize) : a = b := by
-  have h1 := (target_tagWord a).symm.trans ((congrArg CapTarget.tagWord hT).trans (target_tagWord b))
-  have h2 := (target_word a).symm.trans ((congrArg CapTarget.word hT).trans (target_word b))
-  cases a; cases b; simp_all
-
 end Capability
 
 instance : Repr Capability := ⟨fun c _ =>

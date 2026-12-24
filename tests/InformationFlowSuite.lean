@@ -790,8 +790,8 @@ def runInformationFlowChecks : IO Unit := do
   -- v0.36.198: the read-only `lookupObject` entry left with the deleted
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
-  expect "enforcement boundary: total 56 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 56)
+  expect "enforcement boundary: total 53 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 53)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1147,8 +1147,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   let extendedBoundary := SeLe4n.Kernel.enforcementBoundaryExtended
   let policyGatedCount := extendedBoundary.filter (fun e => match e with
     | .policyGated _ => true | _ => false) |>.length
-  expect "enforcement boundary has 16 policy-gated ops"
-    (policyGatedCount = 16)
+  expect "enforcement boundary has 13 policy-gated ops"
+    (policyGatedCount = 13)
 
   IO.println "enforcement boundary classification verified"
 
@@ -1328,8 +1328,8 @@ def runEnforcementBridgeChecks : IO Unit := do
     (coCount = 38)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 56"
-    (boundary.length = 56)
+  expect "enforcement boundary total is 53"
+    (boundary.length = 53)
 
   IO.println "enforcement boundary completeness verified"
 
@@ -1429,8 +1429,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 56 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 56)
+  expect "enforcementBoundaryExtended has 53 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 53)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 

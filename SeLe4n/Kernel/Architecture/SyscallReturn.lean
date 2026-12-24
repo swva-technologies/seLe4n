@@ -1042,13 +1042,9 @@ as `copyMRs` writes none); on any other syscall the thread is unchanged. -/
 /-- **A value-returning invocation's reply** (the audit reads): the queried word staged into the caller's registers when it trapped
 with `Call` (`TCB.withCallReturnWord`), and nothing written otherwise.  One
 `updateTcb`, so every frame fact of that primitive is this write's. -/
-def writeCallReturnWord (st : SystemState) (tid : SeLe4n.ThreadId) (w : UInt64) :
+noncomputable def writeCallReturnWord (st : SystemState) (tid : SeLe4n.ThreadId) (w : UInt64) :
     SystemState :=
   st.updateTcb tid (SeLe4n.Model.TCB.withCallReturnWord · w)
-
-theorem writeCallReturnWord_scheduler (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) : (writeCallReturnWord st tid w).scheduler = st.scheduler :=
-  SystemState.updateTcb_scheduler st tid _
 
 theorem writeCallReturnWord_machine (st : SystemState) (tid : SeLe4n.ThreadId)
     (w : UInt64) : (writeCallReturnWord st tid w).machine = st.machine :=

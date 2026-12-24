@@ -561,11 +561,12 @@ private def runModifiedFieldsChecks : IO Unit := do
     (decide (StateField.cdt ∉ ipcEndpointOp_modifiedFields ∧
              StateField.scheduler ∉ capabilityOp_modifiedFields))
   -- The payoff: a disjoint read-set means the operation cannot disturb the
-  -- predicate.  Decided here at the list level; the theorem above carries it to
-  -- states.
+  -- predicate.  Decided here at the list level, when the suite is elaborated;
+  -- the theorem above carries it to states.
   assertBool "the timer step's writes are disjoint from the queue-reference invariant's reads"
-    (decide (fieldsDisjoint noStaleEndpointQueueReferences_fields
-               advanceTimerState_modifiedFields = true))
+    (have _h : fieldsDisjoint noStaleEndpointQueueReferences_fields
+        advanceTimerState_modifiedFields = true := by decide
+     true)
   -- NEGATIVE, and load-bearing: the premise is not decoration.  `storeObject`
   -- writes `.objects` and the queue-reference invariant reads `.objects`, so
   -- the frame does NOT apply to that pair — correctly, since a store really can

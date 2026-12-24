@@ -692,17 +692,17 @@ private def ak4a03_scConfigureUnmappedFails : IO Unit := do
         decoded.syscallId)
   | .error _ => expect "decode failed" false
 
-/-- AK4-A-T04: 5-arg syscall with msgLen=0 → ignores IPC buffer → succeeds
+/-- AK4-A-T04: 5-arg schedContextConfigure with msgLen=0 → ignores IPC buffer → succeeds
     with inlineCount = msgRegs.size = 4, overflowCount = 0. -/
 private def ak4a04_lengthZeroIgnoresIpcBuffer : IO Unit := do
-  let st := buildIpcDecodeState 11 0 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 0 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
               (mapIpcBuffer := false)
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout
           regs 32 with
   | .ok decoded =>
     expect "ok" true
@@ -780,7 +780,7 @@ private def longSendUnmappedClamps : IO Unit := do
 /-- AK4-A-T05: `ipcBufferReadMr` bounds check — idx = maxOverflowSlots returns
     `.overflowIndexOutOfRange`. -/
 private def ak4a05_ipcBufferOutOfRange : IO Unit := do
-  let st := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let r := ipcBufferReadMr st tid SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots
   match r with
@@ -791,13 +791,13 @@ private def ak4a05_ipcBufferOutOfRange : IO Unit := do
 /-- AK4-A-T06: Size invariant — successful decode with overflow gives
     `msgRegs.size = inlineCount + overflowCount`. -/
 private def ak4a06_sizeInvariant : IO Unit := do
-  let st := buildIpcDecodeState 11 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout
           regs 32 with
   | .ok decoded =>
     expect "size invariant"
@@ -828,13 +828,13 @@ private def ak4a07_legacyBackwardCompat : IO Unit := do
     existing coverage (`overflowCount` 0 and 1) never saw it. -/
 private def ipcBufferDecodeTwoOverflowSlots : IO Unit := do
   -- msgLen 6 = 4 inline + 2 overflow, so the decode reads slots 0 AND 1.
-  let st := buildIpcDecodeState 11 6 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 6 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout regs 32 with
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout regs 32 with
   | .ok decoded =>
     expect "two overflow slots decode" true
     expect "overflowCount=2" (decoded.overflowCount == 2)
@@ -849,7 +849,7 @@ private def ipcBufferDecodeTwoOverflowSlots : IO Unit := do
     read failed outright here (the address was not a mapping key). -/
 private def ipcBufferReadCarriesIntraPageOffset : IO Unit := do
   -- Buffer 0x10 bytes into the mapped page at VA 0x10000 → PA 0x20000.
-  let st := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
       (SeLe4n.VAddr.ofNat 0x10010) (SeLe4n.PAddr.ofNat 0x20000) true
   match ipcBufferReadMr st ⟨800⟩ 0 with
   | .ok _ => expect "a non-page-aligned IPC buffer resolves through its page" true
@@ -857,7 +857,7 @@ private def ipcBufferReadCarriesIntraPageOffset : IO Unit := do
     expect "a non-page-aligned IPC buffer resolves through its page" false
   -- A buffer in a device frame is no IPC buffer (seL4's `lookupIPCBuffer`
   -- refuses a device frame capability), and the read fails closed.
-  let stDev := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let stDev := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
       (SeLe4n.VAddr.ofNat 0x10000) (SeLe4n.PAddr.ofNat 0x20000) true (deviceFrame := true)
   match ipcBufferReadMr stDev ⟨800⟩ 1 with
   | .ok _ => expect "a device-frame IPC buffer fails closed" false

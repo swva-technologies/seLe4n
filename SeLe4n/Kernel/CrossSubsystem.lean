@@ -83,55 +83,6 @@ theorem collectQueueMembers_none (objects : SeLe4n.Model.ObjectStore)
     (fuel : Nat) : collectQueueMembers objects none fuel = some [] := by
   cases fuel <;> rfl
 
-/-- A walk that finished within its fuel finishes the same with more. -/
-theorem collectQueueMembers_fuel_mono
-    (objects : SeLe4n.Model.ObjectStore) :
-    ∀ (fuel fuel' : Nat) (start : Option SeLe4n.ThreadId) (members : List SeLe4n.ThreadId),
-      collectQueueMembers objects start fuel = some members → fuel ≤ fuel' →
-      collectQueueMembers objects start fuel' = some members := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro fuel' start members h _
-    cases start with
-    | none => cases fuel' <;> simpa [collectQueueMembers] using h
-    | some _ => simp [collectQueueMembers] at h
-  | succ n ih =>
-    intro fuel' start members h hle
-    obtain ⟨m, rfl⟩ : ∃ m, fuel' = m + 1 := ⟨fuel' - 1, by omega⟩
-    cases start with
-    | none => simpa [collectQueueMembers] using h
-    | some tid =>
-      simp only [collectQueueMembers] at h ⊢
-      split at h
-      · rename_i tcb _
-        obtain ⟨rest, hRest, rfl⟩ := Option.map_eq_some_iff.mp h
-        rw [ih m tcb.queueNext rest hRest (by omega)]; rfl
-      · exact h
-
-/-- The walk reads only which objects are TCBs, and those TCBs. -/
-theorem collectQueueMembers_congr
-    (o o' : SeLe4n.Model.ObjectStore)
-    (h : ∀ (k : SeLe4n.ObjId) tcb, o'[k]? = some (.tcb tcb) ↔ o[k]? = some (.tcb tcb)) :
-    ∀ (fuel : Nat) (start : Option SeLe4n.ThreadId),
-      collectQueueMembers o' start fuel = collectQueueMembers o start fuel := by
-  intro fuel
-  induction fuel with
-  | zero => intro start; cases start <;> rfl
-  | succ n ih =>
-    intro start
-    cases start with
-    | none => rfl
-    | some tid =>
-      simp only [collectQueueMembers]
-      split
-      · rename_i tcb hT
-        rw [(h _ _).1 hT, ih]
-      · rename_i hT
-        split
-        · rename_i tcb hT'; exact absurd ((h _ _).2 hT') (hT tcb)
-        · rfl
-
 /-- WS-ZA ZA5.11: **the walk reads only each object's queue link** — which
 objects are TCBs and, of those, the next link — so two stores that agree there
 walk alike, whatever else their TCBs hold. -/
@@ -1896,7 +1847,7 @@ theorem noStaleEndpointQueueReferences_readsOnly (st st' : SystemState)
 
 /-- Fields modified by `advanceTimerState`, the runtime adapter's timer step:
 the machine state alone. -/
-def advanceTimerState_modifiedFields : List StateField :=
+noncomputable def advanceTimerState_modifiedFields : List StateField :=
   [.machine]
 
 /-- `advanceTimerState` writes nothing outside its declared set. -/

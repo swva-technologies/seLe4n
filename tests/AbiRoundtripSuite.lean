@@ -249,7 +249,7 @@ private def t08_size_invariant_across_syscalls : IO Unit := do
     inline words (`clampToInline`), as seL4 clamps a message with no IPC
     buffer. -/
 private def t10_unknown_tid_fails : IO Unit := do
-  let syscallId := 11
+  let syscallId := 17
   let msgLen := 5
   let inline : Array UInt64 := #[7, 10, 256, 128]
   let overflow : Array UInt64 := #[0]

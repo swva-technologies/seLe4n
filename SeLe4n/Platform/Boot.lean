@@ -173,12 +173,12 @@ private def natKeysNoDup (keys : List Nat) : Bool :=
     (which uses opaque `Std.HashSet`), this function is fully transparent to
     Lean's kernel, enabling `decide` instead of `native_decide` in proofs.
     O(n²) is acceptable for boot-time lists (typically ≤100 entries). -/
-private def listAllDistinct [DecidableEq α] : List α → Bool
+private noncomputable def listAllDistinct [DecidableEq α] : List α → Bool
   | [] => true
   | x :: xs => !xs.contains x && listAllDistinct xs
 
 /-- X2-F: Transparent variant of `objectIdsUnique` for kernel-evaluable proofs. -/
-def objectIdsUniqueTransparent (objs : List ObjectEntry) : Bool :=
+noncomputable def objectIdsUniqueTransparent (objs : List ObjectEntry) : Bool :=
   listAllDistinct (objs.map (·.id.toNat))
 
 -- U6-F (U-M13): Duplicate object ID detection.

@@ -1,3 +1,55 @@
+## v0.37.186 — The kernel keeps no service registry (WS-SX)
+
+### The service registry is removed
+
+seLe4n's kernel kept a service registry that seL4 does not have: three syscalls
+(register, revoke and query, numbers 11 to 13), a service record on every
+endpoint, an interface table the boot filled, and a `serviceRegistry`
+capability type. Measured before the cut, it gave little: the query answered
+only the id of an endpoint the caller already held, no kernel path read the
+interface record it stored, and registering or revoking needed only the write
+right that every client of the endpoint holds, so a client could pre-register
+or revoke a server's endpoint. As in seL4, a client now reaches a service
+through an endpoint capability it was given; naming services is a user-space
+protocol, and no name server is written until a root server needs one.
+
+- Deleted: `SeLe4n/Kernel/Service/`, the three `SyscallId` arms and their
+  decode, rights, flow gates, lock sets, taint steps, non-interference steps
+  and per-core lifts; `ServiceId`, `InterfaceId`, `ServiceRegistration`, the
+  interface table and its boot fold (`bootInterfacesWellFormed`); the
+  endpoint's service fields (an endpoint is its four queue words); the
+  `serviceRegistry` capability type; and the registration release in the final
+  delete.
+- Syscall numbers 11, 12 and 13 are retired and refused as any unknown number
+  (`invalidSyscallNumber`); no other number moves. `SyscallId` has 45
+  constructors, and the enforcement boundary 13 policy-gated operations.
+- `crossSubsystemInvariant` loses its two registry conjuncts (7 remain) and
+  `proofLayerInvariantBundle` its `registryInvariant` (22 remain). An object's
+  back-link is its taint words alone.
+- Rust: the `service_*` wrappers, their argument structures, `ServiceId` and
+  `InterfaceId`, and the exerciser's service scenarios are deleted.
+- The endpoint is now four scalar words, and rewriting all four in one record
+  update built a fresh endpoint cell on every thread cancel (two new rows in
+  the no-allocation census). The cancel path reads its ends through an
+  out-of-line word function (`removedEndWord`), so the update rewrites the
+  endpoint's cell in place and the census gains no row.
+- Code only the registry compiled is made proof-only rather than pinned:
+  `writeCallReturnWord`, the boot's `listAllDistinct` and
+  `objectIdsUniqueTransparent`, and `advanceTimerState_modifiedFields`.
+  Helper theorems only the registry used are deleted; the write-set frame's
+  consumer is now the timer step
+  (`advanceTimerState_preserves_noStaleEndpointQueueReferences`).
+- Pins only shrink: the compiled-reach pin loses 45 unreached and 24
+  class-(2) rows, the no-allocation pin three counts, the theorem-liveness pin
+  five rows.
+- Tests, Tier 3 anchors, censuses and pins follow; the main trace keeps its
+  stress scenarios (`runStressTrace`) and drops the registry's.
+
+### Topomalloc is now Cada
+
+The allocator Odo uses was renamed; the hypervisor plan links to
+https://github.com/swva-technologies/cada.
+
 ## v0.37.184 — The scheduler walks no list a user program can stretch (WS-SX SX53.3)
 
 ### Priority inheritance is removed

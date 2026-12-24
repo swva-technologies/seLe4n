@@ -2613,11 +2613,12 @@ private def sd061_every_kind_is_carved : IO Unit := do
      | .error _ => false)
     "an untyped with a derivation child must carve on past a stranded object"
   -- The retired numbers decode to no syscall (34 since WS-SX SX6.5, whose
-  -- SetSpace installs the fault endpoint).
+  -- SetSpace installs the fault endpoint; 11 to 13 since the service registry
+  -- left the kernel).
   expect "sd061_retired_number_decodes_to_none"
-    (SyscallId.ofNat? 8 == none && SyscallId.ofNat? 34 == none &&
-      SyscallId.ofNat? 37 == none && SyscallId.retiredNumbers == [8, 34, 37])
-    "syscall numbers 8, 34 and 37 must stay reserved"
+    (SyscallId.retiredNumbers.all (fun n => SyscallId.ofNat? n == none) &&
+      SyscallId.retiredNumbers == [8, 11, 12, 13, 34, 37])
+    "syscall numbers 8, 11, 12, 13, 34 and 37 must stay reserved"
 
 /-- SD-062 (WS-ZA ZA5.4 part 14; WS-SX SX44): **the carve's answer does not
 depend on the untyped capability's rights.**
