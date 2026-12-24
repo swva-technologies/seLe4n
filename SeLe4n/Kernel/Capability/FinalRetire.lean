@@ -175,30 +175,12 @@ nothing**: the check a delete's fast path asks of the capability it read
     (slot : SeLe4n.Slot) (cap : Capability) : Bool :=
   cap.namedWord == 0 || !st.capIsFinal cnode slot
 
-/-- A retirable interrupt node's id is in the reserved range, so it is not the
-null word. -/
-theorem retirableIrqNode_word_ne_zero {st : SystemState} {l : UInt64}
-    (h : retirableIrqNode st l = true) : (irqNodeIdW l).word ≠ 0 := by
-  intro h0
-  unfold retirableIrqNode isIrqNodeObjId at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  have hz : (irqNodeIdW l).toNat = 0 := by
-    simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, h0]
-  have := h.1.1
-  rw [hz] at this
-  exact absurd this (by decide)
-
 theorem slotFinalObject_eq_zero_iff {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} {cap : Capability} (h : st.slotCapAt ⟨cnode, slot⟩ = some cap) :
     st.slotFinalObject cnode slot = 0 ↔ capabilityRetiresNothing st cnode slot cap = true := by
   unfold SystemState.slotFinalObject capabilityRetiresNothing
   rw [h]
   by_cases hz : cap.namedWord = 0 <;> cases st.capIsFinal cnode slot <;> simp [hz]
-
-theorem slotRetireTarget_of_empty {st : SystemState} {cnode : SeLe4n.ObjId}
-    {slot : SeLe4n.Slot} (h : st.slotCapAt ⟨cnode, slot⟩ = none) :
-    slotRetireTarget st cnode slot = 0 := by
-  unfold slotRetireTarget; rw [h]
 
 /-- **What a nonzero retire word names**: the slot's capability names the
 target (`Capability.namedObject`: by `.object`, as a reply capability's reply,

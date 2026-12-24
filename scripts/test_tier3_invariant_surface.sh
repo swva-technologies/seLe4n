@@ -5770,7 +5770,7 @@ run_check "INVARIANT" rg -n '^theorem retireFinalObject_objects_of_excluded ' Se
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_tables ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem slotRetireTarget_names ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^  runPassiveRetireChecks$' tests/VSpaceCapabilityBindingSuite.lean
-run_check "INVARIANT" rg -n 'deleting the \{name\}.s last capability retires it from the store and the untyped.s list' tests/VSpaceCapabilityBindingSuite.lean
+run_check "INVARIANT" rg -n 'deleting the \{name\}.s last capability retires it, and nothing below the untyped.s capability names it' tests/VSpaceCapabilityBindingSuite.lean
 # v0.36.134: a bound notification's last delete unbinds its thread, then retires it.
 run_check "INVARIANT" rg -n -U '"deleting a bound notification.s last capability unbinds its thread"\n        \(\(st1\.getTcb\? spaceWorker\)\.map \(·\.boundNotification\) == some none\)' tests/VSpaceCapabilityBindingSuite.lean
 run_negative_check "INVARIANT" rg -n 'a notification bound to a thread outlives its last capability' tests/VSpaceCapabilityBindingSuite.lean

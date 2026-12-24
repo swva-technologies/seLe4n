@@ -3177,13 +3177,6 @@ noncomputable def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
 def freeIndexValid (ut : UntypedObject) (idx : Nat) : Prop :=
   idx ≤ ut.regionSize
 
-/-- `canAllocate` being true implies the allocation fits within region bounds. -/
-theorem canAllocate_implies_fits (ut : UntypedObject) (idx size : Nat)
-    (hCan : ut.canAllocate idx size = true) :
-    idx + size ≤ ut.regionSize := by
-  simp [canAllocate] at hCan
-  exact hCan.2
-
 end UntypedObject
 
 namespace UntypedChild
@@ -3280,16 +3273,6 @@ theorem mem_adopt {l xs : List UntypedChild} {x : SeLe4n.ObjId} {c : UntypedChil
     · exact ⟨ch, hch, by
         rw [if_pos e]
         exact List.mem_map.mpr ⟨k, List.mem_filter.mpr ⟨hk, by simpa using hn⟩, rfl⟩⟩
-
-/-- An adoption at an object the list does not record leaves the list. -/
-theorem adopt_of_not_records {l : List UntypedChild} {x : SeLe4n.ObjId} (xs : List UntypedChild)
-    (h : ∀ c ∈ l, c.objId ≠ x) : adopt l x xs = l := by
-  induction l with
-  | nil => rfl
-  | cons c rest ih =>
-    have := ih fun c' hc' => h c' (List.mem_cons_of_mem _ hc')
-    unfold adopt at this ⊢
-    rw [List.flatMap_cons, if_neg (h c (List.mem_cons_self ..)), this]; rfl
 
 end UntypedChild
 

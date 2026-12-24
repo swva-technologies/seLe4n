@@ -153,10 +153,6 @@ alone: the entry one level up names the table
 
 namespace PageTableSlot
 
-/-- Words compare as their values do. -/
-theorem toNat_beq (a b : UInt64) : (a.toNat == b.toNat) = (a == b) := by
-  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, UInt64.toNat_inj]
-
 /-- **The virtual-address shift that selects a level-ℓ table**: 39, 30 and 21 for
 levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
 4 KiB-granule walk (`48 - 9ℓ`). -/
@@ -2233,10 +2229,6 @@ theorem recordsChild_record {R : CarveRecords} {u v x : SeLe4n.ObjId} {ch : Unty
     simp only [if_pos, List.mem_cons, exists_eq_or_imp, true_and]
     exact ⟨fun h => h.symm.imp id Eq.symm, fun h => h.symm.imp Eq.symm id⟩
   · simp only [e, if_false, false_and, or_false]
-
-/-- Marking objects lost changes no record. -/
-theorem recordsChild_lose {R : CarveRecords} {p : SeLe4n.ObjId → Prop} {v x : SeLe4n.ObjId} :
-    recordsChild (R.lose p) v x ↔ recordsChild R v x := Iff.rfl
 
 /-- **What a retire leaves recorded**: `x` records nothing and is recorded by
 nothing, and its recorder has taken its children over. -/

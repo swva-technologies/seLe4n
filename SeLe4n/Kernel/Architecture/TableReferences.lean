@@ -44,9 +44,6 @@ theorem atOrBeneath_succ_iff {l₀ i₀ l i : Nat} (h : l₀ ≤ l) :
   rw [← Nat.shiftRight_add, show 9 * (l + 1 - l₀) = 9 + 9 * (l - l₀) by omega]
   constructor <;> rintro ⟨-, h2⟩ <;> exact ⟨by omega, h2⟩
 
-theorem not_atOrBeneath_parent {l₀ i₀ l i : Nat} (h : ¬ atOrBeneath l₀ i₀ (l + 1) i) :
-    ¬ atOrBeneath l₀ i₀ l (i >>> 9) := fun hP => h ((atOrBeneath_succ_iff hP.1).2 hP)
-
 /-- A walk names no table outside levels 1 to 3. -/
 theorem walkTable_level {st : SystemState} {rootId : SeLe4n.ObjId} {level index : Nat}
     (h : walkTable st rootId level index ≠ 0) : 1 ≤ level ∧ level ≤ 3 := by
@@ -59,17 +56,6 @@ theorem walkTable_level {st : SystemState} {rootId : SeLe4n.ObjId} {level index 
       | succ l => omega
     · exact absurd rfl h
   · exact absurd rfl h
-
-/-- A table a walk names is reached through one: the table one level up. -/
-theorem walkTable_parent_ne_zero {st : SystemState} {rootId : SeLe4n.ObjId} {level index : Nat}
-    (hL : 1 < level) (h : walkTable st rootId level index ≠ 0) :
-    walkTable st rootId (level - 1) (index >>> 9) ≠ 0 := by
-  obtain ⟨-, h3⟩ := walkTable_level h
-  obtain ⟨l, rfl⟩ : ∃ l, level = l + 1 := ⟨level - 1, by omega⟩
-  intro h0
-  rw [walkTable_succ (by omega) (by omega), Nat.add_sub_cancel] at *
-  rw [h0, nextTableWord_zero] at h
-  exact h rfl
 
 /-- **The two words of entry `index` of the page table `table`**, both zero where
 `table` is `0` or no page table. -/
@@ -307,9 +293,6 @@ theorem tableRefsRecorded_of_fall {st st' : SystemState} (h : tableRefsRecorded 
   exact ⟨p', inst, hp', hi'.trans hi, hr, hl, hx⟩
 
 /-! ### What an entry write changes in the walks -/
-
-theorem _root_.SeLe4n.Model.TableEntries.entryIs_words (t : TableEntries) (j : Nat) :
-    t.entryIs j (t.descriptorWord j) (t.secondWord j) := ⟨rfl, rfl⟩
 
 theorem _root_.SeLe4n.Model.TableEntries.entryIs_iff (t : TableEntries) (j : Nat) (d e : UInt64) :
     t.entryIs j d e ↔ t.descriptorWord j = d ∧ t.secondWord j = e := Iff.rfl

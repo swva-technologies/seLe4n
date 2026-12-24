@@ -1220,29 +1220,6 @@ theorem size_insert_le_of_getElem? (s : ObjectStore) (id : SeLe4n.ObjId)
   rw [insert_eq_mapValueAt_of_findsKey _ (findsKey_of_getElem? h), mapValueAt_size]
   exact Nat.le_refl _
 
-/-- A write keeps a free slot free. -/
-theorem insert_size_lt_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
-    (obj : KernelObject) (_hExt : s.invExt) (hSize : s.size < s.capacity) :
-    (s.insert id obj).size < (s.insert id obj).capacity := by
-  obtain ⟨t, hr, hc, -, hl, he, hfit, hgrow⟩ := insert_spec s id obj
-  rw [he, capacity_insertNoResize]
-  show (t.insertNoResize id obj).count < t.capacity
-  rw [count_insertNoResize t id obj hl, hc]
-  have hs : s.count < s.capacity := hSize
-  split
-  · next hAbs =>
-    cases hf : s.fits id
-    · have := hgrow hf; omega
-    · have hts := hfit hf; subst hts
-      unfold fits at hf
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at hf
-      rcases hf.2 with h | h
-      · exact absurd hAbs (findsKey_iff.1 h)
-      · exact h
-  · cases hf : s.fits id
-    · have := hgrow hf; omega
-    · rw [hfit hf]; exact hs
-
 end ObjectStore
 
 namespace ObjectStore
@@ -1328,26 +1305,6 @@ theorem erase_size_lt_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
   rw [count_erase]
   have : s.count < s.capacity := hSize
   split <;> omega
-
-/-- Removing an id after an in-place update there is removing it. -/
-theorem erase_mapValueAt (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : (s.mapValueAt id f).erase id = s.erase id := by
-  cases hk : s[id]? with
-  | none => rw [mapValueAt_of_getElem?_none hk]
-  | some v =>
-    have hl : id.val < s.slots.size := by
-      rw [getElem?_slots] at hk; split at hk
-      · assumption
-      · cases hk
-    have hv : s.slots[id.val] = some v := by rw [getElem?_slots, dif_pos hl] at hk; exact hk
-    rw [erase_eq_slot, erase_eq_slot]; unfold eraseSlot
-    simp only [mapValueAt, Array.size_modify, dif_pos hl, Array.getElem_modify, if_true, hv,
-      Option.map_some]
-    congr 1
-    apply Array.ext (by simp)
-    intro i h1 h2
-    simp only [Array.getElem_set, Array.getElem_modify]
-    split <;> simp_all
 
 /-! ### The empty store -/
 

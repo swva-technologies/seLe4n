@@ -317,25 +317,6 @@ theorem slotCapAt_storeObject_ne {st st' : SystemState} {k : SeLe4n.ObjId} {o o'
     rw [hO _ hs, slotCapAt_eq_bind, h, hPre]; rfl
   · rfl
 
-/-- **An in-place rewrite of a CNode slot that keeps its object keeps what every
-slot names.** -/
-theorem namesAt_storeObject_insert {st st' : SystemState} {a : SlotRef} {cn : CNode}
-    {c c' : Capability} (hInv : st.objects.invExt) (hPre : st.objects[a.cnode]? = some (.cnode cn))
-    (hLk : cn.lookup a.slot = some c) (hObj : c'.namedObject = c.namedObject)
-    (hStore : storeObject a.cnode (.cnode (cn.insert a.slot c')) st = .ok ((), st'))
-    (r : SlotRef) (o : SeLe4n.ObjId) : namesAt st'.slotCapAt r o ↔ namesAt st.slotCapAt r o := by
-  by_cases e : r = a
-  · subst e
-    have h1 : st'.slotCapAt r = some c' := by
-      rw [slotCapAt_of_object (storeObject_objects_eq _ _ _ _ hInv hStore)]
-      exact CNode.lookup_insert_eq cn r.slot _ (CNode.slotsUnique_holds _)
-        (CNode.slotAddressable_of_lookup _ _ _ hLk)
-    have h0 : st.slotCapAt r = some c := (slotCapAt_of_object hPre).trans hLk
-    unfold namesAt; rw [h1, h0]; simp [hObj]
-  · exact namesAt_of_eq (slotCapAt_storeObject_ne hInv hPre hStore
-      (fun s' hs => CNode.lookup_insert_ne cn a.slot s' _ (Ne.symm hs) (CNode.slotsUnique_holds _))
-      r e)
-
 /-- A step that keeps the tree, every CNode and every thread's slots, key by
 key, keeps every slot's capability. -/
 theorem SlotTreeFrame.of_slots {st st' : SystemState} (hCdt : st'.cdt = st.cdt)
@@ -695,17 +676,6 @@ theorem unoff_of_not_untyped {a : SlotRef} (h : TreeShapeOver cdt cap present ut
     (hA : ∀ u, ¬ untypedCapAt cap ut a u) : TreeShapeOver cdt cap present ut (fun _ => False) :=
   h.reoff fun _ _ hp c u _ hc ht hu _ _ _ _ =>
     hA u ⟨c, hp ▸ hc, ht, by rw [hu]; exact Option.some_ne_none _⟩
-
-/-- **What is carved from a recorded object is carved from its recorder**: an
-object is recorded by one untyped alone (`childUnique`), so a chain ending at
-`x`, which `u` records, ends `… u x`. -/
-theorem carvedFrom_last (h : TreeShapeOver cdt cap present ut off) {u x t : SeLe4n.ObjId}
-    (hux : recordsChild cdt.carves u x) (hx : CarvedFrom cdt.carves t x) :
-    t = u ∨ CarvedFrom cdt.carves t u := by
-  have hU : ∀ {v}, recordsChild cdt.carves v x → v = u := fun hv => h.childUnique _ u x hv hux
-  cases hx with
-  | child hr => exact .inl (hU hr)
-  | trans hv hr => exact .inr (hU hr ▸ hv)
 
 /-- **A reading whose every occupied slot, and every slot the tree names, holds
 the old reading's capability keeps the shape** when no object leaves the store

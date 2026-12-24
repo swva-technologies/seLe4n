@@ -606,24 +606,6 @@ theorem cdtLinksAgree_of_cnode_iff {st st' : SystemState} (h : cdtLinksAgree st)
   cdtLinksAgree_of_eq h hCdt (SystemState.slotLinkAt_eq_of_slots hCn hTcb)
     (SystemState.slotInObject_iff_of_slots hCn hTcb)
 
-/-- **A step that keeps the tree keeps the links when the slots the tree names
-keep theirs and every other slot reads no link**: the tree's other slots held
-none to begin with (`LinksAgree.none_of_not_mentions`).  The shape of a step
-that replaces an object none of whose slots the tree names by one that holds no
-link, which is what a retype does. -/
-theorem cdtLinksAgree_of_named {st st' : SystemState} (h : cdtLinksAgree st)
-    (hCdt : st'.cdt = st.cdt)
-    (hNamed : ∀ r f, st.cdt.mentions r → st'.slotLinkAt r f = st.slotLinkAt r f)
-    (hOff : ∀ r f, ¬ st.cdt.mentions r → st'.slotLinkAt r f = none)
-    (hNull : st'.nullFree) :
-    cdtLinksAgree st' := by
-  refine ⟨?_, hNull⟩
-  have hL : st'.slotLinkAt = st.slotLinkAt := funext fun r => funext fun f => by
-    by_cases hm : st.cdt.mentions r
-    · exact hNamed r f hm
-    · rw [hOff r f hm, h.1.none_of_not_mentions hm f]
-  rw [hCdt, hL]; exact h.1
-
 /-- **What a frame keeps of the bundle less its shape**: a step that keeps the
 tree, every CNode, every thread's slots and every Reply keeps every conjunct but
 the tree's shape, which reads the untyped records too. -/

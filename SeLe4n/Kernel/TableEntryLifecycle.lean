@@ -73,28 +73,6 @@ theorem tableLinksKept_of_objects {st st' : SystemState} (h : st'.objects = st.o
   refine ⟨fun id r' hr' => ⟨r', h ▸ hr', rfl, rfl, rfl, rfl⟩, fun id t => ?_⟩
   rw [h]
 
-/-- Two states holding the same page tables at an id read the same table
-there. -/
-theorem getPageTable?_eq_of_iff {st st' : SystemState} {x : SeLe4n.ObjId}
-    (h : ∀ t, st'.objects[x]? = some (.pageTable t) ↔ st.objects[x]? = some (.pageTable t)) :
-    st'.getPageTable? x = st.getPageTable? x := by
-  cases hp : st.getPageTable? x with
-  | some t =>
-    exact (SystemState.getPageTable?_eq_some_iff _ _ t).2
-      ((h t).2 ((SystemState.getPageTable?_eq_some_iff _ _ t).1 hp))
-  | none =>
-    cases hp' : st'.getPageTable? x with
-    | none => rfl
-    | some t =>
-      rw [(SystemState.getPageTable?_eq_some_iff _ _ t).2
-        ((h t).1 ((SystemState.getPageTable?_eq_some_iff _ _ t).1 hp'))] at hp
-      cases hp
-
-/-- A step keeping every table link reads the same page table at every id. -/
-theorem tableLinksKept.getPageTable? {st st' : SystemState} (h : tableLinksKept st st')
-    (x : SeLe4n.ObjId) : st'.getPageTable? x = st.getPageTable? x :=
-  getPageTable?_eq_of_iff (h.2 x)
-
 /-- **A step keeping every table link and every translation keeps the
 agreement.** -/
 theorem tableEntriesAgree_of_tableLinksKept {st st' : SystemState} (hK : tableLinksKept st st')

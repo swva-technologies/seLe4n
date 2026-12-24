@@ -283,16 +283,6 @@ theorem writeSlotEntry_root_back {rootId : SeLe4n.ObjId} {level index : Nat} {d 
   · rw [h2] at hr; cases hr; exact ⟨r, h1, by cases r; rfl⟩
   · rw [h2] at hr; cases hr
 
-theorem writeSlotEntry_table_fwd {rootId : SeLe4n.ObjId} {level index : Nat} {d e : UInt64}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : writeSlotEntry rootId level index d e st = .ok ((), st')) {oid : SeLe4n.ObjId}
-    {t : PageTableObject} (ht : st.objects[oid]? = some (.pageTable t)) :
-    ∃ t', st'.objects[oid]? = some (.pageTable t') ∧ { t' with entries := t.entries } = t := by
-  rcases writeSlotEntry_objects_shape hInv h oid with hE | ⟨r, h1, -⟩ | ⟨t0, h1, h2⟩
-  · exact ⟨t, hE.trans ht, by cases t; rfl⟩
-  · rw [h1] at ht; cases ht
-  · rw [h1] at ht; cases ht; exact ⟨_, h2, by cases t; rfl⟩
-
 /-! ### The entry write on machine words
 
 The slot a compiled path writes arrives as the words a `PageTableSlot` holds

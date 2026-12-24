@@ -2684,6 +2684,7 @@ def capabilityGuarantees : List Name := [
   ``SeLe4n.Kernel.finaliseFinalObject_cdt,
   ``SeLe4n.Kernel.releaseFinalRegistration_cdt,
   ``SeLe4n.Kernel.retireFinalObject_cdt,
+  ``SeLe4n.Kernel.retireMemoryObject_preserves_tlbInvalidationConsistent_perCore,
   ``SeLe4n.Kernel.untypedStage_preserves_capabilityInvariantBundle]
 
 /-- Lifecycle: retype, cleanup and suspension. -/

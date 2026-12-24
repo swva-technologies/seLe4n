@@ -1516,8 +1516,6 @@ namespace VAddr
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (addr : VAddr) : Nat := addr.val
 
-theorem val_lt (addr : VAddr) : addr.val < 2 ^ 64 := addr.word.toNat_lt
-
 /-- WS-H14d: VAddr extensionality. -/
 theorem ext {a b : VAddr} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp only [VAddr.val] at h; congr; exact UInt64.toNat_inj.mp h

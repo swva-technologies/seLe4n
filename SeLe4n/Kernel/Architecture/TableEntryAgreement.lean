@@ -111,9 +111,6 @@ def tableEntriesAgree (st : SystemState) : Prop :=
 
 /-! ## The words -/
 
-theorem topEntries_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).topEntries = r.topEntries.writeEntry j d e := by cases r; rfl
-
 theorem entries_withEntry (t : PageTableObject) (j : Nat) (d e : UInt64) :
     (t.withEntry j d e).entries = t.entries.writeEntry j d e := by cases t; rfl
 
@@ -121,14 +118,6 @@ theorem installedIn_withEntry (t : PageTableObject) (j : Nat) (d e : UInt64) :
     (t.withEntry j d e).installedIn = t.installedIn := by
   unfold PageTableObject.withEntry PageTableObject.installedIn
   dsimp only
-
-theorem base_withEntry (t : PageTableObject) (j : Nat) (d e : UInt64) :
-    (t.withEntry j d e).base = t.base := by
-  unfold PageTableObject.withEntry; dsimp only
-
-theorem tableBase_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).tableBase = r.tableBase := by
-  unfold VSpaceRoot.tableBase VSpaceRoot.withTopEntry; rfl
 
 /-- An entry is read at its index's nine low bits. -/
 theorem entryIs_mod (t : TableEntries) (j : Nat) (d e : UInt64) :

@@ -9547,10 +9547,6 @@ private theorem emptyBoot_slotCapAt_none (r : SlotRef) :
     (bootFromPlatform { initialObjects := [] }).state.slotCapAt r = none := by
   rw [SystemState.slotCapAt_eq_bind, emptyBoot_objects_none]; rfl
 
-private theorem emptyBoot_getUntyped?_none (u : SeLe4n.ObjId) :
-    (bootFromPlatform { initialObjects := [] }).state.getUntyped? u = none := by
-  rw [SystemState.getUntyped?_eq_bind, emptyBoot_objects_none]; rfl
-
 /-- U6-G / WS-UC UC3: **the empty boot is of linked boot shape**: it holds no
     object, no ASID and no capability, its derivation tree is empty, and every
     field the boot does not write is the default state's. -/
