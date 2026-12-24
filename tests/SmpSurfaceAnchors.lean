@@ -878,9 +878,9 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
   -- gate reads a phase code as code rather than as prose.  The phase is
   -- named in the comments above, which are exempt.
   assertBool "per-core observer surface resolves (observer, partition, decidability)"
-    (have _o : SeLe4n.Kernel.LabelingContext → SeLe4n.Kernel.Concurrency.CoreId →
-        SeLe4n.Kernel.SecurityLabel → SeLe4n.Model.SystemState → SeLe4n.Kernel.ObservableState :=
-      SeLe4n.Kernel.ObservableState.onCore
+    (have _o : Nonempty (SeLe4n.Kernel.LabelingContext → SeLe4n.Kernel.Concurrency.CoreId →
+        SeLe4n.Kernel.SecurityLabel → SeLe4n.Model.SystemState → SeLe4n.Kernel.ObservableState) :=
+      ⟨SeLe4n.Kernel.ObservableState.onCore⟩
      have _f : ∀ v : SeLe4n.Kernel.ObservableState,
         SeLe4n.Kernel.ObservableState.ofFragments v.sharedFragment v.perCoreFragment = v :=
       SeLe4n.Kernel.ObservableState.ofFragments_eta
@@ -1126,7 +1126,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      have _cp := @SeLe4n.Kernel.Concurrency.auditState_footprints_share_serialization
      true)
   assertBool "SM9.A: drain under the configuration-derived dominance gate"
-    (have _d := @SeLe4n.Kernel.auditDrainVisiblePrefix
+    (have _d := Nonempty.intro @SeLe4n.Kernel.auditDrainVisiblePrefix
      have _fd := @SeLe4n.Kernel.auditDrain_requires_full_dominance_of_labeling
      -- PR #870 round 3: visibility filters on BOTH disclosed domains, so an
      -- audit reader can never recover an object identity its projection

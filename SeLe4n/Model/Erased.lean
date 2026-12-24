@@ -30,13 +30,13 @@ def Erased (α : Sort u) : Sort (max 1 u) :=
 namespace Erased
 
 /-- Wrap a value as ghost state. -/
-@[inline] def mk {α : Sort u} (a : α) : Erased α := ⟨fun b => a = b, a, rfl⟩
+@[macro_inline] def mk {α : Sort u} (a : α) : Erased α := ⟨fun b => a = b, a, rfl⟩
 
 /-- The ghost value, for proofs. -/
 noncomputable def out {α : Sort u} (a : Erased α) : α := Classical.choose a.2
 
 /-- Apply a function to the ghost value; computes nothing at run time. -/
-@[inline] def map {α : Sort u} {β : Sort v} (f : α → β) (a : Erased α) : Erased β :=
+@[macro_inline] def map {α : Sort u} {β : Sort v} (f : α → β) (a : Erased α) : Erased β :=
   mk (f a.out)
 
 @[simp] theorem out_mk {α : Sort u} (a : α) : (mk a).out = a := by

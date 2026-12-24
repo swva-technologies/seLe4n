@@ -143,7 +143,7 @@ theorem lookupSlotFrom_rootOfWords (st : SystemState) (r : Option Capability) (a
       unfold lookupSlotFrom
       rw [resolveAddressBits.eq_def cap, resolveAddressBits, target_of_targetTag_zero h]
       simp only [Capability.withCNodeGuard_target, Capability.of_target,
-        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize]
+        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize] <;> rfl
     · simp only [beq_eq_false_iff_ne.mpr h, Bool.false_eq_true, ↓reduceIte]
       unfold lookupSlotFrom
       rw [resolveAddressBits]
@@ -201,7 +201,7 @@ theorem lookupSlotFrom_rootCellOf (st : SystemState) (t : TCB) (a : SeLe4n.CPtr)
       unfold lookupSlotFrom
       rw [resolveAddressBits.eq_def cap, resolveAddressBits, target_of_targetTag_zero h]
       simp only [Capability.withCNodeGuard_target, Capability.of_target,
-        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize]
+        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize] <;> rfl
     · rw [if_neg h, hW]
       unfold lookupSlotFrom
       rw [resolveAddressBits]

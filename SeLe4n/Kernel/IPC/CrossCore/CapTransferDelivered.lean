@@ -136,13 +136,14 @@ theorem stageDeliveredMessage_holdMessage_caps (X : SystemState) (r : SeLe4n.Thr
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>
     simp only [Option.map_some, TCB.withMessageSlots_ipcState, TCB.withMessageSlots_pendingMessage]
-    split
-    · rw [messageOverflowWrites_of_size_le _ _ _ hSz, Architecture.recordPhysicalWrites_nil]
+    by_cases hR : t.ipcState = ThreadIpcState.ready
+    · simp only [hR, ↓reduceIte]
+      rw [messageOverflowWrites_of_size_le _ _ _ hSz, Architecture.recordPhysicalWrites_nil]
       unfold Architecture.writeDeliveredFrameToTcb
       rw [SystemState.updateTcb_eq_mapTcbInPlace (X.mapTcbInPlace r (holdMessage msg)) _ _,
         SystemState.mapTcbInPlace_mapTcbInPlace]
       rfl
-    · rfl
+    · simp only [hR, ↓reduceIte]
 
 /-! ### The send -/
 
@@ -234,7 +235,7 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (wakeThread (storeSendRendezvousReady st endpointId r (ThreadId.linkCode next)) r core).1
     endpointId stcb count rt
     (fun i Y => deliverCapsFrame i Y r layout rf len badgeWord badged)
-  simp only at hK
+  dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
   unfold storeSendRendezvousReady
   rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext]

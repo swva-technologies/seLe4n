@@ -1,3 +1,73 @@
+## v0.37.185 — Proofs that Lean 4.28 and Lean 4.36 both accept (Lean upgrade preparation)
+
+This is the first step of the Lean 4.36 move: changes that build on the current
+toolchain and also on 4.36. It does not change the toolchain, and the compiled
+kernel is unchanged.
+
+### Why proofs broke on 4.36
+
+Most of the breakage has one cause. In 4.36, `simp`, `dsimp` and `rw` rewrite
+an `if`'s condition but leave its `Decidable` instance as it was. Unfolding a
+definition through the simp list is the usual trigger. Afterwards `split`,
+`cases h : e`, `generalize` and `if_pos` refuse the goal. The proofs here are
+rewritten into forms both versions accept:
+
+- `unfold` before simp, because `unfold` rewrites the instance too.
+- `obtain ⟨q, hP⟩ : ∃ q, e = q := ⟨_, rfl⟩; cases q` in place of
+  `cases hP : e`.
+- `by_cases` with `simp only [h, ↓reduceIte]` in place of `split`.
+- A closing `<;> rfl`.
+
+Other 4.36 changes handled here:
+
+- Goals are already beta-reduced, so a bare `dsimp only` or `simp only []` makes
+  no progress. Where 4.28 still needs that step, the proof uses
+  `dsimp -failIfUnchanged only`.
+- `rw` compares proof arguments at reducible transparency. Two rewrites under
+  `rewriteObject` use `erw`.
+- The simp discharger no longer unfolds `truncationMinimum` through its equation
+  lemmas, so the proof names `truncationMinimum.eq_def`.
+
+### Ghost values
+
+4.36 checks noncomputability before it erases ghost values.
+
+- **`@[macro_inline]` constructors.** `Erased.mk` and `Erased.map`,
+  `GhostFn.ofFn`, `GhostVector.ofVector`/`sealed`/`set`, `setTlbOnCore`,
+  `setIcacheOnCore` and the boot `insertIdentity` are now `@[macro_inline]`.
+  Their out-of-line C copies, which nothing called, are gone.
+- **Inlined ghost `let`s.** The ghost `let`s in `releaseRemoveOn`,
+  `releaseInsertFresh` and the head enqueue are written into their fields.
+- **No longer compiled.** Nothing compiled references the edge helpers of the
+  capability derivation tree (`moveEdges`, `spliceEdges`, `renameEdge`,
+  `swapEdge`, `kidsIn`, …), `writeUInt64`, `writeDescriptor` or the three
+  MMIO writes. They are now `noncomputable`, so four unreached pins leave the
+  compiled-reach pin file, and `replaceSlot`, `spliceRootChains` and
+  `mmioWrite32` leave both boards' lists in `scripts/kernel_image_survivors.json`.
+  Before this change the closure `Erased.map` received kept the edge helpers
+  compiled.
+
+### Generated C
+
+Every kernel function is the same as on main, statement for statement:
+
+- `storeObjectImpl` and `Builder.createObject` bind the same fields in a
+  different order.
+- The three boot VSpace roots build their identity map inline.
+- The only removals are the unused copies listed above.
+
+### Not in this change
+
+These wait for the scheduler/IPC loop work and the endpoint queue redesign,
+whose files they touch:
+
+- The repairs in those files.
+- The ghost constructors in `State.lean` and `Structures.lean`.
+- The renames that need 4.36 itself: `if_pos` becomes `ite_eq_left`, and
+  `Option.instBEq` becomes `instBEqOption`.
+
+The open work is tracked in the toolchain row of `docs/REGISTERED_DEBT.md`.
+
 ## v0.37.183 — The kernel keeps no list a user program can stretch for its translations, page tables or carved objects (WS-SX SX53.3)
 
 ### The TLB and instruction-cache views are proof-only

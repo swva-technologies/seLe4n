@@ -375,7 +375,8 @@ theorem untypedRetypeWindowResult_preserves_bookkeepingAgrees {src dst : CSpaceA
   have hLen : (untypedRetypeWindowResult src dst req count st).objectIndex.length ≤
       st.objectIndex.length + count := by
     have := SeLe4n.Model.length_le_of_nodup_mem hU.nodup hSub
-    simpa using this
+    simp only [List.length_append, List.length_map, List.length_range] at this
+    exact this
   have hFree := drawObjIds_freeCount hD
   have hCnt : (untypedRetypeWindowResult src dst req count st).idPoolsCounted := by
     have hP := hB.poolsCounted

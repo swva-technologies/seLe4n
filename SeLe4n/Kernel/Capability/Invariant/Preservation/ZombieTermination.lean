@@ -536,7 +536,7 @@ theorem cspaceRevokeCdtFinalising_ok_childless (ec : Concurrency.CoreId) (addr :
       (deleteLoop_legal ec addr.cnode addr.slot true 0 hInv).1
     have hHead := hB.linksAgree.1.firstChild ⟨addr.cnode, addr.slot⟩
     rw [slotLinkAt_eq_decodeLink] at hHead
-    unfold cspaceRevokePerformAt at hHead
+    unfold cspaceRevokePerformAt at hHead ⊢
     rw [h0] at hHead
     exact List.head?_eq_none_iff.1 (by simpa [decodeLink] using hHead.symm)
   · split at h <;> cases h

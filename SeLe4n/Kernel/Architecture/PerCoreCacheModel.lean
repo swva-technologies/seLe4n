@@ -261,7 +261,7 @@ noncomputable def icacheOnCore (st : SystemState) (c : CoreId) : ICacheState :=
 
 /-- **WS-SM SM7.D.1**: write core `c`'s instruction-cache view, leaving every
 other core's slot and every non-`perCoreICache` field unchanged. -/
-@[inline] def setIcacheOnCore (st : SystemState) (c : CoreId) (ic : ICacheState) :
+@[macro_inline] def setIcacheOnCore (st : SystemState) (c : CoreId) (ic : ICacheState) :
     SystemState :=
   { st with perCoreICache := st.perCoreICache.set c.val ic c.isLt }
 
