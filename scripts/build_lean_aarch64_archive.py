@@ -81,6 +81,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -221,7 +222,16 @@ SCALAR_C_TYPES = frozenset({
 OBJECT_C_TYPES = frozenset({"lean_object *", "struct lean_object *"})
 UNBOXED_IR = frozenset({"u8", "u16", "u32", "u64", "usize", "float", "float32",
                         "tagged", "void", "◾"})
-DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unset")
+DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unboxed-apply", "borrowed", "unset")
+# lean.h functions that return a reference they did not increment.  lean.h's
+# own result type is no evidence (`lean_array_fget_borrowed` is declared
+# `lean_obj_res`), so each is admitted only while the toolchain's lean.h
+# defines it inline with a body that calls nothing but another candidate or a
+# field accessor (`borrowed_results`).  `lean_array_get_borrowed` is not one:
+# its out-of-bounds path returns the owned result of a panic.
+BORROWED_RESULT_CANDIDATES = ("lean_array_fget_borrowed", "lean_array_get_core", "lean_ctor_get")
+BORROWED_BODY_CALLS = frozenset({"assert", "lean_unbox", "lean_array_size", "lean_to_array",
+                                 "lean_ctor_num_objs", "lean_ctor_obj_cptr", "lean_is_ctor", "lean_to_ctor"})
 DIAGNOSTIC = re.compile(r"^(?P<loc>\S+?:\d+:\d+): (?P<sev>warning|error): (?P<msg>.*?) \[(?P<flags>-W[^\]]*)\]$")
 
 
@@ -669,30 +679,44 @@ def diagnostic_census(modules: list[str]) -> dict[str, int]:
 # found by the generator's own naming (an `@[export]` name, else the mangled
 # name under its package prefix), and each `@[extern]` declaration by its C
 # name.  Input lines `ret<TAB>symbol` ask for the result type of the function
-# or extern compiled to `symbol`.  An answer that cannot be found is
+# or extern compiled to `symbol`; `ap<TAB>symbol<TAB>N` for the types of the
+# closure applications of N arguments (`lean_apply_N`, `m` past 16) the IR of
+# the function compiled to `symbol` binds, comma-separated (empty for none).  An answer that cannot be found is
 # `?`, which the check refuses.
 DROPPED_IR_PROBE_TEMPLATE = """import Lean
 open Lean IR
 
+partial def apTypes (arity : String) : FnBody → Array IRType
+  | .vdecl _ ty (.ap _ ys) b =>
+    (if arity == (if ys.size > 16 then "m" else toString ys.size) then #[ty] else #[]) ++ apTypes arity b
+  | .jdecl _ _ v b => apTypes arity v ++ apTypes arity b
+  | .case _ _ _ cs => cs.foldl (fun a c => a ++ apTypes arity c.body) #[]
+  | b => if b.isTerminal then #[] else apTypes arity b.body
+
 def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules (#[@ROOTS@].map ({ module := · })) {} (loadExts := true)
-  let mut fns : Std.HashSet String := {}
+  let env ← importModules (#[@ROOTS@].map ({ module := · })) {}
+  let mut fns : Std.HashMap String FnBody := {}
   let mut rets : Std.HashMap String IRType := {}
   for i in [0:env.header.moduleNames.size] do
     for d in declMapExt.getModuleEntries env i ++ declMapExt.getModuleIREntries env i do
       match d with
-      | .fdecl .. =>
+      | .fdecl _ _ _ body _ =>
         let stem := match getExportNameFor? env d.name with
           | some (.str .anonymous s) => s
           | _ => d.name.mangle (mkPackageSymbolPrefix (env.getModulePackageByIdx? i))
-        fns := fns.insert stem
+        fns := fns.insert stem body
         rets := rets.insert stem d.resultType
       | .extern .. =>
         if let some c := getExternNameFor env `c d.name then
           unless fns.contains c do rets := rets.insert c d.resultType
   for line in ← IO.FS.lines args[0]! do
     match line.splitOn "\\t" with
+    | ["ap", sym, n] =>
+      let tys := match fns.get? sym with
+        | some body => some (",".intercalate ((apTypes n body).map toString).toList)
+        | none => none
+      IO.println s!"ap\t{sym}\t{n}\t{tys.getD "?"}"
     | ["ret", sym] => IO.println s!"ret\\t{sym}\\t{((rets.get? sym).map toString).getD "?"}"
     | _ => IO.eprintln s!"unreadable request: {line}"; return 1
   return 0
@@ -701,7 +725,8 @@ def main (args : List String) : IO UInt32 := do
 
 def dropped_ir_facts(requests: list[str], roots: list[str]) -> dict[tuple, str]:
     """Answer `DROPPED_IR_PROBE_TEMPLATE`'s requests: `("ret", symbol)` ->
-    result type; `?` where none is found."""
+    result type, `("ap", symbol, N)` -> comma-separated types; `?` where none
+    is found."""
     if not requests:
         return {}
     probe_text = DROPPED_IR_PROBE_TEMPLATE.replace(
@@ -724,17 +749,18 @@ def _strip_casts(node: dict) -> dict:
     return node
 
 
-def _assigned_value(rhs: dict) -> tuple[str, str]:
-    """What one assignment stores: `("call", callee)`, `("var", name)`, or
-    `("other", kind)`, which no class admits."""
+def _assigned_value(rhs: dict) -> tuple[str, str, str | None]:
+    """What one assignment stores: `("call", callee, None)`, `("var", name,
+    declaration id)`, or `("other", kind, None)`, which no class admits."""
     rhs = _strip_casts(rhs)
     if rhs.get("kind") == "CallExpr" and rhs.get("inner"):
         callee = _strip_casts(rhs["inner"][0])
         if callee.get("kind") == "DeclRefExpr":
-            return ("call", callee.get("referencedDecl", {}).get("name", ""))
+            return ("call", callee.get("referencedDecl", {}).get("name", ""), None)
     if rhs.get("kind") == "DeclRefExpr":
-        return ("var", rhs.get("referencedDecl", {}).get("name", ""))
-    return ("other", str(rhs.get("kind")))
+        ref = rhs.get("referencedDecl", {})
+        return ("var", ref.get("name", ""), ref.get("id"))
+    return ("other", str(rhs.get("kind")), None)
 
 
 def _walk(node, fn):
@@ -747,8 +773,20 @@ def _walk(node, fn):
 def function_facts(function: dict, wanted: dict[int, str]) -> list[dict]:
     """The wanted variables (by the byte offset of their declaration) that one
     of clang's `FunctionDecl` nodes declares: each one's C type and every value
-    assigned to it."""
+    assigned to it.
+
+    A join point's parameter is a local the jumps to it assign from other
+    locals, so an assignment of one local to another is followed to the
+    values that local was assigned in turn, through any chain of copies: what
+    is recorded is the set of sources a value can come from.  A copy of a
+    parameter, or of a local never assigned, stays `("var", name)`, which no
+    class admits; a copy of a file-scope variable is `("global", name)`.
+    `applies` counts the function's closure applications by arity, which the
+    IR's `ap` bindings must match one for one."""
     found: dict[str, dict] = {}
+    local_assigns: dict[str, list[tuple[str, str, str | None]]] = {}
+    params: set[str] = set()
+    applies: dict[str, int] = {}
 
     def visit(node: dict) -> None:
         loc = node.get("loc", {})
@@ -763,16 +801,44 @@ def function_facts(function: dict, wanted: dict[int, str]) -> list[dict]:
     _walk(function, visit)
 
     def assign(node: dict) -> None:
+        if node.get("kind") == "ParmVarDecl":
+            params.add(node.get("id"))
+        if node.get("kind") == "CallExpr" and node.get("inner"):
+            callee = _strip_casts(node["inner"][0])
+            arity = re.fullmatch(r"lean_apply_(\d+|m)", callee.get("referencedDecl", {}).get("name", ""))
+            if callee.get("kind") == "DeclRefExpr" and arity:
+                applies[arity.group(1)] = applies.get(arity.group(1), 0) + 1
+        if node.get("kind") == "VarDecl":
+            local_assigns.setdefault(node["id"], [])
+            if node.get("inner"):
+                local_assigns[node["id"]].append(_assigned_value(node["inner"][0]))
         if node.get("kind") == "BinaryOperator" and node.get("opcode") == "=" and len(node.get("inner", [])) == 2:
             lhs = _strip_casts(node["inner"][0])
             target = lhs.get("referencedDecl", {}).get("id") if lhs.get("kind") == "DeclRefExpr" else None
-            if target in found:
-                found[target]["assigns"].append(_assigned_value(node["inner"][1]))
-        if node.get("kind") == "VarDecl" and node.get("id") in found and node.get("inner"):
-            found[node["id"]]["assigns"].append(_assigned_value(node["inner"][0]))
+            if target is not None:
+                local_assigns.setdefault(target, []).append(_assigned_value(node["inner"][1]))
+
+    def sources(decl: str) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        seen, todo = {decl}, list(local_assigns.get(decl, ()))
+        while todo:
+            kind, name, ref = todo.pop(0)
+            if kind == "var" and local_assigns.get(ref):
+                if ref not in seen:
+                    seen.add(ref)
+                    todo += local_assigns[ref]
+                continue
+            if kind == "var" and ref is not None and ref not in local_assigns and ref not in params:
+                kind = "global"
+            if (kind, name) not in out:
+                out.append((kind, name))
+        return out
 
     if found:
         _walk(function, assign)
+        for decl, fact in found.items():
+            fact["assigns"] = sources(decl)
+            fact["applies"] = applies
     return list(found.values())
 
 
@@ -786,8 +852,12 @@ def dropped_c_facts(source: Path, tc: dict[str, str], flags: list[str],
     one pretty-printed JSON value between a `    {` line and a `    }` line,
     and only an element that names a wanted variable is handed to `json`."""
     names = {f'"name": "{n}",' for n in wanted.values()} | {f'"name": "{n}"' for n in wanted.values()}
-    proc = subprocess.Popen([tc["clang"], *flags, "-fsyntax-only", "-Xclang", "-ast-dump=json",
-                             str(source)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    # The compile proper goes through the module's force wrapper, which calls
+    # every lazy cell's initializer; the generated text alone leaves the
+    # initializer of a cell nothing reads (a closed term a later pass made
+    # dead) unused, which is no fact about any dropped value.
+    proc = subprocess.Popen([tc["clang"], *flags, "-Wno-unused-function", "-fsyntax-only",
+                             "-Xclang", "-ast-dump=json", str(source)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             text=True)
     facts: list[dict] = []
     chunk: list[str] | None = None
@@ -839,23 +909,31 @@ def dropped_instances(stderr: str, source: Path) -> dict[int, tuple[str, str]]:
     return out
 
 
-def classify_dropped(diagnostic: str, fact: dict, ir_ret) -> str | None:
+def classify_dropped(diagnostic: str, fact: dict, ir_ret, ir_ap=lambda arity: None,
+                     borrowed: frozenset[str] = frozenset()) -> str | None:
     """The class of one dropped value, or `None` (refused).
 
     * `scalar`: its C type is a C scalar.
     * `boxed`: a `lean_object*` only ever assigned `lean_box(...)`.
-    * `unboxed-call`: a `lean_object*` every assignment of which is
-      `lean_box(...)` or a call to a function whose IR result type
-      (`ir_ret(callee)`) is in `UNBOXED_IR`.
+    * `borrowed`: a `lean_object*` every source of which is `lean_box(...)`,
+      a call to a function in `borrowed` (a reference returned without an
+      increment) or a file-scope variable read without one: the value owns
+      no reference, so dropping it leaks none.
+    * `unboxed-call`: as `borrowed`, where a source is also a call to a
+      function whose IR result type (`ir_ret(callee)`) is in `UNBOXED_IR`.
+    * `unboxed-apply`: as `unboxed-call`, where a source is also a closure
+      application `lean_apply_N`, and `ir_ap(N)` -- the IR types of the
+      function's `ap` bindings of N arguments -- lists as many bindings as the
+      C function has `lean_apply_N` calls, every one in `UNBOXED_IR`.
     * `unset`: the `unused-variable` diagnostic's variable, never assigned.
 
     Anything else -- an unknown C type, a callee the IR does not know or that
-    returns an object, a closure application or another variable, an
-    assignment of any other form -- is refused: such a value may hold a heap
-    object, and dropping it leaks a reference.  Lean 4.37 emits C from the
-    compiler's impure LCNF, whose bodies the environment does not keep, so a
-    variable's own type is no evidence here: each value is judged by what was
-    assigned to it, and a callee by the result type its signature records."""
+    returns an object, a closure application the IR does not type unboxed, a
+    copy of a parameter, an assignment of any other form -- is refused: such a
+    value may hold a heap object, and dropping it leaks a reference.  Lean 4.37
+    emits C from the compiler's impure LCNF, whose bodies the environment does
+    not keep, so a variable's own type is no evidence here: each value is
+    judged by its sources (`function_facts` follows copies between locals)."""
     ctype, assigns = fact["ctype"], fact["assigns"]
     if diagnostic == "unused-variable":
         return "unset" if ctype in OBJECT_C_TYPES and not assigns else None
@@ -867,13 +945,48 @@ def classify_dropped(diagnostic: str, fact: dict, ir_ret) -> str | None:
         return None
     if all(a == ("call", "lean_box") for a in assigns):
         return "boxed"
+    rank = {"borrowed": 0, "unboxed-call": 1, "unboxed-apply": 2}
+    cls = "borrowed"
     for kind, name in assigns:
-        if (kind, name) == ("call", "lean_box"):
+        if (kind, name) == ("call", "lean_box") or kind == "global" or (kind == "call" and name in borrowed):
+            continue
+        arity = re.fullmatch(r"lean_apply_(\d+|m)", name) if kind == "call" else None
+        if arity:
+            types = ir_ap(arity.group(1))
+            if (types is None or len(types) != fact.get("applies", {}).get(arity.group(1))
+                    or not all(t in UNBOXED_IR for t in types)):
+                return None
+            cls = "unboxed-apply"
             continue
         if kind == "call" and ir_ret(name) in UNBOXED_IR:
+            cls = max(cls, "unboxed-call", key=rank.__getitem__)
             continue
         return None
-    return "unboxed-call"
+    return cls
+
+
+def borrowed_results(lean_h: str) -> frozenset[str]:
+    """`BORROWED_RESULT_CANDIDATES`, each confirmed against the toolchain's
+    lean.h: defined `static inline` once, with a body that calls only another
+    candidate or a field accessor (`BORROWED_BODY_CALLS`), so nothing in it
+    can take a reference.  Refuses a candidate lean.h does not define that
+    way."""
+    out = set()
+    for name in BORROWED_RESULT_CANDIDATES:
+        defs = re.findall(rf"^static inline [^;{{]*\b{name}\([^)]*\)\s*\{{(.*?)^\}}", lean_h,
+                          flags=re.MULTILINE | re.DOTALL)
+        calls = set(re.findall(r"\b(\w+)\s*\(", defs[0])) if len(defs) == 1 else {None}
+        if not calls <= BORROWED_BODY_CALLS | set(BORROWED_RESULT_CANDIDATES):
+            raise Refused(f"lean.h does not define {name} as a borrowed read")
+        out.add(name)
+    return frozenset(out)
+
+
+# The facts are cached under the object's key and the code that reads them: a
+# change to how the AST is read must not reuse facts read the old way.
+DROPPED_FACTS_READER = hashlib.sha256("".join(
+    inspect.getsource(f) for f in (_strip_casts, _assigned_value, _walk, function_facts, dropped_c_facts)
+).encode()).hexdigest()
 
 
 def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[str, str],
@@ -890,7 +1003,7 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
         if not instances:
             continue
         cache = object_path(module).with_suffix(".dropped")
-        key = object_path(module).with_suffix(".o.key").read_text()
+        key = object_path(module).with_suffix(".o.key").read_text() + DROPPED_FACTS_READER
         cached = json.loads(cache.read_text()) if cache.is_file() else None
         if cached and cached.get("key") == key:
             facts = cached["facts"]
@@ -907,13 +1020,19 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
     requests = []
     for facts in per_module.values():
         for f in facts:
+            requests += [f"ap\t{f['function']}\t{m.group(1)}" for k, n in f["assigns"]
+                         if k == "call" and (m := re.fullmatch(r"lean_apply_(\d+|m)", n))]
             requests += [f"ret\t{n}" for k, n in f["assigns"] if k == "call"]
     ir = dropped_ir_facts(requests, roots)
+    borrowed = borrowed_results((Path(tc["prefix"]) / "include/lean/lean.h").read_text())
     counts = {c: 0 for c in DROPPED_CLASSES}
     refused = []
     for module, facts in per_module.items():
         for f in facts:
-            cls = classify_dropped(f["diagnostic"], f, lambda n: ir.get(("ret", n), "?"))
+            def ap(arity: str, fn: str = f["function"]) -> list[str] | None:
+                got = ir.get(("ap", fn, arity), "?")
+                return None if got == "?" else [t for t in got.split(",") if t]
+            cls = classify_dropped(f["diagnostic"], f, lambda n: ir.get(("ret", n), "?"), ap, borrowed)
             if cls is None:
                 refused.append(f"{module}: {f['function']}: {f['name']} ({f['ctype']}, "
                                f"assigned {f['assigns']})")
@@ -1611,8 +1730,11 @@ def toolchain_fixture_failures(tc: dict[str, str]) -> list[str]:
     """The dropped-value check through the real tools, before any module compiles.
 
     The toolchain's clang, with the archive's own flags, on a fixture whose
-    dropped `x_2` holds the owned result of `l_owned`: it must be refused, and
-    the same diagnostic over a scalar classified.  A build whose tools no longer
+    dropped `v___x_2_` holds the owned result of `l_owned`: it must be refused,
+    and the same diagnostic over a scalar classified.  A join point's
+    parameter `v___y_6_`, copied from locals, is classified by what those
+    locals hold, and refused when one copy is of the function's parameter;
+    `v___y_7_`, a copy of a global, owns no reference.  A build whose tools no longer
     let the check see that difference is refused."""
     failures: list[str] = []
 
@@ -1625,24 +1747,28 @@ def toolchain_fixture_failures(tc: dict[str, str]) -> list[str]:
     fixture = """#include <lean/lean.h>
 lean_object* l_owned(lean_object*);
 uint8_t l_flag(lean_object*);
+extern lean_object* l_glob;
 LEAN_EXPORT lean_object* l_f(lean_object* x_1) {
 {
-@DECL@ v___x_2_; uint8_t v___x_3_; lean_object* v___x_4_;
+@DECL@ v___x_2_; uint8_t v___x_3_; lean_object* v___x_4_; lean_object* v___x_5_; lean_object* v___y_6_; lean_object* v___y_7_;
 v___x_2_ = @CALL@(x_1);
 v___x_3_ = l_flag(x_1);
 v___x_4_ = lean_box(0);
+v___x_5_ = lean_box(1);
+if (lean_is_scalar(x_1)) { v___y_6_ = v___x_5_; } else { v___y_6_ = @COPY@; }
+v___y_7_ = l_glob;
 return x_1;
 }
 }
 """
 
-    def fixture_classes(decl: str, call: str) -> dict[str, str | None]:
+    def fixture_classes(decl: str, call: str, copy: str = "v___x_5_") -> dict[str, str | None]:
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "fixture.c"
-            source.write_text(fixture.replace("@DECL@", decl).replace("@CALL@", call))
+            source.write_text(fixture.replace("@DECL@", decl).replace("@CALL@", call).replace("@COPY@", copy))
             result = run([tc["clang"], *flags, "-c", str(source), "-o", str(Path(tmp) / "fixture.o")])
             counts, unexplained = classify_diagnostics(result.stderr)
-            if unexplained or counts["unused-but-set-variable"] != 3:
+            if unexplained or counts["unused-but-set-variable"] != 5:
                 return {"diagnostics": f"{counts} {unexplained}"}
             instances = dropped_instances(result.stderr, source)
             facts = dropped_c_facts(source, tc, flags, {o: n for o, (_, n) in instances.items()})
@@ -1651,13 +1777,20 @@ return x_1;
 
     got = fixture_classes("lean_object*", "l_owned")
     expect(f"fixture: an owned call's dropped result refused, its siblings classified ({got})",
-           got == {"v___x_2_": None, "v___x_3_": "scalar", "v___x_4_": "boxed"})
+           got == {"v___x_2_": None, "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": "boxed",
+                   "v___y_7_": "borrowed"})
     # The relation broken, the message kept: the same `variable 'v___x_2_' set but
     # not used`, once over a scalar the call returns and once over the heap
     # object.
     got = fixture_classes("uint8_t", "l_flag")
     expect(f"fixture: the same diagnostic over a scalar is classified ({got})",
-           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed"})
+           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": "boxed",
+                   "v___y_7_": "borrowed"})
+    # A copy of the parameter, whose value the function does not know.
+    got = fixture_classes("uint8_t", "l_flag", "x_1")
+    expect(f"fixture: a join-point parameter copied from the function's parameter is refused ({got})",
+           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": None,
+                   "v___y_7_": "borrowed"})
     return failures
 
 
@@ -1840,7 +1973,7 @@ def self_test() -> int:
          None),
         ("a call whose IR result may be an object", (bset, fact(obj, [("call", "l_maybe")]), rets), None),
         ("a callee the IR does not know", (bset, fact(obj, [("call", "l_unknown")]), rets), None),
-        ("a closure application", (bset, fact(obj, [("call", "lean_apply_2")]), rets), None),
+        ("a closure application the IR does not type", (bset, fact(obj, [("call", "lean_apply_2")]), rets), None),
         ("another variable", (bset, fact(obj, [("var", "v___x_9_")]), rets), None),
         ("another pointer type", (bset, fact("lean_ctor_object *", [("call", "lean_box")]), rets), None),
         ("an assignment of another form", (bset, fact(obj, [("other", "ConditionalOperator")]), rets), None),
@@ -1849,6 +1982,49 @@ def self_test() -> int:
                                                  rets), None),
     ]:
         expect(f"dropped value: {label}", classify_dropped(*args) == want)
+    # Borrowed reads, globals and closure applications, each against its
+    # relation broken.
+    borrowed = frozenset({"lean_array_fget_borrowed"})
+    aps = {"2": ["tagged"], "3": ["tagged", "obj"]}.get
+    def apfact(assigns, applies):
+        return dict(fact(obj, assigns), applies=applies)
+    for label, args, want in [
+        ("a borrowed array read", (bset, fact(obj, [("call", "lean_array_fget_borrowed")]), rets, aps, borrowed),
+         "borrowed"),
+        ("a copy of a global", (bset, fact(obj, [("global", "l_g")]), rets, aps, borrowed), "borrowed"),
+        ("a borrowed read beside a unit call",
+         (bset, fact(obj, [("global", "l_g"), ("call", "l_unit")]), rets, aps, borrowed), "unboxed-call"),
+        ("a closure application the IR types tagged, once each",
+         (bset, apfact([("call", "lean_apply_2")], {"2": 1}), rets, aps, borrowed), "unboxed-apply"),
+        ("a borrowed read not in the confirmed set",
+         (bset, fact(obj, [("call", "lean_array_fget_borrowed")]), rets, aps, frozenset()), None),
+        ("more C applications than IR bindings",
+         (bset, apfact([("call", "lean_apply_2")], {"2": 2}), rets, aps, borrowed), None),
+        ("an application the IR binds as an object among others",
+         (bset, apfact([("call", "lean_apply_3")], {"3": 2}), rets, aps, borrowed), None),
+        ("an application of an arity the IR does not bind",
+         (bset, apfact([("call", "lean_apply_4")], {"4": 1}), rets, aps, borrowed), None),
+        ("a global beside an owned call",
+         (bset, fact(obj, [("global", "l_g"), ("call", "l_owned")]), rets, aps, borrowed), None),
+    ]:
+        expect(f"dropped value: {label}", classify_dropped(*args) == want)
+    good_h = ("static inline b_lean_obj_res lean_array_get_core(b_lean_obj_arg o, size_t i) {\n"
+              "    return lean_to_array(o)->m_data[i];\n}\n"
+              "static inline lean_obj_res lean_array_fget_borrowed(b_lean_obj_arg a, b_lean_obj_arg i) {\n"
+              "    return lean_array_get_core(a, lean_unbox(i));\n}\n"
+              "static inline b_lean_obj_res lean_ctor_get(b_lean_obj_arg o, unsigned i) {\n"
+              "    assert(i < lean_ctor_num_objs(o));\n    return lean_ctor_obj_cptr(o)[i];\n}\n")
+    expect("lean.h's borrowed reads confirmed",
+           not _refused(borrowed_results, good_h)
+           and borrowed_results(good_h) == frozenset(BORROWED_RESULT_CANDIDATES))
+    expect("a borrowed read that takes a reference refused",
+           _refused(borrowed_results, good_h.replace("    return lean_to_array(o)->m_data[i];",
+                                                     "    lean_inc(o);\n    return lean_to_array(o)->m_data[i];")))
+    expect("a borrowed read that calls out refused",
+           _refused(borrowed_results, good_h.replace("lean_array_get_core(a, lean_unbox(i))",
+                                                     "lean_array_get_panic(a)")))
+    expect("a borrowed read lean.h no longer defines refused",
+           _refused(borrowed_results, good_h.replace("lean_ctor_get(", "lean_ctor_get_x(")))
 
     # The same check through the real tools runs where the tools are: at the
     # start of every archive build (`toolchain_fixture_failures`), since Tier 0
