@@ -1628,7 +1628,7 @@ theorem refillWakeOnCore_eq_impl (st : SystemState) (execCore : CoreId)
 
 /-- WS-ZA ZA6.2: the compiled `processOneReplenishmentOnCore`.  The key hook's
 reads of the pre-refill state — the bound thread, its budget eligibility and
-its effective key — are taken before the refill writes, so the refill rewrites
+its key — are taken before the refill writes, so the refill rewrites
 the context in its slot and the hook reads only what it was handed
 (`markKeyChangeFor`, `markCandidacyGainFor`); the specification's hook reads the
 pre-state after the refill. -/
@@ -1641,8 +1641,10 @@ pre-state after the refill. -/
       match st.getTcb? t with
       | some tcb =>
         let preElig := hasSufficientBudget st tcb
+        let prio := tcb.priority
+        let dom := tcb.domain
         markKeyChangeParts (markCandidacyGainFor (refillWakeOnCoreImpl st execCore scId now) t preElig)
-          t tcb.priority tcb.domain
+          t prio dom
       | none =>
         let post := refillWakeOnCoreImpl st execCore scId now
         markQueuedOrCurrent t post Concurrency.allCores

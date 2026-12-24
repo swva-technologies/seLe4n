@@ -625,18 +625,25 @@ def appendLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.Th
     runCoreCode := c.val, runPrio := p, runPrevCode := last, runNextCode := 0 })
   mapTcbAtCodeObjects o1 last (fun x => { x with runNextCode := code t })
 
+/-- The last thread of the queue `t` joins on core `c` at priority `p`, 0 when
+none is.  Out of line: its branches, inlined between taking the state record
+apart and rebuilding it, would keep the record from being rewritten in place. -/
+@[noinline] def appendLast (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) : UInt64 :=
+  (st.scheduler.runQueueEndsOnCore c).last (st.runDomainOf t) p
+
 /-- The compiled `runAppendLinks`.  The last code is read first; the state
 record is then rebuilt once around the table writes, with no branch between
 taking it apart and rebuilding it, so an exclusive state is rewritten in
 place. -/
 def runAppendLinksImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
-  let last := (st.scheduler.runQueueEndsOnCore c).last (st.runDomainOf t) p
+  let last := st.appendLast c t p
   { st with objects := appendLinkObjects st.objects c t p last }
 
 @[csimp] theorem runAppendLinks_eq_impl : @runAppendLinks = @runAppendLinksImpl := by
   funext st c t p
-  unfold runAppendLinks runAppendLinksImpl appendLinkObjects mapTcbAtCodeObjects
+  unfold runAppendLinks runAppendLinksImpl appendLast appendLinkObjects mapTcbAtCodeObjects
     updateTcbAtCode mapTcbInPlace
   dsimp only
   split <;> rfl
@@ -1505,27 +1512,35 @@ noncomputable def runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   let rq := (st'.scheduler.runQueueOnCore c).remove t
   { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
 
-/-- The compiled `runRemoveOnCore`.  The leaving thread's domain, priority and
-links are read off its TCB as fields, and the core's ends are rewritten in
-their slot (`modifyRunQueueEndsOnCore`): no link record or state copy. -/
+/-- The two table writes of a removal: the neighbours' links and the core's
+ends.  The leaving thread's domain, priority and links are read off its TCB as
+fields, and the ends are rewritten in their slot (`modifyRunQueueEndsOnCore`),
+so no link record is built.  Out of line, so the state its branches give back is
+whole when `runRemoveOnCoreImpl` rewrites it. -/
+@[noinline] def runDetachOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+    SystemState :=
+  match st.getTcb? t with
+  | some tcb =>
+    if tcb.runCoreCode = c.val then
+      let pv := tcb.runPrevCode
+      let nx := tcb.runNextCode
+      let p := tcb.runPrio
+      let d := tcb.domain
+      let st3 := st.runUnlinkLinks t pv nx
+      { st3 with scheduler := st3.scheduler.modifyRunQueueEndsOnCore c (·.unlink d p pv nx) }
+    else st
+  | none => st
+
+/-- The compiled `runRemoveOnCore`: the removal's writes (`runDetachOnCore`),
+then the proof-only queue. -/
 def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : SystemState :=
-  let st' := match st.getTcb? t with
-    | some tcb =>
-      if tcb.runCoreCode = c.val then
-        let pv := tcb.runPrevCode
-        let nx := tcb.runNextCode
-        let p := tcb.runPrio
-        let d := tcb.domain
-        let st3 := st.runUnlinkLinks t pv nx
-        { st3 with scheduler := st3.scheduler.modifyRunQueueEndsOnCore c (·.unlink d p pv nx) }
-      else st
-    | none => st
+  let st' := st.runDetachOnCore c t
   let rq := (st'.scheduler.runQueueOnCore c).remove t
   { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
 
 @[csimp] theorem runRemoveOnCore_eq_impl : @runRemoveOnCore = @runRemoveOnCoreImpl := by
   funext st c t
-  unfold runRemoveOnCore runRemoveOnCoreImpl
+  unfold runRemoveOnCore runRemoveOnCoreImpl runDetachOnCore
   unfold runLinkOn
   cases st.getTcb? t with
   | none => rfl

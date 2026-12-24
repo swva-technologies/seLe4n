@@ -749,6 +749,7 @@ macro_rules | `(tactic| resident_frame) => `(tactic|
 -- What each run-queue write does to the scheduler
 -- ============================================================================
 
+set_option compiler.extract_closed false in
 /-- Core `c`'s ends once `t` is enqueued there at `p`. -/
 def runEnqueueEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : RunQueueEnds :=

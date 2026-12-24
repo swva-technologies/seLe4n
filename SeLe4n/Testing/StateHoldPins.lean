@@ -288,6 +288,12 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.handleRescheduleOnCoreState", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runAppendOnCoreImpl",
+      callee := "Array.set", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runDetachOnCore",
+      callee := "Array.set", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runPrependOnCoreImpl",
+      callee := "Array.set", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
       callee := "SeLe4n.Platform.Boot.installRootServer", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
@@ -437,7 +443,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.timeoutBlockedThreadStep",
-      callee := "SeLe4n.Kernel.timeoutThread", count := 2 }
+      callee := "SeLe4n.Kernel.timeoutThreadImpl", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "ST.Prim.Ref.set", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",

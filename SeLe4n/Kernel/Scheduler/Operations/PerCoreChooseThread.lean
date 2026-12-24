@@ -49,6 +49,7 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId allCores
 -- §1  The selection's lock-set
 -- ============================================================================
 
+set_option compiler.extract_closed false in
 /-- The lock footprint of `chooseThreadEffectiveOnCore c`: the object store,
 read for the picked thread's TCB and scheduling context, and core `c`'s run
 queue, read for its ends and active domain; in the kernel's lock order, object

@@ -79,6 +79,7 @@ def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
     | some tcb => if tcb.domain = dom ∧ hasSufficientBudget st tcb = true then k else 0
     | none => 0
 
+set_option compiler.extract_closed false in
 /-- Core `c`'s selection: the thread `chooseThreadEffectiveOnCoreCode` names, if
 any.  A pure read of `c`'s ready-queue ends and active domain and of the picked
 thread's TCB and scheduling context; it never refuses. -/

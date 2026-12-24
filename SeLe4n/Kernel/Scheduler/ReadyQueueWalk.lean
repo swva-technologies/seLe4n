@@ -36,6 +36,7 @@ def readyQueueWalk (st : SystemState) (c : CoreId) (n i : Nat) : List SeLe4n.Thr
   walk (fun t => (st.runLinkOn c t).next) n
     ((st.scheduler.runQueueEndsOnCore c).headOf (i / 256) (255 - i % 256))
 
+set_option compiler.extract_closed false in
 /-- Core `c`'s queued threads, queue by queue in reading order.  No queue is
 longer than the store has room, which bounds each walk. -/
 def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=

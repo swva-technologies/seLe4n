@@ -28,6 +28,7 @@ structure RunQueueLink where
   prev : UInt64 := 0
   next : UInt64 := 0
 
+set_option compiler.extract_closed false in
 /-- The link of a thread with no place in the queue. -/
 def RunQueueLink.none : RunQueueLink := {}
 
@@ -60,6 +61,7 @@ def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
 
 instance : Repr RunQueue where reprPrec rq _ := repr rq.toList
 
+set_option compiler.extract_closed false in
 /-- Whether the thread is queued. -/
 def contains (rq : RunQueue) (tid : ThreadId) : Bool := decide (tid ∈ rq.toList)
 

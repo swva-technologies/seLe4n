@@ -526,7 +526,7 @@ SGI the caller must emit after its state commit (`none` for a local or
 unbound wake), or an error if endpoint/thread lookup fails.  The
 `executingCore` parameter is the core running the timeout (the budget
 tick's core) — the SGI decision compares the wake target against it. -/
-def timeoutThread
+noncomputable def timeoutThread
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -543,6 +543,26 @@ def timeoutThread
     -- not the boot queue — `wakeThread` places via `determineTargetCore`
     -- and returns the `.reschedule` SGI when the home core is remote.
     .ok (wakeThread st2 tid executingCore)
+
+/-- `timeoutThread` as the compiler runs it: the signal is decided before the
+enqueue writes, so the answer is built at one place. -/
+def timeoutThreadImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    Except KernelError (SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)) :=
+  match abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
+  | .error e => .error e
+  | .ok st2 =>
+    let target := determineTargetCore st2 tid
+    let sgi := match st2.getTcb? tid with
+      | none => none
+      | some _ => if target == executingCore then none
+        else some (target, Concurrency.SgiKind.reschedule)
+    .ok (enqueueRunnableOnCore st2 target tid, sgi)
+
+@[csimp] theorem timeoutThread_eq_impl : @timeoutThread = @timeoutThreadImpl := by
+  funext endpointId isReceiveQ tid executingCore st
+  unfold timeoutThread timeoutThreadImpl wakeThread
+  rfl
 
 /-- AK1-H (I-M06): Composition — `timeoutThread` succeeds whenever the
     caller has witnessed that (i) an endpoint exists at `endpointId`, and

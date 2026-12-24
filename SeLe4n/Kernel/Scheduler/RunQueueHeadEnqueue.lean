@@ -50,17 +50,23 @@ def prependLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.T
     runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := first })
   mapTcbAtCodeObjects o1 first (fun x => { x with runPrevCode := code t })
 
+/-- The first thread of the queue `t` joins on core `c` at priority `p`, 0 when
+none is.  Out of line, as `appendLast` is. -/
+@[noinline] def prependFirst (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) : UInt64 :=
+  (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p
+
 /-- The compiled `runPrependLinks`: the first code is read first, then the
 state record is rebuilt once around the table writes, so an exclusive state is
 rewritten in place (the append's `runAppendLinksImpl` shape). -/
 def runPrependLinksImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
-  let first := (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p
+  let first := st.prependFirst c t p
   { st with objects := prependLinkObjects st.objects c t p first }
 
 @[csimp] theorem runPrependLinks_eq_impl : @runPrependLinks = @runPrependLinksImpl := by
   funext st c t p
-  unfold runPrependLinks runPrependLinksImpl prependLinkObjects mapTcbAtCodeObjects
+  unfold runPrependLinks runPrependLinksImpl prependFirst prependLinkObjects mapTcbAtCodeObjects
     updateTcbAtCode mapTcbInPlace
   dsimp only
   split <;> rfl

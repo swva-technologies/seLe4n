@@ -1648,6 +1648,7 @@ theorem tailFast_eq (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadI
   rw [receiveReturnSchedContextFast_eq]
   rfl
 
+set_option compiler.extract_closed false in
 /-- **The blocking reply-receive's writes, the caller holding no message**: the
 reply leg, the pop and the tail, in place. -/
 @[inline] def ready (arm : ReplyRecvArm) (st : SystemState) (c tid : SeLe4n.ThreadId)
