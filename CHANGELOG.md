@@ -1,3 +1,31 @@
+## v0.37.182 — Plans for improvements over seL4 (WS-ET registered, WS-VZ extended; docs only)
+
+Registers the improvements a ranking of seL4's own stated limitations found
+for seLe4n and the Odo virtual machine monitor, the owner's decision of
+2026-12-24. No kernel code, Lean or Rust behaviour changes.
+
+- **WS-ET, a proved time bound on every kernel entry.** seL4's `CAVEATS.md`
+  names operations it cannot preempt and leaves worst-case timing to each
+  system. The new plan (`docs/planning/ENTRY_TIME_BOUND_PLAN.md`, ET1–ET10)
+  turns the loop census into theorems, adds preemption points to the four
+  walks seL4 also leaves unpreemptible, bounds each entry and computes a
+  figure per entry over the compiled IR. Placed after WS-FZ and before WS-VZ
+  (the owner's card), so the queue is WS-SX, WS-KI, WS-PK, WS-CK, WS-CB,
+  WS-FZ, WS-ET, WS-VZ.
+- **WS-VZ, new rows.** Reclaim-if-empty, a merge of buddy untypeds that
+  refuses instead of deleting live objects, for Odo's grant core (VZ3.22,
+  VZ3.23); the object capacity Odo's manifest needs, measured against
+  `maxObjects` (VZ3.24); a register-set completeness gate for the VCPU
+  (VZ4.5, VZ4.6–VZ4.19 renumbered); device memory access confined through
+  the PCIe inbound windows, since the board has no SMMU (new VZ7); domains on
+  their own cores, as the board's timing isolation (new VZ8). Performance
+  becomes VZ9. 107 rows in nine phases.
+- **VZ3.20 takes seL4's clearing.** seL4 clears an untyped at reset, in
+  preemptible chunks, and clears nothing when it creates a frame; the row now
+  says so instead of weighing it.
+- **Registers.** The debt register, the workstream context and the GitBook
+  roadmap carry WS-ET and the WS-VZ changes.
+
 ## v0.37.179 — 2 MiB frames before the first guest (WS-VZ, docs only)
 
 Moves 2 MiB frames in the hypervisor plan from the performance phase to the
