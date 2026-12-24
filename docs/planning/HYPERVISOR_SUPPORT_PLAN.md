@@ -13,15 +13,15 @@
 > **Baseline**: `v0.37.75` (`e7aa16e`). Every `file:line` below was re-read
 > against it.
 > **Source**: Odo's WS-VM plan, `docs/planning/ODO_VMM_WORKSTREAM_PLAN.md` in
-> `hatter6822/Odo`: its phases VM5–VM9, its kernel rows VM19.2–VM19.4, its
+> `swva-technologies/odo`: its phases VM5–VM9, its kernel rows VM19.2–VM19.4, its
 > needs X1, X2, X3 and X6, its facts F1–F4, F7, F8, its decisions and its
 > theorems T1 and T2. §7 maps every row here to the Odo row it implements.
-> **Rows**: VZ1.1–VZ7.6, 91 rows in seven phases, numbered in the order they
+> **Rows**: VZ1.1–VZ7.4, 94 rows in seven phases, numbered in the order they
 > are implemented. A row consumes only lower-numbered rows; its *Needs* cell
 > names those it consumes beyond the row above it. No two rows run in
 > parallel, with one stated exception (VZ1.1, §4).
-> **Decisions**: D1–D12 are the owner's (2026-11-30) and are not reopened by
-> any row. P1–P6 are this plan's choices inside them; each says what an
+> **Decisions**: D1–D12 are the owner's (2026-11-30; D5 amended by the owner on
+> 2026-12-23) and are not reopened by any row. P1–P6 are this plan's choices inside them; each says what an
 > overrule would move.
 > **Axioms and `sorry`**: none. Hardware behaviour a proof rests on is a
 > named field of a platform boundary contract, never an `axiom`.
@@ -147,6 +147,12 @@ Odo's plan, the tree is right and the difference is named.
   timer on 26, the EL1 virtual timer on 27, the EL2 virtual timer unconnected.
   The list-register count is `GICH_VTR.ListRegs + 1`, four on a GIC-400.
 
+- **F15. 4 KiB frames cap guest memory.** Every frame is a kernel object, and
+  at most `maxObjects` = 65,536 exist (`SeLe4n/Model/State.lean:2695`, read at
+  `v0.37.177`). All the 4 KiB frames that can exist cover 256 MiB, less what
+  every other object takes, so all guests together stay below that. A guest
+  with 1 GiB of RAM would need 262,144 frames; at 2 MiB it needs 512.
+
 ## 3. Decisions
 
 ### 3.1 The owner's (2026-11-30)
@@ -176,8 +182,9 @@ it.
   address space, and never mapped in two guest spaces unless a shared-region
   capability says so. Device frames map only with device attributes.
 - **D5. Guest physical addresses.** 39 bits: a three-level second stage
-  starting at level 1, one root table. 4 KiB pages first; 2 MiB and 1 GiB
-  blocks later.
+  starting at level 1, one root table. 4 KiB pages and 2 MiB blocks before the
+  first guest runs; 1 GiB blocks later. *Amended by the owner (2026-12-23):*
+  2 MiB blocks were to come later too, until F15 was measured.
 - **D6. Handled in the kernel without the monitor.** Only: saving, restoring
   and delivering the virtual timer, with a per-VCPU counter offset; blocking a
   VCPU that executes `WFI` until a virtual interrupt is deliverable or a
@@ -253,7 +260,7 @@ the kernel image's own pins unchanged.
 | Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.9, VZ6.20 | in flight |
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | a HAL module (F9); registered as table C debt pointing here |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
-| Odo's benchmark profile (Odo VM19.1) | Odo | VZ7.1–VZ7.5 | not started |
+| Odo's benchmark profile (Odo VM19.1) | Odo | VZ7.1–VZ7.3 | not started |
 
 **Every row's gate runs on `raspi5b` and on `virt` with and without
 virtualisation.** On `virt` entered at EL1 the gate checks the refusal: the
@@ -270,7 +277,8 @@ only after the rows that prove it (P2, P3).
 |------------|---------|-----|
 | VMID uniqueness | `vmidUnique` | VZ3.3 |
 | Guest space well-formed; guest memory exclusive (D4, P4); no kernel memory reachable through a guest space | `guestSpaceWellFormed`, `guestMemoryExclusive`, `guestSpaceExcludesKernelMemory` | VZ3.6 |
-| Stage-2 descriptor round trip | `stage2Descriptor_roundTrip` | VZ3.1 |
+| Stage-2 descriptor round trip, table, page and block forms | `stage2Descriptor_roundTrip` | VZ3.1, VZ3.18 |
+| No capability to a frame that is not wholly cleared | `frameCleared_before_capability` | VZ3.20 |
 | TLB coherence with VMID-tagged entries; one guest address and one VMID invalidated across cores | `tlbConsistent` restated; `guestAddressShootdown_coherent`, `vmidShootdown_coherent` | VZ3.8, VZ3.9 |
 | VCPU, thread and guest space binding symmetry | `vcpuBindingSymmetric` | VZ4.2 |
 | Fixed trap configuration | `guestTrapConfigurationFixed` | VZ4.4 |
@@ -285,8 +293,8 @@ only after the rows that prove it (P2, P3).
 | A blocked VCPU with a deliverable interrupt is runnable | `waitingVcpu_wakes` | VZ6.7 |
 | The hardware link between an IRQ node and its list register | `hardwareLinkAgrees` | VZ6.9 |
 | The interrupt line capability changes only its own interrupt in its own VM | `interruptLine_confined` | VZ6.12 |
-| Every teardown path (delete, revoke, untyped reset, unbind, suspend) leaves no stale mapping record, binding, doorbell or interrupt link | one preservation theorem per path and record | VZ3.7, VZ4.3, VZ5.8, VZ6.10 |
-| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ4.12, VZ4.13, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
+| Every teardown path (delete, revoke, untyped reset, unbind, suspend) leaves no stale mapping record, binding, doorbell or interrupt link | one preservation theorem per path and record | VZ3.7, VZ3.17, VZ4.3, VZ5.8, VZ6.10 |
+| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ3.19, VZ4.12, VZ4.13, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
 | Every hypervisor invariant a conjunct of `proofLayerInvariantBundle`, established by boot, preserved by every step (Odo T1); every step non-interfering (Odo T2) | `hypervisorBundle_preserved`, `hypervisorNonInterference` | VZ6.16 |
 
 ## 6. The rows
@@ -367,6 +375,11 @@ the existing `pageTable` object (D3).
 | VZ3.14 | HAL: `VTCR_EL2` for D5 (`T0SZ = 25`, start level 1, 4 KiB granule, 40-bit output, 16-bit VMID); stage-2 table writes through the physical-write ledger; the invalidation sequences of VZ3.8–VZ3.9 | VZ3.13 | the cross-build gate passes; the sequences match the model's by a derived check | M |
 | VZ3.15 | QEMU gate: an exerciser builds a guest space, maps tables and frames, reads the translations back with the processor's address-translation instruction, and deletes it | VZ3.14 | passes on `raspi5b` and `virt` (EL2); refused on `virt` at EL1; the heap gate reads 0 on every new entry; the carve reads its object's cells | M |
 | VZ3.16 | `sele4n-sys` wrappers with typed handles; specification, claim index, workstream context | VZ3.15 | host and cross tests pass; the documentation rules' list is satisfied | S |
+| VZ3.17 | Model: a frame's size (D5, F15), 4 KiB or 2 MiB, a field of the frame object; the 2 MiB carve, aligned to its own size; byte accounting, W^X mode and teardown over both sizes; not reachable from decode | VZ3.7 | every existing frame theorem holds at both sizes; the retype refuses a misaligned 2 MiB carve | M |
+| VZ3.18 | Model: the block descriptor in the second stage and in native spaces, where it is never executable (a monitor maps its guest's RAM too); map and unmap of a 2 MiB frame (not dispatched); the invariants of VZ3.6 and the invalidations of VZ3.8–VZ3.9 over blocks | VZ3.9, VZ3.17 | `stage2Descriptor_roundTrip` over the block form; each VZ3.6 invariant is preserved at both sizes; a block and a table never claim one entry | M |
+| VZ3.19 | Non-interference for the 2 MiB carve, map, unmap and teardown; the bundle's conjuncts restated over both sizes (P2) | VZ3.12, VZ3.18 | each step has its constructor, proved; the bundle's pins move with rationale; `test_full.sh` passes | M |
+| VZ3.20 | Clearing in bounded units: a 2 MiB frame's zeroing stops at preemption points and resumes, and no capability to the frame exists before it is whole. Clearing when the untyped is reset, as seL4 does, is weighed first | VZ3.19 | `frameCleared_before_capability`; the longest stretch with interrupts masked is no greater than for a 4 KiB carve | M |
+| VZ3.21 | 2 MiB frames go live: decode, dispatch, conformance rows, HAL, wrappers, and a QEMU gate that maps 1 GiB into one guest space | VZ3.16, VZ3.20 | passes on `raspi5b` and `virt` (EL2) with 512 frames; the heap gate reads 0 outside the carve, and the carve reads its object's cells | M |
 
 ### VZ4 — The VCPU and the world switch
 
@@ -447,12 +460,10 @@ Each row names the measurement that justifies it; none starts on a guess.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ7.1 | 2 MiB stage-2 blocks: a frame size field (frames have one size today, F5) and its carve, the block descriptor form, admissibility, preservation, TLB and non-interference | VZ6, Odo VM19.1 | `stage2Descriptor_roundTrip` over the block form; the VZ3 invariants hold over blocks | M |
-| VZ7.2 | 2 MiB blocks go live: dispatch, HAL, QEMU gate | VZ7.1 | stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
-| VZ7.3 | 1 GiB stage-2 blocks, the same in one row on VZ7.1's model | VZ7.2 | as VZ7.1 and VZ7.2 | M |
-| VZ7.4 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
-| VZ7.5 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
-| VZ7.6 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ7.5 | the registers name no open WS-VZ row without a new owner | S |
+| VZ7.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
+| VZ7.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
+| VZ7.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
+| VZ7.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ7.3 | the registers name no open WS-VZ row without a new owner | S |
 
 ## 7. The rows beside Odo's
 
@@ -488,21 +499,22 @@ lands; read the right column to find what an HV row implements.
 | VM7.3 | VZ4.4 | VM9.9 | VZ6.13 |
 | VM7.4 | VZ4.5 | VM9.10 | VZ6.14, VZ6.15 |
 | VM7.5 | VZ4.6 | VM9.11 | VZ3.12, VZ4.14, VZ5.12, VZ6.16 |
-| VM19.2 | VZ7.1, VZ7.2, VZ7.3 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
-| VM19.3 | VZ7.4 | VM9.13 | VZ6.20 |
-| VM19.4 | VZ7.5 | VM9.14 | VZ6.21 |
-| — (closure) | VZ7.6 | | |
+| VM19.2 | VZ7.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
+| VM19.3 | VZ7.2 | VM9.13 | VZ6.20 |
+| VM19.4 | VZ7.3 | VM9.14 | VZ6.21 |
+| — (closure) | VZ7.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
+| VM6.12 | VZ3.20 | VM6.13 | VZ3.21 |
 
 | Phase | Rows | Odo phase |
 |-------|------|-----------|
 | VZ1 The kernel resident at EL2 | 11 | VM5.1–VM5.9, VM4.8's pin, X6 |
 | VZ2 The interface | 3 | VM5.10 |
-| VZ3 Guest address spaces | 16 | VM6 |
+| VZ3 Guest address spaces | 21 | VM6 |
 | VZ4 The VCPU and the world switch | 18 | VM7 |
 | VZ5 Guest exits, the doorbell, the guest step | 16 | VM8 |
 | VZ6 Virtual interrupts and time, closure | 21 | VM9 |
-| VZ7 Performance | 6 | VM19.2–VM19.4 |
-| **Total** | **91** | Odo counts 54 kernel rows in VM5–VM9 plus 3 in VM19 |
+| VZ7 Performance | 4 | VM19.2–VM19.4 |
+| **Total** | **94** | Odo counts 57 kernel rows in VM5–VM9 plus 3 in VM19 |
 
 ## 8. Where this plan departs from Odo's, and why
 
@@ -523,9 +535,10 @@ lands; read the right column to find what an HV row implements.
 7. **Overflow before injection.** VZ6.2 (Odo VM9.3) precedes VZ6.3 (Odo
    VM9.2), so the injection is written once over the bounded set.
 8. **No row larger than a week.** Odo's L rows are split (the owner's rule),
-   which is why the kernel side has 91 rows to Odo's 57.
-9. **Blocks need a frame size** (VZ7.1): a frame has one size today (F5),
-   which Odo's VM19.2 does not mention.
+   which is why the kernel side has 94 rows to Odo's 60.
+9. **2 MiB frames come before the first guest** (VZ3.17–VZ3.21), in five rows
+   to Odo's three (VM6.11–VM6.13), after the 4 KiB path is live so that each
+   row changes one thing.
 10. **Guest memory is a frame mode** (P4), reusing per-frame W^X's sticky
     mode rather than a new record.
 11. **X6 is a row, X2 is debt.** VZ1.1 builds the runtime crate and may land
