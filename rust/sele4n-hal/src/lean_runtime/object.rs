@@ -22,10 +22,16 @@ use super::{
 /// (`lean_internal_panic_out_of_memory`), since no caller tests the result.
 #[must_use]
 pub fn alloc_object(sz: usize) -> Obj {
-    match mem::alloc(sz) {
+    let o = match mem::alloc(sz) {
         Some(addr) => addr as Obj,
         None => internal_panic_out_of_memory(),
-    }
+    };
+    // Upstream's `LEAN_MIMALLOC` build: "not a small object", `m_cs_sz = 0`.
+    // `lean.h`'s `lean_set_st_header` no longer writes the field, so the
+    // allocation does.  Every object is at least a header's worth of bytes.
+    // SAFETY: `o` is a fresh, word-aligned allocation nothing else names.
+    unsafe { core::ptr::addr_of_mut!((*o).cs_sz).write(0) };
+    o
 }
 
 /// `lean_free_object(o)`: returns `o`'s memory without touching the objects it

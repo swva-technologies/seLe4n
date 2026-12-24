@@ -203,6 +203,19 @@ pub fn initialise_lean_library() -> LeanLibraryInitialised {
         /// an exerciser image links; the shipped images do not carry it.
         #[cfg(feature = "smp_exercisers")]
         fn initialize_seLe4n_SeLe4n_Platform_Exerciser(builtin: u8) -> lean_runtime::LeanIoResult;
+        /// # Safety
+        ///
+        /// Builds every closed term the kernel's archive reads on first use
+        /// (`lean_runtime::once`).  The archive builder writes it into the
+        /// library root's object.  It must run after the library initializer,
+        /// on the boot core alone, before any kernel entry.
+        fn lean_force_once_cells();
+        /// # Safety
+        ///
+        /// The exerciser archive's counterpart of `lean_force_once_cells`,
+        /// under the same contract.
+        #[cfg(feature = "smp_exercisers")]
+        fn lean_force_once_cells_exerciser();
     }
     let initializer = || {
         // SAFETY: called once, on the primary, before any Lean code runs;
@@ -218,7 +231,20 @@ pub fn initialise_lean_library() -> LeanLibraryInitialised {
     };
     // SAFETY: the initializer returns an `IO` result whose one reference is
     // handed over, which is `initialise_or_halt`'s contract.
-    unsafe { initialise_or_halt(initializer) }
+    let token = unsafe { initialise_or_halt(initializer) };
+    // Every closed term the archives read on first use is built now, while
+    // the boot core is the only core running Lean, and none after: from the
+    // seal on, a cold read halts rather than allocate inside a kernel entry.
+    // SAFETY: the library initializer has just succeeded, on the boot core,
+    // and no kernel entry has run.
+    unsafe { lean_force_once_cells() };
+    // SAFETY: as above, for the exerciser archive's cells.
+    #[cfg(feature = "smp_exercisers")]
+    unsafe {
+        lean_force_once_cells_exerciser()
+    };
+    lean_runtime::once::seal();
+    token
 }
 
 /// **Report the kernel heap's census at a boot stage, or halt the system**

@@ -27,11 +27,15 @@ against an independent answer before anything is compiled:
     for the host but no C.  Each generated file's `// Module:` header must name
     the module it was generated for.
   * **The allocator is a relation, not a flag.**  `lean.h`'s inline allocation
-    paths are selected by `<lean/config.h>`; the kernel's copy
-    (`rust/sele4n-hal/lean_include/lean/config.h`) must be the toolchain's with
-    `LEAN_MIMALLOC` replaced by `LEAN_SMALL_ALLOCATOR` and nothing else, and
-    the archive must then reference `lean_alloc_small` and no `mi_*` symbol --
-    which is what shows the shim was the header actually read.
+    paths are selected by the toolchain's `<lean/config.h>`, which must select
+    `LEAN_MIMALLOC` and nothing this build has not classified.  `lean.h` then
+    includes `<lean/mimalloc.h>`, and the kernel's copy
+    (`rust/sele4n-hal/lean_include/lean/mimalloc.h`, the only file in that
+    directory) stands in for mimalloc's: its `MI_SMALL_SIZE_MAX` must equal
+    `lean.h`'s `LEAN_MAX_SMALL_OBJECT_SIZE`, so every small object goes to
+    `lean_alloc_small_object_core`.  The archive must then reference
+    `lean_alloc_small_object_core` and `mi_free` and no other `mi_*` symbol --
+    which is what shows the stand-in was the header actually read.
   * **The compile is the toolchain's clang** (the compiler `leanc` uses),
     `-ffreestanding -nostdlibinc`, `-mgeneral-regs-only -mabi=aapcs-soft`
     (Rust's `aarch64-unknown-none-softfloat`: `+v8a,+strict-align,-neon`,
@@ -120,20 +124,26 @@ INITIALIZER = re.compile(r"^initialize_\w+$")
 # toolchain adds and this table does not name stops the build: an
 # unclassified configuration switch is one the shim silently drops.
 CONFIG_KNOWN = frozenset({"LEAN_MIMALLOC", "LEAN_IS_STAGE0"})
-CONFIG_DROPPED = frozenset({"LEAN_MIMALLOC"})
-CONFIG_ADDED = {"LEAN_SMALL_ALLOCATOR": ""}
-ALLOCATOR_ENTRY = "lean_alloc_small"
-# The small-allocator API `lean.h` declares for `LEAN_SMALL_ALLOCATOR`.  The
-# toolchain's host runtime is built with mimalloc and defines none of it, so
-# whichever of these the archive calls is BP2.1's to provide.
-ALLOCATOR_API = frozenset({"lean_alloc_small", "lean_free_small", "lean_small_mem_size"})
+# The allocator configuration the kernel's `lean/mimalloc.h` serves.
+CONFIG_ALLOCATOR = "LEAN_MIMALLOC"
+# The one file the kernel puts ahead of the toolchain's include path.
+SHIM_FILES = frozenset({"lean/mimalloc.h"})
+# The macros the kernel's `lean/mimalloc.h` defines, and the `lean.h` macro
+# each must equal.
+SHIM_MACROS = {"MI_SMALL_SIZE_MAX": "LEAN_MAX_SMALL_OBJECT_SIZE"}
+ALLOCATOR_ENTRY = "lean_alloc_small_object_core"
+# What `lean.h` calls under `LEAN_MIMALLOC` once every small object is below
+# `MI_SMALL_SIZE_MAX`.  The toolchain's host runtime defines both over
+# mimalloc; in the image the HAL's heap defines them, so whichever of these
+# the archive calls is the heap's to provide.
+ALLOCATOR_API = frozenset({"lean_alloc_small_object_core", "mi_free"})
 RUST_TARGET = "aarch64-unknown-none-softfloat"
 
 # Who provides each unresolved symbol, in the order a symbol is attributed.
 # Every class is DERIVED from the provider's own object code or declarations,
 # and a symbol no class accounts for stops the build.
 PROVIDERS = (
-    ("allocator", "the small-allocator API the kernel's config.h selects -- the HAL's lean_heap defines it (BP2.1)"),
+    ("allocator", "the small-object calls lean.h makes under LEAN_MIMALLOC -- the HAL's lean_heap defines them (BP2.1)"),
     ("hal", "declared @[extern] by a production kernel module -- the HAL's object code defines it"),
     ("runtime", "defined by the kernel's own Lean runtime -- the HAL's lean_runtime module (BP2.2)"),
     ("compiler-builtins", f"defined by Rust's compiler_builtins for {RUST_TARGET} (linked at BP5)"),
@@ -146,6 +156,25 @@ PROVIDERS = (
 # ones by the linker's own rule.
 LIBM_OVERRIDES = frozenset({"pow", "powf"})
 MIMALLOC_SYMBOL = re.compile(r"^_?mi_")
+
+# Closed terms built on first use (Lean 4.37).  The generator gives each one a
+# file-static cell, a file-static once token and an `_init_` function, and
+# reads it through `lean_<kind>_once(&cell, &token, _init_cell)`.  The kernel
+# runtime's `lean_*_once_cold` builds a cell only while the boot forces them;
+# after that it halts.  So the builder compiles every module with a force
+# function appended that reads every cell the module declares, and the root
+# module's object adds one function calling them all, which the boot calls
+# after the library initializer and before any kernel entry.
+ONCE_TOKEN = re.compile(r"^static lean_once_cell_t (\w+)_once = LEAN_ONCE_CELL_INITIALIZER;$", re.MULTILINE)
+ONCE_KINDS = {"lean_object*": "obj", "uint8_t": "uint8", "uint16_t": "uint16", "uint32_t": "uint32",
+              "uint64_t": "uint64", "size_t": "usize", "float": "float32", "double": "float"}
+ONCE_CALL = re.compile(r"\blean_(\w+)_once\((.*?)\)")
+MODULE_INITIALIZER = re.compile(r"^LEAN_EXPORT lean_object\* (initialize_\w+)\(uint8_t builtin\) \{$",
+                                re.MULTILINE)
+# The functions the root modules' objects define, which force every cell of
+# their archive.  The HAL calls them (`lean_entry.rs`).
+FORCE_ALL = {"SeLe4n": "lean_force_once_cells",
+             "SeLe4n.Platform.Exerciser": "lean_force_once_cells_exerciser"}
 
 # Diagnostics Lean's C generator produces by construction, each with the only
 # shape an instance may have.  Every other diagnostic fails the compile
@@ -411,27 +440,112 @@ def config_items(text: str) -> tuple[dict[str, str], list[str]]:
     return defines, includes
 
 
-def check_config(toolchain_text: str, shim_text: str) -> None:
-    """The shim is the toolchain's `config.h` with exactly the classified swap."""
-    tc_defs, tc_incs = config_items(toolchain_text)
-    shim_defs, shim_incs = config_items(shim_text)
+def check_config(toolchain_text: str) -> None:
+    """The toolchain's `config.h` selects the allocator the kernel's stand-in serves."""
+    tc_defs, _ = config_items(toolchain_text)
     unclassified = sorted(set(tc_defs) - CONFIG_KNOWN)
     if unclassified:
         raise Refused(f"the toolchain's config.h defines unclassified macros {unclassified}")
     missing = sorted(CONFIG_KNOWN - set(tc_defs))
     if missing:
         raise Refused(f"the toolchain's config.h no longer defines {missing}: reclassify")
-    expected = {k: v for k, v in tc_defs.items() if k not in CONFIG_DROPPED}
-    expected.update(CONFIG_ADDED)
-    if shim_defs != expected:
-        raise Refused(f"the kernel's config.h defines {shim_defs}, expected {expected}")
-    if shim_incs != tc_incs:
-        raise Refused(f"the kernel's config.h includes {shim_incs}, the toolchain's {tc_incs}")
+    if tc_defs[CONFIG_ALLOCATOR] != "":
+        raise Refused(f"the toolchain's config.h defines {CONFIG_ALLOCATOR} as "
+                      f"{tc_defs[CONFIG_ALLOCATOR]!r}, not empty")
+
+
+def check_shim(shim_files: set[str], lean_h_text: str, shim_text: str) -> None:
+    """The kernel's include directory holds only the `mimalloc.h` stand-in, and
+    its macros equal the `lean.h` macros they must."""
+    if shim_files != SHIM_FILES:
+        raise Refused(f"the kernel's include directory holds {sorted(shim_files)}, "
+                      f"expected {sorted(SHIM_FILES)}")
+    code = re.sub(r"/\*.*?\*/", "", shim_text, flags=re.DOTALL)
+    code = re.sub(r"//[^\n]*", "", code)
+    defines = dict(re.findall(r"^\s*#\s*define\s+(\w+)[ \t]+(\S+)[ \t]*$", code, flags=re.MULTILINE))
+    if set(defines) != set(SHIM_MACROS):
+        raise Refused(f"the kernel's mimalloc.h defines {sorted(defines)}, expected {sorted(SHIM_MACROS)}")
+    for macro, partner in SHIM_MACROS.items():
+        found = re.findall(rf"^\s*#\s*define\s+{partner}[ \t]+(\S+)[ \t]*$", lean_h_text, flags=re.MULTILINE)
+        if len(found) != 1:
+            raise Refused(f"lean.h defines {partner} {len(found)} times")
+        if defines[macro] != found[0]:
+            raise Refused(f"the kernel's {macro} is {defines[macro]}, lean.h's {partner} {found[0]}")
 
 
 # ---------------------------------------------------------------------------
 # Compilation and archiving
 # ---------------------------------------------------------------------------
+
+def once_cells(text: str) -> list[tuple[str, str]]:
+    """(kind, cell) for every once cell a generated C file declares, in order.
+
+    Refuses a token without its cell or `_init_` function, a cell of a type
+    with no `lean_*_once`, a token declared any other way, and a once call
+    whose arguments are not one declared cell's `(&cell, &token, _init_cell)`:
+    a site the builder cannot read is a cell the boot would not force."""
+    cells: list[tuple[str, str]] = []
+    for name in ONCE_TOKEN.findall(text):
+        decl = re.findall(rf"^static (.+?) ?{name};$", text, flags=re.MULTILINE)
+        if len(decl) != 1:
+            raise Refused(f"once cell {name} is declared {len(decl)} times")
+        ctype = decl[0].replace(" *", "*").strip()
+        if ctype not in ONCE_KINDS:
+            raise Refused(f"once cell {name} has type {ctype!r}, which no lean_*_once reads")
+        if not re.search(rf"^static {re.escape(decl[0])} ?_init_{name}\(void\)\{{$", text, flags=re.MULTILINE):
+            raise Refused(f"once cell {name} has no _init_{name}")
+        cells.append((ONCE_KINDS[ctype], name))
+    if text.count("lean_once_cell_t") != len(cells):
+        raise Refused(f"{text.count('lean_once_cell_t')} lean_once_cell_t mentions for "
+                      f"{len(cells)} once cells the builder can read")
+    known = dict((name, kind) for kind, name in cells)
+    for kind, args in ONCE_CALL.findall(text):
+        if kind.endswith("_cold"):
+            raise Refused(f"generated code calls lean_{kind} directly")
+        parts = [a.strip() for a in args.split(",")]
+        name = parts[0][1:] if parts and parts[0].startswith("&") else None
+        if (len(parts) != 3 or name not in known or known[name] != kind
+                or parts[1] != f"&{name}_once" or parts[2] != f"_init_{name}"):
+            raise Refused(f"once site lean_{kind}_once({args}) names no declared cell")
+    return cells
+
+
+def module_initializer(text: str) -> str:
+    found = MODULE_INITIALIZER.findall(text)
+    if len(found) != 1:
+        raise Refused(f"{len(found)} module initializer definitions")
+    return found[0]
+
+
+def force_name(initializer: str) -> str:
+    """The force function of the module whose initializer is `initializer`."""
+    return "lean_force_once_" + initializer.removeprefix("initialize_")
+
+
+def force_wrapper(source: Path, text: str, wrapper: Path,
+                  aggregate: tuple[str, list[str]] | None = None) -> str:
+    """The C compiled for a module: its generated file verbatim, under a `#line`
+    that keeps every diagnostic at its place in that file, then a function that
+    reads every once cell it declares, then -- in a root module -- the function
+    that calls every module's."""
+    body = text if text.endswith("\n") else text + "\n"
+    tail = [f"LEAN_EXPORT void {force_name(module_initializer(text))}(void) {{"]
+    tail += [f"    (void)lean_{kind}_once(&{name}, &{name}_once, _init_{name});"
+             for kind, name in once_cells(text)]
+    tail.append("}")
+    if aggregate is not None:
+        symbol, forces = aggregate
+        tail += [f"void {f}(void);" for f in forces]
+        tail += [f"LEAN_EXPORT void {symbol}(void) {{"] + [f"    {f}();" for f in forces] + ["}"]
+    head = f'#line 1 "{source}"\n'
+    resume = f'#line {head.count(chr(10)) + body.count(chr(10)) + 2} "{wrapper}"\n'
+    return head + body + resume + "\n".join(tail) + "\n"
+
+
+def forces_of(sources: list[tuple[str, Path]]) -> list[str]:
+    """The force function of every module in `sources`, in their order."""
+    return [force_name(module_initializer(path.read_text())) for _, path in sources]
+
 
 def object_path(module: str) -> Path:
     return OUT_DIR / "obj" / f"{module}.o"
@@ -475,19 +589,24 @@ def prepare_objects(stamp: str) -> None:
     stamp_file.write_text(stamp)
 
 
-def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str]) -> None:
+def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
+                aggregates: dict[str, tuple[str, list[str]]] | None = None) -> None:
     module, source = item
     text = source.read_text()
     named = header_module(text)
     if named != module:
         raise Refused(f"{source} is the C of {named!r}, not of {module}")
     target, diag = object_path(module), diagnostics_path(module)
-    key, key_file = hashlib.sha256(text.encode()).hexdigest(), target.with_suffix(".o.key")
+    wrapper_path = target.with_suffix(".force.c")
+    wrapper = force_wrapper(source.resolve(), text, wrapper_path.resolve(), (aggregates or {}).get(module))
+    key = hashlib.sha256((wrapper + "\0" + text).encode()).hexdigest()
+    key_file = target.with_suffix(".o.key")
     if (target.is_file() and diag.is_file() and key_file.is_file()
             and key_file.read_text() == key):
         return
+    wrapper_path.write_text(wrapper)
     partial = target.with_suffix(".o.partial")
-    result = run([tc["clang"], *flags, "-c", str(source), "-o", str(partial)])
+    result = run([tc["clang"], *flags, "-c", str(wrapper_path), "-o", str(partial)])
     _, unexplained = classify_diagnostics(result.stderr)
     if unexplained:
         raise Refused("diagnostics outside the generator's two shapes:\n"
@@ -888,16 +1007,21 @@ def check_archive_symbols(units: Symbols, module_count: int) -> set[str]:
     if ALLOCATOR_ENTRY not in unresolved:
         problems.append(f"the archive does not call {ALLOCATOR_ENTRY}: the small allocator "
                         "was not the configuration the objects were compiled against")
-    mimalloc = sorted(s for s in undefined_all | defined_all.keys() if MIMALLOC_SYMBOL.match(s))
+    mimalloc = sorted(s for s in undefined_all | defined_all.keys()
+                      if MIMALLOC_SYMBOL.match(s) and s not in ALLOCATOR_API)
     if mimalloc:
         problems.append(f"mimalloc symbols in the archive: {mimalloc[:8]}")
+    defined_api = sorted(ALLOCATOR_API & defined_all.keys())
+    if defined_api:
+        problems.append(f"the archive defines the heap's own calls {defined_api}")
     if problems:
         raise Refused("; ".join(problems[:12]))
     return unresolved
 
 
 def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> None:
-    """Each regenerated stdlib module defines exactly what the toolchain's object does.
+    """Each regenerated stdlib module defines exactly what the toolchain's object
+    does, and its force function.
 
     `stdlib` is the set of initializers the closure's stdlib modules own; each
     is matched to the toolchain's host object defining the same initializer."""
@@ -908,7 +1032,10 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> Non
         if init not in host_owner:
             problems.append(f"{init}: the toolchain's libraries define no such module")
             continue
-        mine = ours[our_owner[init]][0]
+        mine = set(ours[our_owner[init]][0])
+        if force_name(init) not in mine:
+            problems.append(f"{init}: no {force_name(init)}")
+        mine.discard(force_name(init))
         theirs = host[host_owner[init]][0]
         if mine != theirs:
             problems.append(f"{init}: +{sorted(mine - theirs)[:4]} -{sorted(theirs - mine)[:4]}")
@@ -1194,7 +1321,7 @@ def global_text(output: str) -> set[str]:
 def check_hal_providers(classes: dict[str, list[str]], hal_text: set[str]) -> None:
     """The `allocator`, `hal` and `runtime` classes name the HAL as provider;
     hold that to the HAL's object code.  Every symbol in those classes, and the
-    whole small-allocator API whether or not this archive calls each member,
+    whole small-object API whether or not this archive calls each member,
     must be a global function of the HAL's rlib."""
     wanted = set(classes["allocator"]) | set(classes["hal"]) | set(classes["runtime"]) | ALLOCATOR_API
     missing = sorted(wanted - hal_text)
@@ -1348,16 +1475,19 @@ def build(jobs: int) -> int:
     if tree is None:
         print("FAIL: git cannot name the working tree, so no build record can describe it")
         return 1
-    check_config((Path(tc["prefix"]) / "include/lean/config.h").read_text(),
-                 (SHIM_INCLUDE / "lean/config.h").read_text())
-    print("[3/8] allocator configuration: toolchain config.h with LEAN_MIMALLOC -> LEAN_SMALL_ALLOCATOR")
+    check_config((Path(tc["prefix"]) / "include/lean/config.h").read_text())
+    check_shim({h.relative_to(SHIM_INCLUDE).as_posix() for h in SHIM_INCLUDE.rglob("*") if h.is_file()},
+               (Path(tc["prefix"]) / "include/lean/lean.h").read_text(),
+               (SHIM_INCLUDE / "lean/mimalloc.h").read_text())
+    print("[3/8] allocator configuration: toolchain config.h (LEAN_MIMALLOC), the kernel's mimalloc.h stand-in")
     build_package_c(package)
     parallel(lambda m: generate_one_stdlib_c(m, tc), stdlib, jobs)
     print(f"[4/8] C: Lake `c` facet for the package, regenerated stdlib C cached under {tc['githash'][:12]}")
     flags = compile_flags(tc)
     prepare_objects(object_cache_stamp(tc, flags, header_digests()))
     sources = [(m, package_c(m)) for m in package] + [(m, stdlib_c(m, tc)) for m in stdlib]
-    parallel(lambda item: compile_one(item, tc, flags), sources, jobs)
+    aggregates = {ROOT_MODULE: (FORCE_ALL[ROOT_MODULE], forces_of(sources))}
+    parallel(lambda item: compile_one(item, tc, flags, aggregates), sources, jobs)
     build_archive(package + stdlib, tc)
     census = diagnostic_census(package + stdlib)
     dropped = check_dropped_values(package + stdlib, dict(sources), tc, flags, [ROOT_MODULE])
@@ -1400,7 +1530,7 @@ def build(jobs: int) -> int:
     check_image_link_paths(HAL_BUILD_SCRIPT.read_text())
     initializer = unit_initializers({u: d for u, d in units.items()
                                      if member_module(u) == ROOT_MODULE})
-    roots = sorted(initializer) + sorted(
+    roots = sorted(initializer) + [FORCE_ALL[ROOT_MODULE]] + sorted(
         set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
                       for m in package)))
     reachable = reachable_unresolved(roots)
@@ -1408,7 +1538,9 @@ def build(jobs: int) -> int:
     # WS-ZA ZA5.13: the exerciser's archive and roots, linked by its image alone.
     ex_package = exerciser_modules(closure, staged_modules())
     build_package_c(ex_package)
-    parallel(lambda item: compile_one(item, tc, flags), [(m, package_c(m)) for m in ex_package], jobs)
+    ex_sources = [(m, package_c(m)) for m in ex_package]
+    ex_aggregates = {EXERCISER_ROOT_MODULE: (FORCE_ALL[EXERCISER_ROOT_MODULE], forces_of(ex_sources))}
+    parallel(lambda item: compile_one(item, tc, flags, ex_aggregates), ex_sources, jobs)
     build_archive(ex_package, tc, EXERCISER_ARCHIVE)
     diagnostic_census(ex_package)
     check_dropped_values(ex_package, {m: package_c(m) for m in ex_package}, tc, flags,
@@ -1417,19 +1549,19 @@ def build(jobs: int) -> int:
     check_exerciser_symbols(units, ex_units, len(ex_package))
     ex_initializer = unit_initializers({u: d for u, d in ex_units.items()
                                         if member_module(u) == EXERCISER_ROOT_MODULE})
-    ex_roots = sorted(ex_initializer) + sorted(
+    ex_roots = sorted(ex_initializer) + [FORCE_ALL[EXERCISER_ROOT_MODULE]] + sorted(
         set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
                       for m in ex_package)))
     ex_reachable = reachable_unresolved(roots, [(EXERCISER_ROOTS_SCRIPT, ex_roots, EXERCISER_ARCHIVE)])
     check_reachable_provided(ex_reachable, classes)
     print(f"      exerciser: {len(ex_package)} module(s) beyond the kernel's closure "
           f"-> {EXERCISER_ARCHIVE.relative_to(REPO)}, no symbol shared with the kernel's archive; "
-          f"its image's link adds {len(ex_roots) - 1} export(s) and needs {len(ex_reachable)} "
+          f"its image's link adds its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
           f"symbol(s), every one provided; roots -> {EXERCISER_ROOTS_SCRIPT.relative_to(REPO)}")
     check_runtime_githash(RUNTIME_ENVIRONMENT.read_text(), tc["githash"])
     print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator, hal and "
           f"runtime symbol ({len(classes['allocator'])} + {len(classes['hal'])} + "
-          f"{len(classes['runtime'])}); the link rooted at the initializer and {len(roots) - 1} "
+          f"{len(classes['runtime'])}); the link rooted at the initializer, the force function and {len(roots) - 2} "
           f"kernel export(s) needs {len(reachable)} symbol(s), every one provided; "
           f"the runtime's githash is the toolchain's; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
           f"the file the kernel image links")
@@ -1451,7 +1583,8 @@ def build(jobs: int) -> int:
 # ---------------------------------------------------------------------------
 
 _TC_CONFIG = "#pragma once\n#include <lean/version.h>\n\n#define LEAN_MIMALLOC\n\n\n#define LEAN_IS_STAGE0 0\n"
-_SHIM_CONFIG = "/* c */\n#pragma once\n#include <lean/version.h>\n#define LEAN_SMALL_ALLOCATOR\n#define LEAN_IS_STAGE0 0\n"
+_SHIM_MIMALLOC = "/* c */\n#pragma once\n#include <stddef.h>\n#define MI_SMALL_SIZE_MAX 4096\nvoid mi_free(void * p);\n"
+_LEAN_H = "#define LEAN_OBJECT_SIZE_DELTA 8\n#define LEAN_MAX_SMALL_OBJECT_SIZE 4096\n"
 
 
 def _refused(fn, *args, **kwargs) -> bool:
@@ -1567,27 +1700,36 @@ def self_test() -> int:
         expect(f"exerciser archive refused: {label}",
                _refused(check_exerciser_symbols, kernel_units, ex_units, count))
 
-    expect("the shim relation holds", not _refused(check_config, _TC_CONFIG, _SHIM_CONFIG))
-    for label, tc_text, shim_text in [
-        ("shim keeps mimalloc", _TC_CONFIG, _SHIM_CONFIG + "#define LEAN_MIMALLOC\n"),
-        ("shim drops the small allocator", _TC_CONFIG, _SHIM_CONFIG.replace("#define LEAN_SMALL_ALLOCATOR\n", "")),
-        ("shim changes a kept value", _TC_CONFIG, _SHIM_CONFIG.replace("STAGE0 0", "STAGE0 1")),
-        ("shim drops the version include", _TC_CONFIG, _SHIM_CONFIG.replace("#include <lean/version.h>\n", "")),
-        ("toolchain adds an unclassified macro", _TC_CONFIG + "#define LEAN_NEW 1\n", _SHIM_CONFIG),
-        ("toolchain drops a classified macro", _TC_CONFIG.replace("#define LEAN_IS_STAGE0 0\n", ""), _SHIM_CONFIG),
-        ("shim carries a conditional", _TC_CONFIG, _SHIM_CONFIG + "#ifdef X\n#endif\n"),
-        ("a macro defined twice", _TC_CONFIG, _SHIM_CONFIG + "#define LEAN_IS_STAGE0 0\n"),
+    expect("the toolchain configuration is classified", not _refused(check_config, _TC_CONFIG))
+    for label, tc_text in [
+        ("toolchain adds an unclassified macro", _TC_CONFIG + "#define LEAN_NEW 1\n"),
+        ("toolchain drops a classified macro", _TC_CONFIG.replace("#define LEAN_IS_STAGE0 0\n", "")),
+        ("toolchain drops mimalloc", _TC_CONFIG.replace("#define LEAN_MIMALLOC\n", "")),
+        ("toolchain gives mimalloc a value", _TC_CONFIG.replace("#define LEAN_MIMALLOC\n", "#define LEAN_MIMALLOC 0\n")),
+        ("toolchain carries a conditional", _TC_CONFIG + "#ifdef X\n#endif\n"),
+        ("a macro defined twice", _TC_CONFIG + "#define LEAN_IS_STAGE0 0\n"),
     ]:
-        expect(f"config refused: {label}", _refused(check_config, tc_text, shim_text))
+        expect(f"config refused: {label}", _refused(check_config, tc_text))
+    expect("the stand-in relation holds", not _refused(check_shim, set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC))
+    for label, files, lean_h, shim in [
+        ("a config.h shim beside it", set(SHIM_FILES) | {"lean/config.h"}, _LEAN_H, _SHIM_MIMALLOC),
+        ("no stand-in", set(), _LEAN_H, _SHIM_MIMALLOC),
+        ("mimalloc's own small limit", set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC.replace("4096", "1024")),
+        ("lean.h's limit moves", set(SHIM_FILES), _LEAN_H.replace("4096", "8192"), _SHIM_MIMALLOC),
+        ("an extra macro", set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC + "#define MI_X 1\n"),
+        ("the limit commented out", set(SHIM_FILES), _LEAN_H,
+         _SHIM_MIMALLOC.replace("#define MI_SMALL_SIZE_MAX 4096", "// #define MI_SMALL_SIZE_MAX 4096")),
+    ]:
+        expect(f"stand-in refused: {label}", _refused(check_shim, files, lean_h, shim))
     expect("a define hidden in a comment is not a define",
            config_items("/* #define LEAN_MIMALLOC */\n// #define X\n")[0] == {})
 
     expect("module header read", header_module("// Lean compiler output\n// Module: Init.Core\n") == "Init.Core")
     expect("no header, no module", header_module("#include <lean/lean.h>\n") is None)
 
-    parsed = parse_nm("A.o:\ninitialize_A T 0 10\nlean_alloc_small U 0 0\n\n"
+    parsed = parse_nm("A.o:\ninitialize_A T 0 10\nlean_alloc_small_object_core U 0 0\n\n"
                       "B.o:\ninitialize_B T 0 4\ninitialize_A U 0 0\n", "lib.a")
-    expect("nm parsed per member", parsed == {"lib.a[A.o]#1": ({"initialize_A"}, {"lean_alloc_small"}),
+    expect("nm parsed per member", parsed == {"lib.a[A.o]#1": ({"initialize_A"}, {"lean_alloc_small_object_core"}),
                                               "lib.a[B.o]#2": ({"initialize_B"}, {"initialize_A"})})
     same_name = parse_nm("Grind.o:\ninitialize_Init_Grind T 0 1\n\n"
                          "Grind.o:\ninitialize_Init_Data_String_Grind T 0 1\n", "libInit.a")
@@ -1598,9 +1740,10 @@ def self_test() -> int:
     expect("an unreadable nm line refused", _refused(parse_nm, "garbage\n", "x"))
     expect("our member names are modules", member_module("lib.a[Init.Data.List.Basic.o]#3") == "Init.Data.List.Basic")
 
-    base = dict(A=(["initialize_A", "f"], ["lean_alloc_small"]), B=(["initialize_B"], ["initialize_A", "f"]))
+    base = dict(A=(["initialize_A", "f"], ["lean_alloc_small_object_core", "mi_free"]),
+                B=(["initialize_B"], ["initialize_A", "f"]))
     expect("a sound archive passes, unresolved derived",
-           check_archive_symbols(_units(**base), 2) == {"lean_alloc_small"})
+           check_archive_symbols(_units(**base), 2) == {"lean_alloc_small_object_core", "mi_free"})
     for label, units, count in [
         ("a missing module", _units(**base), 3),
         ("an initializer referenced and not defined",
@@ -1609,7 +1752,8 @@ def self_test() -> int:
         ("an object with two initializers", _units(A=base["A"], B=(["initialize_B", "initialize_C"], [])), 2),
         ("a symbol defined twice", _units(A=base["A"], B=(["initialize_B", "f"], [])), 2),
         ("no small-allocator call", _units(A=(["initialize_A"], []), B=(["initialize_B"], [])), 2),
-        ("a mimalloc reference", _units(A=base["A"], B=(["initialize_B"], ["mi_free"])), 2),
+        ("a mimalloc reference", _units(A=base["A"], B=(["initialize_B"], ["mi_malloc"])), 2),
+        ("the heap's call defined in the archive", _units(A=base["A"], B=(["initialize_B", "mi_free"], [])), 2),
     ]:
         expect(f"archive refused: {label}", _refused(check_archive_symbols, units, count))
 
@@ -1682,12 +1826,12 @@ def self_test() -> int:
     # has no Lean toolchain.
 
     bi = {"cb": ({"__adddf3", "sin", "pow"}, set())}
-    got = classify_unresolved({"lean_alloc_small", "lean_inc", "__adddf3", "ffi_x", "sin", "lean_io_x"},
+    got = classify_unresolved({"lean_alloc_small_object_core", "lean_inc", "__adddf3", "ffi_x", "sin", "lean_io_x"},
                               kernel_runtime={"lean_inc", "ffi_x"}, upstream_runtime={"lean_inc", "lean_io_x"},
                               builtins=bi, builtins_weak={"pow"}, hal={"ffi_x"},
                               stdlib_externs={"sin", "cosh"})
     expect("each unresolved symbol goes to its first provider",
-           got == {"allocator": ["lean_alloc_small"], "hal": ["ffi_x"], "runtime": ["lean_inc"],
+           got == {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": ["lean_inc"],
                    "compiler-builtins": ["__adddf3", "sin"], "unreachable": ["lean_io_x"]})
     kw = dict(kernel_runtime=set(), upstream_runtime=set(), builtins={}, builtins_weak=set(),
               hal=set(), stdlib_externs=set())
@@ -1723,18 +1867,18 @@ def self_test() -> int:
     expect("a reachable set every provider covers passes",
            not _refused(check_reachable_provided, {"lean_inc", "ffi_x", "__adddf3"}, got))
 
-    nm_out = ("lib.rmeta:\nx.rcgu.o:\nlean_alloc_small T 0 160\nlean_free_small T 0 8\n"
-              "lean_small_mem_size T 0 8\nffi_x T 0 4\nffi_data D 0 8\nffi_ref U\n")
+    nm_out = ("lib.rmeta:\nx.rcgu.o:\nlean_alloc_small_object_core T 0 160\nmi_free T 0 8\n"
+              "ffi_x T 0 4\nffi_data D 0 8\nffi_ref U\n")
     expect("only global text symbols are providers", global_text(nm_out) ==
-           {"lean_alloc_small", "lean_free_small", "lean_small_mem_size", "ffi_x"})
+           {"lean_alloc_small_object_core", "mi_free", "ffi_x"})
     provided = global_text(nm_out)
-    called = {"allocator": ["lean_alloc_small"], "hal": ["ffi_x"], "runtime": []}
+    called = {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": []}
     expect("a HAL that defines its classes passes", not _refused(check_hal_providers, called, provided))
     for label, classes, text in [
         ("a hal symbol the HAL does not define", {**called, "hal": ["ffi_x", "ffi_y"]}, provided),
         ("a hal symbol the HAL defines only as data", {**called, "hal": ["ffi_data"]}, provided),
-        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small"}),
-        ("an allocator entry no object calls but the runtime will", called, provided - {"lean_small_mem_size"}),
+        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small_object_core"}),
+        ("an allocator entry no object calls but the runtime will", called, provided - {"mi_free"}),
         ("a runtime symbol the HAL does not define", {**called, "runtime": ["lean_apply_1"]}, provided),
     ]:
         expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text))

@@ -59,6 +59,7 @@ pub mod array;
 pub mod io;
 pub mod nat;
 pub mod object;
+pub mod once;
 pub mod string;
 
 #[cfg(test)]
@@ -341,10 +342,11 @@ pub fn fatal(reason: &str) -> ! {
 /// The bytes the heap holds for the allocation at `o` — its size class, or its
 /// page run's whole pages — or `None` when `o` is not a live heap allocation.
 ///
-/// This is the only record of an object's size: under the kernel's
-/// `LEAN_SMALL_ALLOCATOR` configuration `lean_set_st_header` writes `m_cs_sz = 0`
-/// and `lean_small_object_size` asks the allocator (`lean_small_mem_size`), so
-/// the header says nothing about how many bytes follow it.  The heap reads its
+/// This is the heap's own record of an object's size, which no header write can
+/// change: `m_cs_sz` holds the size `lean.h` asked for only on objects
+/// `lean_alloc_small_object_core` served (`0` on the runtime's own, as
+/// upstream's `lean_alloc_object` leaves it), and the deletion list overwrites
+/// it before the object is freed.  The heap reads its
 /// out-of-band metadata only, never the memory at `o`, which is why this is
 /// safe for any pointer.
 #[must_use]

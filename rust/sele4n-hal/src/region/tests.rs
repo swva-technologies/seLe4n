@@ -394,7 +394,7 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
     let range = base + 2 * PAGE;
     let guard = enter_context(range, 10).expect("the range begins");
     assert_eq!(enter_context(base, 9).err(), Some(RegionFault::ContextBusy));
-    let cell = lean_heap::kernel_alloc_small(40, 4).unwrap();
+    let cell = lean_heap::kernel_alloc_small(40).unwrap();
     assert_eq!(cell, range + header_bytes(10), "the range's first cell");
     let big = lean_heap::kernel_alloc(100, 8).unwrap();
     assert_eq!(big, cell + 40);
@@ -403,7 +403,7 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
         Err(KernelHeapError::Region(RegionFault::Alignment))
     );
     assert_eq!(
-        lean_heap::kernel_alloc_small(40, 3),
+        lean_heap::kernel_alloc_small(41),
         Err(KernelHeapError::Fault(
             crate::lean_heap::HeapFault::SlotMismatch
         ))
@@ -413,7 +413,7 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
         counted,
         "the heap served none"
     );
-    assert_eq!(lean_heap::kernel_small_size(cell), Ok(40));
+    assert_eq!(lean_heap::kernel_usable_size(cell), Ok(40));
     assert_eq!(lean_heap::kernel_usable_size(big), Ok(104));
     assert_eq!(
         admit_page_zero(range, PAGE),
@@ -424,7 +424,7 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
         })
     );
     drop(guard);
-    let heap_cell = lean_heap::kernel_alloc_small(40, 4).unwrap();
+    let heap_cell = lean_heap::kernel_alloc_small(40).unwrap();
     assert!(
         !Range::new(base, 16).unwrap().contains(heap_cell),
         "the heap again"
