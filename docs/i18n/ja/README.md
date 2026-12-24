@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -91,8 +91,10 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   グコンテキストで動作します。`donationChainAcyclic` が循環的な提供を排除します
 - **予算に基づく IPC タイムアウト** — 予算を使い切ったブロック中のスレッドは、
   そのエンドポイントのキューから取り除かれます（`timeoutThread`）
-- **優先度継承** — 推移的な伝播と、機械検査されたブロッキング循環の不在
-  （`blockingAcyclic`）、そして有界な逆転の定理（`pip_bounded_inversion`）
+- **定数時間のスケジューリング** — seL4 と同じく、ドメインと優先度ごとに一つの実行可能
+  キューとビットマップ。スレッドの選択、追加、削除は一定の手数で終わり、選ばれるのが最高
+  優先度のスレッドであることが証明されています
+  （`chooseThreadEffectiveOnCore_selects_highest`）
 - **有界な遅延** — 最悪応答時間のパラメトリックな上界
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   （`bounded_scheduling_latency_exists`、コアごとの形もあり）。
@@ -155,11 +157,11 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.185` |
+| **バージョン** | `0.37.186` |
 | **Lean ツールチェーン** | `v4.28.0` |
-| **本番 Lean コード行数** | 816 ファイルにわたる 772,271 行 |
-| **テスト Lean コード行数** | 74 テストスイートにわたる 95,974 行 |
-| **証明済み宣言数** | 29,398 件の定理/補題宣言（sorry/axiom ゼロ） |
+| **本番 Lean コード行数** | 800 ファイルにわたる 733,165 行 |
+| **テスト Lean コード行数** | 71 テストスイートにわたる 92,673 行 |
+| **証明済み宣言数** | 27,957 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
@@ -268,7 +270,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -310,7 +312,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **パッシブサーバー** | SchedContext の提供 | 不変条件 `donationChainAcyclic` を持つ検証済みの提供 |
 | **IPC** | エンドポイントごとに 1 本のキュー、TCB を通じて連結 | エンドポイントごとに送信キューと受信キュー。どちらも TCB を通じて連結され、任意の位置から O(1) で除去可能。予算に基づくタイムアウト |
 | **情報フロー** | 二値の high/low 分割 | 設定可能な N ドメインポリシー、`enforcementBoundaryExtended_count` で固定される強制境界、ステップごとの非干渉定理、承認された各機密解除に対するケイパビリティ制御の監査証跡 |
-| **優先度継承** | カーネルにはない | ブロッキング循環のない、機械検査された推移的 PIP と有界な逆転の定理 |
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
 | **オブジェクトストア** | 物理アドレス上のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列 |
 | **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |

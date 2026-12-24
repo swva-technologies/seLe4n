@@ -3,7 +3,7 @@ Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveRefusal
-import SeLe4n.Kernel.Scheduler.ReplyWaitersOps
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.IPC.CrossCore.TransferCommute
 
 /-!
@@ -64,44 +64,6 @@ theorem handoffReadsKept.kinds {s' s : SystemState} (h : handoffReadsKept s' s) 
       rw [h1, h2] at hx
       simp only [Option.map_some, Option.some.injEq] at hx ⊢
       cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx)
-
-/-- A thread write by `mapTcbInPlace` that keeps what the hand-off reads of a
-thread keeps what it reads. -/
-theorem mapTcbInPlace_handoffReadsKept (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
-    handoffReadsKept (st.mapTcbInPlace t g) st := by
-  intro x
-  rw [SystemState.objects_mapTcbInPlace]
-  split
-  · cases st.objects[x]? with
-    | none => rfl
-    | some o => cases o <;> simp only [Option.map_some, KernelObject.mapTcb, hg]
-  · rfl
-
-theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : UInt64) {g : TCB → TCB}
-    (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
-    handoffReadsKept (st.updateTcbAtCode k g) st := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact .refl _
-  · exact mapTcbInPlace_handoffReadsKept _ _ hg
-
-/-- **Linking a reply waiter keeps what the hand-off reads**: it writes only
-reply-waiter links. -/
-theorem linkReplyWaiter_handoffReadsKept (st : SystemState) (w s : SeLe4n.ThreadId) :
-    handoffReadsKept (st.linkReplyWaiter w s) st := by
-  unfold SystemState.linkReplyWaiter
-  dsimp only
-  have h1 := mapTcbInPlace_handoffReadsKept st w
-    (g := fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
-    (fun _ => rfl)
-  have h2 := updateTcbAtCode_handoffReadsKept (st.mapTcbInPlace w fun x =>
-      { x with replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
-    (st.replyHeadCode s) (g := fun x => { x with replyWaiterPrevCode := LinkedQueue.code w })
-    (fun _ => rfl)
-  exact (mapTcbInPlace_handoffReadsKept _ s (g := fun x => { x with
-    replyWaitersHeadCode := LinkedQueue.code w, replyWaitersCount := x.replyWaitersCount + 1 })
-    (fun _ => rfl)).trans (h2.trans h1)
 
 namespace handoffReadsKept
 variable {Z s : SystemState}
@@ -289,7 +251,7 @@ to the free reply object `rid`. -/
 theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
     {sender receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {tS cT : TCB} {r : Reply}
     (hS : lookupTcb sF sender = some tS) (hSc : lookupTcb st sender = some cT)
-    (hSI : ∃ e t, tS.ipcState = .blockedOnReply e t)
+    (hSI : ∃ e, tS.ipcState = .blockedOnReply e)
     (hSB : tS.schedContextBinding = cT.schedContextBinding) (hSR : tS.replyObject = some rid)
     (hR : ∀ rT, lookupTcb st receiver = some rT →
       ∃ rT', lookupTcb sF receiver = some rT' ∧ rT'.schedContextBinding = rT.schedContextBinding)
@@ -299,7 +261,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
     (hTk : ∀ t, (lookupTcb sF t).isSome = (lookupTcb st t).isSome) :
     receiveRendezvousDonationRefusal? sF receiver sender =
       linkedDonationRefusal? st sender receiver rid := by
-  obtain ⟨e, t, hI⟩ := hSI
+  obtain ⟨e, hI⟩ := hSI
   unfold receiveRendezvousDonationRefusal? linkedDonationRefusal?
   simp only [not_isEqSome_eq_bne]
   have hCall : rendezvousDequeuedCall sF sender = true := by
@@ -402,7 +364,7 @@ theorem wakeThread_handoffReadsKept_of_ready (st : SystemState) (tid : SeLe4n.Th
       have k := handoffReadsKept_of_offRunLinks (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks
         (st.rewriteObject tid.toObjId (.tcb (tcb.setIpcState .ready))
           (SystemState.rewriteAdmissible_tcb h _)) (determineTargetCore st tid) tid
-        tcb.boostedPriority) x
+        tcb.priority) x
       refine k.trans ?_
       show ((st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready)))[x]?).map _ = _
       rw [ObjectStore.getElem?_insert']
@@ -462,7 +424,7 @@ end handoffReadsKept
 /-- A donation whose dequeued thread is not blocked on a reply refuses nothing. -/
 theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
     {receiver dq : SeLe4n.ThreadId}
-    (h : ∀ t, lookupTcb sF dq = some t → ∀ e o, t.ipcState ≠ .blockedOnReply e o) :
+    (h : ∀ t, lookupTcb sF dq = some t → ∀ e, t.ipcState ≠ .blockedOnReply e) :
     receiveRendezvousDonationRefusal? sF receiver dq = none := by
   unfold receiveRendezvousDonationRefusal?
   have : rendezvousDequeuedCall sF dq = false := by
@@ -472,7 +434,7 @@ theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
     | some t =>
       dsimp only
       cases hI : t.ipcState with
-      | blockedOnReply e o => exact absurd hI (h t hT e o)
+      | blockedOnReply e => exact absurd hI (h t hT e)
       | _ => rfl
   rw [if_neg (by simp [this])]
 
@@ -543,10 +505,10 @@ theorem lookupTcb_storedState_self {s : SystemState} {t : SeLe4n.ThreadId} {x y 
 it hands to is blocked on its receive. -/
 theorem donationRefusal_blocked {sF sB : SystemState} {receiver : SeLe4n.ThreadId}
     {c : Concurrency.CoreId} (hF : handoffReadsKept sF (removeRunnableOnCore sB receiver c))
-    (hB : ∀ t, lookupTcb sB receiver = some t → ∀ e o, t.ipcState ≠ .blockedOnReply e o) :
+    (hB : ∀ t, lookupTcb sB receiver = some t → ∀ e, t.ipcState ≠ .blockedOnReply e) :
     receiveRendezvousDonationRefusal? sF receiver receiver = none := by
   apply receiveRendezvousDonationRefusal?_of_notReply
-  intro t hT e o hI
+  intro t hT e hI
   have k := (hF.trans (handoffReadsKept_of_offRunLinks
     (removeRunnableOnCore_objectsAgreeOffRunLinks sB receiver c))).lookupTcb receiver
   rw [hT] at k
@@ -555,15 +517,15 @@ theorem donationRefusal_blocked {sF sB : SystemState} {receiver : SeLe4n.ThreadI
   | some u =>
     rw [hB'] at k
     simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at k
-    exact hB u hB' e o (k.1 ▸ hI)
+    exact hB u hB' e (k.1 ▸ hI)
 
 /-- A thread off a reply stays off it across states agreeing on what the
 hand-off reads. -/
 theorem notReply_of_handoffReadsKept {s' s : SystemState} (h : handoffReadsKept s' s)
     {t : SeLe4n.ThreadId}
-    (hs : ∀ u, lookupTcb s t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o) :
-    ∀ u, lookupTcb s' t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o := by
-  intro u hu e o hI
+    (hs : ∀ u, lookupTcb s t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e) :
+    ∀ u, lookupTcb s' t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e := by
+  intro u hu e hI
   have k := h.lookupTcb t
   rw [hu] at k
   cases hv : lookupTcb s t with
@@ -571,21 +533,21 @@ theorem notReply_of_handoffReadsKept {s' s : SystemState} (h : handoffReadsKept 
   | some v =>
     rw [hv] at k
     simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at k
-    exact hs v hv e o (k.1 ▸ hI)
+    exact hs v hv e (k.1 ▸ hI)
 
 /-- After a thread store with a state off a reply, the thread is off a reply. -/
 theorem notReply_storedState_self {s : SystemState} {t : SeLe4n.ThreadId} {x : TCB}
-    (hx : ∀ e o, x.ipcState ≠ .blockedOnReply e o) :
-    ∀ u, lookupTcb (storedState t.toObjId (.tcb x) s) t = some u → ∀ e o,
-      u.ipcState ≠ .blockedOnReply e o := by
+    (hx : ∀ e, x.ipcState ≠ .blockedOnReply e) :
+    ∀ u, lookupTcb (storedState t.toObjId (.tcb x) s) t = some u → ∀ e,
+      u.ipcState ≠ .blockedOnReply e := by
   intro u hu; rw [lookupTcb_storedState_self hu]; exact hx
 
 /-- A thread store elsewhere keeps a thread off a reply. -/
 theorem notReply_storedState_other {s : SystemState} {k : SeLe4n.ObjId} {x : TCB}
     {t : SeLe4n.ThreadId} (hk : k ≠ t.toObjId)
-    (hs : ∀ u, lookupTcb s t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o) :
-    ∀ u, lookupTcb (storedState k (.tcb x) s) t = some u → ∀ e o,
-      u.ipcState ≠ .blockedOnReply e o := by
+    (hs : ∀ u, lookupTcb s t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e) :
+    ∀ u, lookupTcb (storedState k (.tcb x) s) t = some u → ∀ e,
+      u.ipcState ≠ .blockedOnReply e := by
   intro u hu
   rw [lookupTcb_storedState_tcb] at hu
   split at hu
@@ -595,10 +557,10 @@ theorem notReply_storedState_other {s : SystemState} {k : SeLe4n.ObjId} {x : TCB
 /-- A thread store keeps a thread off a reply when the stored state is off a
 reply, or it stores elsewhere. -/
 theorem notReply_storedState {s : SystemState} {k : SeLe4n.ObjId} {x : TCB} {t : SeLe4n.ThreadId}
-    (hx : k = t.toObjId → ∀ e o, x.ipcState ≠ .blockedOnReply e o)
-    (hs : k ≠ t.toObjId → ∀ u, lookupTcb s t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o) :
-    ∀ u, lookupTcb (storedState k (.tcb x) s) t = some u → ∀ e o,
-      u.ipcState ≠ .blockedOnReply e o := by
+    (hx : k = t.toObjId → ∀ e, x.ipcState ≠ .blockedOnReply e)
+    (hs : k ≠ t.toObjId → ∀ u, lookupTcb s t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e) :
+    ∀ u, lookupTcb (storedState k (.tcb x) s) t = some u → ∀ e,
+      u.ipcState ≠ .blockedOnReply e := by
   by_cases hk : k = t.toObjId
   · subst hk; exact notReply_storedState_self (hx rfl)
   · exact notReply_storedState_other hk (hs hk)
@@ -606,17 +568,17 @@ theorem notReply_storedState {s : SystemState} {k : SeLe4n.ObjId} {x : TCB} {t :
 /-- An IPC-state store with a state off a reply keeps every thread off a reply
 that was. -/
 theorem storeTcbIpcStateAndMessage_notReply {X Y : SystemState} {r t : SeLe4n.ThreadId}
-    {s : ThreadIpcState} {m : Option IpcMessage} (hS : ∀ e o, s ≠ .blockedOnReply e o)
+    {s : ThreadIpcState} {m : Option IpcMessage} (hS : ∀ e, s ≠ .blockedOnReply e)
     (h : storeTcbIpcStateAndMessage X r s m = .ok Y)
-    (hX : ∀ u, lookupTcb X t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o) :
-    ∀ u, lookupTcb Y t = some u → ∀ e o, u.ipcState ≠ .blockedOnReply e o := by
+    (hX : ∀ u, lookupTcb X t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e) :
+    ∀ u, lookupTcb Y t = some u → ∀ e, u.ipcState ≠ .blockedOnReply e := by
   unfold storeTcbIpcStateAndMessage at h
   cases hT : lookupTcb X r with
   | none => unfold modifyTcb at h; rw [hT] at h; cases h
   | some v =>
     rw [modifyTcb_eq_stored _ hT] at h
     cases h
-    exact notReply_storedState (fun _ e o => by simpa using hS e o) (fun _ => hX)
+    exact notReply_storedState (fun _ e => by simpa using hS e) (fun _ => hX)
 
 /-- Two states agree, id by id, on what `f` reads of each object. -/
 abbrev agreeUnder {α : Type} (f : KernelObject → α) (s' s : SystemState) : Prop :=
@@ -752,12 +714,12 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
     {msg : Option IpcMessage}
     (kPop : handoffReadsKept st1 st) (hL : lookupTcb st sender = some sTcb)
     (hT1 : lookupTcb st1 sender = some t1)
-    (hT1I : ∃ e o, T1.ipcState = .blockedOnReply e o)
+    (hT1I : ∃ e, T1.ipcState = .blockedOnReply e)
     (hT1B : T1.schedContextBinding = t1.schedContextBinding)
     (hLk : SystemState.linkCallerReply sender rid
       (storedState sender.toObjId (.tcb T1) st1) = .ok ((), stL))
     (h3 : storeTcbIpcStateAndMessage stL receiver .ready msg = .ok st3)
-    (hF : handoffReadsKept sF (st3.linkReplyWaiter sender receiver)) (hNe : sender ≠ receiver) :
+    (hF : handoffReadsKept sF (st3)) (hNe : sender ≠ receiver) :
     receiveRendezvousDonationRefusal? sF receiver sender =
       linkedDonationRefusal? st sender receiver rid := by
   have kL := linkCallerReply_kindsAgree hLk
@@ -778,7 +740,7 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
   obtain ⟨u, hU, rfl⟩ := storeTcbIpcStateAndMessage_ok_eq h3
   have hRr := isReserved_of_lookupTcb hU
   have hUO := lookupTcb_some_objects _ _ _ hU
-  have hFW := hF.trans (linkReplyWaiter_handoffReadsKept _ sender receiver)
+  have hFW := hF
   have hYs : (storedState rid.toObjId (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some sender) })
       (storedState sender.toObjId (.tcb t) st1)).objects[sender.toObjId]? = some (.tcb t) := by
     rw [storedState_getElem?]; simp [hIdNe, hXs]
@@ -837,8 +799,8 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
   have kAll : kindsAgree sF st := by
     refine hFW.kinds.trans ((kindsAgree_storedState hUO ?_).trans (kL.trans
       ((kindsAgree_storedState hO1 ?_).trans kPop.kinds))) <;> rfl
-  obtain ⟨e, o, hTI⟩ := hT1I
-  refine receiveRendezvousDonationRefusal?_of_linked hS hL ⟨e, o, ?_⟩ ?_ ?_ hRcv
+  obtain ⟨e, hTI⟩ := hT1I
+  refine receiveRendezvousDonationRefusal?_of_linked hS hL ⟨e, ?_⟩ ?_ ?_ hRcv
     (agreeUnder_scView.getSchedContext? aSC) hRid
     ⟨hPv, hNx, by
       show (SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some sender))).isSome = true
@@ -915,13 +877,12 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
                     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
                     apply receiveRendezvousDonationRefusal?_of_notReply
                     refine notReply_of_handoffReadsKept hF ?_
-                    refine notReply_of_handoffReadsKept (linkReplyWaiter_handoffReadsKept _ _ _) ?_
                     obtain ⟨u, -, rfl⟩ := storeTcbIpcStateAndMessage_ok_eq h3
-                    exact notReply_storedState_self (by intro e o h; simp at h)
+                    exact notReply_storedState_self (by intro e h; simp at h)
                   · rw [if_pos (by simpa using hNe)]
                     exact linkedHandoff_donationRefusal (T1 := TCB.setIpcState
-                      { t1 with pendingMessage := none } (.blockedOnReply endpointId (some receiver)))
-                      kPop hL hT1 ⟨_, _, TCB.ipcState_setIpcState _ _⟩ rfl hLk h3 hF hNe
+                      { t1 with pendingMessage := none } (.blockedOnReply endpointId))
+                      kPop hL hT1 ⟨_, TCB.ipcState_setIpcState _ _⟩ rfl hLk h3 hF hNe
                 · cases h
           · next hG =>
             rw [if_neg (by simp only [Bool.not_eq_true] at hG; simp [hG])]
@@ -931,10 +892,10 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
               obtain ⟨rfl, rfl, -⟩ := h
               apply receiveRendezvousDonationRefusal?_of_notReply
               refine notReply_of_handoffReadsKept hF ?_
-              refine storeTcbIpcStateAndMessage_notReply (by intro e o h; cases h) h4 ?_
+              refine storeTcbIpcStateAndMessage_notReply (by intro e h; cases h) h4 ?_
               refine notReply_of_handoffReadsKept
                 (updateTcb_handoffReadsKept _ s' (f := TCB.inactiveAfterCall true) (fun _ => rfl)) ?_
-              exact notReply_storedState_self (by intro e o h; simp at h)
+              exact notReply_storedState_self (by intro e h; simp at h)
             · cases h
         all_goals
           simp only [hI] at h
@@ -946,14 +907,14 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
             obtain ⟨rfl, rfl, -⟩ := h
             apply receiveRendezvousDonationRefusal?_of_notReply
             refine notReply_of_handoffReadsKept hF ?_
-            refine storeTcbIpcStateAndMessage_notReply (by intro e o h; cases h) h4 ?_
+            refine storeTcbIpcStateAndMessage_notReply (by intro e h; cases h) h4 ?_
             refine notReply_of_handoffReadsKept (wakeThread_handoffReadsKept_of_ready _ _ _ ?_) ?_
             · intro t ht
               have := (SystemState.getTcb?_eq_some_iff _ _ _).mp ht
               rw [storedState_getElem?] at this
               simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq, KernelObject.tcb.injEq] at this
               subst this; simp
-            · exact notReply_storedState_self (by intro e o h; simp at h)
+            · exact notReply_storedState_self (by intro e h; simp at h)
           · cases h
     | none =>
       rw [hH] at h
@@ -976,9 +937,9 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
                 cases hB
                 exact ⟨u, by rw [storedState_getElem?]; simp⟩
             obtain ⟨u, hU⟩ := hObj
-            have hNR : ∀ e o, (TCB.setIpcState { u with pendingMessage := none }
-                (.blockedOnReceive endpointId)).ipcState ≠ .blockedOnReply e o := by
-              intro e o hI; simp at hI
+            have hNR : ∀ e, (TCB.setIpcState { u with pendingMessage := none }
+                (.blockedOnReceive endpointId)).ipcState ≠ .blockedOnReply e := by
+              intro e hI; simp at hI
             split at h
             · simp only [Prod.mk.injEq, Except.ok.injEq] at h
               obtain ⟨rfl, rfl, -⟩ := h

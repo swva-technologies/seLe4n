@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreChooseThread
+import SeLe4n.Kernel.Scheduler.Operations.UnfundedHeadFrames
 import SeLe4n.Kernel.Scheduler.Operations.Core
 
 /-!
@@ -35,7 +36,7 @@ runtime `withLockSet` acquisition over `switchToThreadOnCoreLockSet`.
   **write** lock (guarding the re-enqueue / dequeue / current-set).  The
   cross-domain order (object lock before run-queue lock, plan §4.4) is
   `switchToThreadOnCoreLockSet_object_before_runQueue`.  The write modes (vs
-  `chooseThreadOnCoreLockSet`'s read modes) reflect that switching *mutates*
+  `chooseThreadEffectiveOnCoreLockSet`'s read modes) reflect that switching *mutates*
   both domains.
 * **SM5.B.1 / Theorem 3.2.1** `switchToThreadOnCore_sets_current` — on success
   the new current thread of core `c` is `tid`.
@@ -81,7 +82,7 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId allCores
 footprint of `switchToThreadOnCore c tid`, over SM5.A's unified `LockKey`.
 
 `switchToThreadOnCore` touches *both* lock domains, and — unlike the read-only
-`chooseThreadOnCore` — it **mutates** both:
+`chooseThreadEffectiveOnCore` — it **mutates** both:
 
 * the RobinHood **object store** (write): it resolves `tid`'s TCB via
   `getTcb?` *and* writes the preempted thread's saved register context back via
@@ -101,7 +102,7 @@ restore) and the dynamically-discovered *previous current* thread (written: its
 register context is saved on preemption via `objects.insert`).  A static
 lock-set naming only `tid` would under-lock the preempted thread — exactly the
 cross-domain under-locking class SM5.A's audit (PR #804) closed for
-`chooseThreadOnCore`.
+`chooseThreadEffectiveOnCore`.
 
 Crucially, the save is an `ObjectStore.insert`, and **SM3.A.10 guards the
 object store's structural concurrency-safety at *table* granularity, not
@@ -133,7 +134,7 @@ def switchToThreadOnCoreLockSet (c : CoreId) :
 
 /-- SM5.B.2: every lock in the `switchToThreadOnCore` footprint is acquired in
 **write** mode — the switch mutates both the object store and the run queue
-(contrast `chooseThreadOnCoreLockSet`, a pure read). -/
+(contrast `chooseThreadEffectiveOnCoreLockSet`, a pure read). -/
 theorem switchToThreadOnCoreLockSet_write_only (c : CoreId) :
     ∀ p ∈ switchToThreadOnCoreLockSet c, p.2 = Concurrency.AccessMode.write := by
   intro p hp
@@ -200,7 +201,7 @@ theorem preemptCurrentOnCore_runQueueOnCore_self_active (st : SystemState) (c : 
     (hTcb : st.getTcb? prevTid = some prevTcb) (hInv : st.objects.invExt)
     (hAdm : st.runEnqueueAdmits c prevTid = true) :
     (preemptCurrentOnCore st c incoming).scheduler.runQueueOnCore c
-      = (st.scheduler.runQueueOnCore c).insert prevTid (prevTcb.boostedPriority) := by
+      = (st.scheduler.runQueueOnCore c).insert prevTid (prevTcb.priority) := by
   unfold preemptCurrentOnCore
   simp only [hCur, hNe, SystemState.getTcbWitnessed?_eq_some hTcb, Bool.false_eq_true, if_false]
   rw [SystemState.runEnqueueOnCore_runQueueOnCore_self _
@@ -243,7 +244,7 @@ theorem preemptCurrentOnCore_active_under_valid (st : SystemState) (c : CoreId)
     (hAdm : st.runEnqueueAdmits c prevTid = true) :
     ∃ prevTcb, st.getTcb? prevTid = some prevTcb ∧
       (preemptCurrentOnCore st c incoming).scheduler.runQueueOnCore c
-        = (st.scheduler.runQueueOnCore c).insert prevTid (prevTcb.boostedPriority) := by
+        = (st.scheduler.runQueueOnCore c).insert prevTid (prevTcb.priority) := by
   unfold currentThreadValidOnCore at hValid
   simp only [hCur] at hValid
   obtain ⟨prevTcb, hPrevTcb⟩ := hValid
@@ -310,7 +311,7 @@ theorem preemptCurrentOnCore_getTcb?_regContext (st : SystemState) (c : CoreId)
           ({ st with
               objects := st.objects.insert prevTid.toObjId
                 (.tcb { prevTcb with registerContext := st.machine.regsOnCore c }) } : SystemState)
-          c prevTid prevTcb.boostedPriority
+          c prevTid prevTcb.priority
         by_cases hEq : tid = prevTid
         · subst hEq
           have h1 : ({ st with
@@ -518,7 +519,7 @@ theorem switchToThreadOnCore_independent_of_other_core (st : SystemState)
 -- ============================================================================
 --
 -- `switchToThreadOnCore` is a genuine state mutation, so — unlike the read-only
--- `chooseThreadOnCore` — it carries preservation obligations.  The structural
+-- `chooseThreadEffectiveOnCore` — it carries preservation obligations.  The structural
 -- invariants a sound transition must preserve (the RobinHood object-store
 -- invariant + core `c`'s run-queue well-formedness) are proved here, together
 -- with the two SM4.C current-thread conjuncts the switch *establishes* on core
@@ -892,7 +893,7 @@ theorem switchToThreadOnCore_ok_iff (st : SystemState) (c : CoreId)
 
 /-- WS-SM SM5.B.8: "core `c` can switch to `tid`" — the decidable proposition
 the SM5.B unit tests discharge by `decide` on concrete states.  Like SM5.A's
-`chooseThreadOnCoreSelects`, the `Decidable` instance is given explicitly by a
+`chooseThreadEffectiveOnCoreSelects`, the `Decidable` instance is given explicitly by a
 structural case analysis on the (fully-evaluated) `Except` result, since Lean
 core does not derive `DecidableEq (Except _ SystemState)`. -/
 def switchToThreadOnCoreSucceeds (st : SystemState) (c : CoreId)
@@ -973,7 +974,7 @@ theorem preemptCurrentOnCore_getTcb?_isSome (st : SystemState) (c : CoreId)
                   simpa only [SystemState.getTcb?] using hx
               obtain ⟨x, hx⟩ := hS
               obtain ⟨t', h', _⟩ := (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c prevTid
-                prevTcb.boostedPriority).getTcb?_some hx
+                prevTcb.priority).getTcb?_some hx
               refine ⟨t', ?_⟩
               simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_some hPrev,
                 Bool.false_eq_true, if_false]
@@ -1187,7 +1188,7 @@ theorem preemptCurrentOnCore_getTcb?_domain (st : SystemState) (c : CoreId)
             simpa only [SystemState.getTcb?] using ht
         obtain ⟨t1, h1, hd⟩ := hS
         obtain ⟨t', h', e⟩ := (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c prevTid
-          prevTcb.boostedPriority).getTcb?_some h1
+          prevTcb.priority).getTcb?_some h1
         exact ⟨t', h', (TCB.proj_eq_of_withoutRunLinks_eq TCB.domain e).trans hd⟩
       · exact ⟨tcb, ht, rfl⟩
 

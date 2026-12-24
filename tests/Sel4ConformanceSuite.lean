@@ -338,7 +338,7 @@ private def bCheckReplyPopHeld : Bool :=
     (bEp, .endpoint {}),
     (caller.toObjId, .tcb (TCB.setIpcState { bTcb 7 with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound own),
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp))),
     (server.toObjId, .tcb { bTcb 8 with
       scBindingScCode := lentBinding.scCode, scBindingOwnerCode := lentBinding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,
@@ -366,7 +366,7 @@ private def bCheckUnbindDonated : Bool :=
     (holder.toObjId, .tcb { bTcb 5 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 6 with
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some holder)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp))),
     (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := scId.word,
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 62 (some holder) (some rid)]
@@ -432,7 +432,7 @@ private def bCheckBindLender : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 3 with
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp))),
     (server.toObjId, .tcb { bTcb 4 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, nextFrameCode := 0, headOfCode := lent.word,

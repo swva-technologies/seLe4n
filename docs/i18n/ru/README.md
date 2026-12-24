@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безопасность" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Версия" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Версия" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Лицензия" /></a>
 </p>
@@ -94,9 +94,10 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
   циклические передачи
 - **Тайм-ауты IPC по бюджету** — заблокированный поток с исчерпанным бюджетом
   удаляется из очереди своего endpoint (`timeoutThread`)
-- **Наследование приоритетов** — транзитивное распространение с машинно
-  проверенным отсутствием циклов блокировки (`blockingAcyclic`) и теоремой об
-  ограниченной инверсии (`pip_bounded_inversion`)
+- **Планирование за постоянное время** — одна очередь готовых на домен и
+  приоритет с битовой картой, как в seL4: выбор, постановка и удаление потока
+  занимают фиксированное число шагов, и доказано, что выбран поток с наивысшим
+  приоритетом (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Ограниченная задержка** — параметрическая граница времени отклика в худшем
   случае, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, с вариантом на ядро), доказанная над
@@ -163,11 +164,11 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 
 | Атрибут | Значение |
 |---------|----------|
-| **Версия** | `0.37.185` |
+| **Версия** | `0.37.186` |
 | **Тулчейн Lean** | `v4.28.0` |
-| **Продуктовый код (Lean LoC)** | 772 271 строка в 816 файлах |
-| **Тестовый код (Lean LoC)** | 95 974 строки в 74 тест-сьютах |
-| **Доказанные декларации** | 29 398 деклараций theorem/lemma (ноль sorry/axiom) |
+| **Продуктовый код (Lean LoC)** | 733 165 строк в 800 файлах |
+| **Тестовый код (Lean LoC)** | 92 673 строки в 71 тест-сьюте |
+| **Доказанные декларации** | 27 957 деклараций theorem/lemma (ноль sorry/axiom) |
 | **Крейты Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обёртки пространства пользователя), `sele4n-hal` (аппаратный слой ядра) и хостовый тест `sele4n-lean-boundary` |
 | **Целевое оборудование** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Линии загрузки** | Каждая линия QEMU сначала загружает образ Raspberry Pi 5 на машине `raspi5b` из [rpi5_machine](https://github.com/hatter6822/rpi5_machine), затем образ `virt` на машине `virt` QEMU |
@@ -278,7 +279,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -320,7 +321,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Пассивные серверы** | Передача SchedContext | Проверенная передача с инвариантом `donationChainAcyclic` |
 | **IPC** | Одна очередь на endpoint, связанная через TCB | Очередь отправки и очередь приёма на endpoint, обе связаны через TCB с удалением за O(1) из любой позиции; тайм-ауты по бюджету |
 | **Информационные потоки** | Бинарное разбиение high/low | Настраиваемая политика с N доменами, граница применения, закреплённая `enforcementBoundaryExtended_count`, теорема невмешательства для каждого шага и журнал аудита под управлением capability для каждой разрешённой деклассификации |
-| **Наследование приоритетов** | Нет в ядре | Машинно проверенное транзитивное PIP без циклов блокировки, с теоремой об ограниченной инверсии |
 | **Ограниченная задержка** | Нет формальной границы WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доказано над модулями живости |
 | **Хранилище объектов** | Объекты по физическим адресам | Массив, индексируемый идентификатором объекта: поиск или запись — одна ячейка; CNode — плоские массивы слотов, как в seL4 |
 | **Отображение памяти** | W^X ядром не обеспечивается | W^X для каждого кадра как инвариант; проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |

@@ -14,7 +14,7 @@ import SeLe4n.Kernel.KernelRecords.Finalise
 
 WS-SX SX11.2.  Finalising an object takes every thread blocked on it off its
 queue and makes it `.ready` (or `.Inactive` and `.ready`, a faulted waiter);
-a reply waiter orphaned stays blocked on its reply; a finalised thread is
+a finalised thread is
 suspended.  So no step moves a thread onto an endpoint.  The proofs follow the
 records' own (`KernelRecords/Finalise.lean`).
 -/
@@ -189,34 +189,21 @@ theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : 
     (tcbProjKept.updateTcb _ t (f := tcbOffQueue) i fun _ => rfl)).trans S3.shrink), hN, hQ,
     S3.invExt, hA⟩
 
-/-- **One reply waiter orphaned**: still blocked on its reply. -/
-theorem orphanReplyWaiter (s : SystemState) (w x : SeLe4n.ThreadId) (hInv : s.objects.invExt) :
-    QueueLabelsFrame s (SeLe4n.Kernel.orphanReplyWaiter s w x) := by
-  have S1 := mapTcbInPlace s w (g := TCB.serverForgotten) hInv (fun t =>
-    TcbWaitsKept.of_noWait (by rw [TCB.serverForgotten_ipcState]; simp))
-    fun t _ => TcbNtfnKept.of_notBlocked (fun _ h => by rw [TCB.serverForgotten_ipcState] at h; cases h)
-  exact S1.trans (unlinkReplyWaiter _ w x S1.invExt)
-
 /-- **A reply-blocked caller's cancel**, its lent context handed back and its
-holder descheduled, then its server's boost reverted. -/
+holder descheduled. -/
 theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : s.objects.invExt) :
     QueueLabelsFrame s
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+      (cancelIpcBlockingReclaimed c t s) := by
   have S1 : QueueLabelsFrame s (cancelIpcBlockingMigrated c t s) := by
     have S := cancelIpcBlocking s c t hInv
     rcases cancelIpcBlockingMigrated_cases c t s with h | ⟨_, _, _, _, h⟩ <;> rw [h]
     · exact S
     · exact S.trans (of_frame (RecordsFrame.settleReturnedContext _ _ _ S.invExt))
-  have S2 : QueueLabelsFrame s (cancelIpcBlockingReclaimed c t s) := by
-    unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
-    split
-    · exact S1
-    · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
-  unfold finaliseReplyRevert
+  unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
   split
-  · exact S2.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S2.invExt))
-  · exact S2
+  · exact S1
+  · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
 
 /-- **The finalisation moves no thread onto an endpoint.** -/
 theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
@@ -258,7 +245,6 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
       exact h.trans (of_frame (RecordsFrame.updateTcb s tid h.invExt fun _ => rfl)))
     ⟨fun s t h => h.trans (of_frame (RecordsFrame.cancelYieldTo s t h.invExt)),
      fun s c h => h.trans (of_frame (RecordsFrame.completeYieldFrom s c h.invExt))⟩
-    (fun s w x _ h _ _ _ => h.trans (orphanReplyWaiter s w x h.invExt))
     (fun s _ r c _ h _ _ _ _ =>
       h.trans (of_frame (RecordsFrame.finaliseReplyUnheldPop s r c h.invExt)))
     (fun s _ _ _ t h _ _ _ _ => h.trans (of_frame (RecordsFrame.cutCancelledCallerHead s t h.invExt)))

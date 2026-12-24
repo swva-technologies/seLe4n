@@ -77,8 +77,6 @@ run_check_with_timeout "TRACE" lake exe suspend_resume_suite
 run_check_with_timeout "TRACE" lake exe priority_management_suite
 # D3: IPC buffer configuration tests.
 run_check_with_timeout "TRACE" lake exe ipc_buffer_suite
-# D4: Priority Inheritance Protocol test suite.
-run_check_with_timeout "TRACE" lake exe priority_inheritance_suite
 # D5: Bounded latency / liveness surface anchor tests.
 run_check_with_timeout "TRACE" lake exe liveness_suite
 # T-03/AC6-A: Dedicated RegisterDecode + SyscallArgDecode test suite.
@@ -186,13 +184,10 @@ run_check_with_timeout "TRACE" lake exe lock_bridge_suite
 # `LockSet` type, per-syscall `lockSet_<τ>`
 # declarations, the `lockAcquireSequence` canonical sort and
 # ordered/complete/canonical theorems, `permittedKinds` plus the
-# per-transition `lockSet_consistent_<τ>` theorems, the audit-pass-5
-# `pipChainStart_<τ>` PIP chain-walk start markers (6 as of WS-OD
-# OD3.14's receive-arm and delegated-replyRecv walks, on top of SM6.E's
-# `pipChainStart_tcbSuspend`), the audit-pass-6
+# per-transition `lockSet_consistent_<τ>` theorems, the audit-pass-6
 # `tcbSetPriority`/`tcbSetMCPriority`/`tcbSetIPCBuffer`/`serviceRegister`
 # footprint extensions (SC + VSpaceRoot + endpoint locks), and the
-# 113-entry inventory aggregator (with the `chainStart` category).
+# 107-entry inventory aggregator.
 run_check_with_timeout "TRACE" lake exe lock_set_suite
 
 # WS-SM SM3.D — deadlock-freedom regression suite.  Exercises the SM3.D
@@ -245,12 +240,6 @@ run_check_with_timeout "TRACE" lake exe per_core_scheduler_state_suite
 # decidable foundations + theorem applicability.
 run_check_with_timeout "TRACE" lake exe scheduler_invariant_per_core_suite
 
-# WS-SM SM4.C audit-pass-4 — per-operation per-core preservation suite.
-# Surface anchors + elaboration-time witness for the 5 per-op per-core
-# preservation theorems composing existing single-core preservation with
-# the SM4.C SMP-preservation skeleton.
-run_check_with_timeout "TRACE" lake exe scheduler_invariant_per_core_preservation_suite
-
 # WS-SM SM4.D — cross-subsystem per-core invariant migration suite.
 # Surface anchors + elaboration-time witnesses + runtime assertions for the
 # per-core IPC↔scheduler coherence predicates, the capability no-stale-ref
@@ -298,15 +287,6 @@ run_check_with_timeout "TRACE" lake exe smp_timer_suite
 # SM5.E.4 per-core idle locality (frame + affinity + cross-core), and the SM5.E
 # theorem-inventory partition counts.
 run_check_with_timeout "TRACE" lake exe smp_idle_suite
-
-# WS-SM SM5.F — per-core priority inheritance.  Runtime assertions on a concrete
-# cross-core blocking scenario (a server bound to a remote core with a
-# high-priority waiter on the boot core): SM5.F.1 per-core ≤ global decomposition
-# (computeMaxWaiterPriorityOnCore), SM5.F.2 cross-core PIP wake SGI emission
-# (pipBoostWithWake — remote material vs local), SM5.F.7 per-core blocking-graph
-# slice + consistency (blockingServerOnCore), SM5.F.6 cross-core resume wake
-# (restoreToReadyWithWake), and the SM5.F theorem-inventory partition counts.
-run_check_with_timeout "TRACE" lake exe smp_pip_suite
 
 # KSC-1 (reschedule-SGI accumulator, PR A) — the reschedule-pending flag is
 # inert until PR C switches the seams; this suite pins it to the live diff
@@ -383,8 +363,8 @@ run_check_with_timeout "TRACE" lake exe smp_cross_core_notification_suite
 # payload delivery to the right TCB (the original caller, not the replier), the
 # SM6.C.2 local vs remote caller-wake SGI emission (cross-core wake routed to the
 # caller's home core), the SM6.C.7 reply-replay barrier + confused-deputy
-# rejection, the SM6.C.5 replyRecv combined op, the SM6.C.3 donation-chain
-# lock-set extension, and the SM6.C.9 PIP-reversion chain-length bound.
+# rejection, the SM6.C.5 replyRecv combined op and the SM6.C.3 donation
+# lock-set extension.
 run_check_with_timeout "TRACE" lake exe smp_cross_core_reply_suite
 
 # WS-SM SM6.E cross-core cancellation: exercises the cancelIpcBlockingOnCore /

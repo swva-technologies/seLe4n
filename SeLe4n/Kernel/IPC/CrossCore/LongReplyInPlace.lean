@@ -14,13 +14,12 @@ import SeLe4n.Kernel.IPC.CrossCore.LongReceiveInPlace
 
 A reply whose message runs past the inline words is decoded as the entry
 decodes it (`longMessageDecode`): the inline words in the replier's saved
-registers, the rest in its IPC buffer.  When every write of the reply stays in
-its slot (`replyWakesInPlace`), the reply here wakes the caller holding no
-message, runs the server's priority walk, then writes the inline words into
-the caller's saved registers and copies the overflow words from the replier's
-IPC buffer into the caller's, word by word (`deliverLongSendFrame`), as seL4's
-`doReplyTransfer` copies them (`copyMRs`).  No message is built
-(`performReplyRendezvous_eq_deliveredLong`).
+registers, the rest in its IPC buffer.  The compiled reply writes the inline
+words into the caller's saved registers and copies the overflow words from the
+replier's IPC buffer into the caller's, word by word, as seL4's
+`doReplyTransfer` copies them (`copyMRs`), so no message is built.  Proved here
+are that decode and that the reply's own writes leave every buffer read as it
+was (`ipcBufferReadsAgree_storeReplyLegReady`).
 -/
 
 namespace SeLe4n.Kernel
@@ -152,28 +151,6 @@ theorem longMessageDecode_message (sid : SyscallId) (st : SystemState) (tid : Se
 
 /-! ## The reply, delivered -/
 
-theorem ipcBufferReadsAgree_unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (st.unlinkReplyWaiter w s) st := by
-  unfold SystemState.unlinkReplyWaiter
-  dsimp only
-  generalize st.replyPrevCode w = pv
-  generalize st.replyNextCode w = nx
-  have a1 := ipcBufferReadsAgree_updateTcbAtLink st pv
-    (fun x => { x with replyWaiterNextCode := nx }) (fun _ => ⟨rfl, rfl⟩)
-  generalize st.updateTcbAtLink pv (fun x => { x with replyWaiterNextCode := nx }) = s1 at a1
-  have a2 := ipcBufferReadsAgree_updateTcbAtLink s1 nx
-    (fun x => { x with replyWaiterPrevCode := pv }) (fun _ => ⟨rfl, rfl⟩)
-  generalize s1.updateTcbAtLink nx (fun x => { x with replyWaiterPrevCode := pv }) = s2 at a2
-  have a3 := ipcBufferReadsAgree_mapTcbInPlace s2 s (fun x => { x with
-    replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
-    replyWaitersCount := x.replyWaitersCount - 1 }) (fun _ => ⟨rfl, rfl⟩)
-  generalize s2.mapTcbInPlace s (fun x => { x with
-    replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
-    replyWaitersCount := x.replyWaitersCount - 1 }) = s3 at a3
-  exact (ipcBufferReadsAgree_mapTcbInPlace s3 w
-    (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := 0 })
-    (fun _ => ⟨rfl, rfl⟩)).trans (a3.trans (a2.trans a1))
-
 /-- The frame cut writes Replies alone, so no IPC buffer read moves. -/
 theorem ipcBufferReadsAgree_cutReplyFrameOutOrSelfInPlace (X : SystemState)
     (rid : SeLe4n.ReplyId) : ipcBufferReadsAgree (cutReplyFrameOutOrSelfInPlace X rid) X :=
@@ -184,10 +161,10 @@ theorem ipcBufferReadsAgree_cutReplyFrameOutOrSelfInPlace (X : SystemState)
       · exact (ipcBufferReadsAgree_modifyObject s id _ (fun o => by cases o <;> rfl)).trans h)
     ⟨fun _ => rfl, rfl⟩ rid
 
-theorem ipcBufferReadsAgree_storeReplyRendezvousReady (st : SystemState)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
-    ipcBufferReadsAgree (storeReplyRendezvousReady st c server rid) st := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+theorem ipcBufferReadsAgree_storeReplyLegReady (st : SystemState)
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+    ipcBufferReadsAgree (storeReplyLegReady st c rid) st := by
+  unfold storeReplyLegReady
   dsimp only
   generalize hS1 : st.updateTcb c receiverReady = S1
   have a1 : ipcBufferReadsAgree S1 st :=
@@ -203,35 +180,6 @@ theorem ipcBufferReadsAgree_storeReplyRendezvousReady (st : SystemState)
       (fun o => by cases o <;> rfl)).trans a2'
   have a4 := ipcBufferReadsAgree_updateTcb S3 c (fun t => { t with replyObjectCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)
-  exact (ipcBufferReadsAgree_unlinkReplyWaiter _ c server).trans
-    (a4.trans (a3.trans (a2.trans a1)))
-
-/-- **The long reply, delivered**: the caller woken without the message, the
-server's priority walk, then the replier's inline words (read from its saved
-registers `rf`) written into the caller's saved registers and its overflow
-words copied from its IPC buffer into the caller's (`deliverLongSendFrame`). -/
-@[noinline] def performReplyDeliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvousReady st c server rid) server core).1 c
-    SeLe4n.arm64DefaultLayout rf len replier badgeWord badged 0
-
-/-- **The reply rendezvous is the delivered one** for a message of more than
-four words, its inline words read in the replier's registers and the rest in
-its IPC buffer. -/
-theorem performReplyRendezvous_eq_deliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (hLen : 4 ≤ len) :
-    performReplyRendezvous st c server rid
-        (longSendMessage SeLe4n.arm64DefaultLayout rf st replier len
-          (SeLe4n.Badge.opt badgeWord badged)) core =
-      performReplyDeliveredLong st c server rid rf len replier badgeWord badged core := by
-  unfold performReplyRendezvous performReplyDeliveredLong
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
-  exact (deliverLongSendFrame_eq _ st c replier SeLe4n.arm64DefaultLayout rf len badgeWord badged 0
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-      (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)).words rfl hLen).symm
+  exact (a4.trans (a3.trans (a2.trans a1)))
 
 end SeLe4n.Kernel

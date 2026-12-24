@@ -9,7 +9,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyPopRefusal
 # The reply leg keeps what the reply's pop reads
 
 WS-SX SX53.3 (checks-first): the reply's writes before its donation pop (the
-leg `storeReplyLeg` and the caller off its server's reply waiters) change, of
+leg `storeReplyLeg`) change, of
 what the pop reads, only the answered caller's IPC state (made ready) and the
 answered reply's caller (cleared), when the answered reply heads a stack.  So
 the pop's refusal on the state it runs on is `replyPopRefusalPre?` on the
@@ -232,12 +232,12 @@ open LegReadsKept in
 stack: the leg wakes the caller ready, clears the reply's caller, and touches
 nothing else the pop reads (the cut is the identity on a heading frame). -/
 theorem storeReplyLeg_popReadsKept (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
-    (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage)
     (sc : SeLe4n.SchedContextId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hRo : st.objects[rid.toObjId]? = some (.reply rp))
     (hN : rp.next = some (.head sc)) :
-    ReplyPopReadsKept ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) st c rid := by
+    ReplyPopReadsKept ((storeReplyLeg st c rid msg)) st c rid := by
   have hNeCQ : c.toObjId ≠ rid.toObjId := fun h => by rw [h, hRo] at hT; cases hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hFC : st.objects.findsKey c.toObjId = true := ObjectStore.findsKey_of_getElem? hT
@@ -291,14 +291,11 @@ theorem storeReplyLeg_popReadsKept (st : SystemState) (c : SeLe4n.ThreadId) (ct 
         (S2.modifyObject rid.toObjId replyConsumedObject) c rid :=
       updateTcb_caller (fun _ => ⟨rfl, rfl⟩)
     exact k4.trans (k3.trans (k2.trans k1))
-  have hU := SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks
-    (storeReplyLeg st c rid msg) c server?
-  refine ((of_agree hU).trans hLeg).toPop ?_
+  refine hLeg.toPop ?_
   intro x hx
-  obtain ⟨t, ht, e⟩ := hU.get_tcb' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
   obtain ⟨t', ht', hr⟩ := hLegC
-  rw [ht'] at ht; cases ht
-  exact (congrArg TCB.ipcState e).trans hr
+  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hx] at ht'; cases ht'
+  exact hr
 
 
 /-- A pop that refuses on the entry state answers a frame heading a stack. -/
@@ -328,28 +325,27 @@ theorem except_eq_error_of_refusalOf {ε α : Type} {x : Except ε α} {e : ε}
 dispatch, given a caller blocked on reply holding its reply object, answers
 `replyPopRefusalPre?`'s refusal and leaves the state as it found it. -/
 theorem endpointReplyCrossCoreDispatch_popRefused (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (server? : Option SeLe4n.ThreadId)
+    (replier c : SeLe4n.ThreadId)
     (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage)
     (core : Concurrency.CoreId) (keep : Bool) (e : KernelError) (cv : SeLe4n.ValidThreadId)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep server?)
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
     (hCRes : c.isReserved = false)
     (hLC : storeLeavesIndexAndTypes st c.toObjId .tcb = true)
     (hRo : st.objects[rid.toObjId]? = some (.reply rp))
     (hCV : SeLe4n.ThreadId.toValid? c = some cv)
-    (hSV : ∀ x, server? = some x → (SeLe4n.ThreadId.toValid? x).isSome)
     (hE : replyPopRefusalPre? st rid c = some e) :
     endpointReplyCrossCoreDispatch replier c msg core st keep = (st, .error e) := by
   have hRp : st.getReply? rid = some rp := (SystemState.getReply?_eq_some_iff _ _ _).mpr hRo
   obtain ⟨sc, hN⟩ := replyPopRefusalPre?_head hE hRp
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hK := storeReplyLeg_popReadsKept st c ct rid rp msg server? sc hT hRo hN
+  have hK := storeReplyLeg_popReadsKept st c ct rid rp msg sc hT hRo hN
   have hRid : ∀ x, st.getReply? rid = some x → ∀ f, x.next ≠ some (.frame f) := by
     intro x hx f; rw [hRp] at hx; cases hx; rw [hN]; simp
   have hPop : ∀ home, applyReplyDonationOnCore
-      ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid cv home keep core =
+      ((storeReplyLeg st c rid msg)) rid cv home keep core =
         .error e := by
     intro home
     refine except_eq_error_of_refusalOf ?_
@@ -357,18 +353,11 @@ theorem endpointReplyCrossCoreDispatch_popRefused (st : SystemState)
       hK.replyPopRefusal? hRid, hE]
   have hAns : answeredReplyObject? st c = some rid := by
     simp [answeredReplyObject?, hTc, hRO]
-  have hRec : recordedReplyServer? st c = server? := by
-    unfold recordedReplyServer?
-    rw [hTc]; dsimp only; rw [hIpc]; cases server? <;> rfl
   unfold endpointReplyCrossCoreDispatch
-  rw [replyOnCore_eq_storeLegAll st replier c server? ct ep rid msg core hSz hT hIpc hRO hCRes
+  rw [replyOnCore_eq_storeLegAll st replier c ct ep rid msg core hSz hT hIpc hRO hCRes
     hLC]
   dsimp only
-  rw [hRec, hAns]
-  cases server? with
-  | none => simp only [hCV, hPop]
-  | some x =>
-    obtain ⟨xv, hxv⟩ := Option.isSome_iff_exists.mp (hSV x rfl)
-    simp only [hxv, hCV, hPop]
+  rw [hAns]
+  simp only [hCV, hPop]
 
 end SeLe4n.Kernel

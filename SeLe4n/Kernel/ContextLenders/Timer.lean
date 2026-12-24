@@ -19,8 +19,7 @@ placement edit a context's budget, refills and release links alone
 (`SchedContext.fields_of_refillsErased`).  So each step is a
 `LendersFrame`: its writes only shrink the stack views (here they keep them),
 and it keeps the store's invariant, which the next step reads.  The tick's
-timeouts abort IPC blocks, wake, unlink reply waiters and revert priority
-inheritance, all on threads and endpoints.  The entry therefore needs no
+timeouts abort IPC blocks and wake, all on threads and endpoints.  The entry therefore needs no
 premise but the store's invariant at the state it runs from.
 -/
 
@@ -156,6 +155,11 @@ theorem runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (st.runRemoveOnCore c t) :=
   of_kept (chainObjectsKept.runRemoveOnCore st c t) (RecordsFrame.runRemoveOnCore st c t hInv)
 
+theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
+    LendersFrame st (_root_.SeLe4n.Kernel.parkUnfundedHeadOnCore st c) :=
+  of_kept (chainObjectsKept.parkUnfundedHeadOnCore st c)
+    (RecordsFrame.parkUnfundedHeadOnCore st c hInv)
+
 theorem runEnqueueAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     LendersFrame st (st.runEnqueueAdmitted c t p) :=
@@ -192,7 +196,7 @@ theorem releasePlace (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
     (RecordsFrame.releasePlace st c s hInv).invExt
 
 theorem markKeyChangeFor (st : SystemState) (t : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (hInv : st.objects.invExt) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.markKeyChangeFor st t k) :=
   of_kept (chainObjectsKept.of_objects_eq (markKeyChangeFor_objects st t k))
     (RecordsFrame.markKeyChangeFor st t k hInv)
@@ -232,7 +236,7 @@ theorem scheduleEffectiveOnCore {st st' : SystemState} {c : CoreId} (hInv : st.o
   · cases h
   · rw [Except.ok.injEq] at h; subst h
     exact ((saveOutgoingContextOnCore st c hInv).andThen fun h => idleFallbackOnCore _ c h).andThen
-      fun h => withScheduler _ _ h
+      fun h => parkUnfundedHeadOnCore _ c h
   · split at h
     · split at h
       · rw [Except.ok.injEq] at h; subst h
@@ -431,37 +435,6 @@ theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
           rw [abortPendingIpcOnEndpoint_schedContext_backward epId isReceiveQ tid st st' hInv h x sc hx])
       | _ => exact .of_free rfl⟩
 
-theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    LendersFrame st (st.unlinkReplyWaiter w s) :=
-  ⟨(chainObjectsKept.of_objectsAgreeOffRunLinks
-    (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks st w s)).linksShrink,
-   SystemState.unlinkReplyWaiter_objects_invExt st w s hInv⟩
-
-theorem updatePipBoostOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : LendersFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  of_kept ⟨fun x r hx =>
-      ((PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st c t hInv x).1 r).mp hx,
-    fun x sc hx =>
-      ((PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st c t hInv x).2 sc).mp hx,
-    bindingViewsShrink_of_objects fun x => by
-      rcases PriorityInheritance.updatePipBoostOnCore_keepsScBindingAt st c t hInv x with
-        e | ⟨pre, post, h1, h2, hS, hO⟩
-      · exact .of_eq (by rw [e])
-      · rw [h2]; exact .ofTcb h1 (.inr ⟨hS, hO⟩)⟩
-    (RecordsFrame.updatePipBoostOnCore st c t hInv)
-
-theorem revertPriorityInheritance (st : SystemState) (t : SeLe4n.ThreadId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    LendersFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact refl hInv
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have F := updatePipBoostOnCore st Concurrency.bootCoreId t hInv
-    split
-    · exact F.andThen fun h => ih _ _ h
-    · exact F
-
 theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -474,13 +447,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
     obtain ⟨S, hRdy⟩ := RecordsStep.abortPendingIpcOnEndpoint hInv hA
     have L0 : LendersFrame st st2 := ⟨(abortPendingIpcOnEndpoint hInv hA).linksShrink, S.invExt⟩
     have L1 := L0.andThen fun h => wakeThread st2 tid ec h hRdy
-    dsimp only at h
-    split at h
-    · rename_i server _
-      rw [Except.ok.injEq] at h; subst h
-      exact (L1.andThen fun h => unlinkReplyWaiter _ tid server h).andThen
-        fun h => revertPriorityInheritance _ _ _ h
-    · rw [Except.ok.injEq] at h; subst h; exact L1
+    rw [Except.ok.injEq] at h; subst h; exact L1
 
 end LendersFrame
 
@@ -525,7 +492,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
     · exact h
 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
@@ -633,7 +600,7 @@ The only premise is the store's invariant at the state the entry runs from. -/
 theorem perCoreTimerTickEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv

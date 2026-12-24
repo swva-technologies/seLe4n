@@ -20,7 +20,7 @@ reschedule flags alone, so the tick's completeness is the coverage relation
 itself: after `timerTickOnCore st c`, every core other than `c` whose decision
 the tick staled has its flag up (`reschedulePendingCovers`), and no remote
 flag went down.  The relation reads everything the chooser reads, the budget
-eligibility included (`chooseBestRunnableEffective_eq_of_views`), so this is
+eligibility included (`chooseThreadEffectiveOnCore_eq_of_views`), so this is
 the statement that a refill making a queued, ineligible thread eligible flags
 the core whose queue holds it.
 
@@ -290,24 +290,8 @@ theorem abortPendingIpcOnEndpoint_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} 
         exact keyInputsEq_trans (endpointQueueRemove_keyInputsEq hInv hEQR)
           (keyInputsEq_storeObject hInv1 hS (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl))
 
-/-- The priority-inheritance revert covers: each step is a boost update, which
-flags the cores its key change stales. -/
-theorem revertPriorityInheritance_stepCovers (e : CoreId) (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      stepCovers e st (PriorityInheritance.revertPriorityInheritance st tid fuel) := by
-  induction fuel with
-  | zero => intro st _ _; exact stepCovers_refl e st
-  | succ fuel ih =>
-    intro st tid hInv
-    have h1 := updatePipBoostOnCore_stepCovers e Concurrency.bootCoreId st tid hInv
-    have hI1 := PriorityInheritance.updatePipBoost_preserves_objects_invExt st tid hInv
-    simp only [PriorityInheritance.revertPriorityInheritance]
-    split
-    · exact stepCovers_trans h1 (ih _ _ hI1)
-    · exact h1
-
 /-- **A thread's timeout covers**: the abort is object-only, the wake flags the
-core it places on, and the revert's boosts flag what their key changes stale. -/
+core it places on, and the waiter unlink writes no key. -/
 theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
@@ -319,17 +303,8 @@ theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : B
     have hA := abortPendingIpcOnEndpoint_stepCovers e hInv hAbort
     have hI2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
     have hW := (wakeThread_stepCovers e st2 tid ec hI2).1
-    have hIW := wakeThread_preserves_objects_invExt st2 tid ec hI2
-    dsimp only at h
-    split at h
-    · rename_i serverId _
-      cases h
-      exact stepCovers_trans hA (stepCovers_trans hW (stepCovers_trans
-        (unlinkReplyWaiter_stepCovers e _ tid serverId)
-        (revertPriorityInheritance_stepCovers e _ _ serverId
-          (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hIW))))
-    · cases h
-      exact stepCovers_trans hA hW
+    cases h
+    exact stepCovers_trans hA hW
 
 /-- **The timeout pass covers**: a fold of thread timeouts, each covering under
 the store invariant, which each keeps. -/
@@ -486,7 +461,7 @@ theorem budgetExhaustOnCore_stepCovers (st : SystemState) (c : CoreId)
     (hBindId : tcb.schedContextBinding.scId? = some scId)
     (hAway : ∀ c', c' ≠ c → st.scheduler.reschedulePendingOnCore c' = false →
       st.queuedOn c' tid = false) :
-    stepCovers c st (budgetExhaustOnCore st c tid (effectiveSchedParams st tcb) scId sc hSc ticks) := by
+    stepCovers c st (budgetExhaustOnCore st c tid tcb.schedKey scId sc hSc ticks) := by
   obtain ⟨hS, hI⟩ := spendBudgetKeyHook_stepCovers st c tid tcb hTcb scId sc hSc _ ticks hInv hBi
     hBindId hAway
   refine stepCovers_trans (stepCovers_trans hS (timeoutBlockedThreads_stepCovers c _ scId c hI)) ?_
@@ -496,7 +471,7 @@ theorem budgetExhaustOnCore_stepCovers (st : SystemState) (c : CoreId)
 
 /-- **The charge covers.**  The unbound decrement writes `timeSlice`, no key
 input; the slice expiry covers; the bound charge that leaves budget keeps the
-context's deadline and its budget positive; the exhausting charge covers, the
+context's budget positive; the exhausting charge covers, the
 charged thread on no unflagged remote queue (`hAway`); a context the store does
 not hold is charged nothing. -/
 theorem timerTickBudgetOnCore_stepCovers (st : SystemState) (c : CoreId)
@@ -596,9 +571,8 @@ theorem scheduleDomainOnCoreState_stepCovers (e : CoreId) (st : SystemState)
 
 /-- **The tick covers** (WS-ZA ZA6.2, the tick's completeness over the flags).
 After `timerTickOnCore st c`, every core other than `c` whose scheduling
-decision the tick staled — a due refill's wake or regained candidacy or moved
-deadline, a timeout wake, the exhausting charge's moved deadline, including a
-thread already queued but ineligible before its refill (PR #880 round 7) —
+decision the tick staled — a due refill's wake or regained candidacy, a timeout
+wake, including a thread already queued but ineligible before its refill (PR #880 round 7) —
 has its reschedule flag up, and no remote flag came down.  Consumes the store
 invariant and the binding pair, which every phase keeps; no runtime check. -/
 theorem timerTickOnCore_stepCovers (st : SystemState) (c : CoreId)
@@ -637,37 +611,17 @@ theorem timerTickOnCore_stepCovers (st : SystemState) (c : CoreId)
         rw [hb] at h; exact h),
       timerTickBudgetOnCore_preserves_objects_invExt _ c tid tcb st3 b hPInv hb⟩)).1
 
-/-- The local decision leaves the deciding core's flag down. -/
-theorem handleRescheduleOnCoreState_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
-    (handleRescheduleOnCoreState st c).scheduler.reschedulePendingOnCore c = false := by
-  unfold handleRescheduleOnCoreState rescheduleNoCandidateOnCore
-  repeat' (first | split | (dsimp only; split))
-  all_goals simp [SystemState.clearReschedulePendingOnCore]
-
-/-- The dispatch leaves the dispatching core's flag down. -/
-theorem scheduleEffectiveOnCoreState_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
-    (scheduleEffectiveOnCoreState st c).scheduler.reschedulePendingOnCore c = false := by
-  unfold scheduleEffectiveOnCoreState
+/-- **What an empty scheduling point leaves of its own flag**: up exactly when it
+parked an unfunded queue head, so the core decides again over what stood behind
+it; down when the head was funded or the queue empty. -/
+theorem parkUnfundedHeadOnCore_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
+    (parkUnfundedHeadOnCore st c).scheduler.reschedulePendingOnCore c =
+      !decide (unfundedHeadCodeOnCore st c = 0) := by
+  unfold parkUnfundedHeadOnCore
   dsimp only
   split
-  · simp [SystemState.clearReschedulePendingOnCore]
-  · simp
-
-/-- **The tick decides on its own flag**: core `c`'s flag is down after its tick.
-A wake the drain or a timeout landed on core `c` itself raised it, so the
-tick's own scheduling decision ran on it (PR #880 round 7); a ticking core is
-never in its own SGI set. -/
-theorem timerTickOnCore_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
-    (timerTickOnCore st c).scheduler.reschedulePendingOnCore c = false := by
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ |
-      ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
-  rotate_left 2
-  · exact scheduleEffectiveOnCoreState_reschedulePendingOnCore_self _ c
-  all_goals
-    unfold rescheduleIfPendingOnCore
-    split
-    · exact handleRescheduleOnCoreState_reschedulePendingOnCore_self _ c
-    · rename_i hF; simpa using hF
+  · rename_i h; simp [h, SystemState.clearReschedulePendingOnCore]
+  · rename_i h; simp [h, SystemState.markReschedulePendingOnCore]
 
 /-- The clock advance writes the timer alone: no core's residency moves. -/
 theorem tickClockedState_residentCode (st : SystemState) (c : CoreId) :
@@ -736,7 +690,7 @@ theorem perCoreTimerTickStep_sgis_cover_diff (st : SystemState) (coreId : UInt64
     (hId : ∀ oid (tcb : TCB), (perCoreTimerTickStep st coreId).1.getObject? oid = some (.tcb tcb) →
       tcb.tid.toObjId = oid)
     {d : CoreId} {k : SgiKind}
-    (hMem : (d, k) ∈ PriorityInheritance.computeCrossCoreSgis st (perCoreTimerTickStep st coreId).1
+    (hMem : (d, k) ∈ CoreDispatch.computeCrossCoreSgis st (perCoreTimerTickStep st coreId).1
       ⟨coreId.toNat, h⟩) :
     (perCoreTimerTickStep st coreId).2.get d = true ∨
       st.scheduler.reschedulePendingOnCore d = true := by
@@ -749,30 +703,5 @@ theorem perCoreTimerTickStep_sgis_cover_diff (st : SystemState) (coreId : UInt64
     have hF' : (perCoreTimerTickStep st coreId).1.scheduler.reschedulePending.get d = true := hF
     rw [hG, hF']; rfl
   · exact Or.inr rfl
-
-/-- The domain step leaves the ticking core's flag where the tick left it, or
-down when it dispatches. -/
-theorem scheduleDomainOnCoreState_reschedulePendingOnCore_self (st : SystemState) (c : CoreId)
-    (hF : st.scheduler.reschedulePendingOnCore c = false) :
-    (scheduleDomainOnCoreState st c).scheduler.reschedulePendingOnCore c = false := by
-  unfold scheduleDomainOnCoreState
-  split
-  · exact hF
-  · split
-    · exact scheduleEffectiveOnCoreState_reschedulePendingOnCore_self _ c
-    · unfold decrementDomainTimeOnCore; simpa using hF
-
-/-- **The step never pokes the ticking core**: its own flag is down after the
-step, so the step's SGI set never names it. -/
-theorem perCoreTimerTickStep_raised_self (st : SystemState) (coreId : UInt64)
-    (h : coreId.toNat < Concurrency.numCores) :
-    (perCoreTimerTickStep st coreId).2.get ⟨coreId.toNat, h⟩ = false := by
-  rw [perCoreTimerTickStep_raised_get, perCoreTimerTickStep_valid_core st coreId h]
-  have := scheduleDomainOnCoreState_reschedulePendingOnCore_self _ ⟨coreId.toNat, h⟩
-    (timerTickOnCore_reschedulePendingOnCore_self (tickClockedState st ⟨coreId.toNat, h⟩)
-      ⟨coreId.toNat, h⟩)
-  have h' : (perCoreTimerTickPost st ⟨coreId.toNat, h⟩).scheduler.reschedulePending.get
-      ⟨coreId.toNat, h⟩ = false := this
-  rw [h']; simp
 
 end SeLe4n.Kernel

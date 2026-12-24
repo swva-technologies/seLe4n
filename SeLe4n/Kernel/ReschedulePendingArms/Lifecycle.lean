@@ -12,8 +12,8 @@ import SeLe4n.Kernel.ReschedulePendingArms.Cancellation
 /-!
 # The resume, suspend and retype arms cover
 
-The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Resume rewrites the
-resumed thread's boost and ends that write in the key hook before it enqueues;
+The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Resume ends its
+ready mark in the key hook before it enqueues;
 suspend cancels the thread's IPC and donation (each key write hooked) before it
 deschedules; retype's destroy path runs the same cancellations.
 -/
@@ -51,7 +51,7 @@ theorem resumeReadyMidState_runCoresAgree (st : SystemState) (tid : SeLe4n.Threa
   exact h2.trans h1
 
 /-- WS-ZA ZA6.33: **the resume of a context covers**: its refill-unblock check
-moves neither its deadline nor whether it has budget, so no key input, and its
+does not move whether it has budget, so no key input, and its
 settle writes release fields and queues alone. -/
 theorem resumeContext_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.ThreadId)
     (home : CoreId) (hInv : st.objects.invExt) :
@@ -67,7 +67,7 @@ theorem resumeContext_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.T
         (banksKeptOffCore_of_eq (by rw [SystemState.updateSchedContext_machine])))
       (settleReturnedContext_stepCovers e _ _ _)
 
-/-- **Resume covers.**  The boost write ends in the key hook, the context's
+/-- **Resume covers.**  The ready mark ends in the key hook, the context's
 resume moves no key (`resumeContext_stepCovers`), the enqueue of a schedulable
 thread flags the core it inserts on, and the inline reschedule is a scheduling
 point. -/
@@ -84,7 +84,7 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
     have hMidInv := resumeReadyMidState_objects_invExt st vtid.val hInv
     have h1 : stepCovers e st (markKeyChangeFrom st
         (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val) := by
-      have hS := PriorityInheritance.resumeReadyMidState_scheduler_eq st vtid.val
+      have hS := CoreDispatch.resumeReadyMidState_scheduler_eq st vtid.val
       have hK := resumeReadyMidState_keyInputsEqExcept st vtid.val hInv (by rw [hT]; rfl)
       exact ⟨markKeyChangeFrom_covers (fun t ht => ⟨schedKeyView_eq_of_keyInputsEqExcept hK ht,
           budgetEligibleView_eq_of_keyInputsEqExcept hK ht⟩)
@@ -93,8 +93,8 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         fun c _ hF => markKeyChangeFrom_reschedulePendingOnCore_mono _ _ _ _ (by rw [hS]; exact hF),
         currentKeptOffCore_of_eq fun c _ => by rw [markKeyChangeFrom_currentOnCore, hS],
         residentKeptOffCore_of_eq (by
-          rw [markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]), banksKeptOffCore_of_eq (by
-          rw [markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]),
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]), banksKeptOffCore_of_eq (by
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]),
         ((show tcbsKept st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) from
           (tcbsKept.updateTcb _ _ _ hInv).trans (tcbsKept.updateTcb _ _ _
             (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv))).trans
@@ -143,8 +143,6 @@ theorem retirePendingFaultForResume_keyFrame (st : SystemState) (tid : SeLe4n.Th
           SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
     · exact ⟨keyInputsEq_refl st, rfl, hInv⟩
   · exact ⟨keyInputsEq_refl st, rfl, hInv⟩
-
-/-! ### Priority-inheritance propagation -/
 
 /-- The suspend's writes set no core's resident thread (`resident_frame`). -/
 macro_rules | `(tactic| resident_frame) => `(tactic|
@@ -266,9 +264,9 @@ theorem clearPendingState_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- The suspend's reschedule is the executing core's scheduling point or
 nothing. -/
 theorem suspendRescheduleOnCore_stepCovers (e : CoreId) {st st' : SystemState}
-    {runningCore : CoreId} {wc ld : Bool} {sgi : Option (CoreId × SgiKind)}
+    {runningCore : CoreId} {wc : Bool} {sgi : Option (CoreId × SgiKind)}
     (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore e wc ld = .ok (st', sgi)) :
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore e wc = .ok (st', sgi)) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
@@ -299,7 +297,7 @@ theorem cancelYieldTo_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.T
     (SystemState.cancelYieldTo_scheduler st tid)
 
 /-- **Suspend covers.**  The IPC cancel (the head cut ending in its key hook,
-then the teardown), the PIP revert, the deschedule (a cleared current slot flags
+then the teardown), the deschedule (a cleared current slot flags
 its core), two key-free TCB writes, the release removal (a release-only write),
 the key-free yield-link cancel and the executing core's own scheduling point.
 WS-ZA ZA6.33: no donation is cancelled. -/
@@ -314,43 +312,28 @@ theorem suspendThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Val
     split at hStep
     · cases hStep; exact ⟨stepCovers_refl _ _, hInv⟩
     obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv
-    cases hB : PriorityInheritance.blockingServer st vtid.val
-    case' none =>
-      rw [hB] at hStep
-      dsimp only at hStep
-      generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at hStep h1 h1Inv
-    case' some srv =>
-      rw [hB] at hStep
-      dsimp only at hStep
-      have hc := propagatePipChainCrossCore_stepCovers e e
-        (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.size _ srv h1Inv
-      replace h1 := stepCovers_trans h1 hc.1
-      replace h1Inv := hc.2
-      clear hc
-      generalize (PriorityInheritance.propagatePipChainCrossCore
-        (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) srv e).1 = s2 at hStep h1 h1Inv
-    all_goals
-      have h4 := stepCovers_trans h1 (descheduleAt_stepCovers e s2 vtid.val (placedCoreOf? st vtid.val))
-      have h4Inv : (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)).objects.invExt := by
-        exact descheduleAt_objects_invExt _ _ _ h1Inv
-      have h5 := stepCovers_trans h4 (stepCovers_of_keys_sched
-        (clearPendingState_keyInputsEq _ vtid.val h4Inv) (SystemState.updateTcb_scheduler _ _ _))
-      have h5Inv : (Lifecycle.Suspend.clearPendingStateValid
-          (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt := by
-        unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-        exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
-      have h6 := stepCovers_trans h5 (stepCovers_of_keys_sched
-        (keyInputsEq_updateTcb h5Inv (tid := vtid.val)
-          (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
-        (SystemState.updateTcb_scheduler _ _ _))
-      have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) h5Inv
-      obtain ⟨h6r, h6rInv⟩ := releaseRemoveThread_stepCovers e _ vtid.val h6Inv
-      have h6a := stepCovers_trans h6 h6r
-      have h6b := stepCovers_trans h6a (cancelYieldTo_stepCovers e _ vtid.val h6rInv)
-      have h6bInv := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h6rInv
-      obtain ⟨h7, h7Inv⟩ := suspendRescheduleOnCore_stepCovers e h6bInv hStep
-      exact ⟨stepCovers_trans h6b h7, h7Inv⟩
+    generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at hStep h1 h1Inv
+    have h4 := stepCovers_trans h1 (descheduleAt_stepCovers e s2 vtid.val (placedCoreOf? st vtid.val))
+    have h4Inv : (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)).objects.invExt := by
+      exact descheduleAt_objects_invExt _ _ _ h1Inv
+    have h5 := stepCovers_trans h4 (stepCovers_of_keys_sched
+      (clearPendingState_keyInputsEq _ vtid.val h4Inv) (SystemState.updateTcb_scheduler _ _ _))
+    have h5Inv : (Lifecycle.Suspend.clearPendingStateValid
+        (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt := by
+      unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+      exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
+    have h6 := stepCovers_trans h5 (stepCovers_of_keys_sched
+      (keyInputsEq_updateTcb h5Inv (tid := vtid.val)
+        (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
+      (SystemState.updateTcb_scheduler _ _ _))
+    have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
+      (fun t => { t with threadState := .Inactive }) h5Inv
+    obtain ⟨h6r, h6rInv⟩ := releaseRemoveThread_stepCovers e _ vtid.val h6Inv
+    have h6a := stepCovers_trans h6 h6r
+    have h6b := stepCovers_trans h6a (cancelYieldTo_stepCovers e _ vtid.val h6rInv)
+    have h6bInv := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h6rInv
+    obtain ⟨h7, h7Inv⟩ := suspendRescheduleOnCore_stepCovers e h6bInv hStep
+    exact ⟨stepCovers_trans h6b h7, h7Inv⟩
   · contradiction
 
 end SeLe4n.Kernel

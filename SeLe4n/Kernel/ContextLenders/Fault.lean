@@ -255,7 +255,7 @@ theorem faultEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
       c.val = coreId.toNat →
       FaultEntryLendPremises (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) f ectx w c) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep ctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) hInv
@@ -274,7 +274,7 @@ theorem unknownSyscallEntryState_lendersStage (ctx : LabelingContext) (coreId : 
       FaultEntryLendPremises (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))
         (.unknownSyscall (w.gprAt 7)) (unknownSyscallContext ectx) w c) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep ctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) := by

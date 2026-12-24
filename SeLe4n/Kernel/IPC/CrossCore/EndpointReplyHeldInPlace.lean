@@ -11,10 +11,10 @@ import SeLe4n.Kernel.IPC.Operations.HeldContextPopInPlace
 seL4-MCS's `doReplyTransfer` on a reply whose frame heads the stack of the
 context the server holds, the answered caller holding a context of its own: the
 reply leg, then `reply_pop`'s held arm (the head popped off the context, which
-stays with the server, `keepDonatedSchedContextInPlace`) and the server's
-priority walk.  When every check of the reply leg and of the pop passes on the
-pre-state (`replyHeldPopsInPlace`), each write lands in its slot and the result
-is proven equal to the specification's (`replyHeldPopsInPlace_pop`).  The
+stays with the server, `keepDonatedSchedContextInPlace`).  When every check of
+the reply leg and of the pop passes on the pre-state (`replyHeldPopsInPlace`),
+each write lands in its slot and the result is proven equal to the
+specification's (`replyHeldPopsInPlace_pop`).  The
 plain reply writes through the written pop of every shape
 (`ReplyPopDelivered`); the reply-receive's held arm is
 `ReplyRecvBlockComposed`'s.
@@ -328,15 +328,15 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
       st.objects.findsKey rid.toObjId = true ∧
       (∀ (keep : Bool) (core : CoreId) (cv : SeLe4n.ValidThreadId) (home : CoreId), cv.val = c →
         applyReplyDonationOnCore
-            ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg)) rid cv
+            ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg)) rid cv
             home keep core =
           .ok (keepDonatedSchedContextInPlace
-            ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg))
+            ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg))
             server scId)) ∧
       replyRecvPopDonation rid c
-          ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg)) =
+          ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg)) =
         .ok (none, keepDonatedSchedContextInPlace
-          ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg))
+          ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg))
           server scId) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   unfold replyHeldPopsInPlace at hG
@@ -386,16 +386,16 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     hLR, hFR, ?_⟩
   -- The state after the reply leg, against the pre-state.
   have hRc : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hRp; cases hRp
-  generalize hS1 : storeReplyRendezvousReady st c server rid = S1
+  generalize hS1 : storeReplyLegReady st c rid = S1
   have hUc : replyFrameUncut st rid := replyFrameUncut_of_head hRp hN
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c server rid ct hTc hFC hUc x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hUc x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
-  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c server rid hFC
-  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyRendezvousReady_callerView st c server rid ct hTc hFC hRc
+  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
+  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c server rid ct rp hTc hFC hRp hRc hUc
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hUc
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl

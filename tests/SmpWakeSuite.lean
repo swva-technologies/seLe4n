@@ -109,8 +109,6 @@ open SeLe4n.Testing
 #check @handleRescheduleSgiOnCore_independent_of_other_core
 #check @handleRescheduleSgiOnCore_keeps_current_when_outranked
 #check @candidateOutranksCurrentOnCore
-#check @candidateOutranksCurrentOnCore_eq_isBetterCandidate
-#check @candidateOutranksCurrentOnCore_of_edf_earlier
 
 -- SM5.C.11 SGI delivery latency bound:
 #check @wakeSgiCount
@@ -332,7 +330,7 @@ example (execCore tgtCore : CoreId) (loc : SeLe4n.Kernel.Concurrency.AtomicLocat
 
 /-- Minimal test TCB at `tid`, priority `prio`, scheduling domain `dom`. -/
 private def mkTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
@@ -474,66 +472,32 @@ private def runRoundTripChecks : IO Unit := do
     (let stCur := { stWake with
                       scheduler := stWake.scheduler.setCurrentOnCore core1 (some tidU) }
      !candidateOutranksCurrentOnCore stCur core1 tidW)
-  -- PR #880 rounds 6+7: the gate is the SELECTOR's strict-preference order over
-  -- the RESOLVED effective parameters (`isBetterCandidate` on
-  -- `resolveEffectivePrioDeadline`).  An equal-effective-priority candidate
-  -- with an earlier resolved deadline preempts (round 6); "no deadline" counts
-  -- as latest, so a deadline-bearing candidate displaces a deadline-less
-  -- current — exactly what selection would do at the next scheduling point
-  -- (round 7); later or equal deadlines still never preempt (no gratuitous
-  -- preemption, FIFO ties hold).
-  let mkDl : Nat → Nat → TCB := fun tidN dl => { mkTcb tidN 10 0 with deadline := ⟨dl⟩ }
-  let mkEdfState : TCB → TCB → SystemState := fun curT candT =>
-    (((BootstrapBuilder.empty.withObject tidU.toObjId (.tcb curT)).withObject
-        tidW.toObjId (.tcb candT)).withCurrent (some tidU)).build
-  assertBool "preempt-gate: equal-priority EARLIER-deadline candidate preempts (EDF)"
-    (candidateOutranksCurrentOnCore (mkEdfState (mkDl 200 20) (mkDl 201 10))
-      bootCoreId tidW)
-  assertBool "preempt-gate: equal-priority LATER-deadline candidate does NOT preempt"
-    (!candidateOutranksCurrentOnCore (mkEdfState (mkDl 200 10) (mkDl 201 20))
-      bootCoreId tidW)
-  assertBool "preempt-gate: equal deadlines do NOT preempt (FIFO tie)"
-    (!candidateOutranksCurrentOnCore (mkEdfState (mkDl 200 10) (mkDl 201 10))
-      bootCoreId tidW)
-  assertBool "preempt-gate: a deadline-bearing candidate displaces a deadline-less current"
-    (candidateOutranksCurrentOnCore (mkEdfState (mkTcb 200 10 0) (mkDl 201 10))
-      bootCoreId tidW)
-  assertBool "preempt-gate: a deadline-less candidate never displaces"
-    (!candidateOutranksCurrentOnCore (mkEdfState (mkDl 200 10) (mkTcb 201 10 0))
-      bootCoreId tidW)
-  -- PR #880 round 7 asked that the gate resolve what selection resolves for
-  -- two equal-priority BOUND threads.  Since WS-SX SX6.4 a context carries no
-  -- deadline (seL4-MCS), so a bound thread's deadline is its own TCB's, as an
-  -- unbound thread's: the gate and the selector both read it there, binding
-  -- or none.
-  let scIdCur : SeLe4n.SchedContextId := ⟨150⟩
-  let scIdCand : SeLe4n.SchedContextId := ⟨151⟩
-  let mkBoundSc : SeLe4n.ThreadId → SchedContext := fun t =>
-    { (default : SchedContext) with
-        boundThreadCode := SeLe4n.ThreadId.linkCode (some t),
-        budgetRemaining := ⟨5⟩ }
-  let mkBound : Nat → SeLe4n.SchedContextId → Nat → TCB := fun tidN scId dl =>
-    { mkDl tidN dl with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
-  let mkScEdfState : Nat → Nat → SystemState := fun curDl candDl =>
-    (((((BootstrapBuilder.empty.withObject tidU.toObjId
-          (.tcb (mkBound 200 scIdCur curDl))).withObject
-          tidW.toObjId (.tcb (mkBound 201 scIdCand candDl))).withObject
-          scIdCur.toObjId (.schedContext (mkBoundSc tidU))).withObject
-          scIdCand.toObjId (.schedContext (mkBoundSc tidW))).withCurrent
-          (some tidU)).build
-  assertBool "preempt-gate: a bound deadline-10 candidate displaces a bound deadline-20 current"
-    (candidateOutranksCurrentOnCore (mkScEdfState 20 10) bootCoreId tidW)
-  assertBool "preempt-gate: reversed bound deadlines (current 10, candidate 20) do NOT preempt"
-    (!candidateOutranksCurrentOnCore (mkScEdfState 10 20) bootCoreId tidW)
-  -- End to end: with the earlier-deadline candidate queued, the receiver's
-  -- handler switches to it (before round 6 the SGI was dropped and the urgent
-  -- thread waited for a later timer scheduling point).
-  let stEdfQ : SystemState :=
-    ((((BootstrapBuilder.empty.withObject tidU.toObjId (.tcb (mkDl 200 20))).withObject
-        tidW.toObjId (.tcb (mkDl 201 10))).withRunnable [tidW]).withCurrent
-        (some tidU)).build
-  assertBool "reschedule handler switches to the equal-priority earlier-deadline candidate"
-    (handlerOkAnd stEdfQ bootCoreId
+  -- Two bound threads of one priority do not preempt each other either: the
+  -- gate reads the priority alone, whatever their contexts hold.
+  let mkBoundState : Nat → Nat → SystemState := fun curPrio candPrio =>
+    let sc : SeLe4n.ThreadId → SchedContext := fun t =>
+      { (default : SchedContext) with
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some t),
+          budgetRemaining := ⟨5⟩ }
+    let bound : Nat → Nat → SeLe4n.SchedContextId → TCB := fun tidN prio scId =>
+      { mkTcb tidN prio 0 with
+          scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
+          scBindingOwnerCode := 0 }
+    ((((((BootstrapBuilder.empty.withObject tidU.toObjId
+          (.tcb (bound 200 curPrio ⟨150⟩))).withObject
+          tidW.toObjId (.tcb (bound 201 candPrio ⟨151⟩))).withObject
+          (SeLe4n.SchedContextId.toObjId ⟨150⟩) (.schedContext (sc tidU))).withObject
+          (SeLe4n.SchedContextId.toObjId ⟨151⟩) (.schedContext (sc tidW))).withRunnable
+          [tidW]).withCurrent (some tidU)).build
+  assertBool "preempt-gate: a bound candidate of the current's priority does NOT preempt"
+    (!candidateOutranksCurrentOnCore (mkBoundState 10 10) bootCoreId tidW)
+  assertBool "preempt-gate: a bound candidate of a higher priority preempts"
+    (candidateOutranksCurrentOnCore (mkBoundState 10 11) bootCoreId tidW)
+  assertBool "reschedule handler keeps the current over an equal-priority queued thread"
+    (handlerOkAnd (mkBoundState 10 10) bootCoreId
+      (fun st2 => st2.scheduler.currentOnCore bootCoreId == some tidU))
+  assertBool "reschedule handler switches to a higher-priority queued thread"
+    (handlerOkAnd (mkBoundState 10 11) bootCoreId
       (fun st2 => st2.scheduler.currentOnCore bootCoreId == some tidW))
 
 /-- §3.5 SM5.C.8: affinity-control op. -/

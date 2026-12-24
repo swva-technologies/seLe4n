@@ -59,7 +59,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5 The live arms
@@ -67,16 +66,14 @@ open SeLe4n.Kernel.PriorityInheritance
 
 /-- SM8.B.2 (**the live `.call` non-interference**): the syscall arm the kernel
 really runs on a cross-core `Call` is invisible to any core outside its write
-set — receiver's home core, caller's own core, and the priority-inheritance
-chain's home cores — with no hypothesis on the clearance of the caller, the
-receiver, or any boosted server. -/
+set — receiver's home core and caller's own core — with no hypothesis on the
+clearance of the caller or the receiver. -/
 theorem endpointCallCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
-    (hne : c ∉ endpointCallDispatchWriteSet endpointId caller payload
-      executingCore st)
+    (hne : c ∉ endpointCallWriteSet st endpointId executingCore)
     (hShared : sharedViewUnchanged ctx observer st
       (endpointCallCrossCoreDispatch endpointId caller payload
         executingCore st).1) :
@@ -91,9 +88,8 @@ theorem endpointCallCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingCo
 
 /-- SM8.B.2 (**the live `.reply` non-interference**): the syscall arm the kernel
 really runs on a cross-core `Reply` is invisible to any core outside its write
-set — the answered caller's home core, the recorded server's own core, and the
-reverted priority-inheritance chain's home cores — with no hypothesis on the
-clearance of the replier, the caller, or any chain member. -/
+set — the answered caller's home core and the donated context's holder's core —
+with no hypothesis on the clearance of the replier or the caller. -/
 theorem endpointReplyCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) (c : CoreId)
@@ -112,7 +108,7 @@ theorem endpointReplyCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingC
 /-- SM8.B.2 (**the live `.replyRecv` non-interference**): the syscall arm the
 kernel really runs on a cross-core `ReplyRecv` is invisible to any core outside
 its write set, with no hypothesis on the clearance of the answered caller, the
-rendezvousing sender, the recorded server or any chain member. -/
+rendezvousing sender or the returned context's holder. -/
 theorem endpointReplyRecvOnCore_crossCoreNonInterference (ctx : LabelingContext)
     {answer : Option Architecture.FaultReplyOutcome}
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
@@ -146,8 +142,7 @@ theorem replyRecvTransferOnCore_crossCoreNonInterference (ctx : LabelingContext)
 
 /-- SM8.B.2 (**the live `.tcbSuspend` non-interference**): the syscall arm the
 kernel really runs on a cross-core `TCBSuspend` is invisible to any core outside
-its write set, with no hypothesis on the clearance of the victim or of any
-priority-inheritance chain member. -/
+its write set, with no hypothesis on the clearance of the victim. -/
 theorem suspendThreadOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (st st' : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind)) (c : CoreId)
@@ -333,7 +328,6 @@ theorem setPriorityOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (st st' : SystemState)
     (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
     (executingCore c : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
       newPriority executingCore = .ok (st', sgi))
     (hne : c ∉ priorityControlWriteSet st vTargetTid.val executingCore)
@@ -341,7 +335,7 @@ theorem setPriorityOnCore_crossCoreNonInterference (ctx : LabelingContext)
     projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer hne
     (setPriorityOnCore_confinedToCores st st' vCallerTid vTargetTid newPriority
-      executingCore sgi hObjInv hStep) hShared
+      executingCore sgi hStep) hShared
 
 /-- SM8.B.3 (**the live `.tcbSetMCPriority` arm, cross-core**): a ceiling change is
 invisible on every core outside the target's home and the executing core. -/
@@ -1445,8 +1439,7 @@ inductive CrossCoreTransition where
   | wake
   /-- SM6.A — the endpoint call; the first **two-core** write set. -/
   | endpointCall
-  /-- SM6.A — the **live** `.call` arm: the call, the donation, and the
-  priority-inheritance chain walk on each boosted server's home core. -/
+  /-- SM6.A — the **live** `.call` arm: the call and the donation. -/
   | endpointCallDispatch
   /-- SM6 — the **live** `.send` arm: the WithCaps cross-core send. Added in
   PR #861 review round 10, which found the arm still routed to the boot-pinned
@@ -1488,7 +1481,7 @@ inductive CrossCoreTransition where
   | waitDispatch
   /-- SM6.C — the reply. -/
   | endpointReply
-  /-- SM6.C — the **live** `.reply` arm: reply, donation return, PIP reversion. -/
+  /-- SM6.C — the **live** `.reply` arm: reply and donation return. -/
   | endpointReplyDispatch
   /-- SM6.C — the bare cross-core receive, below both live receive-shaped arms. -/
   | endpointReceiveDual
@@ -1497,7 +1490,7 @@ inductive CrossCoreTransition where
   second leg (PR #873 rounds 6 and 7). -/
   | endpointReceiveDualWithCaps
   /-- SM6.C — the **live** `.replyRecv` arm, `replyRecvTransferOnCore`: both legs,
-  the donation pop and re-donation, the priority hand-off, and a faulted caller's
+  the donation pop and re-donation, and a faulted caller's
   fault answer.  (Audit IPC-2,
   `v0.36.49`: the separate entry for a two-leg composite below the donation is
   gone with that composite, which no arm ran.) -/
@@ -1510,7 +1503,7 @@ inductive CrossCoreTransition where
   | suspendThreadDispatch
   /-- SM5.F.6 — the **live** `.tcbResume` arm: ready-restore, home-core enqueue,
   and the reschedule. Added in PR #861 review round 10, which found the arm
-  still routed to the boot-pinned `resumeThread`. -/
+  still routed to a boot-pinned resume. -/
   | resumeThreadDispatch
   | setPriorityDispatch
   | setMCPriorityDispatch
@@ -1721,7 +1714,7 @@ reporting coverage it did not have.
 **A live entry must name the function the dispatch calls, not one it is built
 from** (PR #861 review round 5). Three entries failed that test and now have
 wrapper entries of their own: `.reply` routes to `endpointReplyCrossCoreDispatch`
-(which adds the donation return and the PIP reversion), `.replyRecv` to
+(which adds the donation return), `.replyRecv` to
 `endpointReplyRecvOnCore` (which adds the donation pop and the post-receive donation),
 and `.tcbSuspend` to
 `suspendThreadOnCore` (which adds the chain reversion, the running-core dequeue

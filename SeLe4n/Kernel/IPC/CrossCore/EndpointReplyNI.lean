@@ -52,10 +52,10 @@ cross-core caller wake all touch only high state. -/
 theorem endpointReplyOnCore_reply_path_NI
     (ctx : LabelingContext) (observer : IfObserver)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
+    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId)
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
     (hObjInv : st.objects.invExt)
     -- PR #827 review #3 (reply-fold): structural completeness for the folded
@@ -80,13 +80,12 @@ theorem endpointReplyOnCore_reply_path_NI
   cases hRO : tcb.replyObject with
   | none =>
     rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
-          (some expected) hSz1 hLk hIpc hRO]
+          hSz1 hLk hIpc hRO]
   | some rid =>
     obtain ⟨stC, hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
-      executingCore st st' tcb ep expected rid hSz1 hLk hIpc hStore hRO
+      executingCore st st' tcb ep rid hSz1 hLk hIpc hStore hRO
     rw [hEq]
-    show projectState ctx observer (stC.unlinkReplyWaiter target expected) = projectState ctx observer st
-    rw [unlinkReplyWaiter_preserves_projection ctx observer _ target expected]
+    show projectState ctx observer (stC) = projectState ctx observer st
     have hInvWake : (wakeThread st' target executingCore).1.objects.invExt :=
       wakeThread_preserves_objects_invExt st' target executingCore hInv'
     have hComplete' : objectIndexSetComplete st' :=
@@ -117,10 +116,10 @@ thread the observer filters out. -/
 theorem endpointReplyOnCore_reply_path_NI_smp
     (ctx : LabelingContext) (observer : IfObserver)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
+    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId)
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
     (hObjInv : st.objects.invExt)
     -- PR #827 review #3 (reply-fold): structural completeness for the folded
@@ -149,13 +148,12 @@ theorem endpointReplyOnCore_reply_path_NI_smp
   cases hRO : tcb.replyObject with
   | none =>
     rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
-          (some expected) hSz1 hLk hIpc hRO]
+          hSz1 hLk hIpc hRO]
   | some rid =>
     obtain ⟨stC, hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
-      executingCore st st' tcb ep expected rid hSz1 hLk hIpc hStore hRO
+      executingCore st st' tcb ep rid hSz1 hLk hIpc hStore hRO
     rw [hEq]
-    show projectStateOnCore ctx observer (stC.unlinkReplyWaiter target expected) c = projectStateOnCore ctx observer st c
-    rw [unlinkReplyWaiter_preserves_projectionOnCore ctx observer _ target expected c]
+    show projectStateOnCore ctx observer (stC) c = projectStateOnCore ctx observer st c
     have hInvWake : (wakeThread st' target executingCore).1.objects.invExt :=
       wakeThread_preserves_objects_invExt st' target executingCore hInv'
     have hComplete' : objectIndexSetComplete st' :=

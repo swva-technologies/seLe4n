@@ -115,18 +115,9 @@ def main : IO Unit := do
     (decide (! (default : SystemState).machine.interruptsEnabled))
     "default state has interrupts disabled (FFI bracket precondition)"
 
-  -- AN9-D: transient-window invariant theorem proved unconditionally
-  -- for the default state (typechecks, no decide needed).
-  let _ := suspendThread_transientWindowInvariant_default (SeLe4n.ThreadId.ofNat 1)
-  passLine "an9d_transientWindowInvariant_default_proven"
-
-  -- AN9-D (audit fix D1): substantive atomicity theorem on default
-  -- state — `suspendThread` rejects with `.invalidArgument` because
-  -- the empty `objects` table makes the lookup fail.  This is a
-  -- REAL theorem (not `x = x`); the regression test below
-  -- evaluates the actual function call and checks the error tag.
-  -- The run drives the live boot-core suspend (`suspendThreadOnCore`);
-  -- the reference `suspendThread` is proof-only.
+  -- AN9-D (audit fix D1): on the default
+  -- state the suspend rejects with `.invalidArgument` because
+  -- the empty `objects` table makes the lookup fail.  -- The run drives the live boot-core suspend (`suspendThreadOnCore`).
   let suspendResult := SeLe4n.Testing.bootSuspendThread (default : SystemState)
                          (⟨SeLe4n.ThreadId.ofNat 1, by decide⟩)
   let isInvalidArg : Bool := match suspendResult with
@@ -134,7 +125,7 @@ def main : IO Unit := do
     | _ => false
   expect "an9d_audit_fix_default_rejects_invalidArgument"
     isInvalidArg
-    "suspendThread on default state must reject with .invalidArgument"
+    "suspendThreadOnCore on default state must reject with .invalidArgument"
 
   -- AN9-B (audit fix B1): markTlbDirty really does break
   -- tlbBarrierComplete (substantive negative test).

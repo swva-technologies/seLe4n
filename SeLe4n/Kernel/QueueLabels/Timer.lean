@@ -48,8 +48,7 @@ theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
           (TcbWaitsKept.of_noWait (by
             rw [TCB.withReturnFrame_ipcState, TCB.ipcState_setIpcState]; simp)))
 
-/-- **A timeout**: the abort, the wake, the reply-waiter unlink and the chain
-revert. -/
+/-- **A timeout**: the abort and the wake. -/
 theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -61,14 +60,8 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
   · rename_i st2 hA
     obtain ⟨S0, hRdy⟩ := RecordsStep.abortPendingIpcOnEndpoint hInv hA
     have S := abortPendingIpcOnEndpoint hInv hA
-    have S1 := S.trans (of_frame (RecordsFrame.wakeThread st2 tid ec S.invExt hRdy))
-    dsimp only at h
-    split at h
-    · rename_i server _
-      rw [Except.ok.injEq] at h; subst h
-      have S2 := S1.trans (unlinkReplyWaiter _ tid server S1.invExt)
-      exact S2.trans (of_frame (RecordsFrame.revertPriorityInheritance _ _ _ S2.invExt))
-    · rw [Except.ok.injEq] at h; subst h; exact S1
+    rw [Except.ok.injEq] at h; subst h
+    exact S.trans (of_frame (RecordsFrame.wakeThread st2 tid ec S.invExt hRdy))
 
 /-- The bound-context timeout pass: a fold of timeouts. -/
 theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) (ec : CoreId)
@@ -109,7 +102,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
     · exact h
 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=

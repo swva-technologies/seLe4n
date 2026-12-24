@@ -24,7 +24,7 @@ Tier-2 (runtime) + Tier-3 (surface anchor) coverage for the WS-SM Phase SM5.G
   establishes-in-domain, respects-active-domain, cross-core independence, the
   production bridge, the §3.7 Theorem 3.7.1 membership) to verified inputs.
 * **§3 Runtime assertions** — `lake exe smp_domain_suite` exercises the actual
-  `advanceDomainOnCore` / `chooseThreadOnCore` computations on concrete
+  `advanceDomainOnCore` / `chooseThreadEffectiveOnCore` computations on concrete
   domain-schedule fixtures (the SM5.G.6 scenarios): single-domain no-op, multi-
   domain rotation (domain + index + time), cyclic return-to-start, post-rotation
   in-domain membership, selection respects the active-domain barrier, and cross-core
@@ -79,9 +79,7 @@ open SeLe4n.Testing
 #check @advanceDomainOnCore_activeDomain_mem
 
 -- SM5.G.4 respects_activeDomain:
-#check @chooseBestRunnableBy_result_eligible
-#check @chooseBestInBucket_result_eligible
-#check @chooseThreadOnCore_respects_activeDomain
+#check @chooseThreadEffectiveOnCore_respects_activeDomain
 #check @chooseThreadEffectiveOnCore_respects_activeDomain
 
 -- SM5.G.5 cross-core independence + footprint:
@@ -128,8 +126,6 @@ open SeLe4n.Testing
 #check @switchDomainOnCore_preserves_activeDomainOnCore_isInDomainSchedule
 #check @switchDomainOnCore_preserves_domainScheduleIndexInBoundsOnCore
 #check @scheduleDomainOnCore_preserves_activeDomainOnCore_isInDomainSchedule
-#check @chooseBestRunnableEffective_result_eligible
-#check @chooseBestInBucketEffective_result_eligible
 #check @perCoreDomainTheorems_query_count
 #check @perCoreDomainTheorems_invariant_count
 #check @perCoreDomainTheorems_livePreservation_count
@@ -170,14 +166,14 @@ example (st : SystemState) (c : CoreId)
 
 -- SM5.G.4: a selected thread is in core c's active domain (the domain barrier).
 example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hSel : chooseThreadOnCore st c = .ok (some tid))
+    (hSel : chooseThreadEffectiveOnCore st c = .ok (some tid))
     (hTcb : st.getTcb? tid = some tcb) :
     tcb.domain = st.scheduler.activeDomainOnCore c :=
-  chooseThreadOnCore_respects_activeDomain st c tid tcb hSel hTcb
+  chooseThreadEffectiveOnCore_respects_activeDomain st c tid tcb hSel hTcb
 
 -- SM5.G.5: a sibling core's selection is unaffected by core c's domain rotation.
 example (st : SystemState) (c c' : CoreId) (h : c ≠ c') :
-    chooseThreadOnCore (advanceDomainOnCore st c) c' = chooseThreadOnCore st c' :=
+    chooseThreadEffectiveOnCore (advanceDomainOnCore st c) c' = chooseThreadEffectiveOnCore st c' :=
   advanceDomainOnCore_independent_of_other_core st c c' h
 
 -- SM5.G.2 bridge: the production switch's domain effect IS the pure rotation.
@@ -260,7 +256,7 @@ example (st : SystemState) (c : CoreId) (st' : SystemState)
 
 /-- Minimal test TCB at `tid`, priority `prio`, scheduling domain `dom`. -/
 private def mkTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
@@ -288,7 +284,7 @@ private def stTwoDomain : SystemState :=
   { base with scheduler := { base.scheduler with domainSchedule := twoDomainSchedule } }
 
 /-- A two-domain state whose boot-core run queue holds an in-(active-)domain thread
-`tidA` (domain 0) and an out-of-domain thread `tidB` (domain 1).  `chooseThreadOnCore`
+`tidA` (domain 0) and an out-of-domain thread `tidB` (domain 1).  `chooseThreadEffectiveOnCore`
 (active domain 0) must select `tidA` and skip `tidB`. -/
 private def stDomainSelect : SystemState :=
   let base := (((BootstrapBuilder.empty.withObject tidA.toObjId (.tcb (mkTcb 100 10 0))).withObject
@@ -332,10 +328,10 @@ private def runDomainScenarios : IO Unit := do
   assertBool "scenario 4: the starting active domain (0) is in the schedule's domain list"
     (stTwoDomain.scheduler.activeDomainOnCore bootCoreId ∈ (stTwoDomain.scheduler.domainSchedule.map (·.domain)))
   -- Scenario 5: selection respects the active-domain barrier (active domain 0).
-  assertBool "scenario 5: chooseThreadOnCore selects the in-domain thread A (domain 0)"
-    (selectsByLinks stDomainSelect bootCoreId tidA)
-  assertBool "scenario 5: chooseThreadOnCore does NOT select the out-of-domain thread B (domain 1)"
-    (!selectsByLinks stDomainSelect bootCoreId tidB)
+  assertBool "scenario 5: chooseThreadEffectiveOnCore selects the in-domain thread A (domain 0)"
+    (kernelSelects stDomainSelect bootCoreId tidA)
+  assertBool "scenario 5: chooseThreadEffectiveOnCore does NOT select the out-of-domain thread B (domain 1)"
+    (!kernelSelects stDomainSelect bootCoreId tidB)
   assertBool "scenario 5: the selected thread A's domain (0) equals the active domain (0)"
     (((stDomainSelect.getTcb? tidA).map (·.domain)) == some (stDomainSelect.scheduler.activeDomainOnCore bootCoreId))
   -- Scenario 6: cross-core independence — rotating the boot core's domain leaves
@@ -366,16 +362,16 @@ private def runLockSetChecks : IO Unit := do
 /-- §3.8: the SM5.G theorem-inventory partition counts (compiled-`decide` guards). -/
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §3.8 SM5.G inventory partition counts ---"
-  assertBool "inventory has 75 entries"
-    (decide (perCoreDomainTheorems.length = 75))
+  assertBool "inventory has 70 entries"
+    (decide (perCoreDomainTheorems.length = 70))
   assertBool "rotation category has 14 entries"
     (decide ((perCoreDomainTheorems.filter (fun t => t.category == .rotation)).length = 14))
   assertBool "cyclic category has 8 entries"
     (decide ((perCoreDomainTheorems.filter (fun t => t.category == .cyclic)).length = 8))
   assertBool "domainSchedule category has 6 entries"
     (decide ((perCoreDomainTheorems.filter (fun t => t.category == .domainSchedule)).length = 6))
-  assertBool "respects category has 6 entries"
-    (decide ((perCoreDomainTheorems.filter (fun t => t.category == .respects)).length = 6))
+  assertBool "respects category has 1 entry"
+    (decide ((perCoreDomainTheorems.filter (fun t => t.category == .respects)).length = 1))
   assertBool "independence category has 10 entries"
     (decide ((perCoreDomainTheorems.filter (fun t => t.category == .independence)).length = 10))
   assertBool "query category has 3 entries"
@@ -442,11 +438,11 @@ private def runCompletionScenarios : IO Unit := do
       == stCore1Domain.scheduler.activeDomainOnCore bootCoreId)
   -- Composed rotate-then-select (G.2 ∘ G.4): selection follows the rotated domain.
   assertBool "composed: before rotation (active domain 0) the domain-0 thread A is selected"
-    (selectsByLinks stDomainSelect bootCoreId tidA)
+    (kernelSelects stDomainSelect bootCoreId tidA)
   assertBool "composed: after rotation (active domain 1) the domain-1 thread B is selected"
-    (selectsByLinks (advanceDomainOnCore stDomainSelect bootCoreId) bootCoreId tidB)
+    (kernelSelects (advanceDomainOnCore stDomainSelect bootCoreId) bootCoreId tidB)
   assertBool "composed: after rotation the domain-0 thread A is NO LONGER selected"
-    (!selectsByLinks (advanceDomainOnCore stDomainSelect bootCoreId) bootCoreId tidA)
+    (!kernelSelects (advanceDomainOnCore stDomainSelect bootCoreId) bootCoreId tidA)
   -- Index-bounds invariant holds on the fixtures (boot empty + after rotation).
   assertBool "index-bounds: boot (empty schedule) satisfies the invariant"
     (decide (stSingleDomain.scheduler.domainSchedule = []

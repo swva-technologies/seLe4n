@@ -23,8 +23,7 @@ staged `Reachability` module; it moves to production with it.
 
 Beyond the IPC bundle, the store's invariant and the budgets — which the bundle
 the delete carries already holds — the reachable state reads the notification
-queues, the donation chains, the run-queue agreement and the reply-waiter
-queues.  The slot delete, the derivation-link writes, the page teardown and a
+queues, the donation chains and the run-queue agreement.  The slot delete, the derivation-link writes, the page teardown and a
 thread slot's copy write none of what those read (`ReachLinkFrame`); the
 finalisation and the retire keep them on their own
 (`finaliseFinalObject_preserves_ipcReachable`,
@@ -41,18 +40,18 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 -- ============================================================================
 
 /-- **What the queue invariants of the reachable state read of an object**: a
-thread's IPC state, notification links, reply view and run-queue entry; a
+thread's IPC state, notification links and run-queue entry; a
 notification; a reply; a scheduling context's reply-stack head. -/
 inductive ReachLinkView where
   | tcb (ipc : ThreadIpcState) (ntfnPrev ntfnNext : Option SeLe4n.ThreadId)
-      (reply : ReplyView) (runCore : Nat) (runLink : RunQueueLink)
+      (runCore : Nat) (runLink : RunQueueLink)
   | notification (n : Notification)
   | reply (r : Reply)
   | schedContext (head : Option SeLe4n.ReplyId)
 
 /-- The view of one slot of the store. -/
 def reachLinkViewOf : Option KernelObject → Option ReachLinkView
-  | some (.tcb t) => some (.tcb t.ipcState t.ntfnPrev t.ntfnNext t.replyView t.runCoreCode
+  | some (.tcb t) => some (.tcb t.ipcState t.ntfnPrev t.ntfnNext t.runCoreCode
       (TCB.runLink t))
   | some (.notification n) => some (.notification n)
   | some (.reply r) => some (.reply r)
@@ -68,8 +67,7 @@ structure ReachLinkFrame (st st' : SystemState) : Prop where
 /-- **The queue invariants of the reachable state**: what it reads beyond the
 IPC bundle, the store's invariant and the budgets. -/
 def reachQueueInvariant (st : SystemState) : Prop :=
-  notificationWaiterConsistent st ∧ donationChainWellFormed st ∧ st.runQueueRefined ∧
-    st.replyWaitersConsistent
+  notificationWaiterConsistent st ∧ donationChainWellFormed st ∧ st.runQueueRefined
 
 namespace ReachLinkFrame
 
@@ -86,14 +84,14 @@ end ReachLinkFrame
 -- ============================================================================
 
 theorem reachLinkViewOf_eq_tcb {o : Option KernelObject} {a : ThreadIpcState}
-    {b c : Option SeLe4n.ThreadId} {d : ReplyView} {e : Nat} {f : RunQueueLink}
-    (h : reachLinkViewOf o = some (.tcb a b c d e f)) :
+    {b c : Option SeLe4n.ThreadId} {e : Nat} {f : RunQueueLink}
+    (h : reachLinkViewOf o = some (.tcb a b c e f)) :
     ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.ntfnPrev = b ∧ t.ntfnNext = c ∧
-      t.replyView = d ∧ t.runCoreCode = e ∧ TCB.runLink t = f := by
+      t.runCoreCode = e ∧ TCB.runLink t = f := by
   rcases o with _ | ⟨t | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;>
     simp only [reachLinkViewOf, reduceCtorEq, Option.some.injEq, ReachLinkView.tcb.injEq] at h
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  exact ⟨t, rfl, h1, h2, h3, h4, h5, h6⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  exact ⟨t, rfl, h1, h2, h3, h4, h5⟩
 
 theorem reachLinkViewOf_eq_notification {o : Option KernelObject} {n : Notification}
     (h : reachLinkViewOf o = some (.notification n)) : o = some (.notification n) := by
@@ -122,13 +120,6 @@ theorem schedContextStackHead?_of_view (o : Option KernelObject) :
       | _ => none := by
   rcases o with _ | ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;> rfl
 
-/-- A thread's reply view, read off its slot's view. -/
-theorem objReplyView_of_view (o : Option KernelObject) :
-    objReplyView o = (reachLinkViewOf o).bind fun
-      | .tcb _ _ _ r _ _ => some r
-      | _ => none := by
-  rcases o with _ | ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;> rfl
-
 namespace ReachLinkFrame
 
 variable {st st' : SystemState}
@@ -136,14 +127,14 @@ variable {st st' : SystemState}
 theorem tcb_fwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {ty : TCB}
     (h : st.objects[k]? = some (.tcb ty)) :
     ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-      tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext ∧ tx.replyView = ty.replyView ∧
+      tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext ∧
       tx.runCoreCode = ty.runCoreCode ∧ TCB.runLink tx = TCB.runLink ty :=
   reachLinkViewOf_eq_tcb ((F.view k).trans (by rw [h]; rfl))
 
 theorem tcb_bwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {tx : TCB}
     (h : st'.objects[k]? = some (.tcb tx)) :
     ∃ ty, st.objects[k]? = some (.tcb ty) ∧ ty.ipcState = tx.ipcState ∧
-      ty.ntfnPrev = tx.ntfnPrev ∧ ty.ntfnNext = tx.ntfnNext ∧ ty.replyView = tx.replyView ∧
+      ty.ntfnPrev = tx.ntfnPrev ∧ ty.ntfnNext = tx.ntfnNext ∧
       ty.runCoreCode = tx.runCoreCode ∧ TCB.runLink ty = TCB.runLink tx :=
   reachLinkViewOf_eq_tcb ((F.view k).symm.trans (by rw [h]; rfl))
 
@@ -152,7 +143,7 @@ theorem runLinkOn (F : ReachLinkFrame st st') (c : CoreId) (t : SeLe4n.ThreadId)
   unfold SystemState.runLinkOn
   cases hG : st.getTcb? t with
   | some ty =>
-    obtain ⟨tx, hx, -, -, -, -, hC, hL⟩ :=
+    obtain ⟨tx, hx, -, -, -, hC, hL⟩ :=
       F.tcb_fwd ((SystemState.getTcb?_eq_some_iff _ _ _).mp hG)
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hx]
     show TCB.runLinkOn tx c = TCB.runLinkOn ty c
@@ -164,12 +155,6 @@ theorem runLinkOn (F : ReachLinkFrame st st') (c : CoreId) (t : SeLe4n.ThreadId)
       obtain ⟨ty, hy, -⟩ := F.tcb_bwd ((SystemState.getTcb?_eq_some_iff _ _ _).mp hG')
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hy] at hG; cases hG
 
-theorem replyViews (F : ReachLinkFrame st st') : st'.replyViews = st.replyViews := by
-  funext k
-  unfold SystemState.replyViews
-  simp only [SystemState.getObject?_eq_getElem]
-  rw [objReplyView_of_view, objReplyView_of_view, F.view k]
-
 theorem donationChainFrame (F : ReachLinkFrame st st') :
     SeLe4n.Kernel.donationChainFrame st st' :=
   ⟨fun oid => by rw [replyStackLinks?_of_view, replyStackLinks?_of_view, F.view oid],
@@ -180,7 +165,7 @@ theorem donationChainFrame (F : ReachLinkFrame st st') :
 /-- **The frame keeps every queue invariant of the reachable state.** -/
 theorem preserves (F : ReachLinkFrame st st') (h : reachQueueInvariant st) :
     reachQueueInvariant st' := by
-  obtain ⟨hN, hD, hR, hW⟩ := h
+  obtain ⟨hN, hD, hR⟩ := h
   refine ⟨notificationWaiterConsistent_of_tcbLinkFrame hN
       (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).symm.trans (by rw [hn]; rfl)))
       (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).trans (by rw [hn]; rfl)))
@@ -189,8 +174,7 @@ theorem preserves (F : ReachLinkFrame st st') (h : reachQueueInvariant st) :
         ⟨ty, hy, h1.symm, h2.symm, h3.symm⟩),
     donationChainWellFormed_of_frame F.donationChainFrame hD,
     SystemState.runQueueRefined_of_frame (fun c t => F.runLinkOn c t)
-      (by rw [F.scheduler]) (by rw [F.scheduler]) hR,
-    SystemState.replyWaitersConsistent.of_views F.replyViews hW⟩
+      (by rw [F.scheduler]) (by rw [F.scheduler]) hR⟩
 
 end ReachLinkFrame
 

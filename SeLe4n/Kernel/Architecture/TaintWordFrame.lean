@@ -129,20 +129,6 @@ theorem getTcb?_back (h : objectsAgreeOffTaint st st') {tid : SeLe4n.ThreadId} {
   obtain ⟨t, w, h1, rfl⟩ := tcb_back_eq h ((getTcb?_eq_some_iff _ _ _).mp h2)
   exact ⟨t, w, (getTcb?_eq_some_iff _ _ _).mpr h1, rfl⟩
 
-/-- A thread read of the first state is one of the second with words written. -/
-theorem getTcb?_fwd (h : objectsAgreeOffTaint st st') {tid : SeLe4n.ThreadId} {t : TCB}
-    (h1 : st.getTcb? tid = some t) : ∃ w, st'.getTcb? tid = some (t.withTaintWords w) := by
-  obtain ⟨w, h2⟩ := tcb_fwd_eq h ((getTcb?_eq_some_iff _ _ _).mp h1)
-  exact ⟨w, (getTcb?_eq_some_iff _ _ _).mpr h2⟩
-
-/-- A thread read misses on one side exactly when on the other. -/
-theorem getTcb?_none_iff (h : objectsAgreeOffTaint st st') (tid : SeLe4n.ThreadId) :
-    st'.getTcb? tid = none ↔ st.getTcb? tid = none := by
-  unfold getTcb?; rw [getElem?_eq h]
-  cases st.objects[tid.toObjId]? with
-  | none => rfl
-  | some o => cases o <;> simp [KernelObject.withTaintWords]
-
 @[simp] theorem getSchedContext?_eq (h : objectsAgreeOffTaint st st')
     (x : SeLe4n.SchedContextId) : st'.getSchedContext? x = st.getSchedContext? x := by
   unfold getSchedContext?; rw [getElem?_eq h]
@@ -295,28 +281,6 @@ theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
       rw [h0] at h; exact h
     · trivial
 
-theorem edfCurrentHasEarliestDeadline_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : edfCurrentHasEarliestDeadline st) :
-    edfCurrentHasEarliestDeadline { st with objects := O } := by
-  unfold edfCurrentHasEarliestDeadline at *
-  split at h
-  · rename_i hc; simp only [hc]
-  · rename_i cur hc
-    simp only [hc]
-    split
-    · rename_i c hC
-      obtain ⟨c0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hC
-      rw [h0] at h
-      intro tid hr
-      have h1 := h tid hr
-      split
-      · rename_i t hT
-        obtain ⟨t0, w', h0', rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-        rw [h0'] at h1; exact h1
-      · trivial
-    · trivial
-
 theorem contextMatchesCurrent_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : contextMatchesCurrent st) :
     contextMatchesCurrent { st with objects := O } := by
@@ -353,11 +317,10 @@ theorem schedulerPriorityMatch_of_objectsAgreeOffTaint
 theorem schedulerInvariantBundleFull_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedulerInvariantBundleFull st) :
     schedulerInvariantBundleFull { st with objects := O } := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9⟩ := h
   exact ⟨schedulerInvariantBundle_of_objectsAgreeOffTaint hA h1,
     timeSlicePositive_of_objectsAgreeOffTaint hA h2,
     currentTimeSlicePositive_of_objectsAgreeOffTaint hA h3,
-    edfCurrentHasEarliestDeadline_of_objectsAgreeOffTaint hA h4,
     contextMatchesCurrent_of_objectsAgreeOffTaint hA h5,
     runnableThreadsAreTCBs_of_objectsAgreeOffTaint hA h6,
     schedulerPriorityMatch_of_objectsAgreeOffTaint hA h7, h8, h9⟩
@@ -537,9 +500,9 @@ theorem ipcSchedulerCoherenceComponent_of_objectsAgreeOffTaint
     fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
       (P := fun tid t => ∀ e, t.ipcState = .blockedOnCall e → tid ∉ st.scheduler.runnable)
       (fun _ _ _ x => x) (fun tid t hT e => h4 tid t e hT) tid t hT e,
-    fun tid t e r hT => forall_tcb_of_objectsAgreeOffTaint hA
-      (P := fun tid t => ∀ e r, t.ipcState = .blockedOnReply e r → tid ∉ st.scheduler.runnable)
-      (fun _ _ _ x => x) (fun tid t hT e r => h5 tid t e r hT) tid t hT e r,
+    fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
+      (P := fun tid t => ∀ e, t.ipcState = .blockedOnReply e → tid ∉ st.scheduler.runnable)
+      (fun _ _ _ x => x) (fun tid t hT e => h5 tid t e hT) tid t hT e,
     fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
       (P := fun tid t => ∀ e, t.ipcState = .blockedOnNotification e →
         tid ∉ st.scheduler.runnable)
@@ -709,21 +672,10 @@ theorem icacheCoherent_perCore_of_objectsAgreeOffTaint
 
 /-! ### The cross-subsystem conjuncts -/
 
-theorem blockingServer_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.blockingServer { st with objects := O } tid =
-      PriorityInheritance.blockingServer st tid := by
-  unfold PriorityInheritance.blockingServer
-  cases h1 : st.getTcb? tid with
-  | none => rw [(objectsAgreeOffTaint.getTcb?_none_iff hA tid).mpr h1]
-  | some t =>
-    obtain ⟨w, h2⟩ := objectsAgreeOffTaint.getTcb?_fwd hA h1
-    rw [h2]; rfl
-
 theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (hS : O.size = st.objects.size)
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant { st with objects := O } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d9, d10⟩ := h
   have hR := registryInvariant_of_objectsAgreeOffTaint hA ⟨d1, d2⟩
   have hP := objectsAgreeOffTaint.present_iff hA
   have hQ := collectQueueMembers_congr_queueNext st.objects O
@@ -731,8 +683,6 @@ theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
   refine ⟨hR.1, hR.2, fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
     fun tid t hT scId hb => ?_, fun t1 t2 a b scId h1 h2 hb1 hb2 => ?_,
     fun tid hr t hT scId hb => ?_,
-    PriorityInheritance.blockingAcyclic_frame st _ d8
-      (blockingServer_of_objectsAgreeOffTaint hA) hS,
     fun oid o hO => ?_, fun o1 o2 u1 u2 a b => d10 o1 o2 u1 u2
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp a)
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp b)⟩

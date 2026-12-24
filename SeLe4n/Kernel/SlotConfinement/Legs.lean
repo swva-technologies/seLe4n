@@ -13,7 +13,12 @@ import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.API
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 
 /-!
@@ -35,9 +40,7 @@ to the empty set on the fail-closed arms.
 * §4 — the reply; §4a — the receive leg.
 * §5 — the cancellation: `descheduleThread` and the composed
   `cancelIpcBlockingOnCore`.
-* §5a — the priority-inheritance chain walk, and the union that bounds the
-  live `.call` arm: the walk re-buckets on each boosted server's *home*
-  core, so the below-API write sets do not bound the arm on their own.
+* §5a — the reschedule-pending flags, confined to no core.
 
 The `*_determineTargetCore_eq` facts a write set needs to name a core at
 the pre-state live beside their primitives in
@@ -50,7 +53,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- §1 The per-core scheduler primitives
 -- ============================================================================
@@ -287,37 +289,6 @@ theorem linkCallerReply_confinedToCores (caller : SeLe4n.ThreadId) (rid : SeLe4n
   observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
     (linkCallerReply_scheduler_eq st st' caller rid hStep)
     (linkCallerReply_machine_eq st st' caller rid hStep)
-
-/-- WS-ZA ZA4.6: a step that ends by linking a thread onto, or unlinking it from,
-a server's reply-waiter queue is confined where the step before it was: the link
-writes TCB reply links alone, no scheduler or machine slot. -/
-theorem observableSlotsConfinedToCores_then_linkReplyWaiter {st st' : SystemState}
-    {cs : List CoreId} (w s : SeLe4n.ThreadId) (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.linkReplyWaiter w s) cs :=
-  observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc)
-    (observableSlotsConfinedToCores.append h
-      (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-        (SystemState.linkReplyWaiter_scheduler st' w s)
-        (SystemState.linkReplyWaiter_machine st' w s)))
-
-theorem observableSlotsConfinedToCores_then_unlinkReplyWaiter {st st' : SystemState}
-    {cs : List CoreId} (w s : SeLe4n.ThreadId) (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.unlinkReplyWaiter w s) cs :=
-  observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc)
-    (observableSlotsConfinedToCores.append h
-      (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-        (SystemState.unlinkReplyWaiter_scheduler st' w s)
-        (SystemState.unlinkReplyWaiter_machine st' w s)))
-
-/-- WS-ZA ZA6.34: the same, for the unlink of a caller whose recorded server
-may be none (it is then on no queue, and nothing moves). -/
-theorem observableSlotsConfinedToCores_then_unlinkReplyWaiterOpt {st st' : SystemState}
-    {cs : List CoreId} (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.unlinkReplyWaiterOpt w s?) cs := by
-  cases s? with
-  | none => exact h
-  | some s => exact observableSlotsConfinedToCores_then_unlinkReplyWaiter w s h
 
 theorem endpointQueueRemoveDual_confinedToCores (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
@@ -764,8 +735,7 @@ theorem endpointCallOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                       (linkServerStashedReply_confinedToCores caller recvTid st4 st5 hLink))
                     (removeRunnableOnCore_confinedToCores st5 caller executingCore))
                 rw [hT2, hT1, hRecv] at hChain
-                exact observableSlotsConfinedToCores_then_linkReplyWaiter caller recvTid
-                  (observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc) hChain)
+                exact observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc) hChain
       · -- No-reply rendezvous: pop, deliver as a send's, wake the receiver on its
         -- home core, take the caller off its own core and write it `Inactive`.
         split
@@ -855,9 +825,8 @@ theorem endpointReplyOnCore_confinedToCores (replier target : SeLe4n.ThreadId)
           · next rid hReply =>
             split
             · next unit st2 hConsume =>
-              exact observableSlotsConfinedToCores_then_unlinkReplyWaiterOpt _ _
-                (observableSlotsConfinedToCores.append hPre
-                  (removeCallerReplyFrame_confinedToCores _ st2 target rid hConsume))
+              exact observableSlotsConfinedToCores.append hPre
+                (removeCallerReplyFrame_confinedToCores _ st2 target rid hConsume)
             · exact observableSlotsConfinedToCores_of_eq _ rfl
       · exact observableSlotsConfinedToCores_of_eq _ rfl
 
@@ -978,8 +947,7 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                   split
                   · next st4 hMsg =>
                     exact observableSlotsConfinedToCores_widen
-                      (observableSlotsConfinedToCores_then_linkReplyWaiter sender receiver
-                      (observableSlotsConfinedToCores.append
+                      ((observableSlotsConfinedToCores.append
                         (observableSlotsConfinedToCores.append hPopConf
                           (storeTcbIpcStateAndMessage_confinedToCores st1 st2 sender _ _ hIpc))
                         (observableSlotsConfinedToCores.append
@@ -1043,18 +1011,8 @@ theorem cancelIpcBlocking_confinedToCores (st : SystemState) (tid : SeLe4n.Threa
     (cancelIpcBlocking_scheduler_eq st tid tcb) (cancelIpcBlocking_machine_eq st tid tcb)
 
 -- ============================================================================
--- §5a SM5.F — the priority-inheritance chain walk
+-- §5a KSC-1 — the reschedule-pending flags
 -- ============================================================================
---
--- The below-API transitions above are *not* the whole live picture. The live
--- `.call` arm is `endpointCallCrossCoreDispatch`, which runs the transition and
--- then `applyCallDonation` + `propagatePipChainCrossCore`; the chain walk
--- re-buckets each boosted server's run queue **on that server's home core**, so
--- it can write cores the endpoint call's own write set does not name.
---
--- Leaving that out would make any claim about the live dispatch's write set
--- false, so the chain walk gets a write set of its own, by the same discipline:
--- computed from the pre-state, mirroring the transition's own recursion.
 
 /-- KSC-1 (the reschedule-SGI accumulator): the reschedule-pending flags are not
 observable slots, so clearing one is confined to no core. -/
@@ -1063,9 +1021,17 @@ theorem clearReschedulePendingOnCore_confinedToCores (st : SystemState) (c : Cor
   ⟨fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp,
    fun _ _ => by simp, fun _ _ => rfl⟩
 
+/-- The end of an empty scheduling point is confined to its own core: it takes at
+most one thread off that core's queue. -/
+theorem parkUnfundedHeadOnCore_confinedToCores (st : SystemState) (c : CoreId) :
+    observableSlotsConfinedToCores st (parkUnfundedHeadOnCore st c) [c] :=
+  ⟨fun c' hc => parkUnfundedHeadOnCore_runQueueOnCore_ne st c c' (fun e => hc (by simp [e])),
+   fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp,
+   fun _ _ => by simp⟩
+
 /-- KSC-1: the key-change writer only raises flags, so it is confined to no core. -/
 theorem markKeyChangeFor_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     observableSlotsConfinedToCores st (markKeyChangeFor st tid k) [] :=
   ⟨fun _ _ => by rw [markKeyChangeFor_runQueueOnCore],
    fun _ _ => by rw [markKeyChangeFor_currentOnCore],
@@ -1090,71 +1056,6 @@ theorem observableSlotsConfinedToCores_then_flagOnly {st stMid st' : SystemState
     (h₂ : observableSlotsConfinedToCores stMid st' []) :
     observableSlotsConfinedToCores st st' cs :=
   List.append_nil cs ▸ observableSlotsConfinedToCores.append h₁ h₂
-
-
-/-- SM8.B.2: a PIP re-bucketing writes core `c`'s run queue and the boosted
-TCB, and nothing else per-core. -/
-theorem updatePipBoostOnCore_confinedToCores (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) :
-    observableSlotsConfinedToCores st (updatePipBoostOnCore st c tid) [c] := by
-  refine ⟨fun c' hc => updatePipBoostOnCore_runQueueOnCore_ne st c c' tid
-            (fun h => hc (by simp [h])),
-          fun c' _ => updatePipBoostOnCore_currentOnCore st c c' tid, ?_, ?_, ?_, ?_⟩
-  all_goals intro c' _
-  all_goals simp only [updatePipBoostOnCore, SystemState.getTcb?]
-  all_goals repeat' split
-  all_goals first
-    | rfl
-    | (simp only [markKeyChangeFor_activeDomainOnCore,
-        markKeyChangeFor_domainTimeRemainingOnCore,
-        markKeyChangeFor_domainScheduleIndexOnCore, markKeyChangeFor_machine,
-        SystemState.runRequeueOnCore_scheduler, SystemState.runRequeueOnCore_machine,
-        SystemState.rewriteObject_scheduler, SystemState.rewriteObject_machine,
-        SchedulerState.setRunQueueEndsOnCore_activeDomainOnCore,
-        SchedulerState.setRunQueueEndsOnCore_domainTimeRemainingOnCore,
-        SchedulerState.setRunQueueEndsOnCore_domainScheduleIndexOnCore,
-        SchedulerState.setRunQueueOnCore_activeDomainOnCore,
-        SchedulerState.setRunQueueOnCore_domainTimeRemainingOnCore,
-        SchedulerState.setRunQueueOnCore_domainScheduleIndexOnCore]
-       try rfl)
-
-/-- SM8.B.2: one chain step writes exactly the boosted thread's home core. -/
-theorem pipBoostWithWake_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (executingCore : CoreId) :
-    observableSlotsConfinedToCores st (pipBoostWithWake st tid executingCore).1
-      [determineTargetCore st tid] :=
-  updatePipBoostOnCore_confinedToCores st (determineTargetCore st tid) tid
-
--- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `pipChainWriteSet` moved to
--- `Scheduler/PriorityInheritance/Propagate.lean`, beside the walk it mirrors.
--- It was declared here, in a STAGED module, and the `.replyRecv` write sets that
--- compose it have to reach production so the arm can declare a scheduler-domain
--- footprint -- *when a question has one owner and an asker that cannot see it,
--- the owner is in the wrong layer*, for the fifth time in this row (Cuts 5 and 7
--- moved four others for the same reason).  It keeps the `SeLe4n.Kernel`
--- namespace it was declared in, so the move renames nothing.
-
-/-- SM8.B.2 (**SM5.F, cross-core**): the chain walk's per-core writes stay inside
-`pipChainWriteSet`. By induction on the fuel, composing one
-`pipBoostWithWake_confinedToCores` per step. -/
-theorem propagatePipChainCrossCore_confinedToCores (executingCore : CoreId) :
-    ∀ (fuel : Nat) (st : SystemState) (startTid : SeLe4n.ThreadId),
-      observableSlotsConfinedToCores st
-        (propagatePipChainCrossCore st startTid executingCore fuel).1
-        (pipChainWriteSet st startTid executingCore fuel)
-  | 0, st, _ => observableSlotsConfinedToCores_of_eq _ rfl
-  | fuel + 1, st, startTid => by
-      rw [propagatePipChainCrossCore_step]
-      simp only [pipChainWriteSet]
-      cases hNext : blockingServer st startTid with
-      | none =>
-        exact pipBoostWithWake_confinedToCores st startTid executingCore
-      | some nextServer =>
-        exact observableSlotsConfinedToCores.append
-          (pipBoostWithWake_confinedToCores st startTid executingCore)
-          (propagatePipChainCrossCore_confinedToCores executingCore fuel
-            (pipBoostWithWake st startTid executingCore).1 nextServer)
-
 
 /-- **WS-RR RR7.22 (residual, remediation)**: the migrated teardown writes no
 observable slot beyond the plain teardown's — a replenish queue is not one. -/
@@ -1324,157 +1225,5 @@ theorem applyReceiveRendezvousDonation_confinedToCores (st st' : SystemState)
     rw [hCall] at hStep
     simp only [if_true] at hStep
     exact applyRendezvousCallDonation_confinedToCores st st' receiver dequeued hStep
-
-/-- **WS-OD OD3.14: the cores the receive rendezvous' hand-off may write.**
-
-OD3.6's donation half is per-core silent, so this is exactly the chain walk's own
-write set — the receiver's home core, and every boosted server's above it.  On a
-receive that dequeued no `Call` neither half runs and the set is empty.
-
-Like `.call`'s `endpointCallLiveWriteSet`, the chain leg is **not** computable
-from the pre-state: the walk runs at the *post-donation* state, and the donation
-rewrites SchedContext bindings that `determineTargetCore` reads.  `chainState` is
-therefore a parameter rather than something this definition pretends to recover;
-callers instantiate it at the donation's own result. -/
-def receiveRendezvousHandoffWriteSet (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (chainState : SystemState) : List CoreId :=
-  if rendezvousDequeuedCall st dequeued then
-    pipChainWriteSet chainState receiver executingCore chainState.objects.size
-  else []
-
-/-- **WS-OD OD3.14**: the hand-off's per-core writes stay inside that set.
-
-Two legs composed, and nothing new: the donation is `[]`-confined (OD3.6) and
-the walk is confined to `pipChainWriteSet` at the state it runs on (SM8.B.2).
-The declared set is the walk's alone because widening `[]` into it is free
-(`observableSlotsConfinedToCores_mono`) — stating the union `[] ++ …` would
-declare the same cores in a shape every consumer would have to normalise. -/
-theorem applyReceiveRendezvousHandoff_confinedToCores (st stDon st' : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hDon : applyReceiveRendezvousDonation st receiver dequeued = .ok stDon)
-    (hStep : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st') :
-    observableSlotsConfinedToCores st st'
-      (receiveRendezvousHandoffWriteSet st receiver dequeued executingCore stDon) := by
-  obtain ⟨stDon', hDon', hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st' receiver dequeued executingCore hStep
-  have hSame : stDon' = stDon := by rw [hDon'] at hDon; exact Except.ok.inj hDon
-  subst hSame
-  have hDonConf : observableSlotsConfinedToCores st stDon' [] :=
-    applyReceiveRendezvousDonation_confinedToCores st stDon' receiver dequeued hDon'
-  unfold receiveRendezvousHandoffWriteSet
-  cases hCall : rendezvousDequeuedCall st dequeued with
-  | false =>
-      rw [hCall] at hEq
-      simp only [Bool.false_eq_true, if_false] at hEq
-      subst hEq
-      simp only [Bool.false_eq_true, if_false]
-      exact hDonConf
-  | true =>
-      rw [hCall] at hEq
-      simp only [if_true] at hEq
-      subst hEq
-      simp only [if_true]
-      unfold applyReceiverPipHandoff
-      exact observableSlotsConfinedToCores.append hDonConf
-        (propagatePipChainCrossCore_confinedToCores executingCore
-          stDon'.objects.size stDon' receiver)
-
--- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `receiveLegPipHandoffWriteSet` moved to `Kernel/IPC/Operations/Donation.lean`, beside the
--- transition it describes.  A write set declared in a STAGED module is one the
--- production scheduler footprint cannot read, which is the layering rule Cuts 5
--- and 7 applied four times over.  The CONFINEMENT theorem stays here: it is an
--- SM8.B claim about `observableSlotsConfinedToCores`, which is this module's.
-
-/-- **WS-OD OD3.14**: the receive leg's hand-off writes only inside that set —
-nothing at all on the two identity arms, and the chain walk's own cores on the
-third. -/
-theorem applyReceiveLegPipHandoff_confinedToCores (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
-    observableSlotsConfinedToCores st
-      (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore)
-      (receiveLegPipHandoffWriteSet st receiver dequeued alreadyWalked executingCore) := by
-  unfold applyReceiveLegPipHandoff receiveLegPipHandoffWriteSet applyReceiverPipHandoff
-  split
-  · exact observableSlotsConfinedToCores_refl st []
-  · split
-    · exact propagatePipChainCrossCore_confinedToCores executingCore st.objects.size st
-        receiver
-    · exact observableSlotsConfinedToCores_refl st []
-
-
-/-- SM8.B.2: **the cores the live cross-core `.call` may write.**
-
-`endpointCallCrossCoreDispatch` is not just `endpointCallOnCore`: it runs the
-transition (in its WithCaps form), then `applyCallDonation`, then
-`propagatePipChainCrossCore`. The donation is per-core silent, but the chain
-walk re-buckets each boosted server's run queue on that server's **home** core,
-which the endpoint call's own write set does not name. A claim about the live
-dispatch has to be made against the union — anything narrower is false.
-
-**The chain leg is not computable from the pre-state, and this signature says
-so.** The live walk is `propagatePipChainCrossCore st'' receiverTid`: it starts
-at the *resolved receiver*, not the caller, and runs at the *post-donation*
-state, not `st`. Both matter — the call blocks the caller on reply and the
-donation rewrites SchedContext bindings, so `blockingServer` at `st''` is
-genuinely not `blockingServer` at `st`, and a pre-state walk from the caller
-would name a different chain. An earlier form of this definition did exactly
-that and was wrong (PR #861 review).
-
-So `chainState` and `chainStart` are explicit parameters rather than something
-this definition pretends to recover: instantiate them at the post-donation state
-and the receiver `endpointCallReceiver? st endpointId` resolves. The
-`pipChainWriteSet` leg is then sound by
-`propagatePipChainCrossCore_confinedToCores` at that state. -/
-def endpointCallLiveWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState)
-    (chainStart : SeLe4n.ThreadId) : List CoreId :=
-  endpointCallWriteSet st endpointId executingCore
-    ++ pipChainWriteSet chainState chainStart executingCore
-        chainState.objects.size
-
-/-- SM8.B.2: the live write set contains the below-API one, so a core outside it
-is outside both. The composition rule that makes the union the right premise. -/
-theorem endpointCallWriteSet_subset_live (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState) (chainStart : SeLe4n.ThreadId)
-    (c : CoreId)
-    (h : c ∉ endpointCallLiveWriteSet st endpointId executingCore chainState chainStart) :
-    c ∉ endpointCallWriteSet st endpointId executingCore :=
-  fun hm => h (List.mem_append.mpr (Or.inl hm))
-
-theorem pipChainWriteSet_subset_live (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState) (chainStart : SeLe4n.ThreadId)
-    (c : CoreId)
-    (h : c ∉ endpointCallLiveWriteSet st endpointId executingCore chainState chainStart) :
-    c ∉ pipChainWriteSet chainState chainStart executingCore
-          chainState.objects.size :=
-  fun hm => h (List.mem_append.mpr (Or.inr hm))
-
-/-- SM8.B.2: **the composition rule for the live `.call` legs.**
-
-Read the signature literally: `stTrans` and `stDon` are *arbitrary* states and
-`hTrans` / `hDonation` are *hypotheses about them*. This is a composition
-lemma; on its own it establishes nothing about `endpointCallCrossCoreDispatch`.
-
-It is no longer the end of the story. §5b below discharges those premises from
-an actual dispatch result — `endpointCallCrossCoreDispatch_confinedToCores`,
-whose write set mirrors the dispatch's own control flow and instantiates this
-rule at the resolved receiver and the post-donation state. This theorem is what
-that one composes with. -/
-theorem endpointCallLive_confinedToCores (st stTrans stDon : SystemState)
-    (endpointId : SeLe4n.ObjId) (executingCore : CoreId) (chainStart : SeLe4n.ThreadId)
-    (hTrans : observableSlotsConfinedToCores st stTrans
-      (endpointCallWriteSet st endpointId executingCore))
-    (hDonation : observableSlotsConfinedToCores stTrans stDon []) :
-    observableSlotsConfinedToCores st
-      (propagatePipChainCrossCore stDon chainStart executingCore
-        stDon.objects.size).1
-      (endpointCallLiveWriteSet st endpointId executingCore stDon chainStart) :=
-  observableSlotsConfinedToCores.append
-    (observableSlotsConfinedToCores_mono
-      (by intro c hc; simpa using hc)
-      (observableSlotsConfinedToCores.append hTrans hDonation))
-    (propagatePipChainCrossCore_confinedToCores executingCore
-      stDon.objects.size stDon chainStart)
 
 end SeLe4n.Kernel

@@ -813,29 +813,26 @@ theorem sgiIntidU8_reschedule : sgiIntidU8 SgiKind.reschedule = 0 := by decide
 theorem coreIdTargetMask_bootCore : coreIdTargetMask bootCoreId = 1 := by decide
 
 -- ============================================================================
--- WS-SM SM5.F.4 — cross-core PIP wake dispatch (the SM6 firing layer)
+-- WS-SM SM5.F.4 — cross-core wake dispatch (the SM6 firing layer)
 -- ============================================================================
 
 /-- **WS-SM SM5.F.4**: dedup a list of cross-core SGIs by target core, keeping the
-    first occurrence of each target.  A per-core priority-inheritance boost *chain*
-    (`propagatePipChainCrossCore`) can poke the same remote core more than once (two
-    chain links sharing a home core); one `.reschedule` SGI per core suffices, and
-    coalescing avoids a redundant cross-core IPI. -/
+    first occurrence of each target.  One
+    transition can poke the same remote core more than once; one `.reschedule` SGI per
+    core suffices, and coalescing avoids a redundant cross-core IPI. -/
 def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKind) :=
   sgis.foldl (fun acc s => if acc.any (fun a => a.1 == s.1) then acc else acc ++ [s]) []
 
-/-- **WS-SM SM5.F.4** (SM6 cross-core PIP dispatch — the runtime firing side): fire
-    every cross-core `.reschedule` SGI a per-core priority-inheritance boost returned,
-    coalesced by target core.  The pure SM5.F transitions (`pipBoostWithWake`,
-    `propagatePipChainCrossCore`, `restoreToReadyWithWake`, `resumeThreadOnCore`)
-    compute *which* cores to poke and the boost state; `fireCrossCoreSgis` performs the
-    FFI emissions over `sendSgiToCore`.
+/-- **WS-SM SM5.F.4** (the runtime firing side): fire every cross-core
+    `.reschedule` SGI a transition returned, coalesced by target core.  The pure
+    transitions (`resumeThreadOnCore`) compute *which*
+    cores to poke; `fireCrossCoreSgis` performs the FFI emissions over
+    `sendSgiToCore`.
 
-    **BKL-discipline ordering (SM5.C.4 / SM1.F.8).**  Invoke *after* the boost state is
+    **BKL-discipline ordering (SM5.C.4 / SM1.F.8).**  Invoke *after* the state is
     committed and visible: each `ffi_send_sgi` emits `dsb ish` before writing
-    `GICD_SGIR`, so a poked core observes the boosted holder's new run-queue bucket
-    before its `.reschedule` SGI fires.  This is the dispatch the live IPC donation /
-    timeout / resume paths invoke so a cross-core boost from a syscall fires its SGI. -/
+    `GICD_SGIR`, so a poked core observes the thread's new run-queue bucket
+    before its `.reschedule` SGI fires. -/
 def fireCrossCoreSgis (sgis : List (CoreId × SgiKind)) : BaseIO Unit :=
   (dedupCrossCoreSgis sgis).forM (fun s => sendSgiToCore s.1 s.2)
 
@@ -868,7 +865,7 @@ private theorem dedupFold_mem (l : List (CoreId × SgiKind)) :
     · exact Or.inr (List.mem_cons_of_mem head hTail)
 
 /-- **WS-SM SM5.F.4**: every entry of a deduped SGI list was in the input — `dedup`
-    introduces no SGI the boost did not request (it only drops duplicates). -/
+    introduces no SGI the transition did not request (it only drops duplicates). -/
 theorem dedupCrossCoreSgis_subset (sgis : List (CoreId × SgiKind)) :
     ∀ x ∈ dedupCrossCoreSgis sgis, x ∈ sgis := by
   intro x hx
@@ -907,8 +904,8 @@ private theorem dedupFold_nodup_cores (l : List (CoreId × SgiKind)) :
 
 /-- **WS-SM SM5.F.4**: a deduped SGI list pokes each target core **at most once** — its
     target cores are pairwise distinct.  Together with `dedupCrossCoreSgis_subset` (no SGI
-    the boost did not request) this is the full coalescing guarantee: a per-core boost
-    *chain* that names the same remote home core on two links fires exactly one
+    the transition did not request) this is the full coalescing guarantee: a transition
+    that names the same remote home core twice fires exactly one
     `.reschedule` IPI there, never a redundant cross-core poke (no IPI storm). -/
 theorem dedupCrossCoreSgis_nodup_cores (sgis : List (CoreId × SgiKind)) :
     ((dedupCrossCoreSgis sgis).map (·.1)).Nodup :=

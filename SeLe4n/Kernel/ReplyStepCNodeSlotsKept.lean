@@ -30,7 +30,7 @@ theorem endpointReplyOnCore_cnodeSlotsKept {replier target : SeLe4n.ThreadId} {m
     {executingCore : Concurrency.CoreId} {st : SystemState} (hInv : st.objects.invExt) :
     CNodeSlotsKept st (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hInv
-    with h | ⟨_, r1, hS, hA⟩
+    with h | ⟨r1, hS, hA⟩
   · rw [h]; exact .refl _
   · exact CNodeSlotsKept.of_kindPreservingWriteAt fun oid =>
       ((endpointReply_kindPreservingWrite _ _ _ _ _ hInv hS) oid).trans
@@ -370,11 +370,6 @@ theorem descheduleAtPlacement_cnodeSlotsKept (st : SystemState) (tid : SeLe4n.Th
     CNodeSlotsKept st (descheduleAtPlacement st tid) :=
   .of_kindPreservingWrite (descheduleAtPlacement_kindPreservingWrite st tid)
 
-theorem propagatePipChainCrossCore_cnodeSlotsKept (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    CNodeSlotsKept st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  .of_kindPreservingWrite (propagatePipChainCrossCore_kindPreservingWrite st tid ec fuel hInv)
-
 /-- The reply's donation pop keeps every CNode. -/
 theorem applyReplyDonationOnCore_cnodeSlotsKept {st st' : SystemState} {rid : SeLe4n.ReplyId}
     {targetVtid : SeLe4n.ValidThreadId} {ownerHome : Concurrency.CoreId}
@@ -415,41 +410,18 @@ theorem endpointReplyCrossCoreDispatch_cnodeSlotsKept {replier target : SeLe4n.T
           CNodeSlotsKept st s2 ∧ s2.objects.invExt := fun _ _ _ hD =>
         ⟨k1.trans (applyReplyDonationOnCore_cnodeSlotsKept hI1 hD),
           applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hI1 hD⟩
-      cases hS : recordedReplyServer? st target with
-      | some expected =>
+      cases hA : answeredReplyObject? st target with
+      | none => exact k1
+      | some rid =>
         dsimp only
-        cases hV : SeLe4n.ThreadId.toValid? expected with
+        cases hT : SeLe4n.ThreadId.toValid? target with
         | none => exact .refl _
-        | some _ =>
+        | some tv =>
           dsimp only
-          cases hA : answeredReplyObject? st target with
-          | none => exact k1.trans (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ hI1)
-          | some rid =>
-            dsimp only
-            cases hT : SeLe4n.ThreadId.toValid? target with
-            | none => exact .refl _
-            | some tv =>
-              dsimp only
-              cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target)
-                  keep executingCore with
-              | error _ => exact .refl _
-              | ok s2 =>
-                exact (hDon rid tv s2 hD).1.trans
-                  (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ (hDon rid tv s2 hD).2)
-      | none =>
-        dsimp only
-        cases hA : answeredReplyObject? st target with
-        | none => exact k1
-        | some rid =>
-          dsimp only
-          cases hT : SeLe4n.ThreadId.toValid? target with
-          | none => exact .refl _
-          | some tv =>
-            dsimp only
-            cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target)
-                keep executingCore with
-            | error _ => exact .refl _
-            | ok s2 => exact (hDon rid tv s2 hD).1
+          cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target)
+              keep executingCore with
+          | error _ => exact .refl _
+          | ok s2 => exact (hDon rid tv s2 hD).1
 
 /-- The fault reply keeps every CNode: the cross-core reply, then its decoded
 outcome. -/

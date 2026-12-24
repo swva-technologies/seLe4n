@@ -719,8 +719,8 @@ theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {
     simp only [hRN] at hResN
     cases hResN
 
-/-- **A reply's caller cancel, with its reservation handed back and its boost
-reverted, keeps the fact**: the donation return keeps it and leaves no loan
+/-- **A reply's caller cancel, with its reservation handed back,
+keeps the fact**: the donation return keeps it and leaves no loan
 from the caller (`finaliseReplyReturn_keepsLentContextHeads`); the splice, the
 restore, the unlink, the replenishment migration, the holder's deschedule and
 the walk keep every thread's reply link and loan and every stack head; the
@@ -731,8 +731,8 @@ theorem finaliseReplyStep_keepsLentContextHeads {s : SystemState} {x : SeLe4n.Ob
     (hT : s.getTcb? c = some t)
     (hF : replyCallerFinalisable s x r c t = true) :
     lentContextHeadsLenderFrame
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
-  obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF
+      (cancelIpcBlockingReclaimed c t s) := by
+  obtain ⟨-, -, -, -, ⟨ep, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hF
   obtain ⟨hW0, hNo⟩ := finaliseReplyReturn_keepsLentContextHeads hInv hFull hW hX hT hF
   have i0 := (FinaliseFrameAny.returnDonationToCancelledCaller s c t hInv).invExt
   have hCancel : loanWriteOff c (Lifecycle.Suspend.returnDonationToCancelledCaller s c t)
@@ -748,16 +748,11 @@ theorem finaliseReplyStep_keepsLentContextHeads {s : SystemState} {x : SeLe4n.Ob
     generalize Lifecycle.Suspend.restoreToReadyCancelled s1 c = s2 at F2
     have f3 := loanWriteOff.of_consumeReplyLink s2 c t F2.invExt
     generalize Lifecycle.Suspend.consumeReplyLink s2 c t = s3 at f3
-    have f4 := loanWrite.of_agreeOffRunLinks
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks s3 c t.blockingServer?)
-    exact (((f1.off c).trans (F2.loan.off c)).trans f3).trans (f4.off c)
+    exact ((f1.off c).trans (F2.loan.off c)).trans f3
   have iC := (FinaliseFrameAny.replyCancel s c t hInv hB).invExt
   have f4 := loanWrite.of_agreeOffReleaseLinks (cancelIpcBlockingMigrated_agree c t s)
   have f5 := loanWrite.of_agreeOffRunLinks (cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks c t s)
-  have F6 := FinaliseFrame.finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?
-    (cancelIpcBlockingReclaimed_objects_invExt c t s iC)
-  exact hW0.of_loanWriteOff hNo
-    (((hCancel.trans (f4.off c)).trans (f5.off c)).trans (F6.loan.off c))
+  exact hW0.of_loanWriteOff hNo ((hCancel.trans (f4.off c)).trans (f5.off c))
 
 /-- **The unstack keeps the fact on a context no thread is bound to**: the head
 reply it clears headed this context, which no thread holds on loan

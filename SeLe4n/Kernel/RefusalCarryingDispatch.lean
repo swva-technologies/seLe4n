@@ -1536,7 +1536,7 @@ return `st` unchanged are the refusals the scheduling point never takes
 def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId) :
     SystemState :=
   let k := chooseThreadEffectiveOnCoreCode st c
-  if k = 0 then (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
+  if k = 0 then parkUnfundedHeadOnCore (idleFallbackOnCore (saveOutgoingContextOnCore st c) c) c
   else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
@@ -1577,11 +1577,10 @@ def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId)
 (`yieldOnCoreR_eq`).  Its refusals are the three lookups before the charge
 writes (no caller, no TCB, no SchedContext), and the scheduling point after the
 charge cannot refuse, so the state goes to the charge and nothing keeps it.
-The bound arm reads the caller's scheduling parameters before the charge
-consumes the state (D1), as their three parts (WS-ZA ZA6.3): the key as a
-triple (`effectiveSchedParams`) has its arms joined by the compiler into a
-built pair of pairs, so the parts go to the key hook's parts form
-(`markKeyChangeParts`, `markKeyChangeFor_eq_parts`). -/
+The bound arm reads the caller's scheduling key before the charge consumes the
+state (D1), as its two parts: the priority and the domain go to the key hook's
+parts form (`markKeyChangeParts`, `markKeyChangeFor_eq_parts`), so no pair is
+built. -/
 @[inline] def yieldOnCoreR (st : SystemState) (c : Concurrency.CoreId) :
     Except (KernelError × SystemState) SystemState :=
   match st.scheduler.currentOnCore c with
@@ -1595,10 +1594,9 @@ built pair of pairs, so the parts go to the key hook's parts form
       | .bound scId | .donated scId _ =>
         match st.getSchedContextWitnessed? scId with
         | some ⟨sc, hSc⟩ =>
-          let d := tcb.deadline
           .ok (scheduleEffectiveOnCoreTotal (markKeyChangeParts
             (spendBudgetOnCore st c tid scId sc hSc st.machine.timer sc.budget.word) tid
-            tcb.boostedPriority d tcb.domain) c)
+            tcb.priority tcb.domain) c)
         | none => .error (.missingSchedContext, st)
 
 theorem yieldOnCoreR_eq (st : SystemState) (c : Concurrency.CoreId) :
@@ -1624,15 +1622,13 @@ theorem yieldOnCoreR_eq (st : SystemState) (c : Concurrency.CoreId) :
         | none => rfl
         | some q =>
           obtain ⟨sc, hSc⟩ := q
-          simp only [scheduleEffectiveOnCoreTotal_eq, markKeyChangeFor_eq_parts,
-            effectiveSchedParams_eq_parts]
+          simp only [scheduleEffectiveOnCoreTotal_eq, markKeyChangeFor_eq_parts, TCB.schedKey]
       | donated scId _ =>
         simp only
         cases st.getSchedContextWitnessed? scId with
         | none => rfl
         | some q =>
           obtain ⟨sc, hSc⟩ := q
-          simp only [scheduleEffectiveOnCoreTotal_eq, markKeyChangeFor_eq_parts,
-            effectiveSchedParams_eq_parts]
+          simp only [scheduleEffectiveOnCoreTotal_eq, markKeyChangeFor_eq_parts, TCB.schedKey]
 
 end SeLe4n.Kernel

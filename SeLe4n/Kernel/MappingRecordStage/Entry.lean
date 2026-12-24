@@ -112,8 +112,8 @@ theorem interruptEntryStep_mappingStage (st : SystemState) (coreId intId : UInt6
       (fun ntfn _ _ => sendSignalOnCore_mappingStage)
 
 theorem dispatchVacatedCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (PriorityInheritance.dispatchVacatedCore st c) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    MappingStage st (CoreDispatch.dispatchVacatedCore st c) := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact MappingStage.refl _
   · split
@@ -123,8 +123,8 @@ theorem dispatchVacatedCore_mappingStage (st : SystemState) (c : CoreId) :
 /-- The executing core's scheduling point after a committed step. -/
 theorem scheduleLocalSuccessorFrom_mappingStage (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) :
-    MappingStage post (PriorityInheritance.scheduleLocalSuccessorFrom caller? post c) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    MappingStage post (CoreDispatch.scheduleLocalSuccessorFrom caller? post c) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i hR; exact handleRescheduleSgiOnCore_mappingStage hR
@@ -134,8 +134,8 @@ theorem scheduleLocalSuccessorFrom_mappingStage (caller? : Option SeLe4n.ThreadI
 /-- A thread resident on another core is not resumed here: core `c` switches
 to its idle thread, or drops its current slot. -/
 theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (PriorityInheritance.deferResidentElsewhere st c) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    MappingStage st (CoreDispatch.deferResidentElsewhere st c) := by
+  unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
     have hR := restoreIncomingContextOnCore_mappingStage st c tid
@@ -151,27 +151,27 @@ theorem deferResidentElsewhere_mappingStage (st : SystemState) (c : CoreId) :
 /-- Residency settlement: the vacated core's dispatch, the deferral of a thread
 resident elsewhere, and the machine's residency record. -/
 theorem settleResidencyOnCore_mappingStage (st : SystemState) (c : CoreId) :
-    MappingStage st (PriorityInheritance.settleResidencyOnCore st c) := by
+    MappingStage st (CoreDispatch.settleResidencyOnCore st c) := by
   have key : ∀ (X : SystemState) (o n : UInt64),
-      MappingStage X (PriorityInheritance.pokeReleasedResident X c o n) := fun X o n =>
-    MappingStage.of_objects_eq (PriorityInheritance.pokeReleasedResident_objects _ _ _ _)
-      (by rcases PriorityInheritance.pokeReleasedResident_cases X c o n with h | ⟨_, -, h⟩ <;>
+      MappingStage X (CoreDispatch.pokeReleasedResident X c o n) := fun X o n =>
+    MappingStage.of_objects_eq (CoreDispatch.pokeReleasedResident_objects _ _ _ _)
+      (by rcases CoreDispatch.pokeReleasedResident_cases X c o n with h | ⟨_, -, h⟩ <;>
             rw [h] <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-  have h1 : MappingStage st (PriorityInheritance.deferResidentElsewhere
-      (PriorityInheritance.dispatchVacatedCore st c) c) :=
+  have h1 : MappingStage st (CoreDispatch.deferResidentElsewhere
+      (CoreDispatch.dispatchVacatedCore st c) c) :=
     (dispatchVacatedCore_mappingStage st c).trans (deferResidentElsewhere_mappingStage _ c)
   revert h1
-  unfold PriorityInheritance.settleResidencyOnCore
-  generalize PriorityInheritance.deferResidentElsewhere
-    (PriorityInheritance.dispatchVacatedCore st c) c = y
+  unfold CoreDispatch.settleResidencyOnCore
+  generalize CoreDispatch.deferResidentElsewhere
+    (CoreDispatch.dispatchVacatedCore st c) c = y
   intro h1
   dsimp only
   refine h1.trans (MappingStage.trans ?_ (key _ _ _))
   exact MappingStage.of_objects_eq rfl
 
 theorem settleResidencyAt_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage st (PriorityInheritance.settleResidencyAt st coreId) := by
-  unfold PriorityInheritance.settleResidencyAt
+    MappingStage st (CoreDispatch.settleResidencyAt st coreId) := by
+  unfold CoreDispatch.settleResidencyAt
   split
   · exact settleResidencyOnCore_mappingStage st _
   · exact MappingStage.refl _
@@ -343,8 +343,7 @@ theorem replyRecvTransferStoppedState_mappingStage {epId : SeLe4n.ObjId} {tid : 
     (fun _ _ _ _ _ _ h => receiveTransferCaps_mappingStage h)
     (fun a s t n _ => replyRecvAnswerCaller_mappingStage a s t n)
     (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
-    (fun s t _ => descheduleAtPlacement_mappingStage s t)
-    (fun _ _ _ _ => propagatePipChainCrossCore_mappingStage) hInv hInv
+    (fun s t _ => descheduleAtPlacement_mappingStage s t) hInv hInv
 
 
 /-- The state a refusal of the checked entry reports
@@ -354,7 +353,7 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
     (st : SystemState) : MappingStage st (cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact MappingStage.refl _
-  · rw [h]; exact cancelReplyHolder_mappingStage _ _ _
+  · rw [h]; exact cancelReplyHolder_mappingStage _ _
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
     exact replyRecvEntryRefusalTaint_induct (fun x => MappingStage st x)
@@ -370,7 +369,6 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
       (fun a s t n _ => replyRecvAnswerCaller_mappingStage a s t n)
       (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
       (fun s t _ => descheduleAtPlacement_mappingStage s t)
-      (fun _ _ _ _ => propagatePipChainCrossCore_mappingStage)
       (fun _ _ _ _ _ _ _ _ _ _ hT => replyTransferOnCoreChecked_mappingStage hT)
       (fun _ _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
         (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)))
@@ -550,7 +548,7 @@ ledger drains. -/
 theorem perCoreTimerTickEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
@@ -563,7 +561,7 @@ secondary core's first entry is this one). -/
 theorem perCoreRescheduleEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
@@ -576,7 +574,7 @@ recorded**. -/
 theorem interruptEntryState_mappingStage (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   ((((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
@@ -633,7 +631,7 @@ theorem faultEntryState_mappingStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
     MappingStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) :=
   ((saveCapturedTrapFrameAt_mappingStage st coreId (some frame)).trans
@@ -646,7 +644,7 @@ theorem unknownSyscallEntryState_mappingStage (lctx : LabelingContext) (coreId :
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
     MappingStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
@@ -686,7 +684,7 @@ theorem fpAccessOnCore_mappingStage (st : SystemState) (c : CoreId)
 theorem fpAccessEntryState_mappingStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) :
-    MappingStage st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    MappingStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_mappingStage st coreId frame).trans ?_
   refine MappingStage.trans ?_ (activateThreadAt_mappingStage _ coreId)
@@ -724,7 +722,7 @@ theorem perCoreTimerTickEntryState_preserves_bookkeepingAgrees (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).bookkeepingAgrees :=
   (perCoreTimerTickEntryState_mappingStage coreId frame st).bookkeeping
@@ -735,7 +733,7 @@ theorem perCoreRescheduleEntryState_preserves_bookkeepingAgrees (coreId : UInt64
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).bookkeepingAgrees :=
   (perCoreRescheduleEntryState_mappingStage coreId frame st).bookkeeping
@@ -746,7 +744,7 @@ theorem interruptEntryState_preserves_bookkeepingAgrees (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).bookkeepingAgrees :=
   (interruptEntryState_mappingStage coreId intId frame st).bookkeeping
@@ -758,7 +756,7 @@ theorem faultEntryState_preserves_bookkeepingAgrees (lctx : LabelingContext) (co
     (w : FaultRegisterWindow) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))).bookkeepingAgrees :=
   (faultEntryState_mappingStage lctx coreId frame ectx w st).bookkeeping
@@ -771,7 +769,7 @@ theorem unknownSyscallEntryState_preserves_bookkeepingAgrees (lctx : LabelingCon
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).bookkeepingAgrees :=
@@ -782,7 +780,7 @@ theorem unknownSyscallEntryState_preserves_bookkeepingAgrees (lctx : LabelingCon
 theorem fpAccessEntryState_preserves_bookkeepingAgrees (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hB : Architecture.proofLayerInvariantBundle st) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
       coreId).bookkeepingAgrees :=
   (fpAccessEntryState_mappingStage coreId frame live st).bookkeeping

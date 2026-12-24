@@ -94,7 +94,7 @@ theorem RecordsStep.storeReadyThenInactive {st st2 : SystemState} {t : SeLe4n.Th
 theorem NotParkedAt.coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st')
     {t : SeLe4n.ThreadId} (h : NotParkedAt st t) : NotParkedAt st' t := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
-  rw [← (TcbRecordView.core_eq hv).2.1]; exact h y hy
+  rw [← (TcbRecordView.core_eq hv).1]; exact h y hy
 
 /-- A frame keeps a thread unparked. -/
 theorem NotParkedAt.frame {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4n.ThreadId}
@@ -150,8 +150,7 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
                   · rename_i st4 hRdy
                     have S4 := storeTcbIpcStateAndMessage F3.invExt hRdy
                       (fun x hx => .inl (N2.frame F3 x hx))
-                    exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans (S4.trans
-                      (linkReplyWaiter _ _ _ S4.invExt))))
+                    exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans (S4)))
                   · exact refl hInv
           · -- a Call that links no reply: the caller completed `Inactive`
             split

@@ -25,7 +25,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
-open SeLe4n.Kernel.PriorityInheritance (scheduleLocalSuccessor)
+open SeLe4n.Kernel.CoreDispatch (scheduleLocalSuccessor)
 
 /-- A scheduling-context update that keeps the budget's sign moves no key
 input. -/
@@ -57,89 +57,6 @@ theorem priorityRescheduleOnCore_stepCovers (e : CoreId) (st st' : SystemState)
       st st' running? e sp sgi? h with hEq | hH
   · rw [hEq]; exact stepCovers_refl e st
   · exact handleRescheduleSgiOnCore_stepCovers e st st' hInv hH
-
-/-- **One boost update covers**: the boost write on the holder ends in the key
-hook, and the re-bucket keeps the queue's membership. -/
-theorem updatePipBoostOnCore_stepCovers (e c : CoreId) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    stepCovers e st (PriorityInheritance.updatePipBoostOnCore st c tid) := by
-  unfold PriorityInheritance.updatePipBoostOnCore
-  split
-  · rename_i tcb hT _
-    dsimp only
-    split
-    · exact stepCovers_refl e st
-    have hAdm := SystemState.rewriteAdmissible_tcb hT
-      { tcb with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }
-    have hK : keyInputsEqExcept tid st (st.rewriteObject tid.toObjId _ hAdm) := by
-      have := keyInputsEqExcept_updateTcb (f := fun t => { t with
-        pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }) hInv (by rw [hT]; rfl)
-      unfold SystemState.updateTcb at this
-      rw [SystemState.getTcbWitnessed?_eq_some hT] at this
-      exact this
-    have hAgree := SystemState.RunCoresAgree.rewriteObject_tcb
-      (tcb' := { tcb with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) })
-      hT hAdm hInv rfl
-    have hE0 : ∀ t, budgetEligibleView (st.rewriteObject tid.toObjId _ hAdm) t =
-        budgetEligibleView st t := budgetEligibleView_rewriteObject_tcb hT hAdm hInv rfl
-    split
-    · split
-      · rename_i hMem _
-        -- The re-key relinks queue neighbours' TCB run-queue fields, which no
-        -- key input reads (WS-ZA ZA4.5).
-        refine stepCovers_markKeyChangeFor hT (hK.trans_offRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _)
-            (fun y hy => SystemState.runRequeueOnCore_runCoreCode_ne _ c tid y _ hy))
-          (candidacyNotGained_of_eq ((budgetEligibleView_of_objectsAgreeOffRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _) tid).trans (hE0 tid)).symm)
-          (fun c' _ => Or.inr ⟨fun t ht => ?_, ?_⟩) (fun c' _ hF => ?_)
-          (currentKeptOffCore_of_eq fun c' _ => by
-            simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-              SchedulerState.setRunQueueOnCore_currentOnCore,
-              SchedulerState.setRunQueueEndsOnCore_currentOnCore])
-          (getTcb?_isSome_of_budgetEligibleView ((budgetEligibleView_of_objectsAgreeOffRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _) tid).trans (hE0 tid)) hT)
-        · rw [SystemState.runRequeueOnCore_queuedOn] at ht
-          split at ht
-          · rename_i hy; subst hy
-            by_cases hc : c' = c
-            · subst hc; exact hMem
-            · simp [hc] at ht
-          · rwa [hAgree.queuedOn] at ht
-        · simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-            SchedulerState.setRunQueueOnCore_currentOnCore,
-            SchedulerState.setRunQueueEndsOnCore_currentOnCore]
-        · simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-            SchedulerState.setRunQueueOnCore_reschedulePendingOnCore,
-            SchedulerState.setRunQueueEndsOnCore_reschedulePendingOnCore]
-          exact hF
-      · exact stepCovers_markKeyChangeFor hT hK (candidacyNotGained_of_eq (hE0 tid).symm)
-          (fun c' _ => Or.inr ⟨fun t ht => by rwa [hAgree.queuedOn] at ht, rfl⟩) (fun c' _ hF => hF)
-          (currentKeptOffCore_refl e _) (getTcb?_isSome_of_budgetEligibleView (hE0 tid) hT)
-    · exact stepCovers_markKeyChangeFor hT hK (candidacyNotGained_of_eq (hE0 tid).symm)
-        (fun c' _ => Or.inr ⟨fun t ht => by rwa [hAgree.queuedOn] at ht, rfl⟩) (fun c' _ hF => hF)
-          (currentKeptOffCore_refl e _) (getTcb?_isSome_of_budgetEligibleView (hE0 tid) hT)
-  · exact stepCovers_refl e st
-
-/-- **The cross-core chain walk covers**: each link is one boost update. -/
-theorem propagatePipChainCrossCore_stepCovers (e ec : CoreId) (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      stepCovers e st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 ∧
-        (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1.objects.invExt := by
-  induction fuel with
-  | zero => intro st _ hInv; exact ⟨stepCovers_refl e st, hInv⟩
-  | succ n ih =>
-    intro st tid hInv
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have h1 := updatePipBoostOnCore_stepCovers e (determineTargetCore st tid) st tid hInv
-    have h1Inv := PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st
-      (determineTargetCore st tid) tid hInv
-    dsimp only
-    split
-    · rename_i next _
-      obtain ⟨h2, h2Inv⟩ := ih _ next h1Inv
-      exact ⟨stepCovers_trans h1 h2, h2Inv⟩
-    · exact ⟨h1, h1Inv⟩
 
 theorem updatePrioritySource_keyInputsEqExcept (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt)
@@ -283,10 +200,10 @@ theorem migrateRunQueueOnAffinityChange_stepCovers (e : CoreId) (st : SystemStat
             refine ⟨fun t ht => ?_, rfl⟩
             have hO := SystemState.RunCoresAgree.of_objects
               (st := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                tcb.boostedPriority) (st' := { ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted
-                  toCore tid tcb.boostedPriority) with
+                tcb.priority) (st' := { ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted
+                  toCore tid tcb.priority) with
                     scheduler := ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                      tcb.boostedPriority).scheduler.markReschedulePendingOnCore toCore }) rfl
+                      tcb.priority).scheduler.markReschedulePendingOnCore toCore }) rfl
             rw [hO.queuedOn, SystemState.runEnqueueAdmitted_queuedOn] at ht
             split at ht
             · simp [hTo] at ht
@@ -443,16 +360,14 @@ theorem schedKeyView_eq_of_scSlotWrite {pre post : SystemState} {S : SeLe4n.Sche
     schedKeyView post t = schedKeyView pre t := by
   by_cases hEq : t.toObjId = S.toObjId
   · unfold schedKeyView SystemState.getTcb?
-    rw [hEq, hPre, hPost]; rfl
+    rw [hEq, hPre, hPost]
   · have hT := getTcb?_keyFields_of_keyInputsOf (hFrame _ hEq)
     unfold schedKeyView
-    cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
-    · rfl
+    cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
     · simp at hT
     · simp at hT
-    · rename_i b a
-      simp only [Option.map_some, Option.some.injEq] at hT ⊢
-      rw [effectiveSchedParams_congr_keyFields hT]
+    · simp only [Option.map_some, Option.some.injEq] at hT ⊢
+      exact schedKey_congr_keyFields hT
 
 /-- Budget eligibility reads the binding and the budget sign of the one context
 it names. -/
@@ -494,7 +409,7 @@ theorem budgetEligibleView_eq_of_scSlotWrite {pre post : SystemState} {S : SeLe4
     · simp at hT
     · rename_i b a
       simp only [Option.map_some, Option.some.injEq, tcbKeyFields, Prod.mk.injEq] at hT ⊢
-      refine hasSufficientBudget_congr_binding hT.2.2.1 (fun sc hsc => ?_)
+      refine hasSufficientBudget_congr_binding hT.2.1 (fun sc hsc => ?_)
       have hNe : sc ≠ S := fun h => hNo a hp (h ▸ hsc)
       have hNeO : sc.toObjId ≠ S.toObjId := fun h => hNe (SeLe4n.SchedContextId.toObjId_injective _ _ h)
       exact getSchedContext?_budget_of_keyInputsOf (hFrame _ hNeO)
@@ -657,7 +572,7 @@ theorem configureResumeBound_stepCovers (e : CoreId) (st : SystemState) (t : SeL
           · rfl
       · rfl
 
-/-- **Configure covers.**  The context's deadline write is read only by the
+/-- **Configure covers.**  The context's budget write is read only by the
 thread the context names as bound (`schedContextBindingBidirectional`), and
 that thread's key write ends in the key hook; with no live bound thread the
 write moves no thread's key. -/
@@ -674,160 +589,158 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
     · rename_i sc hSc
       dsimp only at hStep
       split at hStep
-      · split at hStep
-        · contradiction
-        · rename_i stStored hStore
-          have hScRaw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
-          have hInvCl := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
-          have hInvSt := storeObject_preserves_objects_invExt _ stStored _ _ hInvCl hStore
-          have hSchedSt := storeObject_scheduler_eq _ stStored _ _ hStore
-          have hAtS := storeObject_objects_eq _ stStored _ _ hInvCl hStore
-          -- The purge rewrites release links alone, which are no key input.
-          have hNeS : ∀ oid, oid ≠ vScId.val →
-              keyInputsOf stStored.objects[oid]? = keyInputsOf st.objects[oid]? := by
-            intro oid h
-            rw [storeObject_objects_ne _ stStored vScId.val oid _ h hInvCl hStore]
-            exact keyInputsEq_of_objectsAgreeOffReleaseLinks
-              (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩) oid
-          have hCurSt : ∀ c, stStored.scheduler.currentOnCore c = st.scheduler.currentOnCore c := by
-            intro c; rw [hSchedSt]; exact SchedContextOps.purgeReplenishment_currentOnCore _ _ c
-          have hResSt : stStored.machine.residentCode = st.machine.residentCode := by
-            rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
-          have hBkSt : stStored.machine.coreRegs = st.machine.coreRegs := by
-            rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
-          have hFlSt : ∀ c, stStored.scheduler.reschedulePendingOnCore c =
-              st.scheduler.reschedulePendingOnCore c := by
-            intro c; rw [hSchedSt]
-            exact SchedContextOps.purgeReplenishment_reschedulePendingOnCore _ _ c
-          have hGetSt : ∀ t, stStored.getTcb? t = st.getTcb? t := by
-            intro t
-            unfold SystemState.getTcb?
-            by_cases h : t.toObjId = vScId.val
-            · rw [h, hAtS]; rw [show vScId.val = (SchedContextId.ofObjId vScId.val).toObjId from rfl,
-                hScRaw]
-            · rw [storeObject_objects_ne _ stStored vScId.val _ _ h hInvCl hStore]
-              have := SchedContextOps.purgeReplenishment_getTcb? st ⟨vScId.val.word⟩ t
-              unfold SystemState.getTcb? at this
-              exact this
-          have hRqSt : ∀ c t, stStored.queuedOn c t = st.queuedOn c t := fun c t => by
+      · contradiction
+      · rename_i stStored hStore
+        have hScRaw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
+        have hInvCl := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
+        have hInvSt := storeObject_preserves_objects_invExt _ stStored _ _ hInvCl hStore
+        have hSchedSt := storeObject_scheduler_eq _ stStored _ _ hStore
+        have hAtS := storeObject_objects_eq _ stStored _ _ hInvCl hStore
+        -- The purge rewrites release links alone, which are no key input.
+        have hNeS : ∀ oid, oid ≠ vScId.val →
+            keyInputsOf stStored.objects[oid]? = keyInputsOf st.objects[oid]? := by
+          intro oid h
+          rw [storeObject_objects_ne _ stStored vScId.val oid _ h hInvCl hStore]
+          exact keyInputsEq_of_objectsAgreeOffReleaseLinks
+            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩) oid
+        have hCurSt : ∀ c, stStored.scheduler.currentOnCore c = st.scheduler.currentOnCore c := by
+          intro c; rw [hSchedSt]; exact SchedContextOps.purgeReplenishment_currentOnCore _ _ c
+        have hResSt : stStored.machine.residentCode = st.machine.residentCode := by
+          rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
+        have hBkSt : stStored.machine.coreRegs = st.machine.coreRegs := by
+          rw [storeObject_machine_eq _ _ _ _ hStore, SchedContextOps.purgeReplenishment_machine]
+        have hFlSt : ∀ c, stStored.scheduler.reschedulePendingOnCore c =
+            st.scheduler.reschedulePendingOnCore c := by
+          intro c; rw [hSchedSt]
+          exact SchedContextOps.purgeReplenishment_reschedulePendingOnCore _ _ c
+        have hGetSt : ∀ t, stStored.getTcb? t = st.getTcb? t := by
+          intro t
+          unfold SystemState.getTcb?
+          by_cases h : t.toObjId = vScId.val
+          · rw [h, hAtS]; rw [show vScId.val = (SchedContextId.ofObjId vScId.val).toObjId from rfl,
+              hScRaw]
+          · rw [storeObject_objects_ne _ stStored vScId.val _ _ h hInvCl hStore]
+            have := SchedContextOps.purgeReplenishment_getTcb? st ⟨vScId.val.word⟩ t
+            unfold SystemState.getTcb? at this
+            exact this
+        have hRqSt : ∀ c t, stStored.queuedOn c t = st.queuedOn c t := fun c t => by
+          unfold SystemState.queuedOn; rw [hGetSt]
+        have hKeySt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
+            tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
+            schedKeyView stStored t = schedKeyView st t :=
+          fun t _ => schedKeyView_eq_of_scSlotWrite (S := SchedContextId.ofObjId vScId.val) (fun oid h => hNeS oid h)
+            hScRaw hAtS
+        have hEligSt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
+            tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
+            budgetEligibleView stStored t = budgetEligibleView st t :=
+          fun t hNo => budgetEligibleView_eq_of_scSlotWrite (S := SchedContextId.ofObjId vScId.val) (fun oid h => hNeS oid h)
+            hScRaw hAtS hNo
+        have hReader : ∀ t tcb, st.getTcb? t = some tcb →
+            tcb.schedContextBinding.scId? = some (SchedContextId.ofObjId vScId.val) →
+            sc.boundThread = some t := by
+          intro t tcb hT hB
+          obtain ⟨sc', hSc', hBT⟩ := hBi t tcb _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hB
+          rw [hScRaw] at hSc'; cases hSc'; exact hBT
+        have hNoReader : (∀ t tcb, st.getTcb? t = some tcb →
+            tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
+            stepCovers e st stStored := fun hNo =>
+          ⟨reschedulePendingCovers_of_frame (fun t => hKeySt t (hNo t)) (fun t => hEligSt t (hNo t))
+            (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
+           fun c _ h => by rw [hFlSt]; exact h, currentKeptOffCore_of_eq fun c _ => hCurSt c, residentKeptOffCore_of_eq hResSt,
+             banksKeptOffCore_of_eq hBkSt,
+             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
+        split at hStep
+        · rename_i hBT
+          cases hStep
+          refine ⟨hNoReader fun t tcb hT hB => ?_, hInvSt⟩
+          have := hReader t tcb hT hB; rw [hBT] at this; cases this
+        · rename_i boundTid hBT
+          -- The bound context is re-placed on its thread's home core first: a
+          -- release-queue edit, which moves no key input, run queue, current
+          -- slot or flag, so every frame fact above reads through it.
+          have hAP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
+            ⟨vScId.val.word⟩
+          have hWP := SystemState.releasePlace_releaseOnlyWrite stStored
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩
+          have hInvSt := SystemState.releasePlace_objects_invExt stStored
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvSt
+          have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t => (hAP.getTcb? t).trans (hGetSt t)
+          have hRqSt : ∀ c t, (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).queuedOn c t = st.queuedOn c t := fun c t => by
             unfold SystemState.queuedOn; rw [hGetSt]
+          have hCurSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).scheduler.currentOnCore c = st.scheduler.currentOnCore c :=
+            fun c => (hWP.currentOnCore c).trans (hCurSt c)
+          have hResSt : (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).machine.residentCode = st.machine.residentCode := by
+            rw [hWP.1]; exact hResSt
+          have hBkSt : (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).machine.coreRegs = st.machine.coreRegs := by
+            rw [hWP.1]; exact hBkSt
+          have hFlSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).scheduler.reschedulePendingOnCore c =
+              st.scheduler.reschedulePendingOnCore c := fun c => by
+            rw [hWP.2]; exact hFlSt c
           have hKeySt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
               tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-              schedKeyView stStored t = schedKeyView st t :=
-            fun t _ => schedKeyView_eq_of_scSlotWrite (S := SchedContextId.ofObjId vScId.val) (fun oid h => hNeS oid h)
-              hScRaw hAtS
+              schedKeyView (stStored.releasePlace (determineTargetCore st boundTid)
+                ⟨vScId.val.word⟩) t = schedKeyView st t := fun t hNo =>
+            (schedKeyView_eq_of_keyInputsEq (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans
+              (hKeySt t hNo)
           have hEligSt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
               tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-              budgetEligibleView stStored t = budgetEligibleView st t :=
-            fun t hNo => budgetEligibleView_eq_of_scSlotWrite (S := SchedContextId.ofObjId vScId.val) (fun oid h => hNeS oid h)
-              hScRaw hAtS hNo
-          have hReader : ∀ t tcb, st.getTcb? t = some tcb →
-              tcb.schedContextBinding.scId? = some (SchedContextId.ofObjId vScId.val) →
-              sc.boundThread = some t := by
-            intro t tcb hT hB
-            obtain ⟨sc', hSc', hBT⟩ := hBi t tcb _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hB
-            rw [hScRaw] at hSc'; cases hSc'; exact hBT
+              budgetEligibleView (stStored.releasePlace (determineTargetCore st boundTid)
+                ⟨vScId.val.word⟩) t = budgetEligibleView st t := fun t hNo =>
+            (budgetEligibleView_eq_of_keyInputsEq
+              (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans (hEligSt t hNo)
+          generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ = stP
+            at hStep hInvSt hGetSt hRqSt hCurSt hFlSt hKeySt hEligSt hResSt hBkSt
           have hNoReader : (∀ t tcb, st.getTcb? t = some tcb →
               tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-              stepCovers e st stStored := fun hNo =>
+              stepCovers e st stP := fun hNo =>
             ⟨reschedulePendingCovers_of_frame (fun t => hKeySt t (hNo t)) (fun t => hEligSt t (hNo t))
               (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
              fun c _ h => by rw [hFlSt]; exact h, currentKeptOffCore_of_eq fun c _ => hCurSt c, residentKeptOffCore_of_eq hResSt,
-               banksKeptOffCore_of_eq hBkSt,
-               (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
+             banksKeptOffCore_of_eq hBkSt,
+             (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
           split at hStep
-          · rename_i hBT
+          · rename_i boundTcb hBound
+            cases hStep
+            have hPre : st.getTcb? boundTid = some boundTcb := by rw [← hGetSt]; exact hBound
+            have hNoOther : ∀ t, t ≠ boundTid → ∀ tcb, st.getTcb? t = some tcb →
+                tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val) := by
+              intro t ht tcb hT hB
+              have := hReader t tcb hT hB; rw [hBT] at this; exact ht (Option.some.inj this).symm
+            -- WS-SX SX6.4: the configure moves no thread's key (the context
+            -- carries none), so the candidacy hook, read against the
+            -- pre-state's TCB, is all the bound thread needs.
+            have hKeyAll : ∀ t, schedKeyView stP t = schedKeyView st t := fun t => by
+              unfold schedKeyView; rw [hGetSt]
+            have hX : stepCovers e st (markCandidacyGainFor stP boundTid
+                  (hasSufficientBudget st boundTcb)) ∧
+                (markCandidacyGainFor stP boundTid
+                  (hasSufficientBudget st boundTcb)).objects.invExt :=
+              ⟨⟨markCandidacyGainFor_covers hPre (hKeyAll boundTid)
+                  (fun t ht => ⟨hKeyAll t, hEligSt t (hNoOther t ht)⟩)
+                  (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
+                fun c _ h => markCandidacyGainFor_reschedulePendingOnCore_mono _ _ _ _
+                  (by rw [hFlSt]; exact h),
+                currentKeptOffCore_of_eq fun c _ => by
+                  rw [markCandidacyGainFor_currentOnCore, hCurSt],
+                residentKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hResSt),
+                banksKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hBkSt),
+                ((tcbsKept.of_getTcb? (pre := st) (post := stP) hGetSt).trans
+                  (tcbsKept.of_objects_eq (markCandidacyGainFor_objects _ _ _))).residentTcbKept⟩,
+                by rw [markCandidacyGainFor_objects]; exact hInvSt⟩
+            exact ⟨stepCovers_trans hX.1 (configureResumeBound_stepCovers e _ _ _),
+              SchedContextOps.configureResumeBound_objects_invExt _ _ _ hX.2⟩
+          · rename_i hNone
             cases hStep
             refine ⟨hNoReader fun t tcb hT hB => ?_, hInvSt⟩
             have := hReader t tcb hT hB; rw [hBT] at this; cases this
-          · rename_i boundTid hBT
-            -- The bound context is re-placed on its thread's home core first: a
-            -- release-queue edit, which moves no key input, run queue, current
-            -- slot or flag, so every frame fact above reads through it.
-            have hAP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
-              ⟨vScId.val.word⟩
-            have hWP := SystemState.releasePlace_releaseOnlyWrite stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩
-            have hInvSt := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvSt
-            have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t => (hAP.getTcb? t).trans (hGetSt t)
-            have hRqSt : ∀ c t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).queuedOn c t = st.queuedOn c t := fun c t => by
-              unfold SystemState.queuedOn; rw [hGetSt]
-            have hCurSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).scheduler.currentOnCore c = st.scheduler.currentOnCore c :=
-              fun c => (hWP.currentOnCore c).trans (hCurSt c)
-            have hResSt : (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).machine.residentCode = st.machine.residentCode := by
-              rw [hWP.1]; exact hResSt
-            have hBkSt : (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).machine.coreRegs = st.machine.coreRegs := by
-              rw [hWP.1]; exact hBkSt
-            have hFlSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).scheduler.reschedulePendingOnCore c =
-                st.scheduler.reschedulePendingOnCore c := fun c => by
-              rw [hWP.2]; exact hFlSt c
-            have hKeySt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
-                tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-                schedKeyView (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.word⟩) t = schedKeyView st t := fun t hNo =>
-              (schedKeyView_eq_of_keyInputsEq (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans
-                (hKeySt t hNo)
-            have hEligSt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
-                tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-                budgetEligibleView (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.word⟩) t = budgetEligibleView st t := fun t hNo =>
-              (budgetEligibleView_eq_of_keyInputsEq
-                (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans (hEligSt t hNo)
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ = stP
-              at hStep hInvSt hGetSt hRqSt hCurSt hFlSt hKeySt hEligSt hResSt hBkSt
-            have hNoReader : (∀ t tcb, st.getTcb? t = some tcb →
-                tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
-                stepCovers e st stP := fun hNo =>
-              ⟨reschedulePendingCovers_of_frame (fun t => hKeySt t (hNo t)) (fun t => hEligSt t (hNo t))
-                (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
-               fun c _ h => by rw [hFlSt]; exact h, currentKeptOffCore_of_eq fun c _ => hCurSt c, residentKeptOffCore_of_eq hResSt,
-               banksKeptOffCore_of_eq hBkSt,
-               (tcbsKept.of_views fun t => hKeySt t (hNo t)).residentTcbKept⟩
-            split at hStep
-            · rename_i boundTcb hBound
-              cases hStep
-              have hPre : st.getTcb? boundTid = some boundTcb := by rw [← hGetSt]; exact hBound
-              have hNoOther : ∀ t, t ≠ boundTid → ∀ tcb, st.getTcb? t = some tcb →
-                  tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val) := by
-                intro t ht tcb hT hB
-                have := hReader t tcb hT hB; rw [hBT] at this; exact ht (Option.some.inj this).symm
-              -- WS-SX SX6.4: the configure moves no thread's key (the context
-              -- carries none), so the candidacy hook, read against the
-              -- pre-state's TCB, is all the bound thread needs.
-              have hKeyAll : ∀ t, schedKeyView stP t = schedKeyView st t := fun t => by
-                unfold schedKeyView; rw [hGetSt]; rfl
-              have hX : stepCovers e st (markCandidacyGainFor stP boundTid
-                    (hasSufficientBudget st boundTcb)) ∧
-                  (markCandidacyGainFor stP boundTid
-                    (hasSufficientBudget st boundTcb)).objects.invExt :=
-                ⟨⟨markCandidacyGainFor_covers hPre (hKeyAll boundTid)
-                    (fun t ht => ⟨hKeyAll t, hEligSt t (hNoOther t ht)⟩)
-                    (fun c _ => Or.inr ⟨fun t ht => by rwa [hRqSt] at ht, hCurSt c⟩),
-                  fun c _ h => markCandidacyGainFor_reschedulePendingOnCore_mono _ _ _ _
-                    (by rw [hFlSt]; exact h),
-                  currentKeptOffCore_of_eq fun c _ => by
-                    rw [markCandidacyGainFor_currentOnCore, hCurSt],
-                  residentKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hResSt),
-                  banksKeptOffCore_of_eq (by rw [markCandidacyGainFor_machine]; exact hBkSt),
-                  ((tcbsKept.of_getTcb? (pre := st) (post := stP) hGetSt).trans
-                    (tcbsKept.of_objects_eq (markCandidacyGainFor_objects _ _ _))).residentTcbKept⟩,
-                  by rw [markCandidacyGainFor_objects]; exact hInvSt⟩
-              exact ⟨stepCovers_trans hX.1 (configureResumeBound_stepCovers e _ _ _),
-                SchedContextOps.configureResumeBound_objects_invExt _ _ _ hX.2⟩
-            · rename_i hNone
-              cases hStep
-              refine ⟨hNoReader fun t tcb hT hB => ?_, hInvSt⟩
-              have := hReader t tcb hT hB; rw [hBT] at this; cases this
-              rw [← hGetSt, hNone] at hT
-              cases hT
-      · contradiction
+            rw [← hGetSt, hNone] at hT
+            cases hT
     · contradiction
 
 /-! ### The yield -/
@@ -874,7 +787,7 @@ theorem sliceExpireOnCore_stepCovers (e : CoreId) (st : SystemState)
     simp [sliceExpireOnCore, SystemState.rewriteObject_scheduler]
 
 /-- **The budget spend and its key hook cover.**  The spend rewrites the
-SchedContext's refills and deadline — key inputs only the caller reads
+SchedContext's refills — a key input only the caller reads
 (`schedContextBindingBidirectional`) — re-places it on core `e`'s release queue
 and queues the caller there.  The caller's key hook flags any core its moved key
 stales.  The charge's release of a ready refill may make the caller
@@ -889,9 +802,9 @@ theorem spendBudgetKeyHook_stepCovers (st : SystemState) (e : CoreId)
     (hAway : ∀ c, c ≠ e → st.scheduler.reschedulePendingOnCore c = false →
       st.queuedOn c tid = false) :
     stepCovers e st (markKeyChangeFor (spendBudgetOnCore st e tid scId sc hSc start ticks) tid
-      (effectiveSchedParams st tcb)) ∧
+      tcb.schedKey) ∧
     (markKeyChangeFor (spendBudgetOnCore st e tid scId sc hSc start ticks) tid
-      (effectiveSchedParams st tcb)).objects.invExt := by
+      tcb.schedKey).objects.invExt := by
   have hTRaw := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
   have hScRaw := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc
   have hAdm := SystemState.rewriteAdmissible_schedContext hSc
@@ -1372,7 +1285,7 @@ theorem unbindTailStage_slots (S : SystemState) (home : CoreId) (tid : SeLe4n.Th
     SchedContextOps.purgeReplenishment_reschedulePendingOnCore, hq]
   exact h
 
-/-- Unbind's object tail — the context write keeps its deadline, the binding
+/-- Unbind's object tail — the context write keeps its budget, the binding
 write is the bound thread's key write, the run-queue stage moves only TCB
 run-queue links (flagging the core it places on), the purge is a
 release-queue write — ends in the key hook. -/
@@ -1391,7 +1304,7 @@ theorem unbindTail_stepCovers (e : CoreId) (st1 : SystemState) (vScId : SeLe4n.V
               { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
             home tid prio wasCurrent)
           ⟨vScId.val.word⟩) tid (hasSufficientBudget st1 tcb))
-      tid (effectiveSchedParams st1 tcb)) := by
+      tid tcb.schedKey) := by
   have hK1 : keyInputsEq st1 (st1.rewriteObject vScId.val _ hAdm) :=
     keyInputsEq_rewriteObject hAdm hInv (by rw [hSc]; rfl)
   have hInv1 := SystemState.rewriteObject_preserves_objects_invExt st1 _ _ hAdm hInv
@@ -1492,7 +1405,7 @@ theorem schedContextUnbind_stepCovers (st st' : SystemState) (vScId : SeLe4n.Val
           exact SchedContextOps.purgeReplenishment_objects_invExt _ _ hInv1
   · contradiction
 
-/-! ### Priority inheritance and priority control -/
+/-! ### Priority control -/
 
 theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (p : SeLe4n.Priority) (e : CoreId) (b : Bool)
@@ -1554,21 +1467,13 @@ theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4
         (updatePrioritySource_bindingsAgree st tid tcb p hInv))) hT)
     (residentKeptOffCore_of_eq (by rw [← hMid]; simp))
     (banksKeptOffCore_of_eq (by rw [← hMid]; simp))
-  have hInvMk : (markKeyChangeFor mid tid (effectiveSchedParams st tcb)).objects.invExt := by
+  have hInvMk : (markKeyChangeFor mid tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects, ← hMid]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _ hInvU
-  -- The waiter-side chain re-walk: the identity, or one chain walk.
-  have hRe : stepCovers e (markKeyChangeFor mid tid (effectiveSchedParams st tcb))
-        (PriorityInheritance.repropagateFromWaiter
-          (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) tid e st.objects.size) ∧
-      (PriorityInheritance.repropagateFromWaiter
-          (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) tid e
-          st.objects.size).objects.invExt :=
-    PriorityInheritance.repropagateFromWaiter_preserves
-      (fun s => stepCovers e (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) s ∧
-        s.objects.invExt) _ tid _ _
-      (fun server _ => propagatePipChainCrossCore_stepCovers e _ _ _ server hInvMk)
-      ⟨stepCovers_refl e _, hInvMk⟩
+  have hRe : stepCovers e (markKeyChangeFor mid tid tcb.schedKey)
+        (markKeyChangeFor mid tid tcb.schedKey) ∧
+      (markKeyChangeFor mid tid tcb.schedKey).objects.invExt :=
+    ⟨stepCovers_refl e _, hInvMk⟩
   have h2 := priorityRescheduleOnCore_stepCovers e _ st' _ _ _ hRe.2 hStep
   refine ⟨stepCovers_trans (stepCovers_trans h1 hRe.1) h2, ?_⟩
   rcases SchedContext.PriorityManagement.priorityRescheduleOnCore_state_cases

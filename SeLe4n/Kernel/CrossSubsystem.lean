@@ -45,7 +45,7 @@ modified.
 | `schedContextStoreConsistent` | Every SchedContext referenced by a TCB binding exists in the store (Z9-A) |
 | `schedContextNotDualBound` | At most one thread references any given SchedContext (Z9-B) |
 | `schedContextRunQueueConsistent` | Runnable SC-bound threads have live SC with positive budget (Z9-C) |
-| `crossSubsystemInvariant` | Composed 10-predicate bundle of all cross-subsystem predicates (Z9-D, AE5-C, AF1-B, AM4/AL6-C, AK8-A) |
+| `crossSubsystemInvariant` | Composed 9-predicate bundle of all cross-subsystem predicates (Z9-D, AE5-C, AF1-B, AM4/AL6-C, AK8-A) |
 -/
 
 namespace SeLe4n.Kernel
@@ -588,9 +588,7 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     coherence: store consistency, non-dual-binding, and run-queue consistency.
     AE5-C (SVC-04): Extended from 8 to 9 predicates with `registryInterfaceValid`,
     closing the gap where cross-subsystem coverage omitted interface validity.
-    AF1-B3: Extended from 9 to 10 predicates with `blockingAcyclic`,
-    integrating the PIP blocking graph acyclicity assumption.
-
+    
     WS-AM AM4-A (AL6-C hygiene): Extended from 10 to 11 predicates
     with `lifecycleObjectTypeLockstep`, elevating the AL6-C
     defense-in-depth predicate from a standalone lemma to a structural
@@ -604,7 +602,7 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     disjointness gap. The 12th conjunct is again append-only at the END
     of the tuple so existing prefix-indexed projections resolve unchanged.
 
-    WS-ZA ZA5.4 part 32: Narrowed from 12 to 10 predicates.  The kernel's
+    WS-ZA ZA5.4 part 32: Narrowed from 12 to 9 predicates.  The kernel's
     service dependency graph is removed (no kernel entry wrote it and no
     check read it; dependency policy belongs to a user-level service
     manager, as in seL4), and with it its two conjuncts: the dependency
@@ -612,7 +610,7 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
     bound.
 
     M-08/AH5-C: **Cross-subsystem composition coverage assessment**.
-    Current: 10 predicates in `crossSubsystemInvariant`. Coverage:
+    Current: 9 predicates in `crossSubsystemInvariant`. Coverage:
       - Frame lemmas: ALL 34 kernel operations that modify `objects` have
         per-operation frame lemmas (AD4 portfolio + AM4-E cluster).
       - Pairwise disjointness: most pairs are structurally disjoint
@@ -622,7 +620,7 @@ theorem storeObject_non_untyped_preserves_untypedRegionsDisjoint
         (2) Capability revocation ↔ service endpoint lifecycle
       - Assessment: no known concrete violation. The gap is theoretical —
         frame lemmas ensure each operation preserves the predicates
-        individually. The missing piece is a formal proof that ALL **10**
+        individually. The missing piece is a formal proof that ALL **9**
         predicates compose correctly under arbitrary interleaving of all
         34 operations (exponential combinatorics; recorded as a post-1.0
         hardening candidate — registered in `docs/REGISTERED_DEBT.md`,
@@ -635,7 +633,6 @@ def crossSubsystemInvariant (st : SystemState) : Prop :=
   schedContextStoreConsistent st ∧
   schedContextNotDualBound st ∧
   schedContextRunQueueConsistent st ∧
-  PriorityInheritance.blockingAcyclic st ∧  -- AF1-B3
   lifecycleObjectTypeLockstep st ∧  -- WS-AM AM4-A (from AL6-C)
   untypedRegionsDisjoint st  -- AK8-A (WS-AK / C-M01): last conjunct
 
@@ -659,32 +656,25 @@ theorem crossSubsystemInvariant_to_registryInterfaceValid
     (st : SystemState) (h : crossSubsystemInvariant st) :
     registryInterfaceValid st := h.2.1
 
-/-- AF1-B3: Projection — extract `blockingAcyclic` from the bundle.
-It is the eighth conjunct and no longer the last, so the projection ends
-in `.1`. -/
-theorem crossSubsystemInvariant_to_blockingAcyclic
-    (st : SystemState) (h : crossSubsystemInvariant st) :
-    PriorityInheritance.blockingAcyclic st := h.2.2.2.2.2.2.2.1
-
 /-- WS-AM AM4-B (AL6-C hygiene): Projection — extract
-`lifecycleObjectTypeLockstep` from the bundle. Ninth conjunct of the
-10-tuple (AK8-A appended `untypedRegionsDisjoint` after). -/
+`lifecycleObjectTypeLockstep` from the bundle. Eighth conjunct of the
+9-tuple (AK8-A appended `untypedRegionsDisjoint` after). -/
 theorem crossSubsystemInvariant_to_lifecycleObjectTypeLockstep
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    lifecycleObjectTypeLockstep st := h.2.2.2.2.2.2.2.2.1
+    lifecycleObjectTypeLockstep st := h.2.2.2.2.2.2.2.1
 
 /-- AK8-A (WS-AK / C-M01): Projection — extract `untypedRegionsDisjoint`
-from the bundle. Last conjunct of the 10-tuple. -/
+from the bundle. Last conjunct of the 9-tuple. -/
 theorem crossSubsystemInvariant_to_untypedRegionsDisjoint
     (st : SystemState) (h : crossSubsystemInvariant st) :
-    untypedRegionsDisjoint st := h.2.2.2.2.2.2.2.2.2
+    untypedRegionsDisjoint st := h.2.2.2.2.2.2.2.2
 
 /-- R4-E.1 + T5-J + Z9-D + AE5-C + AF1-B3 + AM4-C + AK8-A: The default
-    state satisfies crossSubsystemInvariant. All 10 predicates hold
+    state satisfies crossSubsystemInvariant. All 9 predicates hold
     vacuously because the empty state has no objects. -/
 theorem default_crossSubsystemInvariant :
     crossSubsystemInvariant (default : SystemState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (default_registryInvariant).1
   · exact (default_registryInvariant).2
   · intro oid ep h
@@ -703,14 +693,6 @@ theorem default_crossSubsystemInvariant :
     have : (default : SystemState).scheduler.runnable = [] := by
       show ((default : SchedulerState).runQueueOnCore SeLe4n.Kernel.Concurrency.bootCoreId).toList = []; simp
     rw [this] at hMem; simp at hMem
-  · -- AF1-B3: blockingAcyclic — vacuously true for empty objects (fuel = 0)
-    intro tid hMem
-    -- the default object table is empty, so its size — the fuel — is 0,
-    -- and blockingChain _ _ 0 = [] by definition, so tid ∈ [] is absurd
-    have hLen : (default : SystemState).objects.size = 0 := rfl
-    have hChain : PriorityInheritance.blockingChain (default : SystemState) tid
-        (default : SystemState).objects.size = [] := by rw [hLen]; rfl
-    rw [hChain] at hMem; simp at hMem
   · -- AM4-C: lifecycleObjectTypeLockstep — empty-state witness reuses AM1-A.
     exact default_lifecycleObjectTypeLockstep
   · -- AK8-A (C-M01): untypedRegionsDisjoint — vacuously true for empty objects.
@@ -720,7 +702,7 @@ theorem default_crossSubsystemInvariant :
 -- W2-B (H-1): Cross-subsystem invariant composition gap documentation
 -- ============================================================================
 
-/-- W2-B (H-1) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: **Composition gap acknowledgment.** The 10-predicate
+/-- W2-B (H-1) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: **Composition gap acknowledgment.** The 9-predicate
     conjunction `crossSubsystemInvariant` may not be the strongest composite
     invariant: there may exist cross-subsystem interference properties not
     captured by the individual predicates.
@@ -753,7 +735,6 @@ theorem crossSubsystemInvariant_composition_gap_documented
     schedContextStoreConsistent st ∧
     schedContextNotDualBound st ∧
     schedContextRunQueueConsistent st ∧
-    PriorityInheritance.blockingAcyclic st ∧
     lifecycleObjectTypeLockstep st ∧
     untypedRegionsDisjoint st := id
 
@@ -761,7 +742,7 @@ theorem crossSubsystemInvariant_composition_gap_documented
 -- W6-C: Cross-subsystem invariant composition note
 -- ============================================================================
 
-/- W6-C (L-6) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: The canonical cross-subsystem invariant is the 10-predicate
+/- W6-C (L-6) + Z9-D + AE5-C + AF1-B + AM4/AL6-C: The canonical cross-subsystem invariant is the 9-predicate
    conjunction `crossSubsystemInvariant` above (extended from 5 in Z9-D).
    The previous parameterized predicate list (`crossSubsystemPredicates`) and
    its count witness have been removed — they duplicated the conjunction without
@@ -842,11 +823,6 @@ def schedContextNotDualBound_fields : List StateField :=
     and `objects` (for TCB bindings and SchedContext budget). -/
 def schedContextRunQueueConsistent_fields : List StateField :=
   [.scheduler, .objects]
-
-/-- AF1-B1: `blockingAcyclic` reads `objects` only — traverses TCB `ipcState`
-    fields to build blocking chains and verify acyclicity. -/
-def blockingAcyclic_fields : List StateField :=
-  [.objects]
 
 /-- AM4 audit remediation: `lifecycleObjectTypeLockstep` reads `objects`
     and `lifecycle` (specifically `lifecycle.objectTypes`) — for every
@@ -959,7 +935,7 @@ theorem schedCtxRunQueue_shares_staleNotification :
 
 /-- AC5-A + AF1-B2 + AM4 audit remediation: Summary — complete pairwise
     analysis of the 9 cross-subsystem predicates with a field set.
-    C(9,2) = 36 pairs total, and since WS-ZA ZA5.9 every one shares `objects`.
+    C(8,2) = 28 pairs total, and since WS-ZA ZA5.9 every one shares `objects`.
 
     Predicate                          Fields
     ─────────────────────────────────  ────────────────────────
@@ -970,7 +946,6 @@ theorem schedCtxRunQueue_shares_staleNotification :
     schedContextStoreConsistent        objects
     schedContextNotDualBound           objects
     schedContextRunQueueConsistent     scheduler, objects
-    blockingAcyclic                    objects
     lifecycleObjectTypeLockstep        objects, lifecycle
 
     Until WS-ZA ZA5.9 `registryInterfaceValid` read the service registry's own
@@ -984,7 +959,7 @@ theorem crossSubsystem_pairwise_coverage_complete :
     [ registryEndpointValid_fields, registryInterfaceValid_fields
     , noStaleEndpointQueueReferences_fields, noStaleNotificationWaitReferences_fields
     , schedContextStoreConsistent_fields, schedContextNotDualBound_fields
-    , schedContextRunQueueConsistent_fields, blockingAcyclic_fields
+    , schedContextRunQueueConsistent_fields
     , lifecycleObjectTypeLockstep_fields
     -- AF4-B + AM4: Kernel-checked `decide` (native_decide forbidden in
     -- production TCB).
@@ -1578,15 +1553,6 @@ theorem removeRunnable_preservesFieldsOutside (st : SystemState) (tid : SeLe4n.T
     | rfl
     | exact (hf (by decide)).elim
 
-/-- Joining a server's reply-waiter queue writes TCB link fields alone. -/
-theorem linkReplyWaiter_preservesFieldsOutside (st : SystemState) (w s : SeLe4n.ThreadId) :
-    preservesFieldsOutside ipcEndpointOp_modifiedFields st (st.linkReplyWaiter w s) := by
-  intro f hf
-  rw [SystemState.linkReplyWaiter_eq_objects]
-  cases f <;> first
-    | rfl
-    | exact (hf (by decide)).elim
-
 theorem storeTcbQueueLinks_preservesFieldsOutside
     (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
@@ -1873,9 +1839,7 @@ theorem endpointReceiveDual_preservesFieldsOutside
                            (storeTcbIpcStateAndMessage_preservesFieldsOutside _ _ _ _ _ hSender)
                            (preservesFieldsOutside_trans
                              (linkCallerReply_preservesFieldsOutside _ _ _ _ hLink)
-                             (preservesFieldsOutside_trans
-                               (storeTcbIpcStateAndMessage_preservesFieldsOutside _ _ _ _ _ hRecv)
-                               (linkReplyWaiter_preservesFieldsOutside _ _ _))))
+                               (storeTcbIpcStateAndMessage_preservesFieldsOutside _ _ _ _ _ hRecv)))
                      · cases hStep
              · -- a call that links no reply: the caller is made `Inactive`
                split at hStep
@@ -2051,23 +2015,22 @@ def crossSubsystemFieldSets : List (String × List StateField) :=
   , ("schedContextStoreConsistent", schedContextStoreConsistent_fields)
   , ("schedContextNotDualBound", schedContextNotDualBound_fields)
   , ("schedContextRunQueueConsistent", schedContextRunQueueConsistent_fields)
-  , ("blockingAcyclic", blockingAcyclic_fields)  -- AF1-B1
   , ("lifecycleObjectTypeLockstep", lifecycleObjectTypeLockstep_fields) ]  -- AM4 audit remediation
 
 /-- V6-A4 + Z9-E + AE5-C + AF1-B1 + AM4: the field-set table's size.
 
-    **9, while `crossSubsystemInvariant` has 10 conjuncts.**  The table
+    **8, while `crossSubsystemInvariant` has 9 conjuncts.**  The table
     predates `untypedRegionsDisjoint`, which was appended to the invariant
     without a matching `_fields` entry, so the pairwise disjointness analysis
-    below and every frame lemma derived from it cover 9 of the 10 predicates.
+    below and every frame lemma derived from it cover 8 of the 9 predicates.
     That is incompleteness, not unsoundness — nothing false is proved, and the
     uncovered predicate simply gets no frame lemma, so proofs needing it must
     establish it directly.  Found during the WS-RR RR0 review round and
     registered in `docs/REGISTERED_DEBT.md` (Registered debt index, C);
     closing it means adding `untypedRegionsDisjoint_fields` and redoing the
-    analysis over C(10,2) = 45 pairs. -/
+    analysis over C(9,2) = 36 pairs. -/
 theorem crossSubsystemFieldSets_count :
-    crossSubsystemFieldSets.length = 9 := by rfl
+    crossSubsystemFieldSets.length = 8 := by rfl
 
 /-! ### WS-RR RR7.19 — the two list families, joined
 
@@ -2300,7 +2263,7 @@ theorem crossSubsystemInvariant_objects_frame
     (hCarves : st'.cdt.carves = st.cdt.carves)
     (hInv : crossSubsystemInvariant st) :
     crossSubsystemInvariant st' := by
-  obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h9, h10, h11⟩ := hInv
+  obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hInv
   refine ⟨registryEndpointValid_holds st',
          registryInterfaceValid_frame st st' hSvcReg hIfaceReg h1i,
          noStaleEndpointQueueReferences_frame st st' hObjects h3,
@@ -2308,9 +2271,7 @@ theorem crossSubsystemInvariant_objects_frame
          schedContextStoreConsistent_frame st st' hObjects h6,
          schedContextNotDualBound_frame st st' hObjects h7,
          schedContextRunQueueConsistent_frame st st' hRunnable hObjects h8,
-         PriorityInheritance.blockingAcyclic_frame st st' h9
-           (fun tid => by simp [PriorityInheritance.blockingServer,
-             SystemState.getTcb?_frame hObjects]) (by rw [hObjects]), ?_, ?_⟩
+         ?_, ?_⟩
   · -- AM4-A: lifecycleObjectTypeLockstep frame-preserved.
     intro oid obj hObj'
     rw [hObjects] at hObj'
@@ -2325,8 +2286,8 @@ theorem crossSubsystemInvariant_objects_frame
 
 /-- X3-D (H-4) + Z9-D: **Cross-subsystem invariant composition tightness.**
 
-    The predicates of `crossSubsystemInvariant` that carry a field set (9 of
-    its 10; see `crossSubsystemFieldSets_count`) have C(9,2) = 36 interaction
+    The predicates of `crossSubsystemInvariant` that carry a field set (8 of
+    its 9; see `crossSubsystemFieldSets_count`) have C(8,2) = 28 interaction
     pairs. The 3 SchedContext predicates (Z9-A/B/C) all read `objects`, so
     they share with each other and with every other predicate: since WS-ZA
     ZA5.9 the service registry is read off the endpoints, so
@@ -2379,7 +2340,7 @@ theorem schedule_preserves_schedContextPredicates
 Phase AD4 of the WS-AD pre-release audit remediation strengthens the
 cross-subsystem invariant composition by adding operation-specific bridge
 lemmas that connect per-subsystem preservation proofs to the full
-10-predicate `crossSubsystemInvariant` bundle.
+9-predicate `crossSubsystemInvariant` bundle.
 
 ### Coverage Matrix (AD4-A)
 
@@ -2397,7 +2358,6 @@ The other predicates require per-subsystem post-state proofs:
 | `schedContextStoreConsistent` | objects |
 | `schedContextNotDualBound` | objects |
 | `schedContextRunQueueConsistent` | scheduler + objects |
-| `blockingAcyclic` | objects |
 | `lifecycleObjectTypeLockstep` | objects + lifecycle |
 | `untypedRegionsDisjoint` | objects + cdt (the carve records) |
 
@@ -2417,13 +2377,13 @@ read.
 | endpointReplyRecv |
 | notificationSignal |
 | notificationWait |
-| schedule |
-| handleYield |
-| timerTick |
-| switchDomain |
-| scheduleDomain |
-| suspendThread |
-| resumeThread |
+| scheduleEffectiveOnCore |
+| yieldOnCore |
+| timerTickOnCore |
+| switchDomainOnCore |
+| scheduleDomainOnCore |
+| suspendThreadOnCore |
+| resumeThreadOnCore |
 | cspaceMint |
 | cspaceCopy |
 | cspaceMove |
@@ -2434,8 +2394,8 @@ read.
 | schedContextConfigure |
 | schedContextBind |
 | schedContextUnbind |
-| setPriorityOp |
-| setMCPriorityOp |
+| setPriorityOnCore |
+| setMCPriorityOnCore |
 | vspaceMapPage |
 | vspaceUnmapPage |
 | setIPCBufferOp |
@@ -2449,14 +2409,14 @@ Each bridge lemma:
 2. Applies the frame lemma for `registryInterfaceValid` (`serviceRegistry` and
    `interfaceRegistry` unchanged)
 3. Takes caller-provided post-state proofs for the objects-reading predicates
-4. Reassembles the 10-predicate conjunction for `st'`
+4. Reassembles the 9-predicate conjunction for `st'`
 -/
 
 
 /-- AD4 (F-08) + AF1-B4: Core bridge — for any operation that modifies `objects`
     (and potentially `scheduler` or `objectIndex`) while preserving the two
     registries.  The caller provides post-state proofs for the objects-reading
-    predicates (including `blockingAcyclic`); `registryInterfaceValid` is
+    predicates; `registryInterfaceValid` is
     frame-preserved automatically.
 
     This is the foundational theorem that all per-operation bridges invoke. -/
@@ -2470,15 +2430,14 @@ theorem crossSubsystemInvariant_objects_change_bridge
     (hScStore : schedContextStoreConsistent st')
     (hScDual : schedContextNotDualBound st')
     (hScRunQ : schedContextRunQueueConsistent st')
-    (hBlockAcyclic : PriorityInheritance.blockingAcyclic st')
     (hLockstep : lifecycleObjectTypeLockstep st')
     (hUntypedDisj : untypedRegionsDisjoint st') :
     crossSubsystemInvariant st' := by
-  obtain ⟨_, h1i, _, _, _, _, _, _, _, _⟩ := hPre
+  obtain ⟨_, h1i, _, _, _, _, _, _, _⟩ := hPre
   exact ⟨registryEndpointValid_holds st',
          registryInterfaceValid_frame st st' hSvcReg hIfaceReg h1i,
          hEndpointQ, hNotifWait,
-         hScStore, hScDual, hScRunQ, hBlockAcyclic, hLockstep, hUntypedDisj⟩
+         hScStore, hScDual, hScRunQ, hLockstep, hUntypedDisj⟩
 
 -- ============================================================================
 -- AD4-B: IPC operation cross-subsystem bridge lemmas
@@ -2562,10 +2521,10 @@ WS-AN AN6-F addresses five CX MEDIUM items from the v0.30.6 audit:
   CX-M03 retirement note in §"Single-core boot witness — RETIRED" below;
   the replacement lives on the boot side to avoid an import cycle.
 
-- **CX-M04** (`archInvariantBundle_interruptsEnabled_all_eight`): composes
-  the eight individual `_preserves_interruptsEnabled` theorems from
+- **CX-M04** (`archInvariant_interruptsEnabled_bundle`): composes
+  the seven individual `_preserves_interruptsEnabled` theorems from
   `ExceptionModel.lean` into a single discoverable conjunction. Makes the
-  eight-way IE-preservation property queriable at a single name.
+  seven-way IE-preservation property queriable at a single name.
 
 - **CX-M05** (positive-state smoke test): a `#eval`-based witness and a
   runtime test in `tests/Ak7RegressionSuite.lean` asserting that a
@@ -2709,8 +2668,8 @@ the boot-side replacement (SM4.E.3/E.4/E.5). -/
 /-! ## AN6-F (CX-M04): pointer to the substantive bundle
 
 The substantive composition theorem lives at
-`SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_all_eight_bundle`
-(in `Architecture/ExceptionModel.lean`), packaging the eight individual
+`SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_bundle`
+(in `Architecture/ExceptionModel.lean`), packaging the seven individual
 `_preserves_interruptsEnabled` theorems (AG5-G) into a single
 `InterruptsEnabledPreservationBundle` structure inhabited for every
 `SystemState`.
@@ -2732,10 +2691,9 @@ Component map:
 2. `restoreIncomingContext_preserves_interruptsEnabled`
 3. `setCurrentThread_preserves_interruptsEnabled`
 4. `interruptDispatchSequence_preserves_interruptsEnabled_spurious`
-5. `chooseThread_preserves_interruptsEnabled`
-6. `schedule_preserves_interruptsEnabled`
-7. `timerTick_preserves_interruptsEnabled`
-8. `handleInterrupt_timer_preserves_interruptsEnabled`
+5. `scheduleEffectiveOnCore_preserves_interruptsEnabled`
+6. `timerTickOnCore_preserves_interruptsEnabled`
+7. `handleInterrupt_timer_preserves_interruptsEnabled`
 -/
 
 /-! ## WS-RC R4 structural-fix discharge markers (LANDED)

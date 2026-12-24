@@ -70,7 +70,7 @@ def higherBandExhausted (trace : SchedulerTrace) (st : SystemState)
   ∀ tid,
     tid ∈ (st.scheduler.runQueueOnCore bootCoreId).toList →
     (match resolveEffectivePriority st tid with
-     | some (p, _, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
+     | some (p, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
      | none => False) →
     eventuallyExits trace tid startIdx
 
@@ -82,7 +82,7 @@ theorem higherBandExhausted_when_no_higher
     (targetDomain : DomainId) (startIdx : Nat)
     (hNoHigher : ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).toList →
       match resolveEffectivePriority st tid with
-      | some (p, _, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
+      | some (p, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
       | none => True) :
     higherBandExhausted trace st targetPrio targetDomain startIdx := by
   intro tid hMem hMatch
@@ -145,7 +145,7 @@ def higherBandExhaustedOnCore (trace : SchedulerTrace) (st : SystemState)
   ∀ tid,
     tid ∈ (st.scheduler.runQueueOnCore c).toList →
     (match resolveEffectivePriority st tid with
-     | some (p, _, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
+     | some (p, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
      | none => False) →
     eventuallyExitsOnCore trace tid startIdx c
 
@@ -163,7 +163,7 @@ theorem higherBandExhaustedOnCore_when_no_higher
     (targetDomain : DomainId) (startIdx : Nat) (c : CoreId)
     (hNoHigher : ∀ tid, tid ∈ (st.scheduler.runQueueOnCore c).toList →
       match resolveEffectivePriority st tid with
-      | some (p, _, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
+      | some (p, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
       | none => True) :
     higherBandExhaustedOnCore trace st targetPrio targetDomain startIdx c := by
   intro tid hMem hMatch

@@ -503,8 +503,8 @@ private def row_replyCapInvalid_unlinked_reply : KernelErrorRejection :=
     scenarioTag   := "AN11A.3.replyCapInvalid.unlinked_reply"
     scenarioDesc  := "SeLe4n.Testing.replyStateAsCurrent refuses a reply through a" ++
                      " capability to a reply object that links no caller"
-    runScenario   := fun _ => replyFixtureRun false (.blockedOnReply (ObjId.ofNat 130) none)
-    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
+    runScenario   := fun _ => replyFixtureRun false (.blockedOnReply (ObjId.ofNat 130))
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130)) }
 
 /-- Row: `endpointReply` on a `.ready` target rejects with
 `.replyCapInvalid` (target is not in any blocking state). -/
@@ -516,7 +516,7 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
                      " .blockedOnReply (e.g., `.ready`); guards against" ++
                      " confused-deputy on stale reply caps"
     runScenario   := fun _ => replyFixtureRun true .ready
-    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130)) }
 
 -- ============================================================================
 -- AN11-A.4 — IPC / SchedContext / Lifecycle error path variants
@@ -618,18 +618,19 @@ private def row_truncatedMessage_configure_four_words : KernelErrorRejection :=
         (mkDecoded #[rv 1000, rv 10000, rv 0, rv 0]
           (syscallId := SyscallId.schedContextConfigure))) }
 
-/-- Row: `validatePriorityAuthority` rejects priority above
-`maxHardwarePriority` with `.illegalAuthority` (AK8-D / C-M05). -/
-private def row_illegalAuthority_priority_over_hw : KernelErrorRejection :=
-  { syscall       := "validatePriorityAuthority"
-    expectedError := .illegalAuthority
-    scenarioTag   := "AN11A.4.illegalAuthority.priority_over_hw"
-    scenarioDesc  := "AK8-D (C-M05): targetPriority above the platform's" ++
-                     " 8-bit hardware priority register width is rejected"
+/-- Row: a priority above 255 is refused by the decode, as seL4 refuses it: a
+priority the kernel holds is a byte. -/
+private def row_invalidArgument_priority_over_byte : KernelErrorRejection :=
+  { syscall       := "decodeSetPriorityArgs"
+    expectedError := .invalidArgument 0
+    scenarioTag   := "priority.invalidArgument.over_byte"
+    scenarioDesc  := "a priority of 256, one past the largest, is refused"
     runScenario   := fun _ =>
-      let caller : TCB := { mkTcb 80 with maxControlledPriority := ⟨10⟩ }
-      SeLe4n.Kernel.SchedContext.PriorityManagement.validatePriorityAuthority caller
-        (SeLe4n.Priority.mk 256) }
+      runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSetPriorityArgs
+        (mkDecoded #[rv 256] (syscallId := SyscallId.tcbSetPriority)))
+    control       := some fun _ =>
+      runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSetPriorityArgs
+        (mkDecoded #[rv 255] (syscallId := SyscallId.tcbSetPriority))) }
 
 /-- Row: `validatePriorityAuthority` rejects priority above caller's MCP
 with `.illegalAuthority`. -/
@@ -970,7 +971,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_rangeError_budget_over_period,
     row_rangeError_extra_refills_over_max,
     row_truncatedMessage_configure_four_words,
-    row_illegalAuthority_priority_over_hw,
+    row_invalidArgument_priority_over_byte,
     row_illegalAuthority_over_mcp,
     row_invalidTypeTag,
     -- AN11-A.5 architecture / residual

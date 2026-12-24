@@ -227,9 +227,7 @@ because holdership is a question about a footprint (`lockSetHeld`) and the
 extension now refuses to act on a chain it does not hold.  `none` is the honest
 answer for a list this domain cannot acquire correctly, and it is safe: the
 caller keeps whatever coarser serialisation it already has, exactly as an
-undeclared footprint leaves it.  A walked chain never repeats a key
-(`chainLockSeq_keys_nodup`), so the arm is unreachable on a chain the walker
-produced and reachable only on a list nothing in the tree builds. -/
+undeclared footprint leaves it. -/
 def ofList? (pairs : List (LockKey × AccessMode)) : Option LockSet :=
   if h : (pairs.map (·.fst)).Nodup then some ⟨pairs, h⟩ else none
 
@@ -909,7 +907,7 @@ the *new* caller's SchedContext (`boundThread := tid`).  That object is provably
 not the returned one (two threads cannot be bound to one context), and it is not
 an edge case: the receiver is `.unbound` at that point precisely because the
 return just made it so, which is the passive-server loop's steady state.  The
-eleventh member is the **recorded server's** own TCB, which the return writes
+eleventh member is the **context holder's** own TCB, which the return writes
 `.unbound`; it merges with the replier's on a non-delegated reply and is a
 distinct key exactly when the reply capability was delegated.
 
@@ -932,18 +930,15 @@ plan's D21 records for its own move of this constant.
 
 *Some members are only distinct on states the invariants exclude* — the
 donation discipline makes the original owner the answered caller, and a
-non-delegated reply makes the recorded server the replier, in both cases where
+non-delegated reply makes the context holder the replier, in both cases where
 `insertOrMerge`'s key merge collapses two into one — but a declared footprint
 bounds the union over **all** argument values, not over the reachable ones, so
 the honest constant is the one the definition can produce.
 
 **The cost, stated rather than implied.**  This constant is the WCRT headline's
 first factor (`maxLockSetSize · (numCores − 1) · tCs`), so each raise narrows the
-per-lock critical section the 1 ms budget allows: 37 µs at nine, 30 µs at eleven,
-25 µs at thirteen, 23 µs at fourteen, 20 µs at sixteen, 15 µs at twenty-one and
-twenty-two, 14 µs at twenty-three, 13 µs at twenty-four, 12 µs at
-twenty-seven, 11 µs at twenty-eight, twenty-nine and thirty, and 10 µs at thirty-one and thirty-two (`admissibleCriticalSection_rpi5Tick`), widening the CC-5 contention bound in
-proportion each time.
+per-lock critical section the 1 ms budget allows (`admissibleCriticalSection_rpi5Tick`)
+and widens the CC-5 contention bound in proportion.
 
 At the value above, the declared lock-set ceiling is **32**, the RPi5 tick admits **10 µs** per lock, and the uniform 60 µs envelope is **5760 µs**.
 The figure is *derived* from this constant and must be
@@ -1006,12 +1001,12 @@ transition, so when the endpoint has no queued sender it runs
 `cleanupPreReceiveDonationChecked` on the **invoking** thread — and the arm's
 own donation return runs *after* the receive leg, so the invoker still carries
 whatever `.donated` binding it entered with.  On a non-delegated reply the
-recorded server *is* the invoker and the reply leg has just made it `.unbound`,
+context holder *is* the invoker and the reply leg has just made it `.unbound`,
 so that second pop is inert; **delegation is exactly what breaks the
 coincidence**, and WS-OD OD3.5 retired the refusal
 (`lockSetForSyscall_replyRecv_delegated`) that used to keep the delegated shape
 out of the declared set altogether.  Two threads cannot be bound to one
-scheduling context, so the recorded server's five members provably never alias
+scheduling context, so the context holder's five members provably never alias
 the invoker's: a delegated `.replyRecv` wrote a SchedContext, the previous
 owner's TCB and two Reply objects under **no** declared lock, on the tree's
 most-travelled IPC path.  The five members are the same five
@@ -1082,14 +1077,8 @@ answered caller, as seL4-MCS `reply_pop` does — and the ceiling was left where
 the later raises below put it, since it is an upper bound and the arity under it
 only fell.
 
-**WS-ZA ZA4.6 takes it to twenty-seven**, for the reply-waiter queue that
-priority inheritance walks: the reply leg's `unlinkReplyWaiter` links the
-answered caller's predecessor and successor past it, and the receive leg's call
-rendezvous relinks the replier's old head (`linkReplyWaiter`), three TCBs no
-member covered.  The reachable figures move with it, by three on a rendezvous and
-by two on a blocking receive, where no caller is linked; the admissible section
-becomes `1000 / (27 · 3) = 12` µs, and the uniform 60 µs envelope moves
-4320 → 4860 µs.
+**WS-ZA ZA4.6 took it to twenty-seven**, for three TCBs of a per-server list of
+reply-blocked callers; `v0.37.186` drops that list and those members (below).
 
 **WS-ZA ZA4.7 takes it to twenty-eight**, for the CSpace root of the sender a
 receive dequeues: a blocked sender's extra capabilities are looked up at the
@@ -1147,7 +1136,17 @@ that resolves a capability already names.  The arms that read an extra
 capability's object (`tcbSetSpace`'s six members, the service, audit and
 declassify footprints) stay far below the reply-receive's, so the widest
 footprint is still `.replyRecv` at thirty-two and the 60 µs envelope stays at
-5760 µs. -/
+5760 µs.
+
+**Dropping the reply-waiter lists leaves it at thirty-two** (`v0.37.186`): a
+blocked caller names its reply object alone, as in seL4, so no footprint
+declares the answered caller's recorded server, a server's list head or a
+waiter's two list neighbours.  The widest IPC footprint falls to twenty-eight,
+the receive that cancels the holder of its reply object
+(`lockSet_receiveCancellingHolder`): the receive's sixteen members, the cancel's
+ten and two more.  The widest footprint is now a retype's, at its base and one
+lock per object of a full window (`retypeFanOutLimit`), which the ceiling is
+kept for: lowering it would lower the count a user program may ask for. -/
 def maxLockSetSize : Nat := 32
 
 /-- **The members of a carve's footprint that are not its children**

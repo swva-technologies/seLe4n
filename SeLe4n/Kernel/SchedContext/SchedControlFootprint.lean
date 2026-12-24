@@ -179,8 +179,8 @@ theorem schedContextConfigureWriteSet_of_move {st stM : SystemState} {core : Cor
     (hM : setThreadCpuAffinityWithMigration st t (some core) core = .ok (stM, sgi))
     (d : CoreId) (hd : d ∈ schedContextConfigureWriteSet stM scObjId) :
     d = core ∨ d ∈ schedContextConfigureWriteSet st scObjId := by
-  obtain ⟨-, hHomeT, -⟩ :=
-    SchedContextOps.setThreadCpuAffinityWithMigration_chainShape hInv hM
+  obtain ⟨-, hHomeT⟩ :=
+    SchedContextOps.setThreadCpuAffinityWithMigration_homeCores hInv hM
   obtain ⟨scM, hScM, hBM⟩ := schedContextBoundThread?_of_move hInv hSc hM
   have hBT : SchedContextOps.schedContextBoundThread? stM scObjId = some t := by
     unfold SchedContextOps.schedContextBoundThread?; rw [hScM]; exact hBM.trans hB
@@ -198,7 +198,7 @@ theorem schedContextConfigureReplenishCores_of_move {st stM : SystemState} {core
     (hM : setThreadCpuAffinityWithMigration st t (some core) core = .ok (stM, sgi))
     (d : CoreId) (hd : d ∈ schedContextConfigureReplenishCores stM scObjId) :
     d = core ∨ d ∈ schedContextConfigureReplenishCores st scObjId := by
-  obtain ⟨-, hHomeT, -⟩ := SchedContextOps.setThreadCpuAffinityWithMigration_chainShape hInv hM
+  obtain ⟨-, hHomeT⟩ := SchedContextOps.setThreadCpuAffinityWithMigration_homeCores hInv hM
   have hRel := SchedContextOps.setThreadCpuAffinityWithMigration_releaseCoresMoveOnlyTo hInv hM
   obtain ⟨scM, hScM, hBM⟩ := schedContextBoundThread?_of_move hInv hSc hM
   unfold schedContextConfigureReplenishCores at hd ⊢

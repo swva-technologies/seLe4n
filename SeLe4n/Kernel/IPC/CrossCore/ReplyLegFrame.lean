@@ -9,9 +9,9 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnInPlace
 /-!
 # The reply leg's frame
 
-What the in-place reply leg (`storeReplyRendezvousReady`) writes and keeps:
+What the in-place reply leg (`storeReplyLegReady`) writes and keeps:
 the caller woken and its reply object consumed, every other object agreeing
-off its run-queue links (`storeReplyRendezvousReady_agree`), the stasher test
+off its run-queue links (`storeReplyLegReady_agree`), the stasher test
 read through the frame (`stasherTestAt`), and the IPC state a later write
 carries (`ipcStateCarried`).  The reply, the reply-receive's legs and the
 take arms read these facts; the reply-receive's own leg equalities are
@@ -31,14 +31,14 @@ theorem objects_modifyObject_self (s : SystemState) (k : SeLe4n.ObjId) (F : Kern
 
 /-- **Off the answered caller and its reply object, the reply's writes touch
 only links.** -/
-theorem storeReplyRendezvousReady_agree (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeReplyLegReady_agree (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
     (hU : replyFrameUncut st rid)
     (x : SeLe4n.ObjId) (hxc : x ≠ c.toObjId) (hxr : x ≠ rid.toObjId) :
-    ((storeReplyRendezvousReady st c server rid).objects[x]?).map KernelObject.withoutRunLinks =
+    ((storeReplyLegReady st c rid).objects[x]?).map KernelObject.withoutRunLinks =
       (st.objects[x]?).map KernelObject.withoutRunLinks := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+  unfold storeReplyLegReady
   dsimp only
   rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
@@ -47,8 +47,7 @@ theorem storeReplyRendezvousReady_agree (st : SystemState) (c server : SeLe4n.Th
   have hF1 : (st.updateTcb c receiverReady).objects.findsKey c.toObjId = true := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
     exact (SystemState.mapTcbInPlace_keepsFinds _ _ _ _).trans hFC
-  rw [SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ c server x,
-    objects_updateTcb_ne _ _ _ x hxc, objects_modifyObject_ne _ _ _ x hxr,
+  rw [objects_updateTcb_ne _ _ _ x hxc, objects_modifyObject_ne _ _ _ x hxr,
     enqueueRunnableOnCore_agree_of_findsKey _ _ c (receiverReady ct) hT1
       (by simp [receiverReady]) hF1 x,
     objects_updateTcb_ne _ _ _ x hxc]
@@ -66,16 +65,15 @@ theorem agreeAt_tcb {s s' : SystemState} {x : SeLe4n.ObjId} {t : TCB}
       exact ⟨t', rfl, ht⟩
 
 /-- The reply's writes keep every key where it is found. -/
-theorem storeReplyRendezvousReady_keepsFinds (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeReplyLegReady_keepsFinds (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId)
     (hFC : st.objects.findsKey c.toObjId = true) :
-    (storeReplyRendezvousReady st c server rid).objectsKeepFinds st := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+    (storeReplyLegReady st c rid).objectsKeepFinds st := by
+  unfold storeReplyLegReady
   dsimp only
   have hK1 : (st.updateTcb c receiverReady).objectsKeepFinds st := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
     exact SystemState.mapTcbInPlace_keepsFinds _ _ _
-  refine (unlinkReplyWaiter_keepsFinds _ c server).trans ?_
   rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
   refine (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans ?_
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -85,13 +83,13 @@ theorem storeReplyRendezvousReady_keepsFinds (st : SystemState) (c server : SeLe
   exact (enqueueRunnableOnCore_keepsFinds _ _ c ((hK1 _).trans hFC)).trans hK1
 
 /-- The reply's writes leave its reply object consumed. -/
-theorem storeReplyRendezvousReady_reply (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeReplyLegReady_reply (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (rp : Reply)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hNe : rid.toObjId ≠ c.toObjId)
     (hU : replyFrameUncut st rid) :
-    (storeReplyRendezvousReady st c server rid).objects[rid.toObjId]? = some (.reply rp.consumed) := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+    (storeReplyLegReady st c rid).objects[rid.toObjId]? = some (.reply rp.consumed) := by
+  unfold storeReplyLegReady
   dsimp only
   rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
@@ -103,19 +101,18 @@ theorem storeReplyRendezvousReady_reply (st : SystemState) (c server : SeLe4n.Th
   have hA2 := enqueueRunnableOnCore_agree_of_findsKey _
     (determineTargetCore (st.updateTcb c receiverReady) c) c (receiverReady ct) hT1
       (by simp [receiverReady]) hF1
-  refine (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ c server).get_reply_iff.mpr ?_
   rw [objects_updateTcb_ne _ _ _ _ hNe, objects_modifyObject_self _ _ _,
     hA2.get_reply_iff.mpr (by rw [objects_updateTcb_ne _ _ _ _ hNe]; exact hRp)]
   rfl
 
 /-- The answered caller is still a thread after the reply's writes. -/
-theorem storeReplyRendezvousReady_caller (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeReplyLegReady_caller (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
     (hNe : rid.toObjId ≠ c.toObjId) :
-    ∃ t, (storeReplyRendezvousReady st c server rid).objects[c.toObjId]? = some (.tcb t) ∧
+    ∃ t, (storeReplyLegReady st c rid).objects[c.toObjId]? = some (.tcb t) ∧
       t.ipcStateCode = (receiverReady ct).ipcStateCode := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+  unfold storeReplyLegReady
   dsimp only
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
@@ -140,12 +137,10 @@ theorem storeReplyRendezvousReady_caller (st : SystemState) (c server : SeLe4n.T
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ c (fun t => { t with replyObjectCode := 0 })]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mp
       (by rw [SystemState.mapTcbInPlace_getTcb?_self, h3]; rfl)
-  obtain ⟨t5, h5, e5⟩ := (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ c server).get_tcb h4'
-  refine ⟨t5, h5, ?_⟩
-  have a5 := congrArg TCB.ipcStateCode e5
+  refine ⟨_, h4', ?_⟩
   have a2 := congrArg TCB.ipcStateCode e2
-  simp only [TCB.withoutRunLinks] at a5 a2
-  rw [a5]; exact a2
+  simp only [TCB.withoutRunLinks] at a2
+  exact a2
 
 end ReplyFrame
 
@@ -477,41 +472,6 @@ theorem ipcStateCarried_mapTcbInPlace (s : SystemState) (r : SeLe4n.ThreadId) (g
     subst this
     exact ⟨g x, by rw [SystemState.mapTcbInPlace_getTcb?_self, hx]; rfl, hg x⟩
   · exact ⟨x, by rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ e]; exact hx, rfl⟩
-
-theorem updatePipBoostOnCore_ipcStateCarried (s : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
-    ipcStateCarried s (PriorityInheritance.updatePipBoostOnCore s c t) := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  split
-  · dsimp only
-    split
-    · exact fun _ x hx => ⟨x, hx, rfl⟩
-    · rw [SystemState.updateTcb_eq_mapTcbInPlace s t
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode s t })]
-      refine ((ipcStateCarried_mapTcbInPlace s t
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode s t })
-        (fun _ => rfl)).trans ?_).trans
-        (ipcStateCarried_of_objects_eq (markKeyChangeParts_objects _ _ _ _ _))
-      split
-      · exact ipcStateCarried_of_agree
-          (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ _ _ _)
-      · exact fun _ x hx => ⟨x, hx, rfl⟩
-  · exact fun _ x hx => ⟨x, hx, rfl⟩
-
-theorem propagatePipChainCrossCore_ipcStateCarried (s : SystemState) (t : SeLe4n.ThreadId)
-    (ec : CoreId) :
-    ipcStateCarried s (PriorityInheritance.propagatePipChainCrossCore s t ec).1 := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  dsimp only
-  generalize s.objects.size = fuel
-  induction fuel generalizing s t with
-  | zero => exact fun _ x hx => ⟨x, hx, rfl⟩
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    split
-    · exact (updatePipBoostOnCore_ipcStateCarried s _ t).trans
-        (ih _ _)
-    · exact updatePipBoostOnCore_ipcStateCarried s _ t
 
 /-- Staging a thread other than the one a delivered frame is written to is the
 identity when that thread is blocked. -/

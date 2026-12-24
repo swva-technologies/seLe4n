@@ -48,14 +48,8 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     case isFalse hA =>
       have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
       have S2 : QueueLabelsFrame st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact S1.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt))
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.trans (of_frame (RecordsFrame.descheduleAt _ vtid.val
         (placedCoreOf? st vtid.val) S2.invExt))
       have S4 := S3.trans (show QueueLabelsFrame _
@@ -68,7 +62,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
       exact S7.trans (of_frame (RecordsStep.suspendRescheduleOnCore S7.invExt hStep))
 
-/-- The resume's ready mark: the restore, then the thread state and boost. -/
+/-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (Lifecycle.Suspend.resumeReadyMidState st t) := by
   have S := restoreToReadyStaging st t false hInv

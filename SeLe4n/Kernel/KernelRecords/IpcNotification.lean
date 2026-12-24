@@ -210,7 +210,7 @@ theorem ready {st st' : SystemState} (F : RecordsCoreFrame st st') {t : SeLe4n.T
     (h : ∀ x, st.getTcb? t = some x → x.ipcState = .ready) :
     ∀ x, st'.getTcb? t = some x → x.ipcState = .ready := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
-  rw [← (TcbRecordView.core_eq hv).2.1]; exact h y hy
+  rw [← (TcbRecordView.core_eq hv).1]; exact h y hy
 
 end RecordsCoreFrame
 

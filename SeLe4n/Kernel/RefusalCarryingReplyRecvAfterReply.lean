@@ -21,16 +21,14 @@ stopped in, as `replyRecvTransferOnCoreR` carries it for the entry order.
 seL4's `handleInvocation` has completed the reply before `handleRecv` looks the
 receive capability up, so a refusal of that lookup leaves the reply's effects
 as they are.  Both arms give it one outcome, the nothing-received outcome of
-D53 (the holder's deschedule where the pop handed a context back, and the
-recorded server's priority-inheritance reversion):
+D53 (the holder's deschedule where the pop handed a context back):
 
 * in the composite, the pop defers the deschedule, so a refusal of the
   receive's endpoint reports `replyRecvNothingReceived` on the state the
   caller's answer left, as a refused receive leg does;
 * where the receive completes a bound notification, the reply is the `.reply`
   arm's transition (`replyTransferOnCoreChecked`), whose pop deschedules the
-  holder (`applyReplyDonationOnCore`) and whose tail reverts the recorded
-  server's priority inheritance (`endpointReplyCrossCoreDispatch`): the state
+  holder (`applyReplyDonationOnCore`, in `endpointReplyCrossCoreDispatch`): the state
   it returns is already that outcome, and a later refusal carries it as it is.
 -/
 

@@ -52,7 +52,7 @@ structure LendersDispatchPremises (ctx : LabelingContext) (decoded : SyscallDeco
     LendersPremises (endpointCallWithCapsOnCore epId tid
       (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) ec st).1
   receive : ∀ epId, cap.target = .object epId →
-    ReceiveLendersPremises (cancelRecvBusyReply ctx tid gate decoded ec st) tid gate decoded
+    ReceiveLendersPremises (cancelRecvBusyReply ctx tid gate decoded st) tid gate decoded
       epId ec
   replyRecv : ∀ epId rid prevCaller replyBadge replyGrant, cap.target = .object epId →
     resolveReplyRecvReply gate decoded st = .ok (some (rid, prevCaller, replyBadge, replyGrant)) →

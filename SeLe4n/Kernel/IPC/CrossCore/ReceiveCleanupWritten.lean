@@ -254,12 +254,10 @@ nothing. -/
       match st.getTcb? holder with
       | none => st
       | some ht =>
-        let op := ot.boostedPriority
-        let od := ot.deadline
+        let op := ot.priority
         let odom := ot.domain
         let oe := hasSufficientBudget st ot
-        let hp := ht.boostedPriority
-        let hd := ht.deadline
+        let hp := ht.priority
         let hdom := ht.domain
         let he := hasSufficientBudget st ht
         let s1 := st.updateSchedContext scId fun s =>
@@ -269,7 +267,7 @@ nothing. -/
         let s5 := s4.updateTcb holder fun t =>
           { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
         markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
-          (markCandidacyGainFor s5 owner oe) owner op od odom) holder he) holder hp hd hdom
+          (markCandidacyGainFor s5 owner oe) owner op odom) holder he) holder hp hdom
 
 /-- **A donation pop of a context heading no stack that succeeds is the
 written one** (`returnDonatedSchedContextNoStack`), for an owner that is not

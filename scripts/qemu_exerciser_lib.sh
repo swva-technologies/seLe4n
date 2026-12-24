@@ -339,9 +339,12 @@ for driver in drivers:
         # 23, 2256).
         # WS-SX SX53.3: an untyped keeps no child records, so every carve is 2
         # cells fewer (the list cell and the record).
+        # WS-SX SX53.3: a thread holds no boost, no band links and no waiter
+        # list, and its priority is a byte: 1880 bytes (was 1976).  A context's
+        # release queue is linked both ways: one word more, 312 bytes (was 304).
         carve_cells = {
             "endpoint/0": (3, 144), "notification/0": (3, 160), "reply/0": (3, 88),
-            "tcb/0": (8, 1976), "sched-context/7": (3, 304), "cnode/2": (6, 728),
+            "tcb/0": (8, 1880), "sched-context/7": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64),
             "asid-pool/0": (4, 8248),

@@ -260,7 +260,7 @@ theorem storeAndQueueWrite.runEnqueueOnCore (st : SystemState) (c : CoreId)
 observable thread's shows on its core's filtered queue, appended unless it is
 already there, which the filtered queue shows, whatever priority each run
 inserts it at (the filtered queue is read in first-in first-out order, so the
-priority, which reads the erased boost, is no view's); the two runs must also agree on
+priority is no view's); the two runs must also agree on
 whether the enqueue is admitted at all (`runEnqueueAdmits`), which reads the
 thread's run-core word, a field the projection erases. -/
 theorem runEnqueueOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : CoreId)
@@ -376,6 +376,20 @@ theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : UInt
     | some o => cases o <;> rfl
   · rfl
 
+/-- A predecessor link rewritten, anywhere, is erased. -/
+theorem releaseSetPrev (st : SystemState) (n p : UInt64) :
+    releaseSlotAgrees ctx observer s (st.releaseSetPrev n p) st := by
+  unfold SystemState.releaseSetPrev
+  split
+  · rfl
+  · unfold releaseSlotAgrees
+    rw [SystemState.objects_mapSchedContextInPlace]
+    split
+    · cases st.objects[s.toObjId]? with
+      | none => rfl
+      | some o => cases o <;> rfl
+    · rfl
+
 /-- Context `s` rewritten in its slot in both runs, by rewrites that keep two
 contexts projecting the same. -/
 theorem mapSelf {a b : SystemState} (g₁ g₂ : SchedContext → SchedContext)
@@ -435,9 +449,9 @@ theorem project_leaveRelease (x : SchedContext) :
       SystemState.mapSchedContextObject SchedContext.leaveRelease
         (projectKernelObject ctx observer (.schedContext x)) := rfl
 
-theorem project_joinRelease (c : CoreId) (n : UInt64) (t : UInt64) (x : SchedContext) :
-    projectKernelObject ctx observer (.schedContext (x.joinRelease c n t)) =
-      SystemState.mapSchedContextObject (SchedContext.joinRelease c 0 t)
+theorem project_joinRelease (c : CoreId) (n p : UInt64) (t : UInt64) (x : SchedContext) :
+    projectKernelObject ctx observer (.schedContext (x.joinRelease c n p t)) =
+      SystemState.mapSchedContextObject (SchedContext.joinRelease c 0 0 t)
         (projectKernelObject ctx observer (.schedContext x)) := rfl
 
 /-- The unlink of a queued context writes it off the queue, and a successor
@@ -448,20 +462,30 @@ theorem releaseUnlinkOn_slot (a : SystemState) (c : CoreId) (hq : a.releaseQueue
   unfold SystemState.releaseUnlinkOn
   rw [if_pos hq]
   dsimp only
+  have h1 : ∀ n p, releaseSlotAgrees ctx observer s
+      ((a.releaseSetPrev n p).mapSchedContextInPlace s SchedContext.leaveRelease)
+      (a.mapSchedContextInPlace s SchedContext.leaveRelease) := fun n p =>
+    mapSelf _ _ (fun x y e => by rw [project_leaveRelease, project_leaveRelease, e])
+      (releaseSetPrev a n p)
   split
-  · rfl
-  · exact withReleaseNext _ _ _
+  · exact h1 _ _
+  · exact (withReleaseNext _ _ _).trans (h1 _ _)
 
 /-- The link-in writes the context on the queue at its place before a
 successor, and a successor link the projection erases. -/
 theorem releaseLinkIn_slot (a : SystemState) (c : CoreId) (t : UInt64) :
-    ∃ n, releaseSlotAgrees ctx observer s (a.releaseLinkIn c s t)
-      (a.mapSchedContextInPlace s (SchedContext.joinRelease c n t)) := by
+    ∃ n p, releaseSlotAgrees ctx observer s (a.releaseLinkIn c s t)
+      (a.mapSchedContextInPlace s (SchedContext.joinRelease c n p t)) := by
   unfold SystemState.releaseLinkIn
   dsimp only
+  have h1 : ∀ n p q, releaseSlotAgrees ctx observer s
+      ((a.releaseSetPrev n q).mapSchedContextInPlace s (SchedContext.joinRelease c n p t))
+      (a.mapSchedContextInPlace s (SchedContext.joinRelease c n p t)) := fun n p q =>
+    mapSelf _ _ (fun x y e => by rw [project_joinRelease, project_joinRelease, e])
+      (releaseSetPrev a n q)
   split
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, withReleaseNext _ _ _⟩
+  · exact ⟨_, _, h1 _ _ _⟩
+  · exact ⟨_, _, (withReleaseNext _ _ _).trans (h1 _ _ _)⟩
 
 end releaseSlotAgrees
 
@@ -498,8 +522,8 @@ theorem releaseInsertOn_pair {a b : SystemState} (c : CoreId) (t : UInt64)
   rw [hAny, hNone]
   split
   · exact h
-  · obtain ⟨n₁, h₁⟩ := releaseLinkIn_slot (ctx := ctx) (observer := observer) (s := s) a c t
-    obtain ⟨n₂, h₂⟩ := releaseLinkIn_slot (ctx := ctx) (observer := observer) (s := s) b c t
+  · obtain ⟨n₁, p₁, h₁⟩ := releaseLinkIn_slot (ctx := ctx) (observer := observer) (s := s) a c t
+    obtain ⟨n₂, p₂, h₂⟩ := releaseLinkIn_slot (ctx := ctx) (observer := observer) (s := s) b c t
     exact h₁.trans ((mapSelf _ _ (fun x y e => by
       rw [project_joinRelease, project_joinRelease, e]) h).trans h₂.symm)
 

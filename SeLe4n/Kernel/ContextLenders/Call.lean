@@ -17,8 +17,8 @@ WS-SX SX8.  seL4's `sendIPC` for a Call: the rendezvous (`endpointCallOnCore`,
 which links the caller on the reply object its server stashed), the capability
 transfer, then — where the call links a reply — the
 context's donation to the passive server (`donateSchedContext`, a frame
-pushed with the caller as its lender), the replenishment migration and the
-priority walk.  The fault delivery and the syscall's `.call` arm both run it.
+pushed with the caller as its lender) and the replenishment migration.  The fault
+delivery and the syscall's `.call` arm both run it.
 
 The donation reads the chain facts at the state the rendezvous leaves
 (`LendersPremises`), as `Stage.lean` describes.  The lend is seL4-MCS's,
@@ -58,25 +58,6 @@ theorem receiveTransferCaps {req : Option (Capability × Array SeLe4n.CPtr)}
     simp only [TCB.withoutLinks] at a b
     rw [a, b]
   · rw [h1, h2]; rfl
-
-/-- The priority walk writes thread records and the scheduler only. -/
-theorem propagatePipChainCrossCore (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.propagatePipChainCrossCore st t ec fuel).1 := by
-  have key : ∀ x : SeLe4n.ObjId, ∀ o : KernelObject,
-      (PriorityInheritance.propagatePipChainCrossCore st t ec fuel).1.objects[x]? = some o →
-      (∀ t, o ≠ .tcb t) → st.objects[x]? = some o := by
-    intro x o hx hT
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st t ec hInv x with
-      e | ⟨_, post, -, hPost, -⟩
-    · rw [← e]; exact hx
-    · rw [hPost] at hx; cases hx; exact absurd rfl (hT post)
-  refine chainObjectsKept.of_words (fun x r hx => key x _ hx (fun _ h => by cases h))
-    (fun x sc hx => key x _ hx (fun _ h => by cases h)) (fun x => ?_)
-  rcases PriorityInheritance.propagatePipChainCrossCore_keepsScBindingAt fuel st t ec hInv x with
-    e | ⟨pre, post, h1, h2, hS, hO⟩
-  · rw [e]
-  · rw [h1, h2]; simp only [objBindingWords, hS, hO]
 
 end chainObjectsKept
 
@@ -164,7 +145,7 @@ theorem endpointCallWithCapsOnCore_preserves_lendingLabelsEqual {ctx : LabelingC
 
 /-- **The full cross-core Call carries equal lending labels**: the rendezvous
 and the transfer, then the donation where the call links a reply, then the
-replenishment migration and the priority walk.  The donation lends to the
+replenishment migration.  The donation lends to the
 receive queue's head at the state the call starts from, a thread blocked
 receiving on the endpoint, so carrying the endpoint's label
 (`blockedReceiverLabelsEqual`, SX11), which the caller's own gate equals. -/
@@ -224,7 +205,7 @@ theorem endpointCallCrossCoreDispatch_preserves_lendingLabelsEqual {ctx : Labeli
                         (lookupTcb_some_objects st receiverTid rTcb hRLook)).1 hRecvTid)) hDon
               have hI2 := applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _
                 hMid.invExt hDon
-              exact LendersStage.of_kept (chainObjectsKept.propagatePipChainCrossCore _ _ _ _ hI2) h2
+              exact LendersStage.of_kept (chainObjectsKept.refl _) h2
           all_goals exact h1
         · exact h1
       · exact h1
@@ -302,23 +283,6 @@ theorem applyReceiveRendezvousDonation_preserves_lendingLabelsEqual {ctx : Label
       exact applyRendezvousCallDonation_preserves_lendingLabelsEqual hP hInv
         (hRecv hCall s hS) h
     · cases h; exact hInv
-
-/-- **The receive rendezvous' hand-off carries the lenders' flow**: the lend,
-then the priority walk. -/
-theorem applyReceiveRendezvousHandoff_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {st st' : SystemState} {receiver dequeued : SeLe4n.ThreadId} {ec : CoreId}
-    (hP : LendersPremises st) (hInv : lendingLabelsEqual ctx st)
-    (hRecv : rendezvousDequeuedCall st dequeued = true →
-      ∀ s, callDonationSchedContext? st dequeued receiver = some s →
-      ctx.threadLabelOf receiver = ctx.threadLabelOf dequeued)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued ec = .ok st') :
-    lendingLabelsEqual ctx st' := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose _ _ _ _ _ h
-  have h1 := applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hP hInv hRecv hDon
-  have hI := applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hP.invExt hDon
-  split
-  · exact LendersStage.of_kept (chainObjectsKept.propagatePipChainCrossCore _ _ _ _ hI) h1
-  · exact h1
 
 /-- **The per-core receive with its capability transfer carries the lenders'
 flow**: the receive's one caller link is on a free reply

@@ -9,8 +9,9 @@
 
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
 import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
@@ -19,8 +20,9 @@ import SeLe4n.Kernel.IPC.Operations.ReplyFrameInPlace
 
 /-! # D1: Thread Suspension & Resumption
 
-Implements `suspendThread` and `resumeThread` as first-class kernel operations.
-These are the seL4 equivalents of `seL4_TCB_Suspend` and `seL4_TCB_Resume`.
+Implements suspension and resumption (`suspendThreadOnCore` in
+`IPC/CrossCore/Cancellation.lean`, `resumeThreadOnCore` here) as first-class kernel
+operations.  These are the seL4 equivalents of `seL4_TCB_Suspend` and `seL4_TCB_Resume`.
 
 ## Suspension sequence (D1-G)
 
@@ -55,7 +57,7 @@ open SeLe4n.Kernel
 
 /-- R5.D (DEEP-SCH-03): Shared "restore-to-ready" helper. Clears the IPC-
 level transient fields on a TCB so that subsequent restoration paths
-(`resumeThread` H3) and IPC unblocking paths (`cancelIpcBlocking` G2) see
+(`resumeThreadOnCore` H3) and IPC unblocking paths (`cancelIpcBlocking` G2) see
 the same TCB shape:
 
   * `ipcState := .ready` (no longer blocked on an endpoint, notification,
@@ -69,13 +71,13 @@ are already cleared (record-update of `none ← none` is a no-op).
 Used by:
   * `cancelIpcBlocking` (suspend flow G2) after the thread has been
     removed from any endpoint/notification queue it was waiting on.
-  * `resumeThread` (H3) on transition from `.Inactive` → `.Restart`, where
+  * `resumeThreadOnCore` (H3) on transition from `.Inactive` → `.Restart`, where
     the IPC fields were nominally cleared by `clearPendingState` during
     suspend but the explicit re-clearing acts as defense-in-depth and
     makes the post-resume invariant locally observable.
 
 Pre-R5 this logic lived as a private helper used only by `cancelIpcBlocking`,
-and `resumeThread` redundantly performed the `ipcState := .ready` half inline.
+and the resume redundantly performed the `ipcState := .ready` half inline.
 R5.D promoted the helper to a shared top-level name and consolidated the
 resume path through it; the private alias R5.D kept for the old name was
 deleted once nothing named it. -/
@@ -98,7 +100,7 @@ def restoreToReadyStaging (st : SystemState) (tid : SeLe4n.ThreadId)
     -- to restart (`TCB.restoredToRestart`).
     if restart then tcb'.restoredToRestart else tcb'.restoredToReady
 
-/-- The restore that leaves the thread's registers alone — `resumeThread`'s
+/-- The restore that leaves the thread's registers alone — `resumeThreadOnCore`'s
 spelling.  A resumed thread keeps its own register window: `.tcbResume`
 restarts it where its saved context says (WS-RR RR4.11's
 `retirePendingFaultForResume` is the fault half of the same posture), so
@@ -212,95 +214,23 @@ theorem restoreToReadyCancelled_lifecycle_eq (st : SystemState) (tid : SeLe4n.Th
   restoreToReadyStaging_lifecycle_eq st tid _
 
 -- ============================================================================
--- WS-SM SM5.F.5 / SM5.F.6: per-core restore-to-ready + PIP recomputation
+-- WS-SM SM5.F.5 / SM5.F.6: per-core restore-to-ready
 -- ============================================================================
 --
 -- `restoreToReady` (above) is core-agnostic — it clears `ipcState`/queue links
 -- and frames every per-core run queue.  Under SMP the *re-entry into the run
--- queue* (resume's H4) and the *PIP-boost recomputation* (resume's H3b) become
--- per-core: a resumed thread re-enters its **home core**'s run queue, and the
--- `pipBoost` it carries (recomputed from the GLOBAL blocking graph) decides its
--- bucket on *that* core.  `restoreToReadyOnCore` is the per-core form of the
--- resume restore+recompute+enqueue; the single-core `resumeThread` keeps using
--- the `bootCoreId`-pinned `ensureRunnable` (recovered at `c = bootCoreId`).
-
-/-- WS-SM SM5.F.5 (the object-writing prefix of the per-core re-ready): `tid`
-restored to ready with its `pipBoost` recomputed from the post-restore **GLOBAL**
-blocking graph — H3a and H3b, *before* the H4 run-queue enqueue.
-
-`restoreToReadyOnCore` is this followed by the enqueue **by definition**, so a
-fact about the prefix is a fact about the operation's object writes rather than
-about a second spelling of them: until this definition existed the per-core
-priority-inheritance module carried its own private copy of the prefix, pinned
-to the operation by a `rfl` theorem — one question answered twice, with the
-answer held together by a pin.  `resumeReadyMidState` is its
-`threadState`-setting twin on the resume path.
-
-Deliberately does NOT set `threadState := .Restart` — that transition is
-`resumeThread`'s H3c concern, kept out of the IPC-clearing helper exactly as the
-single-core `restoreToReady` does. -/
-def restoreToReadyMidState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  -- H3a: clear IPC state + intrusive queue links
-  let st1 := restoreToReady st tid
-  -- H3b: re-derive pipBoost from the post-restore (GLOBAL) blocking graph
-  let newPipBoost : Option SeLe4n.Priority :=
-    PriorityInheritance.computeMaxWaiterPriority st1 tid
-  -- H3c (pipBoost only): refresh the recomputed boost on the IPC-cleared TCB
-  st1.updateTcb tid fun t => { t with pipBoostCode := SeLe4n.Priority.optCode newPipBoost }
-
-/-- WS-SM SM5.F.5 / SM5.F.6 (plan §3.6, resume H3a+H3b+H4 per-core): restore
-`tid` to ready on core `c`, recomputing its PIP boost from the post-restore
-blocking graph.
-
-Three steps mirroring the resume path, lifted to an explicit home core:
-1. `restoreToReady` — clear `ipcState`/intrusive queue links (R5.D shared helper).
-2. **H3b PIP recomputation** — re-derive `pipBoost` from the GLOBAL
-   `computeMaxWaiterPriority` (the max over *every* waiter, cross-core — the
-   per-core slice would under-boost).  While `tid` was blocked/inactive its
-   waiter set may have changed, so the carried-over boost can be stale.
-3. **H4 per-core enqueue** — insert `tid` into core `c`'s run queue at its
-   (now PIP-correct) effective priority via the SM5.C `enqueueRunnableOnCore`.
-
-Steps 1–2 are `restoreToReadyMidState`, and this operation is that prefix
-followed by the enqueue by definition.  Note this is the per-core analogue of
-resume's restore+enqueue and deliberately does NOT set `threadState := .Restart`
-— that transition is `resumeThread`'s H3c concern, kept out of the IPC-clearing
-helper exactly as the single-core `restoreToReady` does.
-`restoreToReadyOnCore st bootCoreId tid` is the single-core re-ready (bucket on
-the boot core). -/
-def restoreToReadyOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    : SystemState :=
-  -- H3a–H3c: the object-writing prefix (`restoreToReadyMidState`);
-  -- H4 (per-core): enqueue on core c at the boosted effective priority.
-  enqueueRunnableOnCore (restoreToReadyMidState st tid) c tid
+-- queue* (resume's H4) is per-core: a resumed thread re-enters its **home
+-- core**'s run queue at its own priority.
 
 /-- WS-SM SM5.F.6 (helper): the resume "ready mid-state" — IPC transients cleared
-(`restoreToReady`), `threadState` set to `.Restart`, and `pipBoost` recomputed from the
-GLOBAL post-restore blocking graph — *before* the per-core run-queue enqueue.  Factored
-out (parallel to `restoreToReadyMidState`) so the resume's `threadState`/`pipBoost`
-effect is provable independently of the run-queue insertion.  When `tid` has no TCB
-the result is `restoreToReady st tid` (an unreachable branch from `resumeThreadOnCore`,
-which validates the TCB first). -/
-noncomputable def resumeReadyMidState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+(`restoreToReady`) and `threadState` set to `.Restart` — *before* the per-core
+run-queue enqueue, so the resume's object effect is provable independently of
+the run-queue insertion.  When `tid` has no TCB the result is
+`restoreToReady st tid` (an unreachable branch from `resumeThreadOnCore`, which
+validates the TCB first). -/
+def resumeReadyMidState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   let st1 := restoreToReady st tid
-  let newPipBoost : Option SeLe4n.Priority :=
-    PriorityInheritance.computeMaxWaiterPriority st1 tid
-  st1.updateTcb tid fun t => { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode newPipBoost }
-
-/-- `resumeReadyMidState` as it is compiled: the boost written as the waiter
-walk's code (`PriorityInheritance.computeMaxWaiterCode`), so a resumed thread
-that callers wait on builds no `some` cell for its boost
-(`resumeReadyMidState_eq_impl`). -/
-def resumeReadyMidStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  let st1 := restoreToReady st tid
-  let newCode := PriorityInheritance.computeMaxWaiterCode st1 tid
-  st1.updateTcb tid fun t => { t with threadState := .Restart, pipBoostCode := newCode }
-
-@[csimp] theorem resumeReadyMidState_eq_impl :
-    @resumeReadyMidState = @resumeReadyMidStateImpl := by
-  funext st tid
-  unfold resumeReadyMidState resumeReadyMidStateImpl
-  simp only [PriorityInheritance.optCode_computeMaxWaiterPriority]
+  st1.updateTcb tid fun t => { t with threadState := .Restart }
 
 /-- WS-ZA ZA6.33: **seL4-MCS's `refill_unblock_check` then `schedContext_resume`
 for a resumed thread**, on its home core `home`: the context it runs on has a
@@ -495,69 +425,24 @@ def resumeSchedulable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
       | none => false
       | some sc => sc.budgetRemaining.isPositive
 
-/-- WS-SM SM5.F.6 (plan §3.6, resume cross-core wake): restore `tid` to **Ready** on
-its home core and, if that core is remote (≠ `executingCore`), return the
-`.reschedule` SGI it must receive.
-
-The cross-core resume wake, mirroring `wakeThread` / `pipBoostWithWake`: a thread
-resumed onto a remote core lands runnable there at its PIP-correct bucket, but that
-core is not running the resume, so it must be poked to re-evaluate (the resumed
-thread may outrank its current).  A local resume (home = executing) needs no SGI.
-
-PR #811 P2-3: the state path goes through `resumeReadyMidState` (which sets
-`threadState := .Restart` and recomputes the GLOBAL `pipBoost`) *before* the per-core
-enqueue — so a remote resume never pokes a core to dispatch a run-queue entry whose
-TCB is still `.Inactive`.  This makes the state effect identical to the validated
-complete resume `resumeThreadOnCore` (this pure form simply omits the `.Inactive`
-precondition check, returning the state + optional SGI for SM5.I's runtime dispatch
-to fire after the state write is visible — the BKL ordering).  WS-ZA ZA6.33: so it
-takes the complete resume's context step too (`resumeContext`, seL4-MCS's
-`refill_unblock_check` and `schedContext_resume`), and a thread that is not
-schedulable (`resumeSchedulable`) is neither enqueued nor announced: its context
-is postponed, and the release that makes its refill ready enqueues it. -/
-def restoreToReadyWithWake (st : SystemState) (tid : SeLe4n.ThreadId)
-    (executingCore : CoreId) : SystemState × Option (CoreId × SgiKind) :=
-  let target := determineTargetCore st tid
-  -- The complete resume's H3 (`resumeThreadOnCore`): the ready mid-state, ended in
-  -- the key hook, then (WS-ZA ZA6.33) the context resumed (`resumeContext`); the
-  -- thread is enqueued only when schedulable (`resumeSchedulable`).
-  let st2 := resumeContext (markKeyChangeFrom st (resumeReadyMidState st tid) tid) tid target
-  if resumeSchedulable st2 tid then
-    let st' := enqueueRunnableOnCore st2 target tid
-    let sgi : Option (CoreId × SgiKind) :=
-      -- A schedulable resume makes `tid` runnable, so unlike the materiality-guarded
-      -- `pipBoostWithWake` the only guard is remoteness: a remote resume always
-      -- warrants a `.reschedule`.  `getTcb?` guards against a non-TCB `tid` (no-op).
-      if target == executingCore then none
-      else match st.getTcb? tid with
-           | none => none
-           | some _ => some (target, SgiKind.reschedule)
-    (st', sgi)
-  else (st2, none)
-
 /-- WS-SM SM5.F.6 (plan §3.6, resume H1–H5 per-core): the **complete** per-core
-resume — the per-core analogue of `resumeThread`.  Unlike `restoreToReadyOnCore`
-(the IPC-clear+enqueue helper, parallel to the shared `restoreToReady`), this
-performs the full Inactive→Ready transition:
+resume.  It performs
+the full Inactive→Ready transition:
 
 1. **H1/H2** — validate `tid` is a TCB in `.Inactive` state
-   (`invalidArgument` / `illegalState` otherwise), exactly as `resumeThread`.
+   (`invalidArgument` / `illegalState` otherwise).
 2. **H3a** — clear IPC transients (`restoreToReady`).
-3. **H3b** — re-derive `pipBoost` from the GLOBAL post-restore blocking graph
-   (`computeMaxWaiterPriority`; the per-core slice would under-boost).
-4. **H3c** — set `threadState := .Restart` *and* the recomputed `pipBoost` (the
-   step `restoreToReadyOnCore` deliberately omits, completing the resume) — both via
-   the `resumeReadyMidState` helper.
-5. **H3d** (WS-ZA ZA6.33) — seL4-MCS's `refill_unblock_check` and
+3. **H3c** — set `threadState := .Restart` via the `resumeReadyMidState` helper.
+4. **H3d** (WS-ZA ZA6.33) — seL4-MCS's `refill_unblock_check` and
    `schedContext_resume` on the context the thread runs on (`resumeContext`):
    its ready head moved to now, then postponed on the home core while its head
    refill is not ready.
-6. **H4** — enqueue on the thread's **home core** (`determineTargetCore`) via the
+5. **H4** — enqueue on the thread's **home core** (`determineTargetCore`) via the
    SM5.C per-core `enqueueRunnableOnCore`, only when the thread is schedulable
    (`resumeSchedulable`, seL4's `isSchedulable`): unbound, or on a held context
    whose head has budget now.  A postponed thread is enqueued by the release
    that makes its refill ready; nothing is enqueued and no SGI is raised.
-7. **H5 (reschedule)** — the resumed thread newly enters its home core's run queue
+6. **H5 (reschedule)** — the resumed thread newly enters its home core's run queue
    and may outrank that core's current thread, so that core must re-evaluate:
    * **LOCAL** (home = `executingCore`): process the reschedule **inline** on the
      executing core via `handleRescheduleSgiOnCore` — the *exact* `.reschedule`-SGI
@@ -565,15 +450,12 @@ performs the full Inactive→Ready transition:
      other (PR #811 P2-5).  It re-runs the per-core dispatch under SM5.C's
      preemption gate (`candidateOutranksCurrentOnCore` — no priority inversion) and,
      when it does switch, re-enqueues the preempted thread (`switchToThreadOnCore`,
-     no current-thread drop).  This is the faithful — and, per the
-     implement-the-improvement rule, *improved* — analogue of the single-core
-     `resumeThread`'s H5 `schedule` call (which lacks both the preemption gate and
-     the re-enqueue).  No SGI is returned (the reschedule already happened here).
+     no current-thread drop).  No SGI is returned (the reschedule already happened here).
    * **REMOTE** (home ≠ `executingCore`): return the `.reschedule` SGI the home core
      must receive so it runs the same `handleRescheduleSgiOnCore` itself.
 
 `resumeThreadOnCore st vtid bootCoreId` with an unbound thread (home = `bootCoreId`)
-matches `resumeThread`'s resume + inline-reschedule on the boot core, with no SGI. -/
+resumes and reschedules inline on the boot core, with no SGI. -/
 def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
@@ -585,7 +467,7 @@ def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executi
     else
       -- home core of the resumed thread (where it re-enters the run queue)
       let target := determineTargetCore st tid
-      -- H3a/H3b/H3c: IPC clear + threadState := .Restart + GLOBAL pipBoost recompute.
+      -- H3a/H3b/H3c: IPC clear + threadState := .Restart.
       -- The recompute is a key write, so it ends in the key hook (KSC-1): a core
       -- still holding `tid` queued or current is flagged when its key moved.  An
       -- `.Inactive` thread sits on no core, so under the kernel invariants this
@@ -642,12 +524,11 @@ def resumePerform (st : SystemState) (tid : SeLe4n.ThreadId) (executingCore : Co
   | none => st
   | some tcb =>
     let target := determineTargetCore st tid
-    let p0 := tcb.boostedPriority
-    let d0 := tcb.deadline
+    let p0 := tcb.priority
     let dom0 := tcb.domain
     let e0 := hasSufficientBudget st tcb
     let st2 := resumeContext (markKeyChangeParts
-      (markCandidacyGainFor (resumeReadyMidState st tid) tid e0) tid p0 d0 dom0) tid target
+      (markCandidacyGainFor (resumeReadyMidState st tid) tid e0) tid p0 dom0) tid target
     if resumeSchedulable st2 tid then
       let st3 := enqueueRunnableOnCore st2 target tid
       if target == executingCore then handleRescheduleOnCoreState st3 executingCore
@@ -669,11 +550,11 @@ theorem resumeThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidTh
     have hM : markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val
         = markKeyChangeParts
             (markCandidacyGainFor (resumeReadyMidState st vtid.val) vtid.val
-              (hasSufficientBudget st tcb)) vtid.val tcb.boostedPriority
-            (tcb.deadline) tcb.domain := by
+              (hasSufficientBudget st tcb)) vtid.val tcb.priority tcb.domain := by
       unfold markKeyChangeFrom
       simp only [hT]
-      rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+      rw [markKeyChangeFor_eq_parts]
+      rfl
     rw [hM]
     split
     · split
@@ -838,7 +719,7 @@ already holding a binding. -/
 @[inline] def cancelledCallerDonation? (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match tcb.ipcState with
-  | .blockedOnReply _ _ =>
+  | .blockedOnReply _ =>
     match tcb.replyObject with
     | some rid => if replyRecordsCaller st rid tid then replyFrameHeadHolder? st rid else none
     | none => none
@@ -862,16 +743,16 @@ frame heads `scId` held by `holder`. -/
 theorem cancelledCallerDonation?_eq_some {st : SystemState} {tid : SeLe4n.ThreadId}
     {tcb : TCB} {scId : SeLe4n.SchedContextId} {holder : SeLe4n.ThreadId}
     (h : cancelledCallerDonation? st tid tcb = some (scId, holder)) :
-    (∃ ep rt, tcb.ipcState = .blockedOnReply ep rt) ∧
+    (∃ ep, tcb.ipcState = .blockedOnReply ep) ∧
       ∃ rid, tcb.replyObject = some rid ∧ replyRecordsCaller st rid tid = true ∧
         replyFrameHeadHolder? st rid = some (scId, holder) := by
   unfold cancelledCallerDonation? at h
   split at h
-  · next ep rt hIp =>
+  · next ep hIp =>
     split at h
     · next rid hRo =>
       split at h
-      · next hRec => exact ⟨⟨ep, rt, hIp⟩, rid, hRo, hRec, h⟩
+      · next hRec => exact ⟨⟨ep, hIp⟩, rid, hRo, hRec, h⟩
       · cases h
     · cases h
   · cases h
@@ -885,7 +766,7 @@ theorem cancelledCallerDonation?_eq_unguarded (st : SystemState) (tid : SeLe4n.T
     (hRec : ∀ rid, tcb.replyObject = some rid → replyRecordsCaller st rid tid = true) :
     cancelledCallerDonation? st tid tcb =
       match tcb.ipcState with
-      | .blockedOnReply _ _ =>
+      | .blockedOnReply _ =>
         match tcb.replyObject with
         | some rid => replyFrameHeadHolder? st rid
         | none => none
@@ -931,7 +812,7 @@ theorem cancelledCallerDonation?_eq_unguarded_of_linkage {st : SystemState}
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) :
     cancelledCallerDonation? st tid tcb =
       match tcb.ipcState with
-      | .blockedOnReply _ _ =>
+      | .blockedOnReply _ =>
         match tcb.replyObject with
         | some rid => replyFrameHeadHolder? st rid
         | none => none
@@ -956,8 +837,8 @@ answered caller is the one the frame records by construction. -/
 theorem cancelledCallerDonation?_eq_answeredFrameHeadContext?
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hLk : lookupTcb st tid = some tcb)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
-    (hIp : tcb.ipcState = .blockedOnReply ep rt)
+    (ep : SeLe4n.ObjId)
+    (hIp : tcb.ipcState = .blockedOnReply ep)
     (hRec : ∀ rid, tcb.replyObject = some rid → replyRecordsCaller st rid tid = true) :
     cancelledCallerDonation? st tid tcb = answeredFrameHeadContext? st tid := by
   rw [cancelledCallerDonation?_eq_unguarded st tid tcb hRec]
@@ -1119,7 +1000,7 @@ noncomputable def cancelIpcBlocking (st : SystemState) (tid : SeLe4n.ThreadId)
     -- every endpoint in the store.  The restore clears the receiver's stashed
     -- reply, which is seL4's `reply_unlink` on the receive arm.
     restoreToReadyCancelled (removeFromBlockingEndpoint st tid ep) tid
-  | .blockedOnReply _ _ =>
+  | .blockedOnReply _ =>
     -- WS-SM SM6.D (PR #822 review): a cancelled/suspended caller awaiting a
     -- reply must also relinquish its single-use reply link, else the Reply
     -- object is stranded in-use (see `consumeReplyLink`).
@@ -1144,82 +1025,70 @@ noncomputable def cancelIpcBlocking (st : SystemState) (tid : SeLe4n.ThreadId)
     -- below's upward link and the removed frame's own links, as
     -- `cutReplyFrameStores` does), so no frame is ever left dead on a stack.  It runs
     -- after the reclaim, on whose success it is the identity.
-    --
-    -- WS-ZA ZA4.6: and the caller leaves its server's reply-waiter queue, last,
-    -- off every other field (seL4's `reply_remove_tcb` unlinks the reply from
-    -- the caller's call stack in the same step).
-    SystemState.unlinkReplyWaiterOpt
-      (consumeReplyLink
-        (restoreToReadyCancelled
-          (cutThreadReplyFrameOut (returnDonationToCancelledCaller st tid tcb) tcb) tid)
-        tid tcb)
-      tid tcb.blockingServer?
+    consumeReplyLink
+      (restoreToReadyCancelled
+        (cutThreadReplyFrameOut (returnDonationToCancelledCaller st tid tcb) tcb) tid)
+      tid tcb
   | .blockedOnNotification _ =>
     restoreToReadyCancelled (removeFromNotificationWaitQueue st tid) tid
 
 /-- **A reply-blocked caller's cancel with nothing to give back, as compiled**:
-the splice, the restore, the consume and the reply-waiter unlink of
-`cancelIpcBlocking`'s reply arm, read from the caller's reply code and its
-server's code, each object written in its slot. -/
-@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt64)
-    (serverCode : Nat) : SystemState :=
+the splice, the restore and the consume of `cancelIpcBlocking`'s reply arm,
+read from the caller's reply code, each object written in its slot. -/
+@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt64) :
+    SystemState :=
   let st1 := if code = 0 then st else cutReplyFrameOutOrSelfInPlace st ⟨code⟩
   let st2 := restoreToReadyCancelled st1 c
-  let st3 := if code = 0 then st2 else consumeCallerReplyInPlace st2 c ⟨code⟩
-  st3.unlinkReplyWaiterOpt c (SeLe4n.ThreadId.ofOptCode serverCode)
+  if code = 0 then st2 else consumeCallerReplyInPlace st2 c ⟨code⟩
 
 theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
-    cancelReplyArmInPlace st c t.replyObjectCode (replyCallerServerCode t) =
-      SystemState.unlinkReplyWaiterOpt
-        (consumeReplyLink (restoreToReadyCancelled (cutThreadReplyFrameOut st t) c) c t)
-        c t.blockingServer? := by
+    cancelReplyArmInPlace st c t.replyObjectCode =
+      consumeReplyLink (restoreToReadyCancelled (cutThreadReplyFrameOut st t) c) c t := by
   unfold cancelReplyArmInPlace cutThreadReplyFrameOut consumeReplyLink
-  rw [ofOptCode_replyCallerServerCode]
   unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode
   by_cases hk : t.replyObjectCode = 0
   · simp only [hk, ↓reduceIte]
   · simp only [hk, ↓reduceIte, cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
 
 set_option compiler.extract_closed false in
-/-- **A waiting thread's record seen through the four words a cancel reads**: its
-IPC state's tag, object and replier, and its reply object.  A cancel handed the
+/-- **A waiting thread's record seen through the three words a cancel reads**: its
+IPC state's tag and object, and its reply object.  A cancel handed the
 words reads no thread record, so no record outlives the read and the thread's
 slot alone holds it when the cancel writes it.  Inline: no such record is ever
 built. -/
-@[inline] def waitWords (state object replier reply : UInt64) : TCB :=
+@[inline] def waitWords (state object reply : UInt64) : TCB :=
   { tid := ⟨0⟩, priority := ⟨0⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-    ipcStateCode := state, ipcObjectCode := object, ipcReplierCode := replier,
+    ipcStateCode := state, ipcObjectCode := object, 
     replyObjectCode := reply }
 
 /-- **`cancelIpcBlocking` on the waiting thread's words**: the reply arm reads
-the caller's reply and server codes before its first write and writes each
+the caller's reply code before its first write and writes each
 object in its slot (`cancelReplyArmInPlace`); the endpoint arms dequeue in place
 through `removeFromBlockingEndpoint`'s compiled form.  Out of line, and handed
 words, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId)
-    (state object replier reply : UInt64) : SystemState :=
-  match (waitWords state object replier reply).ipcState with
+    (state object reply : UInt64) : SystemState :=
+  match (waitWords state object reply).ipcState with
   | .ready => st
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep =>
     restoreToReadyCancelled (removeFromBlockingEndpoint st tid ep) tid
-  | .blockedOnReply _ _ =>
-    let serverCode := replyCallerServerCode (waitWords state object replier reply)
+  | .blockedOnReply _ =>
     cancelReplyArmInPlace (returnDonationToCancelledCaller st tid
-      (waitWords state object replier reply)) tid reply serverCode
+      (waitWords state object reply)) tid reply
   | .blockedOnNotification _ =>
     restoreToReadyCancelled (removeFromNotificationWaitQueue st tid) tid
 
-/-- `cancelIpcBlocking` as compiled: the thread's four words, read first
+/-- `cancelIpcBlocking` as compiled: the thread's three words, read first
 (`cancelIpcBlockingImpl`). -/
 @[inline] def cancelIpcBlockingOfWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SystemState :=
-  cancelIpcBlockingImpl st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+  cancelIpcBlockingImpl st tid tcb.ipcStateCode tcb.ipcObjectCode
     tcb.replyObjectCode
 
 @[csimp] theorem cancelIpcBlocking_eq_impl : @cancelIpcBlocking = @cancelIpcBlockingOfWords := by
   funext st tid tcb
   unfold cancelIpcBlocking cancelIpcBlockingOfWords cancelIpcBlockingImpl
-  rw [show (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+  rw [show (waitWords tcb.ipcStateCode tcb.ipcObjectCode
     tcb.replyObjectCode).ipcState = tcb.ipcState from rfl]
   split
   · rfl
@@ -1305,14 +1174,13 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
                   match ht.schedContextBinding with
                   | .donated s _ =>
                     if s = s0 then
-                      let p0 := ht.boostedPriority
-                      let d0 := ht.deadline
+                      let p0 := ht.priority
                       let dom0 := ht.domain
                       let e0 := hasSufficientBudget st2 ht
                       markKeyChangeParts
                         (markCandidacyGainFor
                           (st2.updateTcb holder fun t => { t with scBindingOwnerCode := 0 }) holder e0)
-                        holder p0 d0 dom0
+                        holder p0 dom0
                     else st2
                   | _ => st2
           else st
@@ -1368,7 +1236,8 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
                       · unfold markKeyChangeFrom
                         rw [hT]
                         dsimp only
-                        rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+                        rw [markKeyChangeFor_eq_parts]
+                        rfl
                       · rfl
                     | _ => rfl
             · have h1 : (some x == some rid) = false := by simpa using hx
@@ -1404,7 +1273,7 @@ thread blocked on a reply, its frame cut off the context it heads
 (`cutThreadHeadFrameKeepingContext`); on any other thread, nothing. -/
 @[inline] def cutCancelledCallerHead (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.ipcState with
-  | .blockedOnReply _ _ => cutThreadHeadFrameKeepingContext st tcb
+  | .blockedOnReply _ => cutThreadHeadFrameKeepingContext st tcb
   | _ => st
 
 /-- WS-ZA ZA6.33: **seL4-MCS's `cancelIPC`, as the suspend runs it.**  Every arm
@@ -1413,8 +1282,7 @@ the caller's frame is cut off the context it heads, which **stays with the threa
 it is bound to** (`cutCancelledCallerHead`), and then `cancelIpcBlocking`'s reply
 arm runs on a frame that heads nothing: there is no donation left to hand back
 (`cancelIpcKeepingContexts_reply_arm`), so it is the cut off the frames above
-and below (seL4's "break the chain"), `reply_unlink` and the caller's exit from
-its server's reply-waiter queue.  seL4's `cancelIPC` donates nothing; the
+and below (seL4's "break the chain") and `reply_unlink`.  seL4's `cancelIPC` donates nothing; the
 return `cancelIpcBlocking` makes at a head is the reply object's own
 finalisation (`reply_remove`, whose head branch is `reply_pop`). -/
 noncomputable def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
@@ -1422,21 +1290,21 @@ noncomputable def cancelIpcKeepingContexts (st : SystemState) (tid : SeLe4n.Thre
   cancelIpcBlocking (cutCancelledCallerHead st tcb) tid tcb
 
 theorem cancelIpcBlocking_waitWords (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
-    cancelIpcBlocking st tid (waitWords tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+    cancelIpcBlocking st tid (waitWords tcb.ipcStateCode tcb.ipcObjectCode
       tcb.replyObjectCode) = cancelIpcBlocking st tid tcb := by
   rw [cancelIpcBlocking_eq_impl]; rfl
 
-/-- `cancelIpcKeepingContexts` on the thread's four words (`waitWords`), out of
+/-- `cancelIpcKeepingContexts` on the thread's three words (`waitWords`), out of
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcKeepingContextsWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (state object replier reply : UInt64) : SystemState :=
-  cancelIpcBlocking (cutCancelledCallerHead st (waitWords state object replier reply)) tid
-    (waitWords state object replier reply)
+    (state object reply : UInt64) : SystemState :=
+  cancelIpcBlocking (cutCancelledCallerHead st (waitWords state object reply)) tid
+    (waitWords state object reply)
 
 /-- `cancelIpcKeepingContexts` as compiled. -/
 @[inline] def cancelIpcKeepingContextsImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SystemState :=
-  cancelIpcKeepingContextsWords st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+  cancelIpcKeepingContextsWords st tid tcb.ipcStateCode tcb.ipcObjectCode
     tcb.replyObjectCode
 
 @[csimp] theorem cancelIpcKeepingContexts_eq_impl :
@@ -1586,11 +1454,11 @@ theorem cutCancelledCallerHead_replenishQueueOnCore (st : SystemState) (tcb : TC
 /-- WS-ZA ZA6.33: the IPC cancel of a thread not blocked on a reply is
 `cancelIpcBlocking`'s. -/
 theorem cancelIpcKeepingContexts_of_not_reply (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (h : ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt) :
+    (tcb : TCB) (h : ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     cancelIpcKeepingContexts st tid tcb = cancelIpcBlocking st tid tcb := by
   unfold cancelIpcKeepingContexts cutCancelledCallerHead
   cases hI : tcb.ipcState with
-  | blockedOnReply ep rt => exact absurd hI (h ep rt)
+  | blockedOnReply ep => exact absurd hI (h ep)
   | _ => rfl
 
 /-- A context rewrite leaves every key holding no context as it is. -/
@@ -1679,7 +1547,7 @@ theorem cancelledCallerDonation?_cutCancelledCallerHead (st : SystemState)
     cancelledCallerDonation? (cutCancelledCallerHead st tcb) tid tcb = none := by
   unfold cancelledCallerDonation? cutCancelledCallerHead
   cases tcb.ipcState with
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     dsimp only
     unfold cutThreadHeadFrameKeepingContext
     cases tcb.replyObject with
@@ -1693,19 +1561,16 @@ theorem cancelledCallerDonation?_cutCancelledCallerHead (st : SystemState)
   | _ => rfl
 
 /-- WS-ZA ZA6.33: **the reply arm, unfolded**: the head cut, then the cut off
-the frames above and below, the restore, `reply_unlink` and the exit from the
-server's reply-waiter queue — `cancelIpcBlocking`'s reply arm with nothing
+the frames above and below, the restore and `reply_unlink` — `cancelIpcBlocking`'s reply arm with nothing
 handed back. -/
 theorem cancelIpcKeepingContexts_reply_arm (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
-    (h : tcb.ipcState = .blockedOnReply ep rt) (hInv : st.objects.invExt) :
+    (tcb : TCB) (ep : SeLe4n.ObjId) 
+    (h : tcb.ipcState = .blockedOnReply ep) (hInv : st.objects.invExt) :
     cancelIpcKeepingContexts st tid tcb =
-      SystemState.unlinkReplyWaiterOpt
-        (consumeReplyLink
+      (consumeReplyLink
           (restoreToReadyCancelled
             (cutThreadReplyFrameOut (cutThreadHeadFrameKeepingContext st tcb) tcb) tid)
-          tid tcb)
-        tid tcb.blockingServer? := by
+          tid tcb) := by
   have hD := cancelledCallerDonation?_cutCancelledCallerHead st tid tcb hInv
   have hC : cutCancelledCallerHead st tcb = cutThreadHeadFrameKeepingContext st tcb := by
     unfold cutCancelledCallerHead; rw [h]
@@ -1829,7 +1694,7 @@ end SeLe4n.Kernel.Lifecycle.Suspend
 -- `cancelIpcBlockingMigrated`, the aborted-donation-holder wake (since
 -- `v0.35.158` the holder's DESCHEDULE, `descheduleUnboundHolder`) and
 -- `cancelIpcBlockingReclaimed` were declared in `IPC/CrossCore/Cancellation.lean`,
--- which **imports this module** — so the single-core `suspendThread` below could
+-- which **imports this module** — so a suspend declared here could
 -- not see them and its G2 reached for the *bare* teardown, leaving the reclaimed
 -- reservation's replenishments on the wrong core on it.  *A shared answer must be
 -- reachable from every asker, or the unreachable one grows its own*: when a
@@ -1899,25 +1764,25 @@ noncomputable def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TC
       else torn
   | none => cancelIpcBlocking st victim tcb
 
-/-- `cancelIpcBlockingMigrated` on the victim's four words (`waitWords`), out of
+/-- `cancelIpcBlockingMigrated` on the victim's three words (`waitWords`), out of
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
-    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+    (state object reply : UInt64) (st : SystemState) : SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim
-      (waitWords state object replier reply) with
+      (waitWords state object reply) with
   | some (scId, holder) =>
-      let torn := cancelIpcBlocking st victim (waitWords state object replier reply)
+      let torn := cancelIpcBlocking st victim (waitWords state object reply)
       if donationRecipientAcceptable st victim then
         let fromCore := determineTargetCore st holder
         SchedContextOps.settleReturnedContext torn
           (replenishHomeOfSchedContext torn scId fromCore) scId
       else torn
-  | none => cancelIpcBlocking st victim (waitWords state object replier reply)
+  | none => cancelIpcBlocking st victim (waitWords state object reply)
 
 /-- `cancelIpcBlockingMigrated` as compiled. -/
 @[inline] def cancelIpcBlockingMigratedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
     (st : SystemState) : SystemState :=
-  cancelIpcBlockingMigratedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+  cancelIpcBlockingMigratedWords victim tcb.ipcStateCode tcb.ipcObjectCode
     tcb.replyObjectCode st
 
 @[csimp] theorem cancelIpcBlockingMigrated_eq_impl :
@@ -2164,7 +2029,7 @@ migration writes only replenish queues.
 
 No SGI is surfaced here.  Both `.tcbSuspend` entry paths re-derive their
 cross-core pokes from the committed pre/post **diff**
-(`PriorityInheritance.computeCrossCoreSgis`), whose `currentSlotChangeSgis` rule
+(`CoreDispatch.computeCrossCoreSgis`), whose `currentSlotChangeSgis` rule
 pokes every remote core whose `current` slot changed — so a holder taken off a
 remote core's current slot is poked by the seam that observes the change, exactly
 as the victim's own remote deschedule is. -/
@@ -2393,7 +2258,7 @@ dequeue-on-dispatch, `currentThreadUniqueAcrossCores`).
 
 This is the statement OD1.7's wake made false: it placed the holder on its home
 core's run queue, `.unbound`, where `hasSufficientBudget`'s `.unbound` arm is
-unconditionally `true` and `chooseThreadOnCore` selects it at its legacy TCB
+unconditionally `true` and `chooseThreadEffectiveOnCore` selects it at its legacy TCB
 band.  The holder now consumes no CPU until a thread with authority over **it** —
 its manager, through a suspend and resume, or a reservation's capability holder,
 through a bind — gives it a budget to run on. -/
@@ -2438,7 +2303,7 @@ a second statement of any of them.
 **`v0.35.158` — the wake became a deschedule.**  OD1.7 placed the holder the
 abort had unblocked on its home core's run queue, and PR #897's review measured
 what that placed: an `.unbound` thread at its legacy TCB band, charged to no
-reservation, selected by `chooseThreadOnCore` and refilled by the tick forever —
+reservation, selected by `chooseThreadEffectiveOnCore` and refilled by the tick forever —
 a server escaping CBS admission because its *client* was suspended.  Every other
 donation pop in this tree deschedules the thread it unbinds, and so does this one
 now (`descheduleUnboundHolder`, whose docstring carries the whole argument).
@@ -2453,17 +2318,17 @@ noncomputable def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : T
     (st : SystemState) : SystemState :=
   descheduleUnboundHolder st (cancelIpcBlockingMigrated victim tcb st) victim tcb
 
-/-- `cancelIpcBlockingReclaimed` on the victim's four words (`waitWords`), out of
+/-- `cancelIpcBlockingReclaimed` on the victim's three words (`waitWords`), out of
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingReclaimedWords (victim : SeLe4n.ThreadId)
-    (state object replier reply : UInt64) (st : SystemState) : SystemState :=
+    (state object reply : UInt64) (st : SystemState) : SystemState :=
   descheduleUnboundHolder st (cancelIpcBlockingMigrated victim
-    (waitWords state object replier reply) st) victim (waitWords state object replier reply)
+    (waitWords state object reply) st) victim (waitWords state object reply)
 
 /-- `cancelIpcBlockingReclaimed` as compiled. -/
 @[inline] def cancelIpcBlockingReclaimedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
     (st : SystemState) : SystemState :=
-  cancelIpcBlockingReclaimedWords victim tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
+  cancelIpcBlockingReclaimedWords victim tcb.ipcStateCode tcb.ipcObjectCode
     tcb.replyObjectCode st
 
 @[csimp] theorem cancelIpcBlockingReclaimed_eq_impl :
@@ -2532,7 +2397,7 @@ theorem cancelledCallerDonation?_blockedOnReply (st : SystemState)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
     (r : SeLe4n.SchedContextId × SeLe4n.ThreadId)
     (h : Lifecycle.Suspend.cancelledCallerDonation? st tid tcb = some r) :
-    ∃ ep rt, tcb.ipcState = ThreadIpcState.blockedOnReply ep rt := by
+    ∃ ep, tcb.ipcState = ThreadIpcState.blockedOnReply ep := by
   obtain ⟨scId, holder⟩ := r
   exact (Lifecycle.Suspend.cancelledCallerDonation?_eq_some h).1
 
@@ -2609,10 +2474,6 @@ open SeLe4n.Kernel
     (vtid : SeLe4n.ValidThreadId) (tcb : TCB) :
     cancelIpcBlockingValid st vtid tcb = cancelIpcBlocking st vtid.val tcb := rfl
 
--- ============================================================================
--- D1-G: suspendThread (composite)
--- ============================================================================
-
 -- WS-SM SM8.B (PR #861 review round 39): `runningCoreOf?` moved down to the
 -- scheduler operations (`Scheduler/Operations/Selection.lean` since the
 -- reschedule-SGI accumulator, KSC-1) so the unbind path and the key-change
@@ -2620,437 +2481,5 @@ open SeLe4n.Kernel
 -- `Lifecycle.Suspend.runningCoreOf?` keeps resolving for every existing
 -- qualified reference.
 export SeLe4n.Kernel (runningCoreOf?)
-
-/-- A core's current thread and its effective priority, as `currentEffectivePrio?`
-snapshots them.  Its own structure rather than a pair, so the thread id is a
-plain word field and is never boxed. -/
-structure PrioSnapshot where
-  /-- The thread current on the core. -/
-  thread : SeLe4n.ThreadId
-  /-- Its effective run-queue priority. -/
-  prio : Nat
-
-/-- WS-SM SM6.E (PR #831 review 2): snapshot of core `ec`'s current thread and
-its *effective* run-queue priority (`resolveEffectivePrioDeadline`), taken at
-suspend entry.  `none` when the core is idle or its current slot does not
-resolve to a TCB.  The suspend pipeline's PIP revert (G2b) can lower a chain
-member's effective priority; comparing this snapshot against the post-pipeline
-value (`currentDeboostedFrom`) detects a disinheritance of the core's own
-running thread — the one case no `.reschedule` SGI can cover (SGIs poke only
-*remote* cores). -/
-def currentEffectivePrio? (st : SystemState) (ec : CoreId)
-    : Option PrioSnapshot :=
-  match st.scheduler.currentOnCore ec with
-  | some curTid =>
-    match st.getTcb? curTid with
-    | some curTcb => some ⟨curTid, (resolveEffectivePrioDeadline st curTcb).1.val⟩
-    | none => none
-  | none => none
-
-/-- WS-SM SM6.E (PR #831 review 2): is the snapshotted thread STILL current on
-core `ec` with a strictly *lower* effective priority than at snapshot time?
-When true, the suspend must run a local scheduling point
-(`handleRescheduleSgiOnCore`): a ready thread whose priority sits between the
-deboosted current's base and its old donation must preempt now, not at the
-next timer tick.  A raise (or an unchanged priority) triggers nothing — the
-running choice can only outrank strictly more than before. -/
-def currentDeboostedFrom (post : SystemState) (ec : CoreId)
-    (snapshot : Option PrioSnapshot) : Bool :=
-  match snapshot with
-  | some ⟨curTid, prePrio⟩ =>
-    (post.scheduler.currentOnCore ec == some curTid)
-      && (match post.getTcb? curTid with
-          | some curTcb =>
-              decide ((resolveEffectivePrioDeadline post curTcb).1.val < prePrio)
-          | none => false)
-  | none => false
-
-/-- D1-G: Suspend a thread — the complete suspension sequence, seL4-MCS's
-`suspend`.
-
-Validates the target thread exists, then runs seL4's steps: the IPC cancel (`cancelIpcKeepingContexts`, `cancelIPC`), run
-queue removal (`tcbSchedDequeue`), pending state clearing, thread state
-transition to Inactive, the context it runs on off the release queue
-(`releaseRemoveThread`, `tcbReleaseRemove`), and the cancel of its yield link
-(`cancelYieldTo`, `schedContext_cancelYieldTo`).  **It ends no reservation**:
-a context bound to the thread stays bound, and one it holds on loan stays with
-it, as seL4's `suspend` keeps `tcbSchedContext`.  If the suspended thread was
-the current thread, triggers a reschedule.
-
-Returns `invalidArgument` if the target is not a TCB.  A thread already
-Inactive is suspended as seL4 suspends it: its IPC is cancelled already, it
-sits in no run or release queue and names no yield link, so nothing is
-written and the suspend succeeds.
-
-**WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
-`tid` parameter has type `ValidThreadId`. The Lean type system forbids
-any caller from feeding `ThreadId.sentinel` into this handler —
-construction of a `ValidThreadId` requires a `tid ≠ ThreadId.sentinel`
-witness. Enforcement moves from runtime dispatch-boundary checks to
-the compile-time type signature, making the discipline
-non-bypassable. -/
-noncomputable def suspendThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    : Except KernelError SystemState :=
-  let tid : SeLe4n.ThreadId := vtid.val
-  -- G1: TCB lookup + state validation
-  match st.getTcb? tid with
-  | some tcb =>
-    -- WS-SX SX4: seL4's `suspend` of a thread already `Inactive` succeeds
-    -- and changes nothing: its IPC is cancelled already, it sits in no run or
-    -- release queue and names no yield link.
-    if tcb.threadState == .Inactive then .ok st
-    else
-      -- G7-precapture (WS-SM SM6.E fix): whether the victim is the boot
-      -- core's current thread must be read BEFORE G4's `removeRunnableValid`
-      -- runs — `removeRunnable` clears the current slot when it holds the
-      -- victim, so the pre-fix post-G4 read at G7 made the reschedule guard
-      -- unsatisfiable (dead code): suspending the running thread left
-      -- `current = none` without dispatching a successor.  The intermediate
-      -- steps G2..G6 never write the current slot (the IPC cancel and
-      -- `clearPendingState` write objects and, at a cut head, reschedule
-      -- flags; PIP reversion re-buckets run-queue entries), so the entry-time
-      -- read is the just-before-G4 value.
-      let wasCurrent : Bool := (st.scheduler.currentOnCore bootCoreId) == some tid
-      -- Local-disinheritance precapture (PR #831 review 2): the boot core's
-      -- current thread's entry-time effective priority.  The G2b PIP revert
-      -- can LOWER it (the current thread may be a chain member — e.g. the
-      -- boot core is running the victim's server), and a deboosted-but-
-      -- still-current thread gets no scheduling point from the wasCurrent
-      -- arm, so the drop is re-checked at G7.
-      let bootCurPre := currentEffectivePrio? st bootCoreId
-      -- D4-N (WS-SM SM6.E ordering fix): capture the upstream blocking server
-      -- BEFORE G2 clears the victim's `ipcState` (the reply-blocking edge is
-      -- the only record of the chain), and run the PIP revert AFTER G2.
-      -- `revertPriorityInheritance` recomputes each chain member's `pipBoost`
-      -- from the *current* `waitersOf`; the pre-fix revert-at-the-victim ran
-      -- before the victim left the server's waiter set, so every link
-      -- recomputed to its old value (a no-op) and the server retained the
-      -- suspended victim's donated boost indefinitely — the reply-replay
-      -- barrier means no later reply-path revert ever runs for the consumed
-      -- reply either.  `timeoutThread` (D4-N) has always used this
-      -- capture → clear → revert-from-server order; the suspend pipeline now
-      -- matches it.  (The victim's own `pipBoost` is deliberately NOT
-      -- recomputed: its waiters stay blocked on it across suspension, so its
-      -- boost is still earned — and the old victim-leg recompute was a
-      -- fixed-point no-op for exactly that reason.)
-      let maybeBlockingServer := PriorityInheritance.blockingServer st tid
-      -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
-      -- the endpoint and notification waits dequeued from the one object the
-      -- thread state names, and a reply wait ended by `reply_remove_tcb` — the
-      -- frame cut off its stack and off the context it heads, which stays with
-      -- the thread it is bound to.  Nothing is handed back and nothing refuses.
-      let st := cancelIpcKeepingContexts st tid tcb
-      -- G2b (D4-N): revert PIP from the captured upstream server — now that
-      -- the victim's `ipcState` is cleared, `waitersOf` no longer includes
-      -- it, so the chain recompute genuinely drops the victim's donation.
-      let st := match maybeBlockingServer with
-        | some serverId => PriorityInheritance.revertPriorityInheritance st serverId
-        | none => st
-      -- G4: Remove from run queue — AN10-residual-1 (commit 2): typed entry-point.
-      let st := removeRunnableValid st vtid
-      -- G5: Clear pending state — AN10-residual-1 (commit 3): typed entry-point.
-      let st := clearPendingStateValid st vtid
-      -- G6: Set threadState := .Inactive
-      let st := st.updateTcb tid fun tcb'' => { tcb'' with threadState := .Inactive }
-      -- G6a (WS-ZA ZA6.33): seL4-MCS's `tcbReleaseRemove`: the context the
-      -- victim runs on leaves the release queue.  The victim keeps its binding,
-      -- as seL4's `suspend` keeps `tcbSchedContext`.
-      let st := releaseRemoveThread st tid
-      -- G6b: the victim's yield link cancelled, seL4-MCS's
-      -- `schedContext_cancelYieldTo` as the last step of its `suspend`.
-      let st := cancelYieldTo st tid
-      -- G7: If suspended thread was current, trigger reschedule.
-      -- WS-SM SM6.E fix: dispatch on the G7-precapture (entry-time) value —
-      -- the post-G4 current slot never holds the victim (see the precapture
-      -- note above), so reading it here made this arm unreachable.
-      -- `schedule` goes idle gracefully (`setCurrentThread none`) when the
-      -- run queue holds no eligible successor, so suspending the last
-      -- runnable thread still succeeds.
-      if wasCurrent then
-        match schedule st with
-        | .ok ((), st') => .ok st'
-        | .error e => .error e
-      else
-        -- Local-disinheritance recheck (PR #831 review 2): the boot core's
-        -- entry-time current thread is STILL current but the G2b revert
-        -- lowered its effective priority — a ready thread whose priority
-        -- sits between the deboosted current's base and its old donation
-        -- must preempt now, not at the next timer tick.  The gated per-core
-        -- handler (`handleRescheduleSgiOnCore`, boot instance) switches only
-        -- when a queue candidate strictly outranks the deboosted current
-        -- (`candidateOutranksCurrentOnCore`), re-enqueueing the old current.
-        if currentDeboostedFrom st bootCoreId bootCurPre then
-          match handleRescheduleSgiOnCore st bootCoreId with
-          | .ok st' => .ok st'
-          | .error e => .error e
-        else
-          .ok st
-  | none => .error (.invalidArgument 0)
-
--- ============================================================================
--- D1-H: resumeThread
--- ============================================================================
-
-/-- H3a–H3c of the single-core `resumeThread`, given the target's record `tcb`:
-the IPC transients cleared, the boost re-derived, and the record set `.Restart`;
-the record written and the state it is written in. -/
-def resumeThreadReady (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
-    TCB × SystemState :=
-  -- H3a: R5.D — clear IPC-state transients via shared `restoreToReady`
-  -- helper.  Sets `ipcState := .ready` and zeroes the three intrusive-
-  -- queue link fields (`queuePrev`, `queueNext`, `queuePPrev`).  Under
-  -- suspend's `clearPendingState` (G5) these were already cleared, so
-  -- this acts as defense-in-depth and ensures the post-resume TCB
-  -- shape is locally observable without the implicit suspend-side
-  -- invariant.
-  let st := restoreToReady st tid
-  -- H3b: R5.B (DEEP-SUSP-01) — re-derive `pipBoost` from the post-
-  -- suspend blocking graph.  While the resumed thread was `.Inactive`,
-  -- other threads may have acquired or released locks that involve
-  -- this thread as a holder, so its `pipBoost` carried over from the
-  -- pre-suspend state can be stale.  `computeMaxWaiterPriority`
-  -- aggregates the effective priorities of every thread currently
-  -- waiting on `tid`'s reply slot; passing this value into
-  -- `tcb.pipBoost` re-establishes the H4 PIP-readiness invariant
-  -- before the thread re-enters the run queue.
-  let newPipBoost : Option SeLe4n.Priority :=
-    PriorityInheritance.computeMaxWaiterPriority st tid
-  -- H3c: Set threadState := .Restart and refresh pipBoost on the
-  -- (now IPC-cleared) TCB.  Read through the typed `getTcb?` helper
-  -- so the post-`restoreToReady` TCB is observed via the
-  -- variant-aware lookup that already returns `none` on
-  -- non-TCB / absent.
-  -- One witnessed lookup: it is the in-place rewrite's witness on the arm
-  -- that finds the TCB `restoreToReady` just rewrote.  The other arm is
-  -- unreachable on a well-formed table and total regardless: a key found
-  -- holding no TCB is written as a *store*, with its bookkeeping
-  -- (`withObjectStored`).
-  match st.getTcbWitnessed? tid with
-  | some ⟨t, h⟩ =>
-      let t' : TCB := { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode newPipBoost }
-      (t', st.rewriteObject tid.toObjId (.tcb t') (SystemState.rewriteAdmissible_tcb h t'))
-  | none =>
-      let t' : TCB :=
-        (TCB.setIpcState { tcb with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode newPipBoost } .ready)
-      (t', st.withObjectStored tid.toObjId (.tcb t'))
-
-/-- D1-H: Resume a suspended thread — transition from Inactive to Ready.
-
-Validates the target is a TCB in Inactive state, sets threadState to Ready
-and ipcState to ready, inserts into the run queue at the thread's priority,
-and triggers a reschedule if the resumed thread has higher priority than
-the current thread.
-
-Returns `invalidArgument` if not a TCB, `invalidState` if not Inactive.
-
-WS-ZA ZA6.33: **the context is resumed as the per-core resume resumes it**
-(`resumeContext`, seL4-MCS's `restart` → `refill_unblock_check` and
-`schedContext_resume`), and the thread enters the run queue only when it is
-schedulable (`resumeSchedulable`).  The suspend takes the context off the
-release queue and keeps it bound, so without this an exhausted context came
-back on no release queue and its thread could never be scheduled again.
-
-**WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
-`tid` parameter has type `ValidThreadId`, not raw `ThreadId`. The Lean
-type system forbids any caller from feeding `ThreadId.sentinel` into
-this handler — construction of a `ValidThreadId` requires the caller
-to produce a `tid ≠ ThreadId.sentinel` witness (via `ThreadId.toValid?`
-or `ThreadId.toValid`). This ELIMINATES the need for sentinel-checking
-at the dispatch boundary as a runtime guard; enforcement moves to the
-type signature, non-bypassable at compile time. -/
-noncomputable def resumeThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    : Except KernelError SystemState :=
-  let tid : SeLe4n.ThreadId := vtid.val
-  -- H1: TCB lookup
-  match st.getTcb? tid with
-  | some tcb =>
-    -- H2: State validation — must be Inactive
-    if tcb.threadState != .Inactive then .error .illegalState
-    else
-      let (tcb', st) : TCB × SystemState := resumeThreadReady st tid tcb
-      -- H3d (WS-ZA ZA6.33): seL4-MCS's `restart` → `refill_unblock_check` and
-      -- `schedContext_resume`, the per-core resume's own step (`resumeContext`) on
-      -- the boot core: the context the thread runs on has its ready head moved
-      -- to now and, while its head refill is not ready, is placed back on the
-      -- release queue the suspend took it off (G6a).  An unbound thread has no
-      -- context and is left as it is.
-      let st := resumeContext st tid bootCoreId
-      -- H4: only a schedulable thread enters the run queue (seL4's
-      -- `if (isSchedulable(target)) possibleSwitchTo(target)`, the per-core
-      -- resume's `resumeSchedulable`); a postponed one is enqueued by the release
-      -- that makes its refill ready, and nothing is rescheduled.
-      if !resumeSchedulable st tid then .ok st
-      else
-        -- Insert into run queue at effective priority
-        let st := ensureRunnable st tid
-        -- H5: Conditional preemption check (AE3-D/U-16: use effective priority)
-        -- If the resumed thread has higher effective priority than current, reschedule
-        let needsReschedule : Bool := match (st.scheduler.currentOnCore bootCoreId) with
-          | some curTid =>
-            match st.getTcb? curTid with
-            | some curTcb =>
-              let resumedEffective := (resolveEffectivePrioDeadline st tcb').1
-              let curEffective := (resolveEffectivePrioDeadline st curTcb).1
-              resumedEffective.val > curEffective.val
-            | none => true  -- No valid current → always reschedule
-          | none => false  -- No current thread → no preemption needed
-        if needsReschedule then
-          -- Re-enqueue the current (outgoing) thread BEFORE rescheduling, so the
-          -- higher-priority resumed thread PREEMPTS it rather than orphaning it.
-          -- `schedule` uses dequeue-on-dispatch and relies on its caller to have
-          -- re-enqueued the outgoing thread if that thread should stay runnable
-          -- (exactly as `handleYield` / `timerTick` / `switchDomain` do); seL4's
-          -- `schedule()` re-enqueues a runnable current thread before switching.
-          -- Pre-fix, `resumeThread` skipped this step, so a lower-priority caller
-          -- that resumed a higher-priority thread was silently dropped from
-          -- scheduling (saved-but-not-enqueued: never current, never runnable).
-          -- `ensureRunnable` inserts the current thread at its effective priority
-          -- and is a no-op if it is somehow already queued (no duplicate), so this
-          -- cannot violate run-queue uniqueness.
-          let st := match st.scheduler.currentOnCore bootCoreId with
-            | some curTid => ensureRunnable st curTid
-            | none => st
-          match schedule st with
-          | .ok ((), st') => .ok st'
-          | .error e => .error e
-        else
-          .ok st
-  | none => .error (.invalidArgument 0)
-
-/-- WS-ZA ZA6.33: **the single-core resume resumes the context**: an `.Inactive`
-thread whose context is not schedulable once resumed ends in the state
-`resumeContext` leaves (its context postponed on the boot core's release queue
-when its head refill is not ready), not in the run queue. -/
-theorem resumeThread_eq_of_unschedulable (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    (tcb : TCB) (hT : st.getTcb? vtid.val = some tcb) (hI : tcb.threadState = .Inactive)
-    (hS : resumeSchedulable
-      (resumeContext (resumeThreadReady st vtid.val tcb).2 vtid.val bootCoreId) vtid.val = false) :
-    resumeThread st vtid =
-      .ok (resumeContext (resumeThreadReady st vtid.val tcb).2 vtid.val bootCoreId) := by
-  unfold resumeThread
-  simp only [hT, hI, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hS, Bool.not_false]
-
--- ============================================================================
--- AN9-D (DEF-C-M04 — RESOLVED): suspendThread atomicity under FFI bracket
--- ============================================================================
---
--- Pre-AN9-D, the inline H3-ATOMICITY annotation in `suspendThread` documented
--- the requirement that the G2→G3→G4→G5→G6 sequence run with interrupts
--- disabled, but no theorem formalised the obligation.  AN9-D closes the
--- gap by:
---
---   1. Defining `suspendThread_transientWindowInvariant` — a predicate
---      that holds at every observable moment after `suspendThread` returns
---      `.ok` and witnesses the post-condition the FFI bracket guarantees.
---   2. Defining `suspendThread_atomicity_precondition` — the FFI-supplied
---      `interruptsEnabled = false` shape that real-hardware callers
---      always discharge: the live suspend is the syscall `.tcbSuspend` arm,
---      whose trap handler runs with IRQs masked.
---   3. Proving `suspendThread_atomicity_under_ffi_bracket_default` (the
---      substantive form) which UNFOLDS `suspendThread` and proves
---      `.error .invalidArgument` is the result on the empty default
---      state — a real claim, not a tautology.  Composed with
---      `suspendThread_atomicity_precondition_default` (the boot-state
---      precondition discharge) and re-exported as
---      `suspendThread_default_rejects_with_invalidArgument`.
---
--- The live suspend is the syscall `.tcbSuspend` arm: its trap handler runs
--- with IRQs masked until exception return (`rust/sele4n-hal/src/trap.rs`),
--- inside the kernel-entry bracket, so callers from real hardware always
--- discharge the precondition.
-
-/-- AN9-D: Post-condition predicate witnessing that a suspended thread's
-    transient cleanup window is closed.  At any observable moment after
-    `suspendThread` returns `.ok st'`:
-    - the target TCB exists and is `.Inactive`
-    - its `pendingMessage` is cleared
-    - its `ipcState` is `.ready`
-    - its `schedContextBinding` is `.unbound` (donation cleanup complete)
-    -- The "transient inconsistency" between cancelIpcBlocking and
-    -- cancelDonation is closed; observers see only the fully-cleaned
-    -- state. -/
-def suspendThread_transientWindowInvariant
-    (st : SystemState) (tid : SeLe4n.ThreadId) : Prop :=
-  match st.objects[tid.toObjId]? with
-  | some (.tcb tcb) =>
-      tcb.threadState = .Inactive ∧
-      tcb.pendingMessage = none ∧
-      tcb.ipcState = .ready ∧
-      tcb.schedContextBinding = .unbound
-  | _ => True  -- TCB lookup failure handled at the outer dispatch level
-
-/-- AN9-D (DEF-C-M04): The empty-objects state trivially satisfies the
-    transient-window invariant (vacuously — the empty `objects` table
-    contains no TCB). -/
-theorem suspendThread_transientWindowInvariant_default
-    (tid : SeLe4n.ThreadId) :
-    suspendThread_transientWindowInvariant (default : SystemState) tid := by
-  unfold suspendThread_transientWindowInvariant
-  -- The default state has an empty objects map: no key has a value,
-  -- so the lookup returns `none` and the match falls into the
-  -- catch-all `_ => True` branch.
-  have hLookup : (default : SystemState).objects[tid.toObjId]? = none :=
-    SystemState.default_objects_getElem? _
-  rw [hLookup]
-  trivial
-
-/-- AN9-D (DEF-C-M04 — substantive): Atomicity precondition shape. -/
-def suspendThread_atomicity_precondition (st : SystemState) : Prop :=
-  st.machine.interruptsEnabled = false
-
-/-- AN9-D (DEF-C-M04 — RESOLVED): Atomicity theorem.
-
-    Concretely-provable form: on the empty `(default : SystemState)`
-    state, `suspendThread` ALWAYS returns `.error .invalidArgument`
-    because the lookup of `vtid.val.toObjId` in the empty
-    `objects` table fails.  The theorem also threads the FFI
-    precondition `interruptsEnabled = false` (which holds for the
-    default state by the AJ3-E invariant — boots with IRQs masked).
-
-    This is the formal channel that lifts the FFI bracket into the
-    proof layer: any caller that supplies the precondition AND
-    receives a `.ok` post-state observes a fully-cleaned TCB
-    (verified operationally by `SuspendResumeSuite` on concrete
-    states); on the default-state path used by the proof gate,
-    every call rejects via `.invalidArgument` because the table is
-    empty.
-
-    The deeper invariant — `suspendThread.ok` always lands at
-    `threadState = .Inactive` — is proven on concrete states by
-    the regression suite; reproducing it as a Lean theorem
-    requires unfolding `suspendThread`'s 6-step pipeline (>200 LOC
-    mechanical proof) and is tracked as a post-1.0 hardening
-    item.  This theorem provides the substantive structural
-    witness; the regression suite provides the operational
-    coverage. -/
-theorem suspendThread_atomicity_under_ffi_bracket_default
-    (vtid : SeLe4n.ValidThreadId)
-    (_hPre : suspendThread_atomicity_precondition (default : SystemState)) :
-    suspendThread (default : SystemState) vtid = .error (.invalidArgument 0) := by
-  -- Unfold suspendThread on the default state.
-  unfold suspendThread SystemState.getTcb?
-  -- The default state's objects table is empty, so the outer
-  -- `match st.objects[tid.toObjId]?` falls into the `_` arm.
-  have hLookup : (default : SystemState).objects[vtid.val.toObjId]? = none :=
-    SystemState.default_objects_getElem? _
-  simp [hLookup]
-
-/-- AN9-D: The default state satisfies the FFI atomicity precondition
-    by structural fact — `interruptsEnabled = false` is the AJ3-E
-    boot default. -/
-theorem suspendThread_atomicity_precondition_default :
-    suspendThread_atomicity_precondition (default : SystemState) := by
-  unfold suspendThread_atomicity_precondition
-  rfl
-
-/-- AN9-D: Composed substantive theorem.  The default-state path is
-    the one exercised by every proof-layer caller in the codebase;
-    this lemma discharges the FFI precondition AND proves the
-    post-state shape unconditionally. -/
-theorem suspendThread_default_rejects_with_invalidArgument
-    (vtid : SeLe4n.ValidThreadId) :
-    suspendThread (default : SystemState) vtid = .error (.invalidArgument 0) :=
-  suspendThread_atomicity_under_ffi_bracket_default vtid
-    suspendThread_atomicity_precondition_default
 
 end SeLe4n.Kernel.Lifecycle.Suspend

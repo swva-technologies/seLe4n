@@ -91,20 +91,6 @@ theorem linked_append (f : ThreadId → UInt64) (pre : UInt64) (A B : List Threa
   | nil => simp
   | cons x r ih => simp only [List.cons_append, linked_cons, ih, lastCode_cons, and_assoc]
 
-/-- **A member's link names its list's predecessor or another member**: what
-a reader of one link learns of the thread it names. -/
-theorem linked_mem {f : ThreadId → UInt64} {pre : UInt64} {l : List ThreadId} (h : Linked f pre l)
-    {x : ThreadId} (hx : x ∈ l) : f x = pre ∨ ∃ z ∈ l, f x = code z := by
-  induction l generalizing pre with
-  | nil => cases hx
-  | cons y r ih =>
-    obtain ⟨hy, hr⟩ := h
-    rcases List.mem_cons.mp hx with e | hm
-    · subst e; exact .inl hy
-    · rcases ih hr hm with e | ⟨z, hz, ez⟩
-      · exact .inr ⟨y, List.mem_cons_self .., e⟩
-      · exact .inr ⟨z, List.mem_cons_of_mem _ hz, ez⟩
-
 /-- `Linked` reads `f` only at the members. -/
 theorem linked_congr {f g : ThreadId → UInt64} {pre : UInt64} {l : List ThreadId}
     (h : ∀ x ∈ l, f x = g x) : Linked f pre l ↔ Linked g pre l := by
@@ -347,18 +333,6 @@ def walk (nx : ThreadId → UInt64) : Nat → UInt64 → List ThreadId
 
 @[simp] theorem walk_zero_code (nx : ThreadId → UInt64) (n : Nat) : walk nx n 0 = [] := by
   cases n <;> simp [walk]
-
-/-- A walk stops at the empty word, so it visits no reserved id. -/
-theorem ne_zero_of_mem_walk {nx : ThreadId → UInt64} :
-    ∀ {n : Nat} {c : UInt64} {t : ThreadId}, t ∈ walk nx n c → t.val ≠ 0
-  | 0, _, _, h => by simp [walk] at h
-  | n + 1, c, t, h => by
-    unfold walk at h
-    split at h
-    · simp at h
-    · rcases List.mem_cons.mp h with e | h'
-      · subst e; simpa
-      · exact ne_zero_of_mem_walk h'
 
 theorem walk_succ_code (nx : ThreadId → UInt64) (n : Nat) {x : ThreadId} (hx : x.val ≠ 0) :
     walk nx (n + 1) (code x) = x :: walk nx n (nx x) := by

@@ -356,7 +356,7 @@ theorem cancelIpcBlocking_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact (removeFromBlockingEndpoint_mappingStage st tid e).trans
       (restoreToReadyCancelled_mappingStage _ tid)
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     exact MappingStage.of_finaliseFrameAny fun hI => FinaliseFrameAny.replyCancel st tid tcb hI hB
   | blockedOnNotification n =>
     exact MappingStage.of_finaliseFrame fun hI => FinaliseFrame.notificationCancel st tid tcb n hI hB
@@ -380,9 +380,9 @@ theorem cancelIpcBlockingReclaimed_mappingStage (st : SystemState) (tid : SeLe4n
 
 /-- The suspend's scheduling point: a reschedule on the executing core or nothing. -/
 theorem suspendRescheduleOnCore_mappingStage {st st' : SystemState}
-    {runningCore executingCore : CoreId} {wasCurrent localDeboosted : Bool}
+    {runningCore executingCore : CoreId} {wasCurrent : Bool}
     {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent localDeboosted =
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent =
       .ok (st', sgi?)) : MappingStage st st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
@@ -415,13 +415,8 @@ theorem suspendThreadOnCore_mappingStage {st st' : SystemState}
     case isTrue => cases hStep; exact MappingStage.refl st
     case isFalse hA =>
       have hS12 : MappingStage (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact MappingStage.refl _
-        | some serverId => exact propagatePipChainCrossCore_mappingStage
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact MappingStage.refl _
       refine (hS1.trans hS12).trans ?_
       refine (MappingStage.of_finaliseFrame fun hI =>
         FinaliseFrame.descheduleAt _ vtid.val (placedCoreOf? st vtid.val) hI).trans ?_
@@ -483,11 +478,6 @@ theorem migrateRunQueueBucketOnCore_mappingStage (st : SystemState) (tid : SeLe4
   · exact runRequeueOnCore_mappingStage _ _ _ _
   · exact MappingStage.refl _
 
-theorem repropagateFromWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) : MappingStage st (PriorityInheritance.repropagateFromWaiter st tid ec fuel) :=
-  PriorityInheritance.repropagateFromWaiter_preserves (MappingStage st) st tid ec fuel
-    (fun _ _ => propagatePipChainCrossCore_mappingStage) (MappingStage.refl st)
-
 /-- The priority ops' preemption seam: the reschedule on the executing core or nothing. -/
 theorem priorityRescheduleOnCore_mappingStage {st st' : SystemState}
     {running? : Option CoreId} {ec : CoreId} {sp : Bool}
@@ -509,8 +499,7 @@ theorem applyPriorityChangeOnCore_mappingStage {st st' : SystemState}
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
   exact ((((updatePrioritySource_mappingStage st tid tcb p).trans
     (migrateRunQueueBucketOnCore_mappingStage _ tid p (determineTargetCore st tid))).trans
-    (markKeyChangeFor_mappingStage _ tid _)).trans
-    (repropagateFromWaiter_mappingStage _ tid ec _)).trans
+    (markKeyChangeFor_mappingStage _ tid _))).trans
     (priorityRescheduleOnCore_mappingStage h)
 
 theorem setPriorityOnCore_mappingStage {st st' : SystemState}
@@ -653,28 +642,26 @@ theorem schedContextConfigure_mappingStage {vScId : SeLe4n.ValidObjId}
     · rw [hSc] at h
       dsimp only at h
       split at h
-      · split at h
-        · exact absurd h (by simp)
-        · rename_i stStored hStore
-          obtain ⟨scP, hScP, -⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
-            (show st.objects[vScId.val]? = _ from hScRaw)
-          have hS1 : MappingStage st stStored :=
-            (purgeReplenishment_mappingStage st _).trans
-              (MappingStage.storeObject hStore (pre := .schedContext scP) hScP rfl
-                (by simp [KernelObject.objectType]))
-          split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2]; exact hS1
-          · split at h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]
-              exact ((hS1.trans (releasePlace_mappingStage _ _ _)).trans
-                (markCandidacyGainFor_mappingStage _ _ _)).trans
-                (configureResumeBound_mappingStage _ _ _)
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]; exact hS1.trans (releasePlace_mappingStage _ _ _)
       · exact absurd h (by simp)
+      · rename_i stStored hStore
+        obtain ⟨scP, hScP, -⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
+          (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
+          (show st.objects[vScId.val]? = _ from hScRaw)
+        have hS1 : MappingStage st stStored :=
+          (purgeReplenishment_mappingStage st _).trans
+            (MappingStage.storeObject hStore (pre := .schedContext scP) hScP rfl
+              (by simp [KernelObject.objectType]))
+        split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2]; exact hS1
+        · split at h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]
+            exact ((hS1.trans (releasePlace_mappingStage _ _ _)).trans
+              (markCandidacyGainFor_mappingStage _ _ _)).trans
+              (configureResumeBound_mappingStage _ _ _)
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]; exact hS1.trans (releasePlace_mappingStage _ _ _)
 
 /-- The unbind clears the context's bound thread and the thread's binding in
 place, re-buckets the thread, purges the replenishment and runs the key hook. -/
@@ -767,57 +754,6 @@ theorem setThreadCpuAffinityOnCore_mappingStage {st st' : SystemState}
     MappingStage st st' :=
   setThreadCpuAffinityWithMigration_mappingStage h
 
-/-- The boost's write rewrites one thread in place, moving no ghost. -/
-theorem pipBoostWrite_ghostsKept (st : SystemState) (tid : SeLe4n.ThreadId) :
-    SystemState.ghostsKept (PriorityInheritance.pipBoostWrite st tid) st := by
-  unfold PriorityInheritance.pipBoostWrite
-  split
-  · dsimp only
-    split
-    · exact .refl _
-    · exact ⟨rfl, rfl, rfl, by capacity_kept, ⟨rfl, rfl⟩, rfl, .rewriteObject _ _ _ _⟩
-  · exact .refl _
-
-/-- The boost's write: one thread rewritten in place. -/
-theorem pipBoostWrite_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
-    MappingStage st (PriorityInheritance.pipBoostWrite st tid) := by
-  unfold PriorityInheritance.pipBoostWrite
-  split
-  · rename_i tcb h _
-    dsimp only
-    split
-    · exact MappingStage.refl _
-    · exact MappingStage.rewriteObject_tcb h _
-  · exact MappingStage.refl _
-
-theorem updatePipBoostOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    MappingStage st (PriorityInheritance.updatePipBoostOnCore st c tid) :=
-  MappingStage.of_invExt fun hI => (pipBoostWrite_mappingStage st tid).trans
-    (MappingStage.of_objectsAgreeOffRunLinks
-      (fun _ => PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st c tid hI)
-      (PriorityInheritance.updatePipBoostOnCore_objectsAgreeOffRunLinks st c tid)
-      (have h1 := (PriorityInheritance.updatePipBoostOnCore_onlyObjectsSchedulerDiffer st c tid).ghostsKept
-       have h2 := pipBoostWrite_ghostsKept st tid
-       ⟨h1.index.trans h2.index.symm, h1.indexSet.trans h2.indexSet.symm,
-         h1.types.trans h2.types.symm,
-         PriorityInheritance.pipBoostWrite_capacity_le_updatePipBoostOnCore st c tid,
-         ⟨h1.pools.1.trans h2.pools.1.symm, h1.pools.2.trans h2.pools.2.symm⟩,
-         h1.asidPools.trans h2.asidPools.symm,
-         fun _ => ⟨PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st c tid hI,
-           fun oid => ((h1.asidPoolObjects hI).2 oid).trans ((h2.asidPoolObjects hI).2 oid).symm⟩⟩))
-
-/-- The chain revert: one boost per link. -/
-theorem revertPriorityInheritance_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (fuel : Nat) : MappingStage st (PriorityInheritance.revertPriorityInheritance st tid fuel) := by
-  induction fuel generalizing st tid with
-  | zero => exact MappingStage.refl _
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have h1 := updatePipBoostOnCore_mappingStage st Concurrency.bootCoreId tid
-    split
-    · exact h1.trans (ih _ _)
-    · exact h1
-
 /-- **The queue removal's writes**: the two neighbours patched, the endpoint and
 the removed thread rewritten. -/
 theorem endpointQueueRemove_objects_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
@@ -900,8 +836,7 @@ theorem abortPendingIpcOnEndpoint_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ
           (MappingStage.storeObject hS (lookupTcb_some_objects _ _ _ hT) rfl
             (by simp [KernelObject.objectType]))
 
-/-- A timeout: the abort, the wake, the reply-waiter unlink and the chain
-revert. -/
+/-- A timeout: the abort and the wake. -/
 theorem timeoutThread_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
@@ -911,14 +846,7 @@ theorem timeoutThread_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
   · cases h
   · rename_i st2 hA
     have hS := (abortPendingIpcOnEndpoint_mappingStage hA).trans (wakeThread_mappingStage st2 tid ec)
-    dsimp only at h
-    split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact hS.trans ((MappingStage.of_kindPreservingWrite
-        (fun hI => SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hI)
-        (fun _ => SystemState.unlinkReplyWaiter_kindPreservingWrite _ _ _)).trans
-        (revertPriorityInheritance_mappingStage _ _ _))
-    · rw [Except.ok.injEq] at h; subst h; exact hS
+    rw [Except.ok.injEq] at h; subst h; exact hS
 
 /-- The bound-context timeout pass: a fold of timeouts. -/
 theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -971,7 +899,7 @@ theorem spendBudgetOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : Se
     (SystemState.rewriteAdmissible_schedContext hSc _)).trans (releasePlace_mappingStage _ c scId)
 
 theorem budgetExhaustOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) : MappingStage st (budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
   (((spendBudgetOnCore_mappingStage st c tid scId sc hSc _ ticks).trans
@@ -1014,7 +942,7 @@ theorem scheduleEffectiveOnCore_mappingStage {st st' : SystemState} {c : CoreId}
   · cases h
   · rw [Except.ok.injEq] at h; subst h
     exact ((saveOutgoingContextOnCore_mappingStage st c).trans
-      (idleFallbackOnCore_mappingStage _ c)).trans (clearReschedulePendingOnCore_mappingStage _ c)
+      (idleFallbackOnCore_mappingStage _ c)).trans (parkUnfundedHeadOnCore_mappingStage _ c)
   · split at h
     · split at h
       · rw [Except.ok.injEq] at h; subst h

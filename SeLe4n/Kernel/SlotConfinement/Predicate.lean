@@ -102,17 +102,6 @@ theorem observableSlotsConfinedToCore_of_scheduler_machine_eq {st st' : SystemSt
   observableSlotsConfinedToCore_of_scheduler_except_reschedule_machine_eq c₀
     (by rw [hSched]) hMach
 
-/-- SM8.B.1: a step that leaves the scheduler alone and every core's register
-bank alone is confined to every core.  Weaker premise than
-`…_of_scheduler_machine_eq`: it admits a machine write that misses the register
-banks, which is exactly what a timer advance is. -/
-theorem observableSlotsConfinedToCore_of_scheduler_regs_eq {st st' : SystemState}
-    (c₀ : CoreId) (hSched : st'.scheduler = st.scheduler)
-    (hRegs : ∀ c, st'.machine.regsOnCore c = st.machine.regsOnCore c) :
-    observableSlotsConfinedToCore st st' c₀ :=
-  ⟨fun _ _ => by rw [hSched], fun _ _ => by rw [hSched], fun _ _ => by rw [hSched],
-   fun _ _ => by rw [hSched], fun _ _ => by rw [hSched], fun c _ => hRegs c⟩
-
 /-- SM8.B.1: a step that changes nothing at all is confined to any core — the
 discharge the read-only and decode-failure operations use. -/
 theorem observableSlotsConfinedToCore_of_eq {st st' : SystemState} (c₀ : CoreId)

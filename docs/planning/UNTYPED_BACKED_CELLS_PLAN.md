@@ -491,6 +491,13 @@ rewrites it there.
 - **Cells.** Every cell of these carves lives in the carve's range, including a
   TCB's space-slot spares and a CNode's slot records. The object-table slot
   array stays on the heap (UC3).
+- **Zeroed cells.** A carved CNode's slots, links and occupancy are zeros
+  (`WordArray.zerosW`), up to `144 · 2^r` bytes for radix `r`, and a fill at the
+  carve is one long step inside a kernel entry. The untyped's reset clears the
+  range instead, a fixed chunk at a time with a preemption point between, as
+  seL4's `resetUntypedCap` does, and the builder takes zeroed cells without
+  writing them. This closes the row "The zero fill of a carved CNode" of
+  `docs/REGISTERED_DEBT.md`: `LoopBounds` then holds no `owed` row.
 - **Boundary.** The first cell is the range header's successor. The last cell
   ends at or before the range's end, and UC6's size makes that so.
 - **Acceptance.**

@@ -199,7 +199,7 @@ theorem projectObjects_of_objectsAgreeOffRunLinks
     | none => rw [h.get_none_iff.mpr e]
     | some o => cases o with
       | tcb t =>
-        obtain ⟨t', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht', rfl⟩ := h.get_tcb_fwd e
+        obtain ⟨t', _, _, _, _, _, _, _, _, _, ht', rfl⟩ := h.get_tcb_fwd e
         rw [ht']; rfl
       | _ => rw [h.get_of_not_tcb (fun _ e => KernelObject.noConfusion e) e]
   · rfl
@@ -207,7 +207,7 @@ theorem projectObjects_of_objectsAgreeOffRunLinks
 /-- A context with its release successor cleared: what every reader but the
 release queue's walk sees of it. -/
 def _root_.SeLe4n.Kernel.SchedContext.withoutReleaseNext (sc : SchedContext) : SchedContext :=
-  { sc with releaseNextCode := 0 }
+  { sc with releaseNextCode := 0, releasePrevCode := 0 }
 
 /-- An object with a context's release successor cleared. -/
 def _root_.SeLe4n.Model.KernelObject.withoutReleaseNext : KernelObject → KernelObject
@@ -252,14 +252,28 @@ theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
     | some o => cases o <;> rfl
   · rfl
 
+/-- Any context's release predecessor rewritten in its slot. -/
+theorem setPrev (st : SystemState) (s : SeLe4n.SchedContextId) (n p : UInt64) :
+    releaseWriteAt s (st.releaseSetPrev n p) st := by
+  unfold SystemState.releaseSetPrev
+  split
+  · exact refl s st
+  · intro x _
+    rw [SystemState.objects_mapSchedContextInPlace]
+    split
+    · cases st.objects[x]? with
+      | none => rfl
+      | some o => cases o <;> rfl
+    · rfl
+
 theorem releaseUnlinkOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
     releaseWriteAt s (st.releaseUnlinkOn c s) st := by
   unfold SystemState.releaseUnlinkOn
   split
   · dsimp only
     split
-    · exact congr rfl (mapSelf st s _)
-    · exact congr rfl ((mapNext _ s _ _).trans (mapSelf st s _))
+    · exact congr rfl ((mapSelf _ s _).trans (setPrev st s _ _))
+    · exact congr rfl ((mapNext _ s _ _).trans ((mapSelf _ s _).trans (setPrev st s _ _)))
   · exact refl s st
 
 theorem releaseRemoveOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
@@ -271,8 +285,8 @@ theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) 
   unfold SystemState.releaseLinkIn
   dsimp only
   split
-  · exact congr rfl (mapSelf st s _)
-  · exact congr rfl ((mapNext _ s _ _).trans (mapSelf st s _))
+  · exact congr rfl ((mapSelf _ s _).trans (setPrev st s _ _))
+  · exact congr rfl ((mapNext _ s _ _).trans ((mapSelf _ s _).trans (setPrev st s _ _)))
 
 theorem releaseInsertOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     releaseWriteAt s (st.releaseInsertOn c s t) st := by
@@ -418,31 +432,6 @@ theorem recordSendCap_preserves_projection (ctx : LabelingContext) (observer : I
     (projectObjects_of_objectsAgreeOffRunLinks ctx observer
       (recordSendCap_objectsAgreeOffRunLinks st tid badge grant grantReply))
 
-/-- WS-ZA ZA4.6: joining a server's reply-waiter queue writes only reply-waiter
-links, which the projection erases, so the projection is unchanged whoever the
-caller, server and old head are. -/
-theorem linkReplyWaiter_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (w s : SeLe4n.ThreadId) :
-    projectState ctx observer (st.linkReplyWaiter w s) = projectState ctx observer st :=
-  projectState_of_objects_only ctx observer (SystemState.linkReplyWaiter_eq_objects st w s)
-    (projectObjects_of_objectsAgreeOffRunLinks ctx observer
-      (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks st w s))
-
-/-- WS-ZA ZA4.6: leaving a server's reply-waiter queue, likewise. -/
-theorem unlinkReplyWaiter_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (w s : SeLe4n.ThreadId) :
-    projectState ctx observer (st.unlinkReplyWaiter w s) = projectState ctx observer st :=
-  projectState_of_objects_only ctx observer (SystemState.unlinkReplyWaiter_eq_objects st w s)
-    (projectObjects_of_objectsAgreeOffRunLinks ctx observer
-      (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks st w s))
-
-theorem unlinkReplyWaiterOpt_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId) :
-    projectState ctx observer (st.unlinkReplyWaiterOpt w s?) = projectState ctx observer st := by
-  cases s? with
-  | none => rfl
-  | some s => exact unlinkReplyWaiter_preserves_projection ctx observer st w s
-
 /-- WS-ZA ZA4.4: a signal's pop writes the old head and its successor, each only
 in its notification links; with both threads high the projection is unchanged. -/
 theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
@@ -548,7 +537,7 @@ theorem ensureRunnable_preserves_projection
           case neg => simp only [hAdm, Bool.false_eq_true, if_false]
           simp only [hAdm, if_true] at hObj ⊢
           have hD := SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer st bootCoreId tid
-            tcb.boostedPriority
+            tcb.priority
           replace hD := hD.eq
           rw [hD] at hObj ⊢
           -- the enqueue frames every projection except the objects (equal off
@@ -1226,22 +1215,6 @@ theorem cutReplyFrameOutOrSelf_preserves_objectIndexSetComplete
           (storeObject_preserves_objectIndexSetComplete s1 s2 below.toObjId _ hInv1
             hC1 hS2) hS3
 
-/-- WS-RR RR8.5: the thread-keyed fold preserves index-set completeness — the
-`OrSelf` lemma under the victim's own `replyObject`.  The reply arm's projection
-composite needs completeness at the state the consume runs on, now that the
-consume writes through `storeObject`. -/
-theorem cutThreadReplyFrameOut_preserves_objectIndexSetComplete
-    (st : SystemState) (tcb : TCB)
-    (hObjInv : st.objects.invExt)
-    (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st) :
-    SeLe4n.Model.objectIndexSetComplete (cutThreadReplyFrameOut st tcb) := by
-  unfold cutThreadReplyFrameOut
-  cases tcb.replyObject with
-  | none => exact hIdxComplete
-  | some rid =>
-    exact cutReplyFrameOutOrSelf_preserves_objectIndexSetComplete st rid hObjInv
-      hIdxComplete
-
 /-- **WS-RM (`v0.35.6`): `removeCallerReplyFrame` preserves the projection** under
 exactly the hypothesis the consume alone needed.  The splice half is
 unconditional (`projectKernelObject` erases both stack links), so taking the frame
@@ -1296,25 +1269,6 @@ theorem linkServerStashedReply_preserves_projection
         simp only [hT] at hStep
         rw [storeObject_preserves_projection ctx observer st1 st' server.toObjId _
               hServerObjHigh hObjInv1 hStep, hProj1]
-
--- ============================================================================
--- Non-interference theorem #1: chooseThread (WS-D2, F-05, TPI-D01)
--- ============================================================================
-
-/-- Choosing the next thread does not leak high-domain scheduling decisions. -/
-theorem chooseThread_preserves_lowEquivalent
-    (ctx : LabelingContext)
-    (observer : IfObserver)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (next₁ next₂ : Option SeLe4n.ThreadId)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hStep₁ : chooseThread s₁ = .ok (next₁, s₁'))
-    (hStep₂ : chooseThread s₂ = .ok (next₂, s₂')) :
-    lowEquivalent ctx observer s₁' s₂' := by
-  have hEq₁ : s₁' = s₁ := chooseThread_preserves_state s₁ s₁' next₁ hStep₁
-  have hEq₂ : s₂' = s₂ := chooseThread_preserves_state s₂ s₂' next₂ hStep₂
-  subst hEq₁; subst hEq₂
-  exact hLow
 
 -- ============================================================================
 -- Non-interference theorem #3: cspaceMint (WS-D2, F-05, TPI-D02)

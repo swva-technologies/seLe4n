@@ -34,28 +34,13 @@ theorem coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') {t : SeLe
     (h : FaultParkedAt st t) : FaultParkedAt st' t := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
   have := h y hy
-  obtain ⟨-, hi, hs, -⟩ := TcbRecordView.core_eq hv
+  obtain ⟨hi, hs, -⟩ := TcbRecordView.core_eq hv
   unfold TCB.faultParked at this ⊢
   rw [← hi, ← hs]; exact this
 
 /-- A frame keeps a thread parked. -/
 theorem frame {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4n.ThreadId}
     (h : FaultParkedAt st t) : FaultParkedAt st' t := coreFrame F.core h
-
-/-- A write of run or reply-waiter links alone keeps a thread parked. -/
-theorem runLinks {st st' : SystemState} (h : SystemState.objectsAgreeOffRunLinks st' st)
-    {t : SeLe4n.ThreadId} (hP : FaultParkedAt st t) : FaultParkedAt st' t := fun x hx => by
-  have hi := TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState (h.getTcb? t)
-  have hs := TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.threadState (h.getTcb? t)
-  rw [hx] at hi hs
-  cases hy : st.getTcb? t with
-  | none => rw [hy] at hi; cases hi
-  | some y =>
-    rw [hy] at hi hs
-    simp only [Option.map_some, Option.some.injEq] at hi hs
-    have := hP y hy
-    unfold TCB.faultParked at this ⊢
-    rw [hi, hs]; exact this
 
 /-- A checked IPC-state store into a parked state parks the thread. -/
 theorem of_store {st st' : SystemState} {t : SeLe4n.ThreadId} {s : ThreadIpcState}
@@ -138,8 +123,7 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
                 have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
                 intro _ _
-                exact ((P4.frame F5).frame F6).runLinks
-                  (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _)
+                exact (P4.frame F5).frame F6
       · -- A call that links no reply: the caller ends `.Inactive`, as the suspend.
         split
         · intro _ h; cases h
@@ -230,7 +214,7 @@ theorem endpointCallCrossCoreDispatch_callerParked {endpointId : SeLe4n.ObjId}
       | (intro _ _; exact P1)
       | (rename_i hD; intro _ _
          have F := ((RecordsFrame.applyCallDonationOnCore S.invExt) hD)
-         exact (P1.frame F).frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))
+         exact (P1.frame F).frame (RecordsFrame.refl F.invExt))
       | (intro _ h; cases h)
 
 -- ============================================================================

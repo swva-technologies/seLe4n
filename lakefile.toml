@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.37.185"
+version = "0.37.186"
 defaultTargets = ["sele4n"]
 
 # Every Lean warning is an error, in every library, test and executable target:
@@ -109,11 +109,6 @@ root = "tests.PriorityManagementSuite"
 [[lean_exe]]
 name = "ipc_buffer_suite"
 root = "tests.IpcBufferSuite"
-
-# Priority Inheritance Protocol regression suite.
-[[lean_exe]]
-name = "priority_inheritance_suite"
-root = "tests.PriorityInheritanceSuite"
 
 # Bounded-latency / liveness invariant surface suite.
 [[lean_exe]]
@@ -350,15 +345,6 @@ root = "tests.PerCoreSchedulerStateSuite"
 name = "scheduler_invariant_per_core_suite"
 root = "tests.SchedulerInvariantPerCoreSuite"
 
-# WS-SM SM4.C audit-pass-4 — per-operation per-core preservation test suite.
-# Surface anchors + elaboration-time witness for the 5 per-op per-core
-# preservation theorems (`schedule`, `handleYield`, `timerTick`,
-# `switchDomain`, `scheduleDomain` each preserve `schedulerInvariant_smp`)
-# + the `chooseThread` base-aggregate bridge.  Tier-2 + Tier-3 wired.
-[[lean_exe]]
-name = "scheduler_invariant_per_core_preservation_suite"
-root = "tests.SchedulerInvariantPerCorePreservationSuite"
-
 # WS-SM SM4.D — Cross-subsystem per-core invariant migration test suite.
 # Surface anchors + elaboration-time witnesses + runtime assertions for the
 # per-core IPC↔scheduler coherence predicates, the capability no-stale-ref
@@ -419,18 +405,6 @@ root = "tests.SmpTimerSuite"
 [[lean_exe]]
 name = "smp_idle_suite"
 root = "tests.SmpIdleSuite"
-
-# WS-SM SM5.F — Per-core PIP test suite.  Surface anchors +
-# elaboration-time theorem-application witnesses + runtime assertions for the
-# SM5.F scenarios on a concrete cross-core blocking fixture (a server bound to a
-# remote core with a high-priority waiter on the boot core): SM5.F.1 per-core ≤
-# global decomposition, SM5.F.2 cross-core PIP wake SGI emission (remote material
-# vs local), SM5.F.7 per-core blocking-graph slice + consistency, SM5.F.6
-# cross-core resume wake, and the SM5.F inventory partition counts.  Tier-2 +
-# Tier-3 wired.
-[[lean_exe]]
-name = "smp_pip_suite"
-root = "tests.SmpPipSuite"
 
 # KSC-1 (reschedule-SGI accumulator, PR A) — the per-core reschedule-pending
 # flag's differential suite: over the SMP scenarios the flags a step raises

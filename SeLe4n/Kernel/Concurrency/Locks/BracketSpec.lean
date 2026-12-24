@@ -73,8 +73,8 @@ replenishment queue under its replenish-queue lock.
 
 The object clause is stated at **two** granularities because footprints come
 at two.  A scheduler entry declares the object-store *table* write lock, which
-covers every key at once; the RR7.40 PIP chain declares each visited thread's
-own `.tcb` lock instead, and nothing table-wide.  So the clause is discharged
+covers every key at once; a syscall declares each object's own lock instead, and
+nothing table-wide.  So the clause is discharged
 by either — the table lock present makes it vacuous, and otherwise every key
 whose own lock is absent must be unchanged.  Writing it as
 `st'.objects = st.objects` under the table lock alone (its RR7.39 form) would

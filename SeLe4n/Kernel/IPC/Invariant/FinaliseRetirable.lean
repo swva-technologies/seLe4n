@@ -289,22 +289,15 @@ def threadRecordQuiesced (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
     threadHeldOnSomeCore st ⟨x.word⟩ = false
 
 /-- **The state a thread's finalisation ends its own IPC on**: its notification
-unbound, then its blocked IPC cancelled — where the walk over its waiters runs. -/
+unbound, then its blocked IPC cancelled. -/
 abbrev finaliseThreadAfterCancel (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   finaliseThreadCancel (finaliseThreadUnbindNotification st tid) tid
 
-/-- **The state a thread's finalisation unbinds its context on**: its waiters
-orphaned, then suspended and released by every core. -/
+/-- **The state a thread's finalisation unbinds its context on**: its IPC
+ended, then suspended and released by every core. -/
 abbrev finaliseThreadAfterRelease (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
-  finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend (finaliseThreadOrphanWaiters
-    (finaliseThreadAfterCancel st tid) tid) tid) tid) tid
-
-/-- **A thread its cancel left ready waits on no server.** -/
-theorem blockingServer_none_of_quietKey {t : TCB} {b : UInt64 × SeLe4n.ThreadId}
-    (k : t.cancelKey = TCB.quietKey b) : t.blockingServer? = none := by
-  have hS : t.ipcStateCode = 0 := congrArg (fun k => k.1) k
-  have e : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
-  unfold TCB.blockingServer?; rw [e]
+  finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend
+    (finaliseThreadAfterCancel st tid) tid) tid) tid
 
 /-- **The thread finalisation's admission is carried across its own steps**
 (WS-ZA ZA5.4 part 34): on a state carrying the finalisation's invariant on which
@@ -314,15 +307,12 @@ earlier step has written — checks before writes.
 
 * The cancel's admission holds after the notification unbind
   (`threadIpcCancelAdmitted_after_unbind`).
-* The walk over the thread's waiters reads no admission: the cancel leaves the
-  thread ready, waiting on no server, so the walk orphans every waiter
-  (`finaliseThreadOrphanWaiters_endsAll`).
 * After the release, the thread's context is bound back to it, and a thread
   naming no context names no lender — the context unbind's guard: the
   admission reads it on the pre-state, the unbind keeps every context
   (`CancelReadsKept`), the cancel carries it (`finaliseThreadCancel_carries`:
   a head reply's cut keeps every context with its holder), and the
-  walk, the suspend and the release write no binding. -/
+  suspend and the release write no binding. -/
 theorem finaliseThread_admissionCarried (x : SeLe4n.ObjId) (st : SystemState)
     (hI : finaliseStepInvariant st) (hBd : runCodeBounded st ⟨x.word⟩)
     (hA : threadFinaliseAdmitted st x = true) :
@@ -360,24 +350,17 @@ theorem finaliseThread_admissionCarried (x : SeLe4n.ObjId) (st : SystemState)
     (finaliseCarried.endpointCancelStep st ⟨x.word⟩) (finaliseCarried.replyStep st ⟨x.word⟩)
     (finaliseCarried.cutStep st ⟨x.word⟩) s1 ⟨x.word⟩ C1
   generalize finaliseThreadCancel s1 ⟨x.word⟩ = s2 at hX2 C2 hBB2
-  -- The walk orphans the waiters, writing no binding.
-  obtain ⟨-, -, hWalkB⟩ := finaliseThreadOrphanWaiters_endsAll s2 ⟨x.word⟩ t2 C2.1 hX2
-    (by rw [blockingServer_none_of_quietKey k2]; exact fun h => by cases h)
-  have hBB4 := bindingBack.transport hWalkB hBB2
-  have C4 := finaliseThreadOrphanWaiters_closed _ (finaliseCarried.orphanStep st ⟨x.word⟩) s2
-    ⟨x.word⟩ C2
-  generalize finaliseThreadOrphanWaiters s2 ⟨x.word⟩ = s4 at C4 hBB4
   -- The suspend, its yield cancel and the release write no binding.
-  have F5 := (SchedLinkFrame.finaliseThreadSuspend s4 ⟨x.word⟩ C4.1.2.1).binding
-  have C5 := finaliseThreadSuspend_closed _ (finaliseCarried.suspendStep st ⟨x.word⟩) s4 ⟨x.word⟩ C4
+  have F5 := (SchedLinkFrame.finaliseThreadSuspend s2 ⟨x.word⟩ C2.1.2.1).binding
+  have C5 := finaliseThreadSuspend_closed _ (finaliseCarried.suspendStep st ⟨x.word⟩) s2 ⟨x.word⟩ C2
   have F5y := (SchedLinkFrame.of_objectsAgreeOffYield
     (SystemState.cancelYieldTo_objectsAgreeOffYield _ ⟨x.word⟩ C5.1.2.1)
     (SystemState.cancelYieldTo_scheduler _ ⟨x.word⟩)).binding
-  have F6 : bindingLinksAgree (cancelYieldTo (finaliseThreadSuspend s4 ⟨x.word⟩) ⟨x.word⟩)
-      (finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend s4 ⟨x.word⟩) ⟨x.word⟩)
+  have F6 : bindingLinksAgree (cancelYieldTo (finaliseThreadSuspend s2 ⟨x.word⟩) ⟨x.word⟩)
+      (finaliseThreadReleaseCores (cancelYieldTo (finaliseThreadSuspend s2 ⟨x.word⟩) ⟨x.word⟩)
         ⟨x.word⟩) :=
     bindingLinksAgree.of_objects_eq (finaliseThreadReleaseCores_objects _ ⟨x.word⟩)
-  exact bindingBack.transport (bindingLinksAgree.trans (bindingLinksAgree.trans F5 F5y) F6) hBB4
+  exact bindingBack.transport (bindingLinksAgree.trans (bindingLinksAgree.trans F5 F5y) F6) hBB2
 
 /-- **A finalised thread's own record is quiesced** (WS-ZA ZA5.4 part 26), on a
 state carrying the finalisation's invariant, the run queues' agreement and
@@ -387,8 +370,7 @@ pre-state alone: the admission carries to the state each later step runs on
 
 The steps: the unbind clears the bound-notification code
 (`finaliseThreadUnbindNotification_self`); the cancel leaves the thread ready
-off every endpoint queue (`finaliseThreadCancel_quiets`); the walk orphans
-every waiter and keeps the thread (`finaliseThreadOrphanWaiters_endsAll`); the suspend marks
+off every endpoint queue (`finaliseThreadCancel_quiets`); the suspend marks
 it `.Inactive` on no core (`finaliseThreadSuspend_quiets`, single placement from
 `currentDequeuedUnique`), and its yield cancel leaves the thread yielded to no
 context (`cancelYieldTo_yieldToCode_self`), writing the yield writes alone; the
@@ -397,7 +379,7 @@ release lets every core's hold go; the context unbind clears the binding
 context's yield keeps the thread yielded to none
 (`completeHeldYield_yieldToCode_zero`); and the invariant, carried along every
 step (`finaliseCarried`), reads every other link
-off a ready thread nothing waits on (`readyThread_unlinked`). -/
+off a ready thread (`readyThread_unlinked`). -/
 theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
     (hI : finaliseStepInvariant st) (hRQ : st.runQueueRefined) (hCD : st.currentDequeuedUnique)
     (hBd : runCodeBounded st ⟨x.word⟩) (hA : threadFinaliseAdmitted st x = true) :
@@ -421,26 +403,14 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
     (finaliseCarried.endpointCancelStep st ⟨x.word⟩) (finaliseCarried.replyStep st ⟨x.word⟩)
     (finaliseCarried.cutStep st ⟨x.word⟩) s1 ⟨x.word⟩ C1
   generalize finaliseThreadCancel s1 ⟨x.word⟩ = s2 at hX2 C2 hBind
-  -- The walk orphans every waiter and keeps the thread.
-  obtain ⟨hNoW4, hK4, -⟩ := finaliseThreadOrphanWaiters_endsAll s2 ⟨x.word⟩ t2 C2.1 hX2
-    (by rw [blockingServer_none_of_quietKey k2]; exact fun h => by cases h)
-  obtain ⟨t4, hX4, key4, -⟩ := hK4 t2 hX2
-  have C4 := finaliseThreadOrphanWaiters_closed _ (finaliseCarried.orphanStep st ⟨x.word⟩) s2
-    ⟨x.word⟩ C2
-  generalize finaliseThreadOrphanWaiters s2 ⟨x.word⟩ = s4 at hNoW4 hX4 C4 hBind
-  have k4 : t4.cancelKey = TCB.quietKey { tx0 with boundNotificationCode := 0 }.bindKey := by
-    refine Eq.trans ?_ k2
-    obtain ⟨-, a2, -, a4, a5, -, a7, a8, a9⟩ := key4
-    simp only [TCB.cancelKey, a2, a4, a5, a7, a8, a9]
-  have hS4 : t4.ipcStateCode = 0 := congrArg (fun k => k.1) k4
+  have hReady : t2.ipcStateCode = 0 := congrArg (fun k => k.1) k2
   -- The suspend.
-  have hRef4 := (C4.2.1.1 hI.2.1 hRQ).2
-  have hCD4 := C4.2.1.2 hI.2.1 hRQ hRef4 hCD
+  have hRef2 := (C2.2.1.1 hI.2.1 hRQ).2
+  have hCD2 := C2.2.1.2 hI.2.1 hRQ hRef2 hCD
   obtain ⟨t5, hX5, kc5, hSus5, hM5, hz5, hCur5⟩ :=
-    finaliseThreadSuspend_quiets C4.1.2.1 hCD4 C4.2.2.2 hX4 hS4 hIdle
-  have hNoW5 := noWaiter_of_servers (finaliseThreadSuspend_servers s4 ⟨x.word⟩ C4.1.2.1) hNoW4
-  have C5 := finaliseThreadSuspend_closed _ (finaliseCarried.suspendStep st ⟨x.word⟩) s4 ⟨x.word⟩ C4
-  generalize finaliseThreadSuspend s4 ⟨x.word⟩ = s5 at hX5 hCur5 hNoW5 C5 hBind
+    finaliseThreadSuspend_quiets C2.1.2.1 hCD2 C2.2.2.2 hX2 hReady hIdle
+  have C5 := finaliseThreadSuspend_closed _ (finaliseCarried.suspendStep st ⟨x.word⟩) s2 ⟨x.word⟩ C2
+  generalize finaliseThreadSuspend s2 ⟨x.word⟩ = s5 at hX5 hCur5 C5 hBind
   -- The suspend's yield cancel (seL4-MCS's `suspend` → `schedContext_cancelYieldTo`):
   -- it writes the yield writes alone, and leaves the thread yielded to no context.
   have A5 := SystemState.cancelYieldTo_objectsAgreeOffYield s5 ⟨x.word⟩ C5.1.2.1
@@ -456,10 +426,8 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   have hz5y : t5y.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := (congrArg TCB.runCoreCode e5).trans hz5
   have hCur5y : ∀ c, (cancelYieldTo s5 ⟨x.word⟩).scheduler.currentOnCore c ≠ some ⟨x.word⟩ := by
     rw [SystemState.cancelYieldTo_scheduler]; exact hCur5
-  have hNoW5y := noWaiter_of_servers (s := s5)
-    (fun y => A5.getTcb?_map TCB.blockingServer? (fun _ => rfl) y) hNoW5
   have C5y := (finaliseCarried.yieldStep st ⟨x.word⟩).cancel s5 ⟨x.word⟩ C5
-  generalize cancelYieldTo s5 ⟨x.word⟩ = s5' at hX5y hCur5y hNoW5y C5y hBind
+  generalize cancelYieldTo s5 ⟨x.word⟩ = s5' at hX5y hCur5y C5y hBind
   -- The release.
   have hX6 : (finaliseThreadReleaseCores s5' ⟨x.word⟩).getTcb? ⟨x.word⟩ = some t5y := by
     rw [finaliseThreadReleaseCores_getTcb?]; exact hX5y
@@ -469,25 +437,15 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
     rw [hF, hRs, finaliseThreadReleaseCores_scheduler]
     simp only [Bool.or_false, List.any_eq_false, beq_iff_eq]
     exact fun c _ => hCur5y c
-  have hNoW6 := noWaiter_of_servers (s := s5')
-    (tcbProjKept.of_objects (finaliseThreadReleaseCores_objects s5' ⟨x.word⟩)) hNoW5y
   have C6 := finaliseCarried.releaseStep st ⟨x.word⟩ s5' ⟨x.word⟩ C5y
   obtain ⟨hOwn6, hBd6⟩ := hBind t5y hX6
-  generalize finaliseThreadReleaseCores s5' ⟨x.word⟩ = s6 at hX6 hHeld6 hNoW6 C6 hBd6
+  generalize finaliseThreadReleaseCores s5' ⟨x.word⟩ = s6 at hX6 hHeld6 C6 hBd6
   -- The context unbind (seL4-MCS's `unbindFromSC`: `unbindTCB`, then the held
   -- context's yield completed).
   obtain ⟨hX7, hOth7, hCur7, hM7⟩ :=
     finaliseThreadUnbindSchedContext_self C6.1.2.1 hX6 hz5y hHeld6 hOwn6 hBd6
   have C7 := finaliseThreadUnbindSchedContext_closed _
     (finaliseCarried.scReleaseStep st ⟨x.word⟩) s6 ⟨x.word⟩ C6
-  have hNoW7 : ∀ v, ¬ ReplyViews.waiterOf
-      (finaliseThreadUnbindSchedContext s6 ⟨x.word⟩).replyViews v ⟨x.word⟩ := by
-    refine noWaiter_of_servers (fun y => ?_) hNoW6
-    by_cases hy : y.toObjId = (⟨x.word⟩ : SeLe4n.ThreadId).toObjId
-    · have hyx := SeLe4n.ThreadId.toObjId_injective _ _ hy
-      subst hyx
-      rw [hX7, hX6]; rfl
-    · rw [hOth7 y hy]
   have hHeld7 : threadHeldOnSomeCore (finaliseThreadUnbindSchedContext s6 ⟨x.word⟩) ⟨x.word⟩ =
       false := by
     rw [← hHeld6]
@@ -511,10 +469,10 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
       (finaliseThreadUnbindSchedContext s6 ⟨x.word⟩) held) ⟨x.word⟩ = false := by
     rw [SystemState.completeHeldYield_eq_objects]; exact hHeld7
   -- The record's fields.
-  have kq := kc5y.trans (kc5.trans k4)
+  have kq := kc5y.trans (kc5.trans k2)
   simp only [TCB.cancelKey, TCB.quietKey, TCB.bindKey, Prod.mk.injEq] at kq
   obtain ⟨q2, q3, q4, q5, q6, q7⟩ := kq
-  obtain ⟨n1, n2, r1, r2, r3, r4, r5, r6⟩ := readyThread_unlinked C7.1 hX7 q2 hNoW7
+  obtain ⟨n1, n2, r1, r2, r3⟩ := readyThread_unlinked C7.1 hX7 q2
   refine ⟨t8, (SystemState.getTcb?_eq_some_iff _ _ _).mp hX8, ?_, ?_, hHeld8⟩
   · have htid : t8.tid = t5y.tid := by have e := congrArg TCB.tid e8; exact e
     rw [htid]

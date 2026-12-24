@@ -175,27 +175,25 @@ theorem schedContextConfigure_preserves_projection {st st' : SystemState}
   · split at hStep
     · next sc hSc =>
       dsimp only at hStep
+      have hPurge := purgeReplenishment_preserves_projection ctx observer st
+        ⟨vScId.val.word⟩ hScHigh
+      have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
       split at hStep
-      · have hPurge := purgeReplenishment_preserves_projection ctx observer st
-          ⟨vScId.val.word⟩ hScHigh
-        have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
-        split at hStep
-        · cases hStep
-        · next st0 hStore =>
-          have h0 := (storeObject_preserves_projection ctx observer _ st0 _ _ hScHigh hInvP
-            hStore).trans hPurge
-          split at hStep
-          · cases hStep; exact h0
-          · next t hB =>
-            have hT := hBoundHigh sc t hSc hB
-            have h1 := (releasePlace_preserves_projection ctx observer st0
-              (determineTargetCore st t) ⟨vScId.val.word⟩ hScHigh).trans h0
-            split at hStep
-            · cases hStep
-              exact ((configureResumeBound_lowEquivalent _ t _ hT bootCoreId).trans
-                (markCandidacyGainFor_preserves_projection ctx observer _ t _)).trans h1
-            · cases hStep; exact h1
       · cases hStep
+      · next st0 hStore =>
+        have h0 := (storeObject_preserves_projection ctx observer _ st0 _ _ hScHigh hInvP
+          hStore).trans hPurge
+        split at hStep
+        · cases hStep; exact h0
+        · next t hB =>
+          have hT := hBoundHigh sc t hSc hB
+          have h1 := (releasePlace_preserves_projection ctx observer st0
+            (determineTargetCore st t) ⟨vScId.val.word⟩ hScHigh).trans h0
+          split at hStep
+          · cases hStep
+            exact ((configureResumeBound_lowEquivalent _ t _ hT bootCoreId).trans
+              (markCandidacyGainFor_preserves_projection ctx observer _ t _)).trans h1
+          · cases hStep; exact h1
     · cases hStep
 
 /-- The retired closure form of `schedContextConfigure_preserves_projection`

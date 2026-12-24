@@ -124,8 +124,8 @@ invariant on core `c` makes exactly three readings — core `c`'s replenish queu
 three agrees on the predicate, whatever else it changed.
 
 The `_frame` form below asks for whole-`objects` equality, which is strictly
-stronger and excludes precisely the transitions that most need the frame: a PIP
-boost rewrites one TCB's `pipBoost`, so `objects` differs while all three
+stronger and excludes precisely the transitions that most need the frame: a
+priority change rewrites one TCB's `priority`, so `objects` differs while all three
 readings agree. -/
 theorem replenishQueueAffinityConsistentOnCore_congr {st st' : SystemState} {c : CoreId}
     (hRepl : st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c)

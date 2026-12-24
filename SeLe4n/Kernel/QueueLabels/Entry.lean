@@ -35,7 +35,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 ends with. -/
 theorem QueueLabelsFrame.entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt st coreId) coreId))) :=
+      (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
   .of_frame (RecordsFrame.chain (fun h => RecordsFrame.settleResidencyAt st coreId h)
     (fun h => (RecordsFrame.activateThreadAt _ coreId h).trans
       (RecordsFrame.clearLedgers _ (RecordsFrame.activateThreadAt _ coreId h).invExt)) hInv)
@@ -59,7 +59,7 @@ theorem QueueLabelsFrame.perCoreTimerTickStep (st : SystemState) (coreId : UInt6
 theorem perCoreTimerTickEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -71,7 +71,7 @@ labels**: every step is a records' frame. -/
 theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -82,7 +82,7 @@ theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (co
 theorem fpAccessEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) :
-    QueueLabelsStage ctx st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    QueueLabelsStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
   have hStep : RecordsFrame (Concurrency.saveCapturedTrapFrameAt st coreId frame)
@@ -110,7 +110,7 @@ labels.** -/
 theorem interruptEntryState_queueLabelsStage (lctx : LabelingContext) (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage lctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -184,7 +184,7 @@ theorem faultEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt6
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep ctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) hInv
@@ -198,7 +198,7 @@ theorem unknownSyscallEntryState_queueLabelsStage (ctx : LabelingContext) (coreI
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep ctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) := by
@@ -224,7 +224,7 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_of_fault hInv hCur hE hF with hE' | ⟨_, holder, -, -, hE'⟩ | hB
   · rw [hE']; exact QueueLabelsFrame.refl hInv
-  · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder e hInv
+  · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder hInv
   rcases hB.fault_stop hInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hR,
       hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩⟩ <;>
     refine hTS (QueueLabelsFrame st) (fun _ _ x hx => hx.trans (.of_frame
@@ -245,7 +245,7 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
     cases replyRecvCallerFaultAnswer? st prev label msg with
     | none => exact .of_frame (RecordsFrame.stageDeliveredMessage st1p prev xs.capInfo F3.invExt)
     | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prev o F3.invExt
-  exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ e ret? _ F4.invExt))
+  exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived e ret? _ F4.invExt))
 
 /-- **A refused reply-receive blocks at most its server, on its endpoint**
 (WS-SX SX34): every leg whose state it reports is a frame -- a refused receive
@@ -274,9 +274,7 @@ theorem QueueLabelsGrowFrame.replyRecvTransferStoppedState {epId : SeLe4n.ObjId}
       (fun a b => RecordsFrame a b) true s t (RecordsFrame.refl h)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS t h))).growAt tid epId)
     (fun s t h => (QueueLabelsFrame.of_frame (RecordsFrame.descheduleAtPlacement s t h)).growAt
-      tid epId)
-    (fun s t c h => (QueueLabelsFrame.of_frame
-      (RecordsFrame.propagatePipChainCrossCore s t c _ h)).growAt tid epId) hInv
+      tid epId) hInv
 
 /-- **A refused reply-receive admitted by its gate carries the waiters' labels**:
 the receive leg's gate, two-way, gives the server the endpoint's label. -/
@@ -315,7 +313,6 @@ theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContex
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyThenR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, -, hPop1, -, hTail⟩
@@ -336,13 +333,13 @@ theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContex
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at F4 hTail
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hS⟩
   · rw [hS]
-    have F := F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ F4.invExt))
+    have F := F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F4.invExt))
     exact ⟨F.stage, F.invExt⟩
   rw [hS]
   have F5 := F4.trans (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
     (fun a b => RecordsFrame a b) true st1a tid (RecordsFrame.refl F4.invExt)
     (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid F4.invExt)))
-  have F := F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ F5.invExt))
+  have F := F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived c ret? _ F5.invExt))
   exact ⟨F.stage, F.invExt⟩
 
 /-- **The state a refusal of the checked entry reports carries the waiters'
@@ -355,7 +352,7 @@ theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
   rcases cancelReceiveBusyReply_cases_holder ctx e st with hE | ⟨_, holder, -, -, hE⟩ | hA | hB
   · rw [hE]; exact ⟨QueueLabelsStage.refl _, hInv⟩
   · rw [hE]
-    have F := QueueLabelsFrame.cancelReplyHolder st holder e hInv
+    have F := QueueLabelsFrame.cancelReplyHolder st holder hInv
     exact ⟨F.stage, F.invExt⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, hFlow, hS⟩ := hA.stopped
     rw [hS]

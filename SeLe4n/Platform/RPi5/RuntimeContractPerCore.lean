@@ -51,7 +51,6 @@ def registerContextStableCheckOnCore (_st st' : SystemState) (c : CoreId) : Bool
       tcb.runCoreCode != c.val &&
       (tcb.timeSlice > 0) &&
       (decide (tcb.ipcState = .ready)) &&
-      (tcb.deadline.toNat == 0) &&
       budgetSufficientCheck st' tcb
     | none => false
 

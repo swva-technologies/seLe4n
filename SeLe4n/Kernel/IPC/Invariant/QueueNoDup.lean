@@ -585,40 +585,33 @@ theorem endpointReply_preserves_endpointQueueNoDup
     | some tcb =>
       simp only [hLookup] at hStep
       cases hIpc : tcb.ipcState with
-      | blockedOnReply epId replyTarget =>
+      | blockedOnReply epId =>
         simp only [hIpc] at hStep
-        -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
-        split at hStep
-        · -- authorized path
-          cases hMsg : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
-          | error e => simp [hMsg] at hStep
-          | ok st1 =>
-            simp only [hMsg] at hStep
-            have hMid : endpointQueueNoDup (ensureRunnable st1 target) :=
-              ensureRunnable_preserves_endpointQueueNoDup _ _ <|
-                storeTcbIpcStateAndMessage_fromTcb_preserves_endpointQueueNoDup
-                  st st1 target tcb .ready (some msg) hInv hObjInv hLookup hMsg
-            -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-            have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
-              apply ensureRunnable_objects_invExt
-              have hMsg' := hMsg
-              rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hMsg'
-              exact storeTcbIpcStateAndMessage_preserves_objects_invExt
-                st st1 target .ready (some msg) hObjInv hMsg'
-            cases hRO : tcb.replyObject with
-            | none =>
-              simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-              rw [← hStep]
-              exact endpointQueueNoDup_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) hMid
-            | some rid =>
-              simp only [hRO] at hStep
-              obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-              exact endpointQueueNoDup_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) <|
-                removeCallerReplyFrame_preserves_endpointQueueNoDup _ _ target rid
-                  hObjInvMid hMid hRm
-        · simp at hStep
+        cases hMsg : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
+        | error e => simp [hMsg] at hStep
+        | ok st1 =>
+          simp only [hMsg] at hStep
+          have hMid : endpointQueueNoDup (ensureRunnable st1 target) :=
+            ensureRunnable_preserves_endpointQueueNoDup _ _ <|
+              storeTcbIpcStateAndMessage_fromTcb_preserves_endpointQueueNoDup
+                st st1 target tcb .ready (some msg) hInv hObjInv hLookup hMsg
+          -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
+          have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
+            apply ensureRunnable_objects_invExt
+            have hMsg' := hMsg
+            rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hMsg'
+            exact storeTcbIpcStateAndMessage_preserves_objects_invExt
+              st st1 target .ready (some msg) hObjInv hMsg'
+          cases hRO : tcb.replyObject with
+          | none =>
+            simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+            rw [← hStep]
+            exact hMid
+          | some rid =>
+            simp only [hRO] at hStep
+            have hRm := hStep
+            exact removeCallerReplyFrame_preserves_endpointQueueNoDup _ _ target rid
+                hObjInvMid hMid hRm
       | _ => simp [hIpc] at hStep
 
 -- ============================================================================

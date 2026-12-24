@@ -16,7 +16,7 @@ WS-ZA ZA6.37.  A call meeting a receiver makes the receiver, which the queue
 holds blocked on the receive, `.ready`, and parks the caller on the reply; a call
 meeting nobody parks the caller on the call.  Every thread the call moves goes
 from an unparked state or into a parked one, so every fault record stays parked
-whatever the caller held.  The lend and the chain walk keep every record view.
+whatever the caller held.  The lend keeps every record view.
 -/
 
 namespace SeLe4n.Kernel
@@ -91,7 +91,7 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
                 have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
                 exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans (S4.trans
-                  ((of_frame F5).trans ((of_frame F6).trans (linkReplyWaiter _ _ _ F6.invExt))))))
+                  ((of_frame F5).trans ((of_frame F6))))))
       · split
         · exact refl hInv
         · rename_i receiver _tcb st1 hPop
@@ -167,7 +167,7 @@ theorem endpointCallCrossCoreDispatch {endpointId : SeLe4n.ObjId} {caller : SeLe
       | exact S
       | (rename_i hD
          have F := ((RecordsFrame.applyCallDonationOnCore S.invExt) hD)
-         exact S.trans (of_frame (F.trans (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))))
+         exact S.trans (of_frame (F)))
 
 theorem endpointCallCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId : SeLe4n.ObjId}
     {caller : SeLe4n.ThreadId} {payload : SendPayload}

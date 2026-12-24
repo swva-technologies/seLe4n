@@ -378,7 +378,7 @@ theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
   | blockedOnSend e | blockedOnReceive e | blockedOnCall e =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact (removeFromBlockingEndpoint st t e hInv).andThen fun h => restoreToReadyCancelled _ t h
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st t tcb hB]
     have F0 := FinaliseFrameAny.returnDonationToCancelledCaller st t tcb hInv
     have S0 := of_ipcKept F0.invExt
@@ -410,7 +410,7 @@ theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
         · exact .refl _
         · exact .of_frame (RecordsFrame.consumeCallerReply S2.invExt
             (SystemState.consumeCallerReply_eq_link _ _ _))) F3.bindingsSub)
-    exact S3.trans (unlinkReplyWaiterOpt _ t _ S3.invExt)
+    exact S3
   | blockedOnNotification n =>
     have hEq : Lifecycle.Suspend.cancelIpcBlocking st t tcb =
         Lifecycle.Suspend.restoreToReadyCancelled

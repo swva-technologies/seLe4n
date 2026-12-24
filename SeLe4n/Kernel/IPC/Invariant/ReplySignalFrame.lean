@@ -23,7 +23,7 @@ bound-notification / bound-thread codes (`notificationsAndBindingsKept`).
 
 Each step of the reply is a frame of this shape: the delivery store and the
 reply-frame removal (`endpointReply`), the run-queue and release-queue writes
-(objects agreeing off the scheduler links), the priority-inheritance revert,
+(objects agreeing off the scheduler links),
 the donated context's return, the capability transfer (CNode writes) and the
 delivered message's frame (a TCB write).
 -/
@@ -143,37 +143,33 @@ theorem of_endpointReply
     | blockedOnReceive _ => simp [hIpc] at hStep
     | blockedOnNotification _ => simp [hIpc] at hStep
     | blockedOnCall _ => simp [hIpc] at hStep
-    | blockedOnReply epId replyTarget =>
+    | blockedOnReply epId =>
       simp only [hIpc] at hStep
-      split at hStep
-      · cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
-        | error e => simp [hMsg] at hStep
-        | ok st'' =>
-          simp only [hMsg] at hStep
-          have h1 := storeTcbIpcStateAndMessage_preserves_notification st st'' target .ready
-            (some msg) oid n hObjInv hn hMsg
-          have h2 : (ensureRunnable st'' target).objects[oid]? = some (.notification n) :=
-            (of_offRunLinks (ensureRunnable_objectsAgreeOffRunLinks st'' target)).1 oid n h1
-          have hObjInvMid : (ensureRunnable st'' target).objects.invExt := by
-            apply ensureRunnable_objects_invExt
-            exact storeTcbIpcStateAndMessage_preserves_objects_invExt st st'' target .ready
-              (some msg) hObjInv hMsg
-          cases hRO : tcb.replyObject with
-          | none =>
-            simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-            rw [← hStep]
-            exact (of_offRunLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks
-              _ _ _)).1 oid n h2
-          | some rid =>
-            simp only [hRO] at hStep
-            obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-            have h3 : st2.objects[oid]? = some (.notification n) :=
-              (removeCallerReplyFrame_nonTcbNonReply_agree _ _ target rid hObjInvMid hRm oid
-                (.notification n) (fun _ e => KernelObject.noConfusion e)
-                (fun _ e => KernelObject.noConfusion e)).mpr h2
-            exact (of_offRunLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks
-              _ _ _)).1 oid n h3
-      · simp at hStep
+      cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
+      | error e => simp [hMsg] at hStep
+      | ok st'' =>
+        simp only [hMsg] at hStep
+        have h1 := storeTcbIpcStateAndMessage_preserves_notification st st'' target .ready
+          (some msg) oid n hObjInv hn hMsg
+        have h2 : (ensureRunnable st'' target).objects[oid]? = some (.notification n) :=
+          (of_offRunLinks (ensureRunnable_objectsAgreeOffRunLinks st'' target)).1 oid n h1
+        have hObjInvMid : (ensureRunnable st'' target).objects.invExt := by
+          apply ensureRunnable_objects_invExt
+          exact storeTcbIpcStateAndMessage_preserves_objects_invExt st st'' target .ready
+            (some msg) hObjInv hMsg
+        cases hRO : tcb.replyObject with
+        | none =>
+          simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+          rw [← hStep]
+          exact h2
+        | some rid =>
+          simp only [hRO] at hStep
+          have hRm := hStep
+          have h3 : st'.objects[oid]? = some (.notification n) :=
+            (removeCallerReplyFrame_nonTcbNonReply_agree _ _ target rid hObjInvMid hRm oid
+              (.notification n) (fun _ e => KernelObject.noConfusion e)
+              (fun _ e => KernelObject.noConfusion e)).mpr h2
+          exact h3
 
 /-- The cross-core reply leg: the single-core reply, with objects agreeing off
 the scheduler links. -/
@@ -182,20 +178,10 @@ theorem of_endpointReplyOnCore
     (st : SystemState) (hObjInv : st.objects.invExt) :
     notificationsAndBindingsKept st (endpointReplyOnCore replier target msg c st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg c st hObjInv with
-    hEq | ⟨expected, r1, hR, hA⟩
+    hEq | ⟨r1, hR, hA⟩
   · rw [hEq]; exact refl st
-  · exact (of_endpointReply st r1 expected target msg hObjInv hR).trans
+  · exact (of_endpointReply st r1 _ target msg hObjInv hR).trans
       (of_offSchedulerLinks hA.objects)
-
-
-/-- The priority-inheritance revert writes only threads' priorities and run links. -/
-theorem of_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
-    (fuel : Nat) (hObjInv : st.objects.invExt) :
-    notificationsAndBindingsKept st
-      (PriorityInheritance.propagatePipChainCrossCore st tid c fuel).1 :=
-  of_kindPreservingWrite (propagatePipChainCrossCore_kindPreservingWrite st tid c fuel hObjInv)
-    (fun oid n h => PriorityInheritance.propagatePipChainCrossCore_notification_backward
-      st tid c fuel hObjInv oid n h)
 
 /-- The donated context's return, on each of its five arms. -/
 theorem of_applyReplyDonationOnCore (st st' : SystemState) (rid : SeLe4n.ReplyId)
@@ -218,8 +204,7 @@ theorem of_applyReplyDonationOnCore (st st' : SystemState) (rid : SeLe4n.ReplyId
   · exact of_kindPreservingWrite (keepDonatedSchedContext_kindPreservingWrite hObjInv hK)
       (fun k nt hk => (keepDonatedSchedContext_notification_iff hObjInv hK k nt).mp hk)
 
-/-- The cross-core reply dispatch: the reply leg, the donation return and the
-priority-inheritance revert. -/
+/-- The cross-core reply dispatch: the reply leg and the donation return. -/
 theorem of_endpointReplyCrossCoreDispatch
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) (keep : Bool := false) :
@@ -236,26 +221,13 @@ theorem of_endpointReplyCrossCoreDispatch
       | ok replySgi? =>
           simp only
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep.trans (of_propagatePipChainCrossCore _ _ _ _ hInv1)
-              · split
-                · exact refl st
-                · split
-                  · exact refl st
-                  · rename_i st2 hRet
-                    exact (hRep.trans (of_applyReplyDonationOnCore _ _ _ _ _ hInv1 hRet)).trans
-                      (of_propagatePipChainCrossCore _ _ _ _
-                        (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hRet))
             · exact refl st
-          · split
-            · exact hRep
             · split
               · exact refl st
-              · split
-                · exact refl st
-                · rename_i st2 hRet
-                  exact hRep.trans (of_applyReplyDonationOnCore _ _ _ _ _ hInv1 hRet)
+              · rename_i st2 hRet
+                exact hRep.trans (of_applyReplyDonationOnCore _ _ _ _ _ hInv1 hRet)
 
 theorem of_endpointReplyCrossCoreDispatchChecked (ctx : LabelingContext)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)

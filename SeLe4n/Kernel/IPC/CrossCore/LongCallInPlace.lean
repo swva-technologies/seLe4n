@@ -18,7 +18,7 @@ first words register to register, the rest straight from the caller's IPC
 buffer into the receiver's (`copyMRs`).  The specification holds the whole
 message in the receiver's TCB and stages it.  This module is the call
 rendezvous written as the long send's delivery (`LongSendInPlace`): the
-receiver woken without the message, the priority walk, then the inline words
+receiver woken without the message, then the inline words
 written into the receiver's saved registers and each overflow word copied from
 the caller's buffer (`deliverLongSendFrame`).
 
@@ -33,14 +33,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-! ## Writes of a call rendezvous that keep every read -/
-
-theorem ipcBufferReadsAgree_updateTcbAtLink (X : SystemState) (k : UInt64) (g : TCB → TCB)
-    (hg : ∀ t, (g t).ipcBufferCap = t.ipcBufferCap ∧ (g t).ipcBuffer = t.ipcBuffer) :
-    ipcBufferReadsAgree (X.updateTcbAtLink k g) X := by
-  unfold SystemState.updateTcbAtLink
-  split
-  · exact .refl _
-  · exact ipcBufferReadsAgree_mapTcbInPlace X _ g hg
 
 /-- A pop of an endpoint queue keeps every read: it writes the endpoint and
 queue links. -/
@@ -73,36 +65,6 @@ theorem ipcBufferReadsAgree_removeRunnableOnCore (st : SystemState) (t : SeLe4n.
     (removeRunnableOnCore_objectsAgreeOffRunLinks st t c)
     (removeRunnableOnCore_onlyObjectsSchedulerDiffer st t c)
 
-/-- A reply-waiter link keeps every read: it writes reply-waiter links. -/
-theorem ipcBufferReadsAgree_linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (st.linkReplyWaiter w s) st := by
-  unfold SystemState.linkReplyWaiter
-  dsimp only
-  generalize st.replyHeadCode s = h
-  have a1 := ipcBufferReadsAgree_mapTcbInPlace st w
-    (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := h }) (fun _ => ⟨rfl, rfl⟩)
-  generalize st.mapTcbInPlace w
-    (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := h }) = s1 at a1
-  have a2 := ipcBufferReadsAgree_updateTcbAtLink s1 h
-    (fun x => { x with replyWaiterPrevCode := w.word }) (fun _ => ⟨rfl, rfl⟩)
-  generalize s1.updateTcbAtLink h (fun x => { x with replyWaiterPrevCode := w.word }) = s2 at a2
-  exact (ipcBufferReadsAgree_mapTcbInPlace s2 s (fun x => { x with
-    replyWaitersHeadCode := w.word,
-    replyWaitersCount := x.replyWaitersCount + 1 }) (fun _ => ⟨rfl, rfl⟩)).trans (a2.trans a1)
-
-/-- A requeue keeps every read: it writes run-queue links and the scheduler. -/
-theorem ipcBufferReadsAgree_runRequeueOnCore (st : SystemState) (c : Concurrency.CoreId)
-    (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
-    ipcBufferReadsAgree (st.runRequeueOnCore c t p) st := by
-  have hR := SystemState.runRemoveOnCore_onlyObjectsSchedulerDiffer st c t
-  have a1 := ipcBufferReadsAgree_of_offRunLinks
-    (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st c t) (by rw [hR.eq])
-  have a2 := ipcBufferReadsAgree_of_offRunLinks
-    (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks (st.runRemoveOnCore c t) c t p)
-    (SystemState.runEnqueueAdmitted_machine _ c t p)
-  exact (ipcBufferReadsAgree.of_eq (SystemState.runRequeueOnCore_objects st c t p) rfl).trans
-    (a2.trans a1)
-
 theorem markKeyFlagsOver_machine (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List Concurrency.CoreId) : (markKeyFlagsOver st tid rc w cs).machine = st.machine := by
   induction cs generalizing st with
@@ -114,9 +76,9 @@ theorem markKeyFlagsOver_machine (st : SystemState) (tid : SeLe4n.ThreadId) (rc 
 
 /-- The key hook keeps every read: it writes reschedule flags. -/
 theorem ipcBufferReadsAgree_markKeyChangeParts (st : SystemState) (tid : SeLe4n.ThreadId)
-    (p0 : SeLe4n.Priority) (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    ipcBufferReadsAgree (markKeyChangeParts st tid p0 d0 dom0) st := by
-  refine ipcBufferReadsAgree.of_eq (markKeyChangeParts_objects st tid p0 d0 dom0) ?_
+    (p0 : SeLe4n.Priority) (dom0 : SeLe4n.DomainId) :
+    ipcBufferReadsAgree (markKeyChangeParts st tid p0 dom0) st := by
+  refine ipcBufferReadsAgree.of_eq (markKeyChangeParts_objects st tid p0 dom0) ?_
   unfold markKeyChangeParts
   split
   · dsimp only
@@ -125,53 +87,11 @@ theorem ipcBufferReadsAgree_markKeyChangeParts (st : SystemState) (tid : SeLe4n.
     · exact markKeyFlagsOver_machine _ _ _ _ _
   · rfl
 
-/-- A priority boost keeps every read: it writes the holder's boost, its
-run-queue links and reschedule flags. -/
-theorem ipcBufferReadsAgree_updatePipBoostOnCore (st : SystemState) (c : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (PriorityInheritance.updatePipBoostOnCore st c tid) st := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  split
-  · dsimp only
-    split
-    · exact .refl _
-    · have a1 := ipcBufferReadsAgree_updateTcb st tid
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode st tid })
-        (fun _ => ⟨rfl, rfl⟩)
-      generalize st.updateTcb tid
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode st tid }) = s1 at a1
-      refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
-      split
-      · exact (ipcBufferReadsAgree_runRequeueOnCore s1 c tid _).trans a1
-      · exact a1
-  · exact .refl _
-
-/-- The priority walk keeps every read. -/
-theorem ipcBufferReadsAgree_propagatePipChainStateWalk :
-    ∀ (n : Nat) (st : SystemState) (tid : SeLe4n.ThreadId),
-      ipcBufferReadsAgree (PriorityInheritance.propagatePipChainStateWalk st tid n) st
-  | 0, st, _ => .refl st
-  | n + 1, st, tid => by
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    have a1 := ipcBufferReadsAgree_updatePipBoostOnCore st (determineTargetCore st tid) tid
-    split
-    · exact (ipcBufferReadsAgree_propagatePipChainStateWalk n _ _).trans a1
-    · exact a1
-
-theorem ipcBufferReadsAgree_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) :
-    ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore st tid ec).1 st := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  exact ipcBufferReadsAgree_propagatePipChainStateWalk _ st tid
-
-/-- **The call rendezvous keeps every read**: it pops the endpoint's queue,
-wakes the receiver, blocks the caller on its reply, writes the reply object and
-links the caller to the receiver's reply waiters, never a VSpace root, a
-buffer address or the machine. -/
-theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (nextCode : UInt64)
-    (rid : SeLe4n.ReplyId) (core : Concurrency.CoreId) :
+/-- …so the receiver a call wakes reads
+every buffer where the call found it. -/
+theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (core : Concurrency.CoreId) :
     ipcBufferReadsAgree (storeCallRendezvousReady st endpointId caller r nextCode rid core) st := by
   unfold storeCallRendezvousReady
   dsimp only
@@ -181,9 +101,9 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
   generalize s1.updateTcb r receiverReady = s2 at a2
   have a3 := ipcBufferReadsAgree_enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
   generalize enqueueRunnableOnCore s2 (determineTargetCore s2 r) r = s3 at a3
-  have a4 := ipcBufferReadsAgree_updateTcb s3 caller (callCallerTcb endpointId r)
+  have a4 := ipcBufferReadsAgree_updateTcb s3 caller (callCallerTcb endpointId)
     (fun _ => ⟨rfl, rfl⟩)
-  generalize s3.updateTcb caller (callCallerTcb endpointId r) = s4 at a4
+  generalize s3.updateTcb caller (callCallerTcb endpointId) = s4 at a4
   have a5 := ipcBufferReadsAgree_modifyObject s4 rid.toObjId (replyWithCaller caller)
     (fun o => by cases o <;> rfl)
   generalize s4.modifyObject rid.toObjId (replyWithCaller caller) = s5 at a5
@@ -197,19 +117,8 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
   have a7 := ipcBufferReadsAgree_updateTcb s6 r (fun t => { t with pendingReceiveReplyCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)
   generalize s6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = s7 at a7
-  exact (ipcBufferReadsAgree_linkReplyWaiter _ caller r).trans
-    ((ipcBufferReadsAgree_removeRunnableOnCore s7 caller core).trans
+  exact ((ipcBufferReadsAgree_removeRunnableOnCore s7 caller core).trans
       (a7.trans (a6.trans (a5.trans (a4.trans (a3.trans (a2.trans a1)))))))
-
-/-- …and so does the priority walk after it: the receiver a call wakes reads
-every buffer where the call found it. -/
-theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (core : Concurrency.CoreId) :
-    ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 st :=
-  (ipcBufferReadsAgree_propagatePipChainCrossCore _ r core).trans
-    (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r nextCode rid core)
 
 /-! ## The delivery -/
 
@@ -221,7 +130,7 @@ plain and the donating long call share one copy of the delivery. -/
   deliverLongSendFrame X r layout rf len caller badgeWord badged 0
 
 /-- **The long call rendezvous, delivered**: the receiver woken without the
-message, the priority walk, then the inline words written into the receiver's
+message, then the inline words written into the receiver's
 saved registers and the overflow words copied from the caller's buffer into
 its own (`deliverLongSendFrame`).  The message is built only where the
 receiver is, unexpectedly, not ready. -/
@@ -229,8 +138,7 @@ receiver is, unexpectedly, not ready. -/
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  deliverLongCallFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
+  deliverLongCallFrame (storeCallRendezvousReady st endpointId caller r nextCode rid core) r
     layout rf len caller badgeWord badged
 
 /-- **The staged call rendezvous is the delivered one** for a message of more
@@ -250,8 +158,7 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
       performCallDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDeliveredLong deliverLongCallFrame
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0
       (ipcBufferReadsAgree_callWoken st endpointId caller r _ rid core).words hSize hLen]
 

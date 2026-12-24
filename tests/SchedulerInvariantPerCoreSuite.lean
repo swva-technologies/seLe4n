@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 /-!
 # WS-SM SM4.C — Per-core scheduler invariant migration test suite
@@ -46,7 +47,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore
 #check @timeSlicePositiveOnCore
 #check @currentTimeSlicePositiveOnCore
-#check @edfCurrentHasEarliestDeadlineOnCore
 #check @contextMatchesCurrentOnCore
 #check @runnableThreadsAreTCBsOnCore
 #check @schedulerPriorityMatchOnCore
@@ -64,7 +64,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore_bootCore_iff
 #check @timeSlicePositiveOnCore_bootCore_iff
 #check @currentTimeSlicePositiveOnCore_bootCore_iff
-#check @edfCurrentHasEarliestDeadlineOnCore_bootCore_iff
 #check @contextMatchesCurrentOnCore_bootCore_iff
 #check @runnableThreadsAreTCBsOnCore_bootCore_iff
 #check @schedulerPriorityMatchOnCore_bootCore_iff
@@ -87,11 +86,9 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_perCore_to_currentThreadValid
 #check @schedulerInvariant_perCore_to_timeSlicePositive
 #check @schedulerInvariant_perCore_to_currentTimeSlicePositive
-#check @schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
-#check @schedulerInvariant_perCore_to_domainTimeRemainingPositive
 
 -- Bundle bridges (live cross-subsystem surface ↔ per-core layer):
 #check @schedulerInvariantBundleFull_to_perCore_bootCore
@@ -124,7 +121,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore_frame
 #check @timeSlicePositiveOnCore_frame
 #check @currentTimeSlicePositiveOnCore_frame
-#check @edfCurrentHasEarliestDeadlineOnCore_frame
 #check @contextMatchesCurrentOnCore_frame
 #check @runnableThreadsAreTCBsOnCore_frame
 #check @schedulerPriorityMatchOnCore_frame
@@ -162,21 +158,16 @@ open SeLe4n.Kernel.Concurrency
 
 -- Cross-subsystem per-core predicates (§9 — plan §5.6):
 #check @schedContextRunQueueConsistent_perCore
-#check @priorityInheritance_perCore
 #check @activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_bootCore_iff
-#check @priorityInheritance_perCore_iff
 #check @default_schedContextRunQueueConsistent_perCore
-#check @default_priorityInheritance_perCore
 #check @default_activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_frame
-#check @priorityInheritance_perCore_frame
 #check @activeDomainOnCore_isInDomainSchedule_frame
 
 -- "Sufficient idle" + SMP-preservation composition (§11):
 #check @schedulerInvariant_perCore_holds_if_idle
 #check @schedulerInvariant_perCore_holds_if_idle
-#check @schedulerInvariant_smp_of_bootCore_preservation
 #check @schedulerInvariant_smp_extended_of_bootCore_preservation
 
 -- Cross-subsystem per-core aggregate (§10):
@@ -186,7 +177,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_smp_crossSubsystem_at
 #check @schedulerInvariant_perCore_crossSubsystem_to_extended
 #check @schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsistent
-#check @schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
 #check @schedulerInvariant_perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule
 #check @crossSubsystemInvariant_to_perCore_crossSubsystem_bootCore
 #check @default_schedulerInvariant_perCore_crossSubsystem
@@ -569,12 +559,6 @@ private def runCrossSubsystemAggregateChecks : IO Unit := do
     (allCores.all (fun c =>
       have _h : schedContextRunQueueConsistent_perCore (default : SystemState) c :=
         schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsistent
-          (default_schedulerInvariant_perCore_crossSubsystem c)
-      true))
-  assertBool "perCore_crossSubsystem_to_priorityInheritance projects"
-    (allCores.all (fun c =>
-      have _h : priorityInheritance_perCore (default : SystemState) c :=
-        schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
           (default_schedulerInvariant_perCore_crossSubsystem c)
       true))
   assertBool "perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule projects"

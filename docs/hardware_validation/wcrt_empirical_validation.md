@@ -18,7 +18,7 @@ Where:
 - `D` = number of scheduling domains
 - `L_max` = maximum domain timeslice length
 - `N` = number of threads with higher or equal priority
-- `B` = maximum blocking time (from PIP analysis)
+- `B` = maximum blocking time
 - `P` = maximum CBS budget period
 
 ## Measurement Infrastructure

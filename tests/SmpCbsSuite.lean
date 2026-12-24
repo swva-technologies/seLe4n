@@ -725,8 +725,8 @@ private def runLiveTickScenarios : IO Unit := do
 /-- §3.8: the SM5.H theorem-inventory partition counts (compiled-`decide` guards). -/
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §3.7 SM5.H inventory partition counts ---"
-  assertBool "inventory has 111 entries"
-    (decide (perCoreCbsTheorems.length = 111))
+  assertBool "inventory has 109 entries"
+    (decide (perCoreCbsTheorems.length = 109))
   assertBool "predicate category has 6 entries"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .predicate)).length = 6))
   assertBool "replenish category has 14 entries"
@@ -743,8 +743,8 @@ private def runInventoryChecks : IO Unit := do
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .budget)).length = 6))
   assertBool "lockSet category has 20 entries"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .lockSet)).length = 20))
-  assertBool "liveTick category has 8 entries"
-    (decide ((perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 8))
+  assertBool "liveTick category has 6 entries"
+    (decide ((perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 6))
   assertBool "memoryModel category has 1 entry"
     (decide ((perCoreCbsTheorems.filter (fun t => t.category == .memoryModel)).length = 1))
 

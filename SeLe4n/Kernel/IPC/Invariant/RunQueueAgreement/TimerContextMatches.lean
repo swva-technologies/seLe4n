@@ -21,7 +21,7 @@ matching its current thread (`perCoreTimerTickEntryState_preserves_contextMatche
 namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance
+open SeLe4n.Kernel.CoreDispatch
 open SeLe4n.Model.SystemState (RunQueueStage)
 
 /-! ## The drain -/
@@ -87,44 +87,11 @@ theorem storeObject_written {st st' : SystemState} {w : SeLe4n.ThreadId} {obj : 
   unfold SystemState.savedRegs SystemState.getTcb?
   rw [storeObject_objects_ne st st' w.toObjId t.toObjId obj hne hInv h]
 
-/-- The boost's object write rewrites one boost code. -/
-theorem of_pipBoostWrite (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (pipBoostWrite st tid) := by
-  unfold pipBoostWrite
-  split
-  · rename_i tcb h _
-    dsimp only
-    split
-    · exact .refl _
-    · exact .rewriteObject_tcb _ hInv ((SystemState.getTcb?_eq_some_iff _ _ _).mp h) rfl
-  · exact .refl _
-
-/-- A boost update writes a boost code and run-queue links. -/
-theorem of_updatePipBoostOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : savedRegsKeptExcept W st (updatePipBoostOnCore st c tid) :=
-  (of_pipBoostWrite st tid hInv).trans (.of_runLinks (updatePipBoostOnCore_objectsAgreeOffRunLinks st c tid))
-
-/-- The priority-inheritance revert writes boost codes and run-queue links. -/
-theorem of_revertPriorityInheritance (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      savedRegsKeptExcept W st (revertPriorityInheritance st tid fuel) := by
-  induction fuel with
-  | zero => intro st _ _; exact .refl _
-  | succ fuel ih =>
-    intro st tid hInv
-    have h1 : savedRegsKeptExcept W st (updatePipBoost st tid) :=
-      of_updatePipBoostOnCore st Concurrency.bootCoreId tid hInv
-    have hI1 := updatePipBoost_preserves_objects_invExt st tid hInv
-    simp only [revertPriorityInheritance]
-    split
-    · exact h1.trans (ih _ _ hI1)
-    · exact h1
-
 end savedRegsKeptExcept
 
 /-- **A thread's timeout writes that thread alone**: the queue removal writes
-links, the abort stores the thread itself, the wake and the reply-waiter unlink
-write links, and the revert writes boost codes. -/
+links, the abort stores the thread itself, and the wake
+writes links. -/
 theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
@@ -142,17 +109,8 @@ theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
         (.storeObject_written (endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hR) rfl hS)
     have hW : savedRegsKeptExcept (· = tid) st2 (wakeThread st2 tid ec).1 :=
       (savedRegsUnwritten.of_wakeThread st2 tid ec hI2).kept
-    have hIW := wakeThread_preserves_objects_invExt st2 tid ec hI2
-    dsimp only at h
-    split at h
-    · rename_i serverId _
-      cases h
-      exact (hA.trans hW).trans
-        ((savedRegsUnwritten.of_unlinkReplyWaiter _ tid serverId hIW).kept.trans
-          (savedRegsKeptExcept.of_revertPriorityInheritance _ _ serverId
-            (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hIW)))
-    · cases h
-      exact hA.trans hW
+    cases h
+    exact hA.trans hW
 
 /-- **The timeout pass writes the context's bound thread alone.** -/
 theorem timeoutBlockedThreads_savedRegsKeptExcept (st : SystemState)
@@ -243,7 +201,7 @@ no saved register, and the timeout pass visits the charged context's bound
 thread, which the binding pair has the charged thread be. -/
 theorem budgetExhaustOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hBindId : tcb.schedContextBinding.scId? = some scId) :
@@ -474,7 +432,7 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreI
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (d : CoreId) (hd : d ≠ c) (h : contextMatchesCurrentOnCore st d) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) d := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
@@ -490,7 +448,7 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreI
   have hUf := currentsUnique_of_dequeuedUnique
     (StAll.2 E.objInv E.refined (StAll.1.links E.objInv E.refined).2 E.dequeued)
   rw [hAt] at hRef hBi hAff
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc] at hUf ⊢
   generalize Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame = S
     at hSc ES hRef hBi hAff hUf

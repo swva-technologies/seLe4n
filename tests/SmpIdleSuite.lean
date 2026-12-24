@@ -282,15 +282,16 @@ example (st st'' : SystemState) (c : CoreId) (hInv : st.objects.invExt)
   scheduleOrIdleOnCore_preserves_runnableThreadsAreTCBsOnCore st c st'' hInv hr hStep
 
 -- SM5.E (strong no-starvation, post-fold): under the idle-dispatch precondition
--- (`chooseThreadEffectiveOnCore = .ok none`) and the link agreement, every run-queue thread is
--- out-of-domain or out-of-budget — idle preempts no eligible user thread of any
+-- (`chooseThreadEffectiveOnCore = .ok none`), with no unfunded head left to park, every
+-- queued thread is out of the active domain — idle preempts no eligible user thread of any
 -- priority.
 example (st : SystemState) (c : CoreId) (hR : st.runQueueRefinedOnCore c)
+    (hr : runnableThreadsAreTCBsOnCore st c) (hHead : unfundedHeadCodeOnCore st c = 0)
     (hChoose : chooseThreadEffectiveOnCore st c = .ok none)
     (tid : SeLe4n.ThreadId) (htid : tid ∈ (st.scheduler.runQueueOnCore c).toList)
     (tcb : TCB) (htcb : st.getTcb? tid = some tcb) :
-    ¬(tcb.domain = st.scheduler.activeDomainOnCore c ∧ hasSufficientBudget st tcb = true) :=
-  chooseThreadEffectiveOnCore_none_no_eligible st c hR hChoose tid htid tcb htcb
+    tcb.domain ≠ st.scheduler.activeDomainOnCore c :=
+  chooseThreadEffectiveOnCore_none_no_eligible st c hR hr hHead hChoose tid htid tcb htcb
 
 -- SM5.E (live-wiring witness, review #4 closure; restated for inert
 -- single-domain mode at PR #880 round 4): the folded idle dispatch is
@@ -330,7 +331,7 @@ the relation every live suspend/resume/cancel decision consults — so the defau
 would have built a state the kernel's own dispatch premise refuses.  The `.Inactive` spelling is
 kept as the deliberate negative in §3.12. -/
 private def mkUserTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .Ready }
 
@@ -386,13 +387,13 @@ runs its idle thread from the selection fallback. -/
 private def runNoStallChecks : IO Unit := do
   IO.println "--- §3.2 SM5.E.6 no core stalls: idle runs from the selection fallback ---"
   assertBool "empty boot-core run queue ⇒ idle-fallback signal (.ok none)"
-    (idleFallbackByLinks stEmpty bootCoreId)
+    (kernelSelectsNone stEmpty bootCoreId)
   assertBool "after the store: the idle thread is on NO run queue (seL4: idle is never queued)"
     (decide (stEmptyIdle.runQueueWalk bootCoreId = []))
   assertBool "after the store: idle resolves to a TCB in the object store"
     (decide (stEmptyIdle.getTcb? (idleThreadId bootCoreId)).isSome)
   assertBool "after the store: selection is still the idle-fallback signal"
-    (idleFallbackByLinks stEmptyIdle bootCoreId)
+    (kernelSelectsNone stEmptyIdle bootCoreId)
   assertBool "after the store: idle is dispatchable"
     (decide (idleDispatchableOnCore stEmptyIdle bootCoreId = true))
   assertBool "after the store: the scheduling point runs the idle thread"
@@ -402,7 +403,7 @@ private def runNoStallChecks : IO Unit := do
 private def runNoStarvationChecks : IO Unit := do
   IO.println "--- §3.3 SM5.E.5 idle never starves a runnable user thread ---"
   assertBool "the user thread is selected"
-    (selectsByLinks stUserIdle bootCoreId tidUser)
+    (kernelSelects stUserIdle bootCoreId tidUser)
   assertBool "the scheduling point dispatches the user thread, not idle"
     (decide (dispatchedCurrent stUserIdle bootCoreId = some tidUser))
   assertBool "the run queue holds the user thread only (idle is not queued)"

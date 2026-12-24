@@ -1175,7 +1175,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject serverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
       |>.withObject server.toObjId (.tcb { tid := server, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf serverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
+      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId)))
       |>.withObject nextSender.toObjId (.tcb { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) })
       |>.withRunnable [server, nextSender]
@@ -1286,7 +1286,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
       { tid := prevCaller, priority := ⟨39⟩,
         domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
         ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId)
     let sender : TCB :=
       { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩,
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
@@ -2343,7 +2343,7 @@ private def chain23CdtDeepCascadeWithMidDelete : IO Unit := do
 -- T7-K: Edge-case scheduler tests (L-P06, L-P07)
 -- ============================================================================
 
-/-- L-P06: handleYield with single thread — the lone thread is re-enqueued
+/-- L-P06: yield with single thread — the lone thread is re-enqueued
 and re-selected as current. -/
 private def chain24HandleYieldEmptyQueue : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
@@ -2365,10 +2365,10 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
   let (_, st1) ← expectOkSt "chain24: initial schedule" (bootSchedule st0)
   expect "chain24: thread is current" ((st1.scheduler.currentOnCore bootCoreId) == some tid)
   -- Yield — single thread should re-enqueue and re-select itself
-  let (_, st2) ← expectOkSt "chain24: handleYield" (bootYield st1)
+  let (_, st2) ← expectOkSt "chain24: yield" (bootYield st1)
   expect "chain24: same thread re-selected after yield" ((st2.scheduler.currentOnCore bootCoreId) == some tid)
   assertInvariants "chain24: yield single thread" st2
-  -- Edge case: handleYield with NO current thread and empty run queue
+  -- Edge case: yield with NO current thread and empty run queue
   let stEmpty :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.cnode CNode.empty)
@@ -2378,8 +2378,7 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
       |>.buildChecked)
   -- V5-F: yielding requires a current thread.  The live per-core yield
   -- (`yieldOnCore`, WS-ZA ZA4.3) refuses a core with no caller as
-  -- `.illegalState`; the single-core reference `handleYield` it replaced in
-  -- this suite reported `.invalidArgument`.
+  -- `.illegalState`.
   expectErr "chain24: yield with no current thread returns illegalState"
     (bootYield stEmpty)
     .illegalState
@@ -2923,7 +2922,7 @@ private def chain31SyscallReply : IO Unit := do
           ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
           replyObjectCode := SeLe4n.ReplyId.linkCode (some (SeLe4n.ReplyId.ofNat 505)),
           registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun _ => 0)
-      } (.blockedOnReply epId (some tid))))
+      } (.blockedOnReply epId)))
       -- WS-SM SM6.D: the Reply object the replier's reply cap resolves to — its
       -- caller is the blocked sender, so the live `.reply` dispatch resolves
       -- `getReply? rid → caller = 503`, unblocks that caller, and consumes the link.

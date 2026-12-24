@@ -98,7 +98,7 @@ theorem wcrtBound_no_contention (D L_max B P : Nat) :
     wcrtBound D L_max 0 B P = D * L_max := by
   simp [wcrtBound]
 
-/-- D5-K: WCRT hypotheses are stable under `timerTickBudget` steps for the
+/-- D5-K: WCRT hypotheses are stable under `timerTickBudgetOnCore` steps for the
 counting predicates. A single timer tick does not increase the number of
 higher-or-equal priority threads (it may decrease via budget exhaustion),
 does not increase the max budget in band, and does not increase the max
@@ -176,7 +176,8 @@ invariants:
   schedule configuration and thread behavior (not entering a permanent block).
 - `hBandProgress`: requires that once the domain is active and the thread is
   runnable, higher-priority thread preemption completes within the CBS budget
-  bound. This depends on CBS admission control and the `eventuallyExits`
+  bound. This depends on the budgets user space hands out (the kernel, like
+  seL4, admits any budget within its period) and on the `eventuallyExits`
   hypothesis (see `BandExhaustion.lean`).
 Deployers must validate these properties for their specific workload and
 domain schedule configuration. -/
@@ -250,7 +251,7 @@ theorem wcrt_band_component_le
   simp [wcrtBound, bandExhaustionBound]
 
 -- ============================================================================
--- D5-M: PIP-enhanced WCRT
+-- D5-M: WCRT by priority threshold
 -- ============================================================================
 
 /-- Helper: If c₁ → c₂ and a ≤ b, then (if c₁ then a+1 else a) ≤ (if c₂ then b+1 else b). -/
@@ -260,9 +261,7 @@ private theorem boolIfMonoLe (c₁ c₂ : Bool) {a b : Nat} (hab : a ≤ b)
   cases c₁ <;> cases c₂ <;> simp_all <;> omega
 
 /-- D5-M: Counting with a higher priority threshold yields fewer or equal matches.
-This is the formal basis for PIP tightening the WCRT bound: a PIP-boosted
-thread has higher effective priority, so `countHigherOrEqualEffectivePriority`
-with the boosted priority returns a smaller-or-equal count.
+A thread of higher effective priority waits behind no more threads.
 
 Proved by induction on the thread list with accumulator generalization. -/
 theorem countHigherOrEqual_mono_threshold
@@ -274,12 +273,12 @@ theorem countHigherOrEqual_mono_threshold
   suffices h : ∀ (threads : List ThreadId) (a b : Nat), a ≤ b →
     threads.foldl (fun count tid =>
       match resolveEffectivePriority st tid with
-      | some (p, _, d) =>
+      | some (p, d) =>
         if d.val = dom.val && p.val ≥ p2.val then count + 1 else count
       | none => count) a ≤
     threads.foldl (fun count tid =>
       match resolveEffectivePriority st tid with
-      | some (p, _, d) =>
+      | some (p, d) =>
         if d.val = dom.val && p.val ≥ p1.val then count + 1 else count
       | none => count) b from h _ 0 0 (Nat.le_refl _)
   intro threads
@@ -296,30 +295,11 @@ theorem countHigherOrEqual_mono_threshold
     -- both false: a ≤ b (from hab)
     -- high true, low false: impossible (p2 ≥ p1 contradiction)
     split
-    · rename_i p _ d _
+    · rename_i p d _
       exact boolIfMonoLe _ _ hab (fun h => by
         revert h; simp only [Bool.and_eq_true, decide_eq_true_eq]
         intro ⟨hd, hp⟩; exact ⟨hd, by omega⟩)
     · exact hab
-
-/-- D5-M: PIP-enhanced WCRT bound. When PIP boosts a thread's priority,
-the WCRT bound is computed at the boosted effective priority, yielding
-a tighter (≤) bound. -/
-theorem pip_enhanced_wcrt_le_base
-    (D L_max N_base N_boosted B P : Nat)
-    (hN : N_boosted ≤ N_base) :
-    wcrtBound D L_max N_boosted B P ≤ wcrtBound D L_max N_base B P := by
-  simp only [wcrtBound]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_right (B + P) hN) (D * L_max)
-
-/-- D5-M: PIP bounded inversion integrates with WCRT. The total priority
-inversion time for a blocking chain of depth `chainDepth` is bounded by
-`chainDepth × WCRT`. With D4's `pip_bounded_inversion`, the chain depth
-is ≤ `objects.size`, giving a concrete inversion bound. -/
-theorem pip_wcrt_integration
-    (wcrt chainDepth : Nat) :
-    PriorityInheritance.pipSingleLinkBound wcrt chainDepth = chainDepth * wcrt :=
-  rfl
 
 -- ============================================================================
 -- WS-SM SM5.J.4 — per-core (∀ core) generalisation of the R5 WCRT bound

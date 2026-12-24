@@ -71,7 +71,7 @@ theorem blockedOnCallNotRunnable_perCore_holds_if_idle {st : SystemState} {c : C
 theorem blockedOnReplyNotRunnable_perCore_holds_if_idle {st : SystemState} {c : CoreId}
     (hRQ : (st.scheduler.runQueueOnCore c).toList = []) :
     blockedOnReplyNotRunnable_perCore st c := by
-  intro tid tcb eid rt _ _; rw [hRQ]; exact List.not_mem_nil
+  intro tid tcb eid _ _; rw [hRQ]; exact List.not_mem_nil
 
 theorem blockedOnNotificationNotRunnable_perCore_holds_if_idle {st : SystemState} {c : CoreId}
     (hRQ : (st.scheduler.runQueueOnCore c).toList = []) :

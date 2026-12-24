@@ -579,9 +579,6 @@ theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt64)
   have hpre : st.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff st t x).mpr hk
   unfold schedKeyView
   rw [hx, hpre]
-  simp only [Option.map_some, Option.some.injEq]
-  rw [effectiveSchedParams_congr_keyFields (st := st)
-    (st' := retireFinalObject ec target finalWord st) (a := x) (b := x) rfl]
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
@@ -644,7 +641,7 @@ theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt64)
     | none => rw [hx] at hq; cases hq
     | some x => exact retireFinalObject_schedKeyView ec target finalWord st hObjInv hx
   refine ⟨⟨fun c _ => .inr ⟨fun t ht => ⟨(hQ c t) ▸ ht, ?_⟩, by rw [hS],
-      fun t _ kq hq => ⟨kq, ((hView t kq hq).symm.trans hq), Nat.le_refl _, Nat.le_refl _, rfl⟩⟩,
+      fun t _ kq hq => ⟨kq, ((hView t kq hq).symm.trans hq), Nat.le_refl _, rfl⟩⟩,
     reschedulePendingMonotone_of_scheduler_eq hS,
     currentKeptOffCore_of_eq fun c _ => by rw [hS],
     residentKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]), banksKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]),
@@ -727,13 +724,12 @@ theorem schedKeyView_eq_of_slotUnread {pre post : SystemState} {X : SeLe4n.ObjId
     schedKeyView post t = schedKeyView pre t := by
   have hT := getTcb?_keyFields_of_keyInputsOf (hFrame _ ht)
   unfold schedKeyView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
-  · rfl
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · simp at hT
   · simp at hT
   · rename_i b a
     simp only [Option.map_some, Option.some.injEq] at hT ⊢
-    rw [effectiveSchedParams_congr_keyFields hT]
+    exact schedKey_congr_keyFields hT
 
 /-- The budget-eligibility twin of `schedKeyView_eq_of_slotUnread`: a step that
 moves no key input off slot `X` keeps the eligibility of every thread neither
@@ -746,13 +742,13 @@ theorem budgetEligibleView_eq_of_slotUnread {pre post : SystemState} {X : SeLe4n
     budgetEligibleView post t = budgetEligibleView pre t := by
   have hT := getTcb?_keyFields_of_keyInputsOf (hFrame _ ht)
   unfold budgetEligibleView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · rfl
   · simp at hT
   · simp at hT
   · rename_i b a
     simp only [Option.map_some, Option.some.injEq, tcbKeyFields, Prod.mk.injEq] at hT ⊢
-    rw [hasSufficientBudget_congr_binding hT.2.2.1 (fun sc hsc =>
+    rw [hasSufficientBudget_congr_binding hT.2.1 (fun sc hsc =>
       getSchedContext?_budget_of_keyInputsOf (hFrame _ (hNo a hp sc hsc)))]
 
 /-- One slot's key inputs fix whether the thread living there is queued on a core. -/
@@ -789,7 +785,7 @@ theorem schedContextBindingBidirectional.boundSchedContextsPresent {st : SystemS
 
 /-- **A step that fills one empty slot with an object queued nowhere covers**:
 no thread placed before it lives at the slot (each has a TCB) or reads its
-deadline there (the binding reciprocity names a scheduling context stored
+budget there (the binding reciprocity names a scheduling context stored
 elsewhere), so every key a remote decision read is unchanged, and the new
 object joins no run queue. -/
 theorem stepCovers_of_freshSlot (e : CoreId) {pre post : SystemState} {X : SeLe4n.ObjId}
@@ -937,7 +933,7 @@ theorem untypedRetypeObject_preserves_boundSchedContextsPresent {src dst : CSpac
       cases o with
       | tcb tcb0 =>
         simp only [keyInputsOf, Option.some.injEq, Sum.inl.injEq, Prod.mk.injEq] at hk
-        obtain ⟨sc, hS⟩ := hP t tcb0 scId hpre (hk.2.2.1 ▸ hB)
+        obtain ⟨sc, hS⟩ := hP t tcb0 scId hpre (hk.2.1 ▸ hB)
         have hne : scId.toObjId ≠ childId := by
           intro hEq; rw [hEq, hAbs] at hS; cases hS
         have hk2 := hFrame _ hne
@@ -1114,8 +1110,7 @@ then a mark that writes no key field (`updateTcb_keyFrame`) — the release of t
 cores' holds on the thread, which writes no object and no scheduler field, a
 context's reply-stack unlink (a reply and a context's head, neither a key
 input), a reply's caller cancel — a head reply's with its loan returned and its
-holder descheduled (`cancelIpcBlockingReclaimed_stepCovers`) — with its boost
-reverted (`propagatePipChainCrossCore_stepCovers`), a stashed reply's unlink, a stash
+holder descheduled (`cancelIpcBlockingReclaimed_stepCovers`) — a stashed reply's unlink, a stash
 that is no key input (`updateTcb_keyFrame`), and a reply's pop off an unheld
 context with its settle (`finaliseReplyUnheldPop_stepCovers`). -/
 theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : SystemState)
@@ -1179,12 +1174,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
       have h1 := stepCovers_trans h.1 (cancelIpcBlockingReclaimed_stepCovers e s c t h.2)
       have hI1 := cancelIpcBlockingReclaimed_objects_invExt c t s
         (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s c t h.2)
-      unfold finaliseReplyRevert
-      cases t.blockingServer? with
-      | none => exact ⟨h1, hI1⟩
-      | some sv =>
-        exact ⟨stepCovers_trans h1 (propagatePipChainCrossCore_stepCovers e _ _ _ sv hI1).1,
-          (propagatePipChainCrossCore_stepCovers e _ _ _ sv hI1).2⟩)
+      exact ⟨h1, hI1⟩)
     (fun s _ _ tid _ h _ _ e => e ▸
       stepCoversInv_trans h.1 ((updateTcb_keyFrame s tid (f := TCB.stashCleared) (fun _ => rfl)
         h.2).stepCoversInv (hRes := by rw [SystemState.updateTcb_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))))
@@ -1199,17 +1189,6 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
         (SystemState.completeYieldFrom_scheduler s c)
         (hRes := by rw [completeYieldFrom_machine]) (hBank := banksKeptOffCore_of_eq (by rw [completeYieldFrom_machine]))),
         SystemState.completeYieldFrom_preserves_objects_invExt _ _ h.2⟩⟩
-    (fun s w x _ h _ _ _ =>
-      have hK : keyInputsEq s (s.mapTcbInPlace w TCB.serverForgotten) := fun oid => by
-        rw [SystemState.objects_mapTcbInPlace]; split
-        · cases s.objects[oid]? with
-          | none => rfl
-          | some o => cases o <;> rfl
-        · rfl
-      ⟨stepCovers_trans (stepCovers_trans h.1 (stepCovers_of_keys_sched hK rfl (hRes := rfl)
-          (hBank := banksKeptOffCore_of_eq rfl))) (unlinkReplyWaiter_stepCovers e _ w x),
-        SystemState.unlinkReplyWaiter_objects_invExt _ w x
-          (SystemState.mapTcbInPlace_objects_invExt _ _ _ h.2)⟩)
     (fun s _ r c _ h _ _ _ _ => stepCoversInv_trans h.1 (finaliseReplyUnheldPop_stepCovers e s r c h.2))
     (fun s _ _ _ t h _ _ _ _ => stepCoversInv_trans h.1 (cutCancelledCallerHead_stepCovers e s t h.2))
     (fun s c h => stepCoversInv_trans h.1 ((unbindSchedContextNotification_keyFrame s c h.2).stepCoversInv
@@ -1719,27 +1698,16 @@ theorem stepCovers_clearStash_stage {e : CoreId} {st s st' : SystemState}
         (hBank := banksKeptOffCore_of_eq (hStageB _)))
 
 /-- **A reply holder's cancel covers** (seL4-MCS `cancelIPC` on the reply's
-holder): the suspend's IPC cancel, the chain revert and the key-free
+holder): the suspend's IPC cancel and the key-free
 `Inactive` write. -/
 theorem cancelReplyHolder_stepCovers (e : CoreId) (st : SystemState)
-    (holder : SeLe4n.ThreadId) (ec : CoreId) (hInv : st.objects.invExt) :
-    stepCovers e st (cancelReplyHolder st holder ec) ∧
-      (cancelReplyHolder st holder ec).objects.invExt := by
-  rcases cancelReplyHolder_cases st holder ec with h | ⟨tcb, -, -, h⟩
+    (holder : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    stepCovers e st (cancelReplyHolder st holder) ∧
+      (cancelReplyHolder st holder).objects.invExt := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact ⟨stepCovers_refl e st, hInv⟩
   · rw [h]
-    have h1 : stepCovers e st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) ∧
-        (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec).objects.invExt := by
-      obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st holder tcb hInv
-      unfold Lifecycle.Suspend.suspendCancelRevert
-      dsimp only
-      split
-      · rename_i srv _
-        have hc := propagatePipChainCrossCore_stepCovers e ec
-          (Lifecycle.Suspend.cancelIpcKeepingContexts st holder tcb).objects.size _ srv h1Inv
-        exact ⟨stepCovers_trans h1 hc.1, hc.2⟩
-      · exact ⟨h1, h1Inv⟩
-    obtain ⟨h1, h1Inv⟩ := h1
+    obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st holder tcb hInv
     exact ⟨stepCovers_trans h1 (stepCovers_of_keys_sched
         (keyInputsEq_updateTcb h1Inv (tid := holder)
           (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
@@ -1875,8 +1843,7 @@ theorem receiveReturnSchedContext_stepCovers (e : CoreId) (blocks : Bool) (st : 
 
 /-- The per-core reply-and-receive covers on its `.ok`: the reply leg, the
 donation pop, the reply leg's capability transfer, seL4-MCS `receiveIPC`'s return,
-the receive leg, the post-receive donation, the chain walk and the
-staging. -/
+the receive leg, the post-receive donation and the staging. -/
 theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
     {answer : Option Architecture.FaultReplyOutcome} {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId}
@@ -1886,7 +1853,6 @@ theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant executingCore st = .ok (summary, st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   obtain ⟨hR, hRInv⟩ := endpointReplyOnCore_stepCovers e (replier := tid) (target := prevCaller)
     (msg := msg) (executingCore := executingCore) hInv
   revert h hR hRInv
@@ -1940,10 +1906,8 @@ theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
   rename_i st3 hPost
   cases h
   obtain ⟨hD, hDInv⟩ := replyRecvPostReceiveDonation_stepCovers e hVInv hPost
-  obtain ⟨hW, hWInv⟩ := applyReceiveLegPipHandoff_stepCovers e st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) executingCore hDInv
   exact ⟨stepCovers_trans (stepCovers_trans (stepCovers_trans (stepCovers_trans
-    (stepCovers_trans (stepCovers_trans hR hP) hS1) hRt) hV) hD) hW, hWInv⟩
+    (stepCovers_trans hR hP) hS1) hRt) hV) hD, hDInv⟩
 
 /-- **seL4's `sendSignal` covers**, on a state where the binding pair holds: the
 wake (`notificationSignalBoundOnCore_stepCovers`), then the donation to the thread
@@ -2028,14 +1992,14 @@ theorem completeSignalArm_consumed_stepCovers (e : CoreId) {ctx : LabelingContex
 /-- A receive's busy-reply cancel covers. -/
 theorem cancelRecvBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (ec : CoreId) (st : SystemState) (hInv : st.objects.invExt) :
-    stepCovers e st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded ec st).objects.invExt := by
+    (st : SystemState) (hInv : st.objects.invExt) :
+    stepCovers e st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt := by
   unfold cancelRecvBusyReply
   dsimp only
   split
   · exact ⟨stepCovers_refl e st, hInv⟩
-  · exact cancelReplyHolder_stepCovers e st _ ec hInv
+  · exact cancelReplyHolder_stepCovers e st _ hInv
 
 /-- **A reply-receive whose receive completes its bound notification is
 covered**: the reply, then the wait's consumption and the badge register. -/
@@ -2061,13 +2025,13 @@ theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingCont
     {epId : SeLe4n.ObjId} {st st' : SystemState} (hInv : st.objects.invExt)
     (hBi : schedContextBindingBidirectional st)
     (h : receiveResolvedArm ctx decoded gate tid epId e
-      (cancelRecvBusyReply ctx tid gate decoded e st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold receiveResolvedArm at h
-  obtain ⟨hC, hCInv⟩ := cancelRecvBusyReply_stepCovers e ctx tid gate decoded e st hInv
+  obtain ⟨hC, hCInv⟩ := cancelRecvBusyReply_stepCovers e ctx tid gate decoded st hInv
   have hBiC := cancelRecvBusyReply_bidirectional (ctx := ctx) (tid := tid) (gate := gate)
-    (decoded := decoded) (ec := e) hInv hBi
-  generalize cancelRecvBusyReply ctx tid gate decoded e st = stC at h hC hCInv hBiC
+    (decoded := decoded) hInv hBi
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hC hCInv hBiC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
     -- completes it -- the wait's consumption, then the badge register written.
@@ -2106,7 +2070,7 @@ theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingCont
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hCInv
     obtain ⟨hV, hVInv⟩ := stepCovers_of_pair_eq
       (endpointReceiveDualWithCapsOnCore_stepCovers e hRtInv) hRecv
-    obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousHandoff_stepCovers e hVInv hHand
+    obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousDonation_stepCovers e hVInv hHand
     have hS2 := stageDeliveredMessage_keyFrame _ tid summ.capInfo hDInv
     exact stepCoversInv_trans
       (stepCovers_trans (stepCovers_trans (stepCovers_trans hC hRt) hV) hD)

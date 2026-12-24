@@ -71,10 +71,10 @@ theorem ipcStateCarried_updateTcb (s : SystemState) (t : SeLe4n.ThreadId) (g : T
 
 /-- The donation's scheduler marks write no object. -/
 theorem ipcStateCarried_donationMarks (X : SystemState) (c srv : SeLe4n.ThreadId)
-    (ce se : Bool) (cp sp : SeLe4n.Priority) (cd sd : SeLe4n.Deadline)
+    (ce se : Bool) (cp sp : SeLe4n.Priority)
     (cdom sdom : SeLe4n.DomainId) :
     ipcStateCarried X (markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
-      (markCandidacyGainFor X c ce) c cp cd cdom) srv se) srv sp sd sdom) :=
+      (markCandidacyGainFor X c ce) c cp cdom) srv se) srv sp sdom) :=
   ipcStateCarried_of_objects_eq (by
     rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
       markCandidacyGainFor_objects])
@@ -98,7 +98,7 @@ theorem donateSchedContextInPlace_ipcStateCarried (st : SystemState)
   · exact ipcStateCarried_refl st
   split
   · exact ipcStateCarried_refl st
-  refine ipcStateCarried.trans ?_ (ipcStateCarried_donationMarks _ _ _ _ _ _ _ _ _ _ _)
+  refine ipcStateCarried.trans ?_ (ipcStateCarried_donationMarks _ _ _ _ _ _ _ _ _)
   refine ipcStateCarried.trans (ipcStateCarried.trans ?_
     (ipcStateCarried_updateTcb _ client _ ?_))
     (ipcStateCarried_updateTcb _ server _ ?_)
@@ -232,7 +232,7 @@ theorem faultWordsOf_fields (w : ThreadFaultWords) :
 -- ============================================================================
 
 /-- **The call rendezvous's delivery is the held message's stage**: the
-receiver woken without the message, the priority walk, then the specification's
+receiver woken without the message, then the specification's
 stage of the message held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
@@ -242,12 +242,9 @@ theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid msg core) (some r) 0 =
       Architecture.stageDeliveredMessage
-        ((PriorityInheritance.propagatePipChainCrossCore
-          (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
-          r core).1.mapTcbInPlace r (holdMessage msg)) r 0 := by
+        ((storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core).mapTcbInPlace r (holdMessage msg)) r 0 := by
   unfold performCallRendezvous
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some]
 
 /-- The message length of the fault a kind code names (`faultMessageLength`). -/
 @[inline] def faultLengthOfKind (k : Nat) (lk : UInt64) : Nat :=
@@ -762,7 +759,7 @@ theorem performFaultCallNoReplyDelivered_eq (st : SystemState) (endpointId : SeL
   exact h
 
 /-- **The fault's call rendezvous, delivered**: the handler woken without the
-message, the priority walk, then the fault delivered in place
+message, then the fault delivered in place
 (`deliverFaultFrame`).  Each step reads the words it needs before it writes
 (`performFaultCallDelivered_eq`). -/
 @[noinline] def performFaultCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -770,8 +767,7 @@ message, the priority walk, then the fault delivered in place
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
+  deliverFaultFrame (storeCallRendezvousReady st endpointId caller r nextCode rid core) r
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- The context words of a fault's words are its context's, whichever the fault. -/
@@ -837,13 +833,13 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
   unfold performFaultCallDelivered
   have h := deliverFaultFrame_eq _ r (ThreadFaultWords.ofFault f ctx) f
     (ThreadFaultWords.fault?_ofFault f ctx) cap.badgeWord cap.badged
-    (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ r core) hReady)
+    (ipcStateHolds.of_carried (ipcStateCarried_refl _) hReady)
   rw [ThreadFaultWords.context_ofFault] at h
   exact h
 
 /-- **The donating call rendezvous's delivery is the held message's stage**:
 the receiver woken without the message, the donation, the replenishment
-migration, the priority walk, then the specification's stage of the message
+migration, then the specification's stage of the message
 held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
@@ -854,22 +850,20 @@ theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome msg core)
         (some r) 0 =
       Architecture.stageDeliveredMessage
-        ((PriorityInheritance.propagatePipChainCrossCore
-          (migrateSchedContextReplenishment
+        ((migrateSchedContextReplenishment
             (donateSchedContextInPlace
               (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
-              caller r scId) scId donorHome doneeHome) r core).1.mapTcbInPlace r
+              caller r scId) scId donorHome doneeHome).mapTcbInPlace r
           (holdMessage msg)) r 0 := by
   unfold performCallDonating
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some]
 
 /-- **The fault's donating call rendezvous, delivered**: the handler woken
 without the message, the faulting thread's SchedContext donated to the passive
 handler and its replenishments migrated between the two home cores (read off
-the pre-state), the priority walk, then the fault delivered in place
+the pre-state), then the fault delivered in place
 (`deliverFaultFrame`, `performFaultCallDonatingDelivered_eq`). -/
 @[noinline] def performFaultCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -877,10 +871,9 @@ the pre-state), the priority walk, then the fault delivered in place
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  deliverFaultFrame (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid
-          core) caller r scId) scId donorHome doneeHome) r core).1 r
+          core) caller r scId) scId donorHome doneeHome) r
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The delivered donating fault is the specification's delivery** of the
@@ -904,7 +897,7 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           (faultMessage f ctx cap.badge) core) (some r) 0 := by
   rw [stageWokenDelivery_performCallDonating_held _ _ _ _ _ _ _ _ _ _ _ hNe hNext]
-  have hR := ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ r core)
+  have hR := ipcStateHolds.of_carried (ipcStateCarried_refl _)
     (ipcStateHolds.of_carried
       (ipcStateCarried_migrateSchedContextReplenishment _ scId donorHome doneeHome)
       (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ caller r scId)
@@ -982,23 +975,21 @@ that applies it holds the empty message as a constant rather than taking it as
 an argument and building its `some` cell. -/
 def faultReplyReceiverTcb (t : TCB) : TCB := callReceiverTcb IpcMessage.empty t
 
-/-- The reply's writes with no message (`storeReplyRendezvous` at
+/-- The reply's writes with no message (`storeReplyLeg` at
 `IpcMessage.empty`), written out so the empty message the woken thread holds is
 the one constant cell, never a `some` built per reply
-(`storeFaultReplyRendezvous_eq`). -/
-@[noinline] def storeFaultReplyRendezvous (st : SystemState) (c server : SeLe4n.ThreadId)
+(`storeFaultReplyLeg_eq`). -/
+@[noinline] def storeFaultReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := st.updateTcb c faultReplyReceiverTcb
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  let s3 := ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId
-      replyConsumedObject).updateTcb c
+  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
-  s3.unlinkReplyWaiter c server
 
-theorem storeFaultReplyRendezvous_eq (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeFaultReplyLeg_eq (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) :
-    storeFaultReplyRendezvous st c server rid =
-      storeReplyRendezvous st c server rid IpcMessage.empty := rfl
+    storeFaultReplyLeg st c rid =
+      storeReplyLeg st c rid IpcMessage.empty := rfl
 
 /-- Reply word `i` of a fault reply, or the faulted thread's own `fallback` past
 the `n` words the reply supplied (`replyWordOr`): word `i + off` of the layout's
@@ -1105,57 +1096,5 @@ theorem wordAt_regMessageRegs (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe
   rw [← Architecture.regMessageRegs_word]
   unfold wordAt wordOf
   cases (Architecture.regMessageRegs layout rf)[i]? <;> rfl
-
-/-- **The `.reply` arm's fault answer, in place**: the reply's writes with no
-message (`storeFaultReplyRendezvous`), the server's priority walk, then the
-fault answer (`performFaultAnswer`) from the reply's own registers. -/
-@[noinline] def performFaultReplyAnswer (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
-    (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (n : Nat) : SystemState :=
-  performFaultAnswer (PriorityInheritance.propagatePipChainCrossCore
-      (storeFaultReplyRendezvous st c server rid) server core).1 c kind label
-    ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
-
-/-- **The fault reply, in place**: a reply to a thread blocked on it carrying a
-fault, every write in its slot (`replyWakesInPlace`), is seL4's
-`handleFaultReply`: the specification's fault branch (`faultReplyOnCore`)
-commits `performFaultReplyAnswer`'s state, the reply's words read from the
-layout's message registers. -/
-theorem faultReplyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
-    (msg : IpcMessage) (grant : Bool) (core : CoreId)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hSRes : server.isReserved = false)
-    (hG : replyWakesAnyInPlace st c rid = true)
-    (hF : ct.faultWords.isFault = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
-        st keep =
-      .ok ((), performFaultReplyAnswer st c server rid core ct.faultKind mi.label ct.faultIp
-        ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-        ct.faultX6 ct.faultX7 layout rf (min mi.length layout.msgRegs.size)) := by
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨tf, hPF⟩ : ∃ tf, ct.pendingFault = some tf :=
-    Option.isSome_iff_exists.mp (by rw [TCB.pendingFault_isSome]; exact hF)
-  have hHas : threadHasPendingFault st c = true := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
-  obtain ⟨sgi, hD⟩ := replyDispatch_inPlace st replier c server ct ep rid IpcMessage.empty core
-    (by simp [IpcMessage.empty]) hT hIpc hRO hSRes hG keep
-  unfold replyTransferOnCoreChecked
-  rw [hHas]
-  simp only [↓reduceIte]
-  unfold faultReplyOnCore
-  rw [hTc]
-  simp only [hPF, hD]
-  unfold performFaultReplyAnswer
-  rw [faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF mi _ layout rf
-    (min mi.length layout.msgRegs.size) 0
-    (by simp only [Architecture.regMessageRegs, Array.size_map])
-    (fun i _ => wordAt_regMessageRegs layout rf i)]
-  rfl
 
 end SeLe4n.Kernel

@@ -49,8 +49,7 @@ states the states on which it is the specification's). -/
           let nf := r.nextFrameCode
           let ho := r.headOfCode
           let outer := popOuterCode st r
-          let op := ot.boostedPriority
-          let od := ot.deadline
+          let op := ot.priority
           let odom := ot.domain
           let oe := hasSufficientBudget st ot
           let s1 := st.updateSchedContext scId fun s =>
@@ -63,7 +62,7 @@ states the states on which it is the specification's). -/
                 (SystemState.mapReplyObject fun x => { x with nextFrameCode := ReplyStackLink.frameCode (ReplyStackLink.ofCodes nf ho), headOfCode := ReplyStackLink.headCode (ReplyStackLink.ofCodes nf ho) })
           let s4 := s3.updateTcb owner fun t =>
             { t with scBindingScCode := scId.word, scBindingOwnerCode := outer }
-          markKeyChangeParts (markCandidacyGainFor s4 owner oe) owner op od odom
+          markKeyChangeParts (markCandidacyGainFor s4 owner oe) owner op odom
 
 /-- **The unheld pop, in place**: on a state whose checks all pass — the context
 bound to no thread and heading a stack at `hr`, the frame below (if any) linked

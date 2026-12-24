@@ -10,12 +10,12 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnInPlace
 
 WS-SX SX31.  `AnswerCommute` and `DeliveryCommute` show the answer to a
 caller `r` (one write of its answer slots, `TCB.withAnswerSlots`) commuting
-with the run queue, the reply-waiter queues, the priority walk, the stores and
+with the run queue, the stores and
 the queue pop.  This file carries the rest of a `.replyRecv` receive leg: the
 reads it makes, which are equal through the answer when the thread they read
 is not `r`; the receiver's and the sender's state and message stores; the
 reply links; the wake; the queue append; the pre-receive donation's cleanup;
-the context return; the post-receive donation and the priority hand-off.
+the context return; the post-receive donation.
 
 The answer here keeps the stashed receive reply (`π = id`): both answers do
 (the stage and the restart), and a reply's stash check reads it
@@ -494,11 +494,10 @@ theorem markKeyChangeFrom_answer (pre post : SystemState) (tid : SeLe4n.ThreadId
       rw [SystemState.getTcb?_mapTcbInPlace, hT]; split <;> rfl
     rw [markKeyChangeFrom_of_getTcb _ _ tid _ hT', markKeyChangeFrom_of_getTcb _ _ tid _ hT,
       hasSufficientBudget_answer, markCandidacyGainFor_answer]
-    have hP : (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).boostedPriority = t.boostedPriority ∧
-        (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).deadline = t.deadline ∧
+    have hP : (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).priority = t.priority ∧
         (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).domain = t.domain := by
-      split <;> exact ⟨rfl, rfl, rfl⟩
-    rw [hP.1, hP.2.1, hP.2.2, markKeyChangeParts_answer]
+      split <;> exact ⟨rfl, rfl⟩
+    rw [hP.1, hP.2, markKeyChangeParts_answer]
 
 end Marks
 
@@ -547,7 +546,7 @@ theorem outerCallerAcceptable_answer (Z : SystemState) (s o : SeLe4n.ThreadId)
       | none => false
       | some outerTcb => !outerTcb.schedContextBinding.isDonated &&
           match outerTcb.ipcState with
-          | ThreadIpcState.blockedOnReply _ _ => true
+          | ThreadIpcState.blockedOnReply _ => true
           | _ => false) (fun _ => rfl)
 
 theorem heldPopOuter?_answer (Z : SystemState) (h : SeLe4n.ThreadId) (n : Option SeLe4n.ThreadId) :
@@ -989,7 +988,7 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
         · rw [if_pos hA, if_pos hA]
         rw [if_neg hA, if_neg hA]
         rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
-        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
+        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k) none with
         | error e => rfl
         | ok Zb =>
           dsimp only [Except.map]
@@ -1008,7 +1007,6 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
               | error e => rfl
               | ok Zd =>
                 dsimp only [Except.map]
-                rw [linkReplyWaiter_answer]
       · rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
         cases h2 : storeTcbIpcStateAndMessage Za sender .ready none with
         | error e => rfl

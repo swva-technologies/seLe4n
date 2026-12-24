@@ -12,9 +12,7 @@
 -- `EndpointCallInvariant` surface (pending the SM10.1 runtime seam); everything
 -- else it builds on is production. The `.reply` chain's bundle, which used to
 -- cohabit here, needs nothing staged and lives in the production
--- `EndpointReplyDispatchInvariant.lean`; the priority-inheritance walk's bundle
--- both chains end on lives beside its driver in
--- `IPC/Invariant/DonationPreservation.lean` §8.
+-- `EndpointReplyDispatchInvariant.lean`.
 
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
 import SeLe4n.Kernel.IPC.Invariant.CapTransferBundle
@@ -26,11 +24,11 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant
 
 `endpointCallCrossCoreDispatch` is the operation the live SMP `.call` arm routes
 through: capability-carrying delivery → SchedContext donation (with the RR2.2
-replenishment migration) → priority-inheritance chain walk. Until RR2 only the
+replenishment migration). Until RR2 only the
 first stage carried a bundle theorem; this module derives what the rendezvous
 leaves behind (§1) and composes the chain (§2). The donation stage's bundle is
-`IPC/Invariant/DonationPreservation.lean` §6, and the PIP walk's is §8 of the
-same file — both production; only the WithCaps delivery surface this module
+`IPC/Invariant/DonationPreservation.lean` §6, which is
+production; only the WithCaps delivery surface this module
 reads (`EndpointCallInvariant`) is staged.
 -/
 
@@ -39,7 +37,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId SgiKind)
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §1 RR2.6 — what the `.call` rendezvous leaves behind
@@ -62,10 +59,10 @@ theorem endpointCallOnCore_ok_rendezvous_decompose
       endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st') ∧
       storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'' ∧
       storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1 caller
-        (.blockedOnReply endpointId (some receiver)) none = .ok st4 ∧
+        (.blockedOnReply endpointId) none = .ok st4 ∧
       SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5) ∧
       (endpointCallOnCore endpointId caller payload executingCore st).1
-        = (removeRunnableOnCore st5 caller executingCore).linkReplyWaiter caller receiver := by
+        = (removeRunnableOnCore st5 caller executingCore) := by
   revert hOk
   unfold endpointCallOnCore
   rw [hEp]
@@ -83,7 +80,7 @@ theorem endpointCallOnCore_ok_rendezvous_decompose
     | ok st'' =>
       simp only []
       cases hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' recvId executingCore).1
-          caller (.blockedOnReply endpointId (some recvId)) none with
+          caller (.blockedOnReply endpointId) none with
       | error e => intro hOk; cases hOk
       | ok st4 =>
         simp only []
@@ -131,7 +128,7 @@ theorem endpointCallOnCore_rendezvous_post_ipcState
     (sgi : Option (CoreId × SgiKind))
     (hOk : (endpointCallOnCore endpointId caller payload executingCore st).2 = .ok sgi) :
     (∀ tcb, (endpointCallOnCore endpointId caller payload executingCore st).1.getTcb? caller
-        = some tcb → ∃ e rt, tcb.ipcState = .blockedOnReply e rt) ∧
+        = some tcb → ∃ e, tcb.ipcState = .blockedOnReply e) ∧
     (∀ tcb, (endpointCallOnCore endpointId caller payload executingCore st).1.getTcb? receiver
         = some tcb → tcb.ipcState = .ready) := by
   obtain ⟨recvTcb0, st', st'', st4, st5, hPop, hStore, hCallerStore, hLink, hEq⟩ :=
@@ -155,28 +152,26 @@ theorem endpointCallOnCore_rendezvous_post_ipcState
   -- The caller's blocking store fixes its `ipcState` in `st4`.
   obtain ⟨callerTcb4, hCaller4, hCallerBlocked⟩ :=
     storeTcbIpcStateAndMessage_getTcb?_ipcState (wakeThread st'' receiver executingCore).1 st4
-      caller (.blockedOnReply endpointId (some receiver)) none hWakeInv hCallerStore
+      caller (.blockedOnReply endpointId) none hWakeInv hCallerStore
   rw [hEq]
   constructor
   · intro tcb hTcb
-    obtain ⟨t5, hT5, hR⟩ := ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ caller receiver).trans
-      (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore)).get_tcb'
+    obtain ⟨t5, hT5, hR⟩ := (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore).get_tcb'
       ((getTcb?_eq_some_iff _ caller tcb).mp hTcb)
     obtain ⟨tcb4, hTcb4, hIpcEq⟩ := linkServerStashedReply_tcb_ipcState_backward st4 st5
       caller receiver caller t5 hInv4 hLink hT5
     have : tcb4 = callerTcb4 :=
       Option.some.inj (((getTcb?_eq_some_iff st4 caller tcb4).mpr hTcb4).symm.trans hCaller4)
-    exact ⟨endpointId, some receiver, by
+    exact ⟨endpointId, by
       rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hR, ← hIpcEq, this]; exact hCallerBlocked⟩
   · intro tcb hTcb
-    obtain ⟨t5, hT5, hR⟩ := ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ caller receiver).trans
-      (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore)).get_tcb'
+    obtain ⟨t5, hT5, hR⟩ := (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore).get_tcb'
       ((getTcb?_eq_some_iff _ receiver tcb).mp hTcb)
     obtain ⟨tcb4, hTcb4, hIpcEq⟩ := linkServerStashedReply_tcb_ipcState_backward st4 st5
       caller receiver receiver t5 hInv4 hLink hT5
     obtain ⟨tcbW, hTcbW, _, hIpcW⟩ := storeTcbIpcStateAndMessage_getTcb?_backward
       (wakeThread st'' receiver executingCore).1 st4 caller
-      (.blockedOnReply endpointId (some receiver)) none hWakeInv hCallerStore receiver tcb4
+      (.blockedOnReply endpointId) none hWakeInv hCallerStore receiver tcb4
       ((getTcb?_eq_some_iff st4 receiver tcb4).mpr hTcb4)
     rw [getTcb?_eq_some_iff] at hTcbW
     obtain ⟨tW, hTcbW'', hE⟩ := hWA.get_tcb' hTcbW
@@ -244,7 +239,7 @@ theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         tcb.ipcState = .ready)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt) :
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     ipcInvariantFull (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1 := by
   have hBare := endpointCallOnCore_preserves_ipcInvariantFull endpointId caller
@@ -284,7 +279,7 @@ theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
 -- always sat next to `endpointCallOnCore`.  It composes that lemma and
 -- `ipcUnwrapCaps_preserves_objects_invExt`, both production, so it was staged by
 -- association rather than by what it reads — the same reading the RR2 closure
--- audit applied when it moved the `.reply` chain's bundle and the PIP-walk bundle
+-- audit applied when it moved the `.reply` chain's bundle
 -- out of this module.  `IPC/Invariant/BlockedSenderPreservation.lean` is the
 -- production asker that could not reach it here.
 
@@ -348,7 +343,7 @@ theorem endpointCallWithCapsOnCore_ok_implies_call_ok
 /-- **WS-RR RR2.6: the live cross-core `.call` dispatch preserves
 `ipcInvariantFull`.**
 
-The chain is WithCaps → SchedContext donation → priority-inheritance walk, and
+The chain is WithCaps → SchedContext donation, and
 before RR2 only its first stage carried a bundle theorem. The donation's two
 preconditions are **not** hypotheses here: §3 derives them from the rendezvous
 this very chain performs — the caller is `.blockedOnReply` because the call
@@ -382,7 +377,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         tcb.ipcState = .ready)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hNe : ∀ ep receiverTid, st.getEndpoint? endpointId = some ep →
       ep.receiveQ.head = some receiverTid → caller ≠ receiverTid) :
     ipcInvariantFull (endpointCallCrossCoreDispatch endpointId caller payload
@@ -448,7 +443,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
                 SeLe4n.ThreadId.toValid?_some_val_eq receiverTid receiverV hRV
               -- Donation precondition 1: the caller awaits the reply.
               have hDon1 : ∀ tcb, stWc.getTcb? callerV.val = some tcb →
-                  ∃ e rt, tcb.ipcState = .blockedOnReply e rt := by
+                  ∃ e, tcb.ipcState = .blockedOnReply e := by
                 intro tcb hTcb
                 rw [hCallerV] at hTcb
                 obtain ⟨t0, h0, hw⟩ := hIpcFrame caller tcb hTcb
@@ -458,7 +453,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
                   stWc.getTcb? tid = some tcb →
                   tcb.schedContextBinding ≠ .donated scId receiverV.val := by
                 intro tid tcb scId hTcb hBind
-                obtain ⟨_, ownerTcb, hOwner, _, ep', rt, hOwnerIpc⟩ :=
+                obtain ⟨_, ownerTcb, hOwner, _, ep', hOwnerIpc⟩ :=
                   hWithCaps.donationOwnerValid tid tcb scId receiverV.val
                     ((getTcb?_eq_some_iff stWc tid tcb).mp hTcb) hBind
                 obtain ⟨t0, h0, hw⟩ := hIpcFrame receiverTid ownerTcb
@@ -489,8 +484,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
                 have hDonInv : stDon.objects.invExt :=
                   ((applyCallDonationOnCore_preserves_objects_invExt stWc stDon callerV receiverV
                       _ _ hWithCapsInv) hDon)
-                exact propagatePipChainCrossCore_preserves_ipcInvariantFull stDon receiverTid
-                  executingCore _ hDonInv hDonFull
+                exact hDonFull
 
 
 end SeLe4n.Kernel

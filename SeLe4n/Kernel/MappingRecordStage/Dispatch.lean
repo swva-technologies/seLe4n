@@ -731,29 +731,23 @@ theorem clearStashStage_mappingStage {st s st' : SystemState}
 /-- **A reply holder's cancel keeps the mappings recorded**: the suspend's IPC
 cancel, the chain revert and the `Inactive` write. -/
 theorem cancelReplyHolder_mappingStage (st : SystemState) (holder : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) :
-    MappingStage st (cancelReplyHolder st holder executingCore) := by
-  rcases cancelReplyHolder_cases st holder executingCore with h | ⟨tcb, -, -, h⟩
+    :
+    MappingStage st (cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact MappingStage.refl st
   · rw [h]
-    refine (?_ : MappingStage st _).trans (updateTcb_mappingStage _ _ _)
-    unfold Lifecycle.Suspend.suspendCancelRevert
-    dsimp only
-    split
-    · exact (cancelIpcKeepingContexts_mappingStage _ _ _).trans
-        propagatePipChainCrossCore_mappingStage
-    · exact cancelIpcKeepingContexts_mappingStage _ _ _
+    exact (cancelIpcKeepingContexts_mappingStage _ _ _).trans (updateTcb_mappingStage _ _ _)
 
 /-- A receive's busy-reply cancel keeps the mappings recorded. -/
 theorem cancelRecvBusyReply_mappingStage (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (gate : SyscallGate) (decoded : SyscallDecodeResult) (executingCore : Concurrency.CoreId)
+    (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) :
-    MappingStage st (cancelRecvBusyReply ctx tid gate decoded executingCore st) := by
+    MappingStage st (cancelRecvBusyReply ctx tid gate decoded st) := by
   unfold cancelRecvBusyReply
   dsimp only
   split
   · exact MappingStage.refl st
-  · exact cancelReplyHolder_mappingStage _ _ _
+  · exact cancelReplyHolder_mappingStage _ _
 
 /-- **A donation through a notification keeps the mapping records**: it is the
 identity or the bind's writes (`schedContextBindPerform_mappingStage`). -/
@@ -805,7 +799,7 @@ theorem receiveReturnSchedContext_mappingStage (blocks : Bool) (st : SystemState
 
 /-- **The `.replyRecv` composite keeps the mapping records**: the reply leg, the
 pop, the reply's capability transfer, seL4-MCS `receiveIPC`'s return, the
-receive leg, the post-receive donation, the priority hand-off and the answered
+receive leg, the post-receive donation and the answered
 caller, each a mapping stage. -/
 theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.FaultReplyOutcome}
     {epId : SeLe4n.ObjId}
@@ -815,7 +809,6 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant executingCore st
       = .ok (summary, st')) : MappingStage st st' := by
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have hR := endpointReplyOnCore_mappingStage (replier := tid) (target := prevCaller)
     (msg := msg) (executingCore := executingCore) (st := st)
   revert h hR
@@ -857,8 +850,7 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
   rename_i st3 hPost
   cases h
   exact ((((((hR.trans hP).trans hXs).trans hA).trans hRet).trans hV).trans
-    (replyRecvPostReceiveDonation_mappingStage hPost)).trans
-    (applyReceiveLegPipHandoff_mappingStage _ _ _ _ _)
+    (replyRecvPostReceiveDonation_mappingStage hPost))
 
 /-- **seL4's `sendSignal` keeps the mapping records**: the wake's writes, then
 the donation's. -/
@@ -940,7 +932,7 @@ theorem receiveResolvedArm_mappingStage {ctx : LabelingContext} {decoded : Sysca
   cases h
   exact (receiveReturnSchedContext_mappingStage _ _ _).trans
     ((MappingStage.of_fst_eq endpointReceiveDualWithCapsOnCore_mappingStage hRecv).trans
-    ((applyReceiveRendezvousHandoff_mappingStage hHand).trans
+    ((applyReceiveRendezvousDonation_mappingStage hHand).trans
       (stageDeliveredMessage_mappingStage _ _ _)))
 
 /-- **Every arm `dispatchWithCapChecked` routes keeps the mappings recorded**,
@@ -994,7 +986,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
   case none.receive.object epId =>
     split at h
     · cases h
-    exact (cancelRecvBusyReply_mappingStage ctx tid gate decoded executingCore st).trans
+    exact (cancelRecvBusyReply_mappingStage ctx tid gate decoded st).trans
       (receiveResolvedArm_mappingStage h)
   case none.call.object epId =>
     split at h
@@ -1057,10 +1049,10 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     -- the reply skipped (an extra capability fails, or the reply answers no
     -- caller): the receive runs on the busy reply's cancel
     have hRecvLeg : ∀ {st'}, receiveResolvedArm ctx decoded gate tid epId executingCore
-        (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st') →
+        (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st') →
         MappingStage st st' := by
       intro st' h
-      exact (cancelRecvBusyReply_mappingStage ctx tid gate decoded executingCore st).trans
+      exact (cancelRecvBusyReply_mappingStage ctx tid gate decoded st).trans
         (receiveResolvedArm_mappingStage h)
     split at h
     · cases h

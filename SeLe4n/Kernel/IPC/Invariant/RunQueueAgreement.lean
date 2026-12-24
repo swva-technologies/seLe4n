@@ -620,8 +620,8 @@ theorem endpointHeadsWakeable.updateTcb {st : SystemState} {tid : SeLe4n.ThreadI
 /-- A thread blocked on a reply is current nowhere. -/
 theorem blockedCurrentNowhere.blockedOnReply {st : SystemState}
     (h : blockedCurrentNowhere st) {t : SeLe4n.ThreadId} {tcb : TCB}
-    {e : SeLe4n.ObjId} {r : Option SeLe4n.ThreadId} (hT : lookupTcb st t = some tcb)
-    (hS : tcb.ipcState = .blockedOnReply e r) : st.currentNowhere t :=
+    {e : SeLe4n.ObjId} (hT : lookupTcb st t = some tcb)
+    (hS : tcb.ipcState = .blockedOnReply e) : st.currentNowhere t :=
   h t tcb (getTcb?_of_lookupTcb st t tcb hT) (by rw [hS]; exact fun h => by cases h)
 
 /-- A thread blocked in a receive is current nowhere. -/
@@ -794,8 +794,7 @@ theorem endpointCallOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
                   (hHeads.popped_blocked hPop)).window (.block c) |>.trans
                   ((storeTcbIpcStateAndMessage_runQueueBlockStage hS4 hC3 hNI).trans
                   ((linkServerStashedReply_runQueueStage hS5).window _))).dispatch
-                  ((SystemState.RunQueueDispatchStage.descheduleCurrent st5 c caller hC5).trans_stage
-                    (SystemState.linkReplyWaiter_runQueueStage _ caller receiver))
+                  (SystemState.RunQueueDispatchStage.descheduleCurrent st5 c caller hC5)
       · split
         · exact (RunQueueStage.refl _).entry
         · rename_i receiver tcb st1 hPop
@@ -1211,9 +1210,7 @@ theorem endpointCallOnCore_activeKeptStage (endpointId : SeLe4n.ObjId)
                 exact (activeKeptStage.of_stage P).trans P.1
                   ((storeTcbIpcStateAndMessage_activeKeptStage hS4).trans W.1
                   ((activeKeptStage.of_stage L5).trans L5.1
-                  ((activeKeptStage.of_dispatch D).trans D.1
-                  (activeKeptStage.of_stage (SystemState.linkReplyWaiter_runQueueStage _ caller
-                    receiver)))))
+                  (activeKeptStage.of_dispatch D)))
       · rename_i hLk
         exact absurd (hKeep ep r hEp hHead) hLk
     · split
@@ -1306,8 +1303,7 @@ theorem endpointCallCrossCoreDispatch_runQueueEntryStage (endpointId : SeLe4n.Ob
       | (rename_i hD; exact s0.trans ((((applyCallDonationOnCore_runQueueStage
           (by
             rw [SeLe4n.ThreadId.toValid?_some_val_eq caller _ (by assumption)]
-            exact a0 (callKeepsCallerActive_of_head (by assumption) (by assumption)))) hD)).trans
-          (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)).entry)
+            exact a0 (callKeepsCallerActive_of_head (by assumption) (by assumption)))) hD))).entry)
 
 -- ============================================================================
 -- Delivery staging and fault delivery

@@ -1069,38 +1069,25 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Concurrency.updateObjectAt
   , `SeLe4n.Kernel.Concurrency.withLockSet
   , `SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyMidState
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyOnCore
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyWithWake
-  , `SeLe4n.Kernel.Lifecycle.Suspend.resumeThread
-  , `SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadReady
-  , `SeLe4n.Kernel.Lifecycle.Suspend.suspendThread
   , `SeLe4n.Kernel.Liveness.CanonicalDeploymentProgress.exitState
   , `SeLe4n.Kernel.Liveness.CanonicalDeploymentProgressOnCore.exitState
   , `SeLe4n.Kernel.Liveness.stepPost
   , `SeLe4n.Kernel.Liveness.traceStateAt
-  -- WS-ZA ZA4.5: the PIP boost's object write alone, without its run-queue
-  -- re-key — the reference state the boost's object frames are proven
-  -- against (`updatePipBoostOnCore_objectsAgreeOffRunLinks`).
-  , `SeLe4n.Kernel.PriorityInheritance.pipBoostWrite
   -- WS-ZA ZA6.33: the state the cross-core resume wake hands its
   -- schedulability gate, named for the wake's proofs.
-  , `SeLe4n.Kernel.PriorityInheritance.resumeWakeMidState
-  , `SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCoreState
-  , `SeLe4n.Kernel.PriorityInheritance.propagatePriorityInheritance
   -- KSC-1 PR C (`v0.36.55`): the two-state form, kept as the statement the
   -- seam theorems are written against.  The seams run its body,
   -- `scheduleLocalSuccessorFrom`, over the caller they captured before the
   -- transition, so the pre-state is not kept alive to read it.
-  , `SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor
+  , `SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor
   -- WS-ZA ZA6.31: the raw-id form of a per-core step, which no entry runs
   -- since every entry decodes its core id once and runs the per-core form; the
   -- entries' carries are stated over it, and `faultEntryCommitted_eq` and its
   -- siblings equate it with what the entries commit.
-  , `SeLe4n.Kernel.PriorityInheritance.settleResidencyAt
-  , `SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucket
-  , `SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOp
-  , `SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOp
+  , `SeLe4n.Kernel.CoreDispatch.settleResidencyAt
+  -- The domain-slot writes `switchDomainOnCore` makes, named once for its
+  -- two-sided low-equivalence proof; the entry runs `switchDomainOnCore`.
+  , `SeLe4n.Kernel.withDomainSlotsOnCore
   -- WS-ZA ZA6.31: the raw-id form of a per-core step, which no entry runs
   -- since every entry decodes its core id once and runs the per-core form; the
   -- entries' carries are stated over it, and `faultEntryCommitted_eq` and its
@@ -1127,9 +1114,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- equal to it (`schedContextBindPerform_eq_body`); the kernel runs the perform.
   , `SeLe4n.Kernel.bindPerformBody
   , `SeLe4n.Kernel.cancelIpcBlockingOnCore
-  , `SeLe4n.Kernel.chooseThread
-  , `SeLe4n.Kernel.chooseThreadEffective
-  , `SeLe4n.Kernel.chooseThreadInDomain
   , `SeLe4n.Kernel.cleanupPreReceiveDonation
   , `SeLe4n.Kernel.commitKernelAction
   , `SeLe4n.Kernel.cspaceMutate
@@ -1287,7 +1271,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.declassifySignalGeneralR
   -- The reply dispatch's written state, which the checked reply transfer is
   -- proven to commit (`endpointReplyCrossCoreDispatch_written`); the compiled
-  -- arms run `performReplyPopDelivered` / `performReplyPopUnheldDelivered`.
+  -- arms run `performReplyPopDelivered` / `performReplyPopDelivered`.
   , `SeLe4n.Kernel.replyDispatchWritten
   -- The reply-receive's general arm and its register-read instance, the forms
   -- the compiled checked arm is proven equal to
@@ -1336,8 +1320,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`faultEntryCommitted_eq`, `unknownSyscallEntryCommitted_eq`,
   -- `fpAccessEntryCommitted_eq`).
   , `SeLe4n.Kernel.fpAccessEntryStep
-  , `SeLe4n.Kernel.handleYield
-  , `SeLe4n.Kernel.handleYieldWithBudget
   -- WS-ZA ZA6.32: the interrupt entry's committed state, named for its
   -- non-interference theorem; `interruptEntry_commits` restates the entry,
   -- which builds the same state inline, over it.
@@ -1386,12 +1368,11 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.replyRecvReceiveLegState
   , `SeLe4n.Kernel.replyRecvReplyStepState
   , `SeLe4n.Kernel.replyRecvStageLast
-  -- WS-SX SX25: the composed blocking reply-receive's reply leg and receive
-  -- tail as the specification runs them, which the arm-generic performers
+  -- WS-SX SX25: the composed blocking reply-receive's receive
+  -- tail as the specification runs it, which the arm-generic performers
   -- are proven equal to (`replyRecvAnsweringOnCore_arm_inPlace`,
-  -- `ReplyRecvArm.tailFast_eq`); the performers run `legReady` and `tailFast`.
+  -- `ReplyRecvArm.tailFast_eq`); the performers run `tailFast`.
   , `SeLe4n.Kernel.ReplyRecvArm.blocked
-  , `SeLe4n.Kernel.ReplyRecvArm.leg
   , `SeLe4n.Kernel.ReplyRecvArm.tail
   -- WS-SX SX27: the Call take's legs over the replier's register file, as the
   -- specification reads them, which the word forms the performers run are
@@ -1406,13 +1387,10 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.returnDonatedSchedContextValid
   , `SeLe4n.Kernel.saveOutgoingContext
   , `SeLe4n.Kernel.saveOutgoingContextChecked
-  , `SeLe4n.Kernel.schedule
-  , `SeLe4n.Kernel.scheduleDomain
   -- WS-ZA ZA6.2: the domain accounting's `Except` statement, proven equal to the
   -- form the timer step runs (`scheduleDomainOnCore_eq_state`); the step runs
   -- `scheduleDomainOnCoreState`, which never refuses.
   , `SeLe4n.Kernel.scheduleDomainOnCore
-  , `SeLe4n.Kernel.scheduleEffective
   , `SeLe4n.Kernel.scheduleOrIdleOnCore
   , `SeLe4n.Kernel.setLockAt
   , `SeLe4n.Kernel.setThreadCpuAffinityOp
@@ -1458,16 +1436,14 @@ def nonExecutedTransitionsPlain : List Name :=
   -- statement runs as (`untypedRetypeObject_eq_code`, a `@[csimp]`): host
   -- suites drive it; the kernel carves through the window.
   , `SeLe4n.Kernel.untypedRetypeObjectCode
-  , `SeLe4n.Kernel.switchDomain
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).
   , `SeLe4n.Kernel.switchDomainOnCore
   , `SeLe4n.Kernel.syncThreadStates
   , `SeLe4n.Kernel.syscallEntryUnderDeclaredLockSet
   , `SeLe4n.Kernel.syscallEntryUnderLockSet
+  , `SeLe4n.Kernel.storeReplyLeg
   , `SeLe4n.Kernel.timeoutAwareReceive
-  , `SeLe4n.Kernel.timerTick
-  , `SeLe4n.Kernel.timerTickBudget
   , `SeLe4n.Kernel.timerTickOnCorePrepared
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD
   -- access entries no longer run: each entry runs the state-only or tagged

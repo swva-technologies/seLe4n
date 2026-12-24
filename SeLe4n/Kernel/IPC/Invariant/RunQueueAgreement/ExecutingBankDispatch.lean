@@ -381,29 +381,29 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
   -- the receive arm on its busy-reply-cancelled state: `.receive`, and the
   -- `.replyRecv` whose reply is skipped
   have hRecvArm : ∀ epId, receiveResolvedArm ctx decoded gate tid epId ec
-      (cancelRecvBusyReply ctx tid gate decoded ec st) = .ok ((), st') →
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st') →
       bankAgree ec tid st' := by
     intro epId h
     unfold receiveResolvedArm at h
     -- WS-SX SX4: the busy reply's holder cancelled first; it writes only the
     -- holder, blocked and so free of every other core.
-    have hSC : stepCovers e' st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-        savedRegsWrittenFree e' st st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-        (cancelRecvBusyReply ctx tid gate decoded ec st).objects.invExt ∧
-        ∀ w, ((cancelRecvBusyReply ctx tid gate decoded ec st).getEndpoint? epId).bind
+    have hSC : stepCovers e' st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+        savedRegsWrittenFree e' st st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+        (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt ∧
+        ∀ w, ((cancelRecvBusyReply ctx tid gate decoded st).getEndpoint? epId).bind
           (·.sendQ.head) = some w → offCoreFree e' st w := by
-      rcases cancelRecvBusyReply_cases ctx tid gate decoded ec st with x | ⟨hd, -, x⟩ <;> rw [x]
+      rcases cancelRecvBusyReply_cases ctx tid gate decoded st with x | ⟨hd, -, x⟩ <;> rw [x]
       · exact ⟨stepCovers_refl e' st, .refl _, hInv,
           fun _ h => offCoreFree_of_sendHead P.dequeued P.queueHeads hRT hBNR h⟩
-      · exact ⟨(cancelReplyHolder_stepCovers e' st hd ec hInv).1,
+      · exact ⟨(cancelReplyHolder_stepCovers e' st hd hInv).1,
           cancelReplyHolder_savedRegsWrittenFree hInv P.blocked hBNR,
-          cancelReplyHolder_objects_invExt st hd ec hInv,
+          cancelReplyHolder_objects_invExt st hd hInv,
           fun _ h => offCoreFree_of_sendHead_cancelReplyHolder hInv P.dequeued hRT hBNR
             P.toEntryPremises.queueHeadCancelFacts h⟩
     obtain ⟨c0, w0, hIC, hHC⟩ := hSC
-    have hBiC : schedContextBindingBidirectional (cancelRecvBusyReply ctx tid gate decoded ec st) :=
+    have hBiC : schedContextBindingBidirectional (cancelRecvBusyReply ctx tid gate decoded st) :=
       cancelRecvBusyReply_bidirectional hInv hB.bidirectional
-    generalize cancelRecvBusyReply ctx tid gate decoded ec st = stC at h c0 w0 hIC hHC hBiC
+    generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h c0 w0 hIC hHC hBiC
     by_cases hSig : receiveCompletesSignal ctx stC tid = true
     · -- seL4-MCS `receiveIPC`: the bound notification is active, so the
       -- receive completes it -- the wait writes no saved register, then the
@@ -450,7 +450,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
         (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC
       obtain ⟨hV, hVInv⟩ := stepCovers_of_pair_eq
         (endpointReceiveDualWithCapsOnCore_stepCovers e' hRtInv) hRecv
-      obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousHandoff_stepCovers e' hVInv hHand
+      obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousDonation_stepCovers e' hVInv hHand
       obtain ⟨w1, i1⟩ := receiveArmCompletion_savedRegsWrittenFree (e := e') (base := st)
         hRtInv (fun w hw => hHC w (by
           rw [← receiveReturnSchedContext_getEndpoint? _ stC tid hIC]; exact hw)) hRecv hHand

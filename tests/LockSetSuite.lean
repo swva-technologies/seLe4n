@@ -111,14 +111,6 @@ open SeLe4n.Kernel.Concurrency
 #check @lockSet_tcbSetIPCBuffer
 #check @lockSet_tcbSetAffinity
 
-/-! ## SM3.B.3 audit-pass-5 — PIP-chain-walk start markers -/
-
-#check @pipChainStart_endpointCall
-#check @pipChainStart_endpointReply
-#check @pipChainStart_replyRecv
-#check @pipChainStart_replyRecvReceiveLeg
-#check @pipChainStart_endpointReceive
-
 /-! ## SM3.B.4 — Per-transition consistency theorems -/
 
 #check @permittedKinds
@@ -159,7 +151,6 @@ open SeLe4n.Kernel.Concurrency
 #check @lockSetTheorems_consistency_count
 #check @lockSetTheorems_acquireSort_count
 #check @lockSetTheorems_algebra_count
-#check @lockSetTheorems_chainStart_count
 #check @lockSetTheorems_partition_sum
 #check @lockSetTheorems_identifiers_nodup
 #check @lockSetTheorems_descriptions_nodup
@@ -638,96 +629,10 @@ example :
     canonical = S.lockAcquireSequence := by native_decide
 
 -- ============================================================================
--- §6e — pipChainStart_* (audit-pass-5) PIP chain-walk start markers
--- ============================================================================
-
-/-! ### pipChainStart_endpointCall mirrors receiverTid exactly.
-
-When there is no waiting receiver (`receiverTid = none`), no PIP
-propagation occurs and the chain-start signal is `none`.  When a
-receiver is waiting, PIP propagates from the receiver and the
-chain-start signal equals `some receiverTid`. -/
-
-example :
-    pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20) none none
-      = none := by decide
-
-example :
-    pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-      (some ⟨8⟩) none = some ⟨8⟩ := by decide
-
-example :
-    pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-      (some ⟨8⟩) (some ⟨100⟩) = some ⟨8⟩ := by decide
-
-/-! ### pipChainStart_endpointReply always emits revertPIP at caller. -/
-
-example :
-    pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩ none none
-      = some ⟨5⟩ := by decide
-
-example :
-    pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-      (some ⟨42⟩) (some ⟨7⟩) = some ⟨5⟩ := by decide
-
-/-! ### pipChainStart_replyRecv emits revertPIP at the **recorded server**.
-
-WS-OD OD3.14: the reply leg's walk starts at the thread whose waiter set it
-shrank, which is the recorded server — the receiver itself on a non-delegated
-reply, and a different thread when the reply capability was delegated.  Naming
-the receiver there would send the SM3.C walker up a different chain. -/
-
-example :
-    pipChainStart_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩ (ObjId.ofNat 20)
-      none none none ⟨5⟩ = some ⟨5⟩ := by decide
-
-example :
-    pipChainStart_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩ (ObjId.ofNat 20)
-      (some ⟨11⟩) (some ⟨42⟩) (some ⟨7⟩) ⟨9⟩ = some ⟨9⟩ := by decide
-
-/-! ### pipChainStart_replyRecvReceiveLeg (WS-OD OD3.14) — the SECOND walk.
-
-`none` on a non-delegated reply, because the reply leg's own walk started at the
-receiver and **is** this walk; `none` when the receive leg dequeued nothing;
-and the receiver otherwise. -/
-
-example :
-    pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨5⟩ (some ⟨11⟩) = none := by decide
-
-example :
-    pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨9⟩ none = none := by decide
-
-example :
-    pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨9⟩ (some ⟨11⟩) = some ⟨5⟩ := by decide
-
-/-! ### pipChainStart_endpointReceive (WS-OD OD3.14) — the walk `.receive`
-gained when the priority inversion on its rendezvous path was closed.
-
-Mirrors the dequeued caller exactly: a receive that blocked, and a plain `Send`
-rendezvous, invoke no walk. -/
-
-example :
-    pipChainStart_endpointReceive ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20) none
-      = none := by decide
-
-example :
-    pipChainStart_endpointReceive ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20) (some ⟨11⟩)
-      = some ⟨5⟩ := by decide
-
-/-! ### pipChainStart_tcbSuspend (SM6.E) walks only when the victim was
-reply-blocked — the signal is exactly the G2-precaptured blocking server. -/
-
-example :
-    pipChainStart_tcbSuspend ⟨5⟩ none = none := by decide
-
-example :
-    pipChainStart_tcbSuspend ⟨5⟩ (some ⟨8⟩) = some ⟨8⟩ := by decide
-
--- ============================================================================
 -- §7 — Inventory examples (decidable)
 -- ============================================================================
 
-example : lockSetTheorems.length = 113 := by decide
+example : lockSetTheorems.length = 107 := by decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 46 := by
   decide
@@ -739,9 +644,6 @@ example : (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length 
   decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .algebra)).length = 9 := by
-  decide
-
-example : (lockSetTheorems.filter (fun t => t.category == .chainStart)).length = 6 := by
   decide
 
 -- ============================================================================
@@ -1171,136 +1073,110 @@ private def runLubMergeChecks : IO Unit := do
   -- WS-OD OD3.5: seven, not six — the state-level lock joins for the same reason.
   let donReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                        (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                       none none none none none none none none none none none none none none
+                       none none none none none none none none none none none none none
                        (senderCnodeRootObjId := none)
   assertBool "replyRecv (sender + donation + owner=target=7 collapse) has 7 locks"
     (decide (donReplyRecv.size = 7))
-  -- WS-OD OD3.5: a **non-delegated** reply names its recorded server, and that
-  -- is the invoking thread, so the member merges and the size does not move.
-  let selfServedReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-                              (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                              (some ⟨5⟩) none none none none none none none none none none none none none
-                              (senderCnodeRootObjId := none)
-  assertBool "replyRecv with a non-delegated recorded server still has 7 locks (lub-collapse)"
-    (decide (selfServedReplyRecv.size = 7))
-  -- ...and a **delegated** one names a third thread, which is the member PR #892
-  -- review round 6 had no room for and OD3.5 declares.
-  let delegatedReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-                             (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                             (some ⟨9⟩) none none none none none none none none none none none none none
-                             (senderCnodeRootObjId := none)
-  assertBool "replyRecv with a delegated recorded server has 8 locks"
-    (decide (delegatedReplyRecv.size = 8))
   -- ...and the second SchedContext hand-off — the member whose absence made this
-  -- footprint false — is a ninth, distinct from the returned context.
+  -- footprint false — is an eighth, distinct from the returned context.
   let redonatingReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                               (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                              (some ⟨9⟩) (some ⟨43⟩) none none none none none none none none none none none none
+                              (some ⟨43⟩) none none none none none none none none none none none none
                               (senderCnodeRootObjId := none)
-  assertBool "replyRecv that also re-donates has 9 locks (the second hand-off's SC)"
-    (decide (redonatingReplyRecv.size = 9))
+  assertBool "replyRecv that also re-donates has 8 locks (the second hand-off's SC)"
+    (decide (redonatingReplyRecv.size = 8))
   -- WS-OD OD3.7: and the two objects the donation return reads *below* the
-  -- reply-stack head are a twelfth and thirteenth — the reason the ceiling moved
-  -- again.  Each is asserted on its own, since a member that merged would make
+  -- reply-stack head.  Each is asserted on its own, since a member that merged would make
   -- the raise look unnecessary while the footprint stayed false.
   let belowHeadReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                              (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                             (some ⟨9⟩) (some ⟨43⟩) (some ⟨44⟩) none none none none none none none none none none none
+                             (some ⟨43⟩) (some ⟨44⟩) none none none none none none none none none none none
                              (senderCnodeRootObjId := none)
-  assertBool "replyRecv that reads the Reply below the head has 10 locks"
-    (decide (belowHeadReplyRecv.size = 10))
+  assertBool "replyRecv that reads the Reply below the head has 9 locks"
+    (decide (belowHeadReplyRecv.size = 9))
   let outerCallerReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                                (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩) none false
-                               (some ⟨9⟩) (some ⟨43⟩) none (some ⟨12⟩) none none none none none none none none none none
+                               (some ⟨43⟩) none (some ⟨12⟩) none none none none none none none none none none
                                (senderCnodeRootObjId := none)
-  assertBool "replyRecv that also validates the outer caller's TCB has 10 locks"
-    (decide (outerCallerReplyRecv.size = 10))
-  -- The widest shape the arm can declare: a delegated, re-donating, caps-carrying
+  assertBool "replyRecv that also validates the outer caller's TCB has 9 locks"
+    (decide (outerCallerReplyRecv.size = 9))
+  -- The widest shape the arm can declare: a re-donating, caps-carrying
   -- `.replyRecv` with a distinct original owner, reaching both objects below its
   -- reply-stack head, relinking the queue-structure TCB its receive leg writes
   -- (WS-OD OD3.13), WS-OD (`v0.35.4`)'s head its pop clears and old head its
   -- re-donation's push rewrites, and — PR #894's review — the five objects the
-  -- INVOKING receiver's own pre-receive return touches, and (WS-ZA ZA4.6) the
-  -- three reply-waiter TCBs its unlink and link rewrite, and (WS-ZA ZA4.7) the
-  -- dequeued sender's CSpace root: twenty-seven, five below `maxLockSetSize`
-  -- since WS-SX SX12 (D31) deleted the origin member (the ceiling is an upper
-  -- bound and was not lowered with it); the resolved footprint adds the receive
-  -- slot's CNode beside it (`lockSet_endpointReplyRecvOnCore`), which is the
-  -- twenty-eighth, the receive slot's CNode as resolved after the reply leg's
-  -- capability transfer, the twenty-ninth, the CNode that transfer installs into,
-  -- the thirtieth, and that install's CDT lock, counted as a thirty-first.
+  -- INVOKING receiver's own pre-receive return touches, and (WS-ZA ZA4.7) the
+  -- dequeued sender's CSpace root: twenty-three.  The resolved footprint adds the
+  -- receive slot's CNode beside it (`lockSet_endpointReplyRecvOnCore`), the
+  -- twenty-fourth, the receive slot's CNode as resolved after the reply leg's
+  -- capability transfer, the twenty-fifth, the CNode that transfer installs into,
+  -- the twenty-sixth, and that install's CDT lock, counted as a twenty-seventh.
   let widestReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                           (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
-                          (some ⟨60⟩) true (some ⟨9⟩) (some ⟨43⟩)
+                          (some ⟨60⟩) true (some ⟨43⟩)
                           (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
                           (some ⟨45⟩) (some ⟨46⟩)
                           (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                           (some ⟨15⟩) (some ⟨50⟩) (some ⟨51⟩)
-                          -- WS-ZA ZA4.6: the answered caller's two reply-waiter
-                          -- links and the old head of the receive leg's server.
-                          (some ⟨17⟩) (some ⟨18⟩) (some ⟨19⟩)
                           -- WS-ZA ZA4.7: the dequeued sender's CSpace root.
                           (some (ObjId.ofNat 30))
-  assertBool "the widest declarable .replyRecv has 27 locks (= maxLockSetSize - 5)"
-    (decide (widestReplyRecv.size = 27 && widestReplyRecv.size = maxLockSetSize - 5))
+  assertBool "the widest declarable .replyRecv has 23 locks (= maxLockSetSize - 9)"
+    (decide (widestReplyRecv.size = 23 && widestReplyRecv.size = maxLockSetSize - 9))
   -- …and the receive slot's CNode, a CNode no other member names, is the
-  -- twenty-eighth.
+  -- twenty-fourth.
   let widestWithSlot := lockSetExtendOpt widestReplyRecv
                           (some (cnodeLock (ObjId.ofNat 31), AccessMode.write))
-  assertBool "…and with the receive slot's CNode it has 28 (= maxLockSetSize - 4)"
-    (decide (widestWithSlot.size = 28 && widestWithSlot.size = maxLockSetSize - 4))
+  assertBool "…and with the receive slot's CNode it has 24 (= maxLockSetSize - 8)"
+    (decide (widestWithSlot.size = 24 && widestWithSlot.size = maxLockSetSize - 8))
   -- …and the receive slot's CNode as the receive leg resolves it after the
   -- reply leg's capability transfer (`receiveInstallCNodeAfterReply?`): a CNode
   -- the transfer made reachable, distinct from every other member, the
-  -- twenty-ninth.
+  -- twenty-fifth.
   let widestWithSlotAfterReply := lockSetExtendOpt widestWithSlot
                           (some (cnodeLock (ObjId.ofNat 33), AccessMode.write))
-  assertBool "…and with the receive slot's CNode after the reply transfer it has 29 (= maxLockSetSize - 3)"
-    (decide (widestWithSlotAfterReply.size = 29
-      && widestWithSlotAfterReply.size = maxLockSetSize - 3))
+  assertBool "…and with the receive slot's CNode after the reply transfer it has 25 (= maxLockSetSize - 7)"
+    (decide (widestWithSlotAfterReply.size = 25
+      && widestWithSlotAfterReply.size = maxLockSetSize - 7))
   -- …and the answered caller's receive slot's CNode, which the reply leg's
-  -- capability transfer installs into, is the thirtieth.
+  -- capability transfer installs into, is the twenty-sixth.
   let widestWithReplyInstall := lockSetExtendOpt widestWithSlotAfterReply
                           (some (cnodeLock (ObjId.ofNat 32), AccessMode.write))
-  assertBool "…and with the reply install's CNode it has 30 (= maxLockSetSize - 2)"
-    (decide (widestWithReplyInstall.size = 30 && widestWithReplyInstall.size = maxLockSetSize - 2))
+  assertBool "…and with the reply install's CNode it has 26 (= maxLockSetSize - 6)"
+    (decide (widestWithReplyInstall.size = 26 && widestWithReplyInstall.size = maxLockSetSize - 6))
   -- …and that install's CDT lock (`replyInstallCdtLock?`).  The ceiling counts
   -- it as a member of its own; on this shape the receive leg's install already
   -- declares `stateLevelLock` for write, so `insertOrMerge` collapses it and
-  -- the footprint stays at thirty, with the lock declared WRITE.
+  -- the footprint stays at twenty-six, with the lock declared WRITE.
   let widestWithReplyCdt := lockSetExtendOpt widestWithReplyInstall
                           (some (stateLevelLock, AccessMode.write))
-  assertBool "…and with the reply install's CDT lock it stays 30, the lock merged"
-    (decide (widestWithReplyCdt.size = 30 && widestWithReplyCdt.size ≤ maxLockSetSize))
+  assertBool "…and with the reply install's CDT lock it stays 26, the lock merged"
+    (decide (widestWithReplyCdt.size = 26 && widestWithReplyCdt.size ≤ maxLockSetSize))
   assertBool "the reply install's CDT lock is declared WRITE"
     (decide ((stateLevelLock, AccessMode.write) ∈ widestWithReplyCdt.pairs))
   -- **WS-HP HP3.1**: and the frame *below* the answered reply is a member of its
-  -- own -- dropping it alone drops the widest shape by exactly one, so the
-  -- `22 -> 23` raise is a genuine `+1` and not a member that merges with the
-  -- frame above it or with the head the pop clears.
-  assertBool "…and dropping only the frame below the answered reply drops it to 25"
+  -- own: it does not merge with the frame above it or with the head the pop
+  -- clears.
+  assertBool "…and dropping only the frame below the answered reply drops it to 21 (its sender's CSpace root also absent)"
     (decide ((lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                 (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
-                (some ⟨60⟩) true (some ⟨9⟩) (some ⟨43⟩)
+                (some ⟨60⟩) true (some ⟨43⟩)
                 (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
                 (some ⟨45⟩) (some ⟨46⟩)
                 (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
-                (some ⟨15⟩) (some ⟨50⟩) none
-                (some ⟨17⟩) (some ⟨18⟩) (some ⟨19⟩) (senderCnodeRootObjId := none)).size = 25))
+                (some ⟨15⟩) (some ⟨50⟩) none (senderCnodeRootObjId := none)).size = 21))
   assertBool "the frame below the answered reply is declared WRITE"
     (decide ((replyLock ⟨51⟩, AccessMode.write) ∈ widestReplyRecv.pairs))
-  assertBool "...and that is exactly five below maxLockSetSize"
-    (decide (widestReplyRecv.size + 5 = maxLockSetSize))
-  -- **PR #894 review**: and no *reachable* state declares all twenty-two --
+  assertBool "...and that is exactly nine below maxLockSetSize"
+    (decide (widestReplyRecv.size + 9 = maxLockSetSize))
+  -- **PR #894 review**: and no *reachable* state declares all twenty-three --
   -- the re-donation members are live exactly when the endpoint has a queued
   -- sender and the invoker's pre-receive return exactly when it does not.  The
-  -- widest reachable no-sender shape is eighteen; the widest rendezvous shape is
-  -- eighteen too since **WS-HP HP3.1** (it was seventeen).  Both are exercised
+  -- widest reachable no-sender shape is seventeen, and so is the widest
+  -- rendezvous shape.  Both are exercised
   -- here at the same operands so the difference is attributable to the mutual
   -- exclusion and nothing else.
   --
-  -- **WS-RM (`v0.35.6`)**: and the blocking shape stays at eighteen even though
-  -- the ceiling moved 21 -> 22, because the splice's member and the pop's three
+  -- **WS-RM (`v0.35.6`)**: the blocking shape stays at seventeen because the splice's member and the pop's three
   -- are mutually exclusive: a reply whose frame has a frame above it is not the
   -- stack head, so the returned context heads no stack.  That needed a stated
   -- coherence fact under the binding-driven trigger; since HP6.2 it is structural
@@ -1308,29 +1184,29 @@ private def runLubMergeChecks : IO Unit := do
   -- the fact.  Both halves of the exclusion are exercised below.
   let blockingReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                             (ObjId.ofNat 20) none (some ⟨42⟩) (some ⟨11⟩)
-                            (some ⟨60⟩) true (some ⟨9⟩) none
+                            (some ⟨60⟩) true none
                             (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
                             none (some ⟨46⟩)
                             (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                             (some ⟨15⟩) none none (senderCnodeRootObjId := none)
-  assertBool "the widest reachable blocking .replyRecv that pops has 18 locks"
-    (decide (blockingReplyRecv.size = 18))
+  assertBool "the widest reachable blocking .replyRecv that pops has 17 locks"
+    (decide (blockingReplyRecv.size = 17))
   -- WS-RM (`v0.35.6`): the *other* half of the exclusion -- the arm removes a
   -- mid-stack frame, so the pop's head, the frame below it and that frame's
   -- caller are all absent while the removal's members are present.  **WS-HP
   -- HP3.1** made that two members rather than one (the splice writes the frame
   -- above the cut *and* the frame below it), so this shape is now one narrower
-  -- than the popping one rather than two -- and the reachable eighteen is
+  -- than the popping one rather than two -- and the reachable seventeen is
   -- unmoved, which is the whole point of the exclusion.
   let blockingReplyRecvSplicing := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                             (ObjId.ofNat 20) none (some ⟨42⟩) (some ⟨11⟩)
-                            (some ⟨60⟩) true (some ⟨9⟩) none
+                            (some ⟨60⟩) true none
                             none none (some ⟨13⟩)
                             none none
                             (some ⟨47⟩) (some ⟨14⟩) (some ⟨48⟩) (some ⟨49⟩)
                             (some ⟨15⟩) (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)
-  assertBool "the widest reachable blocking .replyRecv that splices has 17 locks"
-    (decide (blockingReplyRecvSplicing.size = 17))
+  assertBool "the widest reachable blocking .replyRecv that splices has 16 locks"
+    (decide (blockingReplyRecvSplicing.size = 16))
   assertBool "…so the splice costs the reachable footprint nothing: it is one narrower"
     (decide (blockingReplyRecvSplicing.size + 1 = blockingReplyRecv.size))
   assertBool "…and both of the splice's frames are declared there"
@@ -1338,33 +1214,28 @@ private def runLubMergeChecks : IO Unit := do
              (replyLock ⟨51⟩, AccessMode.write) ∈ blockingReplyRecvSplicing.pairs))
   let rendezvousReplyRecv := lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                               (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨11⟩)
-                              (some ⟨60⟩) true (some ⟨9⟩) (some ⟨43⟩)
+                              (some ⟨60⟩) true (some ⟨43⟩)
                               (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
                               (some ⟨45⟩) (some ⟨46⟩)
                               none none none none none (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)
-  assertBool "the widest UNMERGED rendezvous .replyRecv shape has 18 locks"
-    (decide (rendezvousReplyRecv.size = 18))
+  assertBool "the widest UNMERGED rendezvous .replyRecv shape has 17 locks"
+    (decide (rendezvousReplyRecv.size = 17))
   -- …and this witness is deliberately the *unmerged* one: its
   -- `donatedScHolderTid` is ⟨11⟩, which is not the answered caller ⟨7⟩.  The
   -- companion below is the same footprint with that one argument set to ⟨7⟩, so
   -- the two differ in nothing else and the difference measures exactly what a
   -- coincidence at that slot is worth: one lock.
   --
-  -- **WS-HP HP6.2 (`v0.35.44`)**: it measures the *definition*, and that is all
-  -- it ever measured.  It used to stand beside
-  -- `lockSet_endpointReplyRecvOnCore_size_le_seventeen`, whose licence was a
-  -- stated owner/target coherence fact (`replyDonationOwnerIsAnsweredCaller`,
-  -- deleted at HP7) -- and under the head-driven trigger
-  -- that slot carries the thread the pop *unbinds*, which is running on the
+  -- **WS-HP HP6.2 (`v0.35.44`)**: it measures the *definition* alone: under the
+  -- head-driven trigger that slot carries the thread the pop *unbinds*, which is running on the
   -- context while the answered caller is `.blockedOnReply`, so **no reachable
-  -- state produces this coincidence at all**.  The bound is retired and the
-  -- reachable figure is eighteen, unconditionally; this row stays because the
+  -- state produces this coincidence at all**.  This row stays because the
   -- parametric merge is still a fact about the footprint a later phase may reach
   -- through a different equality.
   assertBool "…and a coincidence at the holder slot is worth exactly one lock"
     (decide ((lockSet_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
                 (ObjId.ofNat 20) (some ⟨8⟩) (some ⟨42⟩) (some ⟨7⟩)
-                (some ⟨60⟩) true (some ⟨9⟩) (some ⟨43⟩)
+                (some ⟨60⟩) true (some ⟨43⟩)
                 (some ⟨44⟩) (some ⟨12⟩) (some ⟨13⟩)
                 (some ⟨45⟩) (some ⟨46⟩)
                 none none none none none (some ⟨50⟩) (some ⟨51⟩) (senderCnodeRootObjId := none)).size + 1
@@ -1684,8 +1555,8 @@ private def runFstInjChecks : IO Unit := do
 
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §8 Inventory aggregator ---"
-  assertBool "lockSetTheorems.length = 113"
-    (decide (lockSetTheorems.length = 113))
+  assertBool "lockSetTheorems.length = 107"
+    (decide (lockSetTheorems.length = 107))
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so
@@ -1703,78 +1574,13 @@ private def runInventoryChecks : IO Unit := do
     (decide ((lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6))
   assertBool "algebra category count = 9"
     (decide ((lockSetTheorems.filter (fun t => t.category == .algebra)).length = 9))
-  assertBool "chainStart category count = 6 (audit-pass-5 markers + SM6.E suspend + WS-OD OD3.14's two)"
-    (decide ((lockSetTheorems.filter (fun t => t.category == .chainStart)).length = 6))
   assertBool "category-partition sum = total"
     (decide
       ((lockSetTheorems.filter (fun t => t.category == .lockSet)).length +
        (lockSetTheorems.filter (fun t => t.category == .consistency)).length +
        (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length +
-       (lockSetTheorems.filter (fun t => t.category == .algebra)).length +
-       (lockSetTheorems.filter (fun t => t.category == .chainStart)).length =
+       (lockSetTheorems.filter (fun t => t.category == .algebra)).length =
        lockSetTheorems.length))
-
-private def runPipChainStartChecks : IO Unit := do
-  IO.println "--- §16 PIP chain-walk start markers (audit-pass-5) ---"
-  -- pipChainStart_endpointCall mirrors receiverTid exactly.
-  assertBool "pipChainStart_endpointCall: receiverTid = none ⇒ chain-start = none"
-    (decide (pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-              none none = none))
-  assertBool "pipChainStart_endpointCall: receiverTid = some ⟨8⟩ ⇒ chain-start = some ⟨8⟩"
-    (decide (pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-              (some ⟨8⟩) none = some ⟨8⟩))
-  assertBool "pipChainStart_endpointCall: donation arg does not affect chain-start"
-    (decide (pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-              (some ⟨8⟩) (some ⟨100⟩) = some ⟨8⟩))
-  -- pipChainStart_endpointReply always emits revertPIP at the caller (= replier).
-  assertBool "pipChainStart_endpointReply: always = some callerTid"
-    (decide (pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-              none none = some ⟨5⟩))
-  assertBool "pipChainStart_endpointReply: donation args do not affect chain-start"
-    (decide (pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-              (some ⟨42⟩) (some ⟨7⟩) = some ⟨5⟩))
-  -- pipChainStart_replyRecv names the RECORDED SERVER (WS-OD OD3.14): the reply
-  -- leg walks from the thread whose waiter set it shrank, which is the receiver
-  -- only when the reply capability was not delegated.
-  assertBool "pipChainStart_replyRecv: non-delegated ⇒ the receiver"
-    (decide (pipChainStart_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩ (ObjId.ofNat 20)
-              none none none ⟨5⟩ = some ⟨5⟩))
-  assertBool "pipChainStart_replyRecv: DELEGATED ⇒ the recorded server, not the receiver"
-    (decide (pipChainStart_replyRecv ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩ (ObjId.ofNat 20)
-              (some ⟨11⟩) (some ⟨42⟩) (some ⟨7⟩) ⟨9⟩ = some ⟨9⟩))
-  -- WS-OD OD3.14: `.replyRecv`'s SECOND walk, and `.receive`'s new one.
-  assertBool "pipChainStart_replyRecvReceiveLeg: non-delegated ⇒ none (the reply leg covered it)"
-    (decide (pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨5⟩ (some ⟨11⟩) = none))
-  assertBool "pipChainStart_replyRecvReceiveLeg: delegated but no Call dequeued ⇒ none"
-    (decide (pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨9⟩ none = none))
-  assertBool "pipChainStart_replyRecvReceiveLeg: delegated with a dequeued Call ⇒ the receiver"
-    (decide (pipChainStart_replyRecvReceiveLeg ⟨5⟩ ⟨9⟩ (some ⟨11⟩) = some ⟨5⟩))
-  assertBool "pipChainStart_endpointReceive: no Call dequeued ⇒ none"
-    (decide (pipChainStart_endpointReceive ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-              none = none))
-  assertBool "pipChainStart_endpointReceive: a dequeued Call ⇒ the receiver"
-    (decide (pipChainStart_endpointReceive ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-              (some ⟨11⟩) = some ⟨5⟩))
-  -- Defense-in-depth: the chain-start TCB equals the receiver in `.call`
-  -- handshake mode, so the static lockSet (which includes receiverTid in
-  -- its `tcbLock receiverTid .write` entry) already covers the chain
-  -- entry point.  SM3.C's dynamic walker then extends past startTid.
-  assertBool "pipChainStart_endpointCall: chain-start is contained in static lockSet"
-    (let st := pipChainStart_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-                 (some ⟨8⟩) none
-     let ls := lockSet_endpointCall ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-                 (some ⟨8⟩) none
-     match st with
-     | none => true
-     | some tid => decide (ls.containsKey (.object ⟨.tcb, (⟨tid.word⟩ : ObjId)⟩) = true))
-  assertBool "pipChainStart_endpointReply: chain-start callerTid is in static lockSet"
-    (let st := pipChainStart_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-                 none none
-     let ls := lockSet_endpointReply ⟨5⟩ (ObjId.ofNat 10) ⟨7⟩
-                 none none none none none none none none
-     match st with
-     | none => true
-     | some tid => decide (ls.containsKey (.object ⟨.tcb, (⟨tid.word⟩ : ObjId)⟩) = true))
 
 def runLockSetChecks : IO Unit := do
   IO.println "WS-SM SM3.B — LockSet regression suite"
@@ -1790,7 +1596,6 @@ def runLockSetChecks : IO Unit := do
   runConsistencyRuntimeChecks
   runCanonicalSortRuntimeChecks
   runFstInjChecks
-  runPipChainStartChecks
   runAuditPass6FootprintChecks
   runQueueOwnerFootprintChecks
   runDonationPushFootprintChecks

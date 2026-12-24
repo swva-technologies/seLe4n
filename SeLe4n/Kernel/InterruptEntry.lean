@@ -9,7 +9,12 @@
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.IPC.CrossCore.InterruptDelivery
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.ActivateThread
 import SeLe4n.Kernel.SyscallSchedContainment
 import SeLe4n.Kernel.IPC.Invariant.ReplyBindingPairFrame
@@ -254,7 +259,7 @@ def interruptEntry (coreId intId : UInt64) : BaseIO Unit :=
         let pending0 := reschedulePendingSnapshot st
         let mid := ((interruptBracket coreId intId).run st).2
         let pending := mid.scheduler.reschedulePending
-        let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+        let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
         (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
           Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
           Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -289,7 +294,7 @@ theorem interruptEntry_def (coreId intId : UInt64) :
             let pending0 := reschedulePendingSnapshot st
             let mid := ((interruptBracket coreId intId).run st).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
               Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -313,14 +318,14 @@ theorem interruptEntryCommitted_eq (st0 : SystemState) (coreId intId : UInt64) (
     (frame : Option Architecture.InFlightContext)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st0 c frame)).2
           c) c)) =
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st0 coreId frame) coreId intId)
           coreId) coreId)) := by
   simp only [interruptBracket_run, Concurrency.saveCapturedTrapFrameAt,
-    PriorityInheritance.settleResidencyAt, activateThreadAt, hc]
+    CoreDispatch.settleResidencyAt, activateThreadAt, hc]
 
 end SeLe4n.Kernel

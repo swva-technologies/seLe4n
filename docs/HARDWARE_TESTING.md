@@ -44,7 +44,7 @@ verified** on every CI commit and **do not need hardware**:
 | **AN9-A**    | `pageTableUpdate_full_coherency` theorem holds end-to-end        | `lake build SeLe4n.Kernel.Architecture.TlbCacheComposition` |
 | **AN9-B**    | `tlbBarrierComplete` is non-vacuous (bitmask + boolean witness)  | `lake exe an9_hardware_binding_suite` |
 | **AN9-C**    | `BarrierKind.subsumes` partial order, page-table sequence, MMIO sequence | `lake build SeLe4n.Kernel.Architecture.BarrierComposition` |
-| **AN9-D**    | `suspendThread_transientWindowInvariant_default` proven          | `lake exe suspend_resume_suite` |
+| **AN9-D**    | `suspendThreadOnCore_total`: no step of a suspend refuses         | `lake exe suspend_resume_suite` |
 | **AN9-E**    | VSpaceRoot boot exclusion cross-references AN7-D.2 closure       | docs cross-reference, `lake build` |
 | **AN9-F**    | SVC dispatcher routes through typed `SyscallId` decode           | `cargo test -p sele4n-hal --lib svc_dispatch` |
 | **AN9-G**    | `wfe_bounded` compiles + behaves correctly on host               | `cargo test -p sele4n-hal --lib cpu` |
@@ -72,7 +72,7 @@ diagnostic, and the remediation playbook if the test fails.
 |------|--------------|---------------------------------------------------------|
 | 2.1  | AN9-A        | I-cache really invalidates after `dc cvac` + TLBI       |
 | 2.2  | AN9-B        | `dsb ish` actually completes before subsequent TLBI     |
-| 2.3  | AN9-D        | Interrupts truly masked across `suspendThread`          |
+| 2.3  | AN9-D        | Interrupts truly masked across `suspendThreadOnCore`          |
 | 2.4  | AN9-F        | SVC instruction trap routes to typed dispatcher         |
 | 2.5  | AN9-G        | `wfe_bounded` falls through after the configured timeout |
 | 2.6  | AN9-H        | `BarrierKind::emit()` produces correct ARMv8 instructions |
@@ -220,7 +220,7 @@ instructions are `dsb ish` and `isb`.
 `rust/sele4n-hal/src/tlb.rs`: add the missing barrier emission to the
 specific `tlbi_*` helper.
 
-### 4.3 AN9-D — `suspendThread` atomicity (interrupts masked window)
+### 4.3 AN9-D — `suspendThreadOnCore` atomicity (interrupts masked window)
 
 **What we're checking:** a suspend keeps PSTATE.I = 1 (IRQ masked) for
 the entire duration of the Lean dispatch.  Since `v0.36.173` (WS-ZA
@@ -598,7 +598,7 @@ checklist before tagging:
         for.
   - [ ] §4.1 — TLB+Cache coherency (AN9-A)
   - [ ] §4.2 — TLBI bracket audit (AN9-B)
-  - [ ] §4.3 — `suspendThread` atomicity (AN9-D)
+  - [ ] §4.3 — `suspendThreadOnCore` atomicity (AN9-D)
   - [ ] §4.4 — SVC round-trip (AN9-F)
   - [ ] §4.5 — Bounded WFE (AN9-G)
   - [ ] §4.6 — BarrierKind emission (AN9-H)

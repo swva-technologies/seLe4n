@@ -5,7 +5,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n.Kernel.Scheduler.ReplyWaitersOps
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 
 /-! # The yield link's writes as frames
 
@@ -331,7 +331,7 @@ theorem updateConsumed_runQueueStage (st : SystemState) (s : SeLe4n.SchedContext
   · intro hInv x
     exact congrArg (Option.map TCB.placement) (updateSchedContext_getTcb? st s _ hInv x)
   · exact fun hInv => StateMono.of_getTcb (updateSchedContext_getTcb? st s _ hInv)
-  · exact fun hInv => .updateSchedContext st s _ hInv (fun _ => ⟨rfl, rfl, rfl⟩)
+  · exact fun hInv => .updateSchedContext st s _ hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
   · exact fun hInv => .updateSchedContext st s _ hInv (fun sc => by simp)
   · exact fun hInv => Kernel.YieldLinksKept.updateSchedContext st s _ hInv (fun _ => rfl)
   · exact fun hInv => Kernel.NotificationLinksKept.updateSchedContext st s _ hInv

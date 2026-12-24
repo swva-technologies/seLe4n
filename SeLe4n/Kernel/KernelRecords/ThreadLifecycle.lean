@@ -97,10 +97,9 @@ theorem cancelIpcKeepingContexts (st : SystemState) (t : SeLe4n.ThreadId) (tcb :
 
 /-- The suspend's scheduling point. -/
 theorem suspendRescheduleOnCore {st st' : SystemState} {runningCore executingCore : CoreId}
-    {wasCurrent localDeboosted : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {wasCurrent : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent
-      localDeboosted = .ok (st', sgi?)) : RecordsFrame st st' := by
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : RecordsFrame st st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
   all_goals first
@@ -126,14 +125,8 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     case isFalse hA =>
       have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
       have S2 : RecordsStep st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact S1.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt))
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.trans (of_frame (RecordsFrame.descheduleAt _ vtid.val
         (placedCoreOf? st vtid.val) S2.invExt))
       have S4 := S3.trans (show RecordsStep _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
@@ -175,7 +168,7 @@ theorem resumeReadyMidState_readyNoFault (st : SystemState) (t : SeLe4n.ThreadId
 
 namespace RecordsStep
 
-/-- The resume's ready mark: the restore, then the thread state and boost. -/
+/-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     RecordsStep st (Lifecycle.Suspend.resumeReadyMidState st t) := by
   have S := restoreToReadyStaging st t false hInv

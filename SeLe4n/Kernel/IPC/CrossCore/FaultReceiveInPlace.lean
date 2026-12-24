@@ -18,10 +18,9 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallHandoff
 WS-ZA ZA6.31.  A thread that faults while its handler is not waiting is queued
 on the handler's endpoint as a caller holding its fault (`ipcFaultSend`), as
 seL4's `sendFaultIPC` queues it.  The handler's receive pops it, blocks it on
-the reply, links it to the handler's reply object, queues it on the handler's
-reply waiters, and hands the handler the fault's message
-(`endpointReceiveDualOnCore`'s call branch); the dispatch then runs the
-handler's priority walk and stages the message.  When every write stays in its
+the reply, links it to the handler's reply object, and hands the handler the fault's message
+(`endpointReceiveDualOnCore`'s call branch); the dispatch then
+stages the message.  When every write stays in its
 slot (`receiveCallTakesInPlace`), those writes are the in-place pop and four
 slot writes (`storeReceiveCallReady`), and the message is written straight
 from the queued thread's fault words into the handler's saved registers and
@@ -118,16 +117,15 @@ theorem receiveCallTakesInPlace_lendsNothing {st : SystemState}
 
 /-- The receive's writes taking a queued caller, each in its slot: the caller
 popped and blocked on the reply, the reply object linked to it, the caller
-linked to the reply object, the receiver made ready holding no message, and
-the caller queued on the receiver's reply waiters. -/
+linked to the reply object, and the receiver made ready holding no message. -/
 @[noinline] def storeReceiveCallReady (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
-    (callCallerTcb endpointId receiver)
+    (callCallerTcb endpointId)
   let s2 := (s1.modifyObject rid.toObjId (replyWithCaller s)).updateTcb s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
-  (s2.updateTcb receiver receiverReady).linkReplyWaiter s receiver
+  (s2.updateTcb receiver receiverReady)
 
 /-- **The take holds its message in one write**: the receiver made ready with
 the message is the receiver made ready without it, the message written in
@@ -144,18 +142,18 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
   generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
     = msg
   generalize (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
-      (callCallerTcb endpointId receiver)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
+      (callCallerTcb endpointId)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
       s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = X at ⊢
   have hHold : X.updateTcb receiver (callReceiverTcb msg) =
       (X.updateTcb receiver receiverReady).mapTcbInPlace receiver (holdMessage msg) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
       SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_mapTcbInPlace,
       holdMessage_receiverReady]
-  rw [hHold, linkReplyWaiter_msg]
+  rw [hHold]
 
 /-- **The receive's take of a queued fault, delivered**: the caller popped,
 blocked on the reply and linked, the receiver made ready holding no message,
-the receiver's priority walk, then the fault delivered in place from the
+then the fault delivered in place from the
 caller's fault words (`deliverFaultFrame`), read before any write. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 lend flag. -/
@@ -163,18 +161,17 @@ noncomputable def performFaultReceiveDelivered (st : SystemState) (endpointId : 
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool)
     (w0 w1 : UInt64) (lk : UInt64) (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
-    (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver ⟨0⟩ core core core false) receiver core).1 receiver
+    (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
+  deliverFaultFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver ⟨0⟩ core core false) receiver
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The middle of a take moves no thread's IPC state**: the holder's
-deschedule, the lend and the chain walk each keep every thread's IPC state. -/
-theorem receiveCallMidW_ipcStateCarried (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+deschedule and the lend each keep every thread's IPC state. -/
+theorem receiveCallMidW_ipcStateCarried (rr dn : Bool) (holder : SeLe4n.ThreadId)
     (X : SystemState) (s receiver : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (donating : Bool) :
-    ipcStateCarried X (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core
+    (donorHome doneeHome : CoreId) (donating : Bool) :
+    ipcStateCarried X (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome
       donating) := by
   unfold receiveCallMidW
   dsimp only
@@ -182,23 +179,14 @@ theorem receiveCallMidW_ipcStateCarried (rr dn : Bool) (holder rs : SeLe4n.Threa
     (receiveLegDeschedule_agree (rr && dn && !decide (holder = receiver)) holder X)
   generalize (if (rr && dn && !decide (holder = receiver)) = true then
     descheduleAtPlacement X holder else X) = X1 at h1 ⊢
-  have h2 : ipcStateCarried X (if donating = true then
-      migrateSchedContextReplenishment (donateSchedContextInPlace X1 s receiver scId) scId
-        donorHome doneeHome else X1) := by
-    split
-    · exact h1.trans ((donateSchedContextInPlace_ipcStateCarried _ _ _ _).trans
-        (ipcStateCarried_migrateSchedContextReplenishment _ _ _ _))
-    · exact h1
-  generalize (if donating = true then
-      migrateSchedContextReplenishment (donateSchedContextInPlace X1 s receiver scId) scId
-        donorHome doneeHome else X1) = Y0 at h2 ⊢
   split
-  · exact h2.trans (propagatePipChainCrossCore_ipcStateCarried _ _ _)
-  · exact h2
+  · exact h1.trans ((donateSchedContextInPlace_ipcStateCarried _ _ _ _).trans
+      (ipcStateCarried_migrateSchedContextReplenishment _ _ _ _))
+  · exact h1
 
 /-- **The take leaves the receiver ready, from its TCB alone**: the
 receiver, untouched by the pop and the caller's block and link, is made ready
-in its slot and stays ready on the reply waiter queue, asking only that it has
+in its slot, asking only that it has
 a TCB on entry and is not the caller. -/
 theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (s : SeLe4n.ThreadId) (sTcb rt : TCB)
@@ -216,7 +204,7 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
   obtain ⟨x1, hx1, -⟩ := Option.map_eq_some_iff.mp hP
   generalize storePopHead st endpointId false s sTcb.queueNext = S1 at hx1
   have h1 : ipcStateHolds S1 receiver (fun _ => True) := ⟨x1, hx1, trivial⟩
-  have h2 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId receiver) hSR h1
+  have h2 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId) hSR h1
   have h3 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
     (replyWithCaller s) (fun _ => rfl)) h2
   have h4 := ipcStateHolds.updateTcb_ne
@@ -224,12 +212,11 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
   obtain ⟨x, hx, -⟩ := h4
   have h5 := ipcStateHolds_updateTcb_self (P := (· = .ready)) receiverReady hx
     (by simp only [receiverReady, TCB.ipcState_setIpcState])
-  exact ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ s receiver)) h5
+  exact h5
 
 /-- **The fault take that succeeds, delivered**: the
 caller popped, blocked on the reply and linked, the rendezvous handing off no
-SchedContext and running the receiver's priority walk, then the fault written
+SchedContext, then the fault written
 from the caller's fault words (`performFaultReceiveDelivered`), asking only the caller's shape and that
 the take lends no SchedContext; every slot fact the in-place guard asked
 follows from the specification's success (`receiveCallTake_ok_eq`). -/
@@ -244,14 +231,14 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performFaultReceiveDelivered st endpointId s sTcb.queueNextCode receiver rid core
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
         sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
         sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
-        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 rr dn holder rs := by
+        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -303,8 +290,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
         simp [donationOfBindings, SchedContextBinding.scId?]
     obtain rfl := receiveRendezvousHandoffG_call_nothing hCall hNone h2 ⟨0⟩ core core
     rw [CapTransferSummary.capInfo_empty, receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hMsg : blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0 sTcb =
         faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
@@ -316,8 +302,8 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     rw [hMsg]
     unfold performFaultReceiveDelivered
     exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
-      (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ receiver core)
-        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _ _ _)
+      (ipcStateHolds.of_carried (ipcStateCarried_refl _)
+        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
           (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo
             hRS)))).symm
 

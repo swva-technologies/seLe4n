@@ -9,7 +9,16 @@
 
 import SeLe4n.Kernel.KernelRecords.IpcStages
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersDispatch
+import SeLe4n.Kernel.Lifecycle.Invariant.CancellationQueueShape
+import SeLe4n.Kernel.IPC.CrossCore.Cancellation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
+import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Ipc
 import SeLe4n.Kernel.IPC.Invariant.EndpointsAndIpcStatesBack
 
@@ -17,10 +26,10 @@ import SeLe4n.Kernel.IPC.Invariant.EndpointsAndIpcStatesBack
 # The reply-receive keeps the records
 
 WS-ZA ZA6.37.  `.replyRecv` is the reply leg, the donation pop, the receive leg,
-the reply leg's capability transfer, the post-receive donation, the receive
-leg's priority hand-off and the two stagers.  Every step between the legs writes
-scheduling contexts, run queues, the scheduler, or (the transfer) a receive
-slot's CNode and the derivation tree only, so each is a records frame.
+the reply leg's capability transfer, the post-receive donation and the two stagers.
+Every step between the legs writes scheduling contexts, run queues, the scheduler, or
+(the transfer) a receive slot's CNode and the derivation tree only, so each is a records
+frame.
 
 The composite theorems (`RecordsStep.endpointReplyRecvAnsweringOnCore`,
 `RecordsStage.endpointReplyRecvAnsweringOnCore`,
@@ -74,12 +83,11 @@ theorem replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId) (st : SystemSta
   · exact refl hInv
   · exact descheduleAtPlacement st holder hInv
 
-/-- The post-receive donation and the chain walk. -/
-theorem replyRecvPostReceiveDonation {tid recordedServer nextThread : SeLe4n.ThreadId}
-    {serverCore : CoreId} {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
+/-- The post-receive donation. -/
+theorem replyRecvPostReceiveDonation {tid nextThread : SeLe4n.ThreadId}
+    {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
     {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation tid recordedServer nextThread
-      serverCore returned? st = .ok ((), st')) :
+    (h : _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation tid nextThread returned? st = .ok ((), st')) :
     RecordsFrame st st' := by
   unfold _root_.SeLe4n.Kernel.replyRecvPostReceiveDonation at h
   split at h
@@ -89,9 +97,9 @@ theorem replyRecvPostReceiveDonation {tid recordedServer nextThread : SeLe4n.Thr
       · rename_i st2 hD
         cases h
         have D := applyRendezvousCallDonation hInv hD
-        exact D.trans (propagatePipChainCrossCore st2 recordedServer serverCore _ D.invExt)
+        exact D
     · cases h
-      exact propagatePipChainCrossCore st recordedServer serverCore _ hInv
+      exact refl hInv
   · rename_i holder
     split at h
     · split at h
@@ -100,24 +108,10 @@ theorem replyRecvPostReceiveDonation {tid recordedServer nextThread : SeLe4n.Thr
         cases h
         have H := replyRecvHolderDeschedule tid holder st hInv
         have D := applyRendezvousCallDonation H.invExt hD
-        exact (H.trans D).trans (propagatePipChainCrossCore st2 recordedServer serverCore _
-          D.invExt)
+        exact (H.trans D)
     · cases h
       have P := descheduleAtPlacement st holder hInv
-      exact P.trans (propagatePipChainCrossCore _ recordedServer serverCore _ P.invExt)
-
-/-- The receive leg's priority hand-off. -/
-theorem applyReceiveLegPipHandoff (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.applyReceiveLegPipHandoff st receiver dequeued
-      alreadyWalked executingCore) := by
-  unfold _root_.SeLe4n.Kernel.applyReceiveLegPipHandoff
-  split
-  · exact refl hInv
-  split
-  · exact propagatePipChainCrossCore st receiver executingCore _ hInv
-  · exact refl hInv
+      exact P
 
 end RecordsFrame
 

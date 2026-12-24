@@ -15,15 +15,14 @@ import SeLe4n.Kernel.IPC.CrossCore.FaultReceiveInPlace
 # A capability-carrying call rendezvous, delivered in place
 
 The specification's call transfers the caller's capabilities on the state the
-call rendezvous left, then decides the scheduling-context donation and walks
-the receiver's priority chain on the state the transfer left.  The transfer
-writes CNode slots, their derivation links, an untyped source's free index and
-the receiver's buffer and space-slot link words, never a thread's state, so a rendezvous that donates
-nothing still donates nothing after it (`receiveTransferCaps_keepsBindings`,
-which needs no `invExt`: every write lands on a key already present, and an
-insert at a present key never resizes).  The in-place call (`performCallCapsDelivered`) is the
-rendezvous, the transfer in place (`capTransferK`), the priority walk and the
-frame carrying the transfer's report (`callRendezvousCaps_eq_delivered`).
+call rendezvous left, then decides the scheduling-context donation on the state
+the transfer left.  The transfer writes CNode slots, their derivation links, an
+untyped source's free index and the receiver's buffer and space-slot link words,
+never a thread's state, so a rendezvous that donates nothing still donates
+nothing after it (`receiveTransferCaps_keepsBindings`).  The in-place call
+(`performCallCapsDelivered`) is the rendezvous, the transfer in place
+(`capTransferK`) and the frame carrying the transfer's report
+(`callRendezvousCaps_eq_delivered`).
 -/
 
 namespace SeLe4n.Kernel
@@ -254,30 +253,28 @@ theorem receiveTransferCaps_carriesThreads
 
 /-- **A donating call's last writes, with the transfer's report**: the
 donation and the replenishment's migration on the state the transfer left,
-the server's priority walk, then the frame carrying the report. -/
+then the frame carrying the report. -/
 @[noinline] def finishCallCapsDonating (capInfo : Nat) (Y : SystemState)
     (caller r : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome : Concurrency.CoreId) (core : Concurrency.CoreId)
+    (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  deliverCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
-      doneeHome) r core).1 r layout rf len badgeWord badged
+  deliverCapsFrame capInfo (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
+      doneeHome) r layout rf len badgeWord badged
 
-/-- **A call's last writes, with the transfer's report**: the receiver's
-priority walk on the state the transfer left, then the frame carrying the
+/-- **A call's last write, with the transfer's report**: the frame carrying the
 report.  The report comes first, so it is read before the state is handed
 over. -/
 @[noinline] def finishCallCaps (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
+    (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     SystemState :=
-  deliverCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore Y r core).1 r layout
+  deliverCapsFrame capInfo Y r layout
     rf len badgeWord badged
 
 /-- **The call rendezvous that transfers capabilities, delivered**: the
 receiver woken without the message and the caller blocked on the reply, the
-transfer in place, the priority walk, then the frame with the transfer's
+transfer in place, then the frame with the transfer's
 report.  The caller and the receiver enter as the words the transfer reads of
 them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performCallCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -297,15 +294,15 @@ them (`capTransferK`), read before the rendezvous. -/
       finishCallCapsDonating
         (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-        caller r scId donorHome doneeHome core layout rf len badgeWord badged
+        caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
     finishCallCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      r core layout rf len badgeWord badged
+      r layout rf len badgeWord badged
 
 /-- **The staged call rendezvous that transfers capabilities is the delivered
 one**, for a message of at most four words read in the caller's registers: the
-specification's transfer after the rendezvous, the priority walk, then the
+specification's transfer after the rendezvous, then the
 woken receiver's stage with the transfer's report. -/
 theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
@@ -322,21 +319,21 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
             badge := SeLe4n.Badge.opt badgeWord badged } core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
-          (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
+          st'' (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count rt.bufferFrame rt.bufferRights
         rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize false scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
   have hK := capTransferK_eq
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt (fun i Y => if false then
-      finishCallCapsDonating i Y caller r scId donorHome doneeHome core layout rf len badgeWord
+      finishCallCapsDonating i Y caller r scId donorHome doneeHome layout rf len badgeWord
         badged
-    else finishCallCaps i Y r core layout rf len badgeWord badged)
+    else finishCallCaps i Y r layout rf len badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
@@ -346,7 +343,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (some endpointId) (capTargetOf st rt) X
   rw [hT]
   simp only [mapStepState]
-  rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]

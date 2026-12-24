@@ -147,29 +147,28 @@ theorem syscallEntryChecked_recordsStage {ctx : LabelingContext}
       (RecordsArmPremises.of_objects_scheduler_eq (s := st) rfl rfl P rfl) (hR e tid hCur) h)
 
 /-- The nothing-received outcome keeps the records: a placement deschedule where
-the pop handed a context back, then the priority-inheritance walk. -/
-theorem RecordsFrame.replyRecvNothingReceived (rs : SeLe4n.ThreadId) (c : CoreId)
+the pop handed a context back. -/
+theorem RecordsFrame.replyRecvNothingReceived (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
     (hInv : s.objects.invExt) :
-    RecordsFrame s (_root_.SeLe4n.Kernel.replyRecvNothingReceived rs c ret? s) := by
+    RecordsFrame s (_root_.SeLe4n.Kernel.replyRecvNothingReceived c ret? s) := by
   unfold _root_.SeLe4n.Kernel.replyRecvNothingReceived
   cases ret? with
-  | none => exact RecordsFrame.propagatePipChainCrossCore _ _ _ _ hInv
+  | none => exact RecordsFrame.refl hInv
   | some p =>
     obtain ⟨_, holder⟩ := p
     try dsimp only
     by_cases hK : s.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder c hK]
-      exact RecordsFrame.propagatePipChainCrossCore _ _ _ _ hInv
+      exact RecordsFrame.refl hInv
     rw [descheduleKeepingCurrentOnCore_of_not_current s holder c hK]
-    have P := RecordsFrame.descheduleAtPlacement s holder hInv
-    exact P.trans (RecordsFrame.propagatePipChainCrossCore _ _ _ _ P.invExt)
+    exact RecordsFrame.descheduleAtPlacement s holder hInv
 
 open SeLe4n.Model.SystemState in
 /-- **A refused reply-receive keeps the records** (WS-SX SX34): the legs it ran
 before it stopped are the success path's prefix -- the reply leg, the pop, the
-transfer, the caller's answer and the context return, a records step that keeps
-the reply-waiter queues -- and the nothing-received outcome is a records frame.
+transfer, the caller's answer and the context return, a records step
+-- and the nothing-received outcome is a records frame.
 A refused receive leg reports the state the receive was handed. -/
 theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
@@ -197,11 +196,10 @@ theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : 
   · rw [hS]; exact .refl _
   have A := ReplyLegStep.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := m)
     (c := c) hInv
-  have hB1 := endpointReplyOnCore_preserves_replyWaitersConsistent tid prevCaller m c st hInv
   have hI1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller m c st hInv
-  generalize hRl : endpointReplyOnCore tid prevCaller m c st = p at A hB1 hI1 hR1 hPop1 hTail
+  generalize hRl : endpointReplyOnCore tid prevCaller m c st = p at A hI1 hR1 hPop1 hTail
   obtain ⟨st1, r⟩ := p
-  dsimp only at A hB1 hI1 hR1 hPop1 hTail
+  dsimp only at A hI1 hR1 hPop1 hTail
   subst hR1
   have hX : replyRecvReplyTransfer answer st tid prevCaller grant popped =
       .ok (receiveTransferCapsDone (if answer.isSome = true then none
@@ -219,31 +217,18 @@ theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : 
     have := RecordsStep.replyRecvReplyStep (grant := grant) hInv hAns hRl hPop
     rwa [replyRecvReplyStepState_eq_of_ok hPop hX] at this
   have hIp : st1p.objects.invExt := replyRecvReplyTransfer_objects_invExt hInvP hX
-  have hBp : st.replyWaitersConsistent → st1p.replyWaitersConsistent := fun h => by
-    refine SystemState.replyWaitersConsistent.of_views ?_ (hB1 h)
-    have hX' := hX
-    rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
-    rw [receiveTransferCaps_replyViews_eq hInvP hX', replyRecvPopDonation_replyViews_eq hI1 hPop]
   have hIa := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prevCaller xs.capInfo hIp
-  have hBa : st.replyWaitersConsistent →
-      (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo).replyWaitersConsistent := fun h =>
-    SystemState.replyWaitersConsistent.of_views (replyRecvAnswerCaller_replyViews_eq _ _ _ _ hIp)
-      (hBp h)
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
-    at Ans hIa hBa hTail
+    at Ans hIa hTail
   have FR : RecordsFrame st1a (receiveReturnSchedContext true st1a tid) :=
     receiveReturnSchedContext_induct (fun a b => RecordsFrame a b) true st1a tid
       (RecordsFrame.refl Ans.invExt)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid Ans.invExt)
   have hIr := receiveReturnSchedContext_objects_invExt true st1a tid hIa
-  have hBr : st.replyWaitersConsistent →
-      (receiveReturnSchedContext true st1a tid).replyWaitersConsistent := fun h =>
-    SystemState.replyWaitersConsistent.of_views
-      (receiveReturnSchedContext_replyViews_eq true st1a tid hIa) (hBa h)
   have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
-    RecordsStage.of_step (Ans.trans (.of_frame FR)) hBr
+    RecordsStage.of_step (Ans.trans (.of_frame FR))
   rw [hTail]
-  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hIr))
+  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIr))
 
 open SeLe4n.Model.SystemState in
 /-- **A reply-receive whose receive is read after its reply keeps the records**
@@ -277,11 +262,10 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
   · rw [hS]; exact .refl _
   have A := ReplyLegStep.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := m)
     (c := c) hInv
-  have hB1 := endpointReplyOnCore_preserves_replyWaitersConsistent tid prevCaller m c st hInv
   have hI1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller m c st hInv
-  generalize hRl : endpointReplyOnCore tid prevCaller m c st = p at A hB1 hI1 hR1 hPop1 hTail
+  generalize hRl : endpointReplyOnCore tid prevCaller m c st = p at A hI1 hR1 hPop1 hTail
   obtain ⟨st1, r⟩ := p
-  dsimp only at A hB1 hI1 hR1 hPop1 hTail
+  dsimp only at A hI1 hR1 hPop1 hTail
   subst hR1
   have hX : replyRecvReplyTransfer answer st tid prevCaller grant popped =
       .ok (receiveTransferCapsDone (if answer.isSome = true then none
@@ -299,36 +283,23 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
     have := RecordsStep.replyRecvReplyStep (grant := grant) hInv hAns hRl hPop
     rwa [replyRecvReplyStepState_eq_of_ok hPop hX] at this
   have hIp : st1p.objects.invExt := replyRecvReplyTransfer_objects_invExt hInvP hX
-  have hBp : st.replyWaitersConsistent → st1p.replyWaitersConsistent := fun h => by
-    refine SystemState.replyWaitersConsistent.of_views ?_ (hB1 h)
-    have hX' := hX
-    rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
-    rw [receiveTransferCaps_replyViews_eq hInvP hX', replyRecvPopDonation_replyViews_eq hI1 hPop]
   have hIa := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prevCaller xs.capInfo hIp
-  have hBa : st.replyWaitersConsistent →
-      (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo).replyWaitersConsistent := fun h =>
-    SystemState.replyWaitersConsistent.of_views (replyRecvAnswerCaller_replyViews_eq _ _ _ _ hIp)
-      (hBp h)
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
-    at Ans hIa hBa hTail
+    at Ans hIa hTail
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
-    exact (RecordsStage.of_step Ans hBa).trans
-      (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hIa))
+    exact (RecordsStage.of_step Ans).trans
+      (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIa))
   have FR : RecordsFrame st1a (receiveReturnSchedContext true st1a tid) :=
     receiveReturnSchedContext_induct (fun a b => RecordsFrame a b) true st1a tid
       (RecordsFrame.refl Ans.invExt)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid Ans.invExt)
   have hIr := receiveReturnSchedContext_objects_invExt true st1a tid hIa
-  have hBr : st.replyWaitersConsistent →
-      (receiveReturnSchedContext true st1a tid).replyWaitersConsistent := fun h =>
-    SystemState.replyWaitersConsistent.of_views
-      (receiveReturnSchedContext_replyViews_eq true st1a tid hIa) (hBa h)
   have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
-    RecordsStage.of_step (Ans.trans (.of_frame FR)) hBr
+    RecordsStage.of_step (Ans.trans (.of_frame FR))
   rw [hTail]
-  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hIr))
+  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIr))
 
 /-- **The nothing-received state after a reply keeps the endpoint heads blocked
 and the caller `.ready`** (WS-SX SX36.1): the reply leg, the pop and the reply's
@@ -336,7 +307,7 @@ transfer keep both (`replyRecvReceiveLegFacts`), the caller's answer and the
 nothing-received outcome write no endpoint and no IPC state, and every step
 keeps every object's kind, so the caller's TCB survives. -/
 theorem replyRecvNothingReceivedAfterReply_facts
-    {answer : Option Architecture.FaultReplyOutcome} {t prev rs : SeLe4n.ThreadId}
+    {answer : Option Architecture.FaultReplyOutcome} {t prev : SeLe4n.ThreadId}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {rid : SeLe4n.ReplyId}
     {st st1 popped st1p : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
     {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {xs : CapTransferSummary}
@@ -345,9 +316,9 @@ theorem replyRecvNothingReceivedAfterReply_facts
     (hPop : replyRecvPopDonation rid prev st1 = .ok (ret?, popped))
     (hX : replyRecvReplyTransfer answer st t prev grant popped = .ok (xs, st1p)) :
     queueHeadBlockedConsistent
-        (replyRecvNothingReceived rs c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
+        (replyRecvNothingReceived c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
       CallerReady
-        (replyRecvNothingReceived rs c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) t := by
+        (replyRecvNothingReceived c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) t := by
   obtain ⟨hQp, hRp, -⟩ := replyRecvReceiveLegFacts hInv hQ hR hPop hX hC.ready
   have hI1 := endpointReplyOnCore_preserves_objects_invExt t prev msg c st hInv
   rw [hR] at hI1
@@ -361,23 +332,14 @@ theorem replyRecvNothingReceivedAfterReply_facts
   have hIp := receiveTransferCaps_objects_invExt hI2 hX
   have K4 := replyRecvAnswerCaller_cnodeSlotsKept answer st1p prev xs.capInfo hIp
   have hIa := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prev xs.capInfo hIp
-  have K5 := replyRecvNothingReceived_cnodeSlotsKept rs c ret? _ hIa
+  have K5 := replyRecvNothingReceived_cnodeSlotsKept c ret?
+    (replyRecvAnswerCaller answer st1p prev xs.capInfo)
   obtain ⟨hE, hT⟩ := replyRecvAnswerCaller_ipcBackward answer st1p prev xs.capInfo hIp
   have B := EndpointsAndIpcStatesBack.trans (show EndpointsAndIpcStatesBack st1p _ from ⟨hE, hT⟩)
-    (replyRecvNothingReceived_endpointsAndIpcStatesBack rs c ret? _ hIa)
+    (replyRecvNothingReceived_endpointsAndIpcStatesBack c ret? _ hIa)
   have K := K1.trans (K2.trans (K3.trans (K4.trans K5)))
   exact ⟨B.queueHeadBlocked hQp, hC.of_kind K.kind (B.ready hRp)⟩
 
-
-/-- A taint step keeps the caller ready: it writes no thread's IPC state. -/
-theorem CallerReady.applySyscallTaint {st : SystemState} {t : SeLe4n.ThreadId}
-    (h : CallerReady st t) (plan : TaintPlan) (pre : SystemState) :
-    CallerReady (applySyscallTaint plan pre st) t := by
-  obtain ⟨tcb, hT, hR⟩ := h
-  obtain ⟨t', hT', e⟩ := (applySyscallTaint_objectsAgreeOffTaint plan pre st).tcb_fwd hT
-  refine ⟨t', hT', ?_⟩
-  have h2 := congrArg TCB.ipcState e
-  exact h2.trans hR
 
 /-- **The ABI dispatch keeps the records**: the argument spill (a register
 write, which keeps the premises), then the checked entry, a capability-fault
@@ -415,7 +377,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
     -- WS-SX SX34: a reply-receive's stopped state keeps the records; it raises a
     -- capability fault only where it stopped where it started
     -- (`cancelReceiveBusyReply_cases_of_fault`), so the fault's delivery reads
-    -- the endpoint heads and the caller `.ready` on the two cases it always took
+    -- the endpoint heads on the two cases it always took
     have hS : RecordsStage (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
@@ -423,7 +385,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
           (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hA | hB
       · rw [hEq]; exact .refl _
-      · rw [hEq]; exact RecordsStage.cancelReplyHolder _ hd e
+      · rw [hEq]; exact RecordsStage.cancelReplyHolder _ hd
       · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
@@ -450,34 +412,28 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke =
           some f →
         queueHeadBlockedConsistent (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) ∧
-        CallerReady (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid := by
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
       intro f hF
       rcases cancelReceiveBusyReply_cases_of_fault hInv1 hCur1 hE hF with
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hB
-      · rw [hEq]; exact ⟨hIpc1.queueHeadBlockedConsistent, hR1 e tid hCur1⟩
+      · rw [hEq]; exact hIpc1.queueHeadBlockedConsistent
       · rw [hEq]; rw [hCur1] at hC'; cases hC'
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd e hInv1 (.of_ipcInvariantFull hIpc1),
-          (hR1 e tid hCur1).cancelReplyHolder hInv1 (Ne.symm hne)⟩
+        exact cancelReplyHolder_queueHeadBlockedConsistent _ hd hInv1 (.of_ipcInvariantFull hIpc1)
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state
         rcases hB.fault_stop hInv1 hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
             st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
             hX, hS⟩⟩ <;>
-          refine hTS (fun x => queueHeadBlockedConsistent x ∧ CallerReady x tid)
-            (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
+          refine hTS queueHeadBlockedConsistent
+            (fun _ _ x hx => queueHeadBlockedConsistent_of_readViewAgreement
               (ipcReadViewAgreement.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
-              CallerReady.applySyscallTaint hx.2 _ _⟩) ?_ <;>
+                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx) ?_ <;>
           rw [hS]
-        · exact ⟨hIpc1.queueHeadBlockedConsistent, hR1 e tid hCur1⟩
-        · obtain ⟨hQ', hRd⟩ := replyTransferOnCoreChecked_receiveLegFacts hInv1
-            hIpc1.queueHeadBlockedConsistent (hR1 e tid hCur1).ready hR
-          exact ⟨hQ', (hR1 e tid hCur1).of_kind (replyTransferOnCoreChecked_cnodeSlotsKept hInv1 hR).kind
-            hRd⟩
-        · exact replyRecvNothingReceivedAfterReply_facts hInv1 hIpc1.queueHeadBlockedConsistent
-            (hR1 e tid hCur1) hR hPop hX
+        · exact hIpc1.queueHeadBlockedConsistent
+        · exact (replyTransferOnCoreChecked_receiveLegFacts hInv1
+            hIpc1.queueHeadBlockedConsistent (hR1 e tid hCur1).ready hR).1
+        · exact (replyRecvNothingReceivedAfterReply_facts hInv1 hIpc1.queueHeadBlockedConsistent
+            (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF
     split at h
@@ -489,10 +445,10 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI =>
           RecordsFrame.of_objects_eq hI rfl rfl rfl)
       · rename_i fault hF _
-        obtain ⟨hQR, hCR⟩ := hFF fault hF
+        have hQR := hFF fault hF
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
-        exact (hW.trans hS).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR hCR)
+        exact (hW.trans hS).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)
     · split at h
       · cases h
         exact (hW.trans hS).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
@@ -564,7 +520,7 @@ theorem perCoreTimerTickEntryState_preserves_kernelRecordsSound (coreId : UInt64
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hK : st.kernelRecordsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).kernelRecordsSound :=
   perCoreTimerTickEntryState_recordsStage coreId frame st hK
@@ -574,7 +530,7 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hK : st.kernelRecordsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).kernelRecordsSound :=
   perCoreRescheduleEntryState_recordsStage coreId frame st hK
@@ -583,7 +539,7 @@ theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt6
 theorem fpAccessEntryState_preserves_kernelRecordsSound (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hK : st.kernelRecordsSound) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).kernelRecordsSound :=
   fpAccessEntryState_recordsStage coreId frame live st hK
 
@@ -594,37 +550,35 @@ theorem interruptEntryState_preserves_kernelRecordsSound (coreId intId : UInt64)
     (hK : st.kernelRecordsSound)
     (hR : ipcReachable (Concurrency.saveCapturedTrapFrameAt st coreId frame)) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).kernelRecordsSound :=
   interruptEntryState_recordsStage coreId intId frame st hR hK
 
-/-- **The fault entry preserves the records**, from the queue heads and the
-running threads of the state the step runs from. -/
+/-- **The fault entry preserves the records**, from the queue heads of
+the state the step runs from. -/
 theorem faultEntryState_preserves_kernelRecordsSound (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (hK : st.kernelRecordsSound)
-    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)))
-    (hCR : CurrentReady (Concurrency.saveCapturedTrapFrameAt st coreId (some frame))) :
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId (some frame))) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))).kernelRecordsSound :=
-  faultEntryState_recordsStage lctx coreId frame ectx w st hQ hCR hK
+  faultEntryState_recordsStage lctx coreId frame ectx w st hQ hK
 
 /-- **The unknown-syscall entry preserves the records.** -/
 theorem unknownSyscallEntryState_preserves_kernelRecordsSound (lctx : LabelingContext)
     (coreId : UInt64) (frame : Architecture.InFlightContext)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (st : SystemState)
     (hK : st.kernelRecordsSound)
-    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)))
-    (hCR : CurrentReady (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))) :
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).kernelRecordsSound :=
-  unknownSyscallEntryState_recordsStage lctx coreId frame ectx w st hQ hCR hK
+  unknownSyscallEntryState_recordsStage lctx coreId frame ectx w st hQ hK
 
 /-- **The syscall entry preserves the records**, from the dispatch premises and
 the running callers of the state the step runs from. -/

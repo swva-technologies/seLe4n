@@ -8,7 +8,6 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.IPC.CrossCore.CancellationNI
 import SeLe4n.Platform.DeviceTree
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.ChainFootprint
 import SeLe4n.Kernel.Capability.CSpaceWalkFootprint
 import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
@@ -73,7 +72,8 @@ import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 import SeLe4n.Model.FreezeProofs
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks.LockSet2PL
-import SeLe4n.Kernel.Concurrency.Locks.DynamicChainExtension
+import SeLe4n.Kernel.Concurrency.Locks.LockSet
+import SeLe4n.Kernel.Concurrency.Locks.LockState
 import SeLe4n.Kernel.Concurrency.Locks.Refinement
 import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
 import SeLe4n.Kernel.Concurrency.Locks.Deadlock
@@ -84,7 +84,6 @@ import SeLe4n.Prelude
 import SeLe4n.Platform.Sim.Contract
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
-import SeLe4n.Kernel.Scheduler.Invariant.PerCorePreservation
 import SeLe4n.Kernel.CrossSubsystemPerCorePreservation
 import SeLe4n.Platform.RPi5.RuntimeContractPerCore
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreChooseThread
@@ -101,8 +100,12 @@ import SeLe4n.Kernel.SchedLockBracket
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdle
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDispatch
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCoreInventory
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomain
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomainInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
@@ -253,7 +256,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedLockSet_endpointCallOnCore_coversWrites
 #check @schedLockSet_endpointReceiveOnCore_coversWrites
 #check @receiveCallTakesInPlace_lendsNothing
-#check @replyRecvRendezvousChainCores
 #check @lendSchedContextInPlace
 #check @applyRendezvousCallDonation_lendInPlace
 #check @lendSchedContextInPlace_msg
@@ -300,20 +302,17 @@ open SeLe4n.Kernel.Concurrency
 #check @LendersStep.schedContextBindPerform
 #check @LendersStep.sendSignalOnCore
 #check @chainObjectsKept.receiveTransferCaps
-#check @chainObjectsKept.propagatePipChainCrossCore
 #check @applyCallDonation_preserves_lendingLabelsEqual
 #check @endpointCallWithCapsOnCore_preserves_lendingLabelsEqual
 #check @endpointCallCrossCoreDispatch_preserves_lendingLabelsEqual
 #check @endpointCallCrossCoreDispatchChecked_preserves_lendingLabelsEqual
 #check @FaultLendPremises
-#check @applyReceiveRendezvousHandoff_preserves_lendingLabelsEqual
 #check @endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual
 #check @chainObjectsKept.endpointSendDualOnCore
 #check @endpointSendCrossCoreDispatchChecked_lendersStage
 #check @LendersStep.notificationSignalBoundCrossCoreDispatchChecked
 #check @LendersStep.notificationSignalDeclassifiedCrossCoreDispatch
 #check @LendersStep.cancelIpcKeepingContexts
-#check @LendersStep.suspendCancelRevert
 #check @LendersStep.cancelReplyHolder
 #check @chainObjectsKept.notificationWaitOnCore
 #check @LendersFrame.notificationWaitCrossCoreDispatchChecked
@@ -512,8 +511,6 @@ end CapsTransferFootprintClosure
 
 /-! ## `CoreInvariantSurface` -/
 section CoreInvariantSurface
-#check @SeLe4n.Kernel.schedule_preserves_schedulerInvariantBundle
-#check @SeLe4n.Kernel.timerTick_preserves_schedulerInvariantBundle
 #check @SeLe4n.Kernel.cspaceMint_preserves_capabilityBundleOffCoverage
 #check @SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle
 #check @SeLe4n.Kernel.untypedRetypeFromCap_preserves_capabilityInvariantBundle
@@ -588,7 +585,6 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.replenishQueueSizeConsistent
 #check @SeLe4n.Kernel.replenishQueueConsistent
 #check @SeLe4n.Kernel.insert_preserves_sorted
-#check @SeLe4n.Kernel.popDue_preserves_sorted
 #check @SeLe4n.Kernel.remove_preserves_sorted
 #check @SeLe4n.Kernel.filter_preserves_pairwiseSortedBy
 #check @SeLe4n.Kernel.insertSorted_length
@@ -605,29 +601,16 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.schedulerInvariantBundleExtended
 -- WS-RC R5.C.1: effectivePriority retired (full deprecation); only
 -- effectiveSchedParams remains as the canonical scheduling-param API.
-#check @SeLe4n.Kernel.effectiveSchedParams
 #check @SeLe4n.Kernel.hasSufficientBudget
-#check @SeLe4n.Kernel.chooseThreadEffective
-#check @SeLe4n.Kernel.timerTickBudget
-#check @SeLe4n.Kernel.scheduleEffective
-#check @SeLe4n.Kernel.handleYieldWithBudget
-#check @SeLe4n.Kernel.effectiveSchedParams_unbound_legacy
 -- D5: Bounded Latency Theorem surface anchors
 #check @SeLe4n.Kernel.Liveness.WCRTHypotheses
 #check @SeLe4n.Kernel.Liveness.wcrtBound
 #check @SeLe4n.Kernel.Liveness.wcrtBound_unfold
 #check @SeLe4n.Kernel.Liveness.countHigherOrEqual_mono_threshold
-#check @SeLe4n.Kernel.Liveness.pip_enhanced_wcrt_le_base
 #check @SeLe4n.Kernel.Liveness.domainRotationTotal_le_bound
 #check @SeLe4n.Kernel.Liveness.fifoProgressBound
 #check @SeLe4n.Kernel.Liveness.bandExhaustionBound
 -- AF1: New theorems and renames
-#check @SeLe4n.Kernel.PriorityInheritance.blockingChain_step
-#check @SeLe4n.Kernel.PriorityInheritance.blockingChain_congr
-#check @SeLe4n.Kernel.PriorityInheritance.blockingAcyclic_frame
-#check @SeLe4n.Kernel.PriorityInheritance.pip_congruence
-#check @SeLe4n.Kernel.PriorityInheritance.pip_revert_congruence
-#check @SeLe4n.Kernel.crossSubsystemInvariant_to_blockingAcyclic
 end CoreInvariantSurface
 
 /-! ## `ConcurrencyFoundation` -/
@@ -1843,11 +1826,6 @@ section LockSet
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_tcbSetPriority
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_tcbSetMCPriority
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_tcbSetIPCBuffer
--- SM3.B.3 audit-pass-5 — PIP-chain-walk start markers (+ SM6.E suspend).
-#check @SeLe4n.Kernel.Concurrency.pipChainStart_endpointCall
-#check @SeLe4n.Kernel.Concurrency.pipChainStart_endpointReply
-#check @SeLe4n.Kernel.Concurrency.pipChainStart_replyRecv
-#check @SeLe4n.Kernel.Concurrency.pipChainStart_tcbSuspend
 -- SM3.B Inventory aggregator.
 #check @SeLe4n.Kernel.Concurrency.LockSetCategory
 #check @SeLe4n.Kernel.Concurrency.LockSetTheorem
@@ -1857,7 +1835,6 @@ section LockSet
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_consistency_count
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_acquireSort_count
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_algebra_count
-#check @SeLe4n.Kernel.Concurrency.lockSetTheorems_chainStart_count
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_partition_sum
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_identifiers_nodup
 #check @SeLe4n.Kernel.Concurrency.lockSetTheorems_descriptions_nodup
@@ -1936,32 +1913,11 @@ section BracketSpec
 #check @SeLe4n.Kernel.footprintCoversWrites_clearReschedulePendingOnCore
 #check @SeLe4n.Kernel.footprintCoversWrites_mono
 #check @SeLe4n.Kernel.Concurrency.RwLockState.applyOp_cancel_of_not_queued
--- SM3.C.11 dynamic chain walker + deadlock-freedom witness.
-#check @SeLe4n.Kernel.Concurrency.MAX_PIP_RETRIES
-#check @SeLe4n.Kernel.Concurrency.MAX_PIP_RETRIES_pos
-#check @SeLe4n.Kernel.Concurrency.PipChainPath
-#check @SeLe4n.Kernel.Concurrency.PipChainPath.singleton
-#check @SeLe4n.Kernel.Concurrency.PipChainPath.length
-#check @SeLe4n.Kernel.Concurrency.WalkOutcome
-#check @SeLe4n.Kernel.Concurrency.walkStep
-#check @SeLe4n.Kernel.Concurrency.walkAndAcquire
--- WS-LS: the chain lock sequence; the runtime extension is deleted.
-#check @SeLe4n.Kernel.Concurrency.chainLockSeq_keys_nodup
+-- A lock set built from a list, refusing a repeated key.
 #check @SeLe4n.Kernel.Concurrency.LockSet.ofList?
 #check @SeLe4n.Kernel.Concurrency.LockSet.ofList?_isSome_of_nodup
-#check @SeLe4n.Kernel.Concurrency.chainFollowsBlockingServer
-#check @SeLe4n.Kernel.Concurrency.walkStep_extended_increases_objId
-#check @SeLe4n.Kernel.Concurrency.walkAndAcquire_path_ascending_in_ObjId_if_terminated
-#check @SeLe4n.Kernel.Concurrency.walkAndAcquireAux_terminated_length_le
-#check @SeLe4n.Kernel.Concurrency.walkAndAcquire_terminated_length_bounded
-#check @SeLe4n.Kernel.Concurrency.walkAndAcquire_total
 -- SM3.C.11.c (Group-B): conjunct-1 establishment over the ghost table.
-#check @SeLe4n.Kernel.Concurrency.chainLockSeq
-#check @SeLe4n.Kernel.Concurrency.chainLockSeq_acquire_establishes_pathHeld
 -- SM3.C.11.d (Group-B): two-core deadlock-freedom.
-#check @SeLe4n.Kernel.Concurrency.coreWaitsForLock
-#check @SeLe4n.Kernel.Concurrency.dynamic_chain_deadlock_free
-#check @SeLe4n.Kernel.Concurrency.dynamic_chain_no_mutual_wait
 end BracketSpec
 
 /-! ## `DeadlockInventory` -/
@@ -2264,7 +2220,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore
 #check @timeSlicePositiveOnCore
 #check @currentTimeSlicePositiveOnCore
-#check @edfCurrentHasEarliestDeadlineOnCore
 #check @contextMatchesCurrentOnCore
 #check @runnableThreadsAreTCBsOnCore
 #check @schedulerPriorityMatchOnCore
@@ -2281,7 +2236,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore_bootCore_iff
 #check @timeSlicePositiveOnCore_bootCore_iff
 #check @currentTimeSlicePositiveOnCore_bootCore_iff
-#check @edfCurrentHasEarliestDeadlineOnCore_bootCore_iff
 #check @contextMatchesCurrentOnCore_bootCore_iff
 #check @runnableThreadsAreTCBsOnCore_bootCore_iff
 #check @schedulerPriorityMatchOnCore_bootCore_iff
@@ -2301,11 +2255,9 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_perCore_to_currentThreadValid
 #check @schedulerInvariant_perCore_to_timeSlicePositive
 #check @schedulerInvariant_perCore_to_currentTimeSlicePositive
-#check @schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
-#check @schedulerInvariant_perCore_to_domainTimeRemainingPositive
 -- SM4.C §4 — bundle bridges to the live cross-subsystem surface.
 #check @schedulerInvariantBundleFull_to_perCore_bootCore
 #check @schedulerInvariant_perCore_bootCore_to_bundleFull
@@ -2333,7 +2285,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore_frame
 #check @timeSlicePositiveOnCore_frame
 #check @currentTimeSlicePositiveOnCore_frame
-#check @edfCurrentHasEarliestDeadlineOnCore_frame
 #check @contextMatchesCurrentOnCore_frame
 #check @runnableThreadsAreTCBsOnCore_frame
 #check @schedulerPriorityMatchOnCore_frame
@@ -2366,15 +2317,11 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_smp_extended_of_bootCore_and_idle_frame
 -- SM4.C §9 cross-subsystem per-core predicates (plan §5.6).
 #check @schedContextRunQueueConsistent_perCore
-#check @priorityInheritance_perCore
 #check @activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_bootCore_iff
-#check @priorityInheritance_perCore_iff
 #check @default_schedContextRunQueueConsistent_perCore
-#check @default_priorityInheritance_perCore
 #check @default_activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_frame
-#check @priorityInheritance_perCore_frame
 #check @activeDomainOnCore_isInDomainSchedule_frame
 -- SM4.C §10 cross-subsystem per-core aggregate + projections + bridge.
 #check @schedulerInvariant_perCore_crossSubsystem
@@ -2383,7 +2330,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_smp_crossSubsystem_at
 #check @schedulerInvariant_perCore_crossSubsystem_to_extended
 #check @schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsistent
-#check @schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
 #check @schedulerInvariant_perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule
 #check @crossSubsystemInvariant_to_perCore_crossSubsystem_bootCore
 #check @default_schedulerInvariant_perCore_crossSubsystem
@@ -2391,7 +2337,6 @@ open SeLe4n.Kernel
 -- SM4.C §11 "sufficient idle" + SMP-preservation composition.
 #check @schedulerInvariant_perCore_holds_if_idle
 #check @schedulerInvariant_perCore_holds_if_idle
-#check @schedulerInvariant_smp_of_bootCore_preservation
 #check @schedulerInvariant_smp_extended_of_bootCore_preservation
 end PerCoreSchedulerInvariant
 
@@ -2399,17 +2344,6 @@ end PerCoreSchedulerInvariant
 section PerCoreSchedulerPreservation
 open SeLe4n.Kernel
 
-#check @schedule_preserves_schedulerInvariant_smp
-#check @handleYield_preserves_schedulerInvariant_smp
-#check @timerTick_preserves_schedulerInvariant_smp
-#check @switchDomain_preserves_schedulerInvariant_smp
-#check @scheduleDomain_preserves_schedulerInvariant_smp
--- audit-pass-9: chooseThread genuine per-core forms (single-core bundle
--- form lives in Scheduler/Operations/Preservation.lean and is already
--- surface-anchored).
-#check @chooseThread_preserves_schedulerInvariantBase_perCore_bootCore
-#check @chooseThread_preserves_schedulerInvariantBase_smp
-#check @chooseThread_preserves_schedulerInvariant_smp
 -- audit-pass-9: schedulerInvariantBase_perCore aggregate + projections + bridges
 #check @schedulerInvariantBase_perCore
 #check @schedulerInvariantBase_smp
@@ -2577,9 +2511,8 @@ end RuntimeContractPerCore
 section PerCoreChooseThread
 open SeLe4n.Kernel
 
--- SM5.A.1 + SM5.A.5 — per-core selection + legacy-chooseThread migration bridge.
-#check @chooseThreadOnCore
-#check @chooseThread_eq_chooseThreadOnCore_bootCore
+-- SM5.A.1 + SM5.A.5 — per-core selection.
+#check @chooseThreadEffectiveOnCore
 
 -- SM5.A.2 — the run-queue key and the one cross-domain order (LockKey, since
 -- the lock-state separation) + the complete (object-store + run-queue) chooseThread lock-set.
@@ -2595,37 +2528,32 @@ open SeLe4n.Kernel
 #check @Concurrency.LockKey.lt_asymm
 #check @Concurrency.LockKey.objStore_lt_runQueue
 #check @Concurrency.LockKey.object_lt_runQueue
-#check @chooseThreadOnCoreLockSet
-#check @chooseThreadOnCoreLockSet_length
-#check @chooseThreadOnCoreLockSet_read_only
-#check @chooseThreadOnCoreLockSet_contains_objStore_read
-#check @chooseThreadOnCoreLockSet_contains_runQueue_read
+#check @chooseThreadEffectiveOnCoreLockSet
+#check @chooseThreadEffectiveOnCoreLockSet_length
+#check @chooseThreadEffectiveOnCoreLockSet_read_only
+#check @chooseThreadEffectiveOnCoreLockSet_contains_objStore_read
+#check @chooseThreadEffectiveOnCoreLockSet_contains_runQueue_read
 #check @Concurrency.LockKey.objStore_lt_runQueue
-#check @chooseThreadOnCoreLockSet_keys_nodup
+#check @chooseThreadEffectiveOnCoreLockSet_keys_nodup
 
 -- SM5.A.3 — per-core-independence frame + corollaries.
-#check @chooseThreadOnCore_frame
-#check @chooseThreadOnCore_perCore_independence
-#check @chooseThreadOnCore_independent_of_setRunQueueOnCore
-#check @chooseThreadOnCore_independent_of_setActiveDomainOnCore
-#check @chooseThreadOnCore_independent_of_setCurrentOnCore
-#check @chooseThreadOnCore_independent_of_write_off_lockSet
+#check @chooseThreadEffectiveOnCore_frame
+#check @chooseThreadEffectiveOnCore_independent_of_setRunQueueOnCore
+#check @chooseThreadEffectiveOnCore_independent_of_setActiveDomainOnCore
+#check @chooseThreadEffectiveOnCore_independent_of_setCurrentOnCore
 
 -- SM5.A.4 — idle-fallback completeness + schedulerInvariant_perCore corollary.
-#check @chooseThreadOnCore_ok_of_runnableTCBs
-#check @chooseThreadOnCore_none_no_eligible
-#check @chooseThreadOnCore_some_of_eligible
-#check @chooseThreadOnCore_ok_of_schedulerInvariant
+#check @chooseThreadEffectiveOnCore_none_no_eligible
 
 -- SM5.A.6 — selection soundness + preservation form + invariant corollary.
-#check @chooseThreadOnCore_some_mem_runQueueOnCore
+#check @chooseThreadEffectiveOnCore_some_mem_runQueueOnCore
 
 -- SM5.A.7 — decidable selection predicates.
-#check @chooseThreadOnCoreSelects
-#check @chooseThreadOnCoreIdleFallback
+#check @chooseThreadEffectiveOnCoreSelects
+#check @chooseThreadEffectiveOnCoreIdleFallback
 
 -- SM5.A.3 — selection optimality (§3.1.1) + literal preserves-wellFormed anchor.
-#check @chooseThreadOnCore_selects_highest
+#check @chooseThreadEffectiveOnCore_selects_highest
 
 -- SM5.A.2 — run-queue-lock order within the arm + §4.4 level (the ladder
 -- level of the runQueue kind since the lock-state separation).
@@ -2636,10 +2564,8 @@ open SeLe4n.Kernel
 
 -- SM5.A §6 — budget-aware companion chooseThreadEffectiveOnCore.
 #check @chooseThreadEffectiveOnCore
-#check @chooseThreadEffective_eq_chooseThreadEffectiveOnCore_bootCore
 #check @chooseThreadEffectiveOnCore_frame
 #check @chooseThreadEffectiveOnCore_independent_of_setRunQueueOnCore
-#check @chooseThreadEffectiveOnCore_ok_of_runnableTCBs
 #check @chooseThreadEffectiveOnCore_some_mem_runQueueOnCore
 #check @chooseThreadEffectiveOnCore_selected_has_budget
 #check @chooseThreadEffectiveOnCore_none_no_eligible
@@ -2648,7 +2574,6 @@ open SeLe4n.Kernel
 
 -- SM5.A §6 — budget selector complete footprint: object-store + run-queue.
 #check @chooseThreadEffectiveOnCoreLockSet
-#check @chooseThreadEffectiveOnCoreLockSet_eq
 #check @chooseThreadEffectiveOnCoreLockSet_contains_objStore_read
 #check @chooseThreadEffectiveOnCoreLockSet_read_only
 end PerCoreChooseThread
@@ -2890,13 +2815,8 @@ open SeLe4n.Kernel.Concurrency
 #check @handleRescheduleSgiOnCore_independent_of_other_core
 #check @handleRescheduleSgiOnCore_keeps_current_when_outranked
 #check @candidateOutranksCurrentOnCore
--- The preemption gate is the selector own strict-preference order over the
--- resolved effective parameters: higher resolved effective priority, or an
--- earlier resolved deadline at equal effective priority -- so a bound
--- thread SchedContext deadline orders the gate exactly as it orders
--- selection.
-#check @candidateOutranksCurrentOnCore_eq_isBetterCandidate
-#check @candidateOutranksCurrentOnCore_of_edf_earlier
+-- The preemption gate is the selector's own strict preference: a strictly
+-- higher priority.
 -- The per-conjunct receiver-decision preservation ladder the round-7 tick
 -- arms compose.
 #check @handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore
@@ -2942,7 +2862,7 @@ open SeLe4n.Kernel.Concurrency
 #check @sgiIntidU8_reschedule
 #check @coreIdTargetMask_bootCore
 
--- WS-SM SM5.F.4: cross-core PIP wake dispatch + coalescing (Concurrency.Runtime).
+-- WS-SM SM5.F.4: cross-core wake dispatch + coalescing (Concurrency.Runtime).
 #check @dedupCrossCoreSgis
 #check @fireCrossCoreSgis
 #check @dedupCrossCoreSgis_subset
@@ -3049,7 +2969,6 @@ open SeLe4n.Kernel
 #check @timerTickBudgetOnCore_unbound_not_preempted
 #check @timerTickBudgetOnCore_unbound_preempts
 #check @timerTickBudgetOnCore_preserves_objects_invExt
-#check @revertPriorityInheritance_preserves_objects_invExt
 #check @timeoutThread_preserves_objects_invExt
 #check @timeoutBlockedThreads_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
@@ -3229,99 +3148,12 @@ example (config : SeLe4n.Platform.Boot.PlatformConfig) (ist : SeLe4n.Model.Inter
 #check @perCoreIdleTheorems_identifiers_nodup
 end PerCoreIdle
 
-/-! ## `PriorityInheritancePerCore` -/
-section PriorityInheritancePerCore
-open SeLe4n.Kernel.PriorityInheritance
-open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWake)
--- SM5.F.1 computeMaxWaiterPriorityOnCore + decomposition + frame.
-#check @computeMaxWaiterPriorityOnCore
-#check @optPriorityVal
-#check @computeMaxWaiterPriorityOnCore_no_waiters
-#check @computeMaxWaiterPriorityOnCore_le_global
-#check @computeMaxWaiterPriorityOnCore_frame
--- SM5.F.2 updatePipBoostOnCore + bridge / frame / preservation.
-#check @updatePipBoostOnCore
-#check @updatePipBoost_eq_updatePipBoostOnCore_bootCore
-#check @updatePipBoostOnCore_preserves_objects_invExt
-#check @updatePipBoostOnCore_objects_ne
-#check @updatePipBoostOnCore_preserves_objectIndex
-#check @updatePipBoostOnCore_preserves_blockingServer
-#check @updatePipBoostOnCore_preserves_blockingAcyclic
-#check @updatePipBoostOnCore_runQueueOnCore_ne
-#check @updatePipBoostOnCore_currentOnCore
-#check @updatePipBoostOnCore_getTcb?_pipBoost
--- SM5.F.3 pipBoost_perCore_consistent.
-#check @optPriorityVal_pipBoost_le_effectiveSchedParams
-#check @pipBoost_perCore_consistent
--- SM5.F.2 pipBoostWithWake (cross-core PIP wake).
-#check @pipBoostWithWake
-#check @pipBoostWithWake_state
-#check @pipBoostWithWake_no_sgi_if_local
-#check @pipBoostWithWake_emits_sgi_if_remote
-#check @pipBoostWithWake_no_sgi_if_noop
-#check @pipBoostWithWake_sgi_is_reschedule
-#check @pipBoostWithWake_emits_at_most_one_sgi
-#check @pipBoostWithWake_preserves_objects_invExt
-#check @pipBoostWithWake_preserves_blockingAcyclic
-#check @pipBoostWithWake_bootCore_unbound
--- SM5.F.4 propagatePipChainCrossCore (donation chain across cores).
-#check @propagatePipChainCrossCore
-#check @propagatePipChainCrossCore_zero
-#check @propagatePipChainCrossCore_step
-#check @propagatePipChainCrossCoreState
-#check @propagatePipChainCrossCoreState_step
-#check @propagatePipChainCrossCore_preserves_objects_invExt
-#check @propagatePipChainCrossCore_preserves_blockingAcyclic
-#check @propagatePipChainCrossCore_zero_sgis
-#check @propagatePipChainCrossCore_no_sgis_head_terminal
-#check @propagatePipChainCrossCore_head_sgi_remote
--- SM5.F.5/.6 restoreToReadyOnCore / restoreToReadyWithWake.
-#check @restoreToReadyOnCore
-#check @restoreToReadyWithWake
+/-! ## `ResumePerCore` -/
+section ResumePerCore
+open SeLe4n.Kernel.CoreDispatch
+-- The per-core resume.
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_invExt
-#check @restoreToReadyOnCore_preserves_objects_invExt
-#check @restoreToReadyOnCore_currentOnCore
-#check @restoreToReadyOnCore_runQueueOnCore_ne
-#check @restoreToReadyOnCore_pipBoost_recomputed
-#check @restoreToReadyWithWake_state
-#check @restoreToReadyWithWake_no_sgi_if_local
-#check @restoreToReadyWithWake_emits_sgi_if_remote
-#check @restoreToReadyWithWake_sgi_is_reschedule
-#check @restoreToReadyWithWake_preserves_objects_invExt
--- SM5.F.7/.8 per-core blocking graph.
-#check @blockingServerOnCore
-#check @blockingServerOnCore_eq_global_of_onCore
-#check @blockingServerOnCore_none_of_offCore
-#check @blockingServerOnCore_implies_global
-#check @blockingServerOnCore_subgraph
-#check @blockingGraphOnCore_consistent
-#check @blockingChainOnCore
-#check @blockingChainOnCore_subset
-#check @blockingAcyclicOnCore
-#check @blockingAcyclic_perCore
--- SM5.F.9 aggregate witness + inventory witnesses.
-#check @priorityInheritance_perCore_witness
-#check @perCorePipTheorems_count
-#check @perCorePipTheorems_partition_sum
-#check @perCorePipTheorems_identifiers_nodup
--- SM5.F completion pass: B5 full decomposition, B6 dominance, B7 home-core
--- stability + chain SGI completeness, C9 runnability gate, B8 full witness,
 -- D11 memory-model HB, F13 complete resume, and the cross-core wake dispatch.
-#check @computeMaxWaiterPriority_eq_sup_perCore
-#check @computeMaxWaiterPriority_value
-#check @computeMaxWaiterPriorityOnCore_value
-#check @updatePipBoostOnCore_getTcb?_cpuAffinity
-#check @updatePipBoostOnCore_eq_self_of_getTcb?_none
-#check @updatePipBoostOnCore_determineTargetCore
-#check @updatePipBoostOnCore_establishes_perCore_dominance
-#check @pipBoostWithWake_no_sgi_if_not_runnable
-#check @propagatePipChainCrossCore_head_emission_mem
-#check @propagatePipChainCrossCore_tail_sgis_mem
-#check @propagatePipChainCrossCore_sgis_all_reschedule
-#check @SeLe4n.Kernel.endpointReply_donation_chain_length_bounded
-#check @propagatePipChainCrossCore_second_link_sgi_remote
-#check @propagatePipChainCrossCore_singleCore_no_sgis
-#check @propagatePipChainCrossCoreState_singleCore_eq_propagate
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_synchronizesWith
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_happensBefore
 #check @resumeReadyMidState_getTcb?_restart
@@ -3336,14 +3168,8 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWak
 #check @resumeThreadOnCore_rejects_non_tcb
 #check @resumeThreadOnCore_local_no_sgi
 #check @resumeThreadOnCore_remote_sgi
-#check @priorityInheritance_perCore_witness_full
 #check @computeCrossCoreSgis
-#check @computeCrossCoreSgis_all_reschedule
-#check @computeCrossCoreSgis_nil_single_core
-#check @emitBoostWakeSgi
-#check @perCorePipTheorems_memoryModel_count
-#check @perCorePipTheorems_dispatch_count
-end PriorityInheritancePerCore
+end ResumePerCore
 
 /-! ## `PerCoreDomain` -/
 section PerCoreDomain
@@ -3380,9 +3206,7 @@ open SeLe4n.Kernel
 #check @activeDomainOnCore_isInDomainSchedule_mem_of_smp
 #check @advanceDomainOnCore_activeDomain_mem
 -- SM5.G.4 respects_activeDomain.
-#check @chooseBestRunnableBy_result_eligible
-#check @chooseBestInBucket_result_eligible
-#check @chooseThreadOnCore_respects_activeDomain
+#check @chooseThreadEffectiveOnCore_respects_activeDomain
 #check @chooseThreadEffectiveOnCore_respects_activeDomain
 -- SM5.G.5 cross-core independence + footprint.
 #check @advanceDomainOnCore_independent_of_other_core
@@ -3637,7 +3461,6 @@ open SeLe4n.Kernel
 -- §4 suite index (SM5.I.1–I.4/I.6/I.9).
 #check @currentOnCore_validThreadIfSome
 #check @crossSubsystemInvariant_perCore_to_schedContextRunQueueConsistent
-#check @priorityInheritance_perCore_iff
 #check @schedulerInvariant_smp_to_structural
 #check @schedulerInvariantStructural_perCore_pairwise
 #check @crossSubsystemInvariant_smp_dominates_structural
@@ -3647,17 +3470,12 @@ open SeLe4n.Kernel
 #check @runQueueSafetyOnCore
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @ensureRunnable_preserves_runQueueSafetyOnCore
-#check @updatePipBoost_preserves_runQueueSafetyOnCore
-#check @revertPriorityInheritance_preserves_runQueueSafetyOnCore
 -- PR #880 round 8: the timeout wake is the cross-core wake — run-queue
 -- safety through the target-core enqueue (every core, unconditional), and the
--- every-core current frames (timeout atom + the PIP walk it composes).
+-- every-core current frames.
 #check @enqueueRunnableOnCore_preserves_runQueueSafetyOnCore
 #check @wakeThread_preserves_runQueueSafetyOnCore
 #check @timeoutThread_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.updatePipBoost_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.propagate_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.revert_currentOnCore_eq
 #check @timeoutThread_preserves_runQueueSafetyOnCore
 #check @timeoutBlockedThreads_preserves_runQueueSafetyOnCore
 #check @replenishOnCore_preserves_runQueueSafetyOnCore
@@ -3679,8 +3497,6 @@ open SeLe4n.Kernel
 #check @default_allThreadsTimeSlicePositive
 #check @enqueueRunnableOnCore_preserves_allThreadsTimeSlicePositive
 #check @wakeThread_preserves_allThreadsTimeSlicePositive
-#check @updatePipBoost_preserves_allThreadsTimeSlicePositive
-#check @revertPriorityInheritance_preserves_allThreadsTimeSlicePositive
 #check @endpointQueueRemove_preserves_allThreadsTimeSlicePositive
 #check @timeoutThread_preserves_allThreadsTimeSlicePositive
 #check @timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive
@@ -3690,7 +3506,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariantStrong_smp_to_currentTimeSlicePositive
 #check @default_schedulerInvariantStrong_smp
 -- AK2-B priority carrier (PR-A) + the SC↔TCB priority alignment (PR-C).
-#check @resolveEffectivePrioDeadline_fst_eq_boostedPriority
 end PerCoreInvariantSuite
 
 /-! ## `DeviceTreeBoundedView` -/

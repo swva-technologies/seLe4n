@@ -217,8 +217,7 @@ theorem replyRecvTransferStoppedState_stepCovers (e : CoreId) {epId : SeLe4n.Obj
         exact ⟨hK.stepCovers, hK.2.2⟩
       | some o => exact faultReplyApplyOnCore_stepCovers e s t o h)
     (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
-    (fun s t h => descheduleAtPlacement_stepCovers e s t h)
-    (fun s t c h => propagatePipChainCrossCore_stepCovers e c _ s t h) hInv
+    (fun s t h => descheduleAtPlacement_stepCovers e s t h) hInv
 
 
 /-- The state a refusal of the checked entry reports (`cancelReceiveBusyReply`)
@@ -230,7 +229,7 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
       (cancelReceiveBusyReply ctx ec st).objects.invExt := by
   rcases cancelReceiveBusyReply_cases_holder ctx ec st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact ⟨stepCovers_refl e st, hInv⟩
-  · rw [h]; exact cancelReplyHolder_stepCovers e st _ ec hInv
+  · rw [h]; exact cancelReplyHolder_stepCovers e st _ hInv
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
     exact replyRecvEntryRefusalTaint_induct (fun x => stepCovers e st x ∧ x.objects.invExt)
@@ -257,7 +256,6 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
         | some o => exact faultReplyApplyOnCore_stepCovers e s t o h)
       (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
       (fun s t h => descheduleAtPlacement_stepCovers e s t h)
-      (fun s t c h => propagatePipChainCrossCore_stepCovers e c _ s t h)
       (fun _ _ _ _ _ _ _ _ _ hs hT => replyTransferOnCoreChecked_stepCovers e hs hT)
       (fun _ _ _ _ h => ⟨stepCovers_trans h.1 (stepCovers_of_scheduler_eq
           (keyInputsEq_of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _))
@@ -390,8 +388,8 @@ theorem syscallDispatchCrossCoreStep_stepCovers {ctx : LabelingContext} {e : Cor
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    stepCovers e st (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-      (PriorityInheritance.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
+    stepCovers e st (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+      (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
         (dropReturnedContextCaller
           (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
             (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)
@@ -475,7 +473,7 @@ theorem faultEntryDeliver_sgis_cover_diff (lctx : LabelingContext) (st : SystemS
     (hId : ∀ oid (tcb : TCB), (faultEntryDeliver lctx st f ectx w c).2.getObject? oid =
       some (.tcb tcb) → tcb.tid.toObjId = oid)
     {c' : CoreId} {k : SgiKind}
-    (hMem : (c', k) ∈ PriorityInheritance.computeCrossCoreSgis st (faultEntryDeliver lctx st f ectx w c).2 c) :
+    (hMem : (c', k) ∈ CoreDispatch.computeCrossCoreSgis st (faultEntryDeliver lctx st f ectx w c).2 c) :
     (c', SgiKind.reschedule) ∈ (faultEntryDeliver lctx st f ectx w c).1 ∨
       st.scheduler.reschedulePendingOnCore c' = true := by
   rw [faultEntryDeliver_sgis_eq_flags]
@@ -493,8 +491,8 @@ theorem syscallDispatchCrossCoreStep_sgis_cover_diff {ctx : LabelingContext} {e 
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st'))
-    (hId : ∀ oid (tcb : TCB), (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-      (PriorityInheritance.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
+    (hId : ∀ oid (tcb : TCB), (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+      (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
         (dropReturnedContextCaller
           (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
             (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)
@@ -502,9 +500,9 @@ theorem syscallDispatchCrossCoreStep_sgis_cover_diff {ctx : LabelingContext} {e 
         e) e) e).getObject? oid =
       some (.tcb tcb) → tcb.tid.toObjId = oid)
     {c : CoreId} {k : SgiKind}
-    (hMem : (c, k) ∈ PriorityInheritance.computeCrossCoreSgis st
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-        (PriorityInheritance.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
+    (hMem : (c, k) ∈ CoreDispatch.computeCrossCoreSgis st
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+        (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
           (dropReturnedContextCaller
             (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
               (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)

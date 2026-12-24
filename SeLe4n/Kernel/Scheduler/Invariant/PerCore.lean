@@ -9,10 +9,9 @@
 
 import SeLe4n.Kernel.Scheduler.Invariant
 -- WS-SM SM4.C audit-pass-3: cross-subsystem per-core predicates per plan §5.6
--- require `schedContextRunQueueConsistent` (CrossSubsystem) and
--- `PriorityInheritance.blockingAcyclic` (PriorityInheritance/BlockingGraph).
+-- require `schedContextRunQueueConsistent` (CrossSubsystem).
 import SeLe4n.Kernel.CrossSubsystem
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.BlockingGraph
+import SeLe4n.Model.State
 
 /-!
 # WS-SM SM4.C — Per-core scheduler invariant migration
@@ -139,26 +138,6 @@ def currentTimeSlicePositiveOnCore (st : SystemState) (c : CoreId) : Prop :=
     | some tcb => tcb.timeSlice > 0
     | none => True
 
-/-- SM4.C: per-core EDF.  Per-core form of `edfCurrentHasEarliestDeadline`:
-core `c`'s current thread has the earliest deadline among same-domain,
-same-priority runnable threads on core `c`. -/
-def edfCurrentHasEarliestDeadlineOnCore (st : SystemState) (c : CoreId) : Prop :=
-  match st.scheduler.currentOnCore c with
-  | none => True
-  | some curTid =>
-      match st.getTcb? curTid with
-      | some curTcb =>
-          ∀ tid, tid ∈ (st.scheduler.runQueueOnCore c).toList →
-            match st.getTcb? tid with
-            | some tcb =>
-                tcb.domain = curTcb.domain →
-                tcb.boostedPriority = curTcb.boostedPriority →
-                tcb.priority = curTcb.priority →
-                curTcb.deadline.toNat = 0 ∨
-                (tcb.deadline.toNat = 0 ∨ curTcb.deadline.toNat ≤ tcb.deadline.toNat)
-            | none => True
-      | none => True
-
 /-- SM4.C / WS-SM SM5.I: per-core register-context match.  Per-core form of
 `contextMatchesCurrent`: when core `c` has a current thread, **core `c`'s
 register bank** (`machine.regsOnCore c` — the SM5.I per-core register banks)
@@ -189,7 +168,7 @@ def schedulerPriorityMatchOnCore (st : SystemState) (c : CoreId) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore c) →
     match st.getTcb? tid with
     | some tcb =>
-        (st.scheduler.runQueueOnCore c).priorityOf tid = some (tcb.boostedPriority)
+        (st.scheduler.runQueueOnCore c).priorityOf tid = some (tcb.priority)
     | none => True
 
 /-- SM4.C: per-core domain-time positivity.  Per-core form of
@@ -345,32 +324,6 @@ theorem currentTimeSlicePositiveOnCore_bootCore_iff (st : SystemState) :
     | none => simp
     | some obj => cases obj <;> simp
 
-theorem edfCurrentHasEarliestDeadlineOnCore_bootCore_iff (st : SystemState) :
-    edfCurrentHasEarliestDeadlineOnCore st bootCoreId ↔ edfCurrentHasEarliestDeadline st := by
-  unfold edfCurrentHasEarliestDeadlineOnCore edfCurrentHasEarliestDeadline
-  cases hCur : st.scheduler.currentOnCore bootCoreId with
-  | none => simp
-  | some curTid =>
-    simp only
-    unfold SystemState.getTcb?
-    cases hObjCur : (st.objects[curTid.toObjId]? : Option KernelObject) with
-    | none => simp
-    | some objCur =>
-      cases objCur with
-      | tcb curTcb =>
-        simp
-        constructor
-        all_goals
-          intro h tid hMem
-          have hSpec := h tid hMem
-          cases hObj : (st.objects[tid.toObjId]? : Option KernelObject) with
-          | none => rw [hObj] at *; trivial
-          -- With the bucket reading spelled as one accessor on both sides the
-          -- specialised hypothesis IS the goal, so it closes directly; the
-          -- `simp_all` remains for the non-TCB constructors.
-          | some obj => cases obj <;> (rw [hObj] at hSpec; first | exact hSpec | simp_all)
-      | _ => simp
-
 theorem contextMatchesCurrentOnCore_bootCore_iff (st : SystemState) :
     contextMatchesCurrentOnCore st bootCoreId ↔ contextMatchesCurrent st := by
   -- WS-SM SM5.I: at the boot core `regsOnCore bootCoreId` *is* the single-core
@@ -498,8 +451,8 @@ theorem effectiveParamsMatchRunQueueOnCore_bootCore_iff (st : SystemState) :
 
 /-- WS-SM SM4.C.29: the aggregate per-core scheduler invariant at core `c`.
 
-This is the per-core slice of `schedulerInvariantBundleFull`: the same ten
-conjuncts (the base triad + the five WS-F6/H6 structural invariants +
+This is the per-core slice of `schedulerInvariantBundleFull`: the same nine
+conjuncts (the base triad + the four WS-F6/H6 structural invariants +
 `schedulerPriorityMatch` + `domainTimeRemainingPositive`), each lifted to
 core `c`.  The full bundle's one *system-wide* conjunct
 (`domainScheduleEntriesPositive`, which reads the immutable, core-shared
@@ -517,7 +470,6 @@ def schedulerInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
   currentThreadValidOnCore st c ∧
   timeSlicePositiveOnCore st c ∧
   currentTimeSlicePositiveOnCore st c ∧
-  edfCurrentHasEarliestDeadlineOnCore st c ∧
   contextMatchesCurrentOnCore st c ∧
   runnableThreadsAreTCBsOnCore st c ∧
   schedulerPriorityMatchOnCore st c ∧
@@ -560,24 +512,16 @@ theorem schedulerInvariant_perCore_to_timeSlicePositive {st : SystemState} {c : 
 theorem schedulerInvariant_perCore_to_currentTimeSlicePositive {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : currentTimeSlicePositiveOnCore st c := h.2.2.2.2.1
 
-theorem schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : edfCurrentHasEarliestDeadlineOnCore st c :=
-  h.2.2.2.2.2.1
-
 theorem schedulerInvariant_perCore_to_contextMatchesCurrent {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : contextMatchesCurrentOnCore st c := h.2.2.2.2.2.2.1
+    (h : schedulerInvariant_perCore st c) : contextMatchesCurrentOnCore st c := h.2.2.2.2.2.1
 
 theorem schedulerInvariant_perCore_to_runnableThreadsAreTCBs {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : runnableThreadsAreTCBsOnCore st c :=
-  h.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.1
 
 theorem schedulerInvariant_perCore_to_schedulerPriorityMatch {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : schedulerPriorityMatchOnCore st c :=
-  h.2.2.2.2.2.2.2.2.1
-
-theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : domainTimeRemainingPositiveOnCore st c :=
-  h.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.1
 
 -- ============================================================================
 -- §3.4  Base per-core invariant (mirroring `schedulerInvariantBundle`)
@@ -587,19 +531,14 @@ theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemSt
 -- aggregate corresponding to the 3-conjunct cross-subsystem
 -- `schedulerInvariantBundle` (`queueCurrentConsistent ∧ runQueueUnique ∧
 -- currentThreadValid`).  The §3 aggregate `schedulerInvariant_perCore`
--- mirrors the *Full* bundle (10 conjuncts); some operations — notably
--- `chooseThread` — only preserve the base triad, not the full bundle,
--- so without this aggregate their per-core preservation has no typed
--- form to carry the evidence through.  Per the implement-the-improvement
--- rule, the missing base aggregate is now first-class.
+-- mirrors the *Full* bundle (9 conjuncts); an operation that preserves only
+-- the base triad carries its evidence through this one.
 
 /-- WS-SM SM4.C audit-pass-9: the **base** per-core scheduler invariant
 at core `c` — mirrors the 3-conjunct cross-subsystem
 `schedulerInvariantBundle` (`queueCurrentConsistent ∧ runQueueUnique ∧
 currentThreadValid`).  This is the per-core slice consumed by
-operations whose single-core preservation establishes only the base
-triad (notably `chooseThread`); SM5's per-core scheduler reaches the
-full aggregate transitively via `schedule`. -/
+operations whose preservation establishes only the base triad. -/
 def schedulerInvariantBase_perCore (st : SystemState) (c : CoreId) : Prop :=
   queueCurrentConsistentOnCore st.scheduler c ∧
   runQueueUniqueOnCore st.scheduler c ∧
@@ -678,7 +617,7 @@ store-shaped step gives, since a store never erases a key.
 
 Stated with `hTcb` as a **survival** hypothesis rather than as store equality
 deliberately: a step that rewrites the current thread's own TCB (the reply leg's
-`ipcState` write, the donation's binding write, the walk's `pipBoost` write) is
+`ipcState` write, the donation's binding write) is
 the common case, and demanding equality there would refuse exactly the steps the
 frame exists for. -/
 
@@ -920,56 +859,6 @@ theorem descheduleAtPlacement_preserves_schedulerInvariantBase_smp {st : SystemS
   | none => exact h
   | some c => exact removeRunnableOnCore_preserves_schedulerInvariantBase_smp tid c h
 
-/-- WS-RR RR8.16 (`v0.35.197`): **the priority-inheritance chain walk preserves the
-base SMP scheduler invariant** — the first instance of the frames above, and the
-one both cross-core IPC chains need, since the walk is the one step of each that
-writes a run queue.
-
-It is *not* an application of either frame: the walk re-buckets, so neither
-`st'.scheduler = st.scheduler` nor the narrower field equality holds of it.  What
-it has instead is the three facts stated beside the transition —
-`_currentOnCore` (the current slot is fixed), `_mem_runQueueOnCore` (membership
-is fixed, so the current thread stays off its queue), `_runQueueUniqueOnCore`
-(the `remove`-then-`insert` keeps `Nodup`) and `_getTcb?_isSome` (the only object
-write is a TCB for a TCB).  It lives here rather than beside the walk because
-`Propagate.lean` is upstream of this module and cannot name the aggregate; the
-facts it composes are all beside the transition, which is the split this project
-uses wherever a predicate and a transition sit in different layers. -/
-theorem propagatePipChainCrossCore_preserves_schedulerInvariantBase_smp
-    (st : SystemState) (startTid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat)
-    (hInv : st.objects.invExt) (h : schedulerInvariantBase_smp st) :
-    schedulerInvariantBase_smp
-      (PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 := by
-  intro c
-  obtain ⟨hQCC, hRQU, hCTV⟩ := h c
-  refine ⟨?_, ?_, ?_⟩
-  · unfold queueCurrentConsistentOnCore at hQCC ⊢
-    rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore fuel st startTid ec c]
-    cases hCur : st.scheduler.currentOnCore c with
-    | none => simp
-    | some tid =>
-        rw [hCur] at hQCC
-        intro hMem
-        exact hQCC ((SeLe4n.Kernel.RunQueue.mem_toList_iff_mem _ tid).mpr
-          ((PriorityInheritance.propagatePipChainCrossCore_mem_runQueueOnCore fuel st
-            startTid tid ec c).mp
-            ((SeLe4n.Kernel.RunQueue.mem_toList_iff_mem _ tid).mp hMem)))
-  · exact PriorityInheritance.propagatePipChainCrossCore_runQueueUniqueOnCore fuel st
-      startTid ec c hRQU
-  · unfold currentThreadValidOnCore at hCTV ⊢
-    rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore fuel st startTid ec c]
-    cases hCur : st.scheduler.currentOnCore c with
-    | none => simp
-    | some tid =>
-        rw [hCur] at hCTV
-        obtain ⟨tcb, hTcbSome⟩ := hCTV
-        have hPost := PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome fuel st
-          startTid ec hInv tid (by rw [hTcbSome]; rfl)
-        cases hP : (PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1.getTcb?
-            tid with
-        | none => rw [hP] at hPost; exact absurd hPost (by simp)
-        | some tcb' => exact ⟨tcb', hP⟩
-
 -- ============================================================================
 -- §3.5  Extended per-core invariant (mirroring `schedulerInvariantBundleExtended`)
 -- ============================================================================
@@ -1050,12 +939,11 @@ dropped (it is not per-core). -/
 theorem schedulerInvariantBundleFull_to_perCore_bootCore {st : SystemState}
     (h : schedulerInvariantBundleFull st) :
     schedulerInvariant_perCore st bootCoreId := by
-  obtain ⟨⟨hQCC, hRQU, hCTV⟩, hTSP, hCTSP, hEDF, hCMC, hRAT, hSPM, hDTR, _hDSE⟩ := h
-  refine ⟨hQCC, hRQU, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hDTR⟩
+  obtain ⟨⟨hQCC, hRQU, hCTV⟩, hTSP, hCTSP, hCMC, hRAT, hSPM, hDTR, _hDSE⟩ := h
+  refine ⟨hQCC, hRQU, ?_, ?_, ?_, ?_, ?_, ?_, hDTR⟩
   · exact (currentThreadValidOnCore_bootCore_iff st).mpr hCTV
   · exact (timeSlicePositiveOnCore_bootCore_iff st).mpr hTSP
   · exact (currentTimeSlicePositiveOnCore_bootCore_iff st).mpr hCTSP
-  · exact (edfCurrentHasEarliestDeadlineOnCore_bootCore_iff st).mpr hEDF
   · exact (contextMatchesCurrentOnCore_bootCore_iff st).mpr hCMC
   · exact (runnableThreadsAreTCBsOnCore_bootCore_iff st).mpr hRAT
   · exact (schedulerPriorityMatchOnCore_bootCore_iff st).mpr hSPM
@@ -1067,12 +955,11 @@ content. -/
 theorem schedulerInvariant_perCore_bootCore_to_bundleFull {st : SystemState}
     (h : schedulerInvariant_perCore st bootCoreId)
     (hDSE : domainScheduleEntriesPositive st) : schedulerInvariantBundleFull st := by
-  obtain ⟨hQCC, hRQU, hCTV, hTSP, hCTSP, hEDF, hCMC, hRAT, hSPM, hDTR⟩ := h
-  refine ⟨⟨hQCC, hRQU, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, hDTR, hDSE⟩
+  obtain ⟨hQCC, hRQU, hCTV, hTSP, hCTSP, hCMC, hRAT, hSPM, hDTR⟩ := h
+  refine ⟨⟨hQCC, hRQU, ?_⟩, ?_, ?_, ?_, ?_, ?_, hDTR, hDSE⟩
   · exact (currentThreadValidOnCore_bootCore_iff st).mp hCTV
   · exact (timeSlicePositiveOnCore_bootCore_iff st).mp hTSP
   · exact (currentTimeSlicePositiveOnCore_bootCore_iff st).mp hCTSP
-  · exact (edfCurrentHasEarliestDeadlineOnCore_bootCore_iff st).mp hEDF
   · exact (contextMatchesCurrentOnCore_bootCore_iff st).mp hCMC
   · exact (runnableThreadsAreTCBsOnCore_bootCore_iff st).mp hRAT
   · exact (schedulerPriorityMatchOnCore_bootCore_iff st).mp hSPM
@@ -1153,13 +1040,12 @@ theorem default_schedulerInvariant_perCore (c : CoreId) :
       tid ∉ ((default : SystemState).scheduler.runQueueOnCore c) := by
     intro tid hMem
     exact hNotMemList tid ((RunQueue.mem_toList_iff_mem _ tid).2 hMem)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [queueCurrentConsistentOnCore, hCur]
   · simp only [runQueueUniqueOnCore, hRQ, RunQueue.toList_empty]; exact List.nodup_nil
   · simp only [currentThreadValidOnCore, hCur]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · simp only [currentTimeSlicePositiveOnCore, hCur]
-  · simp only [edfCurrentHasEarliestDeadlineOnCore, hCur]
   · simp only [contextMatchesCurrentOnCore, hCur]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · intro tid hMem; exact absurd hMem (hNotMem tid)
@@ -1272,14 +1158,6 @@ theorem currentTimeSlicePositiveOnCore_frame {st st' : SystemState} {c : CoreId}
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   unfold currentTimeSlicePositiveOnCore; simp only [hCur, hTcb]
 
-theorem edfCurrentHasEarliestDeadlineOnCore_frame {st st' : SystemState} {c : CoreId}
-    (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c)
-    (hRQ : st'.scheduler.runQueueOnCore c = st.scheduler.runQueueOnCore c)
-    (hObj : st'.objects = st.objects) :
-    edfCurrentHasEarliestDeadlineOnCore st' c ↔ edfCurrentHasEarliestDeadlineOnCore st c := by
-  have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
-  unfold edfCurrentHasEarliestDeadlineOnCore; simp only [hCur, hRQ, hTcb]
-
 theorem contextMatchesCurrentOnCore_frame {st st' : SystemState} {c : CoreId}
     (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c)
     (hRegs : st'.machine.regsOnCore c = st.machine.regsOnCore c)
@@ -1376,7 +1254,7 @@ theorem schedulerInvariant_perCore_frame {st st' : SystemState} {c : CoreId}
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   simp only [schedulerInvariant_perCore, queueCurrentConsistentOnCore, runQueueUniqueOnCore,
     currentThreadValidOnCore, timeSlicePositiveOnCore, currentTimeSlicePositiveOnCore,
-    edfCurrentHasEarliestDeadlineOnCore, contextMatchesCurrentOnCore,
+    contextMatchesCurrentOnCore,
     runnableThreadsAreTCBsOnCore, schedulerPriorityMatchOnCore,
     domainTimeRemainingPositiveOnCore,
     hCur, hRQ, hDTR, hRegs, hTcb]
@@ -1499,7 +1377,7 @@ theorem schedulerInvariant_perCore_frame_idle {st st' : SystemState} {c : CoreId
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   simp only [schedulerInvariant_perCore, queueCurrentConsistentOnCore, runQueueUniqueOnCore,
     currentThreadValidOnCore, timeSlicePositiveOnCore, currentTimeSlicePositiveOnCore,
-    edfCurrentHasEarliestDeadlineOnCore, contextMatchesCurrentOnCore,
+    contextMatchesCurrentOnCore,
     runnableThreadsAreTCBsOnCore, schedulerPriorityMatchOnCore,
     domainTimeRemainingPositiveOnCore,
     hCurNone', hCurNone, hRQ, hDTR, hTcb]
@@ -1624,10 +1502,9 @@ theorem schedulerInvariant_smp_extended_of_bootCore_and_idle_frame {st st' : Sys
 -- ============================================================================
 --
 -- Per plan §5.6, the per-core scheduler invariant aggregate ALSO names
--- three cross-subsystem predicates: `schedContextRunQueueConsistent_perCore`
+-- two cross-subsystem predicates: `schedContextRunQueueConsistent_perCore`
 -- (the per-core analog of `CrossSubsystem.schedContextRunQueueConsistent`),
--- `priorityInheritance_perCore` (the per-core analog of
--- `PriorityInheritance.blockingAcyclic`), and a new
+-- and a new
 -- `activeDomainOnCore_isInDomainSchedule` (no single-core counterpart).
 -- These cross the SM4.C / SM4.D boundary slightly (since
 -- `schedContextRunQueueConsistent` lives in `CrossSubsystem.lean`), but
@@ -1646,19 +1523,6 @@ def schedContextRunQueueConsistent_perCore (st : SystemState) (c : CoreId) : Pro
       ∀ scId, tcb.schedContextBinding.scId? = some scId →
         ∃ sc, st.getSchedContext? scId = some sc ∧
           sc.budgetRemaining.val > 0
-
-/-- SM4.C (plan §5.6): per-core form of
-`PriorityInheritance.blockingAcyclic`.  The blocking graph is built from
-the entire object store (cross-core IPC means any thread can block on
-any endpoint), so this predicate is **genuinely system-wide**: the per-
-core form is the same global blocking-acyclic property, exposed under a
-`(c : CoreId)`-parameterised signature for compositional convenience.
-
-This is honest about the predicate's *zero* core dependence (the body
-deliberately ignores `_c`); when SM5+ introduces genuinely per-core
-blocking sub-graphs, this signature is the migration seam. -/
-def priorityInheritance_perCore (st : SystemState) (_c : CoreId) : Prop :=
-  PriorityInheritance.blockingAcyclic st
 
 /-- SM4.C (plan §5.6): the active domain on core `c` is one of the domains
 listed in the (system-wide) domain schedule.  Plan-named new predicate;
@@ -1688,13 +1552,6 @@ theorem schedContextRunQueueConsistent_perCore_bootCore_iff (st : SystemState) :
   unfold schedContextRunQueueConsistent_perCore schedContextRunQueueConsistent
   simp only [SystemState.getTcb?_eq_some_iff, SystemState.getSchedContext?_eq_some_iff]
 
-/-- WS-SM SM4.C: at any core, `priorityInheritance_perCore` is the global
-`PriorityInheritance.blockingAcyclic`.  This holds by definition (the
-per-core form ignores its `c` parameter), surfaced as a named bridge for
-consumers reasoning at the global vs per-core abstraction. -/
-theorem priorityInheritance_perCore_iff (st : SystemState) (c : CoreId) :
-    priorityInheritance_perCore st c ↔ PriorityInheritance.blockingAcyclic st := Iff.rfl
-
 -- ============================================================================
 -- §9.2  Default-state for the cross-subsystem per-core predicates
 -- ============================================================================
@@ -1708,14 +1565,6 @@ theorem default_schedContextRunQueueConsistent_perCore (c : CoreId) :
     (default_state_perCoreInitialized c).2.1
   rw [hRQ, RunQueue.toList_empty] at hMem
   exact absurd hMem List.not_mem_nil
-
-/-- The freshly-booted system satisfies `priorityInheritance_perCore` on every
-core (the empty object store has no blocking edges, so `blockingAcyclic`
-holds vacuously — same proof as `CrossSubsystem.default_blockingAcyclic`
-which is established by `default_crossSubsystemInvariant`). -/
-theorem default_priorityInheritance_perCore (c : CoreId) :
-    priorityInheritance_perCore (default : SystemState) c :=
-  (crossSubsystemInvariant_to_blockingAcyclic _ default_crossSubsystemInvariant)
 
 /-- The freshly-booted system satisfies `activeDomainOnCore_isInDomainSchedule`
 on every core: the default state's `domainSchedule = []` discharges the
@@ -1744,60 +1593,6 @@ theorem schedContextRunQueueConsistent_perCore_frame {st st' : SystemState} {c :
   unfold schedContextRunQueueConsistent_perCore
   simp only [hRQ, hTcb, hSc]
 
-/-- Private helper: `blockingChain` is congruent under `objects` equality
-for any fuel.  Proved by induction on fuel — the recursion only reads
-`st.objects[…]?`, so `objects` equality propagates structurally through
-the chain walk.  Used by `priorityInheritance_perCore_frame`. -/
-private theorem blockingChain_objects_congr
-    {st st' : SystemState} (hObj : st'.objects = st.objects)
-    (tid : SeLe4n.ThreadId) (fuel : Nat) :
-    PriorityInheritance.blockingChain st' tid fuel =
-    PriorityInheritance.blockingChain st tid fuel := by
-  induction fuel generalizing tid with
-  | zero => rfl
-  | succ fuel' ih =>
-    unfold PriorityInheritance.blockingChain
-    -- `blockingChain` walks through `getTcb?`, so the congruence it needs is the
-    -- accessor's frame and the case analysis is the accessor's two arms: the
-    -- six non-TCB constructors this proof used to enumerate are all the one
-    -- `none`.
-    have hLookup : st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj tid
-    cases h : st.getTcb? tid with
-    | none => simp [hLookup, h]
-    | some tcb =>
-      cases hIpc : tcb.ipcState with
-      | ready => simp [hLookup, h, hIpc]
-      | blockedOnSend _ => simp [hLookup, h, hIpc]
-      | blockedOnReceive _ => simp [hLookup, h, hIpc]
-      | blockedOnNotification _ => simp [hLookup, h, hIpc]
-      | blockedOnReply _ srv =>
-        cases srv with
-        | none => simp [hLookup, h, hIpc]
-        | some server =>
-          simp only [hLookup, h, hIpc]
-          exact congrArg (server :: ·) (ih server)
-      | blockedOnCall _ => simp [hLookup, h, hIpc]
-
-/-- Frame lemma for `priorityInheritance_perCore`: depends on the object store
-alone.  Proved substantively via `blockingChain_objects_congr` (structural
-induction on fuel — the chain walk only reads `st.objects[…]?`); the walk's
-default fuel is the store's size (WS-UC UC2), so the one equality covers both
-the walk and its fuel. -/
-theorem priorityInheritance_perCore_frame {st st' : SystemState} {c : CoreId}
-    (hObj : st'.objects = st.objects) :
-    priorityInheritance_perCore st' c ↔ priorityInheritance_perCore st c := by
-  unfold priorityInheritance_perCore PriorityInheritance.blockingAcyclic
-  have hChain : ∀ tid : SeLe4n.ThreadId,
-      PriorityInheritance.blockingChain st' tid st'.objects.size =
-      PriorityInheritance.blockingChain st tid st.objects.size := by
-    intro tid
-    rw [blockingChain_objects_congr hObj tid st'.objects.size, hObj]
-  constructor
-  · intro hAcy tid hMem
-    exact hAcy tid (hChain tid ▸ hMem)
-  · intro hAcy tid hMem
-    exact hAcy tid ((hChain tid).symm ▸ hMem)
-
 /-- Frame lemma for `activeDomainOnCore_isInDomainSchedule`: depends on core
 `c`'s active-domain slot and the system-wide `domainSchedule`. -/
 theorem activeDomainOnCore_isInDomainSchedule_frame {st st' : SystemState} {c : CoreId}
@@ -1813,13 +1608,12 @@ theorem activeDomainOnCore_isInDomainSchedule_frame {st st' : SystemState} {c : 
 
 /-- WS-SM SM4.C (plan §5.6, comprehensive): the **cross-subsystem** per-core
 scheduler invariant.  Composes the extended per-core aggregate (§3.5) with
-the three plan §5.6 cross-subsystem conjuncts.  This is the most complete
+the two plan §5.6 cross-subsystem conjuncts.  This is the most complete
 per-core scheduler invariant in SM4.C; SM5 will preserve this in its
 per-core scheduler operations. -/
 def schedulerInvariant_perCore_crossSubsystem (st : SystemState) (c : CoreId) : Prop :=
   schedulerInvariant_perCore_extended st c ∧
   schedContextRunQueueConsistent_perCore st c ∧
-  priorityInheritance_perCore st c ∧
   activeDomainOnCore_isInDomainSchedule st c
 
 /-- System-wide SMP form of the cross-subsystem per-core invariant. -/
@@ -1845,13 +1639,9 @@ theorem schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsist
     {st : SystemState} {c : CoreId} (h : schedulerInvariant_perCore_crossSubsystem st c) :
     schedContextRunQueueConsistent_perCore st c := h.2.1
 
-theorem schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
-    {st : SystemState} {c : CoreId} (h : schedulerInvariant_perCore_crossSubsystem st c) :
-    priorityInheritance_perCore st c := h.2.2.1
-
 theorem schedulerInvariant_perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule
     {st : SystemState} {c : CoreId} (h : schedulerInvariant_perCore_crossSubsystem st c) :
-    activeDomainOnCore_isInDomainSchedule st c := h.2.2.2
+    activeDomainOnCore_isInDomainSchedule st c := h.2.2
 
 /-- WS-SM SM4.C: the cross-subsystem per-core invariant at the boot core
 follows from `schedulerInvariantBundleExtended` + `crossSubsystemInvariant`
@@ -1863,19 +1653,16 @@ theorem crossSubsystemInvariant_to_perCore_crossSubsystem_bootCore {st : SystemS
     (hCSI : crossSubsystemInvariant st)
     (hADS : activeDomainOnCore_isInDomainSchedule st bootCoreId) :
     schedulerInvariant_perCore_crossSubsystem st bootCoreId := by
-  refine ⟨schedulerInvariantBundleExtended_to_perCore_extended_bootCore hExt, ?_, ?_, hADS⟩
-  · exact (schedContextRunQueueConsistent_perCore_bootCore_iff st).mpr
-      (crossSubsystemInvariant_to_schedContextRunQueueConsistent _ hCSI)
-  · exact (priorityInheritance_perCore_iff st bootCoreId).mpr
-      (crossSubsystemInvariant_to_blockingAcyclic _ hCSI)
+  refine ⟨schedulerInvariantBundleExtended_to_perCore_extended_bootCore hExt, ?_, hADS⟩
+  exact (schedContextRunQueueConsistent_perCore_bootCore_iff st).mpr
+    (crossSubsystemInvariant_to_schedContextRunQueueConsistent _ hCSI)
 
 /-- The freshly-booted system satisfies the cross-subsystem per-core invariant
-on every core (composes the extended and the 3 cross-subsystem defaults). -/
+on every core (composes the extended and the 2 cross-subsystem defaults). -/
 theorem default_schedulerInvariant_perCore_crossSubsystem (c : CoreId) :
     schedulerInvariant_perCore_crossSubsystem (default : SystemState) c :=
   ⟨default_schedulerInvariant_perCore_extended c,
    default_schedContextRunQueueConsistent_perCore c,
-   default_priorityInheritance_perCore c,
    default_activeDomainOnCore_isInDomainSchedule c⟩
 
 /-- The freshly-booted system satisfies the system-wide SMP cross-subsystem
@@ -1910,13 +1697,12 @@ theorem schedulerInvariant_perCore_holds_if_idle (st : SystemState) (c : CoreId)
       tid ∉ (st.scheduler.runQueueOnCore c) := by
     intro tid hMem
     exact hNotMemList tid ((RunQueue.mem_toList_iff_mem _ tid).2 hMem)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [queueCurrentConsistentOnCore, hCurNone]
   · simp only [runQueueUniqueOnCore, hRQEmpty]; exact List.nodup_nil
   · simp only [currentThreadValidOnCore, hCurNone]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · simp only [currentTimeSlicePositiveOnCore, hCurNone]
-  · simp only [edfCurrentHasEarliestDeadlineOnCore, hCurNone]
   · simp only [contextMatchesCurrentOnCore, hCurNone]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · intro tid hMem; exact absurd hMem (hNotMem tid)
@@ -1934,39 +1720,6 @@ theorem schedulerInvariant_perCore_holds_if_idle_default
   schedulerInvariant_perCore_holds_if_idle st c hCurNone
     (hRQEqEmpty ▸ RunQueue.toList_empty)
     hDTRPos
-
-/-- WS-SM SM4.C: **the per-operation SMP-preservation composition** — the
-SM5 migration bridge for any boot-core scheduler operation.
-
-Given:
-  * `hBoot'` : the boot core's per-core invariant has been re-established
-    post-operation (typically from
-    `schedulerInvariantBundleFull_to_perCore_bootCore` applied to the
-    existing single-core preservation theorem), AND
-  * `hNonBootIdle` : every non-boot core is idle in the
-    `schedulerInvariant_perCore_holds_if_idle` sense on the post-state
-    (holds by construction for any boot-core-only operation under the
-    SM4.B setter discipline, since non-boot cores' slots are unchanged
-    from their default idle initial values).
-
-This composition cleanly avoids the frame-equality hypotheses
-(`hFrameRQ`, `hFrameDTR`, `hFrameObj`) of `_smp_of_bootCore_and_idle_frame`,
-making it applicable to operations that *do* change `objects` or
-`machine.regs` (e.g., `schedule`'s context restore) — for non-boot idle
-cores, those changes are simply invisible. -/
-theorem schedulerInvariant_smp_of_bootCore_preservation
-    {st' : SystemState}
-    (hBoot' : schedulerInvariant_perCore st' bootCoreId)
-    (hNonBootIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    schedulerInvariant_smp st' := by
-  intro c
-  by_cases hc : c = bootCoreId
-  · subst hc; exact hBoot'
-  · obtain ⟨hCN, hRQE, hDTR⟩ := hNonBootIdle c hc
-    exact schedulerInvariant_perCore_holds_if_idle st' c hCN hRQE hDTR
 
 /-- The extended analog of `schedulerInvariant_smp_of_bootCore_preservation`.
 For non-boot cores, the extended invariant holds when the core is fully
@@ -2065,7 +1818,7 @@ theorem allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks {st st' : SystemS
 /-- General frame lemma: `allThreadsTimeSlicePositive` is preserved by any
 transition whose object writes preserve every thread's `timeSlice` field.  Every
 SM5 transition *except* the budget tick satisfies this (writes to `ipcState` /
-`registerContext` / `pipBoost` / `schedContextBinding` / SchedContext fields
+`registerContext` / `schedContextBinding` / SchedContext fields
 never touch `timeSlice`); the budget tick has its own dedicated preservation. -/
 theorem allThreadsTimeSlicePositive_frame {st st' : SystemState}
     (hTcb : ∀ tid tcb', st'.getTcb? tid = some tcb' →

@@ -788,12 +788,12 @@ end EndpointFlowPolicy
 -- ============================================================================
 
 /-- WS-I2/R-16: Ownership metadata for optional memory projection, held as
-data: each owned region `[base, limit)` with its owning domain's id, and each
+data: each owned region `[base, limit)` with its owning domain, and each
 domain's label. -/
 structure MemoryDomainOwnership where
   /-- The owned regions, as `(base, limit, domain)`; the first that holds an
       address owns it. -/
-  regions : Array (Nat × Nat × Nat) := #[]
+  regions : Array (Nat × Nat × SeLe4n.DomainId) := #[]
   /-- Each domain's label, by domain id. -/
   domainLabels : LabelMap
 
@@ -802,7 +802,7 @@ namespace MemoryDomainOwnership
 /-- The domain owning `paddr`, if any region holds it. -/
 def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
   (o.regions.find? (fun r => decide (r.1 ≤ paddr.toNat) && decide (paddr.toNat < r.2.1))).map
-    (fun r => ⟨r.2.2⟩)
+    (fun r => r.2.2)
 
 /-- A domain's label. -/
 def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=

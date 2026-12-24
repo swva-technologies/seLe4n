@@ -120,7 +120,7 @@ structure PlatformConfig where
       Every configured thread is installed `.Inactive` (`bootSafeTcbCheck`); a
       thread named here is the one the first scheduling point of its core may
       dispatch.  A name that is not a stored, inactive, unqueued thread with a
-      positive time slice and no inherited boost refuses the boot.  Empty by
+      positive time slice refuses the boot.  Empty by
       default, so every configuration that predates the field boots exactly as
       it did.  A platform binding supplies its own
       (`Platform.FFI.bindPlatformConfig`: the labeling's two separation
@@ -954,12 +954,10 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
       check requires all three links empty); `schedContextBinding`,
       `timeoutBudget` — SchedContext ids and the donation owner;
       `replyObject`, `pendingReceiveReply` — reply object ids; `ntfnPrevCode`,
-      `ntfnNextCode` (WS-ZA ZA4.4) — thread ids, the notification-queue links;
-      `replyWaiterPrevCode`, `replyWaiterNextCode`, `replyWaitersHeadCode`
-      (WS-ZA ZA4.6) — thread ids, the reply-waiter links and queue head.
+      `ntfnNextCode` (WS-ZA ZA4.4) — thread ids, the notification-queue links.
     * `priority`, `domain`, `ipcBuffer` (a virtual address), `ipcState`,
-      `threadState`, `timeSlice`, `deadline`, `registerContext`,
-      `maxControlledPriority`, `pipBoost`, `timedOut`,
+      `threadState`, `timeSlice`, `registerContext`,
+      `maxControlledPriority`, `timedOut`,
       `cpuAffinity` (a core), `pendingFault` (addresses, syndromes and a
       register window), `pendingMessage` (registers, a badge and a label:
       an `IpcMessage` holds no capability) and the blocked-sender fields `ipcBadge`, `ipcBadged`,
@@ -971,23 +969,21 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
 def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
   match tcb with
   | ⟨tid, _priority, _domain, spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
-     _timeSlice, _deadline, queuePrevCode, queuePPrevTag, queueNextCode, _pendingMessage, _registerContext,
+     _timeSlice, queuePrevCode, queuePPrevTag, queueNextCode, _pendingMessage, _registerContext,
      boundNotificationCode, scBindingScCode, scBindingOwnerCode, timeoutBudget,
-     _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, replyObjectCode,
+     _maxControlledPriority, _timedOut, _cpuAffinity, replyObjectCode,
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, ntfnPrevCode, ntfnNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
-     replyWaiterPrevCode, replyWaiterNextCode, replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
+     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word, read under its tag.
-     queuePPrevThread,
-     -- The replier word names a thread only under the reply tag, like the object word.
-     _ipcReplierCode⟩ =>
+     queuePPrevThread⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[0]'(by simp))) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[1]'(by simp))) ||
@@ -1007,10 +1003,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     (SeLe4n.ReplyId.ofLinkCode pendingReceiveReplyCode).any
       (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
     (SeLe4n.ThreadId.ofLinkCode ntfnNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode replyWaiterNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode replyWaiterPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode replyWaitersHeadCode).any SeLe4n.Kernel.isIdleThreadId
+    (SeLe4n.ThreadId.ofLinkCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId
 
 /-- PR #889 review round 8: the TCB reference check in projection form —
     the same Boolean, read off the fields rather than the constructor.  Proved
@@ -1037,10 +1030,7 @@ theorem tcbReferencesReservedIdleSlot_def (tcb : TCB) :
        tcb.replyObject.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
        tcb.pendingReceiveReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
        tcb.ntfnNext.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.ntfnPrev.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.replyWaiterNext.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.replyWaiterPrev.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.replyWaitersHead.any SeLe4n.Kernel.isIdleThreadId) :=
+       tcb.ntfnPrev.any SeLe4n.Kernel.isIdleThreadId) :=
   rfl
 
 /-- **WS-SX SX53.3 part 3.4: some top-level entry below `n` names an idle
@@ -1127,12 +1117,13 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
      _refillSlot5Amount, _refillSlot5EligibleAt, _refillSlot6Amount, _refillSlot6EligibleAt,
      _refillSlot7Amount, _refillSlot7EligibleAt,
      boundThreadCode, scReplyCode, _isActive,
-     releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
+     releaseNextCode, _releaseCoreCode, _releaseAt, releasePrevCode, _consumed, _yieldFromCode,
      _notificationCode⟩ =>
     SeLe4n.Kernel.isIdleObjId scId.toObjId ||
-    -- **WS-ZA ZA6.3**: and its release-queue successor, which names a scheduling
-    -- context by its id (`0` is none).
+    -- **WS-ZA ZA6.3**: and its release-queue neighbours, which name scheduling
+    -- contexts by their ids (`0` is none).
     (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releaseNextCode⟩) ||
+    (releasePrevCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releasePrevCode⟩) ||
     (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ReplyId.ofLinkCode scReplyCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
 
@@ -2682,10 +2673,10 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     would claim a place on that core's queue the queue does not give it).
 
     Unconstrained, and why: the scheduling parameters (`priority`, `domain`,
-    `timeSlice`, `deadline`, `maxControlledPriority`, `cpuAffinity`) and the
+    `timeSlice`, `maxControlledPriority`, `cpuAffinity`) and the
     address-space fields (`cspaceRoot`, `vspaceRoot`, `ipcBuffer`,
     `boundNotification`) are the deployment's to choose;
-    `tid` is pinned to the slot by `PlatformConfig.wellFormed`; `pipBoost`,
+    `tid` is pinned to the slot by `PlatformConfig.wellFormed`;
     `timedOut` and `registerContext` are zero-valued
     by their own defaults and a config that sets them describes a thread mid
     flight, which `threadState = .Inactive` already excludes.  The fault record
@@ -2697,12 +2688,8 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     notification-waiter invariant requires every thread blocked on no
     notification to hold none (as seL4 clears `tcbEPNext`/`tcbEPPrev` on
     dequeue), so a boot TCB carrying one is refused; the run-queue
-    fields (`runPrio`, `runPrevCode`, `runNextCode`, `runBucketPrevCode`,
-    `runBucketNextCode`) likewise are read only while `runCoreCode` names a
-    core, and the enqueue that sets it writes them all.  The reply-waiter
-    fields (WS-ZA ZA4.6) must be empty: a boot thread is reply-blocked on no
-    server, so the reply-waiter invariant gives it no links, and no thread is
-    reply-blocked on it, so its own queue is empty with a count of zero.  The
+    fields (`runPrio`, `runPrevCode`, `runNextCode`) likewise are read only while
+    `runCoreCode` names a core, and the enqueue that sets it writes them all.  The
     blocked-sender fields (`ipcBadge`, `ipcBadged`, `ipcCanGrant`,
     `ipcFaultSend`, WS-ZA ZA4.7) are read only while the thread is blocked
     on a send or call, and the send or fault that blocks it writes them all.
@@ -2711,14 +2698,14 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
 def bootSafeTcbCheck (tcb : TCB) : Bool :=
   match tcb with
   | ⟨_tid, _priority, _domain, _spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
-     _timeSlice, _deadline, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
+     _timeSlice, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode, _timeoutBudget,
-     _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, _replyObject,
+     _maxControlledPriority, _timedOut, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _ntfnPrevCode, _ntfnNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
-     _replyWaiterPrevCode, _replyWaiterNextCode, _replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
+     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
@@ -2727,7 +2714,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread, _ipcReplierCode⟩ =>
+     _queuePPrevThread⟩ =>
     tcb.pendingMessage.isNone && decide (tcb.ipcState = .ready) &&
     tcb.queueNext.isNone && tcb.queuePrev.isNone && tcb.queuePPrev.isNone &&
     tcb.timeoutBudget.isNone &&
@@ -2737,8 +2724,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
     decide (tcb.threadState = .Inactive) &&
     decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
     tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
-    tcb.replyWaiterPrev.isNone && tcb.replyWaiterNext.isNone &&
-    tcb.replyWaitersHead.isNone && decide (tcb.replyWaitersCount = 0) &&
     tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
     decide (tcb.taintWords = {}) &&
     decide (tcb.yieldToCode = 0) &&
@@ -2755,8 +2740,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
        decide (tcb.threadState = .Inactive) &&
        decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
        tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
-       tcb.replyWaiterPrev.isNone && tcb.replyWaiterNext.isNone &&
-       tcb.replyWaitersHead.isNone && decide (tcb.replyWaitersCount = 0) &&
        tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
        decide (tcb.taintWords = {}) &&
        decide (tcb.yieldToCode = 0) &&
@@ -2824,7 +2807,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
      _refillSlot5Amount, _refillSlot5EligibleAt, _refillSlot6Amount, _refillSlot6EligibleAt,
      _refillSlot7Amount, _refillSlot7EligibleAt,
      _boundThread, _scReply, _isActive,
-     _releaseNextCode, _releaseCoreCode, _releaseAt, _consumed, _yieldFromCode,
+     _releaseNextCode, _releaseCoreCode, _releaseAt, _releasePrevCode, _consumed, _yieldFromCode,
      _notificationCode⟩ =>
     sc.period.isPositive &&
     decide (sc.budget.val ≤ sc.period.val) &&
@@ -3003,8 +2986,6 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
-      tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
-      tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none) ∧
     -- WS-BP BP3.2: a configured VSpaceRoot is a thread's — admitted iff
     -- bootSafeUserVSpaceRoot (a user ASID, no mappings)
@@ -3053,11 +3034,11 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   | tcb tcb =>
     simp only [bootSafeObjectCheck, bootSafeTcbCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h4b⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, hRun⟩, hNP⟩, hNN⟩,
-      hWP⟩, hWN⟩, hWH⟩, hWC⟩, hSC⟩, hSL⟩, -⟩, hYield⟩, hFault⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h4b⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, hRun⟩, hNP⟩, hNN⟩,
+      hSC⟩, hSL⟩, -⟩, hYield⟩, hFault⟩ := h
     exact ⟨fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he,
-           fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4, Option.eq_none_of_isNone h4b, Option.eq_none_of_isNone h5, h6, Option.eq_none_of_isNone h7, Option.eq_none_of_isNone h8, h9, hRun, Option.eq_none_of_isNone hNP, Option.eq_none_of_isNone hNN, Option.eq_none_of_isNone hWP, Option.eq_none_of_isNone hWN, Option.eq_none_of_isNone hWH, hWC, bootSpaceSlotsSafe_of_check hSC hSL, hYield, Option.eq_none_of_isNone hFault⟩,
+           fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, h2, Option.eq_none_of_isNone h3, Option.eq_none_of_isNone h4, Option.eq_none_of_isNone h4b, Option.eq_none_of_isNone h5, h6, Option.eq_none_of_isNone h7, Option.eq_none_of_isNone h8, h9, hRun, Option.eq_none_of_isNone hNP, Option.eq_none_of_isNone hNN, bootSpaceSlotsSafe_of_check hSC hSL, hYield, Option.eq_none_of_isNone hFault⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he⟩
   | vspaceRoot vsr =>
@@ -3146,8 +3127,6 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
-      tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
-      tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none) ∧
     (∀ vs, obj = .vspaceRoot vs →
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot vs) ∧
@@ -4637,21 +4616,21 @@ def undeclaredAffinityBootError : String :=
 def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : TCB) : Bool :=
   match tcb with
   | ⟨_tid, _priority, _domain, _spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
-     _timeSlice, _deadline, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
+     _timeSlice, _queuePrev, _queuePPrev, _queueNext, _pendingMessage,
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode, _timeoutBudget,
-     _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, _replyObject,
+     _maxControlledPriority, _timedOut, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _ntfnPrevCode, _ntfnNextCode,
-     _runCoreCode, _runPrio, _runPrevCode, _runNextCode, _runBucketPrevCode, _runBucketNextCode,
-     _replyWaiterPrevCode, _replyWaiterNextCode, _replyWaitersHeadCode, _replyWaitersCount, _ipcStateCode,
+     _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
+     _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread, _ipcReplierCode⟩ =>
+     _queuePPrevThread⟩ =>
     match tcb.cpuAffinity with
     | some c => cores.contains c
     | none   => true
@@ -5932,7 +5911,7 @@ theorem bootFromPlatformWithIdleThreads_currentThreadInActiveDomain (config : Pl
     invariant bundle (all 9 conjuncts), not merely the base triad — the stronger
     soundness claim that the installed idle-thread state is a fully scheduler-valid
     boot state.  The `∀ tid ∈ runnable` conjuncts (`timeSlicePositive`,
-    `edfCurrentHasEarliestDeadline`'s inner quantifier, `runnableThreadsAreTCBs`,
+    `runnableThreadsAreTCBs`,
     `schedulerPriorityMatch`) hold vacuously (empty run queue);
     `currentTimeSlicePositive` via the idle TCB's `timeSlice = 5`;
     `contextMatchesCurrent` because the boot machine registers and the idle TCB's
@@ -5964,7 +5943,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
     rw [foldl_installIdleThread_domainSchedule, bootFromPlatform_scheduler_eq]
     decide
   refine ⟨bootFromPlatformWithIdleThreads_schedulerInvariantBundle config,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- timeSlicePositive (vacuous: empty run queue)
     intro tid hMem
     rw [hNil] at hMem
@@ -5972,11 +5951,6 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
   · -- currentTimeSlicePositive (idle TCB timeSlice = 5 > 0)
     simp only [SeLe4n.Kernel.currentTimeSlicePositive, hCur.1, hCur.2]
     decide
-  · -- edfCurrentHasEarliestDeadline (vacuous inner: empty run queue)
-    simp only [SeLe4n.Kernel.edfCurrentHasEarliestDeadline, hCur.1, hCur.2]
-    intro tid hMem
-    rw [hNil] at hMem
-    exact (List.not_mem_nil hMem).elim
   · -- contextMatchesCurrent (machine.regs = default = idle.registerContext)
     exact SeLe4n.Kernel.contextMatchesCurrent_of_regs_eq hCur.1 hCur.2 (hRegs.trans rfl)
   · -- runnableThreadsAreTCBs (vacuous: empty run queue)
@@ -6075,8 +6049,6 @@ def bootSafeObject (obj : KernelObject) : Prop :=
     -- PR #932 review: and on no notification queue (seL4 clears both links
     -- on dequeue; the notification-waiter invariant requires it).
     tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
-    tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
-    tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
     -- and its space slots hold safe capabilities and no link.
     bootSpaceSlotsSafe tcb ∧
     -- WS-ZA ZA6.6: and it has yielded to no context.
@@ -6151,8 +6123,6 @@ def bootTcbShape (tcb : TCB) : Prop :=
   tcb.replyObject = none ∧
   tcb.pendingReceiveReply = none ∧
   tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
-  tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
-  tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
   bootSpaceSlotCapsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none
 
 /-- **The boot shape off the derivation links**: what the proof-layer bundle
@@ -6243,13 +6213,13 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
       let r := t.2.2.2.2.2.2.2.2.2.2.2.2
       ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1, t.2.2.2.2.2.2.1,
        t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.1,
-       r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2.1, r.2.2.2.2.2.1.1, r.2.2.2.2.2.2⟩,
+       r.1, r.2.1.1, r.2.2⟩,
     fun vs hEq =>
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
     h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     fun f e => absurd e (h.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2 p)⟩,
    fun cn hEq => (h.2.2.1 cn hEq).2.2.2,
-   fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2⟩
+   fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.2.2.2.2.1.2⟩
 
 /-- **WS-BP BP3.5**: the binding's boot root has the boot shape — every arm
     but the VSpace one is vacuous, and that one is the per-mapping facts its
@@ -6287,7 +6257,7 @@ theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId
 theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       (bootSpaceSlotsSafe_of_check (readyIdleThread_spaceSlotCaps_safe c) (by simp [TCB.spaceLinksClear, readyIdleThread,
         createIdleThread])).1, rfl, rfl⟩
   · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
@@ -6696,7 +6666,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         cases o with
         | cnode cn => exact ((hBS oid _ hObj).2.2.1 cn rfl).2.1 slot cap badge hSlotLookup hBadge
         | tcb t =>
-          exact ((hBS oid _ hObj).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+          exact ((hBS oid _ hObj).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.1.1
             slot cap badge hSlotLookup hBadge
         | _ => simp [KernelObject.slotCap] at hSlotLookup
     · -- blockedThreadsPendingMessageConsistent
@@ -6746,7 +6716,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       -- pendingReceiveReplyWellFormed (17th, vacuous — boot TCBs have
       -- pendingReceiveReply = none).
       refine ⟨⟨⟨fun tid tcb rid hObj hRep => ?_, fun rid r tid hObj hCaller => ?_⟩,
-         fun tid tcb ep rt hObj hIpc => ?_⟩,
+         fun tid tcb ep hObj hIpc => ?_⟩,
         ⟨fun tid tcb rid hObj hRep => ?_,
          fun tid₁ _ tcb₁ _ _ hObj₁ _ hRep₁ _ => ?_,
          fun tidS tcbS ridS hObjS hRepS => ?_⟩,
@@ -6813,7 +6783,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.1] at hIpc; cases hIpc
       · intro tid tcb _ hObj hIpc
         rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.1] at hIpc; cases hIpc
-      · intro tid tcb _ _ hObj hIpc
+      · intro tid tcb _ hObj hIpc
         rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.1] at hIpc; cases hIpc
       · intro tid tcb _ hObj hIpc
         rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.1] at hIpc; cases hIpc
@@ -6845,9 +6815,9 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.1
     · intro oid root v p perms hObj hMap
       exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.2
-  -- 8. crossSubsystemInvariant (Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 10 predicates)
+  -- 8. crossSubsystemInvariant (Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 9 predicates)
   have hCrossBundle : crossSubsystemInvariant ist.state := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · -- registryEndpointValid
       exact registryEndpointValid_holds _
     · -- AE5-C: registryInterfaceValid
@@ -6886,33 +6856,6 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       intro tid _ tcb hObj scId hBinding
       rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.2.2.2.2.2.1] at hBinding
       simp [SchedContextBinding.scId?] at hBinding
-    · -- AF1-B7: blockingAcyclic — all TCBs have ipcState = .ready at boot
-      intro tid hMem
-      -- blockingChain uses fuel = objects.size. If fuel = 0, chain = [].
-      -- If fuel > 0, use step lemma: chain = match blockingServer tid with ...
-      -- All boot TCBs have .ready ipcState → blockingServer = none → chain = []
-      cases hF : ist.state.objects.size with
-      | zero =>
-        have : PriorityInheritance.blockingChain ist.state tid 0 = [] := rfl
-        rw [show ist.state.objects.size = 0 from hF] at hMem
-        rw [this] at hMem; simp at hMem
-      | succ n =>
-        rw [show ist.state.objects.size = n + 1 from hF] at hMem
-        rw [PriorityInheritance.blockingChain_step] at hMem
-        -- Show blockingServer returns none for tid at boot
-        have hServer : PriorityInheritance.blockingServer ist.state tid = none := by
-          -- The split stays over the store because `hBS` is a whole-store
-          -- boot-shape fact keyed by `ObjId`; `blockingServer` now reads
-          -- `getTcb?`, so the accessor is unfolded to meet it.
-          cases hObj : ist.state.objects[tid.toObjId]? with
-          | none => simp [PriorityInheritance.blockingServer, SystemState.getTcb?, hObj]
-          | some obj =>
-            cases obj with
-            | tcb tcb =>
-              have hReady := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl |>.2.1
-              simp [PriorityInheritance.blockingServer, SystemState.getTcb?, hObj, hReady]
-            | _ => simp [PriorityInheritance.blockingServer, SystemState.getTcb?, hObj]
-        simp [hServer] at hMem
     · -- AM4-F (AL6-C.hygiene): lifecycleObjectTypeLockstep at boot.
       -- The builder's `hLifecycleConsistent` already witnesses
       -- `objectTypeMetadataConsistent`, which is semantically stronger
@@ -7035,7 +6978,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       cases o with
       | tcb t =>
         show (t.yieldToCode, 0) = (0, 0)
-        rw [((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+        rw [((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.1]
       | schedContext sc =>
         show (0, sc.yieldFromCode) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.1]
@@ -7079,7 +7022,7 @@ theorem yieldLinkedNotResident_of_bootShape (ist : IntermediateState)
       cases o with
       | tcb t =>
         show t.yieldToCode = 0
-        exact ((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        exact ((hShape _ _ hO).2.2.2.1 t rfl).2.2.2.2.2.2.2.2.2.2.2.2.1
       | _ => rfl
 
 -- ============================================================================
@@ -7438,8 +7381,6 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
-      tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
-      tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none := by
   obtain ⟨_, hSafe, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   have hPlain : (bootFromPlatform config).state.objects[oid]? = some (KernelObject.tcb tcb) := by
@@ -9389,7 +9330,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     agreement with the threads' run-queue links (`runQueueRefined`, WS-ZA
     ZA4.5), and the boot core's queue boot-sound
     (`Kernel.runQueueBootSound`: distinct members, each a stored TCB with a
-    positive time slice and no inherited boost, bucketed at its own priority).
+    positive time slice, bucketed at its own priority).
 
     It is the idle boot's state and — BP7.11's point — the started boot's too:
     starting a designated thread writes one TCB that was already boot-shaped
@@ -9447,31 +9388,27 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     rw [hSch]; exact (default_state_perCoreInitialized bootCoreId).1
   have hRunnableTcb : ∀ tid, tid ∈ ist.state.scheduler.runnable →
       ∃ tcb, ist.state.objects[tid.toObjId]? = some (.tcb tcb) ∧ 0 < tcb.timeSlice ∧
-        tcb.pipBoost = none ∧
         (ist.state.scheduler.runQueueOnCore bootCoreId).priorityOf tid =
           some tcb.priority :=
     fun tid hMem => hQueue tid ((SeLe4n.Kernel.RunQueue.mem_toList_iff_mem _ _).mp hMem)
   have hSched : schedulerInvariantBundleFull ist.state := by
-    refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [queueCurrentConsistent, hCur]
     · exact hNodup
     · unfold currentThreadValid; rw [hCur]; trivial
     · intro tid hMem
-      obtain ⟨t, hObj, hPos, _, _⟩ := hRunnableTcb tid hMem
+      obtain ⟨t, hObj, hPos, _⟩ := hRunnableTcb tid hMem
       simp only [hObj]
       exact hPos
     · unfold currentTimeSlicePositive; rw [hCur]; trivial
-    · unfold edfCurrentHasEarliestDeadline; rw [hCur]; trivial
     · unfold contextMatchesCurrent; rw [hCur]; trivial
     · intro tid hMem
       obtain ⟨t, hObj, _⟩ := hRunnableTcb tid hMem
       exact ⟨t, hObj⟩
     · intro tid hMem
-      obtain ⟨t, hObj, _, hB, hPrio⟩ := hQueue tid hMem
+      obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
       simp only [hObj]
       rw [hPrio]
-      show some t.priority = some (t.priority.raisedBy t.pipBoost)
-      rw [hB]; rfl
     · unfold domainTimeRemainingPositive
       rw [hSch]
       exact (by decide : (default : SchedulerState).domainTimeRemainingOnCore bootCoreId > 0)
@@ -9514,7 +9451,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     simp only [replenishQueueValid, hE]
     exact ⟨empty_sorted, empty_sizeConsistent⟩
   · intro tid hMem
-    obtain ⟨t, hObj, _, _, hPrio⟩ := hQueue tid hMem
+    obtain ⟨t, hObj, _, hPrio⟩ := hQueue tid hMem
     simp only [hObj]
     exact hPrio
 
@@ -9673,7 +9610,7 @@ theorem faultRecordParked_of_bootShape (ist : IntermediateState)
     ist.state.faultRecordParked := by
   intro t tcb hT hF
   have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
-  have hNone := ((hShape _ _ hO).2.2.2.1 tcb rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have hNone := ((hShape _ _ hO).2.2.2.1 tcb rfl).2.2.2.2.2.2.2.2.2.2.2.2.2
   rw [hNone] at hF; cases hF
 
 theorem faultRecordParked_of_bootLinkedShape (ist : IntermediateState)
@@ -9826,9 +9763,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
           · cases hEq)
       · rcases foldl_storeIdleThread_objects_cases cores base tid _ hT with hB | ⟨c, _, hEq⟩
         · exact ((bootFromPlatformChecked_ok_bootObjectShape config base hChecked tid _ hB).1.2.2.2.1
-            t rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2.2 sl cap hc
+            t rfl).2.2.2.2.2.2.2.2.2.2.2.1.2.2 sl cap hc
         · cases hEq
-          exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2.2
+          exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.2.2.2.2.2.1.2.2
             sl cap hc
 
 end SeLe4n.Platform.Boot

@@ -14,7 +14,11 @@
 -- theorem as its `covers` field without the two modules importing each other.
 -- Nothing about the step changed in the move.
 
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Architecture.TlbShootdownProtocol
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
@@ -83,8 +87,8 @@ result where it is computed and the nested tuple is never built. -/
       -- WS-ZA ZA6.7: then the thread it resumes is activated (seL4-MCS's
       -- `activateThread`: a pending yield it made completes,
       -- `activateThreadOnCore`), before any diff or the restore target is read.
-      let st'' := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-        (PriorityInheritance.scheduleLocalSuccessorFrom caller?
+      let st'' := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+        (CoreDispatch.scheduleLocalSuccessorFrom caller?
           (dropReturnedContextCaller returnable caller? stR execCore) execCore) execCore) execCore
       -- KSC-1: a remote core is poked when the step raised its reschedule flag
       -- (`syscallDispatchCrossCoreStep_sgis_cover_diff`: the flags cover the old
@@ -114,8 +118,8 @@ theorem syscallDispatchCrossCoreStep_of_ok {ctx : LabelingContext} {execCore : C
       x6 elr spsr spEl0 x30 st = Except.ok (outcome, st')) :
     syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st =
-      let st'' := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-        (PriorityInheritance.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
+      let st'' := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+        (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
           (dropReturnedContextCaller
             (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
               (st.scheduler.currentOnCore execCore))
@@ -160,8 +164,8 @@ theorem syscallDispatchCrossCoreStep_schedulingPoint_not_current_unbound
       (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2 =
         Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance
-          (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-            (PriorityInheritance.scheduleLocalSuccessorFrom (some caller) X execCore) execCore)
+          (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+            (CoreDispatch.scheduleLocalSuccessorFrom (some caller) X execCore) execCore)
             execCore)) ∧
       ¬ (X.scheduler.currentOnCore execCore = some caller ∧ threadUnboundAt X caller = true) := by
   refine ⟨dropReturnedContextCaller true (some caller)
@@ -184,8 +188,8 @@ theorem syscallDispatchCrossCoreStep_drains_physicalWrites (ctx : LabelingContex
           x6 elr spsr spEl0 x30 st).2.pendingPhysicalWrites = [] ∧
       (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).1.2.2.2.2.2.2.1.toList =
-        (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-          (PriorityInheritance.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
+        (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+          (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
             (dropReturnedContextCaller
               (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
                 (st.scheduler.currentOnCore execCore))
@@ -243,11 +247,11 @@ step reads it: the caller's presence tested on its code, so the step builds no
 theorem scheduleLocalSuccessorFromCode_eq (callerCode : UInt64) (post : SystemState)
     (execCore : CoreId) :
     scheduleLocalSuccessorFromCode callerCode post execCore =
-      PriorityInheritance.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofLinkCode callerCode)
+      CoreDispatch.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofLinkCode callerCode)
         post execCore := by
-  rw [PriorityInheritance.scheduleLocalSuccessorFrom_eq_impl]
-  unfold scheduleLocalSuccessorFromCode PriorityInheritance.scheduleLocalSuccessorFromImpl
-    PriorityInheritance.localSuccessorNeededFrom
+  rw [CoreDispatch.scheduleLocalSuccessorFrom_eq_impl]
+  unfold scheduleLocalSuccessorFromCode CoreDispatch.scheduleLocalSuccessorFromImpl
+    CoreDispatch.localSuccessorNeededFrom
   by_cases hk : callerCode = 0 <;> simp [SeLe4n.ThreadId.ofLinkCode, hk]
 
 /-- WS-ZA ZA4: **the step with its outcome as the boundary's words**: what the
@@ -276,7 +280,7 @@ value-returning syscall builds neither its outcome nor its frame. -/
       x6 elr spsr spEl0 x30 st with
   | ((tag, w0, w1, w2, w3, w4, w5), st') =>
       let stR := Architecture.stageCallerReturnWords callerCode st' execCore tag w0 w1 w2 w3 w4 w5
-      let st1 := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+      let st1 := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (scheduleLocalSuccessorFromCode callerCode
           (dropReturnedContextCallerOfCode returnable callerCode stR execCore)
           execCore) execCore) execCore

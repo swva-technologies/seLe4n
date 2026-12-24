@@ -12,7 +12,10 @@ import SeLe4n.Kernel.Scheduler.Operations.Core
 -- below can state the bound their names claim rather than the numeral it holds.
 import SeLe4n.Kernel.Concurrency.Locks.LockSet
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Preservation
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # WS-SM SM5.D — Per-core timer tick (forward-looking theorems)
@@ -107,7 +110,7 @@ the **complete** over-approximated footprint a bracket must acquire is
 `timerTickOnCoreCompleteLockSet` (below).
 
 **WS-RR RR7.39** widened both.  Until then the extension was the single
-`runQueue ⟨bootCoreId⟩`, on the grounds that the timeout and PIP paths were
+`runQueue ⟨bootCoreId⟩`, on the grounds that the timeout paths were
 `bootCoreId`-pinned "pre-SM5.F" — true when it was written, false once SM5.F
 landed and PR #880 rounds 7 and 8 made the wakes target-aware.  A footprint that
 does not cover a write is a *false* footprint, so the extension is now **every**
@@ -270,8 +273,7 @@ core's.
 ## Why every core, and not the boot core
 
 Until WS-RR RR7.39 this set was the single `runQueue ⟨bootCoreId⟩`, on the stated
-grounds that `timeoutThread`'s re-enqueue and `revertPriorityInheritance`'s
-`updatePipBoost` were "`bootCoreId`-pinned pre-SM5.F".  SM5.F landed and PR #880
+grounds that `timeoutThread`'s re-enqueue was "`bootCoreId`-pinned pre-SM5.F".  SM5.F landed and PR #880
 rounds 7 and 8 made both wake paths **target-aware**: the replenish drain's
 `processOneReplenishmentOnCore` calls `wakeThread`, which enqueues on
 `determineTargetCore` — the woken thread's `cpuAffinity`, hence an arbitrary core
@@ -702,11 +704,11 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
 -- ============================================================================
 --
 -- `timerTickBudgetOnCore`'s bound-budget-exhausted branch invokes the
--- cross-subsystem `timeoutBlockedThreads` (IPC endpoint dequeue + PIP reversion).
+-- cross-subsystem `timeoutBlockedThreads` (IPC endpoint dequeue).
 -- To prove the per-core tick preserves the RobinHood object-store invariant
 -- (`objects.invExt` — the security-critical structural invariant SM5.B/C also
 -- proved), this section first establishes the (reusable, previously-missing)
--- preservation lemmas for that IPC-timeout chain: `revertPriorityInheritance` →
+-- preservation lemmas for that IPC-timeout chain:
 -- `timeoutThread` → `timeoutBlockedThreads`.  Each step's only object writes are
 -- `ObjectStore.insert`s (TCB / endpoint / SchedContext), all `invExt`-preserving.
 -- The timeout wakes are target-aware since PR #880 round 8 (`timeoutThread`
@@ -714,47 +716,25 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
 -- each woken thread's home core is flagged (`markRescheduleTargets`), so its
 -- `.reschedule` SGI is read off the flags with the drain's.
 
-/-- WS-SM SM5.D.5 (preservation): `revertPriorityInheritance` preserves the
-object-store invariant — each fuel step is an `updatePipBoost` (a single TCB
-`insert`, `invExt`-preserving). -/
-theorem revertPriorityInheritance_preserves_objects_invExt (st : SystemState)
-    (tid : SeLe4n.ThreadId) (fuel : Nat) (hInv : st.objects.invExt) :
-    (PriorityInheritance.revertPriorityInheritance st tid fuel).objects.invExt := by
-  induction fuel generalizing st tid with
-  | zero => simpa [PriorityInheritance.revertPriorityInheritance] using hInv
-  | succ f ih =>
-      have hst' := PriorityInheritance.updatePipBoost_preserves_objects_invExt st tid hInv
-      rw [PriorityInheritance.revertPriorityInheritance]; split
-      · exact ih _ _ hst'
-      · exact hst'
-
 /-- WS-SM SM5.D.5 (preservation): `timeoutThread` preserves the object-store
 invariant — its writes are endpointQueueRemove (preserves), the TCB `storeObject`
-(insert), `ensureRunnable` (object-neutral), and `revertPriorityInheritance`
-(preserves). -/
+(insert) and `ensureRunnable` (object-neutral). -/
 theorem timeoutThread_preserves_objects_invExt (epId : SeLe4n.ObjId) (isRecvQ : Bool)
     (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
     (r : SystemState × Option (CoreId × SgiKind)) (hInv : st.objects.invExt)
     (hStep : timeoutThread epId isRecvQ tid execCore st = .ok r) : r.1.objects.invExt := by
   -- WS-OD OD1.2: the two object writes are the abort's, so this composes
   -- `abortPendingIpcOnEndpoint_preserves_objects_invExt` rather than re-running
-  -- its case analysis; what is left here is the wake and the optional PIP
-  -- revert, both of which preserve `invExt` on the state component.
+  -- its case analysis; what is left here is the wake, which preserves
+  -- `invExt` on the state component.
   unfold timeoutThread at hStep
   split at hStep
   · simp at hStep
   · rename_i st2 hAbort
     have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    -- zeta-reduce the two `let`s so the blocking-server match is visible
-    simp only [] at hStep
-    split at hStep <;>
-      · simp only [Except.ok.injEq] at hStep
-        subst hStep
-        first
-          | (apply revertPriorityInheritance_preserves_objects_invExt
-             exact SystemState.unlinkReplyWaiter_objects_invExt _ _ _
-               (wakeThread_preserves_objects_invExt _ _ execCore hInv2))
-          | (exact wakeThread_preserves_objects_invExt _ _ execCore hInv2)
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    exact wakeThread_preserves_objects_invExt _ _ execCore hInv2
 
 /-- WS-SM SM5.D.5 (preservation): `timeoutBlockedThreads` preserves the
 object-store invariant — each fold step either keeps the state or applies
@@ -1012,7 +992,7 @@ theorem scheduleEffectiveOnCore_preserves_objects_invExt (st : SystemState) (c :
   · -- WS-SM SM5.E (folded idle): the `none` branch dispatches idle if dispatchable;
     -- `idleFallbackOnCore_objects_invExt` discharges both arms (idle / `none`) at once.
     simp only [Except.ok.injEq] at hStep; subst hStep
-    rw [SystemState.clearReschedulePendingOnCore_objects]
+    refine parkUnfundedHeadOnCore_objects_invExt _ c ?_
     exact idleFallbackOnCore_objects_invExt _ c (saveOutgoingContextOnCore_preserves_objects_invExt st c hInv)
   · split at hStep
     · split at hStep
@@ -1057,7 +1037,7 @@ theorem switchDomainOnCore_preserves_objects_invExt (st : SystemState) (c : Core
 
 /-- WS-SM SM5.D.6: a successful per-core domain switch on a non-empty schedule
 clears `currentOnCore c` (the outgoing thread is preempted and re-enqueued before
-the next domain's `chooseThread` selects a fresh current). -/
+the next domain's selection picks a fresh current). -/
 theorem switchDomainOnCore_sets_currentOnCore_none (st : SystemState) (c : CoreId)
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st')
     (hSched : st.scheduler.domainSchedule ≠ []) :
@@ -1419,8 +1399,7 @@ theorem timerTickOnCore_clears_lastTimeoutErrors (st : SystemState) (c : CoreId)
 -- in-tick domain rotation.  Domain rotation is the separate, atomic
 -- `scheduleDomainOnCore` transition (its boundary branch is `switchDomainOnCore` +
 -- `scheduleEffectiveOnCore`); `switchDomainOnCore_rotates` (§4b) is the rotation
--- witness.  This is exactly the single-core split (`timerTick` never
--- rotates; `scheduleDomain` does), and it is what keeps a running thread from
+-- witness.  The tick never rotates, and that is what keeps a running thread from
 -- outliving its domain (`currentThreadInActiveDomain` faithfulness).
 
 /-- WS-SM SM5.D.5 (the headline `timerTickOnCore_preempts_local`, plan §6.1): when
@@ -1572,11 +1551,9 @@ theorem scheduleEffectiveOnCore_independent_of_other_core (st : SystemState)
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
       refine ⟨?_, ?_⟩
-      · rw [SystemState.clearReschedulePendingOnCore_scheduler,
-          SchedulerState.clearReschedulePendingOnCore_currentOnCore,
+      · rw [parkUnfundedHeadOnCore_currentOnCore,
           idleFallbackOnCore_currentOnCore_ne _ c c' hcc, saveOutgoingContextOnCore_scheduler]
-      · rw [SystemState.clearReschedulePendingOnCore_scheduler,
-          SchedulerState.clearReschedulePendingOnCore_runQueueOnCore,
+      · rw [parkUnfundedHeadOnCore_runQueueOnCore_ne _ c c' hcc,
           idleFallbackOnCore_runQueueOnCore_ne _ c c' hcc, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -1688,7 +1665,7 @@ theorem scheduleEffectiveOnCore_objectsAgreeOffRunLinks (st : SystemState) (c : 
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      exact .trans (.of_objects_eq (SystemState.clearReschedulePendingOnCore_objects _ _))
+      exact .trans (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
         (idleFallbackOnCore_objectsAgreeOffRunLinks _ c)
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -1729,7 +1706,8 @@ theorem scheduleEffectiveOnCore_establishes_currentThreadValidOnCore (st : Syste
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      exact idleFallbackOnCore_establishes_currentThreadValidOnCore _ c
+      exact parkUnfundedHeadOnCore_currentThreadValidOnCore
+        (idleFallbackOnCore_establishes_currentThreadValidOnCore _ c)
     | some tid =>
       cases hTcb : st.getTcb? tid with
       | none => simp [hTcb] at hStep
@@ -1790,7 +1768,8 @@ theorem scheduleEffectiveOnCore_establishes_queueCurrentConsistentOnCore (st : S
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      exact idleFallbackOnCore_establishes_queueCurrentConsistentOnCore _ c
+      exact parkUnfundedHeadOnCore_queueCurrentConsistentOnCore
+        (idleFallbackOnCore_establishes_queueCurrentConsistentOnCore _ c)
     | some tid =>
       cases hTcb : st.getTcb? tid with
       | none => simp [hTcb] at hStep
@@ -1867,7 +1846,8 @@ theorem scheduleEffectiveOnCore_establishes_contextMatchesCurrentOnCore (st : Sy
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      exact idleFallbackOnCore_establishes_contextMatchesCurrentOnCore _ c
+      exact parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
+        (idleFallbackOnCore_establishes_contextMatchesCurrentOnCore _ c)
     | some tid =>
       cases hTcb : st.getTcb? tid with
       | none => simp [hTcb] at hStep
@@ -1900,7 +1880,8 @@ theorem scheduleEffectiveOnCore_runQueue_toList_subset (st : SystemState) (c : C
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
       rw [RunQueue.mem_toList_iff_mem] at hx ⊢
-      have hm := idleFallbackOnCore_runQueueOnCore_mem _ c x hx
+      have hm := idleFallbackOnCore_runQueueOnCore_mem _ c x
+        (parkUnfundedHeadOnCore_mem_runQueueOnCore _ c c hx)
       rwa [saveOutgoingContextOnCore_scheduler] at hm
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -2467,17 +2448,6 @@ theorem timerTickOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
 --   prepared-phase (cross-core replenishment-wake) Nodup discharger is the SM5
 --   cross-core follow-on.
 
-/-- The idle fallback preserves per-core run-queue `Nodup` (idle dispatch only
-`remove`s the idle thread; the `current = none` arm leaves the queue unchanged). -/
-theorem idleFallbackOnCore_preserves_runQueueOnCore_nodup (st : SystemState) (c : CoreId)
-    (hnd : (st.scheduler.runQueueOnCore c).toList.Nodup) :
-    ((idleFallbackOnCore st c).scheduler.runQueueOnCore c).toList.Nodup := by
-  unfold idleFallbackOnCore
-  split
-  · rw [dispatchIdleOnCore_runQueueOnCore]
-    exact RunQueue.remove_preserves_toList_nodup _ _ hnd
-  · simpa [SchedulerState.setCurrentOnCore_runQueueOnCore] using hnd
-
 /-- `scheduleEffectiveOnCore` preserves per-core run-queue `Nodup` — dispatch
 dequeues (`remove`), the idle case is the identity. -/
 theorem scheduleEffectiveOnCore_preserves_runQueueOnCore_nodup (st : SystemState)
@@ -2492,8 +2462,7 @@ theorem scheduleEffectiveOnCore_preserves_runQueueOnCore_nodup (st : SystemState
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      apply idleFallbackOnCore_preserves_runQueueOnCore_nodup
-      rw [saveOutgoingContextOnCore_scheduler]; exact hnd
+      exact RunQueue.toList_nodup _
     | some tid =>
       cases hTcb : st.getTcb? tid with
       | none => simp [hTcb] at hStep
@@ -2638,7 +2607,8 @@ theorem scheduleEffectiveOnCore_establishes_currentThreadInActiveDomainOnCore (s
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      exact idleFallbackOnCore_establishes_currentThreadInActiveDomainOnCore _ c
+      exact parkUnfundedHeadOnCore_currentThreadInActiveDomainOnCore
+        (idleFallbackOnCore_establishes_currentThreadInActiveDomainOnCore _ c)
     | some tid =>
       cases hTcb : st.getTcb? tid with
       | none => simp [hTcb] at hStep

@@ -88,13 +88,14 @@ def frozenReleasePredBefore (st : FrozenSystemState) (c : CoreId) (t : UInt64) :
     else if t < frozenReleaseAtOn st c (decode h) then p
     else frozenReleasePredBefore st c t f h (frozenReleaseNextOn st c (decode h))
 
-/-- The live `releasePredOf`: the code of `s`'s predecessor (`p` for the head). -/
-def frozenReleasePredOf (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
-    Nat → UInt64 → UInt64 → UInt64
-  | 0, p, _ => p
-  | f + 1, p, h =>
-    if h = 0 then p else if decode h = s then p
-    else frozenReleasePredOf st c s f h (frozenReleaseNextOn st c (decode h))
+/-- The live `releasePredOn`: the code of `s`'s predecessor, `0` for the head,
+which the head word names; any other member's link names its own. -/
+@[inline] def frozenReleasePredOn (st : FrozenSystemState) (c : CoreId)
+    (s : SeLe4n.SchedContextId) : UInt64 :=
+  if frozenReleaseHeadOn st c = code s then 0
+  else match st.getSchedContext? s with
+    | some sc => if sc.releaseCoreCode = coreWord c then sc.releasePrevCode else 0
+    | none => 0
 
 /-- Rewrite context `s`'s record by `g` in its slot; a slot holding no context
 is left as it is (the live `mapSchedContextInPlace`). -/
@@ -103,6 +104,12 @@ def frozenMapSchedContext (st : FrozenSystemState) (s : SeLe4n.SchedContextId)
   match st.getSchedContext? s with
   | some sc => frozenRewriteObject st s.toObjId (.schedContext (g sc))
   | none => st
+
+/-- The live `releaseSetPrev`: the context code `n` names, if any, given the
+predecessor `p`. -/
+def frozenReleaseSetPrev (st : FrozenSystemState) (n p : UInt64) : FrozenSystemState :=
+  if n = 0 then st
+  else frozenMapSchedContext st (decode n) (SeLe4n.Kernel.SchedContext.withReleasePrev p)
 
 /-- Write core `c`'s head and count. -/
 @[inline] def frozenSetReleaseEnds (st : FrozenSystemState) (c : CoreId) (head : UInt64) (count : Nat) :
@@ -121,16 +128,18 @@ def frozenReleaseResnapshot (st : FrozenSystemState) (c : CoreId) : FrozenSystem
   else st
 
 /-- The live `releaseUnlinkOn` over the frozen store: `s`'s predecessor (or the
-head) takes over its successor, `s` is marked on no core, and the count drops.
+head) takes over its successor, its successor takes over its predecessor, `s` is
+marked on no core, and the count drops.
 A context not on `c`'s queue is left as it is. -/
 def frozenReleaseUnlinkOn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     FrozenSystemState :=
   if frozenReleaseQueuedOn st c s then
     let count := frozenReleaseCountOn st c
     let head := frozenReleaseHeadOn st c
-    let p := frozenReleasePredOf st c s count 0 head
+    let p := frozenReleasePredOn st c s
     let n := frozenReleaseNextOn st c s
-    let st1 := frozenMapSchedContext st s SeLe4n.Kernel.SchedContext.leaveRelease
+    let st1 := frozenMapSchedContext (frozenReleaseSetPrev st n p) s
+      SeLe4n.Kernel.SchedContext.leaveRelease
     let st2 := if p = 0 then st1
       else frozenMapSchedContext st1 (decode p) (SeLe4n.Kernel.SchedContext.withReleaseNext n)
     frozenSetReleaseEnds st2 c (if p = 0 then n else head) (count - 1)
@@ -144,7 +153,8 @@ def frozenReleaseLinkIn (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedC
   let count := frozenReleaseCountOn st c
   let p := frozenReleasePredBefore st c t count 0 head
   let n := if p = 0 then head else frozenReleaseNextOn st c (decode p)
-  let st1 := frozenMapSchedContext st s (SeLe4n.Kernel.SchedContext.joinRelease c n t)
+  let st1 := frozenMapSchedContext (frozenReleaseSetPrev st n (code s)) s
+    (SeLe4n.Kernel.SchedContext.joinRelease c n p t)
   let st2 := if p = 0 then st1
     else frozenMapSchedContext st1 (decode p) (SeLe4n.Kernel.SchedContext.withReleaseNext (code s))
   frozenSetReleaseEnds st2 c (if p = 0 then code s else head) (count + 1)

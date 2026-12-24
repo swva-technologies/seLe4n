@@ -11,7 +11,7 @@ import SeLe4n.Kernel.SchedContext.ReturnSettle
 A server's finalisation unbinds the context it holds, bound or on loan, and
 returns it to no one (seL4-MCS's `finaliseCap` → `schedContext_unbindTCB`).  A
 context lent to that server keeps heading the lender's reply, so the lender —
-left blocked on its reply with no server recorded — gets the context back when
+left blocked on its reply — gets the context back when
 that reply is removed or answered: seL4-MCS's `reply_remove` runs `reply_pop`
 at the head, sets the context's head to the frame below (`sc->scReply = prev`)
 and, the caller holding no context, donates it to the caller

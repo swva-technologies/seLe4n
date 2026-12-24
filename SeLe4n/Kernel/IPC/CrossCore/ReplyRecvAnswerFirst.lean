@@ -17,8 +17,8 @@ directly on the composite, D57), so the in-place forms that answer last carry
 across it (`endpointReplyRecvAnsweringOnCore_answerFirst`, and
 `_answerFirst_at` at a known reply step).
 
-The tail (the context return, the receive leg, the post-receive donation and
-the priority hand-off) commutes with the answer's slot write
+The tail (the context return, the receive leg and the post-receive donation)
+commutes with the answer's slot write
 (`ReceiveAnswerCommute`, `ReceiveAnswerFrame`), and it leaves what the stage
 reads off the caller as it was (`answerReadsKept`), so the stage computed on the
 receive's entry state is the stage computed on the tail's result.
@@ -34,10 +34,10 @@ variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile
   (μ : Option IpcMessage → Option IpcMessage) (κ : Nat → Nat)
 
 /-- **The tail commutes with the answer's slot write.**  The tail is the
-composite's after the reply step: the context return, the receive leg, the
-post-receive donation and the priority hand-off. -/
+composite's after the reply step: the context return, the receive leg and the
+post-receive donation. -/
 theorem replyRecvReceiveTail_answer (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId) (ec : CoreId)
+    (rid : SeLe4n.ReplyId) (ec : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hR : r ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some r) :
@@ -45,16 +45,16 @@ theorem replyRecvReceiveTail_answer (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
         (receiveReturnSchedContext true (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)).map
+          | .ok ((), st3) => .ok (summary, st3)).map
       (fun p : CapTransferSummary × SystemState =>
         (p.1, p.2.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ))) := by
   rw [receiveReturnSchedContext_answer r ρ μ κ true Z tid hR,
@@ -67,19 +67,18 @@ theorem replyRecvReceiveTail_answer (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
   | ok v =>
     obtain ⟨nt, summary, x⟩ := v
     dsimp only at ⊢
-    rw [replyRecvPostReceiveDonation_answer r ρ μ κ tid rs nt ec ret? st2]
-    cases hP : replyRecvPostReceiveDonation tid rs nt ec ret? st2 with
+    rw [replyRecvPostReceiveDonation_answer r ρ μ κ tid nt ret? st2]
+    cases hP : replyRecvPostReceiveDonation tid nt ret? st2 with
     | error e => rfl
     | ok w =>
       obtain ⟨⟨⟩, st3⟩ := w
       dsimp only [Except.map]
-      rw [applyReceiveLegPipHandoff_answer r ρ μ κ st3 tid nt rs ec]
 
 
 /-- **The tail's result**: it keeps what the stage reads off the caller `c`,
 which is neither the receiver nor the send queue's head. -/
 theorem replyRecvReceiveTail_answerReadsKept (c : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -87,14 +86,14 @@ theorem replyRecvReceiveTail_answerReadsKept (c : SeLe4n.ThreadId)
     (x : Option (CoreId × SgiKind))
     (hRx : endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
       (receiveReturnSchedContext true Z tid) = (st2, .ok (nt, summary, x)))
-    (st3 : SystemState) (hP : replyRecvPostReceiveDonation tid rs nt ec ret? st2 = .ok ((), st3)) :
-    answerReadsKept c Z (applyReceiveLegPipHandoff st3 tid nt rs ec) := by
+    (st3 : SystemState) (hP : replyRecvPostReceiveDonation tid nt ret? st2 = .ok ((), st3)) :
+    answerReadsKept c Z st3 := by
   have hK1 := receiveReturnSchedContext_answerReadsKept c true Z tid
   have hK2 := endpointReceiveDualWithCapsOnCore_answerReadsKept c _ epId tid (some rid) ec
     hHead (Ne.symm hc)
   rw [hRx] at hK2
-  have hK3 := replyRecvPostReceiveDonation_answerReadsKept c tid rs nt ec ret? st2 st3 hP
-  exact (hK1.trans hK2).trans (hK3.trans (applyReceiveLegPipHandoff_answerReadsKept c st3 tid nt rs ec))
+  have hK3 := replyRecvPostReceiveDonation_answerReadsKept c tid nt ret? st2 st3 hP
+  exact (hK1.trans hK2).trans (hK3)
 
 
 /-- **The answer moves ahead of the tail.**  An answer that is the caller's
@@ -103,7 +102,7 @@ slot write on the tail's entry state and on every state the tail can reach
 tail instead of after it. -/
 theorem replyRecvReceiveTail_answerFirst (c : SeLe4n.ThreadId)
     (F : SystemState → SystemState)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -114,17 +113,17 @@ theorem replyRecvReceiveTail_answerFirst (c : SeLe4n.ThreadId)
         (receiveReturnSchedContext true (F Z) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, F (applyReceiveLegPipHandoff st3 tid nextThread rs ec))) := by
-  rw [hFZ, replyRecvReceiveTail_answer c ρ μ κ epId tid rid rs ec ret? Z hc hHead]
+          | .ok ((), st3) => .ok (summary, F st3)) := by
+  rw [hFZ, replyRecvReceiveTail_answer c ρ μ κ epId tid rid ec ret? Z hc hHead]
   cases hRx : endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
       (receiveReturnSchedContext true Z tid) with
   | mk st2 res =>
@@ -133,11 +132,11 @@ theorem replyRecvReceiveTail_answerFirst (c : SeLe4n.ThreadId)
     | ok v =>
       obtain ⟨nt, summary, x⟩ := v
       dsimp only
-      cases hP : replyRecvPostReceiveDonation tid rs nt ec ret? st2 with
+      cases hP : replyRecvPostReceiveDonation tid nt ret? st2 with
       | error e => rfl
       | ok w =>
         obtain ⟨⟨⟩, st3⟩ := w
-        have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid rs ec
+        have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid ec
           ret? Z hc hHead st2 nt summary x hRx st3 hP
         dsimp only [Except.map]
         rw [hFX _ hKF]
@@ -145,7 +144,7 @@ theorem replyRecvReceiveTail_answerFirst (c : SeLe4n.ThreadId)
 /-- **An answer that writes nothing** moves ahead of the tail too. -/
 theorem replyRecvReceiveTail_inertFirst (c : SeLe4n.ThreadId)
     (F : SystemState → SystemState)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -155,16 +154,16 @@ theorem replyRecvReceiveTail_inertFirst (c : SeLe4n.ThreadId)
         (receiveReturnSchedContext true (F Z) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, F (applyReceiveLegPipHandoff st3 tid nextThread rs ec))) := by
+          | .ok ((), st3) => .ok (summary, F st3)) := by
   rw [hFZ]
   cases hRx : endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
       (receiveReturnSchedContext true Z tid) with
@@ -174,11 +173,11 @@ theorem replyRecvReceiveTail_inertFirst (c : SeLe4n.ThreadId)
     | ok v =>
       obtain ⟨nt, summary, x⟩ := v
       dsimp only
-      cases hP : replyRecvPostReceiveDonation tid rs nt ec ret? st2 with
+      cases hP : replyRecvPostReceiveDonation tid nt ret? st2 with
       | error e => rfl
       | ok w =>
         obtain ⟨⟨⟩, st3⟩ := w
-        have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid rs ec
+        have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid ec
           ret? Z hc hHead st2 nt summary x hRx st3 hP
         dsimp only
         rw [hFX _ hKF]
@@ -251,7 +250,7 @@ open Architecture
 caller holds fits in its registers (no overflow word: what the stage records in
 the physical-write log is then empty on every state). -/
 theorem replyRecvReceiveTail_stageFirst (c : SeLe4n.ThreadId) (n : Nat)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -260,17 +259,17 @@ theorem replyRecvReceiveTail_stageFirst (c : SeLe4n.ThreadId) (n : Nat)
         (receiveReturnSchedContext true (stageDeliveredMessage Z c n) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
           | .ok ((), st3) => .ok (summary, stageDeliveredMessage
-              (applyReceiveLegPipHandoff st3 tid nextThread rs ec) c n)) := by
+              st3 c n)) := by
   by_cases hM : ∃ m, (Z.getTcb? c).map tcbAnswerReads = some (.ready, some m)
   · obtain ⟨m, hm⟩ := hM
     have hS : m.registers.size ≤ 4 := by
@@ -281,14 +280,14 @@ theorem replyRecvReceiveTail_stageFirst (c : SeLe4n.ThreadId) (n : Nat)
         simp only [Option.map_some, tcbAnswerReads, Option.some.injEq, Prod.mk.injEq] at hm
         exact hLog t m hT hm.2
     exact replyRecvReceiveTail_answerFirst _ _ _ c (fun X => stageDeliveredMessage X c n)
-      epId tid rid rs ec ret? Z hc hHead
+      epId tid rid ec ret? Z hc hHead
       (stageDeliveredMessage_of_answerReads Z c n m hm hS)
       (fun X hK => stageDeliveredMessage_of_answerReads X c n m
         (by unfold answerReadsKept at hK; rw [hK]; exact hm) hS)
   · have hM' : ∀ m, (Z.getTcb? c).map tcbAnswerReads ≠ some (.ready, some m) :=
       fun m h => hM ⟨m, h⟩
     exact replyRecvReceiveTail_inertFirst c (fun X => stageDeliveredMessage X c n)
-      epId tid rid rs ec ret? Z hc hHead
+      epId tid rid ec ret? Z hc hHead
       (stageDeliveredMessage_of_answerReads_inert Z c n hM')
       (fun X hK => stageDeliveredMessage_of_answerReads_inert X c n
         (fun m h => hM' m (by unfold answerReadsKept at hK; rw [← hK]; exact h)))
@@ -296,7 +295,7 @@ theorem replyRecvReceiveTail_stageFirst (c : SeLe4n.ThreadId) (n : Nat)
 /-- **The restart moves ahead of the tail**: it is the caller's slot write on
 every state. -/
 theorem replyRecvReceiveTail_restartFirst (c : SeLe4n.ThreadId) (f : FaultRestartFrame)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c) :
@@ -304,19 +303,19 @@ theorem replyRecvReceiveTail_restartFirst (c : SeLe4n.ThreadId) (f : FaultRestar
         (receiveReturnSchedContext true (applyFaultRestart Z c f) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
           | .ok ((), st3) => .ok (summary, applyFaultRestart
-              (applyReceiveLegPipHandoff st3 tid nextThread rs ec) c f)) :=
+              st3 c f)) :=
   replyRecvReceiveTail_answerFirst _ _ _ c (fun X => applyFaultRestart X c f)
-    epId tid rid rs ec ret? Z hc hHead (applyFaultRestart_eq_answerSlots Z c f)
+    epId tid rid ec ret? Z hc hHead (applyFaultRestart_eq_answerSlots Z c f)
     (fun X _ => applyFaultRestart_eq_answerSlots X c f)
 
 /-- The overflow words a delivery writes, on two states that read every IPC
@@ -351,7 +350,7 @@ the tail (`replyRecvReceiveTail_ledger`, D58) and the slot write with it
 theorem replyRecvReceiveTail_recordFirst (c : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (κ : Nat → Nat) (W : List PhysicalWrite) (F : SystemState → SystemState)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -360,32 +359,32 @@ theorem replyRecvReceiveTail_recordFirst (c : SeLe4n.ThreadId)
     (hFX : ∀ st2 nt summary x st3,
       endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) = (st2, .ok (nt, summary, x)) →
-      replyRecvPostReceiveDonation tid rs nt ec ret? st2 = .ok ((), st3) →
-      F (applyReceiveLegPipHandoff st3 tid nt rs ec) =
-        recordPhysicalWrites ((applyReceiveLegPipHandoff st3 tid nt rs ec).mapTcbInPlace c
+      replyRecvPostReceiveDonation tid nt ret? st2 = .ok ((), st3) →
+      F st3 =
+        recordPhysicalWrites (st3.mapTcbInPlace c
           (TCB.withAnswerSlots ρ μ id κ)) W) :
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true (F Z) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, F (applyReceiveLegPipHandoff st3 tid nextThread rs ec))) := by
+          | .ok ((), st3) => .ok (summary, F st3)) := by
   have hNoCapsM : receiveCapRequest (receiveReturnSchedContext true
       (Z.mapTcbInPlace c (TCB.withAnswerSlots ρ μ id κ)) tid) epId = none := by
     rw [receiveReturnSchedContext_answer c ρ μ κ true Z tid hc,
       receiveCapRequest_answer c ρ μ κ _ epId hHead, hNoCaps]
   rw [hFZ]
-  refine Eq.trans (replyRecvReceiveTail_ledger W epId tid rid rs ec ret? _ hNoCapsM) ?_
+  refine Eq.trans (replyRecvReceiveTail_ledger W epId tid rid ec ret? _ hNoCapsM) ?_
   refine (congrArg (Except.map _)
-    (replyRecvReceiveTail_answer c ρ μ κ epId tid rid rs ec ret? Z hc hHead)).trans ?_
+    (replyRecvReceiveTail_answer c ρ μ κ epId tid rid ec ret? Z hc hHead)).trans ?_
   cases hRx : endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
       (receiveReturnSchedContext true Z tid) with
   | mk st2 res =>
@@ -394,7 +393,7 @@ theorem replyRecvReceiveTail_recordFirst (c : SeLe4n.ThreadId)
     | ok v =>
       obtain ⟨nt, summary, x⟩ := v
       dsimp only
-      cases hP : replyRecvPostReceiveDonation tid rs nt ec ret? st2 with
+      cases hP : replyRecvPostReceiveDonation tid nt ret? st2 with
       | error e => rfl
       | ok w =>
         obtain ⟨⟨⟩, st3⟩ := w
@@ -426,7 +425,7 @@ transfer nothing, and every state the tail can reach reads the caller's IPC
 buffer as its entry state does, so the stage records the same overflow words
 before the tail and after it. -/
 theorem replyRecvReceiveTail_stageFirst_quiet (c : SeLe4n.ThreadId) (n : Nat)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (ec : CoreId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hc : c ≠ tid)
     (hHead : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId ≠ some c)
@@ -434,23 +433,23 @@ theorem replyRecvReceiveTail_stageFirst_quiet (c : SeLe4n.ThreadId) (n : Nat)
     (hBuf : ∀ st2 nt summary x st3,
       endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) = (st2, .ok (nt, summary, x)) →
-      replyRecvPostReceiveDonation tid rs nt ec ret? st2 = .ok ((), st3) →
-      ipcWordReadsAgree (applyReceiveLegPipHandoff st3 tid nt rs ec) Z) :
+      replyRecvPostReceiveDonation tid nt ret? st2 = .ok ((), st3) →
+      ipcWordReadsAgree st3 Z) :
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true (stageDeliveredMessage Z c n) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
           | .ok ((), st3) => .ok (summary, stageDeliveredMessage
-              (applyReceiveLegPipHandoff st3 tid nextThread rs ec) c n)) := by
+              st3 c n)) := by
   by_cases hM : ∃ m, (Z.getTcb? c).map tcbAnswerReads = some (.ready, some m)
   · obtain ⟨m, hm⟩ := hM
     cases hT : Z.getTcb? c with
@@ -459,15 +458,15 @@ theorem replyRecvReceiveTail_stageFirst_quiet (c : SeLe4n.ThreadId) (n : Nat)
       rw [hT] at hm
       simp only [Option.map_some, tcbAnswerReads, Option.some.injEq, Prod.mk.injEq] at hm
       exact replyRecvReceiveTail_recordFirst c _ _ _ (messageOverflowWrites Z t m)
-        (fun X => stageDeliveredMessage X c n) epId tid rid rs ec ret? Z hc hHead hNoCaps
+        (fun X => stageDeliveredMessage X c n) epId tid rid ec ret? Z hc hHead hNoCaps
         (stageDeliveredMessage_of_ready Z c n t m hT hm.1 hm.2)
         (fun st2 nt summary x st3 hRx hP => by
-          have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid rs
+          have hKF := replyRecvReceiveTail_answerReadsKept c epId tid rid
             ec ret? Z hc hHead st2 nt summary x hRx st3 hP
           have hK := hKF
           unfold answerReadsKept at hK
           rw [hT] at hK
-          cases hX : (applyReceiveLegPipHandoff st3 tid nt rs ec).getTcb? c with
+          cases hX : st3.getTcb? c with
           | none => rw [hX] at hK; cases hK
           | some t' =>
             rw [hX] at hK
@@ -480,7 +479,7 @@ theorem replyRecvReceiveTail_stageFirst_quiet (c : SeLe4n.ThreadId) (n : Nat)
   · have hM' : ∀ m, (Z.getTcb? c).map tcbAnswerReads ≠ some (.ready, some m) :=
       fun m h => hM ⟨m, h⟩
     exact replyRecvReceiveTail_inertFirst c (fun X => stageDeliveredMessage X c n)
-      epId tid rid rs ec ret? Z hc hHead
+      epId tid rid ec ret? Z hc hHead
       (stageDeliveredMessage_of_answerReads_inert Z c n hM')
       (fun X hK => stageDeliveredMessage_of_answerReads_inert X c n
         (fun m h => hM' m (by unfold answerReadsKept at hK; rw [← hK]; exact h)))
@@ -507,24 +506,21 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst_of_tail
             (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
         | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
         | (st2, .ok (nextThread, summary, _)) =>
-            match replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-                nextThread ec returnedSc? st2 with
+            match replyRecvPostReceiveDonation tid
+                nextThread returnedSc? st2 with
             | .error e => .error e
-            | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread
-                ((recordedReplyServer? st prevCaller).getD tid) ec)) =
+            | .ok ((), st3) => .ok (summary, st3)) =
       (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
           (receiveReturnSchedContext true st1p tid) with
         | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
         | (st2, .ok (nextThread, summary, _)) =>
-            match replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-                nextThread ec returnedSc? st2 with
+            match replyRecvPostReceiveDonation tid
+                nextThread returnedSc? st2 with
             | .error e => .error e
             | .ok ((), st3) => .ok (summary, replyRecvAnswerCaller answer
-                (applyReceiveLegPipHandoff st3 tid nextThread
-                  ((recordedReplyServer? st prevCaller).getD tid) ec) prevCaller replySummary.capInfo))) :
+                st3 prevCaller replySummary.capInfo))) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant ec st =
-    (let recordedServer := (recordedReplyServer? st prevCaller).getD tid
-     match endpointReplyOnCore tid prevCaller msg ec st with
+    (match endpointReplyOnCore tid prevCaller msg ec st with
      | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
      | (st1, .ok _) =>
          match replyRecvPopDonation rid prevCaller st1 with
@@ -537,11 +533,11 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst_of_tail
              (receiveReturnSchedContext true st1p tid) with
          | (_, .error e) => .error e
          | (st2, .ok (nextThread, summary, _)) =>
-             match replyRecvPostReceiveDonation tid recordedServer nextThread ec returnedSc? st2 with
+             match replyRecvPostReceiveDonation tid nextThread returnedSc? st2 with
              | .error e => .error e
              | .ok ((), st3) =>
                  .ok (summary, replyRecvAnswerCaller answer
-                   (applyReceiveLegPipHandoff st3 tid nextThread recordedServer ec)
+                   st3
                    prevCaller replySummary.capInfo)) := by
   unfold endpointReplyRecvAnsweringOnCore
   cases h1 : endpointReplyOnCore tid prevCaller msg ec st with
@@ -590,13 +586,11 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst
           ∀ st2 nt summary x st3,
             endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
               (receiveReturnSchedContext true st1p tid) = (st2, .ok (nt, summary, x)) →
-            replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid) nt ec
+            replyRecvPostReceiveDonation tid nt
               returnedSc? st2 = .ok ((), st3) →
-            ipcWordReadsAgree (applyReceiveLegPipHandoff st3 tid nt
-              ((recordedReplyServer? st prevCaller).getD tid) ec) st1p))) :
+            ipcWordReadsAgree st3 st1p))) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant ec st =
-    (let recordedServer := (recordedReplyServer? st prevCaller).getD tid
-     match endpointReplyOnCore tid prevCaller msg ec st with
+    (match endpointReplyOnCore tid prevCaller msg ec st with
      | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
      | (st1, .ok _) =>
          match replyRecvPopDonation rid prevCaller st1 with
@@ -609,11 +603,11 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst
              (receiveReturnSchedContext true st1p tid) with
          | (_, .error e) => .error e
          | (st2, .ok (nextThread, summary, _)) =>
-             match replyRecvPostReceiveDonation tid recordedServer nextThread ec returnedSc? st2 with
+             match replyRecvPostReceiveDonation tid nextThread returnedSc? st2 with
              | .error e => .error e
              | .ok ((), st3) =>
                  .ok (summary, replyRecvAnswerCaller answer
-                   (applyReceiveLegPipHandoff st3 tid nextThread recordedServer ec)
+                   st3
                    prevCaller replySummary.capInfo)) := by
   apply endpointReplyRecvAnsweringOnCore_answerFirst_of_tail
   intro st1 sgi returnedSc? st1q replySummary st1p h1 h2 h3
@@ -621,14 +615,14 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst
   cases answer with
   | none =>
     rcases hLog rfl with hShort | ⟨hNoCaps, hBuf⟩
-    · exact replyRecvReceiveTail_stageFirst prevCaller replySummary.capInfo epId tid rid _ ec
+    · exact replyRecvReceiveTail_stageFirst prevCaller replySummary.capInfo epId tid rid ec
         returnedSc? st1p hc hHead hShort
-    · exact replyRecvReceiveTail_stageFirst_quiet prevCaller replySummary.capInfo epId tid rid _ ec
+    · exact replyRecvReceiveTail_stageFirst_quiet prevCaller replySummary.capInfo epId tid rid ec
         returnedSc? st1p hc hHead hNoCaps hBuf
   | some o =>
     cases o with
     | restart f =>
-      exact replyRecvReceiveTail_restartFirst prevCaller f epId tid rid _ ec returnedSc? st1p
+      exact replyRecvReceiveTail_restartFirst prevCaller f epId tid rid ec returnedSc? st1p
         hc hHead
     | abandon => exact absurd rfl hAns
 
@@ -656,23 +650,21 @@ theorem endpointReplyRecvAnsweringOnCore_answerFirst_at
               (receiveReturnSchedContext true S2 tid) with
             | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
             | (st2, .ok (nextThread, summary, _)) =>
-                match replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-                    nextThread ec ret? st2 with
+                match replyRecvPostReceiveDonation tid
+                    nextThread ret? st2 with
                 | .error e => .error e
-                | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread
-                    ((recordedReplyServer? st prevCaller).getD tid) ec)) = .ok (summary0, E) →
+                | .ok ((), st3) => .ok (summary, st3)) = .ok (summary0, E) →
           ipcWordReadsAgree E S2)) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant ec st =
       (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
           (receiveReturnSchedContext true S2 tid) with
         | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
         | (st2, .ok (nextThread, summary, _)) =>
-            match replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-                nextThread ec ret? st2 with
+            match replyRecvPostReceiveDonation tid
+                nextThread ret? st2 with
             | .error e => .error e
             | .ok ((), st3) => .ok (summary, replyRecvAnswerCaller answer
-                (applyReceiveLegPipHandoff st3 tid nextThread
-                  ((recordedReplyServer? st prevCaller).getD tid) ec) prevCaller rs.capInfo)) := by
+                st3 prevCaller rs.capInfo)) := by
   rw [endpointReplyRecvAnsweringOnCore_answerFirst answer epId tid rid prevCaller msg grant ec st
     hAns hc (fun st1 sgi' r q y p e1 e2 e3 => by
       rw [h1] at e1

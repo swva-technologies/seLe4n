@@ -20,7 +20,7 @@ This module re-exports all scheduler liveness submodules:
 - `Yield`: Yield/rotation semantics and FIFO progress bounds
 - `BandExhaustion`: Priority-band exhaustion analysis
 - `DomainRotation`: Domain rotation bounds
-- `WCRT`: CBS-aware WCRT hypotheses, main bounded latency theorem, PIP enhancement
+- `WCRT`: CBS-aware WCRT hypotheses, main bounded latency theorem
 - `RPi5CanonicalConfig`: AN5-E — `DeploymentSchedulingConfig` schema and
   canonical RPi5 instance discharging the `eventuallyExits` hypothesis for
   the v1.0.0 release target (closes `DEF-AK2-K.4`).

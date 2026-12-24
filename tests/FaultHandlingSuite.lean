@@ -298,7 +298,7 @@ private def rootCnode : CNode :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId)
     (fh : Option SeLe4n.CPtr) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
     ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot).set 3
       (fh.bind fun p => rootCnode.lookupCells (SeLe4n.Slot.ofNat p.toNat))),
@@ -713,7 +713,7 @@ private def runDeliveryChecks : IO Unit := do
       assertBool "the delivery surfaces a .reschedule SGI to the handler's core"
         (d.result.sgi == some (c1, SgiKind.reschedule))
       assertBool "the faulter blocks awaiting the handler's reply"
-        (ipcStateOf d.afterFault faulter == some (.blockedOnReply epHandler (some handler)))
+        (ipcStateOf d.afterFault faulter == some (.blockedOnReply epHandler))
       assertBool "the faulter carries the fault it took (seL4's tcbFault)"
         (pendingFaultOf d.afterFault faulter ==
           some { fault := theFault,
@@ -996,7 +996,7 @@ private def runQueuedDeliveryChecks : IO Unit := do
             (faultContextOfThread stRunning faulter dataAbortCtx.elr dataAbortCtx.spsr)
             (some (SeLe4n.Badge.ofNat 7))).registers)
       assertBool "the dequeued faulter now awaits the handler's reply"
-        (ipcStateOf q.afterRecv faulter == some (.blockedOnReply epHandler (some handler)))
+        (ipcStateOf q.afterRecv faulter == some (.blockedOnReply epHandler))
       assertBool "the reply object links the dequeued faulter as its caller"
         ((q.afterRecv.getReply? replyH).bind (·.caller) == some faulter)
       -- …and the reply resumes it exactly as in the rendezvous ordering.
@@ -1037,7 +1037,7 @@ private def runEntryWindowChecks : IO Unit := do
           (List.range 8).all (fun i => stale.gprAt i != trapWindow.gprAt i))
       let (sgis, stE) := SeLe4n.Testing.faultEntryStepCompiled permissiveCtx stRecv pcAlignCtx trapWindow 0
       assertBool "the entry delivers the alignment fault"
-        (ipcStateOf stE faulter == some (.blockedOnReply epHandler (some handler)))
+        (ipcStateOf stE faulter == some (.blockedOnReply epHandler))
       -- The recorded context is the window, word for word.
       let expectedCtx : FaultContext :=
         { faultIP := pcAlignCtx.elr, sp := trapWindow.sp, lr := trapWindow.lr,
@@ -1068,7 +1068,7 @@ private def runEntryWindowChecks : IO Unit := do
       assertBool "the entry fires the .reschedule poke the handler's wake requires"
         (sgis == [(c1, SgiKind.reschedule)])
       assertBool "…and it is the same list the whole-index diff (the specification) derives"
-        (sgis == PriorityInheritance.computeCrossCoreSgis stRecv stE c0)
+        (sgis == CoreDispatch.computeCrossCoreSgis stRecv stE c0)
       assertBool "a core whose flag is already up is not re-poked (its SGI is outstanding)"
         ((SeLe4n.Testing.faultEntryStepCompiled permissiveCtx stRecv0 pcAlignCtx trapWindow 0).1 == [])
       -- A resume reply reinstalls the window the thread actually had, not the
@@ -1169,7 +1169,7 @@ private def runEntryFrameDecodeChecks : IO Unit := do
       | (stRecv, .ok _) =>
           let (_, stE) := SeLe4n.Testing.faultEntryStepCompiled permissiveCtx stRecv ectx w 0
           assertBool "the step on the decoded window delivers the alignment fault"
-            (ipcStateOf stE faulter == some (.blockedOnReply epHandler (some handler)))
+            (ipcStateOf stE faulter == some (.blockedOnReply epHandler))
           assertBool "…and records the decoded window as the fault context"
             ((pendingFaultOf stE faulter).map (·.context) ==
               some { faultIP := ectx.elr, sp := w.sp, lr := w.lr, spsr := ectx.spsr,
@@ -1198,7 +1198,7 @@ private def runUnknownSyscallChecks : IO Unit := do
       -- The unknown-syscall entry delivers `unknownSyscall x7`.
       let (sgis, stU) := SeLe4n.Testing.unknownSyscallEntryStepCompiled permissiveCtx stRecv svcCtx trapWindow 0
       assertBool "the unknown-syscall entry delivers the fault"
-        (ipcStateOf stU faulter == some (.blockedOnReply epHandler (some handler)))
+        (ipcStateOf stU faulter == some (.blockedOnReply epHandler))
       assertBool "the fault is seL4's UnknownSyscall, carrying the trap frame's x7"
         ((pendingFaultOf stU faulter).map (·.fault) == some (.unknownSyscall trapWindow.lr) ||
           (pendingFaultOf stU faulter).map (·.fault) == some (.unknownSyscall (trapWindow.gprAt 7)))
@@ -2569,7 +2569,7 @@ private def runResidentFrameChecks : IO Unit := do
     (!threadHeldOnSomeCore
       { stResident with machine := stResident.machine.setResidentOnCore c0 none } faulter)
   -- The settle step: the core resumes a successor and records it as resident.
-  let stS := PriorityInheritance.settleResidencyOnCore stResident c0
+  let stS := CoreDispatch.settleResidencyOnCore stResident c0
   assertBool "the settled core runs its successor"
     (stS.scheduler.currentOnCore c0 == some grantReplyFaulter)
   assertBool "and records it as the core's resident thread"
@@ -2578,14 +2578,14 @@ private def runResidentFrameChecks : IO Unit := do
   let stTwice : SystemState :=
     { stRunning with machine := stRunning.machine.setResidentOnCore c0 (some handler) }
   assertBool "RETIRED: without the deferral core 1 resumes a thread core 0 still runs"
-    ((PriorityInheritance.dispatchVacatedCore stTwice c1).scheduler.currentOnCore c1
+    ((CoreDispatch.dispatchVacatedCore stTwice c1).scheduler.currentOnCore c1
       == some handler)
-  let stD := PriorityInheritance.settleResidencyOnCore stTwice c1
+  let stD := CoreDispatch.settleResidencyOnCore stTwice c1
   assertBool "LIVE: core 1 does not resume a thread resident on core 0"
     (stD.scheduler.currentOnCore c1 != some handler)
   assertBool "and records no user thread as its resident"
     (stD.machine.residentOnCore c1 != some handler)
-  let stC := PriorityInheritance.settleResidencyOnCore stRunning c1
+  let stC := CoreDispatch.settleResidencyOnCore stRunning c1
   assertBool "CONTROL: resident nowhere else, the thread is resumed and recorded"
     (stC.scheduler.currentOnCore c1 == some handler &&
       stC.machine.residentOnCore c1 == some handler)
@@ -2619,16 +2619,16 @@ private def runAffinityRehomeResidencyChecks : IO Unit := do
     assertBool "core 0 has not yet saved: the thread is still its resident"
       (stA.machine.residentOnCore c0 == some faulter)
     assertBool "RETIRED: without the deferral core 3 resumes a thread core 0 still runs"
-      ((PriorityInheritance.dispatchVacatedCore stA c3).scheduler.currentOnCore c3
+      ((CoreDispatch.dispatchVacatedCore stA c3).scheduler.currentOnCore c3
         == some faulter)
-    let stEarly := PriorityInheritance.settleResidencyOnCore stA c3
+    let stEarly := CoreDispatch.settleResidencyOnCore stA c3
     assertBool "LIVE: core 3, settling first, does not resume the thread"
       (stEarly.scheduler.currentOnCore c3 != some faulter &&
         stEarly.machine.residentOnCore c3 != some faulter)
     assertBool "and keeps it queued on core 3, its home" (stEarly.queuedOn c3 faulter)
     -- Core 0 takes its entry: the frame goes into the thread, then it settles.
     let live : SeLe4n.RegisterFile := SeLe4n.RegisterFile.withGprs 0x9104 0x7000 (fun _ => 0xCD)
-    let stSaved := PriorityInheritance.settleResidencyOnCore
+    let stSaved := CoreDispatch.settleResidencyOnCore
       (Architecture.saveCapturedTrapFrame stEarly c0
         (some (Architecture.InFlightContext.ofRegisterFile live))) c0
     assertBool "core 0's save puts the live frame into the thread"
@@ -2637,7 +2637,7 @@ private def runAffinityRehomeResidencyChecks : IO Unit := do
     match handleRescheduleSgiOnCore stSaved c3 with
     | .error e => throw (IO.userError s!"core 3 reschedule failed: {repr e}")
     | .ok stR =>
-      let stRun := PriorityInheritance.settleResidencyOnCore stR c3
+      let stRun := CoreDispatch.settleResidencyOnCore stR c3
       assertBool "core 3's next scheduling point runs the thread from the saved frame"
         (stRun.scheduler.currentOnCore c3 == some faulter &&
           stRun.machine.residentOnCore c3 == some faulter &&

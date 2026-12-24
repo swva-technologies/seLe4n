@@ -356,7 +356,7 @@ theorem endpointCallOnCore_link_ok_eq {st S : SystemState} {endpointId : SeLe4n.
           subst eL
           have hK := callLink_stash_kept st endpointId caller r rt.queueNext
             (sendPayloadMessage st caller payload) core
-            (.blockedOnReply endpointId (some r)) hNe
+            (.blockedOnReply endpointId) hNe
           simp only [hT, Option.map_some, hRid] at hK
           have hK' := (Option.map_eq_some_iff.mp hK)
           obtain ⟨t4, hX, ht4⟩ := hK'
@@ -369,12 +369,12 @@ theorem endpointCallOnCore_link_ok_eq {st S : SystemState} {endpointId : SeLe4n.
           · split at hC
             · rename_i hNo
               cases hC
-              exact congrArg (fun X => (removeRunnableOnCore X caller core).linkReplyWaiter caller r)
+              exact congrArg (fun X => (removeRunnableOnCore X caller core))
                 (SystemState.updateTcb_eq_self_of_none hNo _).symm
             · rename_i sT hST
               rw [storeObject_eq_storedState] at hC
               cases hC
-              exact congrArg (fun X => (removeRunnableOnCore X caller core).linkReplyWaiter caller r)
+              exact congrArg (fun X => (removeRunnableOnCore X caller core))
                 (storedState_tcb_eq_updateTcb hST (fun t => { t with pendingReceiveReplyCode := 0 }))
 
 /-- **A linking call refuses as `callLinkRefusal?` reads**, off the state it is
@@ -461,9 +461,9 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
     dsimp only
     rw [show storedState caller.toObjId
         (.tcb (TCB.setIpcState { c3 with pendingMessage := none }
-          (.blockedOnReply endpointId (some r)))) W =
-        W.updateTcb caller (callCallerTcb endpointId r) from
-      storedState_tcb_eq_updateTcb hC3g (callCallerTcb endpointId r)]
+          (.blockedOnReply endpointId))) W =
+        W.updateTcb caller (callCallerTcb endpointId) from
+      storedState_tcb_eq_updateTcb hC3g (callCallerTcb endpointId)]
     by_cases hCR : caller = r
     · subst hCR
       unfold SystemState.linkServerStashedReply
@@ -473,7 +473,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
       have hCRb : (caller == r) = false := by simpa using hCR
       simp only [hCRb, Bool.false_eq_true, ↓reduceIte]
       -- The server's stash, kept to the link.
-      have hS4r : (W.updateTcb caller (callCallerTcb endpointId r)).getTcb? r = W.getTcb? r := by
+      have hS4r : (W.updateTcb caller (callCallerTcb endpointId)).getTcb? r = W.getTcb? r := by
         rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, if_neg hCR]
       have hWrit := hWm TCB.pendingReceiveReply r (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
         (fun _ => rfl)
@@ -483,7 +483,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
       rw [hS4r, hX]
       simp only [Option.bind_some, ht4]
       -- The reply object, kept to the link.
-      have hRp4 : (W.updateTcb caller (callCallerTcb endpointId r)).getReply? rid =
+      have hRp4 : (W.updateTcb caller (callCallerTcb endpointId)).getReply? rid =
           st.getReply? rid := by
         rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace, hWr]
       unfold SystemState.linkCallerReply SystemState.linkReply SystemState.replyLinkable
@@ -500,7 +500,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
             SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self, hC3g,
             Option.map_some]
           dsimp only
-          have hRO : (callCallerTcb endpointId r c3).replyObject = ct.replyObject := hRO3
+          have hRO : (callCallerTcb endpointId c3).replyObject = ct.replyObject := hRO3
           rw [hRO]
           cases ct.replyObject with
           | none =>
@@ -673,7 +673,7 @@ theorem storeCallRendezvous_callDonationView (st : SystemState) (endpointId : Se
   rw [wakeThread_state_eq_enqueue] at k3
   generalize enqueueRunnableOnCore _ _ r = S3 at k3
   have k4 := (agreeUnder_updateTcb callDonationView S3 caller
-    (g := callCallerTcb endpointId r) (fun _ => rfl)).trans k3
+    (g := callCallerTcb endpointId) (fun _ => rfl)).trans k3
   have k5 := (agreeUnder_modifyObject callDonationView _ rid.toObjId
     (F := replyWithCaller caller) (fun o => by cases o <;> rfl)).trans k4
   have k6 := (agreeUnder_updateTcb callDonationView _ caller
@@ -681,10 +681,8 @@ theorem storeCallRendezvous_callDonationView (st : SystemState) (endpointId : Se
     (fun _ => rfl)).trans k5
   have k7 := (agreeUnder_updateTcb callDonationView _ r
     (g := fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)).trans k6
-  refine (agreeUnder_callDonationView_of_handoff
-    (linkReplyWaiter_handoffReadsKept _ caller r)).trans
-    ((agreeUnder_callDonationView_of_handoff (handoffReadsKept_of_offRunLinks
-      (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core))).trans k7)
+  exact (agreeUnder_callDonationView_of_handoff (handoffReadsKept_of_offRunLinks
+    (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core))).trans k7
 
 /-- A thread that looks up keeps looking up, with its binding, across states
 that agree on what the call's donation reads. -/
@@ -747,12 +745,12 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
   obtain ⟨t3, hT3, hB3⟩ := agreeUnder_callDonationView.lookupTcb k3 hC
   have hG3 : S3.getTcb? caller = some t3 := by
     unfold lookupTcb at hT3; simpa [hCR] using hT3
-  let S6 := ((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+  let S6 := ((S3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
     (replyWithCaller caller)).updateTcb caller
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
-  have hG6 : S6.getTcb? caller = some { callCallerTcb endpointId r t3 with
+  have hG6 : S6.getTcb? caller = some { callCallerTcb endpointId t3 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } := by
-    show (((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+    show (((S3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
       (replyWithCaller caller)).updateTcb caller
         (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getTcb? caller = _
     rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self,
@@ -761,7 +759,7 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
     rfl
   have hRp6 : S6.getReply? rid =
       some { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) } := by
-    show (((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+    show (((S3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
       (replyWithCaller caller)).updateTcb caller
         (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getReply? rid = _
     rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
@@ -773,12 +771,11 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
     unfold storeCallRendezvous
     dsimp only
     rw [← wakeThread_state_eq_enqueue _ r core, hS3]
-    exact (linkReplyWaiter_handoffReadsKept _ caller r).trans
-      ((handoffReadsKept_of_offRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller
+    exact ((handoffReadsKept_of_offRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller
         core)).trans (updateTcb_handoffReadsKept _ r
           (f := fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)))
   have eS := kF.lookupTcb caller
-  have hL6 : lookupTcb S6 caller = some { callCallerTcb endpointId r t3 with
+  have hL6 : lookupTcb S6 caller = some { callCallerTcb endpointId t3 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } := by
     unfold lookupTcb; simp only [hCR, Bool.false_eq_true, ↓reduceIte]; exact hG6
   rw [hL6] at eS
@@ -793,10 +790,10 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
     subst e; simp [SeLe4n.ThreadId.isReserved] at hCR
   have hR0 : (some rid : Option SeLe4n.ReplyId) ≠ some ⟨0⟩ := fun e => by
     obtain rfl := Option.some.inj e; exact absurd hRidR (by decide)
-  have hI : tS.ipcState = .blockedOnReply endpointId (some r) := by
+  have hI : tS.ipcState = .blockedOnReply endpointId := by
     rw [eI]; simp [callCallerTcb]
   refine ⟨by unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI], ?_⟩
-  refine receiveRendezvousDonationRefusal?_of_linked hS hC ⟨endpointId, some r, hI⟩ ?_ ?_
+  refine receiveRendezvousDonationRefusal?_of_linked hS hC ⟨endpointId, hI⟩ ?_ ?_
     (fun _ h => agreeUnder_callDonationView.lookupTcb kAll h)
     (agreeUnder_scView.getSchedContext? (agreeUnder_scView_of_callDonationView kAll))
     ((kF.getReply? rid).trans hRp6)
@@ -855,8 +852,7 @@ def callDispatchLinkRefusal? (st : SystemState) (caller r : SeLe4n.ThreadId) (rt
 
 /-- **What a linking call that refuses nothing writes**: the rendezvous, then,
 for a caller lending its context to a passive server, the donation and the
-replenishment's migration between the two home cores, then the server's
-priority walk. -/
+replenishment's migration between the two home cores. -/
 noncomputable def callLinkWritten (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
@@ -1138,8 +1134,8 @@ theorem callDispatchLinkRefusal?_none {st : SystemState} {caller r : SeLe4n.Thre
 /-! ## The long linking call -/
 
 /-- **The donating call, delivered, for a message of more than four words**:
-the server woken without the message, the donation, the replenishment's
-migration and the priority walk, then the inline words written into the
+the server woken without the message, the donation and the replenishment's
+migration, then the inline words written into the
 server's saved registers and the rest copied from the caller's IPC buffer into
 the server's, word by word, as seL4's `copyMRs` does. -/
 @[noinline] def performCallDonatingDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1147,10 +1143,9 @@ the server's, word by word, as seL4's `copyMRs` does. -/
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  deliverLongCallFrame (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  deliverLongCallFrame (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid
-          core) caller r scId) scId donorHome doneeHome) r core).1 r
+          core) caller r scId) scId donorHome doneeHome) r
     layout rf len caller badgeWord badged
 
 /-- **The staged donating call is the delivered one** for a message of more
@@ -1168,18 +1163,15 @@ theorem stageWokenDelivery_performCallDonating_long (st : SystemState)
         (some r) 0 =
       performCallDonatingDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome layout rf len badgeWord badged core := by
-  have hA : ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  have hA : ipcBufferReadsAgree (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r
-          (ThreadId.linkCode next) rid core) caller r scId) scId donorHome doneeHome) r core).1 st :=
-    (ipcBufferReadsAgree_propagatePipChainCrossCore _ r core).trans
-      ((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome).trans
-        (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r _ rid core))
+          (ThreadId.linkCode next) rid core) caller r scId) scId donorHome doneeHome) st :=
+    ((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome).trans
+        (ipcBufferReadsAgree_callWoken st endpointId caller r _ rid core))
   unfold performCallDonating performCallDonatingDeliveredLong deliverLongCallFrame
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0 hA.words hSize hLen]
 
 /-- **The checked long call arm's linking rendezvous, written in place**: the
@@ -1483,16 +1475,14 @@ theorem endpointCallCrossCoreDispatch_noLink_writable (st : SystemState)
 
 /-- **What a linking call that refuses nothing writes, its transfer included**:
 on the state `Z` the transfer leaves after the rendezvous, the donation and the
-replenishment's migration where the caller lends its context, then the
-server's priority walk.  With nothing to transfer `Z` is the rendezvous's
-state and this is `callLinkWritten`. -/
+replenishment's migration where the caller lends its context.  With nothing to transfer
+`Z` is the rendezvous's state and this is `callLinkWritten`. -/
 noncomputable def callLinkCapsWritten (st : SystemState) (caller r : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (Z : SystemState) : SystemState :=
+    (Z : SystemState) : SystemState :=
   match callDonationSchedContext? st caller r with
-  | some sc => (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment (donateSchedContextInPlace Z caller r sc) sc
-        (determineTargetCore st caller) (determineTargetCore st r)) r core).1
-  | none => (PriorityInheritance.propagatePipChainCrossCore Z r core).1
+  | some sc => (migrateSchedContextReplenishment (donateSchedContextInPlace Z caller r sc) sc
+        (determineTargetCore st caller) (determineTargetCore st r))
+  | none => Z
 
 /-- The transfer's state and report after the linking rendezvous. -/
 noncomputable def callLinkTransfer (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1538,7 +1528,7 @@ theorem endpointCallCrossCoreDispatch_linkCaps_ok {st S : SystemState}
     (hLk : callRendezvousLinks st r payload = true)
     (h : endpointCallCrossCoreDispatch endpointId caller payload core st =
       (S, .ok (summary, sgi))) :
-    S = callLinkCapsWritten st caller r core
+    S = callLinkCapsWritten st caller r
         (callLinkTransfer st endpointId caller r rt rid payload core).2 ∧
       summary = (callLinkTransfer st endpointId caller r rt rid payload core).1 ∧
       sgi = (wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r
@@ -1650,7 +1640,7 @@ theorem endpointCallCrossCoreDispatch_linkCaps_refusal {st : SystemState}
 /-- **The no-reply call's dispatch with its transfer, written**, for every queue
 shape: the written no-reply call, then the specification's transfer of the
 caller's request to the receiver's side, both read before the rendezvous; no
-donation and no priority walk follow. -/
+donation follows. -/
 theorem endpointCallCrossCoreDispatch_noLink_transfer (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
     (payload : SendPayload) (core : Concurrency.CoreId)

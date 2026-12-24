@@ -17,9 +17,9 @@ specification writes it last.
 
 Both the message stage and the restart write one thread's **answer slots** —
 its saved registers, its pending message, its stashed receive reply and its
-fault kind (`TCB.withAnswerSlots`) — and nothing the run queue, the
-reply-waiter queues or the priority walk reads or writes.  The commutation of
-that write with each of those steps is `DeliveryCommute`'s answer-slot family
+fault kind (`TCB.withAnswerSlots`) — and nothing the run queue
+reads or writes.  The commutation of
+that write with each of its steps is `DeliveryCommute`'s answer-slot family
 (`_answer`); this file adds the receive side's stores and pop, the ledger, and
 the stage and the restart as answer-slot writes.
 
@@ -262,7 +262,7 @@ end Pop
 /-! ## The ledger
 
 Recording physical writes touches the ledger alone, which none of the run
-queue's, the reply-waiter queues' or the priority walk's steps reads or writes;
+queue's steps reads or writes;
 so each commutes with a recording. -/
 
 section Ledger
@@ -281,9 +281,9 @@ theorem updateTcbAtCode_ledger (st : SystemState) (k : UInt64) (g : TCB → TCB)
 theorem runLinkOn_ledger (st : SystemState) (c : CoreId) (y : SeLe4n.ThreadId) :
     (recordPhysicalWrites st ws).runLinkOn c y = st.runLinkOn c y := rfl
 
-theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    (recordPhysicalWrites st ws).runUnlinkLinks t pv nx bpv bnx =
-      recordPhysicalWrites (st.runUnlinkLinks t pv nx bpv bnx) ws := by
+theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+    (recordPhysicalWrites st ws).runUnlinkLinks t pv nx =
+      recordPhysicalWrites (st.runUnlinkLinks t pv nx) ws := by
   rw [SystemState.runUnlinkLinks_eq_impl]; rfl
 
 theorem runRemoveOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
@@ -317,6 +317,7 @@ theorem runAppendLinks_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
     (recordPhysicalWrites st ws).runAppendLinks c t p = recordPhysicalWrites (st.runAppendLinks c t p) ws := by
   unfold SystemState.runAppendLinks
   simp only [recordPhysicalWrites_scheduler, mapTcbInPlace_ledger, updateTcbAtCode_ledger]
+  rfl
 
 theorem runAppendOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (recordPhysicalWrites st ws).runAppendOnCore c t p = recordPhysicalWrites (st.runAppendOnCore c t p) ws := by
@@ -348,21 +349,6 @@ theorem enqueueRunnableOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n
     · simp only [h, if_true]
     · simp only [h, if_false, Bool.false_eq_true, modifyObject_ledger, runEnqueueAdmitted_ledger]; rfl
 
-theorem runRequeueOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
-    (recordPhysicalWrites st ws).runRequeueOnCore c t p = recordPhysicalWrites (st.runRequeueOnCore c t p) ws := by
-  unfold SystemState.runRequeueOnCore
-  rw [runRemoveOnCore_ledger, runEnqueueAdmitted_ledger]; rfl
-
-theorem linkReplyWaiter_ledger (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (recordPhysicalWrites st ws).linkReplyWaiter w s = recordPhysicalWrites (st.linkReplyWaiter w s) ws := by
-  unfold SystemState.linkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  simp only [mapTcbInPlace_ledger, updateTcbAtCode_ledger]; rfl
-
-theorem unlinkReplyWaiter_ledger (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (recordPhysicalWrites st ws).unlinkReplyWaiter w s = recordPhysicalWrites (st.unlinkReplyWaiter w s) ws := by
-  unfold SystemState.unlinkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  simp only [mapTcbInPlace_ledger, updateTcbAtCode_ledger]; rfl
-
 theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :
     markKeyFlagsOver (recordPhysicalWrites st ws) tid rc w cs =
@@ -375,61 +361,6 @@ theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc :
     split
     · exact ih (st.markReschedulePendingOnCore c)
     · exact ih st
-
-theorem markKeyChangeParts_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    markKeyChangeParts (recordPhysicalWrites st ws) tid p0 d0 dom0 =
-      recordPhysicalWrites (markKeyChangeParts st tid p0 d0 dom0) ws := by
-  unfold markKeyChangeParts
-  show (match st.getTcb? tid with | some t => _ | none => _) = _
-  cases st.getTcb? tid with
-  | none => rfl
-  | some t =>
-    dsimp only
-    split
-    · rfl
-    · exact markKeyFlagsOver_ledger ws st _ _ _ _
-
-theorem updatePipBoostOnCore_ledger (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.updatePipBoostOnCore (recordPhysicalWrites st ws) c tid =
-      recordPhysicalWrites (PriorityInheritance.updatePipBoostOnCore st c tid) ws := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  show (match st.getTcb? tid with | some tcb => _ | none => _) = _
-  cases st.getTcb? tid with
-  | none => rfl
-  | some tcb =>
-    dsimp only
-    rw [← PriorityInheritance.optCode_computeMaxWaiterPriority,
-      PriorityInheritance.computeMaxWaiterPriority_frame st (recordPhysicalWrites st ws) tid rfl,
-      PriorityInheritance.optCode_computeMaxWaiterPriority]
-    split
-    · rfl
-    · rw [updateTcb_ledger ws st tid _]
-      split
-      · rw [runRequeueOnCore_ledger, markKeyChangeParts_ledger]
-      · rw [markKeyChangeParts_ledger]
-
-theorem propagatePipChainStateWalk_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (fuel : Nat) :
-    PriorityInheritance.propagatePipChainStateWalk (recordPhysicalWrites st ws) tid fuel =
-      recordPhysicalWrites (PriorityInheritance.propagatePipChainStateWalk st tid fuel) ws := by
-  induction fuel generalizing st tid with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    show (match PriorityInheritance.blockingServer st tid with | some s => _ | none => _) = _
-    rw [show determineTargetCore (recordPhysicalWrites st ws) tid = determineTargetCore st tid from rfl,
-      updatePipBoostOnCore_ledger ws st _ _]
-    cases PriorityInheritance.blockingServer st tid with
-    | none => rfl
-    | some s => exact ih _ _
-
-theorem propagatePipChainCrossCore_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) :
-    (PriorityInheritance.propagatePipChainCrossCore (recordPhysicalWrites st ws) tid ec).1 =
-      recordPhysicalWrites (PriorityInheritance.propagatePipChainCrossCore st tid ec).1 ws := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks,
-    PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  exact propagatePipChainStateWalk_ledger ws st tid _
 
 end Ledger
 

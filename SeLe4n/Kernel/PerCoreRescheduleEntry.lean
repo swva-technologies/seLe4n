@@ -17,7 +17,12 @@ import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Platform.FFI
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.ActivateThread
 import SeLe4n.Kernel.SchedLockBracket
 
@@ -38,10 +43,7 @@ timer-tick / syscall entries fire via `Concurrency.fireCrossCoreSgis` after
 their state commit.  The **receiver** side is this entry: the target core
 takes the SGI, and the verified `handleRescheduleSgiOnCore` transition
 re-chooses the highest-priority budget-eligible runnable thread and switches
-to it only when it outranks the current thread in the selector's own
-strict-preference order — higher resolved effective priority, or an earlier
-resolved deadline at equal effective priority (`isBetterCandidate` over
-`resolveEffectivePrioDeadline`; PR #880 round 7)
+to it only when its priority is strictly higher than the current thread's
 (`candidateOutranksCurrentOnCore` — a lower-priority wake never preempts).
 
 Until this entry landed, the SGI's arrival merely woke the target core from
@@ -128,6 +130,20 @@ stronger claims than the invocation's "it did not fault", and this entry's
 
 namespace SeLe4n.Kernel
 
+/-- The cores the reschedule entry pokes, from the flags before its step and
+after it: every core whose flag the step raised.  The SGI that opened the entry
+is spent, so the core's own flag counts as down before the step. -/
+@[inline] def rescheduleEntryPokes (pre post : SeLe4n.Model.PerCoreFlags)
+    (c : Concurrency.CoreId) : SeLe4n.Model.PerCoreFlags :=
+  (pre.set c false).raised post
+
+/-- **The reschedule entry pokes its own core exactly when it leaves the core's
+flag up**: the SGI that opened the entry is spent, so a decision the core still
+owes itself needs a new one, whatever the flag read before. -/
+theorem rescheduleEntryPokes_self (pre post : SeLe4n.Model.PerCoreFlags) (c : Concurrency.CoreId) :
+    (rescheduleEntryPokes pre post c).get c = post.get c := by
+  simp [rescheduleEntryPokes]
+
 /-- **WS-SM SM5.C.5**: the per-core reschedule kernel entry — the receiver
 seam of the cross-core wake protocol.  The C-callable seam
 (`@[export lean_per_core_reschedule]`) the Rust `.reschedule` SGI handler
@@ -142,7 +158,9 @@ the object-store table write lock and this core's run-queue write lock, with
 `perCoreRescheduleStep_coversWrites` as the record's proof field), fires a
 `.reschedule` SGI at every core whose flag the residency settle raised
 (**WS-ZA ZA6.10**: a resident this entry released, queued on another core,
-wakes that core — `PriorityInheritance.pokeReleasedResident`), then records
+wakes that core — `CoreDispatch.pokeReleasedResident`) and at this core when
+its own flag is up (the step parked an unfunded queue head and owes itself the
+decision over what stood behind it — `parkUnfundedHeadOnCore`), then records
 the thread that step left running on this core in the HAL's per-core mirror
 (**WS-RR RR7.26**).  Both reads of the post-state happen inside the one atomic
 step, so the value recorded is the value committed.
@@ -159,6 +177,8 @@ def perCoreRescheduleEntry (coreId : UInt64) : BaseIO Unit :=
   -- step the restore target's parts and the core's current thread are read
   -- off the committed state as words (ZA3.1's form), so no target, no
   -- decoded core and no record of the current thread crosses the commit.
+  -- The SGI that opened this entry is spent, so the core's own flag counts as
+  -- down before the step: if it is up after, the core pokes itself.
   match Concurrency.coreIdOfUInt64? coreId with
   | none => pure ()
   | some c => do
@@ -167,8 +187,8 @@ def perCoreRescheduleEntry (coreId : UInt64) : BaseIO Unit :=
       Platform.FFI.modifyGetKernelState (fun st =>
         let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
         let pending := mid.scheduler.reschedulePending
-        let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
-        ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
+        let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
+        ((rescheduleEntryPokes pending post.scheduler.reschedulePending c, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
           Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
           post.scheduler.currentCode.get c, post.drainedPhysicalWrites,
           post.pendingIcacheMaintenance),
@@ -210,8 +230,8 @@ theorem perCoreRescheduleEntry_def (coreId : UInt64) :
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
-            ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
+            ((rescheduleEntryPokes pending post.scheduler.reschedulePending c, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
               post.scheduler.currentCode.get c, post.drainedPhysicalWrites,
               post.pendingIcacheMaintenance),

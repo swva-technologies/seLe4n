@@ -306,15 +306,11 @@ private def runArchitectureChecks : IO Unit := do
     `bootCoreId` (genuine value-level decidable checks). -/
 private def runInformationFlowChecks : IO Unit := do
   IO.println "--- §3.4 information-flow per-core projections ---"
-  -- The run queue is read through the TCB links (`projectRunnableOnCoreByLinks`);
-  -- `projectRunnableOnCoreByLinks_eq` under `default_runQueueRefined` ties it to
-  -- the ghost-queue `projectRunnableOnCore`.
+  -- The run queue is read through the TCB links (`projectRunnableOnCoreByLinks`),
+  -- which `projectRunnableOnCoreByLinks_eq` ties to the ghost queue's
+  -- `projectRunnableOnCore`.
   assertBool "projectRunnableOnCore = [] on every core (default state)"
     (allCores.all (fun c =>
-      have _h : projectRunnableOnCoreByLinks defaultLabelingContext probeObserver
-          (default : SystemState) c =
-        projectRunnableOnCore defaultLabelingContext probeObserver (default : SystemState) c :=
-        projectRunnableOnCoreByLinks_eq _ _ (SystemState.default_runQueueRefined c)
       decide (projectRunnableOnCoreByLinks defaultLabelingContext probeObserver
         (default : SystemState) c = [])))
   assertBool "projectCurrentOnCore = none on every core (default state)"

@@ -33,7 +33,7 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 /-- Helper: construct a test TCB with given state. -/
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (prio : Nat := 10) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state }
 
@@ -47,7 +47,7 @@ private def mkState (objs : List (ObjId × KernelObject))
   builder.buildChecked
 
 -- ============================================================================
--- D1-Q1: suspendThread tests
+-- D1-Q1: suspendThreadOnCore tests
 -- ============================================================================
 
 /-- SR-001: Suspend a Ready thread — should succeed, thread becomes Inactive. -/
@@ -104,7 +104,7 @@ private def sr004_suspendClearsPending : IO Unit := do
   | .error e => throw <| IO.userError s!"suspend should succeed, got {repr e}"
 
 -- ============================================================================
--- D1-Q2: resumeThread tests
+-- D1-Q2: resumeThreadOnCore tests
 -- ============================================================================
 
 /-- SR-005: Resume an Inactive thread — should succeed, thread is set to restart. -/
@@ -280,7 +280,7 @@ private def sr015_suspendBlockedOnReply : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let epId : SeLe4n.ObjId := ⟨10⟩
   let tcb := (TCB.setIpcState { mkTcb 1 .Ready with
-    threadState := .BlockedReply } (.blockedOnReply epId none))
+    threadState := .BlockedReply } (.blockedOnReply epId))
   let st := mkState [(⟨1⟩, .tcb tcb)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
   | .ok st' =>
@@ -526,151 +526,6 @@ private def sr025_cancelDonationUnboundIdentity : IO Unit := do
   | .error e => throw <| IO.userError s!"cancelDonationArmOnCore .unbound failed: {repr e}"
 
 -- ============================================================================
--- R5.B (DEEP-SUSP-01): PIP recomputation on resume
--- ============================================================================
-
-/-- SR-026: After resume, `pipBoost` is re-derived from the post-suspend
-    blocking graph.  For a thread with no waiters, the boost becomes `none`
-    regardless of any pre-suspend boost value. -/
-private def sr026_resumePipBoostRecomputedNoWaiters : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  -- Construct an Inactive TCB with a stale pipBoost from before suspend.
-  let tcb := { mkTcb 1 .Inactive with pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩) }
-  let st := mkState [(⟨1⟩, .tcb tcb)]
-  match bootResumeThread st ⟨tid, by decide⟩ with
-  | .ok st' =>
-    match st'.objects[tid.toObjId]? with
-    | some (.tcb tcb') =>
-      -- No waiters exist in the empty state — pipBoost must be re-derived
-      -- to `none`, not the stale `some ⟨50⟩`.
-      expect "stale pipBoost cleared on resume (no waiters)"
-        tcb'.pipBoost.isNone
-      expect "threadState is Restart after resume" (tcb'.threadState == .Restart)
-      expect "ipcState is ready after resume" (tcb'.ipcState == .ready)
-    | _ => throw <| IO.userError "TCB not found after resume"
-  | .error e => throw <| IO.userError s!"resume failed: {repr e}"
-
-/-- SR-027: Suspend then resume roundtrip preserves the PIP-readiness
-    invariant: the resumed TCB's `pipBoost` reflects the post-resume blocking
-    graph, not the pre-suspend one. -/
-private def sr027_suspendResumePipReroundtrip : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let tcb := { mkTcb 1 .Ready with pipBoostCode := SeLe4n.Priority.optCode (some ⟨30⟩) }
-  let st := mkState [(⟨1⟩, .tcb tcb)]
-  match bootSuspendThread st ⟨tid, by decide⟩ with
-  | .ok stMid =>
-    match bootResumeThread stMid ⟨tid, by decide⟩ with
-    | .ok stFinal =>
-      match stFinal.objects[tid.toObjId]? with
-      | some (.tcb tcbFinal) =>
-        -- Post-resume pipBoost is consistent with the (empty) blocking
-        -- graph — `computeMaxWaiterPriority` returns `none` for a thread
-        -- with no Reply-blocked waiters.
-        expect "post-resume pipBoost reflects current blocking graph"
-          tcbFinal.pipBoost.isNone
-      | _ => throw <| IO.userError "TCB not found after roundtrip"
-    | .error e => throw <| IO.userError s!"resume failed: {repr e}"
-  | .error e => throw <| IO.userError s!"suspend failed: {repr e}"
-
-/-- SR-027b: Substantive R5.B case — resume a thread that has waiters.
-    A waiter (priority 99) is blocked on `tid`'s reply slot.  After resume,
-    `pipBoost` should be re-derived to `some ⟨99⟩` (the waiter's priority)
-    rather than the stale `some ⟨50⟩` set pre-suspend.  This validates the
-    H3b step's substantive recomputation. -/
-private def sr027b_resumeRecomputesPipBoostWithWaiters : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let waiterTid : SeLe4n.ThreadId := ⟨2⟩
-  let endpointId : SeLe4n.ObjId := ⟨50⟩
-  -- Construct an Inactive TCB with a stale pipBoost.
-  let tidTcb := { mkTcb 1 .Inactive with pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩) }
-  -- Construct a waiter blocked on tid's reply slot at priority 99.
-  -- `waitersOf` reads `tcb.tid` (not the ObjId key), so set tcb.tid to
-  -- waiterTid and ensure its ipcState targets `tid`.
-  let waiterBaseTcb := mkTcb 2 .Ready 99
-  let waiterTcb := (waiterBaseTcb.setIpcState (.blockedOnReply endpointId (some tid)))
-  let st := mkState [
-    (⟨1⟩, .tcb tidTcb),
-    (⟨2⟩, .tcb waiterTcb)
-  ]
-  match bootResumeThread st ⟨tid, by decide⟩ with
-  | .ok st' =>
-    match st'.objects[tid.toObjId]? with
-    | some (.tcb tcb') =>
-      -- The waiter is blocked on tid at priority 99.
-      -- computeMaxWaiterPriority(st', tid) = some ⟨99⟩.
-      -- Resumed TCB's pipBoost should be some ⟨99⟩, NOT the stale some ⟨50⟩.
-      expect "pipBoost recomputed from current waiter (not stale)"
-        (tcb'.pipBoost == some ⟨99⟩)
-      expect "threadState is Restart after resume" (tcb'.threadState == .Restart)
-    | _ => throw <| IO.userError "TCB not found after resume"
-  | .error e => throw <| IO.userError s!"resume failed: {repr e}"
-
--- ============================================================================
--- R5.B.2 (DEEP-SUSP-01) Deferred completion: substantive operational tests
--- ============================================================================
-
-/-- SR-027c: `resumeThread_preserves_blockingAcyclic` runtime witness —
-    after a successful resume, the priority-inheritance blocking graph
-    remains acyclic.  The pre-state has a waiter blocked on the resumed
-    thread; after resume, the waiter's edge is preserved but the resumed
-    thread itself has no outgoing edge (ipcState = .ready), so acyclicity
-    holds. -/
-private def sr027c_resumeThreadPreservesBlockingAcyclic : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let waiterTid : SeLe4n.ThreadId := ⟨2⟩
-  let endpointId : SeLe4n.ObjId := ⟨50⟩
-  let tidTcb := { mkTcb 1 .Inactive with pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩) }
-  let waiterBaseTcb := mkTcb 2 .Ready 99
-  let waiterTcb := (waiterBaseTcb.setIpcState (.blockedOnReply endpointId (some tid)))
-  let st := mkState [(⟨1⟩, .tcb tidTcb), (⟨2⟩, .tcb waiterTcb)]
-  match bootResumeThread st ⟨tid, by decide⟩ with
-  | .ok st' =>
-    -- Verify acyclicity: no thread appears in its own blocking chain.
-    -- For each thread in the post-state, the blocking chain from itself
-    -- must not contain itself.
-    let postWaiterChain := SeLe4n.Kernel.PriorityInheritance.blockingChain
-                            st' waiterTid st'.objects.size
-    let postTidChain := SeLe4n.Kernel.PriorityInheritance.blockingChain
-                          st' tid st'.objects.size
-    expect "waiter not in its own chain"
-      ¬ (SeLe4n.Kernel.PriorityInheritance.chainContains postWaiterChain waiterTid)
-    expect "resumed thread not in its own chain"
-      ¬ (SeLe4n.Kernel.PriorityInheritance.chainContains postTidChain tid)
-    -- Also verify resumed thread has no outgoing edge (ipcState = .ready).
-    match st'.objects[tid.toObjId]? with
-    | some (.tcb tcb') =>
-      expect "resumed thread ipcState = .ready" (tcb'.ipcState == .ready)
-    | _ => throw <| IO.userError "TCB not found after resume"
-  | .error e => throw <| IO.userError s!"resume failed: {repr e}"
-
-/-- SR-027d: `resumeThread_pipBoost_consistent_with_blocking_graph` runtime
-    witness — after a successful resume, the resumed TCB's `pipBoost`
-    equals `computeMaxWaiterPriority` on the post-state.
-
-    The pre-state has a waiter at priority 99 blocked on the resumed
-    thread.  Post-resume, the resumed TCB's pipBoost is set to `some ⟨99⟩`
-    (matching `computeMaxWaiterPriority` on the post-state). -/
-private def sr027d_resumeThreadPipBoostMatchesGraph : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let endpointId : SeLe4n.ObjId := ⟨50⟩
-  let tidTcb := { mkTcb 1 .Inactive with pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩) }
-  let waiterBaseTcb := mkTcb 2 .Ready 99
-  let waiterTcb := (waiterBaseTcb.setIpcState (.blockedOnReply endpointId (some tid)))
-  let st := mkState [(⟨1⟩, .tcb tidTcb), (⟨2⟩, .tcb waiterTcb)]
-  match bootResumeThread st ⟨tid, by decide⟩ with
-  | .ok st' =>
-    match st'.objects[tid.toObjId]? with
-    | some (.tcb tcb') =>
-      let postCmwp := SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority st' tid
-      -- pipBoost should match the post-state computeMaxWaiterPriority exactly.
-      expect "tcb'.pipBoost = computeMaxWaiterPriority post-state"
-        (tcb'.pipBoost == postCmwp)
-      -- And both should be some ⟨99⟩ (the waiter's priority).
-      expect "pipBoost is some ⟨99⟩ (waiter priority)" (tcb'.pipBoost == some ⟨99⟩)
-    | _ => throw <| IO.userError "TCB not found after resume"
-  | .error e => throw <| IO.userError s!"resume failed: {repr e}"
-
--- ============================================================================
 -- R5.D (DEEP-SCH-03): restoreToReady shared helper
 -- ============================================================================
 
@@ -707,8 +562,8 @@ private def sr029_restoreToReadyAbsentIdentity : IO Unit := do
   expect "restoreToReady absent TCB is identity"
     (st'.objects[tid.toObjId]?.isNone)
 
-/-- SR-030 (PR #811 — `resumeThread` orphaning fix): resuming a HIGHER-priority thread
-must NOT drop the calling (current) thread.  Pre-fix, `resumeThread`'s H5 called
+/-- SR-030 (PR #811 — `resumeThreadOnCore` orphaning fix): resuming a HIGHER-priority thread
+must NOT drop the calling (current) thread.  Pre-fix, the resume's H5 called
 `schedule` without re-enqueuing the current thread, so a lower-priority caller that
 resumed a higher-priority thread was silently orphaned — saved-but-not-enqueued, never
 current, never runnable.  Here thread A (prio 10) is current and NOT in the run queue
@@ -760,13 +615,8 @@ private def sr031_resumeLowerPriorityKeepsCurrent : IO Unit := do
 -- `v0.35.134`: the frozen resume mirrors the live resume's scheduling steps
 -- ============================================================================
 --
--- The live side has had SR-026, SR-027b, SR-030 and SR-031 for the boost
--- recompute and the preemption since R5.B and PR #811; the frozen side had
--- none, and `frozenResumeThread` performed neither step.  None of SR-010,
--- SR-020 or SR-021 sets `scheduler.current`, so the comparison branch was
--- unexecuted, and `.tcbResume` has no `FrozenOpBranch` (its FrozenOpsSuite
--- scenarios compare objects only), so no differential reached the preemption
--- either.  These are the twins.
+-- The frozen twins of SR-030 and SR-031 (the preemption test), and of the
+-- restore's field clear.
 
 /-- The **retired** frozen restore: `ipcState := .ready` and nothing else, which
 is what `frozenResumeThread` cleared until `v0.35.134`.  It lives here and
@@ -775,15 +625,6 @@ beside the live clear so SR-032 is known to discriminate rather than merely to
 pass. -/
 private def retiredFrozenResumeClear (tcb : TCB) : TCB :=
   (tcb.setIpcState .ready)
-
-/-- The **retired** frozen preemption reading: the two **base** priorities. -/
-private def retiredFrozenPreempts (resumed current : TCB) : Bool :=
-  resumed.priority.val > current.priority.val
-
-/-- The live reading, which is what `resolveEffectivePrioDeadline` resolves to
-(`resolveEffectivePrioDeadline_fst_eq_boostedPriority`). -/
-private def liveFrozenPreempts (resumed current : TCB) : Bool :=
-  resumed.boostedPriority.val > current.boostedPriority.val
 
 /-- SR-032: the frozen resume clears **every** field `TCB.restoredToReady`
 clears, not `ipcState` alone.  The stashed receive Reply is the one that matters
@@ -816,83 +657,25 @@ private def sr032_frozenResumeClearsEveryRestoredField : IO Unit := do
     | _ => throw <| IO.userError "frozen TCB not found after resume"
   | .error e => throw <| IO.userError s!"frozen resume should succeed, got {repr e}"
 
-/-- SR-033: the frozen resume re-derives `pipBoost` from the blocking graph --
-the frozen twin of SR-026 (over-boost) and SR-027b (under-boost).  Both
-directions, because a carried-over boost is wrong in both: too high and the
-thread runs at an inherited band nobody is waiting for, too low and the
-inversion priority inheritance exists to prevent is live. -/
-private def sr033_frozenResumeRecomputesPipBoost : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let epId : SeLe4n.ObjId := ⟨50⟩
-  -- (a) over-boost: a stale boost with no waiter left must be cleared.
-  let staleBoosted := { mkTcb 1 .Inactive with pipBoostCode := SeLe4n.Priority.optCode (some ⟨90⟩) }
-  let fstA := mkFrozenState [(⟨1⟩, .tcb staleBoosted)]
-  match frozenResumeThread tid fstA with
-  | .ok ((), fstA') =>
-    match fstA'.getTcb? tid with
-    | some tcb' =>
-      expect "(a) frozen resume clears a stale boost when no waiter remains"
-        tcb'.pipBoost.isNone
-    | _ => throw <| IO.userError "frozen TCB not found (a)"
-  | .error e => throw <| IO.userError s!"frozen resume (a) failed: {repr e}"
-  -- (b) under-boost: a waiter acquired while Inactive must raise the boost.
-  let waiter := ((mkTcb 2 .Ready 90).setIpcState (.blockedOnReply epId (some tid)))
-  let unboosted := mkTcb 1 .Inactive
-  let fstB := mkFrozenState [(⟨1⟩, .tcb unboosted), (⟨2⟩, .tcb waiter)]
-  match frozenResumeThread tid fstB with
-  | .ok ((), fstB') =>
-    match fstB'.getTcb? tid with
-    | some tcb' =>
-      expect "(b) frozen resume re-derives the boost from the blocking graph"
-        (tcb'.pipBoost == some ⟨90⟩)
-      expect "(b) and the re-derived boost moves the effective priority"
-        (tcb'.boostedPriority == (⟨90⟩ : SeLe4n.Priority))
-    | _ => throw <| IO.userError "frozen TCB not found (b)"
-  | .error e => throw <| IO.userError s!"frozen resume (b) failed: {repr e}"
-
-/-- SR-034: the frozen resume's preemption test reads the **effective** priority
--- the frozen twin of SR-030 / SR-031, and the half that separates the two
-readings.  Both directions, computing the retired base reading beside the live
-one, because the two disagree both ways: a boosted resumed thread must preempt a
-higher-**based** current thread, and a plain resumed thread must not preempt a
-boosted one. -/
-private def sr034_frozenResumePreemptsOnEffectivePriority : IO Unit := do
+/-- SR-034: the frozen resume's preemption test, the frozen twin of SR-030 and
+SR-031: a resumed thread of higher priority than the current one clears
+`current` (the live resume reschedules), and one of lower priority keeps it. -/
+private def sr034_frozenResumePreemptsOnPriority : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let curTid : SeLe4n.ThreadId := ⟨3⟩
-  let epId : SeLe4n.ObjId := ⟨50⟩
-  -- (a) base 10 + an earned boost of 90 against a current thread at base 50.
-  let waiter := ((mkTcb 2 .Ready 90).setIpcState (.blockedOnReply epId (some tid)))
-  let resumed := mkTcb 1 .Inactive 10
-  let current := mkTcb 3 .Ready 50
-  let boostedResumed := { resumed with pipBoostCode := SeLe4n.Priority.optCode (some ⟨90⟩) }
-  expect "(a) the retired base reading does NOT preempt"
-    (retiredFrozenPreempts boostedResumed current == false)
-  expect "(a) the live effective reading DOES preempt"
-    (liveFrozenPreempts boostedResumed current)
-  let fstA0 := mkFrozenState
-    [(⟨1⟩, .tcb resumed), (⟨2⟩, .tcb waiter), (⟨3⟩, .tcb current)]
-  let fstA := { fstA0 with
-                  scheduler := { fstA0.scheduler with current := some curTid } }
-  match frozenResumeThread tid fstA with
-  | .ok ((), fstA') =>
+  let stateWith (resumedPrio currentPrio : Nat) : FrozenSystemState :=
+    let st0 := mkFrozenState
+      [(⟨1⟩, .tcb (mkTcb 1 .Inactive resumedPrio)), (⟨3⟩, .tcb (mkTcb 3 .Ready currentPrio))]
+    { st0 with scheduler := { st0.scheduler with current := some curTid } }
+  match frozenResumeThread tid (stateWith 90 50) with
+  | .ok ((), st') =>
     expect "(a) frozen resume clears current, as the live resume reschedules"
-      fstA'.scheduler.current.isNone
+      st'.scheduler.current.isNone
   | .error e => throw <| IO.userError s!"frozen resume (a) failed: {repr e}"
-  -- (b) base 90 with no boost against a current thread at base 10 boosted to 95.
-  let boostedCurrent := { mkTcb 3 .Ready 10 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨95⟩) }
-  let plainResumed := mkTcb 1 .Inactive 90
-  expect "(b) the retired base reading DOES preempt"
-    (retiredFrozenPreempts plainResumed boostedCurrent)
-  expect "(b) the live effective reading does NOT preempt"
-    (liveFrozenPreempts plainResumed boostedCurrent == false)
-  let fstB0 := mkFrozenState
-    [(⟨1⟩, .tcb plainResumed), (⟨3⟩, .tcb boostedCurrent)]
-  let fstB := { fstB0 with
-                  scheduler := { fstB0.scheduler with current := some curTid } }
-  match frozenResumeThread tid fstB with
-  | .ok ((), fstB') =>
-    expect "(b) frozen resume keeps current: a boosted thread is not preempted"
-      (fstB'.scheduler.current == some curTid)
+  match frozenResumeThread tid (stateWith 10 50) with
+  | .ok ((), st') =>
+    expect "(b) frozen resume keeps a current thread of higher priority"
+      (st'.scheduler.current == some curTid)
   | .error e => throw <| IO.userError s!"frozen resume (b) failed: {repr e}"
 
 -- ============================================================================
@@ -1169,7 +952,7 @@ private def sr043_remoteYielderCompletesOnItsCore : IO Unit := do
       (st1.machine.regsOnCore core0 == st.machine.regsOnCore core0)
   | _ => throw <| IO.userError "SR-043 the yielder not found after core 1's activation"
   let stT := SeLe4n.Kernel.activateThreadOnCore
-    (SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCore st core1) core1
+    (SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore st core1) core1
   let unlinked (o : Option SeLe4n.ThreadId) : Bool := match o with
     | some tid => match stT.objects[tid.toObjId]? with
       | some (.tcb t) => t.yieldToCode == 0
@@ -1255,7 +1038,7 @@ private def sr044_entryTailKeepsEveryCoreUnlinked : IO Unit := do
   expect "SR-044 a vacated yielder is no core's current or resident thread"
     (yieldLinkedNotResidentB stV)
   let tail (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : SystemState :=
-    SeLe4n.Kernel.activateThreadOnCore (SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCore st c) c
+    SeLe4n.Kernel.activateThreadOnCore (SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore st c) c
   expect "SR-044 the boot core's entry tail keeps every core unlinked"
     (yieldLinkedNotResidentB (tail stV core0))
   expect "SR-044 core 1's entry tail keeps every core unlinked"
@@ -1292,7 +1075,7 @@ private def residentMigrantState : SystemState :=
 
 /-- An entry's tail on core `c` (residency settle, then activation). -/
 private def entryTail (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : SystemState :=
-  SeLe4n.Kernel.activateThreadOnCore (SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCore st c) c
+  SeLe4n.Kernel.activateThreadOnCore (SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore st c) c
 
 /-- The reschedule entry's state on core `c`: the step, then the tail. -/
 private def rescheduleEntryState (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) :
@@ -1430,7 +1213,7 @@ private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat :=
     (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
     (callerYieldTo : Nat := 0) (scId : Nat := 50) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
-    maxControlledPriority := ⟨mcp⟩, yieldToCode := .ofNat callerYieldTo }
+    maxControlledPriority := .ofNat mcp, yieldToCode := .ofNat callerYieldTo }
   let target := { mkTcb 2 targetState targetPrio with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
       (.bound (SeLe4n.SchedContextId.ofNat scId)) }
@@ -1645,12 +1428,12 @@ open SeLe4n.Testing.SuspendResumeSuite in
 
 def main : IO Unit := do
   IO.println "=== D1 Suspend/Resume Test Suite ==="
-  IO.println "--- D1-Q1: suspendThread ---"
+  IO.println "--- D1-Q1: suspendThreadOnCore ---"
   sr001_suspendReady
   sr002_suspendInactive
   sr003_suspendMissing
   sr004_suspendClearsPending
-  IO.println "--- D1-Q2: resumeThread ---"
+  IO.println "--- D1-Q2: resumeThreadOnCore ---"
   sr005_resumeInactive
   sr006_resumeReady
   restartOfBlockedSenderCancelsIpc
@@ -1682,22 +1465,15 @@ def main : IO Unit := do
   sr023_cancelBoundDonationRejectsDonated
   sr024_cancelDonatedDonationRejectsBound
   sr025_cancelDonationUnboundIdentity
-  IO.println "--- R5.B: PIP recomputation on resume ---"
-  sr026_resumePipBoostRecomputedNoWaiters
-  sr027_suspendResumePipReroundtrip
-  sr027b_resumeRecomputesPipBoostWithWaiters
-  sr027c_resumeThreadPreservesBlockingAcyclic
-  sr027d_resumeThreadPipBoostMatchesGraph
   IO.println "--- R5.D: restoreToReady shared helper ---"
   sr028_restoreToReadyClearsIpcFields
   sr029_restoreToReadyAbsentIdentity
-  IO.println "--- PR #811: resumeThread preemption re-enqueues the caller ---"
+  IO.println "--- PR #811: resumeThreadOnCore preemption re-enqueues the caller ---"
   sr030_resumeHigherPriorityReenqueuesCaller
   sr031_resumeLowerPriorityKeepsCurrent
   IO.println "--- v0.35.134: the frozen resume mirrors the live resume ---"
   sr032_frozenResumeClearsEveryRestoredField
-  sr033_frozenResumeRecomputesPipBoost
-  sr034_frozenResumePreemptsOnEffectivePriority
+  sr034_frozenResumePreemptsOnPriority
   IO.println "--- v0.35.167: the .tcbResume arm's resolved scheduler footprint ---"
   sr035_resumeFootprintNamesHomeAndExecutingCores
   IO.println "--- ZA6.6: suspend cancels the yield link ---"

@@ -11,11 +11,11 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyUnheldInPlace
 
 The reply leg's writes, the written pop (`replyPopWritten`, equal to the
 specification's pop wherever the pop's refusal read on the entry state answers
-nothing), the recorded server's priority walk, and the frame written into the
+nothing), and the frame written into the
 caller's saved registers.  `endpointReplyCrossCoreDispatch_written` states the
 dispatch; `replyTransferChecked_popWritten` and
-`replyTransferChecked_popUnheldWritten` state the checked transfer the reply
-arm routes to `performReplyPopDelivered` / `performReplyPopUnheldDelivered`.
+`replyTransferChecked_popWritten` state the checked transfer the reply
+arm routes to `performReplyPopDelivered` / `performReplyPopDelivered`.
 -/
 
 namespace SeLe4n.Kernel
@@ -25,10 +25,10 @@ section ReplyPopLeg
 
 /-- The reply leg makes no Reply where there was none. -/
 theorem storeReplyLeg_getReply?_none (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hN : st.getReply? rid = none) :
-    ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?).getReply? rid = none := by
+    ((storeReplyLeg st c rid msg)).getReply? rid = none := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hFC : st.objects.findsKey c.toObjId = true := ObjectStore.findsKey_of_getElem? hT
   have hReady : (callReceiverTcb msg ct).ipcState = .ready := by simp [callReceiverTcb]
@@ -63,24 +63,23 @@ theorem storeReplyLeg_getReply?_none (st : SystemState) (c : SeLe4n.ThreadId) (c
         rw [hU, SystemState.getTcb?_eq_some_iff, hk, hUo] at h0; cases h0
       · rw [← hU, updateTcb_get?_ne_of_findsKey _ hTW hFW hk] at hUo
         exact hNW r hUo
-  cases hR : (U.unlinkReplyWaiterOpt c server?).getReply? rid with
+  cases hR : (U).getReply? rid with
   | none => rfl
   | some r =>
     have h1 := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
-    have h2 := (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks U c server?).get_reply_iff.mp h1
-    rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr h2] at hNU; cases hNU
+    rw [hR] at hNU; cases hNU
 
 /-- The pop after the leg on a present reply object refuses nothing where the
 pop's refusal, read on the entry state, answers nothing. -/
 private theorem replyPopRefusal?_leg_none_of_reply (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
-    (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hRo : st.objects[rid.toObjId]? = some (.reply rp))
     (hPre : replyPopRefusalPre? st rid c = none) :
-    replyPopRefusal? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c = none := by
+    replyPopRefusal? ((storeReplyLeg st c rid msg)) rid c = none := by
   cases hH : replyFrameHeadContext? st rid with
   | none =>
-    have h := storeReplyLeg_headContext_none st c ct rid rp msg server? hT hRo hH
+    have h := storeReplyLeg_headContext_none st c ct rid rp msg hT hRo hH
     unfold replyPopRefusal?
     rw [replyFrameHeadHolder?_of_no_head _ _ h, h]
   | some s =>
@@ -89,7 +88,7 @@ private theorem replyPopRefusal?_leg_none_of_reply (st : SystemState) (c : SeLe4
     rw [hRp'] at hRp
     have hrr : rp = r := Option.some.inj hRp
     rw [← hrr] at hN
-    have hK := storeReplyLeg_popReadsKept st c ct rid rp msg server? s hT hRo hN
+    have hK := storeReplyLeg_popReadsKept st c ct rid rp msg s hT hRo hN
     have hRid : ∀ x, st.getReply? rid = some x → ∀ f, x.next ≠ some (.frame f) := by
       intro x hx f; rw [hRp'] at hx; cases hx; rw [hN]; simp
     rw [hK.replyPopRefusal? hRid, hPre]
@@ -98,76 +97,64 @@ private theorem replyPopRefusal?_leg_none_of_reply (st : SystemState) (c : SeLe4
 read on the entry state, answers nothing: on a present reply object as read
 there, and on a missing one, which the leg leaves missing. -/
 theorem replyPopRefusal?_leg_none (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hPre : replyPopRefusalPre? st rid c = none) :
-    replyPopRefusal? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c = none := by
+    replyPopRefusal? ((storeReplyLeg st c rid msg)) rid c = none := by
   cases hN : st.getReply? rid with
   | some rp =>
-    exact replyPopRefusal?_leg_none_of_reply st c ct rid rp msg server? hT
+    exact replyPopRefusal?_leg_none_of_reply st c ct rid rp msg hT
       ((SystemState.getReply?_eq_some_iff _ _ _).mp hN) hPre
   | none =>
-    have h := storeReplyLeg_getReply?_none st c ct rid msg server? hT hN
-    have hC : replyFrameHeadContext? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?)
+    have h := storeReplyLeg_getReply?_none st c ct rid msg hT hN
+    have hC : replyFrameHeadContext? ((storeReplyLeg st c rid msg))
         rid = none := by unfold replyFrameHeadContext?; rw [h]
     unfold replyPopRefusal?
     rw [replyFrameHeadHolder?_of_no_head _ _ hC, hC]
 
 /-- The state the reply's dispatch commits where its pop refuses nothing: the
-leg's writes, the written pop settled on the caller's home, then the recorded
-server's priority walk. -/
+leg's writes, then the written pop settled on the caller's home. -/
 noncomputable def replyDispatchWritten (st : SystemState) (c : SeLe4n.ThreadId)
-    (server? : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (core : CoreId) (keep : Bool) : SystemState :=
-  let S1 := (storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?
-  let S2 := replyPopWritten S1 rid c (determineTargetCore S1 c) keep core
-  match server? with
-  | some x => (PriorityInheritance.propagatePipChainCrossCore S2 x core).1
-  | none => S2
+  let S1 := (storeReplyLeg st c rid msg)
+  replyPopWritten S1 rid c (determineTargetCore S1 c) keep core
 
 /-- **The reply's dispatch, written**: where the pop's refusal read on the entry
 state answers nothing, the dispatch commits `replyDispatchWritten`. -/
 theorem endpointReplyCrossCoreDispatch_written (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (server? : Option SeLe4n.ThreadId)
+    (replier c : SeLe4n.ThreadId)
     (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (core : Concurrency.CoreId) (keep : Bool) (cv : SeLe4n.ValidThreadId)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep server?)
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
     (hCRes : c.isReserved = false)
     (hLC : storeLeavesIndexAndTypes st c.toObjId .tcb = true)
     (hCV : SeLe4n.ThreadId.toValid? c = some cv)
-    (hSV : ∀ x, server? = some x → (SeLe4n.ThreadId.toValid? x).isSome)
     (hPre : replyPopRefusalPre? st rid c = none) :
     ∃ sgi, endpointReplyCrossCoreDispatch replier c msg core st keep =
-      (replyDispatchWritten st c server? rid msg core keep, .ok sgi) := by
+      (replyDispatchWritten st c rid msg core keep, .ok sgi) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hcv : cv.val = c := SeLe4n.ThreadId.toValid?_some_val_eq c cv hCV
   have hPop : ∀ home, applyReplyDonationOnCore
-      ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid cv home keep core =
-        .ok (replyPopWritten ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?)
+      ((storeReplyLeg st c rid msg)) rid cv home keep core =
+        .ok (replyPopWritten ((storeReplyLeg st c rid msg))
           rid c home keep core) := by
     intro home
     have h := applyReplyDonationOnCore_written
-      ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid cv home keep core
-      (by rw [hcv]; exact replyPopRefusal?_leg_none st c ct rid msg server? hT hPre)
+      ((storeReplyLeg st c rid msg)) rid cv home keep core
+      (by rw [hcv]; exact replyPopRefusal?_leg_none st c ct rid msg hT hPre)
     rw [h, hcv]
   have hAns : answeredReplyObject? st c = some rid := by
     simp [answeredReplyObject?, hTc, hRO]
-  have hRec : recordedReplyServer? st c = server? := by
-    unfold recordedReplyServer?
-    rw [hTc]; dsimp only; rw [hIpc]; cases server? <;> rfl
   unfold endpointReplyCrossCoreDispatch replyDispatchWritten
-  rw [replyOnCore_eq_storeLegAll st replier c server? ct ep rid msg core hSz hT hIpc hRO hCRes
+  rw [replyOnCore_eq_storeLegAll st replier c ct ep rid msg core hSz hT hIpc hRO hCRes
     hLC]
   dsimp only
-  rw [hRec, hAns]
-  cases server? with
-  | none => simp only [hCV, hPop]; exact ⟨_, rfl⟩
-  | some x =>
-    obtain ⟨xv, hxv⟩ := Option.isSome_iff_exists.mp (hSV x rfl)
-    simp only [hxv, hCV, hPop]; exact ⟨_, rfl⟩
+  rw [hAns]
+  simp only [hCV, hPop]; exact ⟨_, rfl⟩
 
 end ReplyPopLeg
 
@@ -298,27 +285,10 @@ end PopWrittenMsg
 
 section ReplyPopDelivered
 
-/-- **A reply to a caller whose server is recorded, delivered**: the reply leg
-with the caller woken holding no message (`storeReplyRendezvousReady`), the
-written pop (`replyPopWritten`) settled on the caller's home, the server's
-priority walk, then the reply's frame written into the caller's saved
-registers.  Every reply-stack shape the pop admits, the context's holder the
-caller included. -/
-@[noinline] def performReplyPopDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
-    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
-  let S1 := storeReplyRendezvousReady st c server rid
-  let X := (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
-      else (PriorityInheritance.propagatePipChainCrossCore
-        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
-
-/-- **A reply to a caller recording no server, delivered**: the reply leg, the
-written pop, then the frame.  No server's waiters to leave and no boost to
-revert. -/
-@[noinline] def performReplyPopUnheldDelivered (st : SystemState) (c : SeLe4n.ThreadId)
+/-- **A reply, delivered**: the reply leg with the caller woken holding no
+message, the written pop (`replyPopWritten`, or `replyRecvPopWritten` when
+`recv`) settled on the caller's home, then the caller's frame. -/
+@[noinline] def performReplyPopDelivered (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
@@ -339,12 +309,12 @@ private theorem replyWritten_entry (st : SystemState) (c : SeLe4n.ThreadId) (ct 
   refine ⟨hTc, storeLeavesIndexAndTypes_of_getTcb? hTc, ?_⟩
   rw [← replyPopRefusalCode_eq, hK]; rfl
 
-/-- **The checked reply to a caller whose server is recorded, written**: under
-the flow gate, a reply of at most four words to an unfaulted caller blocked on
-it, the pop's refusal code reading nothing (its reply object present or not),
-commits `performReplyPopDelivered`'s state, for every reply-stack shape. -/
+/-- **The checked reply, written**: under the flow gate, a reply of at most four
+words that transfers no capability, to an unfaulted caller blocked on it, the
+pop's refusal code reading nothing, commits `performReplyPopDelivered`'s state,
+for every reply-stack shape. -/
 theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
+    (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
@@ -353,24 +323,23 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
       { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
-    (hCRes : c.isReserved = false) (hSRes : server.isReserved = false)
+    (hCRes : c.isReserved = false)
     (hK : replyPopRefusalCode st rid c = 0)
     (hNoF : ct.faultWords.isFault = false)
     (hX : replyTransferInert st replier ct grant = true)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyPopDelivered st c server rid layout rf len badgeWord badged core keep) := by
+      .ok ((), performReplyPopDelivered st c rid layout rf len badgeWord badged core keep) := by
   replace hMsg := hMsg.symm
   obtain ⟨hTc, hLC, hPre⟩ := replyWritten_entry st c ct rid hT hK
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
   obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c (some server) ct ep rid
-    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv
-    (fun x hx => by cases hx; exact (SeLe4n.ThreadId.toValid?_isSome_iff _).mpr hSRes) hPre
+  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c ct ep rid
+    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv hPre
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hNF : threadHasPendingFault st c = false := by
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
@@ -381,61 +350,9 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
   rw [hD]
   simp only []
   unfold replyDispatchWritten performReplyPopDelivered
-  simp only [SystemState.unlinkReplyWaiterOpt]
-  rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
-      storeReplyRendezvous st c server rid msg from rfl,
-    storeReplyRendezvous_eq_hold _ _ _ _ _]
-  subst hMsg
-  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
-    Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
-
-/-- **The checked reply to a caller recording no server, written**: as
-`replyTransferChecked_popWritten`, committing
-`performReplyPopUnheldDelivered`'s state. -/
-theorem replyTransferChecked_popUnheldWritten (ctx : LabelingContext) (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
-    (grant : Bool)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hCRes : c.isReserved = false)
-    (hK : replyPopRefusalCode st rid c = 0)
-    (hNoF : ct.faultWords.isFault = false)
-    (hX : replyTransferInert st replier ct grant = true)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core keep) := by
-  replace hMsg := hMsg.symm
-  obtain ⟨hTc, hLC, hPre⟩ := replyWritten_entry st c ct rid hT hK
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c none ct ep rid
-    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv (fun x hx => by cases hx) hPre
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  rw [hD]
-  simp only []
-  unfold replyDispatchWritten performReplyPopUnheldDelivered
-  simp only [SystemState.unlinkReplyWaiterOpt]
   rw [storeReplyLeg_eq_hold _ _ _ _]
   subst hMsg
+  dsimp only [cond_false]
   rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
     Architecture.regMessageFrameW_eq,
     stageDeliveredMessage_holdMessage _ _ _

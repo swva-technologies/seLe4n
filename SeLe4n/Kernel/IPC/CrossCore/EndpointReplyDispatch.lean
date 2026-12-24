@@ -50,16 +50,10 @@ Each dispatch composes:
   *home* core);
 * the SchedContext **donation return** (`applyReplyDonationOnCore` — returns the
   replier's donated SC to the original owner and deschedules the now-passive
-  replier on *its own* core); and
-* the cross-core priority-inheritance **reversion** (`propagatePipChainCrossCore`
-  — `revert_eq_propagate`: reversion is functionally propagation, walking the
-  blocking chain up from the unblocked caller, migrating each link's run-queue
-  bucket on its home core, plan §4.3).
+  replier on *its own* core).
 
-The surfaced SGI is the reply-leg caller wake's; the cross-core PIP-chain SGIs are
-re-derived from the committed-state diff by the live syscall entry
-(`computeCrossCoreSgis`), exactly as the SM6.A `.call` dispatch surfaces only the
-receiver-wake SGI and takes `propagatePipChainCrossCore.1` for the state.
+No thread's priority changes, as in seL4.  The surfaced SGI is the reply-leg
+caller wake's.
 -/
 
 namespace SeLe4n.Kernel
@@ -96,8 +90,7 @@ open SeLe4n.Kernel.Concurrency
    core's timer tick — therefore had its deschedule land on the boot core, where
    it is not, so the step was a complete no-op on exactly the delegated reply the
    `expectedCore` resolution was introduced for.  The server is `.unbound` by
-   then and `resolveEffectivePrioDeadline`'s `.unbound` arm returns its legacy
-   TCB priority, so it would be selected on its own core and run charged to no
+   then, so it would be selected on its own core and run charged to no
    reservation.  `placedCoreOf?` is the *fact*; `determineExecutingCore` was a
    proxy for it, and this project has now met that substitution at four sites.
 
@@ -724,7 +717,7 @@ replenishment migration at WS-ZA ZA6.33).
 The substance of both reply-side donation arms, factored out because two live
 paths perform exactly this pair: `applyReplyDonationOnCore` (which follows it
 with a deschedule) and `replyRecvPopDonation` (which does not, because the
-recorded server may immediately rendezvous with a queued `Call` -- the
+holder may immediately rendezvous with a queued `Call` -- the
 deschedule is `replyRecvPostReceiveDonation`'s, once the receive leg has said
 whether anything did).
 
@@ -851,12 +844,12 @@ theorem lockSet_endpointReply_donation_extension
     (replier : SeLe4n.ThreadId) (cnRoot : SeLe4n.ObjId) (target : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) :
     lockSet_endpointReply replier cnRoot target (some scId) (some originalOwner)
-        none none none none none none none
+        none none none none none none
       = lockSetExtendOpt
           (lockSetExtendOpt
             (lockSetExtendOpt
-              (lockSet_endpointReply replier cnRoot target none none none none none none none
-                none none)
+              (lockSet_endpointReply replier cnRoot target none none none none none
+                none none none)
               (some (schedContextLock scId, .write)))
             (some (tcbLock originalOwner, .write)))
           (some (stateLevelLock, .write)) := by
@@ -864,29 +857,23 @@ theorem lockSet_endpointReply_donation_extension
   rfl
 
 -- ============================================================================
--- §3  SM6.C — Full cross-core `.reply` dispatch (reply + donation + PIP revert)
+-- §3  SM6.C — Full cross-core `.reply` dispatch (reply + donation return)
 -- ============================================================================
 
 /-- WS-SM SM6.C (operation): the cross-core `Reply` **delivery + scheduling**
 primitive — below the API layer.  The cross-core reply (`endpointReplyOnCore` —
 caller woken on its home core), then the SchedContext donation **return**
-(`applyReplyDonationOnCore` — the passive **recorded server** returns the donated
-SC and is descheduled *at its placement*), then the cross-core priority-inheritance
-**reversion** (`propagatePipChainCrossCore` over the recorded server's blocking
-chain — re-derives each holder's boost from its remaining waiters, migrating
-buckets on home cores).  The donation/PIP target is the server recorded in the
-caller's `blockedOnReply` link (`recordedReplyServer? st target`), **not** the
-reply-cap holder `replier` (a delegated cap holder is not the donee — PR #822
-review).  Surfaces the reply-leg caller-wake SGI; the chain-walk SGIs are
-re-derived from the committed diff.
+(`applyReplyDonationOnCore`: the thread holding the context the answered frame
+heads returns it and is descheduled *at its placement*).  That thread is read off
+the context, never the reply-cap holder `replier`, which may be a delegate.
+Surfaces the reply-leg caller-wake SGI.
 
 **Full reply semantics — the single-use Reply-object teardown is folded into the
 transition** (PR #827 review #3, superseding the PR #822 delivery-only split):
 `endpointReplyOnCore` itself consumes the answered caller↔Reply link atomically
 with the delivery (`consumeCallerReply` — clear `target.replyObject` *and*
 `reply.caller := none`, keyed on the woken caller's own `replyObject`).  This
-dispatch helper therefore adds only the SchedContext donation **return** and the
-PIP **reversion** on top; the live `.reply` dispatch arm
+dispatch helper therefore adds only the SchedContext donation **return** on top; the live `.reply` dispatch arm
 (`API.dispatchWithCapChecked`) resolves the reply *capability* to
 `(rid, reply.caller = target)` and routes here with **no** separate consume step.
 A direct below-API caller of `endpointReplyOnCore` now gets single-use reply
@@ -899,125 +886,32 @@ noncomputable def endpointReplyCrossCoreDispatch
   match endpointReplyOnCore replier target msg executingCore st with
   | (_, .error e) => (st, .error e)
   | (st1, .ok replySgi?) =>
-      -- WS-SM SM6.D (PR #822 review): the SchedContext donation **return** and the
-      -- priority-inheritance **reversion** are keyed on the **recorded server**
-      -- (`target`'s `blockedOnReply` link, resolved from the pre-state `st` —
-      -- `endpointReplyOnCore` succeeded, so it is `some expected`), who holds the
-      -- donated SC and the PIP boost, NOT the reply-cap holder `replier` (which may
-      -- be a *delegate* after the 6J-lYm gate removal).  In the non-delegated case
-      -- (`replier = expected`) this is identical to the legacy `replier`-keyed path.
-      match recordedReplyServer? st target with
-      | some expected =>
-          -- **WS-HP HP4.4**: this shim no longer feeds the pop -- it is retained
-          -- as the *recorded server's* validation, which is the fact the
-          -- priority-inheritance reversion below walks from.  A sentinel
-          -- `expected` is a malformed `blockedOnReply` link and this arm has
-          -- refused it since SM6.C; dropping the shim with the pop would have
-          -- widened the accepted set as a side effect of a re-keying, which is
-          -- not what a refactor cut may do.
-          match SeLe4n.ThreadId.toValid? expected with
-          | some _expectedV =>
-              -- `v0.35.37`: the deschedule's core is **not passed** — the step
-              -- resolves the recorded server's own *placement*
-              -- (`descheduleAtPlacement`).  SM6.D passed `determineExecutingCore
-              -- st expected` here, which was already a correction (reusing the
-              -- delegate's syscall core points at the wrong run queue outright)
-              -- and was still a **proxy**: that resolver finds a core the thread
-              -- is *current* on and otherwise answers `bootCoreId`, so a recorded
-              -- server that is queued rather than running — preempted by its own
-              -- core's tick — had its deschedule land on a core it is not on, and
-              -- the step did nothing at all.  The server is `.unbound` by then, so
-              -- it would be re-selected on its own core at its legacy TCB priority
-              -- and run charged to no reservation.  `placedCoreOf?` is the fact;
-              -- `determineExecutingCore` was a stand-in for it.
-              --
-              -- The core is not a parameter any more either, which is the point:
-              -- a parameter is a place for a caller to be wrong, and this step
-              -- resolves the thread it deschedules from the state already.
-              -- WS-RR RR2.12: the live `.reply` arm now routes through the
-              -- **migrating** donation return.  Both migration endpoints are
-              -- resolved at the state the pop runs on (`st1`), which is what
-              -- makes the affinity theorem's two home hypotheses hold by
-              -- definition rather than by a transport lemma; the `withLockSet`
-              -- bracket's pre-state reading of the same two
-              -- (`endpointReplyCrossCoreDispatchLockSet`) agrees, because
-              -- `endpointReplyOnCore` writes `ipcState` / queue links / the Reply
-              -- object and never a `schedContextBinding` or a `cpuAffinity`.
-              -- When the answered frame heads no context there is nothing to move
-              -- and the endpoints coincide, making the migration a definitional
-              -- no-op.
-              --
-              -- **WS-HP HP4.4: the pop is keyed on the answered FRAME and the
-              -- answered CALLER, and the frame is resolved on the pre-state.**
-              -- `endpointReplyOnCore`'s `consumeCallerReply` has just cleared
-              -- `target.replyObject`, so `st1` no longer knows which frame this
-              -- reply answered -- `answeredReplyObject? st target` is the one
-              -- expression that does, and it is the same one the arm's footprint
-              -- members come from, so the declared footprint and the executed pop
-              -- cannot name different frames.  Everything the pop *decides* --
-              -- which context the frame heads, which thread holds it, which
-              -- caller is outer -- is read from `st1`.
-              --
-              -- `expected` is still what the priority-inheritance reversion walks
-              -- from, and deliberately: PIP keys on waiters
-              -- (`TCB.blockingServer?`), not on donations, so the chain starts at
-              -- the recorded server whatever the pop decided.
-              match answeredReplyObject? st target with
-              | none =>
-                  -- No answered frame: nothing heads a context through it, so the
-                  -- pop is the identity and only the reversion runs.
-                  ((PriorityInheritance.propagatePipChainCrossCore st1 expected executingCore).1,
-                    .ok replySgi?)
-              | some rid =>
-                match SeLe4n.ThreadId.toValid? target with
-                | none => (st, .error (.invalidArgument 0))
-                | some targetV =>
-                  -- The migration's destination is the answered caller's home,
-                  -- the thread the pop hands the context to.
-                  match applyReplyDonationOnCore st1 rid targetV
-                      (determineTargetCore st1 target) keepCurrent executingCore with
-                  | .error e => (st, .error e)
-                  | .ok st2 =>
-                      ((PriorityInheritance.propagatePipChainCrossCore st2 expected executingCore).1, .ok replySgi?)
-          | none => (st, .error (.invalidArgument 0))
-      | none =>
-          -- **WS-ZA ZA6.34**: a caller recording no server -- its server was
-          -- finalised, which forgot it and returned the context it held to no
-          -- one -- is answered as seL4-MCS's `doReplyTransfer` answers it: the
-          -- reply leg above, then `reply_remove`'s pop at the answered frame
-          -- (`applyReplyDonationOnCore`, whose unheld arm donates the context
-          -- the frame heads to the caller).  There is no server whose boost to
-          -- revert: the walk starts at a server, and none is recorded.
-          match answeredReplyObject? st target with
-          | none => (st1, .ok replySgi?)
-          | some rid =>
-            match SeLe4n.ThreadId.toValid? target with
-            | none => (st, .error (.invalidArgument 0))
-            | some targetV =>
-              match applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keepCurrent executingCore with
-              | .error e => (st, .error e)
-              | .ok st2 => (st2, .ok replySgi?)
+      -- The donation return is keyed on the answered **frame** and the answered
+      -- **caller**, and the frame is resolved on the pre-state: the reply leg has
+      -- just cleared `target.replyObject`, so `st1` no longer knows which frame
+      -- this reply answered.  Everything the pop decides (which context the frame
+      -- heads, which thread holds it) is read from `st1`, and the holder is
+      -- descheduled at its own placement, never at the reply-cap holder's core.
+      match answeredReplyObject? st target with
+      | none => (st1, .ok replySgi?)
+      | some rid =>
+        match SeLe4n.ThreadId.toValid? target with
+        | none => (st, .error (.invalidArgument 0))
+        | some targetV =>
+          match applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keepCurrent executingCore with
+          | .error e => (st, .error e)
+          | .ok st2 => (st2, .ok replySgi?)
 
 /-- **PR #895 review round 22: the live `.reply` spine does not depend on the
 reply-cap HOLDER.**
 
 Every use of `replier` above is the one passed to `endpointReplyOnCore`, whose
 own parameter is `_replier`: the 6J-lYm gate removal made authority the presented
-reply capability, so the leg reads the caller's recorded server from the state
-and the cap holder's identity nowhere.  The donation return and the
-priority-inheritance reversion are then keyed on that recorded server
-(`recordedReplyServer? st target`), which is resolved from the pre-state and is
-therefore the same thread whichever delegate invoked.
-
-So a *delegated* reply gets exactly the non-delegated behaviour, and that is the
-property that makes this dispatch — rather than the superseded single-core
-`endpointReplyWithDonation` — the right live counterpart for a frozen mirror that
-accepts a delegated replier.  Its pair is
-`endpointReplyWithDonation_refuses_delegated_replier`
-(`IPC/Operations/Donation.lean`), which has the content: the two live composites
-answer one question two ways, so a coverage claim naming one is not a claim about
-the other.  Neither theorem alone says that; stated together they do. -/
+reply capability, so the leg reads the cap holder's identity nowhere, and
+the donation return is keyed on the answered frame and the answered caller.  A
+*delegated* reply therefore gets exactly the non-delegated behaviour, as in
+seL4. -/
 theorem endpointReplyCrossCoreDispatch_independent_of_replier
     (replier replier' target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) :
@@ -1060,45 +954,21 @@ theorem endpointReplyCrossCoreDispatch_snd_toBool_keep (replier target : SeLe4n.
     | error e => rfl
     | ok sgi =>
       dsimp only
-      cases recordedReplyServer? st target with
-      | some expected =>
+      cases answeredReplyObject? st target with
+      | none => rfl
+      | some rid =>
         dsimp only
-        cases SeLe4n.ThreadId.toValid? expected with
+        cases hT : SeLe4n.ThreadId.toValid? target with
         | none => rfl
-        | some _ =>
+        | some tv =>
           dsimp only
-          cases answeredReplyObject? st target with
-          | none => rfl
-          | some rid =>
-            dsimp only
-            cases hT : SeLe4n.ThreadId.toValid? target with
-            | none => rfl
-            | some tv =>
-              dsimp only
-              have h := key rid tv st1
-              revert h
-              cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep
-                  executingCore <;>
-                cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) false
-                    executingCore <;>
-                intro h <;> first | rfl | cases h
-      | none =>
-        dsimp only
-        cases answeredReplyObject? st target with
-        | none => rfl
-        | some rid =>
-          dsimp only
-          cases hT : SeLe4n.ThreadId.toValid? target with
-          | none => rfl
-          | some tv =>
-            dsimp only
-            have h := key rid tv st1
-            revert h
-            cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep
+          have h := key rid tv st1
+          revert h
+          cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep
+              executingCore <;>
+            cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) false
                 executingCore <;>
-              cases applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) false
-                  executingCore <;>
-              intro h <;> first | rfl | cases h
+            intro h <;> first | rfl | cases h
 
 /-- A cross-core reply that succeeds found its caller waiting for it: the
 reply leg it runs first checks that (`replyRecvCallerAwaitsReply`). -/
@@ -1147,42 +1017,6 @@ theorem endpointReplyCrossCoreDispatchChecked_eq_unchecked_of_flow
   endpointReplyCrossCoreDispatchChecked_flow_allowed ctx replier target msg executingCore st hAllow
 
 -- ============================================================================
--- §5  SM6.C.9 — Reply donation-chain length bound (donation k > 2)
--- ============================================================================
-
-/-- WS-SM SM6.C.9 (reply chain length bound): the cross-core priority-inheritance
-**reversion** the reply dispatch runs (`propagatePipChainCrossCore` over the
-unblocked caller's blocking chain) emits **at most `fuel`** cross-core SGIs —
-with the default `fuel := objects.size`, at most one per kernel object.  A
-deep donation chain (k > 2 nested passive servers) therefore terminates and pokes
-a bounded number of remote cores: the chain walk is structurally recursive on
-fuel, and the acyclicity invariant
-(`propagatePipChainCrossCore_preserves_blockingAcyclic`) guarantees it never
-revisits a holder, so `objects.size` fuel always exhausts the chain. -/
-theorem endpointReply_donation_chain_length_bounded
-    (st : SystemState) (caller : SeLe4n.ThreadId) (executingCore : CoreId) (fuel : Nat) :
-    (PriorityInheritance.propagatePipChainCrossCore st caller executingCore fuel).2.length ≤ fuel := by
-  induction fuel generalizing st caller with
-  | zero => simp [PriorityInheritance.propagatePipChainCrossCore]
-  | succ n ih =>
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    cases hsgi : (PriorityInheritance.pipBoostWithWake st caller executingCore).2 with
-    | none =>
-      cases hbs : PriorityInheritance.blockingServer st caller with
-      | none => simp [hsgi]
-      | some nextServer =>
-        simp only [hsgi]
-        exact Nat.le_trans
-          (by simpa using ih (PriorityInheritance.pipBoostWithWake st caller executingCore).1 nextServer)
-          (Nat.le_succ n)
-    | some s =>
-      cases hbs : PriorityInheritance.blockingServer st caller with
-      | none => simp only [hsgi]; exact Nat.succ_le_succ (Nat.zero_le n)
-      | some nextServer =>
-        simp only [hsgi, List.singleton_append, List.length_cons]
-        exact Nat.succ_le_succ (ih (PriorityInheritance.pipBoostWithWake st caller executingCore).1 nextServer)
-
--- ============================================================================
 -- §6  WS-RR RR8.12 Cut C3a — the live `.reply` dispatch's per-core write set and
 --     its scheduler-domain footprint
 -- ============================================================================
@@ -1205,11 +1039,10 @@ theorem endpointReply_donation_chain_length_bounded
 /-- SM8.B.2: **the cores the live cross-core `.reply` may write**, recovered from
 the pre-state by mirroring `endpointReplyCrossCoreDispatch`'s own control flow —
 same recorded-server resolution, same server-core resolution, same donation
-return — so the walk is keyed where the dispatch keys it: on the *recorded
-server* at the *post-donation* state.
+return.
 
-Three legs on the success path: the answered caller's home core, the recorded
-server's own core, and the reverted chain's home cores. Every arm on which the
+Two legs on the success path: the answered caller's home core and the core the
+context's holder is placed on. Every arm on which the
 dispatch fails closed returns `[]`, which is exact — those arms return the
 pre-state unchanged.
 
@@ -1222,55 +1055,16 @@ noncomputable def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadI
   match endpointReplyOnCore replier target msg executingCore st with
   | (_, .error _) => []
   | (st1, .ok _) =>
-      match recordedReplyServer? st target with
-      | some expected =>
-          match SeLe4n.ThreadId.toValid? expected with
-          | some _expectedV =>
-              -- **WS-HP HP4.4**: the mirror follows the dispatch onto the answered
-              -- frame and the answered caller, including the arm where there is no
-              -- frame to pop and only the reply leg and the chain walk run.
-              match answeredReplyObject? st target with
-              | none =>
-                  ([determineTargetCore st target]
-                    ++ pipChainWriteSet st1 expected executingCore st1.objects.size)
-              | some rid =>
-                match SeLe4n.ThreadId.toValid? target with
-                | none => []
-                | some targetV =>
-                  -- The destination home is the answered caller's, as the live
-                  -- dispatch passes it: the write set mirrors the dispatch.
-                  match applyReplyDonationOnCore st1 rid targetV
-                      (determineTargetCore st1 target) with
-                  | .error _ => []
-                  | .ok st2 =>
-                      -- `v0.35.37`: the donation return's leg is the descheduled
-                      -- thread's **placement**, read off the same resolver the step
-                      -- uses, so the write set and the transition cannot name
-                      -- different cores.  It was `determineExecutingCore st
-                      -- expected`, which answers `bootCoreId` for a queued server —
-                      -- a core the step does not write and, worse, one it would have
-                      -- written had the proxy been the fact.  It is resolved at
-                      -- `st1` because that is the state the donation return runs on,
-                      -- and through the trigger because the thread it deschedules is
-                      -- the trigger's holder.
-                      ([determineTargetCore st target]
-                        ++ replyDonationDescheduleCores st1 rid
-                        ++ pipChainWriteSet st2 expected executingCore
-                             st2.objects.size)
-          | none => []
-      | none =>
-          -- WS-ZA ZA6.34: the caller recording no server -- the reply leg and
-          -- the pop, with no chain walk.
-          match answeredReplyObject? st target with
-          | none => [determineTargetCore st target]
-          | some rid =>
-            match SeLe4n.ThreadId.toValid? target with
-            | none => []
-            | some targetV =>
-              match applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) with
-              | .error _ => []
-              | .ok _ => [determineTargetCore st target] ++ replyDonationDescheduleCores st1 rid
+      match answeredReplyObject? st target with
+      | none => [determineTargetCore st target]
+      | some rid =>
+        match SeLe4n.ThreadId.toValid? target with
+        | none => []
+        | some targetV =>
+          match applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) with
+          | .error _ => []
+          | .ok _ => [determineTargetCore st target] ++ replyDonationDescheduleCores st1 rid
 
 /-- **WS-RR RR8.12 Cut C3a**: the replenish-queue cores the live `.reply` dispatch's
 donation return migrates between, recovered from the pre-state by mirroring
@@ -1280,7 +1074,7 @@ validation, the same answered frame, the same `toValid?`, the same return — an
 then the return's own pair at the reply leg's post-state
 (`replyDonationReturnReplenishCores st1 rid target`), which is the state the pop
 runs on and reads its trigger at.  Every arm on which the dispatch migrates nothing
-returns `[]`: a failed leg, no recorded server, a server or target that does not
+returns `[]`: a failed leg, a holder or target that does not
 validate, no answered frame, a return that refuses, and a frame that heads no
 context.
 
@@ -1294,44 +1088,24 @@ noncomputable def endpointReplyDispatchReplenishCores (replier target : SeLe4n.T
   match endpointReplyOnCore replier target msg executingCore st with
   | (_, .error _) => []
   | (st1, .ok _) =>
-      match recordedReplyServer? st target with
-      | some expected =>
-          match SeLe4n.ThreadId.toValid? expected with
-          | some _ =>
-              match answeredReplyObject? st target with
-              | none => []
-              | some rid =>
-                match SeLe4n.ThreadId.toValid? target with
-                | none => []
-                | some targetV =>
-                  match applyReplyDonationOnCore st1 rid targetV
-                      (determineTargetCore st1 target) with
-                  | .error _ => []
-                  | .ok _ => replyDonationReturnReplenishCores st1 rid target
-          | none => []
-      | none =>
-          -- WS-ZA ZA6.34: the caller recording no server -- the pop's own pair.
-          match answeredReplyObject? st target with
-          | none => []
-          | some rid =>
-            match SeLe4n.ThreadId.toValid? target with
-            | none => []
-            | some targetV =>
-              match applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) with
-              | .error _ => []
-              | .ok _ => replyDonationReturnReplenishCores st1 rid target
+      match answeredReplyObject? st target with
+      | none => []
+      | some rid =>
+        match SeLe4n.ThreadId.toValid? target with
+        | none => []
+        | some targetV =>
+          match applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) with
+          | .error _ => []
+          | .ok _ => replyDonationReturnReplenishCores st1 rid target
 
 /-- The segment once the dispatch has reached its return: the return's own pair at
 the reply leg's post-state.  The one unfolding every consumer reads. -/
 theorem endpointReplyDispatchReplenishCores_eq_of_return (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st st1 st2 : SystemState)
-    (sgi : Option (CoreId × SgiKind)) (expected : SeLe4n.ThreadId)
-    (expectedV : SeLe4n.ValidThreadId) (rid : SeLe4n.ReplyId)
+    (sgi : Option (CoreId × SgiKind)) (rid : SeLe4n.ReplyId)
     (targetV : SeLe4n.ValidThreadId)
     (hReply : endpointReplyOnCore replier target msg executingCore st = (st1, .ok sgi))
-    (hSrv : recordedReplyServer? st target = some expected)
-    (hEV : SeLe4n.ThreadId.toValid? expected = some expectedV)
     (hRid : answeredReplyObject? st target = some rid)
     (hTV : SeLe4n.ThreadId.toValid? target = some targetV)
     (hRet : applyReplyDonationOnCore st1 rid targetV
@@ -1339,7 +1113,7 @@ theorem endpointReplyDispatchReplenishCores_eq_of_return (replier target : SeLe4
     endpointReplyDispatchReplenishCores replier target msg executingCore st
       = replyDonationReturnReplenishCores st1 rid target := by
   unfold endpointReplyDispatchReplenishCores
-  simp only [hReply, hSrv, hEV, hRid, hTV, hRet]
+  simp only [hReply, hRid, hTV, hRet]
 
 /-- Where the answered frame heads no context — no frame at all, or a frame with
 no `.head` link at the state the pop reads it — the segment is empty on every arm,
@@ -1353,49 +1127,25 @@ theorem endpointReplyDispatchReplenishCores_of_no_head (replier target : SeLe4n.
     endpointReplyDispatchReplenishCores replier target msg executingCore st = [] := by
   unfold endpointReplyDispatchReplenishCores
   simp only [hReply]
-  cases hSrv : recordedReplyServer? st target with
-  | none =>
+  cases hRid : answeredReplyObject? st target with
+  | none => rfl
+  | some rid =>
     simp only []
-    cases hRid : answeredReplyObject? st target with
+    cases hTV : SeLe4n.ThreadId.toValid? target with
     | none => rfl
-    | some rid =>
+    | some targetV =>
       simp only []
-      cases hTV : SeLe4n.ThreadId.toValid? target with
-      | none => rfl
-      | some targetV =>
+      cases hRet : applyReplyDonationOnCore st1 rid targetV
+          (determineTargetCore st1 target) with
+      | error e => rfl
+      | ok st2 =>
         simp only []
-        cases hRet : applyReplyDonationOnCore st1 rid targetV
-            (determineTargetCore st1 target) with
-        | error e => rfl
-        | ok st2 =>
-          simp only []
-          exact replyDonationReturnReplenishCores_of_no_head st1 rid target (hNoHead rid hRid)
-  | some expected =>
-    simp only []
-    cases hEV : SeLe4n.ThreadId.toValid? expected with
-    | none => rfl
-    | some _ =>
-      simp only []
-      cases hRid : answeredReplyObject? st target with
-      | none => rfl
-      | some rid =>
-        simp only []
-        cases hTV : SeLe4n.ThreadId.toValid? target with
-        | none => rfl
-        | some targetV =>
-          simp only []
-          cases hRet : applyReplyDonationOnCore st1 rid targetV
-              (determineTargetCore st1 target) with
-          | error e => rfl
-          | ok st2 =>
-            simp only []
-            exact replyDonationReturnReplenishCores_of_no_head st1 rid target (hNoHead rid hRid)
+        exact replyDonationReturnReplenishCores_of_no_head st1 rid target (hNoHead rid hRid)
 
 /-- **WS-RR RR8.12 Cut C3a**: the scheduler-domain footprint of the live `.reply`
 dispatch — the object-store table write lock, the run-queue write locks of every
-core the dispatch writes (the answered caller's home, the holder's placement when
-the pop deschedules it, and the home of each priority-inheritance chain member the
-reversion re-buckets), and the replenish-queue write locks of the two cores the
+core the dispatch writes (the answered caller's home and the holder's placement
+when the pop deschedules it), and the replenish-queue write locks of the two cores the
 donation return migrates between.
 
 **Every core is derived; nothing is a parameter.**  The run segment is
@@ -1405,11 +1155,7 @@ the confinement claim cannot name different cores (Cut 7's rule).  The replenish
 segment is `endpointReplyDispatchReplenishCores`, the return's own pair by
 construction.  Both mirror the dispatch's own control flow.
 
-**The chain walk is in the run segment, not left to the dynamic extension.**
-`endpointReplyDispatchWriteSet` appends `pipChainWriteSet` at the post-return state
-the reversion really starts from, so every run queue it re-buckets is a static
-member here; what `pipChainStart_endpointReply`'s dynamic walker still adds is the
-object domain's per-member TCB write lock.  The RR2.10 parametric
+The RR2.10 parametric
 `endpointReplyCrossCoreDispatchLockSet` is the shape this refines, and this
 footprint deliberately does **not** cover it member for member: that form declares
 the executing core's run queue on a justification that is false — the reversion
@@ -1449,57 +1195,25 @@ theorem schedLockSet_endpointReplyOnCore_contains_target_runQueue_write
     | error e => simp at hDisp
     | ok replySgi? =>
       simp only [] at hDisp ⊢
-      cases hSrv : recordedReplyServer? st target with
-      | none =>
-        rw [hSrv] at hDisp
+      cases hRid : answeredReplyObject? st target with
+      | none => simp
+      | some rid =>
+        rw [hRid] at hDisp
         simp only [] at hDisp ⊢
-        cases hRid : answeredReplyObject? st target with
-        | none => simp
-        | some rid =>
-          rw [hRid] at hDisp
+        cases hTV : SeLe4n.ThreadId.toValid? target with
+        | none => rw [hTV] at hDisp; simp at hDisp
+        | some targetV =>
+          rw [hTV] at hDisp
           simp only [] at hDisp ⊢
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => rw [hTV] at hDisp; simp at hDisp
-          | some targetV =>
-            rw [hTV] at hDisp
-            simp only [] at hDisp ⊢
-            cases hRet : applyReplyDonationOnCore st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore with
-            | error e => rw [hRet] at hDisp; simp at hDisp
-            | ok st2 =>
-              have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore
-              cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
-              · rw [hRet, hR0] at hB; cases hB
-              · simp
-      | some expected =>
-        rw [hSrv] at hDisp
-        simp only [] at hDisp ⊢
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
-        | none => rw [hEV] at hDisp; simp at hDisp
-        | some _ =>
-          rw [hEV] at hDisp
-          simp only [] at hDisp ⊢
-          cases hRid : answeredReplyObject? st target with
-          | none => simp
-          | some rid =>
-            rw [hRid] at hDisp
-            simp only [] at hDisp ⊢
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => rw [hTV] at hDisp; simp at hDisp
-            | some targetV =>
-              rw [hTV] at hDisp
-              simp only [] at hDisp ⊢
-              cases hRet : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore with
-              | error e => rw [hRet] at hDisp; simp at hDisp
-              | ok st2 =>
-                have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore
-                cases hR0 : applyReplyDonationOnCore st1 rid targetV
-                    (determineTargetCore st1 target)
-                · rw [hRet, hR0] at hB; cases hB
-                · simp
+          cases hRet : applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore with
+          | error e => rw [hRet] at hDisp; simp at hDisp
+          | ok st2 =>
+            have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore
+            cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
+            · rw [hRet, hR0] at hB; cases hB
+            · simp
 
 /-- **WS-RR RR8.12 Cut C3a (coverage, the deschedule)**: on the returning arm the
 footprint names the run-queue write lock of every core the pop's deschedule may
@@ -1507,12 +1221,9 @@ write — `replyDonationDescheduleCores`, the holder's placement at the reply le
 post-state, read through the same trigger the step deschedules through. -/
 theorem schedLockSet_endpointReplyOnCore_covers_deschedule (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st st1 st2 : SystemState)
-    (sgi : Option (CoreId × SgiKind)) (expected : SeLe4n.ThreadId)
-    (expectedV : SeLe4n.ValidThreadId) (rid : SeLe4n.ReplyId)
+    (sgi : Option (CoreId × SgiKind)) (rid : SeLe4n.ReplyId)
     (targetV : SeLe4n.ValidThreadId) (c : CoreId)
     (hReply : endpointReplyOnCore replier target msg executingCore st = (st1, .ok sgi))
-    (hSrv : recordedReplyServer? st target = some expected)
-    (hEV : SeLe4n.ThreadId.toValid? expected = some expectedV)
     (hRid : answeredReplyObject? st target = some rid)
     (hTV : SeLe4n.ThreadId.toValid? target = some targetV)
     (hRet : applyReplyDonationOnCore st1 rid targetV
@@ -1522,9 +1233,9 @@ theorem schedLockSet_endpointReplyOnCore_covers_deschedule (replier target : SeL
       ∈ schedLockSet_endpointReplyOnCore replier target msg executingCore st := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
   unfold endpointReplyDispatchWriteSet
-  simp only [hReply, hSrv, hEV, hRid, hTV, hRet]
+  simp only [hReply, hRid, hTV, hRet]
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-  exact Or.inl (Or.inr hPlaced)
+  exact Or.inr hPlaced
 
 /-- **WS-RR RR8.12 Cut C3a (coverage, the settle)**: on the returning arm the
 footprint covers the replenish-queue write lock of every core the return's settle
@@ -1534,12 +1245,9 @@ own cores).  Stated without a placement, because the settle happens whether or
 not the holder sits on a core. -/
 theorem schedLockSet_endpointReplyOnCore_covers_settle (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st st1 st2 : SystemState)
-    (sgi : Option (CoreId × SgiKind)) (expected : SeLe4n.ThreadId)
-    (expectedV : SeLe4n.ValidThreadId) (rid : SeLe4n.ReplyId)
+    (sgi : Option (CoreId × SgiKind)) (rid : SeLe4n.ReplyId)
     (targetV : SeLe4n.ValidThreadId)
     (hReply : endpointReplyOnCore replier target msg executingCore st = (st1, .ok sgi))
-    (hSrv : recordedReplyServer? st target = some expected)
-    (hEV : SeLe4n.ThreadId.toValid? expected = some expectedV)
     (hRid : answeredReplyObject? st target = some rid)
     (hTV : SeLe4n.ThreadId.toValid? target = some targetV)
     (hRet : applyReplyDonationOnCore st1 rid targetV
@@ -1549,7 +1257,7 @@ theorem schedLockSet_endpointReplyOnCore_covers_settle (replier target : SeLe4n.
         ∈ schedLockSet_endpointReplyOnCore replier target msg executingCore st := by
   intro c hc
   have hSeg := endpointReplyDispatchReplenishCores_eq_of_return replier target msg executingCore
-    st st1 st2 sgi expected expectedV rid targetV hReply hSrv hEV hRid hTV hRet
+    st st1 st2 sgi rid targetV hReply hRid hTV hRet
   refine (mem_schedFootprintOfCores_replenishQueue_iff _ _ _).mpr ?_
   rw [hSeg]; exact hc
 
@@ -1561,12 +1269,9 @@ which is the relation `endpointReplyCrossCoreDispatchLockSet_covers_donation`
 states for the parametric form. -/
 theorem schedLockSet_endpointReplyOnCore_covers_donation (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st st1 st2 : SystemState)
-    (sgi : Option (CoreId × SgiKind)) (expected : SeLe4n.ThreadId)
-    (expectedV : SeLe4n.ValidThreadId) (rid : SeLe4n.ReplyId)
+    (sgi : Option (CoreId × SgiKind)) (rid : SeLe4n.ReplyId)
     (targetV : SeLe4n.ValidThreadId) (c : CoreId)
     (hReply : endpointReplyOnCore replier target msg executingCore st = (st1, .ok sgi))
-    (hSrv : recordedReplyServer? st target = some expected)
-    (hEV : SeLe4n.ThreadId.toValid? expected = some expectedV)
     (hRid : answeredReplyObject? st target = some rid)
     (hTV : SeLe4n.ThreadId.toValid? target = some targetV)
     (hRet : applyReplyDonationOnCore st1 rid targetV
@@ -1575,16 +1280,16 @@ theorem schedLockSet_endpointReplyOnCore_covers_donation (replier target : SeLe4
     ∀ p ∈ applyReplyDonationOnCoreLockSet c (replyDonationReturnReplenishCores st1 rid target),
       p ∈ schedLockSet_endpointReplyOnCore replier target msg executingCore st := by
   have hSeg := endpointReplyDispatchReplenishCores_eq_of_return replier target msg executingCore
-    st st1 st2 sgi expected expectedV rid targetV hReply hSrv hEV hRid hTV hRet
+    st st1 st2 sgi rid targetV hReply hRid hTV hRet
   unfold applyReplyDonationOnCoreLockSet schedLockSet_endpointReplyOnCore
   rw [hSeg]
   refine schedFootprintOfCores_subset (fun c' hc' => ?_) (fun _ h => h)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
   subst hc'
   unfold endpointReplyDispatchWriteSet
-  simp only [hReply, hSrv, hEV, hRid, hTV, hRet]
+  simp only [hReply, hRid, hTV, hRet]
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-  exact Or.inl (Or.inr hPlaced)
+  exact Or.inr hPlaced
 
 /-- **WS-RR RR8.12 Cut C3a (the empty segment, footprint side)**: where the
 answered frame heads no context the footprint names no replenish-queue lock —
@@ -1607,10 +1312,8 @@ theorem schedLockSet_endpointReplyOnCore_no_replenishQueue_of_no_head
 
 /-- **WS-RR RR8.12 Cut C3a (the empty segment, transition side)**: and where the
 answered frame heads no context the live dispatch writes no replenish queue — the
-reply leg never does (`endpointReplyOnCore_replenishQueueOnCore`), the return is
-the identity there (`applyReplyDonationOnCore_replenishQueueOnCore_of_no_head`), and
-the reversion re-buckets run queues alone
-(`propagatePipChainCrossCore_replenishQueueOnCore`).  The refusal arms commit
+reply leg never does (`endpointReplyOnCore_replenishQueueOnCore`), and the return is
+the identity there (`applyReplyDonationOnCore_replenishQueueOnCore_of_no_head`).  The refusal arms commit
 nothing.  So the empty segment is exact, not merely narrow. -/
 theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_of_no_head
     {keep : Bool}
@@ -1630,66 +1333,29 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_of_no_head
     exact h
   unfold endpointReplyCrossCoreDispatch at hDisp
   simp only [hReply] at hDisp
-  cases hSrv : recordedReplyServer? st target with
+  cases hRid : answeredReplyObject? st target with
   | none =>
-    rw [hSrv] at hDisp; simp only [] at hDisp
-    cases hRid : answeredReplyObject? st target with
+    rw [hRid] at hDisp; simp only [] at hDisp
+    rw [← (Prod.mk.inj hDisp).1]; exact hLeg
+  | some rid =>
+    rw [hRid] at hDisp; simp only [] at hDisp
+    cases hTV : SeLe4n.ThreadId.toValid? target with
     | none =>
-      rw [hRid] at hDisp; simp only [] at hDisp
-      rw [← (Prod.mk.inj hDisp).1]; exact hLeg
-    | some rid =>
-      rw [hRid] at hDisp; simp only [] at hDisp
-      cases hTV : SeLe4n.ThreadId.toValid? target with
-      | none =>
-        rw [hTV] at hDisp; simp only [] at hDisp
-        rw [← (Prod.mk.inj hDisp).1]
-      | some targetV =>
-        rw [hTV] at hDisp; simp only [] at hDisp
-        cases hRet : applyReplyDonationOnCore st1 rid targetV
-            (determineTargetCore st1 target) keep executingCore with
-        | error e =>
-          rw [hRet] at hDisp; simp only [] at hDisp
-          rw [← (Prod.mk.inj hDisp).1]
-        | ok st2 =>
-          rw [hRet] at hDisp; simp only [] at hDisp
-          rw [← (Prod.mk.inj hDisp).1,
-            applyReplyDonationOnCore_replenishQueueOnCore_of_no_head st1 st2 rid targetV _
-              (hNoHead rid hRid) hRet c]
-          exact hLeg
-  | some expected =>
-    rw [hSrv] at hDisp; simp only [] at hDisp
-    cases hEV : SeLe4n.ThreadId.toValid? expected with
-    | none =>
-      rw [hEV] at hDisp; simp only [] at hDisp
+      rw [hTV] at hDisp; simp only [] at hDisp
       rw [← (Prod.mk.inj hDisp).1]
-    | some _ =>
-      rw [hEV] at hDisp; simp only [] at hDisp
-      cases hRid : answeredReplyObject? st target with
-      | none =>
-        rw [hRid] at hDisp; simp only [] at hDisp
+    | some targetV =>
+      rw [hTV] at hDisp; simp only [] at hDisp
+      cases hRet : applyReplyDonationOnCore st1 rid targetV
+          (determineTargetCore st1 target) keep executingCore with
+      | error e =>
+        rw [hRet] at hDisp; simp only [] at hDisp
+        rw [← (Prod.mk.inj hDisp).1]
+      | ok st2 =>
+        rw [hRet] at hDisp; simp only [] at hDisp
         rw [← (Prod.mk.inj hDisp).1,
-          PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
+          applyReplyDonationOnCore_replenishQueueOnCore_of_no_head st1 st2 rid targetV _
+            (hNoHead rid hRid) hRet c]
         exact hLeg
-      | some rid =>
-        rw [hRid] at hDisp; simp only [] at hDisp
-        cases hTV : SeLe4n.ThreadId.toValid? target with
-        | none =>
-          rw [hTV] at hDisp; simp only [] at hDisp
-          rw [← (Prod.mk.inj hDisp).1]
-        | some targetV =>
-          rw [hTV] at hDisp; simp only [] at hDisp
-          cases hRet : applyReplyDonationOnCore st1 rid targetV
-              (determineTargetCore st1 target) keep executingCore with
-          | error e =>
-            rw [hRet] at hDisp; simp only [] at hDisp
-            rw [← (Prod.mk.inj hDisp).1]
-          | ok st2 =>
-            rw [hRet] at hDisp; simp only [] at hDisp
-            rw [← (Prod.mk.inj hDisp).1,
-              PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore,
-              applyReplyDonationOnCore_replenishQueueOnCore_of_no_head st1 st2 rid targetV _
-                (hNoHead rid hRid) hRet c]
-            exact hLeg
 
 /-- **WS-RR RR8.12 Cut C6c: the `.reply` dispatch's exactness frame.**
 
@@ -1726,66 +1392,28 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_ne
     | ok replySgi? =>
       simp only at hne ⊢
       split
-      · rename_i expected hExp
-        rw [hExp] at hne
+      · exact hFrame
+      · rename_i rid hRid
+        rw [hRid] at hne
         simp only at hne
         split
-        · rename_i expectedV hEv
-          rw [hEv] at hne
-          simp only at hne
-          split
-          · simp only [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
-            exact hFrame
-          · rename_i rid hRid
-            rw [hRid] at hne
-            simp only at hne
-            split
-            · rfl
-            · rename_i targetV hTv
-              rw [hTv] at hne
-              simp only at hne
-              split
-              · rfl
-              · rename_i st2 hDon
-                have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore
-                rw [hDon] at hB
-                cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target) with
-                | error _ => rw [hR0] at hB; cases hB
-                | ok st2f =>
-                rw [hR0] at hne
-                simp only at hne
-                simp only [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
-                rw [applyReplyDonationOnCore_replenishQueueOnCore_of_not_mem st1 st2 rid targetV
-                  target c hInv1 hne hDon]
-                exact hFrame
         · rfl
-      · rename_i hExp
-        rw [hExp] at hne
-        simp only at hne
-        split
-        · exact hFrame
-        · rename_i rid hRid
-          rw [hRid] at hne
+        · rename_i targetV hTv
+          rw [hTv] at hne
           simp only at hne
           split
           · rfl
-          · rename_i targetV hTv
-            rw [hTv] at hne
+          · rename_i st2 hDon
+            have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore
+            rw [hDon] at hB
+            cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target) with
+            | error _ => rw [hR0] at hB; cases hB
+            | ok st2f =>
+            rw [hR0] at hne
             simp only at hne
-            split
-            · rfl
-            · rename_i st2 hDon
-              have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore
-              rw [hDon] at hB
-              cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target) with
-              | error _ => rw [hR0] at hB; cases hB
-              | ok st2f =>
-              rw [hR0] at hne
-              simp only at hne
-              rw [applyReplyDonationOnCore_replenishQueueOnCore_of_not_mem st1 st2 rid targetV
-                target c hInv1 hne hDon]
-              exact hFrame
+            rw [applyReplyDonationOnCore_replenishQueueOnCore_of_not_mem st1 st2 rid targetV
+              target c hInv1 hne hDon]
+            exact hFrame
 
 end SeLe4n.Kernel

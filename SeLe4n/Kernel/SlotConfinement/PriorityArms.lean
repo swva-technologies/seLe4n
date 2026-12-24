@@ -14,7 +14,7 @@ import SeLe4n.Kernel.SchedContext.PriorityControlFootprint
 # Per-core slot confinement — the live priority-control arms
 
 §5i: `.tcbSetPriority` and `.tcbSetMCPriority`, bounded by the target's
-home core, the executing core and the priority-inheritance chain.
+home core and the executing core.
 -/
 
 namespace SeLe4n.Kernel
@@ -22,7 +22,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5i The live priority-control arms
@@ -54,7 +53,7 @@ theorem updatePrioritySource_confinedToCores (st : SystemState)
 
 /-- SM8.B.2: the run-queue bucket migration writes exactly the core it is given.
 
-The generalisation of `migrateRunQueueBucket`, which was pinned to `bootCoreId`
+It was once pinned to `bootCoreId`
 in both its membership test and its write — so a target queued anywhere else got
 a silent no-op while its priority field moved (PR #861 review rounds 10 and 12,
 the defect this whole layer exists to keep from recurring). -/
@@ -90,39 +89,8 @@ theorem priorityUpdateAndMigrate_confinedToCores (st : SystemState)
     (updatePrioritySource_confinedToCores st tid tcb p)
     (migrateRunQueueBucketOnCore_confinedToCores _ tid p home)
 
-/-- The state a priority change re-walks the chain from agrees with the
-pre-state on every home core and every blocking edge, so the
-re-walk's write set is the one the pre-state names. -/
-theorem priorityChangeMid_chainShape (base : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (p : SeLe4n.Priority) (home : CoreId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (ec : CoreId) (fuel : Nat)
-    (hInv : base.objects.invExt) :
-    waiterChainWriteSet (markKeyChangeFor
-        (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-          (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) tid p home) tid k)
-        tid ec fuel = waiterChainWriteSet base tid ec fuel := by
-  generalize hMid : markKeyChangeFor
-      (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) tid p home) tid k
-    = mid
-  have hA : mid.objectsAgreeOffRunLinks
-      (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) := by
-    rw [← hMid]
-    exact .congr (markKeyChangeFor_objects _ _ _) rfl
-      (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks _ _ _ _)
-  have hMidInv : mid.objects.invExt := by
-    rw [← hMid, markKeyChangeFor_objects]
-    exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _
-      (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt
-        base tid tcb p hInv)
-  obtain ⟨hHome, hEdge⟩ := PriorityInheritance.chainShape_of_tcbFields mid base (fun t =>
-    (TCB.map_proj_eq_of_map_withoutRunLinks_eq (fun x => (x.cpuAffinity, x.ipcState))
-      (hA.getTcb? t)).trans (updatePrioritySource_tcbChainFields base tid tcb p hInv t))
-  exact PriorityInheritance.waiterChainWriteSet_congr mid base tid ec fuel hMidInv hInv hHome hEdge
-
 /-- SM8.B.2: the priority ops' **whole** state effect writes the target's home
-core, the executing core, and — when the target is reply-blocked — the cores of
-the inheritance chain it re-walks, and nothing else.
+core and the executing core, and nothing else.
 
 Stated against the named effect `applyPriorityChangeOnCore` rather than its
 composed steps, and over a base-state *variable*. Both matter: written
@@ -136,33 +104,23 @@ theorem applyPriorityChangeOnCore_confinedToCores (base st' : SystemState)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (p : SeLe4n.Priority)
     (executingCore : CoreId) (shouldPreempt : Bool)
     (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : base.objects.invExt)
     (hStep : SchedContext.PriorityManagement.applyPriorityChangeOnCore base tid tcb p
       executingCore shouldPreempt = .ok (st', sgi)) :
     observableSlotsConfinedToCores base st'
-      ([determineTargetCore base tid, executingCore] ++
-        waiterChainWriteSet base tid executingCore base.objects.size) := by
+      [determineTargetCore base tid, executingCore] := by
   have hA := observableSlotsConfinedToCores_then_flagOnly
     (priorityUpdateAndMigrate_confinedToCores base tid tcb p (determineTargetCore base tid))
-    (markKeyChangeFor_confinedToCores _ tid (effectiveSchedParams base tcb))
-  have hW := priorityChangeMid_chainShape base tid tcb p (determineTargetCore base tid)
-    (effectiveSchedParams base tcb) executingCore base.objects.size hObjInv
+    (markKeyChangeFor_confinedToCores _ tid tcb.schedKey)
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   generalize hMid : markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) tid p
-        (determineTargetCore base tid)) tid (effectiveSchedParams base tcb) = mid at hStep hA hW
-  have hB := repropagateFromWaiter_confinedToCores mid tid executingCore base.objects.size
-  rw [hW] at hB
+        (determineTargetCore base tid)) tid tcb.schedKey = mid at hStep hA
   have hC := priorityRescheduleOnCore_confinedToCores _ st' _ executingCore shouldPreempt sgi hStep
   refine observableSlotsConfinedToCores_mono ?_
-    (observableSlotsConfinedToCores.append (observableSlotsConfinedToCores.append hA hB) hC)
+    (observableSlotsConfinedToCores.append hA hC)
   intro c hc
-  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc ⊢
-  rcases hc with (hc | hc) | hc
-  · exact Or.inl (Or.inl hc)
-  · exact Or.inr hc
-  · exact Or.inl (Or.inr hc)
+  simpa using hc
 
 -- WS-RR RR8.12 Cut C3b-i (`v0.35.167`): `priorityControlWriteSet` moved to the
 -- production `SeLe4n/Kernel/SchedContext/PriorityControlFootprint.lean` (via
@@ -180,7 +138,6 @@ home-core bridge is needed. -/
 theorem setPriorityOnCore_confinedToCores (st st' : SystemState)
     (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
     (executingCore : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
       newPriority executingCore = .ok (st', sgi)) :
     observableSlotsConfinedToCores st st'
@@ -194,7 +151,7 @@ theorem setPriorityOnCore_confinedToCores (st st' : SystemState)
       · next targetTcb hTarget =>
         simp only [] at hStep
         exact applyPriorityChangeOnCore_confinedToCores st st' vTargetTid.val targetTcb
-          newPriority executingCore _ sgi hObjInv hStep
+          newPriority executingCore _ sgi hStep
       · exact absurd hStep (by simp)
   · exact absurd hStep (by simp)
 
@@ -248,38 +205,15 @@ theorem setMCPriorityOnCore_confinedToCores (st st' : SystemState)
           -- close by `rfl`.
           have hRaw : st.objects[vTargetTid.val.toObjId]? = some (.tcb targetTcb) := by
             exact (SystemState.getTcb?_eq_some_iff st vTargetTid.val targetTcb).mp hTarget
-          -- The ceiling store moves no home core and no blocking edge, so the
-          -- chain the change re-walks names the pre-state's cores.
-          have hChain : ∀ (o : KernelObject) (t' : TCB) (ec : CoreId) (fuel : Nat), o = .tcb t' →
-              t'.cpuAffinity = targetTcb.cpuAffinity → t'.ipcState = targetTcb.ipcState →
-              waiterChainWriteSet
-                { st with objects := st.objects.insert vTargetTid.val.toObjId o }
-                vTargetTid.val ec fuel =
-              waiterChainWriteSet st vTargetTid.val ec fuel := by
-            rintro o t' ec fuel rfl hAff hIpc
-            have hInvR := ObjectStore.invExt_insert
-              st.objects vTargetTid.val.toObjId (.tcb t') hObjInv
-            obtain ⟨hH, hE⟩ := PriorityInheritance.chainShape_of_tcbFields _ st
-              (insertTcb_tcbChainFields st
-                { st with objects := st.objects.insert vTargetTid.val.toObjId (.tcb t') }
-                vTargetTid.val targetTcb t' hObjInv hRaw hAff hIpc rfl)
-            exact PriorityInheritance.waiterChainWriteSet_congr _ st vTargetTid.val ec fuel
-              hInvR hObjInv hH hE
           refine observableSlotsConfinedToCores_mono ?_
             (observableSlotsConfinedToCores.append (hSilent _ ?_ ?_)
               (applyPriorityChangeOnCore_confinedToCores _ st' vTargetTid.val _ newMCP
-                executingCore true sgi
-                (ObjectStore.invExt_insert _ _ _ hObjInv) hStep))
+                executingCore true sgi hStep))
           · intro c hc
-            simp only [List.nil_append, List.mem_append, List.mem_cons, List.not_mem_nil,
-              or_false] at hc ⊢
-            rcases hc with (hc | hc) | hc
-            · exact Or.inl (Or.inl (hc ▸ hHome _ _ rfl rfl))
-            · exact Or.inl (Or.inr hc)
-            · rw [hChain _ { targetTcb with maxControlledPriority := newMCP } _ _ rfl rfl rfl,
-                SystemState.objects_size_insert_of_present st _ _ hObjInv
-                  (by rw [hRaw]; exact Option.some_ne_none _)] at hc
-              exact Or.inr hc
+            simp only [List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hc ⊢
+            rcases hc with hc | hc
+            · exact Or.inl (hc ▸ hHome _ _ rfl rfl)
+            · exact Or.inr hc
           · rfl
           · rfl
         · rw [Except.ok.injEq, Prod.mk.injEq] at hStep

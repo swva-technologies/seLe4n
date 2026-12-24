@@ -57,9 +57,6 @@ open SeLe4n.Model
 -- Surface anchor: Timer-tick theorems
 -- ============================================================================
 
-#check @timerTickBudget_F1_succeeds
-#check @timerTickBudget_bound_succeeds
-#check @timerTickBudget_donated_succeeds
 #check @chargeBudget_tick_refillTotal
 #check @maxPreemptionInterval
 #check @maxPreemptionInterval_pos
@@ -153,72 +150,25 @@ open SeLe4n.Model
 #check @wcrt_bound_rpi5_onCore
 
 -- ============================================================================
--- Surface anchor: PIP-enhanced WCRT
+-- Surface anchor: WCRT by priority threshold
 -- ============================================================================
 
 #check @countHigherOrEqual_mono_threshold
-#check @pip_enhanced_wcrt_le_base
-#check @pip_wcrt_integration
-
--- ============================================================================
--- Surface anchor: Priority-inheritance bounded inversion
--- ============================================================================
-
-#check @SeLe4n.Kernel.PriorityInheritance.pip_bounded_inversion
-
--- ============================================================================
--- Surface anchor: blockingChain/blockingAcyclic/pip_congruence theorems
--- ============================================================================
-
-#check @SeLe4n.Kernel.PriorityInheritance.blockingChain_step
-#check @SeLe4n.Kernel.PriorityInheritance.blockingChain_congr
-#check @SeLe4n.Kernel.PriorityInheritance.blockingAcyclic_frame
-#check @SeLe4n.Kernel.PriorityInheritance.pip_congruence
-#check @SeLe4n.Kernel.PriorityInheritance.pip_revert_congruence
 
 -- ============================================================================
 -- Surface anchor: WS-RC R5 (Phase R5) — Scheduler / Lifecycle behaviour symmetry
 -- ============================================================================
 -- R5.A (DEEP-SUSP-02): the donation arm split into two named arms.
--- R5.B (DEEP-SUSP-01): PIP recomputation on resume — structural witnesses.
-#check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_objectIndex_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_objects_eq_at_tid
-#check @SeLe4n.Kernel.Lifecycle.Suspend.resumeThread_pipBoost_consistent_post_restore
+-- R5.B (DEEP-SUSP-01): the resume's restore — structural witnesses.
 -- R5.B.2 (DEEP-SUSP-01) substantive (Phase Q1/Q2 landing):
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_invExt
-#check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_blockingServer_subgraph
-#check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_preserves_blockingAcyclic
 #check @SeLe4n.Kernel.ensureRunnable_objectIndex
-#check @SeLe4n.Kernel.Lifecycle.Suspend.ensureRunnable_blockingServer_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.ensureRunnable_preserves_computeMaxWaiterPriority
-#check @SeLe4n.Kernel.Lifecycle.Suspend.resumeThread_postState_shape
-#check @SeLe4n.Kernel.Lifecycle.Suspend.resumeThread_preserves_blockingAcyclic
-#check @SeLe4n.Kernel.Lifecycle.Suspend.resumeThread_pipBoost_consistent_with_blocking_graph
 -- Phase Q2.A deferred completion: schedule frame lemmas
 #check @SeLe4n.Kernel.restoreIncomingContext_objects
-#check @SeLe4n.Kernel.Lifecycle.Suspend.restoreIncomingContext_objectIndex_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.saveOutgoingContext_lookup_equiv
-#check @SeLe4n.Kernel.Lifecycle.Suspend.saveOutgoingContext_getSchedContext?_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.saveOutgoingContext_objectIndex_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.chooseThread_state_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.schedule_lookup_equiv
-#check @SeLe4n.Kernel.Lifecycle.Suspend.schedule_getSchedContext?_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.schedule_objectIndex_eq
-#check @SeLe4n.Kernel.Lifecycle.Suspend.schedule_preserves_computeMaxWaiterPriority
 -- Phase P1 foundational lemmas:
-#check @SeLe4n.Kernel.PriorityInheritance.blockingAcyclic_of_subgraph
-#check @SeLe4n.Kernel.PriorityInheritance.blockingChain_subgraph_prefix
-#check @SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority_frame
-#check @SeLe4n.Kernel.PriorityInheritance.waitersOf_frame
-#check @SeLe4n.Kernel.effectiveSchedParams_of_objectsAgreeOffRunLinks
-#check @SeLe4n.Kernel.effectiveSchedParams_of_objectsAgreeOffRunLinks
-#check @SeLe4n.Kernel.PriorityInheritance.getSchedContext?_frame
 -- R5.C (DEEP-SCH-02): total effectiveSchedParams.
 -- R5.C.1 full deprecation: the partial `effectivePriority` + bridge witness
 -- have been retired; only the total `effectiveSchedParams` form remains.
-#check @SeLe4n.Kernel.effectiveSchedParams
-#check @SeLe4n.Kernel.effectiveSchedParams_priority_deadline_eq_resolve
-#check @SeLe4n.Kernel.effectiveSchedParams_total
 -- R5.D (DEEP-SCH-03): restoreToReady shared helper + back-compat lemmas.
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_scheduler_eq
@@ -377,10 +327,8 @@ def main : IO Unit := do
   IO.println "  ✓ BandExhaustion: bandExhaustionBound, monotonicity"
   IO.println "  ✓ DomainRotation: domainRotationBound, maxDomainLength_ge_each"
   IO.println "  ✓ WCRT: WCRTHypotheses, wcrtBound_unfold"
-  IO.println "  ✓ PIP: countHigherOrEqual_mono_threshold, pip_enhanced_wcrt_le_base"
-  IO.println "  ✓ Priority-inheritance bounded inversion"
-  IO.println "  ✓ blockingChain_step, blockingChain_congr, blockingAcyclic_frame"
-  IO.println "  ✓ pip_congruence, pip_revert_congruence, crossSubsystem projection"
+  IO.println "  ✓ countHigherOrEqual_mono_threshold"
+  IO.println "  ✓ crossSubsystem projection"
   IO.println "  ✓ AN5-E: DeploymentSchedulingConfig + rpi5CanonicalConfig (DEF-AK2-K.4)"
   IO.println "  ✓ AN5-E: rpi5_canonicalConfig_eventuallyExits (substantive closure)"
   IO.println "  ✓ AN5-E.3b: rpi5_higherBandExhausted_from_progresses (bridge)"

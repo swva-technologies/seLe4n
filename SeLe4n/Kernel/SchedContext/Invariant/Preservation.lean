@@ -127,10 +127,6 @@ theorem schedContextBind_output_bidirectional
     SchedContextBinding.ofCodes_codes (.bound ⟨scId.word⟩)
       (fun e => hS (congrArg SeLe4n.SchedContextId.val e))⟩
 
--- ============================================================================
--- Z5-M (admission): collectSchedContexts exclusion well-formedness
--- ============================================================================
-
 /-- Z5-L: After `schedContextUnbind`, the updated SchedContext's `boundThread`
 is `none`, `isActive` is `false`, and the updated TCB's binding is `.unbound`.
 This is the local correctness property for unbinding. -/
@@ -142,19 +138,5 @@ theorem schedContextUnbind_output_cleared
     updatedSc.isActive = false ∧
     updatedTcb.schedContextBinding = SchedContextBinding.unbound := by
   exact ⟨rfl, rfl, rfl⟩
-
--- ============================================================================
--- Z5-M (admission): collectSchedContexts exclusion well-formedness
--- ============================================================================
-
-/-- Z5-M (admission): When admission control is called with `excludeId`,
-the candidate SchedContext is compared against all other contexts. The
-excluded ObjId is filtered out by the `if excludeId == some oid` guard
-in `collectSchedContexts`, preventing double-counting of the SchedContext
-being reconfigured. -/
-theorem schedContextConfigure_admission_excludes_eq
-    (oid : ObjId) :
-    (if (some oid) == some oid then (none : Option SchedContext) else some sc) = none := by
-  simp
 
 end SeLe4n.Kernel.SchedContextOps

@@ -15,7 +15,7 @@ import SeLe4n.Kernel.IPC.CrossCore.LongCapsDelivered
 seL4's `sendIPC` for a call to a passive server runs `doIPCTransfer` (the
 message and its capabilities) and then `reply_push`, which lends the caller's
 scheduling context to the server.  The specification's dispatch runs the
-rendezvous, the transfer, then the donation and the server's priority walk
+rendezvous, the transfer, then the donation
 (`endpointCallCrossCoreDispatch_linkCaps_ok`).  Here the rendezvous is written
 in place, the transfer runs in place (`capTransferK`), then the donation, the
 replenishment's migration and the walk, and the frame carrying the transfer's
@@ -45,8 +45,8 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
             badge := SeLe4n.Badge.opt badgeWord badged } core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
-          (PriorityInheritance.propagatePipChainCrossCore (migrateSchedContextReplenishment
-            (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome) r core).1
+          (migrateSchedContextReplenishment
+            (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome)
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
@@ -54,15 +54,15 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
   have hK := capTransferK_eq
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt (fun i Y => if true then
-      finishCallCapsDonating i Y caller r scId donorHome doneeHome core layout rf len badgeWord
+      finishCallCapsDonating i Y caller r scId donorHome doneeHome layout rf len badgeWord
         badged
-    else finishCallCaps i Y r core layout rf len badgeWord badged)
+    else finishCallCaps i Y r layout rf len badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
@@ -72,8 +72,7 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
   rw [hT]
   simp only [mapStepState]
   rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
@@ -96,8 +95,8 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged)) core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
-          (PriorityInheritance.propagatePipChainCrossCore (migrateSchedContextReplenishment
-            (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome) r core).1
+          (migrateSchedContextReplenishment
+            (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome)
           (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf
@@ -105,16 +104,16 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
   have hK := capTransferK_eq
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt
     (fun i Y => if true then
-      finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome core layout rf len
+      finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome layout rf len
         badgeWord badged
-    else finishCallCapsLong i Y r core layout rf len caller badgeWord badged)
+    else finishCallCapsLong i Y r layout rf len caller badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
@@ -127,13 +126,10 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
   rw [hT]
   simp only [mapStepState]
   rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
-  exact (deliverLongCapsFrame_eq (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment (donateSchedContextInPlace Y1 caller r scId) scId
-      donorHome doneeHome) r core).1 st r caller layout rf len badgeWord badged s.capInfo
-    (((ipcBufferReadsAgree_propagatePipChainCrossCore _ r core).trans
-      (ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome)).words.trans
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some]
+  exact (deliverLongCapsFrame_eq (migrateSchedContextReplenishment (donateSchedContextInPlace Y1 caller r scId) scId
+      donorHome doneeHome) st r caller layout rf len badgeWord badged s.capInfo
+    (((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome)).words.trans
       hAY1)
     hSize hLen).symm
 
@@ -181,7 +177,7 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize =
       Architecture.stageWokenDelivery
-        (callLinkCapsWritten st caller r core
+        (callLinkCapsWritten st caller r
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
             (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
               { registers := Architecture.regMessageBody layout rf len,
@@ -244,7 +240,7 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize =
       Architecture.stageWokenDelivery
-        (callLinkCapsWritten st caller r core
+        (callLinkCapsWritten st caller r
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
             (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
               (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged))

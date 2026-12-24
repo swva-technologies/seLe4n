@@ -48,10 +48,10 @@ than misleading its next reader.
 
 | # | Frozen Operation              | Live Counterpart           | Subsystem    |
 |---|------------------------------|----------------------------|--------------|
-| 1 | `frozenSchedule`             | `schedule`                 | Scheduler    |
-| 2 | `frozenHandleYield`          | `handleYield`              | Scheduler    |
-| 3 | `frozenTimerTick`            | `timerTick`                | Scheduler    |
-| 4 | `frozenTimerTickBudget`      | `timerTickBudget`          | Scheduler    |
+| 1 | `frozenSchedule`             | `scheduleEffectiveOnCore`  | Scheduler    |
+| 2 | `frozenHandleYield`          | `yieldOnCore`              | Scheduler    |
+| 3 | `frozenTimerTick`            | `timerTickOnCore`          | Scheduler    |
+| 4 | `frozenTimerTickBudget`      | `timerTickBudgetOnCore`    | Scheduler    |
 | 5 | `frozenNotificationSignal`   | `notificationSignalBound`  | IPC          |
 | 6 | `frozenNotificationWait`     | `notificationWait`         | IPC          |
 | 7 | `frozenEndpointSend`         | `endpointSendDual`         | IPC          |
@@ -70,8 +70,8 @@ than misleading its next reader.
 |19 | `frozenSchedContextUnbind`   | `schedContextUnbind`       | SchedContext |
 |20 | `frozenSuspendThread`        | `suspendThreadOnCore`      | Lifecycle    |
 |21 | `frozenResumeThread`         | `restartThreadOnCore`      | Lifecycle    |
-|22 | `frozenSetPriority`          | `setPriorityOp`            | SchedContext |
-|23 | `frozenSetMCPriority`        | `setMCPriorityOp`          | SchedContext |
+|22 | `frozenSetPriority`          | `setPriorityOnCore`        | SchedContext |
+|23 | `frozenSetMCPriority`        | `setMCPriorityOnCore`      | SchedContext |
 
 **The lifecycle operation** (`untypedRetype`) is builder-only.  The carve adds
 an object and a CDT node, which a frozen map's fixed key set cannot, and its
@@ -121,11 +121,11 @@ The frozen scheduler uses a different representation than the builder-phase
    with `Unit` values — so it cannot change and is not what selection reads. -/
 
 /-- Q7-C1: Choose the best runnable thread in the frozen scheduler.
-Mirrors `chooseThread` — scans `byPriority` buckets for an eligible thread
+Mirrors `chooseThreadEffectiveOnCore` — scans `byPriority` buckets for an eligible thread
 in the active domain, skipping the current thread (dequeue-on-dispatch).
 
 The highest priority with an eligible thread decides, as in the live
-`chooseThreadOnCore`: `byPriority` holds its keys in ascending priority order,
+`chooseThreadEffectiveOnCore`: `byPriority` holds its keys in ascending priority order,
 so the fold meets the buckets lowest first and each bucket holding an eligible
 thread replaces the choice the lower ones made.  The last replacement is the
 highest such bucket's first eligible thread. -/
@@ -179,7 +179,7 @@ def frozenSchedule : FrozenKernel Unit :=
         | _ => .error .schedulerInvariantViolation
 
 /-- Q7-C1: Frozen yield — re-enqueue current thread and reschedule.
-Mirrors `handleYield` with dequeue-on-dispatch.
+Mirrors `yieldOnCore` with dequeue-on-dispatch.
 
 In the frozen phase, "re-enqueue" means clearing `current` so the thread
 becomes eligible for selection again. The `frozenSchedule` call then
@@ -827,7 +827,7 @@ def frozenEndpointReceive (endpointId : SeLe4n.ObjId)
                     -- Call answered by nothing; the send arm wakes the sender.
                     -- Each then delivers the message to the receiver.
                     let senderNext : ThreadIpcState :=
-                      if senderLinks then .blockedOnReply endpointId (some receiver)
+                      if senderLinks then .blockedOnReply endpointId
                       else ThreadIpcState.ready
                     let senderStored := (TCB.setIpcState { senderTcb' with pendingMessage := none } senderNext)
                     let senderTcbUpdated :=
@@ -876,16 +876,8 @@ def frozenEndpointReceive (endpointId : SeLe4n.ObjId)
                                      else frozenEnsureRunnable stDelivered sender) with
                               | .error e => .error e
                               | .ok st4 =>
-                                -- A caller parked for its reply now waits on the
-                                -- receiver, so the receiver's inherited priority is
-                                -- recomputed up its chain, as the live receive's
-                                -- hand-off does (`applyReceiveLegPipHandoff`, which
-                                -- fires on exactly the linked call rendezvous).
-                                let st5 := if senderLinks then
-                                    frozenRevertPriorityInheritance st4 receiver
-                                  else st4
                                 .ok (sender,
-                                     frozenTaintFlow st5 receiver.toObjId sender.toObjId)
+                                     frozenTaintFlow st4 receiver.toObjId sender.toObjId)
                         | none => .error .objectNotFound
                 | none => .error .objectNotFound
         | none =>
@@ -917,8 +909,7 @@ linked call parks the caller `.blockedOnReply`, its message slot cleared, and
 links it to the stashed reply, clearing the stash
 (`frozenLinkServerStashedReply`); a call that links none completes the receive
 as a send's -- the stash dropped -- and leaves the caller `Inactive`, off the
-run queue, with no reply.  The reply-waiter queue links the live call writes
-are outside the frozen comparison (`TCB.withoutRunLinks`). -/
+run queue, with no reply. -/
 def frozenEndpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) : FrozenKernel Unit :=
   fun st =>
@@ -947,7 +938,7 @@ def frozenEndpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
                         match frozenLookupTcb st'' caller with
                         | some callerTcb =>
                             let callerTcb' := (TCB.setIpcState { callerTcb with pendingMessage := none }
-                              (.blockedOnReply endpointId (some receiver)))
+                              (.blockedOnReply endpointId))
                             match frozenStoreTcb caller callerTcb' st'' with
                             | .error e => .error e
                             | .ok ((), st''') =>
@@ -1035,7 +1026,7 @@ def frozenEndpointReply (replierId : SeLe4n.ThreadId)
     match frozenLookupTcb st targetId with
     | some targetTcb =>
         match targetTcb.ipcState with
-        | .blockedOnReply _epId _replyTarget =>
+        | .blockedOnReply _epId =>
             -- PR #822 review (Codex), frozen mirror of E.2: authority is the **presented
             -- reply capability** `replyId` — the replier must hold a reply cap naming
             -- `targetId` as its caller, exactly like the live `.reply` arm resolves
@@ -1049,12 +1040,12 @@ def frozenEndpointReply (replierId : SeLe4n.ThreadId)
             -- (`replyObject ≠ some replyId`); a missing Reply object; or a Reply whose
             -- `caller` is not `some targetId`.  Deliver + consume the single-use Reply link
             -- (clear both reciprocal sides, mirroring `consumeCallerReply`).
-            -- **A caller with no recorded server is answered** (WS-ZA ZA6.34),
+            -- **Every blocked caller is answered** (WS-ZA ZA6.34),
             -- as both live spellings answer it -- `endpointReplyOnCore`
             -- (`IPC/CrossCore/EndpointReply.lean`) and the bare `endpointReply`
             -- (`IPC/DualQueue/Transport.lean`) -- and as seL4-MCS's
             -- `doReplyTransfer` does: a server's finalisation forgets the
-            -- callers blocked on it, so `.blockedOnReply _ none` is a reachable
+            -- callers blocked on it, so `.blockedOnReply _` is a reachable
             -- state, and the reply capability the replier presents is the
             -- authority to answer it.  PR #895 review round 15 made this
             -- mirror refuse the shape because the live legs then did (AK1-B /
@@ -1064,9 +1055,9 @@ def frozenEndpointReply (replierId : SeLe4n.ThreadId)
             -- finalisation retires.  The authority gates below -- the
             -- presented reply cap is the caller's forward link and the Reply
             -- names the caller -- are what close the confused-deputy path, and
-            -- they run on this arm as on the recorded one.
+            -- they run on this arm too.
             --
-            -- The recorded server is read nowhere here, exactly as in
+            -- No server is read here, exactly as in
             -- `endpointReplyOnCore`: authority is the presented reply
             -- capability, so a *delegated* replier is legitimate.
             let targetTcb' := (TCB.setIpcState { targetTcb with
@@ -1159,17 +1150,6 @@ def frozenEndpointReply (replierId : SeLe4n.ThreadId)
         | _ => .error .replyCapInvalid
     | none => .error .objectNotFound
 
-/-- **WS-RM, frozen mirror**: the server a blocked caller's reply is recorded
-against -- `recordedReplyServer?`'s counterpart. -/
-def frozenRecordedReplyServer? (st : FrozenSystemState) (target : SeLe4n.ThreadId) :
-    Option SeLe4n.ThreadId :=
-  match st.getTcb? target with
-  | some tcb =>
-      match tcb.ipcState with
-      | .blockedOnReply _ (some expected) => some expected
-      | _                                 => none
-  | none => none
-
 /-- **WS-RM, frozen mirror of `applyReplyDonation`** — the return **and** the
 deschedule, as one step.
 
@@ -1254,78 +1234,31 @@ exactly the frame the live operation recovers through `answeredReplyObject?`.
 
 Two consequences worth stating.  The pop's subject is the frame's **holder**
 (the context's `boundThread`), which on a delegated reply capability is neither
-the replier nor, since HP6's splice (`v0.35.45`), necessarily the recorded
-server.  And the
+the replier nor, since HP6's splice (`v0.35.45`), necessarily the thread that received the call.  And the
 recipient is `targetId` — the caller being answered — rather than the binding's
 recorded `originalOwner`; the two agree wherever `donationOwnerValid` holds, and
 the frame reading is the one that stays true when a middle frame has been
 spliced out.
 
-**...and priority inheritance is reverted on every successful reply** (PR #895
-review round 15), donation or none.  The answered caller was blocked *on* the
-recorded server, so it was one of that server's waiters and contributed to its
-`TCB.pipBoost`; the reply makes it `.ready`, so the boost has to be recomputed
-from whoever is left.  Both live compositions do this -- the **live** spine
-`endpointReplyCrossCoreDispatch` with `propagatePipChainCrossCore`
-(`IPC/CrossCore/EndpointReplyDispatch.lean`), which is what the `.reply` arm
-dispatches and what this composite is compared against, and the superseded
-single-core `endpointReplyWithDonation` with `revertPriorityInheritance`
-(`IPC/Operations/Donation.lean`, no production caller and a reply leg that
-refuses a delegated cap holder -- PR #895 review round 22) -- and this surface
-did not, so a stale boost survived.  That is not inert here: `frozenEnsureRunnable` buckets by
-`frozenEffectivePriority`, which reads `pipBoost`, so the next time the server is
-made runnable it enters the run queue at a priority it inherited from a client
-it has already answered.
-
-It runs **after** the donation return, as both live compositions do, and takes
-the **recorded server** as its subject -- not the (possibly delegated) cap
-holder, which is nobody's blocking target.  Like the pop, it belongs in this
-composite and not in `frozenEndpointReply`: neither bare live reply reverts, and
-the mirror is refined against the bare one.
-
 **...and a frame heading a context no thread holds is popped too** (WS-ZA
 ZA6.34), as the live unheld arm pops it (`frozenPopUnheldReplyHead`): the
 context donated to the answered caller, or the head popped off alone where that
-caller holds a context of its own (seL4-MCS's `reply_pop`).  A caller recording
-no server — its server's finalisation forgot it — is answered with no
-reversion, as the live spine answers it. -/
+caller holds a context of its own (seL4-MCS's `reply_pop`). -/
 def frozenEndpointReplyWithDonationReturn (replierId : SeLe4n.ThreadId)
     (targetId : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId) (msg : IpcMessage) :
     FrozenKernel Unit :=
   fun st =>
     -- **WS-HP HP8.1**: the head-driven trigger, read on the pre-state.
     let headHolder? := frozenReplyFrameHeadHolder? st replyId
-    let server? := frozenRecordedReplyServer? st targetId
     match frozenEndpointReply replierId targetId replyId msg st with
     | .error e => .error e
     | .ok ((), st') =>
-      match headHolder?, server? with
-      | some (scId, holder), some server =>
-          -- The recipient is the answered caller, as seL4-MCS's `reply_pop`
-          -- and the live arm give it (WS-SX SX12, D31).
-          match frozenApplyReplyDonation st' holder scId targetId with
-          | .error e => .error e
-          | .ok st'' => .ok ((), frozenRevertPriorityInheritance st'' server)
-      -- **WS-ZA ZA6.34**: a frame heading a context no thread holds -- its
-      -- server was finalised and returned the context to no one -- is popped
-      -- as the live unheld arm pops it (`frozenPopUnheldReplyHead`, read on the
-      -- state the pop runs on, as `applyReplyDonationOnCore` reads it): the
-      -- context donated to the answered caller, or, where that caller holds a
-      -- context of its own, the head popped off alone; a frame heading nothing
-      -- pops nothing.
-      | none, some server =>
-          match frozenPopUnheldReplyHead st' replyId targetId with
-          | .error e => .error e
-          | .ok st'' => .ok ((), frozenRevertPriorityInheritance st'' server)
-      -- **WS-ZA ZA6.34**: a caller recording no server -- its server was
-      -- finalised, which forgot it -- is answered as the live spine answers it:
-      -- the reply leg, then the pop at the answered frame, and no reversion,
-      -- since the walk starts at a server and none is recorded.
-      | some (scId, holder), none =>
+      match headHolder? with
+      | some (scId, holder) =>
           match frozenApplyReplyDonation st' holder scId targetId with
           | .error e => .error e
           | .ok st'' => .ok ((), st'')
-      | none, none =>
+      | none =>
           match frozenPopUnheldReplyHead st' replyId targetId with
           | .error e => .error e
           | .ok st'' => .ok ((), st'')
@@ -1530,7 +1463,7 @@ propagation halves left.  Arm for arm, in this surface's vocabulary:
   names (`frozenRebucketRunnable`, which only appends when the thread is in no
   bucket).  The live insert priority is `resolveInsertPriority`, which for a
   thread bound to the context it was just configured from is
-  `TCB.boostedPriority` — the key the frozen bind places at, for the same
+  `TCB.priority` — the key the frozen bind places at, for the same
   reason;
 * anything else is left as it is.
 
@@ -1546,16 +1479,16 @@ def frozenConfigureResumeBound (st : FrozenSystemState) (t : SeLe4n.ThreadId)
     match frozenLookupTcb st t with
     | some tcb =>
       if frozenBindPlacesParkedThread st t tcb sc then
-        frozenRebucketRunnable st t tcb.boostedPriority
+        frozenRebucketRunnable st t tcb.priority
       else st
     | none => st
 
 /-- Z8-H: Frozen SchedContext configure — update scheduling parameters.
 Mirrors `schedContextConfigure` in frozen state. SchedContext is passthrough-
-frozen (no internal RHTables), so this is a straightforward lookup + store.
-Validates parameters and checks admission control against frozen state.
+frozen (no internal RHTables), so this is a straightforward lookup + store
+after the parameters are validated.
 
-WS-SX SX6.4: the context carries no priority, deadline or domain — those are
+WS-SX SX6.4: the context carries no priority or domain — those are
 the bound thread's own, as in seL4-MCS — so, like the live configure, this writes
 the context alone and propagates nothing to the bound thread. -/
 def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
@@ -1582,35 +1515,27 @@ def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
         let updated : SeLe4n.Kernel.SchedContext :=
           SeLe4n.Kernel.SchedContextOps.configuredSchedContext budget period extraRefills badge flags
              st.machine.timer keep sc
-        -- Admission control: collect all SchedContexts from frozen store
-        let allScs := st.objects.fold (init := []) fun acc _id obj =>
-          match obj with
-          | .schedContext sc' => if sc'.scId.toObjId == scId then acc else sc' :: acc
-          | _ => acc
-        if SeLe4n.Kernel.admissionCheck allScs updated then
-          -- WS-ZA ZA6.37: the live configure's release-queue writes, mirrored:
-          -- the context off the queue its own link names
-          -- (`frozenPurgeReplenishment`, the live `purgeReplenishment`) before
-          -- the record is stored, and a bound context placed on its thread's
-          -- home core's queue by its refills (`frozenReleasePlace`, the live
-          -- `releasePlace`) before the propagation reads the stored state.
-          let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
-          match frozenWithObjectStored (frozenPurgeReplenishment st scIdTyped) scId
-              (.schedContext updated) with
-          | .ok stStored =>
-            -- WS-ZA ZA6.4: then the live resume tail (`frozenConfigureResumeBound`)
-            -- over the stored state, as the live `configureResumeBound` runs
-            -- whenever the bound thread exists.
-            match sc.boundThread with
-            | none => .ok ((), stStored)
-            | some boundTid =>
-              let st' := frozenReleasePlace stStored (frozenDetermineTargetCore st boundTid) scIdTyped
-              match frozenLookupTcb st' boundTid with
-              | none => .ok ((), st')
-              | some _ => .ok ((), frozenConfigureResumeBound st' boundTid updated)
-          | .error e => .error e
-        else
-          .error .resourceExhausted
+        -- WS-ZA ZA6.37: the live configure's release-queue writes, mirrored:
+        -- the context off the queue its own link names
+        -- (`frozenPurgeReplenishment`, the live `purgeReplenishment`) before
+        -- the record is stored, and a bound context placed on its thread's
+        -- home core's queue by its refills (`frozenReleasePlace`, the live
+        -- `releasePlace`) before the propagation reads the stored state.
+        let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
+        match frozenWithObjectStored (frozenPurgeReplenishment st scIdTyped) scId
+            (.schedContext updated) with
+        | .ok stStored =>
+          -- WS-ZA ZA6.4: then the live resume tail (`frozenConfigureResumeBound`)
+          -- over the stored state, as the live `configureResumeBound` runs
+          -- whenever the bound thread exists.
+          match sc.boundThread with
+          | none => .ok ((), stStored)
+          | some boundTid =>
+            let st' := frozenReleasePlace stStored (frozenDetermineTargetCore st boundTid) scIdTyped
+            match frozenLookupTcb st' boundTid with
+            | none => .ok ((), st')
+            | some _ => .ok ((), frozenConfigureResumeBound st' boundTid updated)
+        | .error e => .error e
       | _ => .error .objectNotFound
 
 /-- Z8-H: Frozen SchedContext bind — bind a thread to a SchedContext.
@@ -1807,7 +1732,7 @@ def frozenSchedContextUnbind (scId : SeLe4n.ObjId) : FrozenKernel Unit :=
 -- ============================================================================
 
 /-- Z8-I: Frozen timer tick with CBS budget awareness.
-Mirrors `timerTickBudget` (Z4-F) in frozen state. On each tick, if the current
+Mirrors `timerTickBudgetOnCore` in frozen state. On each tick, if the current
 thread has a bound SchedContext, decrements its budget. On budget exhaustion,
 clears current to force rescheduling (frozen equivalent of preemption).
 Falls back to legacy time-slice behavior for unbound threads. -/
@@ -1862,25 +1787,6 @@ def frozenTimerTickBudget : FrozenKernel Unit :=
 -- ============================================================================
 -- D1: Frozen thread suspension and resumption
 -- ============================================================================
-
-/-- WS-SX SX4: **`w` leaves server `s`'s reply-waiter queue** — the frozen
-mirror of `SystemState.unlinkReplyWaiter`, write for write: the predecessor and
-successor link past `w`, `s`'s head moves past it when it headed the queue,
-`s`'s count drops, and `w` keeps no links. -/
-def frozenUnlinkReplyWaiter (st : FrozenSystemState) (w s : SeLe4n.ThreadId) :
-    FrozenSystemState :=
-  let pv := match st.getTcb? w with | some t => t.replyWaiterPrevCode | none => 0
-  let nx := match st.getTcb? w with | some t => t.replyWaiterNextCode | none => 0
-  let st1 := match SeLe4n.ThreadId.ofLinkCode pv with
-    | some p => frozenMapTcbAt st p fun x => { x with replyWaiterNextCode := nx }
-    | none => st
-  let st2 := match SeLe4n.ThreadId.ofLinkCode nx with
-    | some n => frozenMapTcbAt st1 n fun x => { x with replyWaiterPrevCode := pv }
-    | none => st1
-  let st3 := frozenMapTcbAt st2 s fun x => { x with
-    replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
-    replyWaitersCount := x.replyWaitersCount - 1 }
-  frozenMapTcbAt st3 w fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := 0 }
 
 /-- WS-SX SX4: **a thread leaves the notification wait queue it is blocked on** —
 the frozen mirror of `removeFromNotificationWaitQueue`, write for write: the
@@ -2019,9 +1925,8 @@ writes through the live record step (`TCB.restoredToRestart`).
   holder (`frozenCutHeadFrameKeepingContext`); then, as
   `cancelIpcKeepingContexts_reply_arm` states the live arm, there is no donation
   left to return, so the frame is cut out of its stack
-  (`frozenCutThreadReplyFrameOut`), the reply link is consumed
-  (`frozenConsumeCallerReplyLink`) and the caller leaves its server's
-  reply-waiter queue (`frozenUnlinkReplyWaiter`).
+  (`frozenCutThreadReplyFrameOut`) and the reply link is consumed
+  (`frozenConsumeCallerReplyLink`).
 
 Total, as the live cancel is: every arm writes what it can and none refuses, so
 a suspend never fails on the state of the queue its thread waited on. -/
@@ -2032,19 +1937,17 @@ def frozenCancelIpcBlocking (st : FrozenSystemState) (tid : SeLe4n.ThreadId) (tc
   | .blockedOnSend ep | .blockedOnCall ep | .blockedOnReceive ep =>
     frozenRemoveFromBlockingEndpoint st tid ep
   | .blockedOnNotification _ => frozenRemoveFromNotificationWaitQueue st tid
-  | .blockedOnReply _ _ =>
+  | .blockedOnReply _ =>
     let st1 := match tcb.replyObject with
       | some rid => frozenCutThreadReplyFrameOut (frozenCutHeadFrameKeepingContext st rid) tcb
       | none => st
     let st2 := match tcb.replyObject with
       | some rid => frozenConsumeCallerReplyLink st1 tid rid
       | none => st1
-    match tcb.blockingServer? with
-    | some s => frozenUnlinkReplyWaiter st2 tid s
-    | none => st2
+    st2
 
 /-- D1: Frozen thread suspend — transition a thread to Inactive (a thread
-already Inactive is left as it is). Mirrors `suspendThread` in frozen state.
+already Inactive is left as it is). Mirrors `suspendThreadOnCore` in frozen state.
 
 PR #873 round 15: the thread also **leaves the run queue**.  This used to say
 run-queue manipulation was skipped because the membership set is fixed — true of
@@ -2073,9 +1976,7 @@ WS-SX SX4 (PR #1084 review): **and the blocking itself is cancelled, in every
 arm**, before that record step (`frozenCancelIpcBlocking`, the mirror of the
 live `cancelIpcKeepingContexts`): the thread is spliced out of its endpoint
 queue at any position, out of its notification's wait queue, and, blocked on a
-reply, cut off a donated context's reply stack, its reply link consumed and its
-server's reply-waiter entry unlinked, after which the server's inherited boost
-is reverted (`frozenRevertPriorityInheritance`).  Clearing the TCB's own fields
+reply, cut off a donated context's reply stack and its reply link consumed.  Clearing the TCB's own fields
 alone left the endpoint naming a thread that no longer waited.  Each arm, and
 the runnable and `Inactive` suspends, is compared whole against
 `suspendThreadOnCore` by `FrozenOpsSuite`'s registered `.tcbSuspend` branches. -/
@@ -2090,7 +1991,7 @@ def frozenSuspendThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
       else
         -- WS-SX SX4: the IPC cancelled as the live suspend cancels it
         -- (`frozenCancelIpcBlocking`, the mirror of `cancelIpcKeepingContexts`),
-        -- so no endpoint, notification or reply-waiter queue names the thread
+        -- so no endpoint or notification queue names the thread
         -- afterwards and its reply link is consumed.
         let stC := frozenCancelIpcBlocking st tid tcb
         -- Then its own record, read again (the cancel cleared its links and
@@ -2112,22 +2013,15 @@ def frozenSuspendThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
         match frozenWithObjectStored stC tid.toObjId (.tcb tcb') with
         | .error e => .error e
         | .ok stR =>
-        -- The server a reply-blocked thread waited on has its inheritance
-        -- reverted, as the live suspend's `suspendCancelRevert` reverts it
-        -- (`frozenRevertPriorityInheritance`, the counterpart the frozen reply
-        -- uses for the same live step).
-        let stP := match tcb.blockingServer? with
-          | some s => frozenRevertPriorityInheritance stR s
-          | none => stR
         let cleared : Except KernelError FrozenSystemState :=
           let k := tcb.yieldToCode
-          if k = 0 then .ok stP else
+          if k = 0 then .ok stR else
             let scId : SeLe4n.SchedContextId := ⟨k⟩
-            match stP.getObject? scId.toObjId with
+            match stR.getObject? scId.toObjId with
             | some (.schedContext sc) =>
-              frozenWithObjectStored stP scId.toObjId
+              frozenWithObjectStored stR scId.toObjId
                 (.schedContext { sc with yieldFromCode := 0 })
-            | _ => .ok stP
+            | _ => .ok stR
         match cleared with
         | .error e => .error e
         | .ok st1 => .ok ((), frozenRemoveRunnable st1 tid)
@@ -2154,8 +2048,7 @@ def frozenResumeContext (st : FrozenSystemState) (t : TCB) :
       | .ok st' => .ok (sc'.budgetRemaining.isPositive, st')
       | .error e => .error e
 
-/-- D1: Frozen thread resume — transition a thread from Inactive to Restart (seL4's `restart`), as the live `resumeThread` does.
-Mirrors `resumeThread` in frozen state.
+/-- D1: Frozen thread resume — transition a thread from Inactive to Restart (seL4's `restart`), as the live `resumeThreadOnCore` does.
 
 PR #873 round 15: the thread also **enters the run queue**, for the reason its
 suspending counterpart leaves it.  Skipping the insert left a resumed thread
@@ -2163,41 +2056,15 @@ suspending counterpart leaves it.  Skipping the insert left a resumed thread
 `frozenChooseThread` cannot select from — resumed in name, unschedulable in
 fact.
 
-**And it mirrors the live resume's three scheduling steps** (`v0.35.134`).  All
-three were absent, and each is a divergence from `resumeThread` on a state the
-frozen surface reaches.  They were found by sweeping the question PR #897's
-review asked of `frozenComputeMaxWaiterPriority` — *which priority does this
-surface read* — one function over, which is why they are one cut with it.
+**And it mirrors the live resume's two scheduling steps** (`v0.35.134`).
 
 1. **The field clear is `TCB.restoredToReady`** (`Model/Object/Types.lean`), the
-   live `restoreToReady`'s own function rather than a second list of fields.
-   This set `ipcState := .ready` and stopped, so the three intrusive-queue links
-   and the stashed receive Reply survived the resume.  The stashed Reply is the
-   sharper half: `replyIsStashed` stays true, so lifecycle cleanup of that Reply
-   answers `revocationRequired` with no receive pending — the defect PR #822's
-   review added the live clear for, alive here because the clear had no name to
-   call.
+   live `restoreToReady`'s own function rather than a second list of fields, so
+   the three intrusive-queue links and the stashed receive Reply do not survive
+   the resume.
 
-2. **`pipBoost` is recomputed from the blocking graph** (live H3b).  While the
-   thread was `.Inactive`, threads may have blocked on it or stopped blocking on
-   it, so a carried-over boost is stale in both directions: too high and the
-   thread runs at an inherited band nobody is waiting for, too low and the
-   inversion priority inheritance exists to prevent is live.  It is computed on
-   the **cleared** state, as live computes it after `restoreToReady`, so a thread
-   whose own `ipcState` recorded it as blocked on itself does not count itself.
-
-3. **The preemption comparison reads `TCB.boostedPriority`**, which is what the
-   live comparison's `resolveEffectivePrioDeadline` resolves to
-   (`resolveEffectivePrioDeadline_fst_eq_boostedPriority`).  It compared
-   `tcb'.priority` against `curTcb.priority` — the **bases** — so the two
-   surfaces disagreed in both directions whenever either thread carried a boost:
-   a boosted resumed thread failed to preempt the lower-priority thread its boost
-   exists to get ahead of, and an unboosted resumed thread preempted a boosted
-   current one.  No fixture could see it (none of the three frozen resume
-   scenarios set `current` at all, so the branch was unexecuted) and no
-   differential could reach it (`.tcbResume` has no `FrozenOpBranch`: its
-   scenarios compare objects only, since the live restart dispatches at its
-   scheduling point and this resume leaves selection to `frozenSchedule`).
+2. **The preemption comparison reads `TCB.priority`**, which is what the live
+   comparison reads.
 
 Clearing `current` **is** the frozen spelling of the live re-enqueue-then-
 schedule: dispatch here is `current := some tid` with the thread left in its
@@ -2241,38 +2108,30 @@ def frozenResumeThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
       match frozenLookupTcb st tid with
       | none => .error .objectNotFound
       | some tcb =>
-        -- (1) the shared restore, committed first so (2) reads a state in which
-        -- the resumed thread is no longer recorded as blocked on anything.
-        match frozenWithObjectStored st tid.toObjId (.tcb tcb.restoredToReady) with
-        | .error e => .error e
-        | .ok stCleared =>
-          -- (2) the boost re-derived from the post-restore blocking graph.
-          let tcb' := { tcb.restoredToReady with
-                          threadState := .Restart
-                          pipBoostCode := SeLe4n.Priority.optCode (frozenComputeMaxWaiterPriority stCleared tid) }
-          match frozenWithObjectStored stCleared tid.toObjId (.tcb tcb') with
+        -- (1) the shared restore, set to restart.
+        let tcb' := { tcb.restoredToReady with threadState := .Restart }
+        match frozenWithObjectStored st tid.toObjId (.tcb tcb') with
           | .ok stored =>
-            -- (3) WS-ZA ZA6.33: the context resumed (`frozenResumeContext`, the
+            -- (2) WS-ZA ZA6.33: the context resumed (`frozenResumeContext`, the
             -- live `resumeContext`'s refill-unblock check); only a schedulable
             -- thread goes on, as the live resume's `resumeSchedulable` gate.
             match frozenResumeContext stored tcb' with
             | .error e => .error e
             | .ok (false, stCtx) => .ok ((), stCtx)
             | .ok (true, stored) =>
-            -- (4) preemption on the EFFECTIVE priority, off the record just
-            -- stored, so the refreshed boost is the one compared.
+            -- (3) preemption on the priority of the record just stored.
             let st' := match (stored.scheduler.current) with
               | some curTid =>
                 match stored.getTcb? curTid with
                 | some curTcb =>
-                  if tcb'.boostedPriority.val > curTcb.boostedPriority.val then
+                  if tcb'.priority.val > curTcb.priority.val then
                     { stored with scheduler := { stored.scheduler with current := none } }
                   else stored
                 | _ => { stored with scheduler := { stored.scheduler with current := none } }
               | none => stored
             -- PR #873 round 15: and it re-enters the run queue, which is what
-            -- makes it selectable at all -- at the bucket `tcb'.boostedPriority`
-            -- names, which (2) may have moved.
+            -- makes it selectable at all -- at the bucket `tcb'.priority`
+            -- names.
             match frozenEnsureRunnable st' tid with
             | .error e => .error e
             | .ok st'' => .ok ((), st'')
@@ -2291,18 +2150,14 @@ one answer: `frozenSetPriority` directly, and `frozenSetMCPriority` when its
 ceiling bites.
 
 **And the write re-buckets** (`v0.35.101`, reported on PR #897).  The frozen run
-queue is keyed by `TCB.boostedPriority`, which is `priority.raisedBy pipBoost` --
-so a base-priority write moves a queued thread's bucket exactly as a boost write
-does, and this wrote the field and stopped.  `frozenChooseThread` folds
+queue is keyed by `TCB.priority`, so a priority write moves a queued thread's
+bucket, and this wrote the field and stopped.  `frozenChooseThread` folds
 `byPriority`, so the frozen kernel went on ordering the thread by the band this
 write had just removed, where the live `applyPriorityChangeOnCore` composes
 `migrateRunQueueBucketOnCore` onto `updatePrioritySource` for precisely that
 reason; worse, a later `frozenEnsureRunnable` appends when the thread is absent
 from the bucket for its *new* priority, so the thread would have ended in **two**.
-`frozenWriteTcbRebucketed` is the shared answer -- the mechanics were spelled
-inline in `frozenUpdatePipBoost` and so answered the boost half only, which is
-this project's *one question answered in two places* shape with one of the places
-never answering. -/
+`frozenWriteTcbRebucketed` is the shared answer. -/
 def frozenWriteBasePriority (st : FrozenSystemState) (targetTid : SeLe4n.ThreadId)
     (targetTcb : TCB) (newPriority : SeLe4n.Priority) :
     Except KernelError FrozenSystemState :=
@@ -2345,16 +2200,13 @@ def frozenSetMCPriority (callerTid targetTid : SeLe4n.ThreadId)
         -- `v0.35.99`: the ceiling on the TCB, then the capped base priority
         -- through the shared writer -- the live `setMCPriorityOnCore`'s own
         -- control flow (rewrite the ceiling, then `applyPriorityChangeOnCore`).
-        -- Two divergences closed here, mirror images of each other: the cap is
-        -- compared against `threadBasePriority`, which reads the *reservation*
-        -- for a `.bound` thread and which this arm read off the TCB; and the
-        -- capped value was written to the TCB alone, where the live path writes
-        -- both homes.
+        -- A priority has one home, the TCB, so the cap is compared against
+        -- and written to that field alone, as the live path does.
         let targetTcb' := { targetTcb with maxControlledPriority := newMCP }
         match frozenWithObjectStored st targetTid.toObjId (.tcb targetTcb') with
         | .error e => .error e
         | .ok st1 =>
-          if (st1.threadBasePriority targetTcb').val > newMCP.val then
+          if (targetTcb'.priority).val > newMCP.val then
             match frozenWriteBasePriority st1 targetTid targetTcb' newMCP with
             | .ok st' => .ok ((), st')
             | .error e => .error e

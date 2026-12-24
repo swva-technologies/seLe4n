@@ -3583,7 +3583,7 @@ theorem dispatchRetypeByR_eq (tid : SeLe4n.ThreadId) (executingCore : Concurrenc
           rw [untypedRetypeWindowRefusalCode_eq_req st ⟨src.cnode, src.slot⟩
             ⟨dst.cnode, dst.slot⟩ (.ofNat 0) executingCore req args.numObjects,
             untypedRetypeWindowResultCode_eq ⟨src.cnode, src.slot⟩ ⟨dst.cnode, dst.slot⟩
-            (.ofNat 0) executingCore req args.numObjects st]
+            ⟨⟨0, by decide⟩⟩ executingCore req args.numObjects st]
           cases hW : untypedRetypeWindowRefusal st src dst req args.numObjects with
           | some e =>
             simp [RefusalCarrying.ofKernel, dispatchRetypeBy, untypedRetypeFromCap, hT, hD,

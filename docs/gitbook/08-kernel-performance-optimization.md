@@ -61,9 +61,9 @@ preserving every machine-checked proof.
 
 ### WS-G1: Hashable/BEq infrastructure (v0.12.6)
 
-Added `Hashable` and `BEq` instances for all 13 typed identifiers (`ThreadId`,
+Added `Hashable` and `BEq` instances for all 12 typed identifiers (`ThreadId`,
 `ObjId`, `CPtr`, `Slot`, `DomainId`, `ASID`, `VAddr`, `PAddr`, `Priority`,
-`CdtNodeId`, `ServiceId`, `Deadline`, `Badge`) plus the composite `SlotRef`
+`CdtNodeId`, `ServiceId`, `Badge`) plus the composite `SlotRef`
 key. All instances are `@[inline]` for zero overhead. Imported
 `Std.Data.HashMap` and `Std.Data.HashSet` in `Prelude.lean`.
 

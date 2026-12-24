@@ -179,7 +179,7 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
           · exact hB0
           · revert hR
             cases oT.ipcState with
-            | blockedOnReply e r => intro _; exact ⟨e, r, rfl⟩
+            | blockedOnReply e => intro _; exact ⟨e, rfl⟩
             | _ => intro hR; cases hR
     · obtain ⟨⟨x, hx, hxB⟩, oT, hoT, hoU, hoR⟩ :=
         hInv.donationOwnerValidExcept tid tcb s o hT0 hBdT
@@ -196,7 +196,7 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
         rw [hPObj] at hoT
         cases hoT
         simp [hPB] at hoU
-      have hoR' : ∃ epId replyTarget, oT.ipcState = .blockedOnReply epId replyTarget := by
+      have hoR' : ∃ epId, oT.ipcState = .blockedOnReply epId := by
         rcases hoR with hEq | hR
         · subst hEq
           exact absurd (hInv.donationOwnerUnique tid holder tcb pTcb s scId o hT0 hPObj hBdT hPB) hNe

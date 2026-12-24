@@ -7,11 +7,12 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.SchedContext.AdmissionWord
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.ReplenishQueue
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Model.State
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 import SeLe4n.Kernel.SchedContext.ReturnSettle
@@ -20,12 +21,11 @@ import SeLe4n.Kernel.Scheduler.RunQueueHeadEnqueue
 /-! # SchedContext Operations — WS-Z Phase Z5
 
 Capability-controlled operations to bind threads to scheduling contexts,
-configure scheduling parameters, and enforce admission control. These
+and configure scheduling parameters. These
 operations make execution a capability-controlled resource.
 
 ## Operations:
 - `validateSchedContextParams`: Parameter validation for configure
-- `collectSchedContexts`: Collect all SchedContexts for admission control
 - `schedContextConfigure`: Configure SchedContext parameters with validation
 - `schedContextBind`: Bind a thread to a SchedContext (bidirectional)
 - `schedContextUnbind`: Unbind a thread from a SchedContext
@@ -397,7 +397,7 @@ period below the least or above the greatest is `seL4_RangeError` with
 `seL4_RangeError` with `MIN_BUDGET` and the period.  The configure's decode
 answers these refusals first, in this order
 (`decodeSchedContextConfigureArgsChecked`).  WS-SX SX6.4: a configure carries no
-priority, deadline or domain (seL4-MCS's `seL4_SchedControl_ConfigureFlags`
+priority or domain (seL4-MCS's `seL4_SchedControl_ConfigureFlags`
 words are budget, period, extra refills, badge and flags), so none is
 validated here. -/
 @[inline] def validateSchedContextParams (budget period : UInt64)
@@ -408,240 +408,6 @@ validated here. -/
     .error (.rangeError configureMinBudget configureMaxPeriod)
   else if budget > period then .error (.rangeError configureMinBudget period)
   else .ok ()
-
--- ============================================================================
--- Z5-F2: Admission control
--- ============================================================================
-
-/-- WS-UC UC2: a stored object's scheduling context, if it is one. -/
-@[inline] def schedContextOfObject : KernelObject → Option SchedContext
-  | .schedContext sc => some sc
-  | _ => none
-
-/-- Z5-F2: Collect all SchedContext objects from the object store for admission
-control, optionally excluding a specific SchedContext (used when reconfiguring
-an existing SchedContext to avoid double-counting its bandwidth).
-
-WS-UC UC2: a walk of the object table (the object index it walked is a ghost).
-It lists the contexts in the table's order; admission only sums them, and the
-sum is the one the index order gives (`admissionUtilizationOf_eq_index`). -/
-def collectSchedContexts (st : SystemState) (excludeId : Option ObjId := none)
-    : List SchedContext :=
-  st.objects.fold [] fun acc oid o =>
-    (if excludeId == some oid then none else schedContextOfObject o).elim acc (· :: acc)
-
-/-- Z5-F2: Check admission control — total bandwidth including candidate
-must not exceed 100% (1000 per-mille). When reconfiguring an existing
-SchedContext, `excludeId` prevents the old configuration from being
-double-counted. -/
-noncomputable def checkAdmission (st : SystemState) (candidate : SchedContext)
-    (excludeId : Option ObjId := none) : Bool :=
-  admissionCheck (collectSchedContexts st excludeId) candidate
-
-/-- **WS-ZA ZA5.2**: one step of the utilization admission sum: the object
-stored at `oid` added to `acc`, unless it is the left-out context `ex` (when
-`hasEx`) or no context.  The exclusion is two plain arguments, so no `Option`
-is built to carry it. -/
-noncomputable def admissionStep (hasEx : Bool) (ex : ObjId) (acc : Nat) (oid : ObjId)
-    (o : KernelObject) : Nat :=
-  if hasEx && ex == oid then acc
-  else match o with
-    | .schedContext sc => acc + sc.utilizationPerMille
-    | _ => acc
-
-/-- **WS-ZA ZA5.2**: the utilization admission sum, walking the object table
-itself: no list of contexts is collected and no closure is built.  WS-UC UC2:
-the walk is the table's (the object index it walked is a ghost). -/
-noncomputable def admissionUtilizationFrom (st : SystemState) (hasEx : Bool) (ex : ObjId) : Nat :=
-  st.objects.fold 0 (admissionStep hasEx ex)
-
-/-- `admissionUtilizationFrom`'s two plain arguments for an optional exclusion. -/
-noncomputable def admissionUtilizationOf (st : SystemState) (excludeId : Option ObjId) : Nat :=
-  match excludeId with
-  | some e => admissionUtilizationFrom st true e
-  | none => admissionUtilizationFrom st false ⟨0⟩
-
-private theorem foldl_add_shift {α : Type} (u : α → Nat) :
-    ∀ (A : List α) (n k : Nat),
-      A.foldl (fun a x => a + u x) (n + k) = A.foldl (fun a x => a + u x) n + k
-  | [], _, _ => rfl
-  | x :: A, n, k => by
-    simp only [List.foldl_cons]
-    rw [show n + k + u x = (n + u x) + k by omega]
-    exact foldl_add_shift u A _ k
-
-private theorem foldl_collect_sum {α β : Type} (g : α → Option β) (u : β → Nat) :
-    ∀ (L : List α) (A : List β) (n : Nat),
-      (L.foldl (fun acc p => (g p).elim acc (· :: acc)) A).foldl (fun a x => a + u x) n =
-        L.foldl (fun a p => match g p with | some x => a + u x | none => a)
-          (A.foldl (fun a x => a + u x) n)
-  | [], _, _ => rfl
-  | p :: L, A, n => by
-    simp only [List.foldl_cons]
-    rw [foldl_collect_sum g u L]
-    congr 1
-    cases g p with
-    | none => rfl
-    | some x =>
-      simp only [Option.elim_some, List.foldl_cons]
-      rw [foldl_add_shift]
-
-theorem admissionUtilizationOf_eq (st : SystemState) (excludeId : Option ObjId) :
-    admissionUtilizationOf st excludeId =
-      (collectSchedContexts st excludeId).foldl
-        (fun acc sc => acc + sc.utilizationPerMille) 0 := by
-  have hOf : admissionUtilizationOf st excludeId =
-      admissionUtilizationFrom st excludeId.isSome (excludeId.getD ⟨0⟩) := by
-    cases excludeId <;> rfl
-  rw [hOf, admissionUtilizationFrom, collectSchedContexts, ObjectStore.fold_eq_toList_reverse_foldl,
-    ObjectStore.fold_eq_toList_reverse_foldl]
-  rw [foldl_collect_sum (fun p : ObjId × KernelObject =>
-    if excludeId == some p.1 then none else schedContextOfObject p.2)]
-  simp only [List.foldl_nil]
-  congr 1
-  funext acc p
-  obtain ⟨oid, o⟩ := p
-  have hEx : (excludeId.isSome && excludeId.getD ⟨0⟩ == oid) = (excludeId == some oid) := by
-    cases excludeId <;> simp
-  simp only [admissionStep, hEx]
-  by_cases h : (excludeId == some oid) = true
-  · simp only [h, ↓reduceIte]
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    cases o <;> rfl
-
-/-- **WS-UC UC2: the table walk's sum is the index walk's.**  Where the
-bookkeeping agrees with the table, the admission sum taken over the table in its
-own order is the sum over the (ghost) object index in its order: what the walk
-reads does not depend on the order it visits the objects in. -/
-theorem admissionUtilizationOf_eq_index (st : SystemState) (excludeId : Option ObjId)
-    (hA : st.bookkeepingAgrees) (hInv : st.objects.invExt) :
-    admissionUtilizationOf st excludeId =
-      (st.objectIndex.filterMap fun oid =>
-        if excludeId == some oid then none
-        else st.getSchedContext? (SchedContextId.ofObjId oid)).foldl
-        (fun acc sc => acc + sc.utilizationPerMille) 0 := by
-  have hOf : admissionUtilizationOf st excludeId =
-      admissionUtilizationFrom st excludeId.isSome (excludeId.getD ⟨0⟩) := by
-    cases excludeId <;> rfl
-  let g : Nat → ObjId → Nat := fun acc oid =>
-    match (if excludeId == some oid then none
-      else st.getSchedContext? (SchedContextId.ofObjId oid)) with
-    | some sc => acc + sc.utilizationPerMille
-    | none => acc
-  have hEx : ∀ oid : ObjId,
-      (excludeId.isSome && excludeId.getD ⟨0⟩ == oid) = (excludeId == some oid) := by
-    intro oid; cases excludeId <;> simp
-  rw [hOf, admissionUtilizationFrom,
-    ObjectStore.fold_eq_foldl_of_keys st.objects hInv st.objectIndex hA.nodup
-      (fun k => hA.index k) _ g ?hfg ?comm 0]
-  · have hL : ∀ (L : List ObjId) (n : Nat), L.foldl g n =
-        (L.filterMap fun oid => if excludeId == some oid then none
-          else st.getSchedContext? (SchedContextId.ofObjId oid)).foldl
-          (fun acc sc => acc + sc.utilizationPerMille) n := by
-      intro L
-      induction L with
-      | nil => intro n; rfl
-      | cons oid L ih =>
-        intro n
-        simp only [List.foldl_cons, List.filterMap_cons]
-        rw [ih]
-        simp only [g]
-        cases (if excludeId == some oid then none
-          else st.getSchedContext? (SchedContextId.ofObjId oid)) <;> rfl
-    exact hL _ 0
-  case hfg =>
-    intro acc k v hkv
-    simp only [admissionStep, hEx, g]
-    by_cases h : (excludeId == some k) = true
-    · simp only [h, ↓reduceIte]
-    · simp only [h, Bool.false_eq_true, ↓reduceIte]
-      have hG : st.getSchedContext? (SchedContextId.ofObjId k) = schedContextOfObject v := by
-        unfold SystemState.getSchedContext?
-        rw [SchedContextId.toObjId_ofObjId, show st.objects[k]? = some v from hkv]
-        cases v <;> rfl
-      rw [hG]; cases v <;> rfl
-  case comm =>
-    intro z x y
-    simp only [g]
-    cases (if excludeId == some x then none
-        else st.getSchedContext? (SchedContextId.ofObjId x)) <;>
-      cases (if excludeId == some y then none
-        else st.getSchedContext? (SchedContextId.ofObjId y)) <;>
-      simp only [] <;> omega
-
-/-- **The admission question**: whether the stored contexts' utilizations, but
-for the left-out context `ex` (when `hasEx`), and that of a budget `b` a period
-`p` come to at most 1000 per-mille. -/
-noncomputable def admissionAdmits (st : SystemState) (hasEx : Bool) (ex : ObjId)
-    (b p : UInt64) : Bool :=
-  decide (admissionUtilizationFrom st hasEx ex +
-    (Bandwidth.mk b.toNat p.toNat).utilization ≤ 1000)
-
-/-- `admissionStep` in words, the sum held at 1001. -/
-@[inline] def admissionStepWord (hasEx : Bool) (ex : ObjId) (acc : UInt64) (oid : ObjId)
-    (o : KernelObject) : UInt64 :=
-  if hasEx && ex == oid then acc
-  else match o with
-    | .schedContext sc => cappedAdd acc (utilizationWord sc.budget.word sc.period.word)
-    | _ => acc
-
-/-- `admissionUtilizationFrom` in words, held at 1001. -/
-def admissionUtilizationWordFrom (st : SystemState) (hasEx : Bool) (ex : ObjId) : UInt64 :=
-  st.objects.fold 0 (admissionStepWord hasEx ex)
-
-theorem admissionUtilizationWordFrom_toNat (st : SystemState) (hasEx : Bool) (ex : ObjId) :
-    (admissionUtilizationWordFrom st hasEx ex).toNat =
-      min (admissionUtilizationFrom st hasEx ex) 1001 := by
-  unfold admissionUtilizationWordFrom admissionUtilizationFrom
-  rw [ObjectStore.fold_eq_toList_reverse_foldl, ObjectStore.fold_eq_toList_reverse_foldl]
-  have h : ∀ (l : List (ObjId × KernelObject)) (a : UInt64) (n : Nat), a.toNat = min n 1001 →
-      (l.foldl (fun acc p => admissionStepWord hasEx ex acc p.1 p.2) a).toNat =
-        min (l.foldl (fun acc p => admissionStep hasEx ex acc p.1 p.2) n) 1001 := by
-    intro l
-    induction l with
-    | nil => intro a n h; exact h
-    | cons p l ih =>
-      intro a n h
-      refine ih _ _ ?_
-      obtain ⟨oid, o⟩ := p
-      dsimp only
-      unfold admissionStepWord admissionStep
-      by_cases hx : (hasEx && ex == oid) = true
-      · rw [if_pos hx, if_pos hx]; exact h
-      · rw [if_neg hx, if_neg hx]
-        cases o <;> first | exact h | exact cappedAdd_toNat h (utilizationWord_toNat _ _)
-  exact h _ 0 0 rfl
-
-/-- The compiled `admissionAdmits`: the sum taken over the object table in place
-and in words, so admitting a configure builds nothing whatever the parameters. -/
-def admissionAdmitsImpl (st : SystemState) (hasEx : Bool) (ex : ObjId) (b p : UInt64) : Bool :=
-  cappedAdd (admissionUtilizationWordFrom st hasEx ex) (utilizationWord b p) != 1001
-
-@[csimp] theorem admissionAdmits_eq_impl : @admissionAdmits = @admissionAdmitsImpl := by
-  funext st hasEx ex b p
-  unfold admissionAdmits admissionAdmitsImpl
-  have h := cappedAdd_toNat (admissionUtilizationWordFrom_toNat st hasEx ex)
-    (utilizationWord_toNat b p)
-  apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq, bne_iff_ne, Ne, ← UInt64.toNat_inj, h]
-  show _ ↔ ¬ _ = 1001
-  omega
-
-/-- **WS-ZA ZA5.2**: the compiled `checkAdmission` — the sum taken over the
-object table in place (`admissionAdmits`), so admitting a reconfiguration builds
-nothing. -/
-@[inline] def checkAdmissionImpl (st : SystemState) (candidate : SchedContext)
-    (excludeId : Option ObjId := none) : Bool :=
-  match excludeId with
-  | some e => admissionAdmits st true e candidate.budget.word candidate.period.word
-  | none => admissionAdmits st false ⟨0⟩ candidate.budget.word candidate.period.word
-
-@[csimp] theorem checkAdmission_eq_impl : @checkAdmission = @checkAdmissionImpl := by
-  funext st candidate excludeId
-  unfold checkAdmission checkAdmissionImpl admissionCheck
-  dsimp only
-  rw [← admissionUtilizationOf_eq]
-  cases excludeId <;> rfl
 
 -- ============================================================================
 -- Z5-F3: schedContextConfigure
@@ -695,7 +461,8 @@ is left off every release queue; the configure then places it. -/
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
       releaseCoreCode := noReleaseCoreWord
-      releaseAt := 0 }
+      releaseAt := 0
+      releasePrevCode := 0 }
   if keep then base.refillUpdate budget period timer else base.refillNew budget timer
 
 /-- `configuredSchedContext`'s fresh branch (`refill_new`), out of line: its
@@ -713,7 +480,8 @@ reuse and allocates the context and its object on every configure. -/
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
       releaseCoreCode := noReleaseCoreWord
-      releaseAt := 0 }
+      releaseAt := 0
+      releasePrevCode := 0 }
   base.refillNew budget timer
 
 /-- `configuredSchedContext`'s kept-head branch (`refill_update`), out of line. -/
@@ -728,7 +496,8 @@ reuse and allocates the context and its object on every configure. -/
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
       releaseCoreCode := noReleaseCoreWord
-      releaseAt := 0 }
+      releaseAt := 0
+      releasePrevCode := 0 }
   base.refillUpdate budget period timer
 
 /-- The compiled `configuredSchedContext`: the branch on `keep` first, each
@@ -766,20 +535,6 @@ theorem configuredSchedContext_withoutRelease (budget period : UInt64) (extraRef
     (keep : Bool) (sc : SchedContext) :
     configuredSchedContext budget period extraRefills badge flags timer keep sc.withoutRelease =
       configuredSchedContext budget period extraRefills badge flags timer keep sc := rfl
-
-/-- The configured context holds the new budget and period. -/
-theorem configuredSchedContext_budget_period (budget period : UInt64) (extraRefills badge flags : UInt64) (timer : UInt64)
-    (keep : Bool) (sc : SchedContext) :
-    (configuredSchedContext budget period extraRefills badge flags timer keep sc).budget =
-        ⟨budget⟩ ∧
-      (configuredSchedContext budget period extraRefills badge flags timer keep sc).period =
-        ⟨period⟩ := by
-  unfold configuredSchedContext
-  split
-  · obtain ⟨-, hb, hp, -⟩ := SchedContext.fields_of_refillsErased
-      (SchedContext.refillUpdate_refillsErased _ budget period timer)
-    exact ⟨hb, hp⟩
-  · exact ⟨rfl, rfl⟩
 
 /-- The configured context keeps the stored one's binding and reply stack: a
 configure writes parameters and refills only. -/
@@ -822,7 +577,7 @@ seL4-MCS's `schedContext_bindTCB` ends in
 `if (isSchedulable(tcb)) { SCHED_ENQUEUE(tcb); rescheduleRequired(); }`
 (read at `13.0.0`); this kernel's bind re-bucketed only a thread already on a
 run queue, so a runnable thread that sat on **none** stayed off every queue with
-a reservation it could not spend.  `chooseThreadOnCore` selects exclusively from
+a reservation it could not spend.  `chooseThreadEffectiveOnCore` selects exclusively from
 `runQueueOnCore` and never scans ready TCBs, so that is permanent.
 
 Reachable, and not hypothetically: WS-RR RR8.12 Cut B1 (`v0.35.158`) parks the
@@ -848,7 +603,7 @@ Four conjuncts, and each excludes a thread a bind must **not** place:
   thread **now** (PR #900 review, `v0.36.1`).  This is the selector's own reading:
   for a bound thread `hasSufficientBudget` is exactly `budgetRemaining.isPositive`
   of its reservation (`bindPlacesParkedThread_budget_eq_hasSufficientBudget`), so
-  a thread this guard admits is one `chooseBestRunnableEffective` does not skip
+  a thread this guard admits is one `chooseThreadEffectiveOnCore` does not park
   for budget.  Without it, binding an **exhausted** reservation — reachable by
   unbinding one mid-period, which preserves `budgetRemaining = 0` and purges its
   replenishment entry — placed the thread on a run queue it could never be chosen
@@ -963,9 +718,12 @@ set_option compiler.extract_closed false in
 /-- Z5-F3: Configure a SchedContext's scheduling parameters.
 
 1. Validates parameters (period > 0, budget ≤ period, etc.)
-2. Checks admission control (total bandwidth ≤ 100%)
-3. Clears any stale entries in the system replenish queue for this scId
-4. Updates the SchedContext object in the store
+2. Clears any stale entries in the system replenish queue for this scId
+3. Updates the SchedContext object in the store
+
+As in seL4-MCS (`invokeSchedControl_ConfigureFlags`), the kernel does not add up
+the configured budgets: whether a set of contexts fits a core is its
+configurer's question, the holder of the core's scheduling control.
 
 AK2-G (S-M05): Any pending replenishment entries previously enqueued for this
 SchedContext reference the PRIOR budget/period and therefore become stale the
@@ -997,53 +755,48 @@ def schedContextConfigure (vScId : ValidObjId) (budget period : UInt64) (extraRe
         let updated : SchedContext :=
           configuredSchedContext budget period extraRefills badge flags st.machine.timer
             (configureKeepsHead st sc budget period) sc
-        if checkAdmission st updated (some vScId.val) then
-          -- AK2-G: purge stale system replenishQueue entries for this vScId.val
-          -- before storing the reconfigured object.
-          let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
-          -- WS-SM SM8.B / WS-ZA ZA6.3: purge on the core whose queue holds the
-          -- entry, read from the context's own link.  A purge keyed on a core
-          -- computed elsewhere misses an entry left on another core, which then
-          -- still fires: two budgets in the first period.
-          let stCleaned := purgeReplenishment st scIdTyped
-          -- WS-SX SX6.4: the configure writes the context alone, as seL4-MCS's
-          -- `invokeSchedControl_ConfigureFlags` does: the context carries no
-          -- priority or domain, so nothing is propagated to its thread.
-          match storeObject vScId.val (KernelObject.schedContext updated) stCleaned with
-          | .error e => .error e
-          | .ok ((), stStored0) =>
-            match sc.boundThread with
-            | none => .ok ((), stStored0)
-            | some boundTid =>
-              -- WS-ZA ZA6.4: a bound context whose head is not yet released
-              -- waits on its thread's home core's release queue (seL4-MCS's
-              -- `schedContext_resume` postponing it), so its refill is not
-              -- stranded: the release queue is what wakes the thread.
-              let stStored := stStored0.releasePlace (determineTargetCore st boundTid) scIdTyped
-              match stStored.getTcb? boundTid with
-              | some boundTcb =>
-                -- The reschedule-SGI accumulator (KSC-1): the reset refills
-                -- `budgetRemaining`, so a bound thread that had exhausted its
-                -- budget becomes one the chooser may pick: a candidacy gain on
-                -- the cores queueing it (`markCandidacyGainFor`, read against
-                -- the PRE-state's budget).  The thread's scheduling key is its
-                -- own priority and deadline, which the configure does not move.
-                --
-                -- WS-ZA ZA6.4: then seL4-MCS's resume tail
-                -- (`configureResumeBound`): a thread the configured context can
-                -- run now is placed, one it cannot is taken off its queue.
-                .ok ((), configureResumeBound (markCandidacyGainFor stStored boundTid
-                  (hasSufficientBudget st boundTcb)) boundTid updated)
-              | none => .ok ((), stStored)  -- bound thread's TCB missing: leave as-is
-        else
-          .error .resourceExhausted
+        -- AK2-G: purge stale system replenishQueue entries for this vScId.val
+        -- before storing the reconfigured object.
+        let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
+        -- WS-SM SM8.B / WS-ZA ZA6.3: purge on the core whose queue holds the
+        -- entry, read from the context's own link.  A purge keyed on a core
+        -- computed elsewhere misses an entry left on another core, which then
+        -- still fires: two budgets in the first period.
+        let stCleaned := purgeReplenishment st scIdTyped
+        -- WS-SX SX6.4: the configure writes the context alone, as seL4-MCS's
+        -- `invokeSchedControl_ConfigureFlags` does: the context carries no
+        -- priority or domain, so nothing is propagated to its thread.
+        match storeObject vScId.val (KernelObject.schedContext updated) stCleaned with
+        | .error e => .error e
+        | .ok ((), stStored0) =>
+          match sc.boundThread with
+          | none => .ok ((), stStored0)
+          | some boundTid =>
+            -- WS-ZA ZA6.4: a bound context whose head is not yet released
+            -- waits on its thread's home core's release queue (seL4-MCS's
+            -- `schedContext_resume` postponing it), so its refill is not
+            -- stranded: the release queue is what wakes the thread.
+            let stStored := stStored0.releasePlace (determineTargetCore st boundTid) scIdTyped
+            match stStored.getTcb? boundTid with
+            | some boundTcb =>
+              -- The reschedule-SGI accumulator (KSC-1): the reset refills
+              -- `budgetRemaining`, so a bound thread that had exhausted its
+              -- budget becomes one the chooser may pick: a candidacy gain on
+              -- the cores queueing it (`markCandidacyGainFor`, read against
+              -- the PRE-state's budget).  The thread's scheduling key is its
+              -- own priority, which the configure does not move.
+              --
+              -- WS-ZA ZA6.4: then seL4-MCS's resume tail
+              -- (`configureResumeBound`): a thread the configured context can
+              -- run now is placed, one it cannot is taken off its queue.
+              .ok ((), configureResumeBound (markCandidacyGainFor stStored boundTid
+                (hasSufficientBudget st boundTcb)) boundTid updated)
+            | none => .ok ((), stStored)  -- bound thread's TCB missing: leave as-is
       | none => .error .objectNotFound
 
 
 /-- **WS-ZA ZA5.2**: `schedContextConfigure`'s checks, read before any write:
-the parameters, the context, admission (`checkAdmission` of the configured
-context, which reads only its budget and period) and a store that changes only
-the object table.  When they pass the configure's state is
+the parameters, the context and a store that changes only the object table.  When they pass the configure's state is
 `schedContextConfigurePerform` (`schedContextConfigure_of_admitted`). -/
 @[inline] def schedContextConfigureAdmitted (st : SystemState) (vScId : ValidObjId)
     (budget period : UInt64) (_extraRefills _badge _flags : UInt64) : Bool :=
@@ -1052,9 +805,7 @@ the object table.  When they pass the configure's state is
   | .ok () =>
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => false
-    | some _ =>
-      admissionAdmits st true vScId.val budget period &&
-        storeLeavesIndexAndTypes st vScId.val .schedContext
+    | some _ => storeLeavesIndexAndTypes st vScId.val .schedContext
 
 /-- **WS-ZA ZA5.2**: `schedContextConfigure`'s writes: the replenishment purge,
 the context rewritten in its slot (`updateSchedContext`), and, for a bound
@@ -1146,19 +897,8 @@ theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId
     cases hS : st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => simp [hV, hS] at h
     | some sc =>
-      simp only [hV, hS, Bool.and_eq_true] at h
-      obtain ⟨hAdm, hLeaves⟩ := h
-      have hCheck : checkAdmission st
-          (configuredSchedContext budget period extraRefills badge flags st.machine.timer
-            (configureKeepsHead st sc budget period) sc)
-          (some vScId.val) = true := by
-        rw [checkAdmission_eq_impl]
-        have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
-          st.machine.timer (configureKeepsHead st sc budget period) sc
-        simp only [checkAdmissionImpl, hb.1, hb.2]
-        exact hAdm
+      simp only [hV, hS] at h
       dsimp only
-      rw [if_pos hCheck]
       have hW := purgeReplenishment_releaseOnlyWrite st ⟨vScId.val.word⟩
       have hA := purgeReplenishment_agree st ⟨vScId.val.word⟩
       generalize purgeReplenishment st ⟨vScId.val.word⟩ = stC at hW hA
@@ -1167,7 +907,7 @@ theorem schedContextConfigure_of_admitted (st : SystemState) (vScId : ValidObjId
              st.machine.timer (configureKeepsHead st sc budget period) sc)).objectType
             = true := by
         rw [SystemState.releaseOnlyWrite.storeLeavesIndexAndTypes_eq hA]
-        simpa [KernelObject.objectType] using hLeaves
+        simpa [KernelObject.objectType] using h
       rw [storeObject_eq_of_leaves hLeavesC]
       have hSC' := hA.getSchedContext? (SchedContextId.ofObjId vScId.val)
       rw [hS] at hSC'
@@ -1246,7 +986,7 @@ refill it. -/
 /-- **The budget conjunct IS the selector's question.**  For a thread bound to a
 reservation the store holds, `hasSufficientBudget` answers exactly
 `budgetRemaining.isPositive` of that reservation — so the guard and
-`chooseBestRunnableEffective`'s budget filter cannot disagree about which thread
+`chooseThreadEffectiveOnCore`'s budget test cannot disagree about which thread
 a bind may place; a Tier 3 anchor pins the conjunct's spelling in the guard. -/
 theorem bindPlacesParkedThread_budget_eq_hasSufficientBudget (st : SystemState) (tcb : TCB)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext)
@@ -1323,7 +1063,7 @@ def schedContextBind (vScId : ValidObjId) (vThreadId : ValidThreadId) : Kernel U
           match tcb.schedContextBinding with
           | .unbound =>
             -- Z5-G2: Bidirectional binding.  WS-SX SX6.4: the thread keeps its
-            -- own priority, deadline and domain, as seL4-MCS's
+            -- own priority and domain, as seL4-MCS's
             -- `schedContext_bindTCB` writes only the two links.
             let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
             -- A context heading a reply stack with no holder (its server
@@ -1351,13 +1091,13 @@ def schedContextBind (vScId : ValidObjId) (vThreadId : ValidThreadId) : Kernel U
             -- runnable thread**, seL4-MCS's `SCHED_ENQUEUE` tail.  A runnable
             -- thread on no run queue — exactly what Cut B1's reclaim parks —
             -- would otherwise keep a reservation it could never spend:
-            -- `chooseThreadOnCore` selects only from `runQueueOnCore`.
+            -- `chooseThreadEffectiveOnCore` selects only from `runQueueOnCore`.
             -- `bindPlacesParkedThread` is the guard, and its four conjuncts are
             -- why placing is safe here (see its docstring): the fourth (PR #900
             -- review, `v0.36.1`) is the reservation's own budget, so a bind never
             -- places a thread the selector would then skip forever.  A thread
-            -- already queued stays where it is: the bind moves neither its
-            -- priority nor its deadline, so its bucket and key are unchanged
+            -- already queued stays where it is: the bind does not move its
+            -- priority, so its bucket and key are unchanged
             -- (WS-SX SX6.4).  The placement is on the bound thread's HOME core
             -- (WS-SM SM8.B), through its TCB run-queue links (WS-ZA ZA4.5).
             let bindHome := determineTargetCore st2 vThreadId.val
@@ -1470,12 +1210,10 @@ placement reads the written state only (`schedContextBindPerform_eq_impl`). -/
       let st2 := st1.updateTcb vThreadId.val fun t =>
         { t with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
       let bindHome := determineTargetCore st2 vThreadId.val
-      -- The insertion band, `resolveInsertPriority`'s, as the boosted priority
-      -- every arm of the resolver yields
-      -- (`resolveEffectivePrioDeadline_fst_eq_boostedPriority`): the resolver's
-      -- pair is never built.
+      -- The insertion band, `resolveInsertPriority`'s, as the priority
+      -- every arm of the resolver yields.
       let insertPrio : SeLe4n.Priority := match st2.getTcb? vThreadId.val with
-        | some t => t.boostedPriority
+        | some t => t.priority
         | none => ⟨0⟩
       let st3 := if !isIdleThreadId vThreadId.val && (placedCoreOf? st2 vThreadId.val).isNone &&
           runnable && scFunded then
@@ -1498,7 +1236,7 @@ placement reads the written state only (`schedContextBindPerform_eq_impl`). -/
     | some tcb =>
       dsimp only
       rw [SystemState.updateSchedContext_eq_of_some hS]
-      simp only [resolveInsertPriority, resolveEffectivePrioDeadline_fst_eq_boostedPriority]
+      simp only [resolveInsertPriority]
       have hF : (if sc.releaseDue st.machine.timer then
             (sc.releaseReadyHead st.machine.timer).budgetRemaining.isPositive
           else sc.budgetRemaining.isPositive) =
@@ -1740,10 +1478,8 @@ every other observable per-core slot comes through unchanged. -/
 **The re-bucket is immediate, not deferred** (PR #861 review rounds 38/40).
 This step used to remove the thread and say "it will be re-enqueued at legacy
 TCB priority by the next schedule call if still runnable".  Nothing does:
-`chooseThreadOnCore` selects exclusively from `runQueueOnCore` and never scans
-ready TCBs, and an unbound thread is fully schedulable (the `.unbound` arm of
-`resolveEffectivePrioDeadline` returns the legacy TCB priority rather than
-making the thread passive).  A successful unbind therefore left a runnable
+`chooseThreadEffectiveOnCore` selects exclusively from `runQueueOnCore` and never scans
+ready TCBs, and an unbound thread is fully schedulable, at its own priority.  A successful unbind therefore left a runnable
 thread ready and permanently unschedulable.  Callers and proof authors should
 not reason about an intermediate non-runnable state: there is none.
 
@@ -1808,11 +1544,10 @@ def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
           --
           -- WS-SM SM8.B (PR #861 review round 14): this used to **remove** the
           -- thread and rely on "the next schedule call will re-enqueue it
-          -- correctly if still runnable".  Nothing does.  `chooseThreadOnCore`
+          -- correctly if still runnable".  Nothing does.  `chooseThreadEffectiveOnCore`
           -- selects exclusively from `runQueueOnCore`, never scanning ready
-          -- TCBs, and an unbound thread is fully schedulable in this model —
-          -- `resolveEffectivePrioDeadline`'s `.unbound` arm returns the legacy
-          -- TCB priority rather than making the thread passive.  So a runnable
+          -- TCBs, and an unbound thread is fully schedulable in this model,
+          -- at its own priority.  So a runnable
           -- thread was left ready and permanently unschedulable by a successful
           -- syscall.  Pre-existing and reachable on a single core: before the
           -- home-core fix above the same removal ran against `bootCoreId`.
@@ -1823,7 +1558,7 @@ def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
           -- thread that was **queued** is removed and re-inserted at the legacy
           -- priority, which is the re-bucket the docstring always described.
           let updatedTcb := { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }
-          let legacyPrio := updatedTcb.boostedPriority
+          let legacyPrio := updatedTcb.priority
           -- The current-slot stage is a scheduler-only update of the pre-state
           -- (`v0.35.71`): its object table IS the pre-state's, definitionally,
           -- so the witness the SchedContext lookup above carries is the stage's
@@ -1857,7 +1592,7 @@ def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
           -- had run dry is one the chooser may now pick: the candidacy hook
           -- flags its cores (`markCandidacyGainFor`, against the pre-state).
           .ok ((), markKeyChangeFor (markCandidacyGainFor st4 tid (hasSufficientBudget st tcb))
-            tid (effectiveSchedParams st tcb))
+            tid tcb.schedKey)
         -- Bound thread's TCB not found — clear SC side anyway
         | none =>
           let updatedSc := { sc with boundThreadCode := 0, isActive := false }
@@ -1897,7 +1632,7 @@ out over the same lookups. -/
               |>.markReschedulePendingOnCore runCore
           | none => st.scheduler
         let updatedTcb := { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }
-        let legacyPrio := updatedTcb.boostedPriority
+        let legacyPrio := updatedTcb.priority
         let st1 : SystemState := { st with scheduler := sched0 }
         let updatedSc := { sc with boundThreadCode := 0, isActive := false }
         let st2 := st1.rewriteObject vScId.val (KernelObject.schedContext updatedSc)
@@ -1908,7 +1643,7 @@ out over the same lookups. -/
         let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
         let st4 := purgeReplenishment st3q scIdTyped
         markKeyChangeFor (markCandidacyGainFor st4 tid (hasSufficientBudget st tcb)) tid
-          (effectiveSchedParams st tcb)
+          tcb.schedKey
       | none =>
         let updatedSc := { sc with boundThreadCode := 0, isActive := false }
         let st1 := st.rewriteObject vScId.val (KernelObject.schedContext updatedSc)
@@ -1979,9 +1714,8 @@ across a write and each is written in its slot
         let unbindHome := determineTargetCore st tid
         let runCore? := runningCoreOf? st tid
         let wasCurrent := runCore?.isSome
-        let legacyPrio := tcb.boostedPriority
-        let p0 := tcb.boostedPriority
-        let d0 := tcb.deadline
+        let legacyPrio := tcb.priority
+        let p0 := tcb.priority
         let dom0 := tcb.domain
         let e0 := hasSufficientBudget st tcb
         let st1 := unbindVacateRunningCore st runCore?
@@ -1990,7 +1724,7 @@ across a write and each is written in its slot
           { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
         let st3q := schedContextUnbindQueueStage st3 unbindHome tid legacyPrio wasCurrent
         let st4 := purgeReplenishment st3q scIdTyped
-        markKeyChangeParts (markCandidacyGainFor st4 tid e0) tid p0 d0 dom0
+        markKeyChangeParts (markCandidacyGainFor st4 tid e0) tid p0 dom0
       | none =>
         let st1 := st.updateSchedContext (SchedContextId.ofObjId vScId.val) clear
         purgeReplenishment st1 scIdTyped
@@ -2021,8 +1755,7 @@ across a write and each is written in its slot
         have hS1 : ∀ sch, ({ st with scheduler := sch } : SystemState).getSchedContext?
             (SchedContextId.ofObjId vScId.val) = some sc := fun _ => hS
         unfold unbindVacateRunningCore
-        rw [SystemState.updateSchedContext_eq_of_some (hS1 _), markKeyChangeFor_eq_parts,
-          effectiveSchedParams_eq_parts]
+        rw [SystemState.updateSchedContext_eq_of_some (hS1 _), markKeyChangeFor_eq_parts]
         rfl
 
 -- ============================================================================
@@ -2087,7 +1820,7 @@ private theorem bindWrites_runCoresAgree (st : SystemState) (id : SeLe4n.ObjId)
 run queue.**
 
 The statement the cut exists for, and the one whose negation was the registered
-divergence: `chooseThreadOnCore` selects exclusively from `runQueueOnCore` and
+divergence: `chooseThreadEffectiveOnCore` selects exclusively from `runQueueOnCore` and
 never scans ready TCBs, so *on some core's run queue* is exactly *schedulable
 again*.  Before this cut a bind left such a thread on none, and nothing else
 could put it there — `.tcbResume` demands `.Inactive` and the reclaim that
@@ -2157,7 +1890,7 @@ budget.**
 The negation Cut B2 left open: the placement arm admitted a parked thread whatever
 the reservation's budget, so binding an **exhausted** one — reachable by unbinding
 it mid-period, which keeps `budgetRemaining = 0` and purges its replenishment
-entry — put the thread on a run queue `chooseBestRunnableEffective` skips it on,
+entry — put the thread on a run queue it could never be chosen from,
 with no refill ever due, while the bind reported success.  Here a thread the bind
 finds on no scheduler slot stays on none when the reservation's budget is zero
 once its head refill released by now is taken (WS-ZA ZA6.4: the bind then
@@ -2562,7 +2295,7 @@ either the requeue and the consumed time returned now (`setConsumed`), when the
 target is homed off `c` or ranks below the caller, or the link
 (`yieldToLink`); an unschedulable target gets neither, and the consumed time is
 returned now.  The priorities compared and enqueued at are the run queues'
-(`TCB.boostedPriority`), read before any queue write. -/
+(`TCB.priority`), read before any queue write. -/
 def yieldToBound (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
     (caller t : SeLe4n.ThreadId) : SystemState :=
   let st1 := completeYieldFrom st s
@@ -2578,9 +2311,9 @@ def yieldToBound (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedCo
       | none => setConsumed st2 s caller (callOnly := true)
       | some sc =>
         if tT.isRunnable && !isIdleThreadId t && sc.budgetRemaining.isPositive then
-          if home.val != c.val || decide (tT.boostedPriority.val < cT.boostedPriority.val) then
-            setConsumed (yieldToRequeue st2 home t tT.boostedPriority) s caller (callOnly := true)
-          else yieldToLink st2 c s caller t cT.boostedPriority tT.boostedPriority
+          if home.val != c.val || decide (tT.priority.val < cT.priority.val) then
+            setConsumed (yieldToRequeue st2 home t tT.priority) s caller (callOnly := true)
+          else yieldToLink st2 c s caller t cT.priority tT.priority
         else setConsumed st2 s caller (callOnly := true)
 
 /-- The linked branch's scheduling point is core `c`'s reschedule, which never

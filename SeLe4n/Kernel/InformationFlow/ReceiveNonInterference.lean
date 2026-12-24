@@ -210,7 +210,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
             · rw [if_pos hAlias] at hStep; cases hStep
             rw [if_neg hAlias] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender
-                (.blockedOnReply endpointId (some receiver)) none with
+                (.blockedOnReply endpointId) none with
             | error e => rw [hIpc] at hStep; cases hStep
             | ok st2 =>
               rw [hIpc] at hStep
@@ -239,8 +239,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
                   | ok st3 =>
                     rw [hPend] at hStep
                     cases hStep
-                    rw [linkReplyWaiter_preserves_projection,
-                        storeTcbIpcStateAndMessage_preserves_projection ctx observer stLinked st3
+                    rw [storeTcbIpcStateAndMessage_preserves_projection ctx observer stLinked _
                         receiver .ready _ hReceiverObjHigh hObjInvLink hPend,
                         hProjLink, hProjIpc, hProjPop]
           · rw [if_neg hLk] at hStep
@@ -589,49 +588,33 @@ theorem applyCallDonationOnCore_preserves_projection {st st' : SystemState}
       (releaseWriteAt.migrateSchedContextReplenishment _ scId _ _) (hCtx scId hSc)
       bootCoreId).trans hP1
 
-/-- **The receive's rendezvous hand-off (`applyReceiveRendezvousHandoff`) is
+/-- **The receive's rendezvous hand-off (`applyReceiveRendezvousDonation`) is
 invisible** when the receiver and the thread it dequeued are hidden, with the
-context a dequeued `Call` lends, and the blocking graph leads from a hidden
-thread only to hidden ones: the donation
-(`applyCallDonationOnCore_preserves_projection`), then, on a `Call`, the
-inheritance walk from the receiver (`propagatePipChainCrossCore_preserves_projection`). -/
-theorem applyReceiveRendezvousHandoff_preserves_projection {st st' : SystemState}
-    {receiver dequeued : SeLe4n.ThreadId} {executingCore : CoreId}
+context a dequeued `Call` lends
+(`applyCallDonationOnCore_preserves_projection`). -/
+theorem applyReceiveRendezvousDonation_preserves_projection {st st' : SystemState}
+    {receiver dequeued : SeLe4n.ThreadId}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer receiver = false)
     (hDequeuedHigh : threadObservable ctx observer dequeued = false)
     (hCtx : ∀ s, callDonationSchedContext? st dequeued receiver = some s →
       objectObservable ctx observer s.toObjId = false)
     (hInv : st.objects.invExt)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st') :
+    (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
     projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨stDon, hDon, rfl⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st' receiver dequeued executingCore h
-  have hInvDon := applyReceiveRendezvousDonation_preserves_objects_invExt st stDon receiver
-    dequeued hInv hDon
-  have hPDon : projectState ctx observer stDon = projectState ctx observer st := by
-    unfold applyReceiveRendezvousDonation at hDon
-    split at hDon
-    · unfold applyRendezvousCallDonation at hDon
-      split at hDon
-      · rename_i dV rV hD hR
-        have hDv : dV.val = dequeued := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hD
-        have hRv : rV.val = receiver := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hR
-        subst hDv hRv
-        exact applyCallDonationOnCore_preserves_projection hCtx
-          (hValid.coherenceImpliesObjectHigh observer _ hDequeuedHigh)
-          (hValid.coherenceImpliesObjectHigh observer _ hReceiverHigh) hInv hDon
-      · cases hDon
-    · cases hDon; rfl
-  split
-  · exact (propagatePipChainCrossCore_preserves_projection ctx observer
-      (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh stDon receiver
-      executingCore _ hReceiverHigh hInvDon).trans hPDon
-  · exact hPDon
+  unfold applyReceiveRendezvousDonation at h
+  split at h
+  · unfold applyRendezvousCallDonation at h
+    split at h
+    · rename_i dV rV hD hR
+      have hDv : dV.val = dequeued := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hD
+      have hRv : rV.val = receiver := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hR
+      subst hDv hRv
+      exact applyCallDonationOnCore_preserves_projection hCtx
+        (hValid.coherenceImpliesObjectHigh observer _ hDequeuedHigh)
+        (hValid.coherenceImpliesObjectHigh observer _ hReceiverHigh) hInv h
+    · cases h
+  · cases h; rfl
 
 /-- **The per-core wait (`notificationWaitOnCore`) is invisible** at a hidden
 notification and a hidden waiter, the notification's wait-queue tail hidden: a
@@ -911,65 +894,43 @@ holder, with the context its reply frame heads: the IPC cancel
 (`cancelIpcKeepingContexts_preserves_projection_of_hidden`), the inheritance
 revert from the hidden server, then the `Inactive` write in the holder's slot. -/
 theorem cancelReplyHolder_preserves_projection {st : SystemState} {holder : SeLe4n.ThreadId}
-    {ec : CoreId} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
+    (hValid : LabelingContextValid ctx)
     (hHolderHigh : threadObservable ctx observer holder = false)
     (hRh : ∀ tcb, st.getTcb? holder = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
-    projectState ctx observer (cancelReplyHolder st holder ec) = projectState ctx observer st := by
-  rcases cancelReplyHolder_cases st holder ec with e | ⟨tcb, hL, -, e⟩ <;> rw [e]
+    projectState ctx observer (cancelReplyHolder st holder) = projectState ctx observer st := by
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩ <;> rw [e]
   have hT := getTcb?_of_lookupTcb st holder tcb hL
   have hP1 := cancelIpcKeepingContexts_preserves_projection_of_hidden (t := holder) hValid
     hHolderHigh hInv hQ hN hIdx (hRh tcb hT)
   have hInv1 := (LendersStep.cancelIpcKeepingContexts (ctx := ctx) st holder tcb hInv).invExt
-  have hP2 : projectState ctx observer (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) =
-      projectState ctx observer st := by
-    unfold Lifecycle.Suspend.suspendCancelRevert
-    dsimp only
-    cases hS : tcb.blockingServer? with
-    | none => exact hP1
-    | some srv =>
-      have hBS : PriorityInheritance.blockingServer st holder = some srv := by
-        unfold PriorityInheritance.blockingServer
-        rw [hT]
-        exact hS
-      exact (propagatePipChainCrossCore_preserves_projection ctx observer
-        (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh _ srv ec _
-        (hBlockingChainHigh st _ srv hHolderHigh hBS) hInv1).trans hP1
   rw [updateTcb_high_preserves_projection ctx observer _ holder _
     (hValid.coherenceImpliesObjectHigh observer holder hHolderHigh)
-    (LendersStep.suspendCancelRevert (ctx := ctx) st holder tcb ec hInv).invExt, hP2]
+    hInv1, hP1]
 
 /-- **A receive's busy-reply cancel (`cancelRecvBusyReply`) is invisible** at a
 hidden receiver: the holder it cancels is one the receiver flows to, so hidden
 with it (`recvBusyReplyHolderCode_flows`), and the cancel is
 `cancelReplyHolder_preserves_projection`. -/
 theorem cancelRecvBusyReply_preserves_projection {tid : SeLe4n.ThreadId} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {ec : CoreId} {st : SystemState}
+    {decoded : SyscallDecodeResult} {st : SystemState}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
       st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
-    projectState ctx observer (cancelRecvBusyReply ctx tid gate decoded ec st) =
+    projectState ctx observer (cancelRecvBusyReply ctx tid gate decoded st) =
       projectState ctx observer st := by
   unfold cancelRecvBusyReply
   generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
   by_cases h0 : k = 0
   · simp only [h0, ↓reduceIte]
   · simp only [h0, ↓reduceIte]
-    exact cancelReplyHolder_preserves_projection hValid hBlockingChainHigh
+    exact cancelReplyHolder_preserves_projection hValid
       (threadHigh_of_flowsTo (recvBusyReplyHolderCode_flows hC h0) hReceiverHigh)
       (hRh k · hC h0) hQ hN hIdx hInv
 
@@ -1036,17 +997,13 @@ receiver the endpoint admitted (`hG`, the receive gate's label equation):
   the rendezvous leg with its transfer
   (`endpointReceiveDualWithCapsOnCore_preserves_projection`, its writes beyond
   the receiver and the endpoint `receiveLegHidden` at the leg's state), the
-  hand-off (`applyReceiveRendezvousHandoff_preserves_projection`: the dequeued
+  hand-off (`applyReceiveRendezvousDonation_preserves_projection`: the dequeued
   thread is the receiver or a sender at the queue's head, and the context a
   call lends is that sender's own, hidden under equal binding labels), and the
   delivered message staged in the receiver's slot. -/
 theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
     {gate : SyscallGate} {tid : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {ec : CoreId}
     {st st' : SystemState} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hLeg : receiveLegHidden ctx observer
@@ -1120,9 +1077,9 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
         rw [hRecv] at hSame
         exact callDonationSchedContext?_hidden hBindR hDH
           (callDonationSchedContext?_some_of_sameSchedContextBindings hSame dequeued tid s hS)
-    have hP2 := applyReceiveRendezvousHandoff_preserves_projection hValid hBlockingChainHigh
+    have hP2 := applyReceiveRendezvousDonation_preserves_projection hValid
       hReceiverHigh hDeq.1 hDeq.2 hInv1 hHand
-    have hInvDon := applyReceiveRendezvousHandoff_preserves_objects_invExt _ _ _ _ _ hInv1 hHand
+    have hInvDon := applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hInv1 hHand
     rw [stageDeliveredMessage_preserves_projection ctx observer stDon tid _ hInvDon, hP2, hP1, hPR]
   · cases h
 
@@ -1136,10 +1093,6 @@ index are read at the states the steps run from. -/
 theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : SyscallDecodeResult}
     {gate : SyscallGate} {tid : SeLe4n.ThreadId} {epId : SeLe4n.ObjId} {ec : CoreId}
     {st st' : SystemState} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
@@ -1148,24 +1101,24 @@ theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : 
     (hObjInv : st.objects.invExt)
     (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
-    (hIdxC : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded ec st))
+    (hIdxC : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded st))
     (hLeg : receiveLegHidden ctx observer
       (receiveReturnSchedContext
         (Syscall.wordReceiveBlocks
-          (callerSyscallWord (cancelRecvBusyReply ctx tid gate decoded ec st) tid))
-        (cancelRecvBusyReply ctx tid gate decoded ec st) tid)
+          (callerSyscallWord (cancelRecvBusyReply ctx tid gate decoded st) tid))
+        (cancelRecvBusyReply ctx tid gate decoded st) tid)
       epId tid)
     (h : receiveResolvedArm ctx decoded gate tid epId ec
-      (cancelRecvBusyReply ctx tid gate decoded ec st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
-  have hLendC : lendingLabelsEqual ctx (cancelRecvBusyReply ctx tid gate decoded ec st) := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded ec st with e | ⟨hd, -, e⟩ <;> rw [e]
+  have hLendC : lendingLabelsEqual ctx (cancelRecvBusyReply ctx tid gate decoded st) := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, -, e⟩ <;> rw [e]
     · exact hLend
-    · exact (LendersStep.cancelReplyHolder (ctx := ctx) st hd ec hObjInv).stage hLend
-  exact (receiveResolvedArm_preserves_projection hValid hBlockingChainHigh hReceiverHigh hG hLeg
-    (cancelRecvBusyReply_objects_invExt ctx tid gate decoded ec st hObjInv) hIdxC hLendC
+    · exact (LendersStep.cancelReplyHolder (ctx := ctx) st hd hObjInv).stage hLend
+  exact (receiveResolvedArm_preserves_projection hValid hReceiverHigh hG hLeg
+    (cancelRecvBusyReply_objects_invExt ctx tid gate decoded st hObjInv) hIdxC hLendC
     h).trans
-    (cancelRecvBusyReply_preserves_projection hValid hBlockingChainHigh hReceiverHigh hRh hQ hN
+    (cancelRecvBusyReply_preserves_projection hValid hReceiverHigh hRh hQ hN
       hIdx hObjInv)
 
 /-- A signal completion that succeeded ran at a notification carrying the

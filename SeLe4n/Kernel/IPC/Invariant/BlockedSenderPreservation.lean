@@ -36,20 +36,6 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency
 
 -- ============================================================================
--- §1  The priority-inheritance walk frames every `ipcState`
--- ============================================================================
-
-/-- WS-RR RR8.16: the cross-core chain walk frames every `ipcState`, by induction on
-the fuel — the shape `propagatePipChainCrossCore_notification_backward` already has
-for the notification half of the same question. -/
-theorem propagatePipChainCrossCore_ipcStateFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    ipcStateFrame st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  fun t tcb' hTcb' =>
-    PriorityInheritance.propagatePipChainCrossCore_tcb_ipcState_backward st tid ec fuel
-      hInv t tcb' hTcb'
-
--- ============================================================================
 -- §2  The donation flow fact across the `.send` arm
 -- ============================================================================
 
@@ -183,22 +169,6 @@ theorem endpointSendCrossCoreDispatchChecked_preserves_donationOwnerFlowsToHolde
 -- ============================================================================
 -- §3  `v0.35.196` (register row 183) — the donation flow fact across `.call`
 -- ============================================================================
-
-/-- WS-RR RR8.16 (`v0.35.196`): the priority-inheritance walk binds no
-SchedContext.
-
-One application of `PriorityInheritance.propagatePipChainCrossCore_tcb_backward`,
-whose record-level statement is what makes this and the `ipcState` restatement
-above two instances of one proof rather than two copies of it. -/
-theorem propagatePipChainCrossCore_sameSchedContextBindings (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    sameSchedContextBindings st
-      (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 := by
-  intro t tcb' hTcb'
-  obtain ⟨tcb, p, hPre, hEq⟩ :=
-    PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid ec fuel hInv t tcb'
-      hTcb'
-  exact ⟨tcb, hPre, (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding hEq).symm⟩
 
 /-- **WS-RR RR8.16 (`v0.35.196`)**: the cross-core call donation carries the
 donation flow fact, given the flow the rendezvous established between its two
@@ -379,7 +349,7 @@ theorem endpointCallCrossCoreDispatch_preserves_donationOwnerFlowsToHolder
               have hDonInv := applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _
                 hWcInv hDon
               refine donationOwnerFlowsToHolder_of_sameSchedContextBindings ?_
-                (propagatePipChainCrossCore_sameSchedContextBindings _ _ executingCore _ hDonInv)
+                (sameSchedContextBindings.refl _)
               refine applyCallDonationOnCore_preserves_donationOwnerFlowsToHolder ctx st' st''
                 callerV receiverV _ _ hWcInv hMid (fun scId hSc => ?_) hDon
               -- The donation fired: both principals resolve at `st'`, so the

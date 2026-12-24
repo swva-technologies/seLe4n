@@ -899,7 +899,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
       | some tcb =>
           expect "blockedOnReply caller carries a replyObject at the transition boundary"
             (match tcb.ipcState with
-             | .blockedOnReply _ _ => tcb.replyObject == some rid
+             | .blockedOnReply _ => tcb.replyObject == some rid
              | _ => false)
       | none => throw <| IO.userError "caller TCB should be present after the rendezvous"
       -- reciprocity: the reply names the caller back (replyCallerLinkage reciprocal).
@@ -1343,19 +1343,8 @@ def crossSubsystemInvariant_default_has_lockstep : IO Unit := do
   -- Suppress unused-variable warnings.
   let _ := hLockstep
 
-/-- `crossSubsystemInvariant_to_blockingAcyclic` still
-resolves correctly in the 10-tuple (the projection is
-`h.2.2.2.2.2.2.2.1`, no longer the last conjunct). -/
-def blockingAcyclic_projection_reindex_ok : IO Unit := do
-  let st : SystemState := default
-  let hBundle := SeLe4n.Kernel.default_crossSubsystemInvariant
-  let hAcyc := SeLe4n.Kernel.crossSubsystemInvariant_to_blockingAcyclic st hBundle
-  -- Exercise: the projection type-checks at the new path.
-  let _ := hAcyc
-  expect "blockingAcyclic projection reindexed" true
-
 /-- (audit remediation): `checkCrossSubsystemInvariant` in
-`Testing/InvariantChecks.lean` runs all 9 predicate checks (extended
+`Testing/InvariantChecks.lean` runs all 8 predicate checks (extended
 post-audit to cover the lockstep predicate; the two service-graph checks
 left with the graph).  Guards against future regressions where the
 Prop-level bundle is extended but the boolean runtime check drifts out of
@@ -1363,9 +1352,9 @@ sync. -/
 def checkCrossSubsystemInvariant_covers_all_predicates : IO Unit := do
   let st : SystemState := default
   let checks := SeLe4n.Testing.checkCrossSubsystemInvariant st
-  -- Must have exactly 9 entries.
-  expect "runtime check list has 9 entries"
-    (checks.length = 9)
+  -- Must have exactly 8 entries.
+  expect "runtime check list has 8 entries"
+    (checks.length = 8)
   -- The new entry must be named and must pass on the default (empty) state.
   let lockstepEntry := checks.find? (fun (n, _) =>
     n = "crossSub:lifecycleObjectTypeLockstep")
@@ -1913,23 +1902,22 @@ def bootFromPlatform_smp_witness_reachable : IO Unit := do
     preservation lemmas match the AG5-G originals by projecting each
     of the 8 fields as a typed reference.
 
-    **AN6 post-audit**: all 8 fields are now concretely projected and
+    **AN6 post-audit**: all 7 fields are now concretely projected and
     type-ascribed to the AG5-G signature, not just `saveOutgoing`. Any
-    future refactor that removes one of the 8 component theorems will
+    future refactor that removes one of the 7 component theorems will
     fail to type-ascribe the corresponding field reference. -/
 def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
   let st : SystemState := default
   let bundle :=
-    SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_all_eight_bundle st
-  -- Project all 8 fields and type-ascribe each to catch signature drift.
+    SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_bundle st
+  -- Project all 7 fields and type-ascribe each to catch signature drift.
   let h1 := bundle.saveOutgoing
   let h2 := bundle.restoreIncoming
   let h3 := bundle.setCurrent
   let h4 := bundle.dispatchSpurious
-  let h5 := bundle.chooseThread'
-  let h6 := bundle.schedule'
-  let h7 := bundle.timerTick'
-  let h8 := bundle.handleInterruptTimer
+  let h5 := bundle.schedule
+  let h6 := bundle.timerTick
+  let h7 := bundle.handleInterruptTimer
   let _ := h1
   let _ := h2
   let _ := h3
@@ -1937,14 +1925,13 @@ def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
   let _ := h5
   let _ := h6
   let _ := h7
-  let _ := h8
   -- Exercise saveOutgoing's concrete conclusion: on the default state,
   -- saveOutgoingContext preserves machine.interruptsEnabled. We can
   -- invoke the bundled preservation theorem directly.
   let hEq : (SeLe4n.Kernel.saveOutgoingContext st).machine.interruptsEnabled
           = st.machine.interruptsEnabled := h1
   let _ := hEq
-  expect "CX-M04 interruptsEnabled bundle projects all 8 fields cleanly"
+  expect "CX-M04 interruptsEnabled bundle projects all 7 fields cleanly"
     ((SeLe4n.Kernel.saveOutgoingContext st).machine.interruptsEnabled
       == st.machine.interruptsEnabled)
 
@@ -1966,19 +1953,18 @@ def an6f_cxm05_crossSubsystemInvariant_positive : IO Unit := do
   -- Project EVERY named extraction theorem that exists for this
   -- bundle. If a future commit removes or renames any projection
   -- theorem, one of these references fails to resolve.
-  let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_blockingAcyclic st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_lifecycleObjectTypeLockstep st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_untypedRegionsDisjoint st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_registryInterfaceValid st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextStoreConsistent st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextNotDualBound st bundle
   let _ := SeLe4n.Kernel.crossSubsystemInvariant_to_schedContextRunQueueConsistent st bundle
-  -- Composition gap documentation theorem extracts all 10 conjuncts as a tuple.
+  -- Composition gap documentation theorem extracts all 9 conjuncts as a tuple.
   let comp := SeLe4n.Kernel.crossSubsystemInvariant_composition_gap_documented st bundle
   expect "CX-M05 default state: registry endpoint valid (1st conjunct)"
     ((fun _ => True) comp.1)
-  expect "CX-M05 default state: untypedRegionsDisjoint (last, 10th conjunct)"
-    ((fun _ => True) comp.2.2.2.2.2.2.2.2.2)
+  expect "CX-M05 default state: untypedRegionsDisjoint (last, 9th conjunct)"
+    ((fun _ => True) comp.2.2.2.2.2.2.2.2)
 
 /-- WS-ZA ZA5.4 part 14 (replaces AN6 post-audit AK8-A's zero-`regionBase`
 witness): a child untyped is made only by a carve, and the carve places it at
@@ -2140,7 +2126,6 @@ def main : IO Unit := do
   storeObjectKindChecked_rejection_preserves_lockstep
   -- crossSubsystemInvariant 11th-conjunct integration
   crossSubsystemInvariant_default_has_lockstep
-  blockingAcyclic_projection_reindex_ok
   storeObject_preserves_lockstep_under_crossSubsystemInvariant
   -- crossSubsystemInvariant integration audit remediation: runtime check covers its 9 predicates + detects violations
   checkCrossSubsystemInvariant_covers_all_predicates

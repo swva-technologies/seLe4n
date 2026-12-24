@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Segurança" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Versão" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Versão" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licença" /></a>
 </p>
@@ -94,9 +94,10 @@ apontam para ela.
   circulares
 - **Timeouts de IPC guiados pelo orçamento** — uma thread bloqueada cujo
   orçamento se esgota é removida da fila do seu endpoint (`timeoutThread`)
-- **Herança de prioridade** — propagação transitiva com ausência de ciclos de
-  bloqueio verificada por máquina (`blockingAcyclic`) e um teorema de inversão
-  limitada (`pip_bounded_inversion`)
+- **Escalonamento em tempo constante** — uma fila de prontos por domínio e
+  prioridade com um mapa de bits, como no seL4: escolher, enfileirar e remover uma
+  thread levam um número fixo de passos, e está provado que a escolhida é a de
+  maior prioridade (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Latência limitada** — um limite paramétrico do tempo de resposta no pior
   caso, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, com uma forma por núcleo), provado
@@ -165,11 +166,11 @@ apontam para ela.
 
 | Atributo | Valor |
 |----------|-------|
-| **Versão** | `0.37.185` |
+| **Versão** | `0.37.186` |
 | **Toolchain Lean** | `v4.28.0` |
-| **LoC Lean de produção** | 772.271 em 816 arquivos |
-| **LoC Lean de testes** | 95.974 em 74 suítes de testes |
-| **Declarações provadas** | 29.398 declarações de teorema/lema (zero sorry/axiom) |
+| **LoC Lean de produção** | 733.165 em 800 arquivos |
+| **LoC Lean de testes** | 92.673 em 71 suítes de testes |
+| **Declarações provadas** | 27.957 declarações de teorema/lema (zero sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (wrappers em espaço de usuário), `sele4n-hal` (a camada de hardware do núcleo) e o teste de host `sele4n-lean-boundary` |
 | **Hardware alvo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Trilhas de boot** | Cada trilha QEMU inicializa primeiro a imagem do Raspberry Pi 5 na máquina `raspi5b` do [rpi5_machine](https://github.com/hatter6822/rpi5_machine) e depois a imagem `virt` na máquina `virt` do QEMU |
@@ -280,7 +281,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -322,7 +323,6 @@ prova. O mapa de subsistemas é [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMEN
 | **Servidores passivos** | Doação de SchedContext | Doação verificada com o invariante `donationChainAcyclic` |
 | **IPC** | Uma fila por endpoint, encadeada pelos TCBs | Uma fila de envio e uma de recepção por endpoint, ambas encadeadas pelos TCBs com remoção em O(1) de qualquer posição; timeouts guiados pelo orçamento |
 | **Fluxo de informação** | Partição binária alto/baixo | Política configurável de N domínios, fronteira de aplicação fixada por `enforcementBoundaryExtended_count`, um teorema de não interferência por passo, e uma trilha de auditoria controlada por capacidade para cada desclassificação autorizada |
-| **Herança de prioridade** | Fora do núcleo | PIP transitivo verificado por máquina, sem ciclos de bloqueio, com um teorema de inversão limitada |
 | **Latência limitada** | Sem limite WCRT formal | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, provado sobre os módulos de vivacidade |
 | **Armazém de objetos** | Objetos em endereços físicos | Um vetor indexado pelo identificador do objeto: uma busca ou escrita é uma célula; CNodes são vetores planos de slots como no seL4 |
 | **Mapeamento de memória** | W^X não imposto pelo núcleo | W^X imposto por quadro como invariante; verificações de tipo de memória recusam um alias sem cache da RAM |

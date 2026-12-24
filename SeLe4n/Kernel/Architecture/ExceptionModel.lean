@@ -467,8 +467,7 @@ enforced at the hardware level:
 ### Operations requiring interrupts disabled
 
 **Always disabled** (entire kernel transition is atomic w.r.t. interrupts):
-- Scheduler transitions (`schedule`, `handleYield`, `timerTick`)
-- PIP propagation (`propagatePriorityInheritance`, `revertPriorityInheritance`)
+- Scheduler transitions (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`)
 - Endpoint queue mutations (`endpointSendDual`, `endpointReceiveDual`)
 - Donation chain operations (`applyCallDonation`, `returnDonation`)
 - Notification signal/wait (`notificationSignal`, `notificationWait`)
@@ -480,7 +479,7 @@ enforced at the hardware level:
 
 ### Atomicity guarantee
 
-The `timerTick`, `timerTickOnCore` and `handleInterrupt` operations preserve the interrupt-disabled
+The `timerTickOnCore` and `handleInterrupt` operations preserve the interrupt-disabled
 invariant: if entered with `interruptsEnabled = false`, the state remains
 `interruptsEnabled = false` on exit. This follows from the structure of kernel
 operations, which only modify `objects`, `scheduler`, `interfaceRegistry`, etc. —
@@ -525,73 +524,6 @@ theorem interruptDispatchSequence_preserves_interruptsEnabled_spurious
   intro st' hStep
   rw [interruptDispatchSequence_spurious st c rawIntId hSpurious] at hStep
   simp at hStep; exact hStep.symm ▸ rfl
-
-/-- AG5-G: `chooseThread` preserves `interruptsEnabled`.
-    `chooseThread` is a pure lookup — it returns the input state unchanged. -/
-theorem chooseThread_preserves_interruptsEnabled (st : SystemState) :
-    ∀ result st', chooseThread st = .ok (result, st') →
-    st'.machine.interruptsEnabled = st.machine.interruptsEnabled := by
-  intro result st' hStep
-  unfold chooseThread at hStep
-  split at hStep <;> simp_all
-
-/-- AG5-G: `schedule` preserves `interruptsEnabled`.
-    `schedule` composes `chooseThread` (state unchanged), `saveOutgoingContext`
-    (preserves), struct updates to `scheduler` (preserves), `restoreIncomingContext`
-    (preserves), and `setCurrentThread` (preserves). -/
-theorem schedule_preserves_interruptsEnabled (st : SystemState) :
-    ∀ st', schedule st = .ok ((), st') →
-    st'.machine.interruptsEnabled = st.machine.interruptsEnabled := by
-  intro st' hStep
-  unfold schedule SystemState.getTcb? at hStep
-  -- Case split on chooseThread result
-  split at hStep
-  · -- chooseThread error
-    simp at hStep
-  · -- chooseThread returned (none, st₁)
-    rename_i st₁ _
-    -- Path: saveOutgoingContext st₁ → setCurrentThread none
-    have hIE := setCurrentThread_preserves_interruptsEnabled none (saveOutgoingContext st₁) st' hStep
-    rw [hIE, saveOutgoingContext_preserves_interruptsEnabled]
-    exact (chooseThread_preserves_interruptsEnabled st none st₁ (by assumption)).symm ▸ rfl
-  · -- chooseThread returned (some tid, st₁)
-    rename_i tid st₁ _
-    split at hStep
-    · -- TCB found
-      split at hStep
-      · -- Domain check passed: saveOutgoing → dequeue → restoreIncoming → setCurrentThread
-        -- The state chain preserves machine.interruptsEnabled at each step
-        -- since only scheduler.runQueue and objects are modified
-        have hIE := setCurrentThread_preserves_interruptsEnabled (some tid) _ st' hStep
-        rw [hIE]
-        simp [restoreIncomingContext_preserves_interruptsEnabled,
-              saveOutgoingContext_preserves_interruptsEnabled]
-        exact (chooseThread_preserves_interruptsEnabled st (some tid) st₁ (by assumption)).symm ▸ rfl
-      · simp at hStep
-    · simp at hStep
-
-/-- AG5-G: `timerTick` preserves `interruptsEnabled`.
-    All three paths (no current thread, time-slice not expired, time-slice
-    expired → schedule) preserve the interrupt state. -/
-theorem timerTick_preserves_interruptsEnabled (st : SystemState) :
-    ∀ st', timerTick st = .ok ((), st') →
-    st'.machine.interruptsEnabled = st.machine.interruptsEnabled := by
-  intro st' hStep
-  unfold timerTick SystemState.getTcb? at hStep
-  split at hStep
-  · -- No current thread: { st with machine := tick st.machine }
-    simp at hStep; rw [← hStep]; exact tick_preserves_interruptsEnabled st.machine
-  · -- Current thread exists
-    split at hStep
-    · -- TCB found
-      split at hStep
-      · -- Time-slice expired → schedule on modified state
-        have hSched := schedule_preserves_interruptsEnabled _ st' hStep
-        simp at hSched
-        rw [hSched]; exact tick_preserves_interruptsEnabled st.machine
-      · -- Time-slice not expired
-        simp at hStep; rw [← hStep]; exact tick_preserves_interruptsEnabled st.machine
-    · simp at hStep
 
 /-! ### The per-core tick keeps `interruptsEnabled`
 
@@ -665,8 +597,8 @@ theorem handleRescheduleSgiOnCore_machine_interruptsEnabled (st : SystemState) (
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact congrArg (·.interruptsEnabled) (dropCurrentOnCore_machine st c)
-    · rw [Except.ok.injEq] at h; subst h; rfl
+      rw [parkUnfundedHeadOnCore_machine, dropCurrentOnCore_machine]
+    · rw [Except.ok.injEq] at h; subst h; rw [parkUnfundedHeadOnCore_machine]
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -674,8 +606,8 @@ theorem handleRescheduleSgiOnCore_machine_interruptsEnabled (st : SystemState) (
         exact switchToThreadOnCore_machine_interruptsEnabled st c _ sSw hSw
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact congrArg (·.interruptsEnabled) (dropCurrentOnCore_machine st c)
-        · rw [Except.ok.injEq] at h; subst h; rfl
+          rw [parkUnfundedHeadOnCore_machine, dropCurrentOnCore_machine]
+        · rw [Except.ok.injEq] at h; subst h; rw [parkUnfundedHeadOnCore_machine]
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-ZA ZA6.37: the per-core tick keeps `interruptsEnabled`. -/
@@ -710,12 +642,12 @@ theorem handleInterrupt_timer_preserves_interruptsEnabled
 -- AN6-F (CX-M04): archInvariantBundle interruptsEnabled composition
 -- ============================================================================
 
-/-- AN6-F (CX-M04): Composition bundle packaging the eight individual
+/-- AN6-F (CX-M04): Composition bundle packaging the seven individual
 `_preserves_interruptsEnabled` theorems (AG5-G) into a single
 discoverable artifact. Each field quantifies the corresponding op's
 IE-preservation property under its natural signature; callers wanting
-the "all-eight" bundle at once project the relevant field rather than
-re-threading eight theorem applications.
+the whole bundle at once project the relevant field rather than
+re-threading seven theorem applications.
 
 Component map:
 
@@ -725,14 +657,13 @@ Component map:
 | 2 | `restoreIncoming` | `restoreIncomingContext_preserves_interruptsEnabled` |
 | 3 | `setCurrent` | `setCurrentThread_preserves_interruptsEnabled` |
 | 4 | `dispatchSpurious` | `interruptDispatchSequence_preserves_interruptsEnabled_spurious` |
-| 5 | `chooseThread` | `chooseThread_preserves_interruptsEnabled` |
-| 6 | `schedule` | `schedule_preserves_interruptsEnabled` |
-| 7 | `timerTick` | `timerTick_preserves_interruptsEnabled` |
-| 8 | `handleInterruptTimer` | `handleInterrupt_timer_preserves_interruptsEnabled` |
+| 5 | `schedule` | `scheduleEffectiveOnCore_machine_interruptsEnabled` |
+| 6 | `timerTick` | `timerTickOnCore_machine_interruptsEnabled` |
+| 7 | `handleInterruptTimer` | `handleInterrupt_timer_preserves_interruptsEnabled` |
 
 The structure is `Prop`-valued so it can be projected without
 ungrouping closures in proof scripts: e.g.
-`(archInvariant_interruptsEnabled_all_eight_bundle st).schedule`
+`(archInvariant_interruptsEnabled_bundle st).schedule`
 gives the schedule-specific preservation statement. -/
 structure InterruptsEnabledPreservationBundle (st : SystemState) : Prop where
   saveOutgoing :
@@ -748,30 +679,25 @@ structure InterruptsEnabledPreservationBundle (st : SystemState) : Prop where
     ∀ (st' : SystemState),
     interruptDispatchSequence st c rawIntId = .ok ((), st') →
     st'.machine.interruptsEnabled = st.machine.interruptsEnabled
-  chooseThread' : ∀ (result : Option SeLe4n.ThreadId) (st' : SystemState),
-    chooseThread st = .ok (result, st') →
+  schedule : ∀ (c : CoreId) (st' : SystemState),
+    scheduleEffectiveOnCore st c = .ok st' →
     st'.machine.interruptsEnabled = st.machine.interruptsEnabled
-  schedule' : ∀ (st' : SystemState),
-    schedule st = .ok ((), st') →
-    st'.machine.interruptsEnabled = st.machine.interruptsEnabled
-  timerTick' : ∀ (st' : SystemState),
-    timerTick st = .ok ((), st') →
-    st'.machine.interruptsEnabled = st.machine.interruptsEnabled
+  timerTick : ∀ (c : CoreId),
+    (timerTickOnCore st c).machine.interruptsEnabled = st.machine.interruptsEnabled
   handleInterruptTimer : ∀ (c : CoreId),
     (handleInterrupt st c timerInterruptId).machine.interruptsEnabled =
       st.machine.interruptsEnabled
 
 /-- AN6-F (CX-M04): Composition witness — every `SystemState` inhabits the
 bundle, since each field is a theorem already proven in this file. -/
-theorem archInvariant_interruptsEnabled_all_eight_bundle (st : SystemState) :
+theorem archInvariant_interruptsEnabled_bundle (st : SystemState) :
     InterruptsEnabledPreservationBundle st :=
   { saveOutgoing := saveOutgoingContext_preserves_interruptsEnabled st
     restoreIncoming := restoreIncomingContext_preserves_interruptsEnabled st
     setCurrent := fun tid st' h => setCurrentThread_preserves_interruptsEnabled tid st st' h
     dispatchSpurious := interruptDispatchSequence_preserves_interruptsEnabled_spurious st
-    chooseThread' := chooseThread_preserves_interruptsEnabled st
-    schedule' := schedule_preserves_interruptsEnabled st
-    timerTick' := timerTick_preserves_interruptsEnabled st
+    schedule := fun c st' h => scheduleEffectiveOnCore_machine_interruptsEnabled st c st' h
+    timerTick := timerTickOnCore_machine_interruptsEnabled st
     handleInterruptTimer := handleInterrupt_timer_preserves_interruptsEnabled st }
 
 end SeLe4n.Kernel.Architecture

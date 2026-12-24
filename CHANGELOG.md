@@ -1,3 +1,90 @@
+## v0.37.186 — The scheduler walks no list a user program can stretch (WS-SX SX53.3)
+
+### Priority inheritance is removed
+
+A thread blocked on a reply lent its priority to the server it was waiting for,
+and to the server that server was waiting for. Every call, reply, cancellation
+and priority change walked that chain and, at each server on it, the list of
+callers waiting there. Both lengths were set by user programs. seL4 has no
+priority inheritance: a server that must not be delayed is given its clients'
+highest priority when the system is set up, and the kernel's scheduler reads one
+number per thread.
+
+- **The walks are gone.** The boost computation, its propagation along the
+  blocking chain on one core and across cores, the retry of a chain that grew
+  underneath a walk, and the wake-ups they sent are deleted, together with their
+  theorems, suites and lock footprints.
+- **One reply path.** A reply finds its server through the reply capability
+  alone; the list of callers waiting on a server is gone, and the reply, the
+  reply-receive and the fault reply share `replyPopRefusalCode` and
+  `replyPopWrite`. The reply-receive arms are four, where they were five.
+- **A server's destroy is not refused for its waiting clients**, as in seL4.
+- **Hypotheses gone.** The non-interference statements no longer assume that a
+  priority change stays inside a chain, and the records theorems no longer carry
+  a chain-start marker.
+
+### The scheduler reads one ready queue
+
+A scheduling point searched the core's whole queue for the best thread and
+walked past every thread without budget, and a removal searched for the next
+highest priority. Each length was the number of threads a user program had
+queued.
+
+- **A table of ready queues.** Each core has one queue per domain and priority
+  (`ReadyTable`, seL4's `ksReadyQueues`), with a two-level bitmap of the occupied
+  priorities. A pick reads the bitmap and one queue head; an enqueue and a removal
+  write the thread, its two neighbours and one table entry.
+- **A thread without budget.** Where the head of the highest queue has no budget,
+  the scheduling point takes that one thread off and leaves the core's reschedule
+  flag up (`parkUnfundedHeadOnCore`); its refill queues it again. The core
+  signals itself for the next point, so each kernel entry does a fixed amount of
+  work.
+- **First come, first served.** Threads of one priority run in the order they
+  were queued, as in seL4. The deadline tie-break is gone, with the `Deadline`
+  type and the thread's field.
+- **Bounded domains and priorities.** `Priority` is a byte and `DomainId` one of
+  the kernel's 16 domains, so no table read needs a range check.
+- **The release queue is linked both ways.** A context leaves it without a walk to
+  its predecessor. The insert still walks to its place in time order, as seL4's
+  does.
+- **Proofs.** The selected thread is in the active domain, holds budget, has a
+  priority no queued thread of the domain exceeds and stands first in its queue
+  (`chooseThreadEffectiveOnCore_some_spec`); nothing is selected only when no
+  thread of the domain is queued or the head has no budget
+  (`chooseThreadEffectiveOnCore_none_cases`).
+
+### The single-core reference scheduler is deleted
+
+`schedule`, `handleYield`, `timerTick`, `switchDomain`, `setPriorityOp`,
+`suspendThread`, `resumeThread` and their siblings were a second scheduler beside
+the one the kernel runs, kept only for proofs. It wrote the queue's proof view and
+not the ready table the selection reads, so its theorems no longer described a
+machine. It is gone with its theorems, its suite and the four
+`NonInterferenceStep` constructors that named it (31 remain).
+
+- **The guarantees are about the running scheduler.** Preservation,
+  low-equivalence and refusal are stated for `scheduleEffectiveOnCore`,
+  `yieldOnCore`, `timerTickOnCore`, `switchDomainOnCore`, `setPriorityOnCore`,
+  `suspendThreadOnCore` and `resumeThreadOnCore`, on every core.
+- **The two-sided domain switch is proved for them**
+  (`switchDomainOnCore_lowEquivalent_pair`), and a trace of any length composes it
+  with the other steps (`composedNI_trace`).
+- **The liveness trace model steps the live operations** (`Liveness.stepPost`).
+
+### A configure does not sum the machine's utilization
+
+Configuring a scheduling context added up the utilization of every context on its
+core, by a scan of the object table. seL4 leaves admission to the holder of the
+`SchedControl` capability and checks one context's parameters; so does this kernel
+now. A user-level admission service owns the sum.
+
+### What is left
+
+`SeLe4n.Testing.LoopBounds` lists one loop whose length a user program sets, the
+zero fill of a carved CNode. It goes when a carved object's cells move into its
+untyped, whose reset clears memory in bounded steps (WS-UC UC7,
+`docs/REGISTERED_DEBT.md`).
+
 ## v0.37.185 — Proofs that Lean 4.28 and Lean 4.36 both accept (Lean upgrade preparation)
 
 This is the first step of the Lean 4.36 move: changes that build on the current

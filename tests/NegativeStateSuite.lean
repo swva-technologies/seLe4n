@@ -730,7 +730,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨10⟩ (.tcb {
         tid := ⟨10⟩
         priority := ⟨20⟩
-        deadline := ⟨2⟩
         domain := ⟨1⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 12288)
@@ -738,7 +737,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨11⟩ (.tcb {
         tid := ⟨11⟩
         priority := ⟨20⟩
-        deadline := ⟨4⟩
         domain := ⟨1⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 16384)
@@ -746,7 +744,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨12⟩ (.tcb {
         tid := ⟨12⟩
         priority := ⟨80⟩
-        deadline := ⟨1⟩
         domain := ⟨0⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 20480)
@@ -758,23 +755,9 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   let (_, stMixedDomainScheduled) ← expectOkSt "schedule ignores higher-priority cross-domain runnable"
     (bootSchedule mixedDomainFifoState)
   if (stMixedDomainScheduled.scheduler.currentOnCore bootCoreId) = some (SeLe4n.ThreadId.ofNat 10) then
-    IO.println "positive check passed [schedule mixed domain priority]: active-domain runnable wins"
+    IO.println "positive check passed [schedule mixed domain priority]: active-domain runnable wins, first queued first"
   else
     throw <| IO.userError "schedule mixed domain priority expected current = tid 10"
-
-  let (_, stMixedDomainScheduledFifo) ← expectOkSt "schedule keeps FIFO stability for equal prio/deadline in active domain"
-    -- Only the deadline moves: the TCB keeps its run-queue links (WS-ZA ZA4.5),
-    -- so the thread stays where the builder queued it.
-    (bootSchedule (match mixedDomainFifoState.getTcb? (SeLe4n.ThreadId.ofNat 10) with
-      | some tcb10 => {
-          mixedDomainFifoState with
-          objects := mixedDomainFifoState.objects.insert (SeLe4n.ThreadId.ofNat 10).toObjId
-            (.tcb { tcb10 with deadline := ⟨4⟩ }) }
-      | none => mixedDomainFifoState))
-  if (stMixedDomainScheduledFifo.scheduler.currentOnCore bootCoreId) = some (SeLe4n.ThreadId.ofNat 10) then
-    IO.println "positive check passed [schedule mixed domain FIFO]: earlier queue element retained"
-  else
-    throw <| IO.userError "schedule mixed domain FIFO expected current = tid 10"
 
   let scheduleDomainSwitchState : SystemState :=
     { mixedDomainFifoState with
@@ -1714,9 +1697,7 @@ private def runAuditCoverageChecks : IO Unit := do
   let rrSetupState : SystemState :=
     { baseState with objects :=
         baseState.objects.insert rrReplyId.toObjId (.reply { replyId := rrReplyId }) }
-  -- WS-ZA ZA4.6: through the per-core arms the kernel runs, which link the
-  -- caller on the server's reply-waiter queue (the single-core references do
-  -- not; `docs/REGISTERED_DEBT.md`), so the invariant checks hold.
+  -- WS-ZA ZA4.6: through the per-core arms the kernel runs.
   let (_, stCallSetup1) ← expectOkOnCore "replyRecv setup: receiver blocks on receive"
     (SeLe4n.Testing.receiveOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
       bootCoreId rrSetupState)
@@ -1728,7 +1709,7 @@ private def runAuditCoverageChecks : IO Unit := do
   match (stCallSetup2.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
   | some (KernelObject.tcb callerTcb) =>
       -- WS-H1: blockedOnReply now carries replyTarget = some receiverId (ThreadId 8)
-      if callerTcb.ipcState = .blockedOnReply endpointId (some (SeLe4n.ThreadId.ofNat 8)) then
+      if callerTcb.ipcState = .blockedOnReply endpointId then
         IO.println "positive check passed [replyRecv setup: caller blockedOnReply]"
       else
         throw <| IO.userError s!"replyRecv setup: expected caller blockedOnReply, got {toString callerTcb.ipcState}"
@@ -3939,10 +3920,9 @@ private def runX2RuntimeInvariantTests : IO Unit := do
 
   -- X2-I: the checked yield on default state (no current thread) is refused by
   -- the yield itself, not as schedulerInvariantViolation — the
-  -- saveOutgoingContextChecked guard passes because current=none.  The live
+  -- saveOutgoingContextChecked guard passes because current=none.  The
   -- per-core yield (`yieldOnCore`) refuses a core with no caller as
-  -- `.illegalState`; the single-core reference `handleYield` it replaced in
-  -- this suite reported `.invalidArgument`.
+  -- `.illegalState`.
   expectErr "yield checked, no current thread"
     (bootYieldChecked (default : SystemState))
     .illegalState
@@ -3954,7 +3934,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
   -- state distinguishes from its delegate's would add nothing, and these two
   -- measure that it does.
   --
-  -- (1) `bootTimerTickChecked` SAVES THE OUTGOING CONTEXT and `timerTick` does not.
+  -- (1) `bootTimerTickChecked` SAVES THE OUTGOING CONTEXT and `bootTimerTick` does not.
   -- The checked wrapper runs `saveOutgoingContextChecked` before delegating, so
   -- the current thread's `registerContext` picks up the executing core's bank;
   -- the bare tick leaves the TCB's own context alone.  The control is the bare
@@ -3987,17 +3967,17 @@ private def runX2RuntimeInvariantTests : IO Unit := do
       throw <| IO.userError s!"bootTimerTickChecked must save the outgoing context, got pc = {toString (x2PcAfter stChecked)}"
   match bootTimerTick x2Live with
   | .error e =>
-    throw <| IO.userError s!"the CONTROL (bare timerTick) must succeed on the same state, got {repr e}"
+    throw <| IO.userError s!"the CONTROL (bare tick) must succeed on the same state, got {repr e}"
   | .ok (_, stBare) =>
     if x2PcAfter stBare = some 0 then
-      IO.println "CONTROL passed [the bare timerTick leaves the outgoing context alone]"
+      IO.println "CONTROL passed [the bare tick leaves the outgoing context alone]"
     else
-      throw <| IO.userError s!"the CONTROL is inert: bare timerTick already saved the context, pc = {toString (x2PcAfter stBare)}"
+      throw <| IO.userError s!"the CONTROL is inert: bare tick already saved the context, pc = {toString (x2PcAfter stBare)}"
 
-  -- (2) `bootSwitchDomainChecked` REFUSES a state `switchDomain` proceeds on.  Its
+  -- (2) `bootSwitchDomainChecked` REFUSES a state `bootSwitchDomain` proceeds on.  Its
   -- guard fires exactly when the current slot names a thread the store does not
   -- hold — an invariant violation `currentThreadValid` forbids — and the bare
-  -- `switchDomain` absorbs that silently (its internal `saveOutgoingContext`
+  -- `bootSwitchDomain` absorbs that silently (its internal `saveOutgoingContext`
   -- returns the state unchanged on a TCB miss).  So here the GUARD is what
   -- discriminates, where in (1) it was the save.
   let x2Dangling : SystemState :=
@@ -4009,9 +3989,9 @@ private def runX2RuntimeInvariantTests : IO Unit := do
     .schedulerInvariantViolation
   match bootSwitchDomain x2Dangling with
   | .error e =>
-    throw <| IO.userError s!"the CONTROL (bare switchDomain) must PROCEED on the dangling state — that is what the wrapper adds — got {repr e}"
+    throw <| IO.userError s!"the CONTROL (bare domain switch) must PROCEED on the dangling state — that is what the wrapper adds — got {repr e}"
   | .ok _ =>
-    IO.println "CONTROL passed [the bare switchDomain proceeds on the state the wrapper refuses]"
+    IO.println "CONTROL passed [the bare domain switch proceeds on the state the wrapper refuses]"
 
   -- ...and on that same state the checked tick's guard refuses too, while the
   -- bare tick, total as seL4's `timerTick` is (`v0.36.165`), charges the
@@ -4022,9 +4002,9 @@ private def runX2RuntimeInvariantTests : IO Unit := do
     .schedulerInvariantViolation
   match bootTimerTick x2Dangling with
   | .error e =>
-    throw <| IO.userError s!"the CONTROL (bare timerTick) must PROCEED on the dangling state — the tick is total — got {repr e}"
+    throw <| IO.userError s!"the CONTROL (bare tick) must PROCEED on the dangling state — the tick is total — got {repr e}"
   | .ok _ =>
-    IO.println "CONTROL passed [the bare timerTick proceeds on the state the wrapper refuses]"
+    IO.println "CONTROL passed [the bare tick proceeds on the state the wrapper refuses]"
 
   IO.println "all X2 runtime invariant tests passed"
 
@@ -4310,7 +4290,7 @@ def runR1IpcCallPathSymmetryChecks : IO Unit := do
 -- WS-RC R5.E (DEEP-SCH-04): missingSchedContext surface on orphan binding
 -- ============================================================================
 
-/-- WS-RC R5.E (DEEP-SCH-04): `timerTickBudget` rejects with
+/-- WS-RC R5.E (DEEP-SCH-04): the budget charge rejects with
 `.missingSchedContext` when a bound-budget thread references an absent
 SchedContext.  Pre-R5 the path silently fell back to `(state, false)` —
 no-preempt — masking the cross-subsystem invariant drift.
@@ -4337,38 +4317,19 @@ private def r5eOrphanedBoundState : SystemState :=
     |>.withCurrent r5eOrphanedTid
     |>.buildChecked)
 
-/-- The refusal itself: a bound thread whose context the store does not hold is
-refused with `.missingSchedContext` before any write.  `timerTickBudget` is the
-single-core specification, which writes the release queue's abstract (ghost)
-form, so it is not compiled (WS-ZA ZA6.3); the refusal is proven here and the
-runtime check below establishes that the fixture meets its two premises. -/
-private theorem timerTickBudget_refuses_orphaned_binding (st : SystemState)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (scId : SeLe4n.SchedContextId) (hB : tcb.schedContextBinding = .bound scId)
-    (hSc : st.getSchedContext? scId = none) :
-    SeLe4n.Kernel.timerTickBudget st tid tcb hTcb = .error .missingSchedContext := by
-  have hW := SystemState.getSchedContextWitnessed?_eq_none hSc
-  unfold SeLe4n.Kernel.timerTickBudget
-  rw [hB]; simp only [hW]
-
-/-- The fixture meets the refusal's premises; a fixture that resolves no TCB
-is reported as misconstructed rather than run on a stub. -/
+/-- The live yield refuses the orphaned binding with `.missingSchedContext`; a
+fixture that resolves no TCB is reported as misconstructed. -/
 private def runR5EOrphanedSchedContextChecks : IO Unit := do
   IO.println "\n=== WS-RC R5.E (DEEP-SCH-04): missingSchedContext surface ==="
-  -- `timerTickBudget_refuses_orphaned_binding` is the refusal; the fixture
-  -- meets its premises: its thread is bound to `r5eOrphanedScId`, which the
-  -- store does not hold.  A fixture that resolves no TCB is reported as such.
   match r5eOrphanedBoundState.getTcb? r5eOrphanedTid with
   | none => throw <| IO.userError "R5.E-NEG-01: the fixture resolves no TCB"
   | some tcb =>
-    if tcb.schedContextBinding == .bound r5eOrphanedScId &&
-        (r5eOrphanedBoundState.getSchedContext? r5eOrphanedScId).isNone then
-      IO.println
-        ("negative check passed [R5.E-NEG-01 timerTickBudget rejects "
-         ++ "orphaned SchedContext binding with .missingSchedContext]")
-    else
+    if tcb.schedContextBinding != .bound r5eOrphanedScId ||
+        (r5eOrphanedBoundState.getSchedContext? r5eOrphanedScId).isSome then
       throw <| IO.userError
         "R5.E-NEG-01: the fixture's thread is not bound to an absent SchedContext"
+  expectErr "R5.E-NEG-01 yield refuses an orphaned SchedContext binding"
+    (bootYield r5eOrphanedBoundState) .missingSchedContext
   IO.println "all WS-RC R5.E missingSchedContext surface checks passed"
 
 -- ============================================================================

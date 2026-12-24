@@ -16,7 +16,9 @@ import SeLe4n.Kernel.KernelRecords.Delete
 import SeLe4n.Kernel.KernelRecords.VSpace
 import SeLe4n.Kernel.KernelRecords.SetSpace
 import SeLe4n.Kernel.KernelRecords.Retype
-import SeLe4n.Kernel.KernelRecords.LifecycleWaiters
+import SeLe4n.Kernel.KernelRecords.ThreadLifecycle
+import SeLe4n.Kernel.KernelRecords.Thread
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
 import SeLe4n.Kernel.KernelRecords.IpcStages
 import SeLe4n.Kernel.KernelRecords.IpcReplyRecv
 import SeLe4n.Kernel.KernelRecords.Timer
@@ -29,8 +31,7 @@ arm is a records stage (`Kernel/KernelRecords/*.lean`), and the capability
 resolution and the argument decodes read.  Three facts are read off the state
 the dispatcher is handed, as the mapping traversal reads its own
 (`MappingArmPremises`) and the IPC traversal its reachable bundle: the deletes,
-the thread-space set and the handler bind and clear carry the reply-waiter
-queues by the reachable bundle (`reachableDeleteBundle`), and the resume restores
+the thread-space set and the handler bind and clear read the reachable bundle (`reachableDeleteBundle`), and the resume restores
 an `.Inactive` thread, which is quiescent in IPC (`threadIpcFieldsQuiescent`, the
 `targetThreadQuiescent` field of the dispatch's premises, stated here of every
 `.Inactive` thread so it is a fact about the state, not about the call).  The arm runs on the state the dispatcher is handed, since its
@@ -111,37 +112,25 @@ structure RecordsArmPremises (st : SystemState) : Prop where
 cancel and its revert, as the suspend runs them, then the `Inactive` write,
 which leaves the holder parked. -/
 theorem RecordsStage.cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) : RecordsStage st (SeLe4n.Kernel.cancelReplyHolder st holder ec) := fun h => by
+    : RecordsStage st (SeLe4n.Kernel.cancelReplyHolder st holder) := fun h => by
   have hI := KernelRecords.objects_invExt h
-  rcases cancelReplyHolder_cases st holder ec with e | ⟨tcb, hL, -, e⟩
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩
   · rw [e]; exact h
   rw [e]
-  have hT : st.getTcb? holder = some tcb :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects st holder tcb hL)
   have S1 := RecordsStep.cancelIpcKeepingContexts st holder tcb hI
-  have W1 := cancelIpcKeepingContexts_waitersStage st holder tcb hT
-  have S2 : RecordsStep st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) ∧
-      WaitersStage st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact ⟨S1.trans (RecordsStep.of_frame
-          (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt)),
-        W1.trans (WaitersStage.of_frame fun hI' => RecordsFrame.propagatePipChainCrossCore _ _ _ _ hI')⟩
-    · exact ⟨S1, W1⟩
-  have S3 := S2.1.trans (RecordsStep.updateTcb _ holder S2.1.invExt
+  have S3 := S1.trans (RecordsStep.updateTcb _ holder S1.invExt
     (f := fun t => { t with threadState := .Inactive })
     fun _ _ => TcbStaysParked.of_parked (.inl rfl))
-  have W3 := S2.2.trans (WaitersStage.updateTcb _ holder (f := fun t => { t with threadState := .Inactive })
-    fun _ => rfl)
-  exact RecordsStage.of_step S3 (fun hC => (W3 hI hC).2) h
+  exact RecordsStage.of_step S3 h
 
 /-- A reply holder's cancel leaves every other thread `.ready` in IPC. -/
 theorem CallerReady.cancelReplyHolder {st : SystemState} {tid holder : SeLe4n.ThreadId}
-    {ec : Concurrency.CoreId} (hInv : st.objects.invExt) (hNe : tid ≠ holder)
-    (h : CallerReady st tid) : CallerReady (SeLe4n.Kernel.cancelReplyHolder st holder ec) tid := by
+    (hInv : st.objects.invExt) (hNe : tid ≠ holder)
+    (h : CallerReady st tid) : CallerReady (SeLe4n.Kernel.cancelReplyHolder st holder) tid := by
   obtain ⟨t, hT, hR⟩ := h
-  have e := cancelReplyHolder_ipcStateKeptExcept st holder ec hInv tid hNe
+  have e := cancelReplyHolder_ipcStateKeptExcept st holder hInv tid hNe
   rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hT] at e
-  cases h' : (SeLe4n.Kernel.cancelReplyHolder st holder ec).getTcb? tid with
+  cases h' : (SeLe4n.Kernel.cancelReplyHolder st holder).getTcb? tid with
   | none => rw [h'] at e; cases e
   | some t' =>
     rw [h'] at e
@@ -163,81 +152,8 @@ theorem retirePendingFaultForResume_threadState {st : SystemState} {t : SeLe4n.T
       · rw [discardPendingFault_getTcb?_self st t x hT hInv] at hy; cases hy; exact ⟨rfl, rfl⟩
       · rw [applyFaultRestart_pc st t _ x hT hInv] at hy; cases hy; exact ⟨rfl, rfl⟩
 
-/-- **A suspend leaves its target ready in IPC**: the IPC cancel restores it, and
-every later step keeps its IPC state — the PIP revert, the deschedule, the
-release removal, the yield-link cancel and the scheduling point keep every
-record view, and the two writes to the target touch other fields. -/
-theorem suspendThreadOnCore_target_ipcReady {st st' : SystemState}
-    {vtid : SeLe4n.ValidThreadId} {c : Concurrency.CoreId}
-    {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
-    (hActive : ∀ t, st.getTcb? vtid.val = some t → t.threadState ≠ .Inactive)
-    (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid c = .ok (st', sgi?)) :
-    ∀ x, st'.getTcb? vtid.val = some x → x.ipcState = .ready := by
-  have back : ∀ {a b : SystemState}, RecordsCoreFrame a b →
-      (∀ x, a.getTcb? vtid.val = some x → x.ipcState = .ready) →
-      ∀ y, b.getTcb? vtid.val = some y → y.ipcState = .ready := fun F h y hy => by
-    obtain ⟨x, hx, hv⟩ := F.getTcb?_view hy
-    rw [← h x hx]; exact (TcbRecordView.core_eq hv).2.1.symm
-  simp only [Lifecycle.Suspend.suspendThreadOnCore] at hStep
-  split at hStep
-  case h_2 => exact absurd hStep (by simp)
-  case h_1 tcb hT =>
-    split at hStep
-    case isTrue hA => exact absurd (by simpa using hA) (hActive tcb hT)
-    case isFalse hA =>
-      have hI1 := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st
-        vtid.val tcb hInv
-      have R1 : ∀ x, (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).getTcb?
-          vtid.val = some x → x.ipcState = .ready := by
-        have hI0 := Lifecycle.Suspend.cutCancelledCallerHead_preserves_objects_invExt st tcb hInv
-        have hIp := cutCancelledCallerHead_getTcb?_map st tcb TCB.ipcState
-          (fun _ => rfl) hInv vtid.val
-        rw [hT] at hIp
-        obtain ⟨x0, hx0, hx0I⟩ := Option.map_eq_some_iff.mp hIp
-        have hNR : ¬ vtid.val.isReserved := by
-          rcases vtid with ⟨⟨n⟩, hv⟩
-          simp only [SeLe4n.ThreadId.isReserved, beq_iff_eq]
-          intro h; subst h; exact hv rfl
-        intro x hx
-        exact cancelIpcBlocking_victim_ready_of_ipcState _ vtid.val tcb x0 hI0
-          ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx0) hNR hx0I x
-          ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
-      have F2 : RecordsFrame (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact RecordsFrame.refl hI1
-        | some serverId => exact RecordsFrame.propagatePipChainCrossCore _ _ _ _ hI1
-      have F3 := F2.trans (RecordsFrame.descheduleAt _ vtid.val (placedCoreOf? st vtid.val)
-        F2.invExt)
-      have F4 := F3.core.trans (show RecordsCoreFrame _
-          (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
-        unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-        refine (RecordsEndpointFrame.updateTcb _ vtid.val F3.invExt ?_ ?_).core <;> intro _
-        · rfl
-        · exact ⟨rfl, rfl⟩)
-      have R4 := back F4 R1
-      have upd : ∀ {a b : SystemState} {f : TCB → TCB}, RecordsCoreFrame (a.updateTcb vtid.val f) b →
-          a.objects.invExt → (∀ t, (f t).ipcState = t.ipcState) →
-          (∀ x, a.getTcb? vtid.val = some x → x.ipcState = .ready) →
-          ∀ y, b.getTcb? vtid.val = some y → y.ipcState = .ready := fun F hI hf hR => by
-        refine back F fun y hy => ?_
-        rw [SystemState.updateTcb_getTcb?_self _ _ _ hI] at hy
-        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hy
-        rw [hf]; exact hR x hx
-      have hI5 := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) F4.invExt
-      have F6 := (RecordsFrame.releaseRemoveThread _ vtid.val hI5).trans
-        (RecordsFrame.cancelYieldTo _ vtid.val (RecordsFrame.releaseRemoveThread _ vtid.val hI5).invExt)
-      have F7 := F6.trans (RecordsStep.suspendRescheduleOnCore F6.invExt hStep)
-      exact upd F7.core F4.invExt
-        (fun _ => rfl) R4
-
 /-- A resume that commits found its target `.Inactive`, so quiescent in IPC. -/
-theorem inactiveQuiescent_of_resume {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : Concurrency.CoreId}
+theorem resumeThreadOnCore_target_quiescent {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : Concurrency.CoreId}
     {r : SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (P : RecordsArmPremises st) (hInv : st.objects.invExt)
     (h : Lifecycle.Suspend.resumeThreadOnCore (retirePendingFaultForResume st vtid.val) vtid c
@@ -573,7 +489,8 @@ theorem dispatchCapabilityOnly_recordsStage
                   obtain ⟨stU, sgiU⟩ := pair
                   simp only [hSus] at hStep
                   cases hStep
-                  exact RecordsStage.suspendThreadOnCore hSus
+                  exact fun h => RecordsStage.of_step
+                    (RecordsStep.suspendThreadOnCore (KernelRecords.objects_invExt h) hSus) h
     all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -595,45 +512,15 @@ theorem dispatchCapabilityOnly_recordsStage
               cases hStep
               rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
                 hRes | ⟨st1, _, hSus, hRes⟩ | ⟨rfl, _⟩
-              rotate_left
-              · intro h
-                by_cases hAct : ∀ t, st.getTcb? vtid.val = some t → t.threadState ≠ .Inactive
-                · have hI1 := KernelRecords.objects_invExt
-                    (RecordsStage.suspendThreadOnCore hSus h)
-                  exact RecordsStage.resumeThreadOnCore
-                    (fun y hy => by
-                      obtain ⟨x, hx, -, hS⟩ := retirePendingFaultForResume_threadState hI1 hy
-                      rw [← hS]
-                      exact suspendThreadOnCore_target_ipcReady
-                        (KernelRecords.objects_invExt h) hAct hSus x hx) hRes
-                    (RecordsStage.retirePendingFaultForResume st1 vtid.val
-                      (RecordsStage.suspendThreadOnCore hSus h))
-                · -- An `Inactive` target's suspend writes nothing, so the resume
-                  -- runs on the state the restart was handed.
-                  obtain ⟨t, ht, hti⟩ : ∃ t, st.getTcb? vtid.val = some t ∧
-                      t.threadState = .Inactive := by
-                    cases hT0 : st.getTcb? vtid.val with
-                    | none => exact absurd (fun t ht => by rw [hT0] at ht; cases ht) hAct
-                    | some t =>
-                      refine ⟨t, rfl, Classical.byContradiction fun hne => hAct ?_⟩
-                      intro t' ht'
-                      rw [hT0] at ht'
-                      cases ht'
-                      exact hne
-                  rw [Lifecycle.Suspend.suspendThreadOnCore_of_inactive st vtid executingCore t ht hti]
-                    at hSus
-                  cases hSus
-                  exact RecordsStage.resumeThreadOnCore
-                    (threadIpcFieldsQuiescent_retirePendingFaultForResume st _
-                      (KernelRecords.objects_invExt h)
-                      (inactiveQuiescent_of_resume P (KernelRecords.objects_invExt h) hRes)).ready hRes
-                    (RecordsStage.retirePendingFaultForResume st vtid.val h)
+              · exact fun h =>
+                  have S := RecordsStep.retirePendingFaultForResume st vtid.val
+                    (KernelRecords.objects_invExt h)
+                  RecordsStage.of_step (S.trans (RecordsStep.resumeThreadOnCore S.invExt hRes)) h
+              · exact fun h =>
+                  have S1 := RecordsStep.suspendThreadOnCore (KernelRecords.objects_invExt h) hSus
+                  have S2 := S1.trans (RecordsStep.retirePendingFaultForResume st1 vtid.val S1.invExt)
+                  RecordsStage.of_step (S2.trans (RecordsStep.resumeThreadOnCore S2.invExt hRes)) h
               · exact RecordsStage.refl _
-              exact fun h => RecordsStage.resumeThreadOnCore
-                (threadIpcFieldsQuiescent_retirePendingFaultForResume st _
-                  (KernelRecords.objects_invExt h)
-                  (inactiveQuiescent_of_resume P (KernelRecords.objects_invExt h) hRes)).ready hRes
-                (RecordsStage.retirePendingFaultForResume st vtid.val h)
     all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -708,7 +595,7 @@ theorem dispatchCapabilityOnly_recordsStage
               | ok stU =>
                   simp only [hSet] at hStep
                   cases hStep
-                  exact fun h => setIPCBufferOp_kernelRecordsSound executingCore h P.deletes.1 hSet
+                  exact fun h => setIPCBufferOp_kernelRecordsSound executingCore h hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -970,7 +857,6 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
       grant c st = .ok (summary, st')) :
     RecordsStep st st' := by
   unfold _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have A := ReplyLegStep.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := msg)
     (c := c) hInv
   revert h A
@@ -1024,10 +910,7 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
   rename_i st3 hPost
   cases h
   have F3 := RecordsFrame.replyRecvPostReceiveDonation S2.invExt hPost
-  have F4 := RecordsFrame.applyReceiveLegPipHandoff st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) c F3.invExt
-  exact (((Ans.trans (.of_frame FR)).trans S2).trans (.of_frame F3)).trans (.of_frame F4)
-
+  exact ((Ans.trans (.of_frame FR)).trans S2).trans (.of_frame F3)
 
 end RecordsStep
 
@@ -1055,58 +938,6 @@ theorem RecordsStage.endpointReplyRecvAnsweringOnCore
       grant c st = .ok (summary, st')) : RecordsStage st st' :=
   have hQ := hR.ipcInvariantFull.queueHeadBlockedConsistent
   RecordsStage.of_step (RecordsStep.endpointReplyRecvAnsweringOnCore hR.objects_invExt hQ hC.ready hAns h)
-    fun hW => by
-      have hOk := h
-      unfold _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore at hOk
-      dsimp only at hOk
-      cases hRl : _root_.SeLe4n.Kernel.endpointReplyOnCore tid prevCaller msg c st with
-      | mk st1 res1 =>
-      rw [hRl] at hOk
-      cases res1 with
-      | error _ => cases hOk
-      | ok sgi =>
-      dsimp only at hOk
-      cases hP : _root_.SeLe4n.Kernel.replyRecvPopDonation rid prevCaller st1 with
-      | error _ => rw [hP] at hOk; cases hOk
-      | ok p =>
-      obtain ⟨ret, st1q⟩ := p
-      obtain ⟨⟨xs, st1p⟩, hX⟩ := replyRecvReplyTransfer_ok answer st tid prevCaller grant st1q
-      obtain ⟨hQp0, hRp0, hEp0⟩ :=
-        replyRecvReceiveLegFacts hR.objects_invExt hQ hRl hP hX hC.ready
-      have hInvP : st1p.objects.invExt :=
-        replyRecvReplyTransfer_objects_invExt
-          (replyRecvPopDonation_preserves_objects_invExt rid prevCaller st1 st1q ret
-            (by have := endpointReplyOnCore_preserves_objects_invExt tid prevCaller msg c st
-                  hR.objects_invExt
-                rw [hRl] at this; exact this) hP) hX
-      obtain ⟨hQa, hRa, hEa⟩ := replyRecvAnswerCaller_receiveLegFacts answer (st := st)
-        prevCaller tid xs.capInfo hInvP hQp0 hRp0 hEp0
-      have hInvA := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prevCaller
-        xs.capInfo hInvP
-      generalize hA : replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hQa hRa hEa hInvA
-      obtain ⟨hQp, hRp, hEpR⟩ := receiveReturnSchedContext_receiveLegFacts true st1a tid hInvA
-        hQa hRa
-      have hEp : ∀ (e : SeLe4n.ObjId) (ep : Endpoint),
-          (receiveReturnSchedContext true st1a tid).objects[e]? = some (.endpoint ep) →
-          st.objects[e]? = some (.endpoint ep) := fun e ep h => hEa e ep (hEpR e ep h)
-      have hPost : replyRecvReceiveLegState answer st tid grant rid prevCaller
-          (_root_.SeLe4n.Kernel.endpointReplyOnCore tid prevCaller msg c st).1 =
-            receiveReturnSchedContext true st1a tid := by
-        rw [hRl, ← hA]; exact replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ _ _ _ _ _ hP hX
-      refine endpointReplyRecvOnCore_preserves_replyWaitersConsistent epId tid rid prevCaller msg
-        grant c st st' summary hR.objects_invExt hW ?_ ?_ h
-      · rw [hPost]
-        intro v hv
-        obtain ⟨t, hT, rfl⟩ := tcb_of_replyViews hv
-        have hS := hRp t ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT)
-        simp only [TCB.replyView, TCB.blockingServer?, hS]
-      · rw [hPost]
-        intro ep s hE hH
-        refine ⟨fun hs => ?_, sendHead_serverFree hQp hE hH⟩
-        subst hs
-        obtain ⟨tcb, hT, hRd⟩ := hC
-        rcases (hQ epId ep s tcb (hEp epId ep hE) hT).2 hH with hS | hS <;> rw [hRd] at hS <;>
-          cases hS
 
 /-- **The `.replyRecv` arm's transition keeps the records**: the answer the
 caller's own fault record selects, so a caller answered with its message
@@ -1169,8 +1000,7 @@ theorem writeCallReturnWord_recordsStage (x : SystemState) (t : SeLe4n.ThreadId)
   .of_frameK fun hI => RecordsFrame.writeCallReturnWord x t w hI
 
 /-- **A receive that completes its bound notification keeps the records**: the
-checked wait's consumption, read with no reachability premise -- the reply-waiter
-consistency it needs is the one the records themselves carry -- and the badge
+checked wait's consumption, read with no reachability premise, and the badge
 register written. -/
 theorem completeSignalArm_recordsStage {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
     {nid : SeLe4n.ObjId} {c : Concurrency.CoreId} {st st' : SystemState}
@@ -1179,14 +1009,7 @@ theorem completeSignalArm_recordsStage {ctx : LabelingContext} {tid : SeLe4n.Thr
     RecordsStage st st' := by
   have hW : RecordsStage st (notificationWaitCrossCoreDispatchChecked ctx nid tid c st).1 :=
     RecordsStage.of_step (RecordsStep.notificationWaitCrossCoreDispatchChecked hInv
-      hC.notParked) fun hRW => by
-      unfold notificationWaitCrossCoreDispatchChecked
-      split
-      · split
-        · exact hRW
-        · exact notificationWaitOnCore_preserves_replyWaitersConsistent nid tid c st
-            hInv hRW hC.serverFree
-      · exact hRW
+      hC.notParked)
   unfold completeSignalArm at h
   split at h
   · rename_i hR
@@ -1205,25 +1028,25 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (epId : SeLe4n.ObjId)
     (st st' : SystemState) (P : RecordsArmPremises st) (hCaller : CallerReady st tid)
     (h : receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     RecordsStage st st' := by
   unfold receiveResolvedArm at h
   have hInv := P.deletes.2.1.2.1
   have hIpc := P.deletes.2.1.1
-  have hSC : RecordsStage st (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).objects.invExt ∧
-      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      CallerReady (cancelRecvBusyReply ctx tid gate decoded executingCore st) tid := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded executingCore st with e | ⟨hd, hne, e⟩ <;>
+  have hSC : RecordsStage st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt ∧
+      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      CallerReady (cancelRecvBusyReply ctx tid gate decoded st) tid := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
     · exact ⟨.refl _, hInv, hIpc.queueHeadBlockedConsistent, hCaller⟩
-    · exact ⟨RecordsStage.cancelReplyHolder st hd executingCore,
-        cancelReplyHolder_objects_invExt st hd executingCore hInv,
-        cancelReplyHolder_queueHeadBlockedConsistent st hd executingCore hInv
+    · exact ⟨RecordsStage.cancelReplyHolder st hd,
+        cancelReplyHolder_objects_invExt st hd hInv,
+        cancelReplyHolder_queueHeadBlockedConsistent st hd hInv
           (.of_ipcInvariantFull hIpc),
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hIC, hQC, hCC⟩ := hSC
-  generalize cancelRecvBusyReply ctx tid gate decoded executingCore st = stC at h hS hIC hQC hCC
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hS hIC hQC hCC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is completed.
     cases hRes : resolveRecvReplyId gate decoded stC with
@@ -1259,7 +1082,7 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hQC hCC
     exact hS.trans ((receiveReturnSchedContext_recordsStage _ _ _).trans ((RecordsStage.of_fst_eq
       (RecordsStage.endpointReceiveDualWithCapsOnCore hIR hQR hCR) hRecv).trans
-      ((RecordsStage.of_frameK fun hI => RecordsFrame.applyReceiveRendezvousHandoff hI hHand).trans
+      ((RecordsStage.of_frameK fun hI => RecordsFrame.applyReceiveRendezvousDonation hI hHand).trans
         (RecordsStage.of_frameK fun hI => RecordsFrame.stageDeliveredMessage _ _ _ hI))))
   · cases h
 
@@ -1337,7 +1160,7 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
     · rename_i hCall
       cases h
       exact (RecordsStage.of_fst_eq
-        (RecordsStage.endpointCallCrossCoreDispatchChecked P.deletes.1 hCaller) hCall).trans
+        (RecordsStage.endpointCallCrossCoreDispatchChecked P.deletes.1) hCall).trans
         (stageWokenDelivery_recordsStage _ _ _)
     · cases h
   case none.reply.replyCap rid =>

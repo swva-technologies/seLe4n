@@ -34,7 +34,6 @@ theorem runEnqueueAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runEnqueueAdmitted c t p) :=
   of_runLinkStep (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks st c t p)
-    (SystemState.runEnqueueAdmitted_replyViews_eq st c t p)
     (SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runEnqueueAdmitted_objects_invExt st c t p hInv)
 
@@ -42,12 +41,11 @@ theorem runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runRequeueOnCore c t p) :=
   of_runLinkStep (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks st c t p)
-    (_root_.SeLe4n.Kernel.runRequeueOnCore_replyViews_eq st c t p)
     (SystemState.runRequeueOnCore_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runRequeueOnCore_objects_invExt st c t p hInv)
 
 theorem markKeyChangeFor (st : SystemState) (t : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (hInv : st.objects.invExt) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.markKeyChangeFor st t k) :=
   of_objects_eq hInv (markKeyChangeFor_objects st t k) (markKeyChangeFor_extract_frame SystemState.asidPools st t k fun _ _ => rfl)
     (markKeyChangeFor_extract_frame (fun x : SystemState => x.machine.physicalAddressWidth) st t k
@@ -77,12 +75,6 @@ theorem migrateRunQueueBucketOnCore (st : SystemState) (t : SeLe4n.ThreadId)
   · exact runRequeueOnCore _ _ _ _ hInv
   · exact refl hInv
 
-theorem repropagateFromWaiter (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.repropagateFromWaiter st t ec fuel) :=
-  PriorityInheritance.repropagateFromWaiter_preserves (RecordsFrame st) st t ec fuel
-    (fun s _ => propagatePipChainCrossCore st s ec fuel hInv) (refl hInv)
-
 /-- The priority ops' preemption seam: the reschedule on the executing core or
 nothing. -/
 theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreId} {ec : CoreId}
@@ -95,7 +87,7 @@ theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreI
   · exact handleRescheduleSgiOnCore hInv hH
 
 /-- The priority ops' shared effect: the source write, the re-bucket, the key
-hook, the chain re-walk and the preemption seam. -/
+hook and the preemption seam. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -104,9 +96,8 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
   have F1 := updatePrioritySource st t tcb p hInv
   have F2 := F1.trans (migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt)
-  have F3 := F2.trans (markKeyChangeFor _ t (effectiveSchedParams st tcb) F2.invExt)
-  have F4 := F3.trans (repropagateFromWaiter _ t ec st.objects.size F3.invExt)
-  exact F4.trans (priorityRescheduleOnCore F4.invExt h)
+  have F3 := F2.trans (markKeyChangeFor _ t tcb.schedKey F2.invExt)
+  exact F3.trans (priorityRescheduleOnCore F3.invExt h)
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
@@ -190,30 +181,11 @@ theorem schedContextConsumedOnCore {s : SeLe4n.SchedContextId} {c : CoreId}
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed st s caller hInv
 
-theorem runPrependLinks_replyViews_eq (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : (st.runPrependLinks c t p).replyViews = st.replyViews := by
-  unfold SystemState.runPrependLinks; dsimp only
-  rw [SystemState.updateTcbAtCode_replyViews_eq _ _ ?h1,
-    SystemState.updateTcbAtCode_replyViews_eq _ _ ?h2,
-    SystemState.mapTcbInPlace_replyViews_eq _ _ ?h3]
-  all_goals intro x; rfl
-
-theorem runEnqueueHeadOnCore_replyViews_eq (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : (st.runEnqueueHeadOnCore c t p).replyViews = st.replyViews := by
-  unfold SystemState.runEnqueueHeadOnCore
-  split
-  · have h := SystemState.runEnqueueHeadAdmitted_objects st c t p
-    split at h
-    · exact SystemState.replyViews_congr h
-    · exact (SystemState.replyViews_congr h).trans (runPrependLinks_replyViews_eq st c t p)
-  · rfl
-
 /-- A head enqueue writes run-queue links alone. -/
 theorem runEnqueueHeadOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runEnqueueHeadOnCore c t p) :=
   of_runLinkStep (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks st c t p)
-    (runEnqueueHeadOnCore_replyViews_eq st c t p)
     (SystemState.runEnqueueHeadOnCore_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runEnqueueHeadOnCore_objects_invExt st c t p hInv)
 
@@ -360,23 +332,21 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
     · rw [hSc] at h
       dsimp only at h
       split at h
-      · split at h
-        · exact absurd h (by simp)
-        · rename_i stStored hStore
-          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
-          have F1 : RecordsFrame st stStored := Fp.trans (storeObject Fp.invExt hStore
-            (by rw [Fp.views]; exact (congrArg recordViewOf hScRaw).symm))
-          split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2]; exact F1
-          · split at h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]
-              exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
-                markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
       · exact absurd h (by simp)
+      · rename_i stStored hStore
+        have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
+        have F1 : RecordsFrame st stStored := Fp.trans (storeObject Fp.invExt hStore
+          (by rw [Fp.views]; exact (congrArg recordViewOf hScRaw).symm))
+        split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2]; exact F1
+        · split at h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]
+            exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
+              markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
 
 /-- The unbind's run-queue stage: a requeue, an enqueue and its flag, or
 nothing. -/
@@ -495,45 +465,6 @@ theorem schedControlConfigure {core : CoreId} {vScId : SeLe4n.ValidObjId}
   rcases SchedContextOps.schedControlConfigure_ok_cases h with h | ⟨_, _, _, _, -, -, -, hM, h⟩
   · exact schedContextConfigure hInv h
   · exact (setThreadCpuAffinityWithMigration hInv hM).andThen fun h' => schedContextConfigure h' h
-
-/-! ### Priority inheritance -/
-
-/-- The boost's write: one thread's boost rewritten in place. -/
-theorem pipBoostWrite (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.pipBoostWrite st t) := by
-  unfold PriorityInheritance.pipBoostWrite
-  split
-  · rename_i x h _
-    dsimp only
-    split
-    · exact refl hInv
-    · refine rewriteObject_tcb h _ ?_ _ hInv
-      rfl
-  · exact refl hInv
-
-theorem updatePipBoostOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : RecordsFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  have P := pipBoostWrite st t hInv
-  P.trans (of_agreeOffRunLinks (PriorityInheritance.updatePipBoostOnCore_objectsAgreeOffRunLinks st c t)
-    ((updatePipBoostOnCore_replyViews_eq st c t hInv).trans P.replyViews.symm)
-    ((asid_of_onlyObjectsScheduler
-      (PriorityInheritance.updatePipBoostOnCore_onlyObjectsSchedulerDiffer st c t)).trans P.asid.symm)
-    (PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st c t hInv)
-    ((width_of_onlyObjectsScheduler
-      (PriorityInheritance.updatePipBoostOnCore_onlyObjectsSchedulerDiffer st c t)).trans P.width.symm))
-
-/-- The chain revert: one boost per link. -/
-theorem revertPriorityInheritance (st : SystemState) (t : SeLe4n.ThreadId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact refl hInv
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have F := updatePipBoostOnCore st Concurrency.bootCoreId t hInv
-    split
-    · exact F.trans (ih _ _ F.invExt)
-    · exact F
 
 end RecordsFrame
 

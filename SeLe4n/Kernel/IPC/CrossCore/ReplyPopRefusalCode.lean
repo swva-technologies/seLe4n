@@ -448,10 +448,9 @@ message's delivery), for a caller blocked on reply holding its reply object. -/
 theorem replyTransferOnCoreChecked_popRefused (ctx : LabelingContext)
     (replier c : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (msg : IpcMessage) (grant : Bool) (core : Concurrency.CoreId) (st : SystemState) (keep : Bool)
-    (ct : TCB) (ep : SeLe4n.ObjId) (server? : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (hT : st.getTcb? c = some ct) (hIpc : ct.ipcState = .blockedOnReply ep server?)
+    (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
+    (hT : st.getTcb? c = some ct) (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid) (hCRes : c.isReserved = false)
-    (hSV : ∀ x, server? = some x → x.isReserved = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hK : replyPopRefusalCode st rid c ≠ 0) :
@@ -467,13 +466,11 @@ theorem replyTransferOnCoreChecked_popRefused (ctx : LabelingContext)
   have hCV : (SeLe4n.ThreadId.toValid? c).isSome := by
     rw [SeLe4n.ThreadId.toValid?_isSome_iff]; simpa using hCRes
   obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp hCV
-  have hSV' : ∀ x, server? = some x → (SeLe4n.ThreadId.toValid? x).isSome := by
-    intro x hx; rw [SeLe4n.ThreadId.toValid?_isSome_iff]; simpa using hSV x hx
   have hD : ∀ m : IpcMessage, ¬ m.registers.size > maxMessageRegisters →
       endpointReplyCrossCoreDispatch replier c m core st keep =
         (st, .error (popRefusalError (replyPopRefusalCode st rid c))) := fun m hm =>
-    endpointReplyCrossCoreDispatch_popRefused st replier c server? ct ep rid rp m core keep _ cv hm
-      hTo hIpc hRO hCRes hLC hRo hcv hSV' hE
+    endpointReplyCrossCoreDispatch_popRefused st replier c ct ep rid rp m core keep _ cv hm
+      hTo hIpc hRO hCRes hLC hRo hcv hE
   unfold replyTransferOnCoreChecked
   split
   · next hF =>

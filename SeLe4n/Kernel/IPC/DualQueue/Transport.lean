@@ -2551,7 +2551,7 @@ noncomputable def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : Se
                   if (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome then
                     -- Call path: sender transitions to blockedOnReply, NOT ready
                     match storeTcbIpcStateAndMessage st' sender
-                        (.blockedOnReply endpointId (some receiver)) none with
+                        (.blockedOnReply endpointId) none with
                     | .error e => .error e
                     | .ok st'' =>
                         -- WS-SM SM6.D (#7.1 fold): link the dequeued caller (now
@@ -2564,11 +2564,8 @@ noncomputable def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : Se
                             | .error e => .error e
                             | .ok ((), stLinked) =>
                                 -- AK1-D: Atomic (ipcState := .ready, pendingMessage := senderMsg).
-                                -- WS-ZA ZA6.37: the caller now waits on the receiver, so it
-                                -- joins the receiver's reply-waiter queue, as the per-core
-                                -- receive links it (`linkReplyWaiter`).
                                 match storeTcbIpcStateAndMessage stLinked receiver .ready senderMsg with
-                                | .ok st''' => .ok (sender, st'''.linkReplyWaiter sender receiver)
+                                | .ok st''' => .ok (sender, st''')
                                 | .error e => .error e
                   else
                     match storeTcbIpcStateAndMessage st' sender .ready none with
@@ -2728,7 +2725,7 @@ noncomputable def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.Thre
                     -- Uses `storeTcbIpcStateAndMessage _ _ none` to set both
                     -- `ipcState` and `pendingMessage` in a single store.
                     match storeTcbIpcStateAndMessage st''' caller
-                        (.blockedOnReply endpointId (some receiver)) none with
+                        (.blockedOnReply endpointId) none with
                     | .error e => .error e
                     | .ok st4 =>
                         -- WS-SM SM6.D (#7.3 fold): link the caller to the Reply object
@@ -2736,12 +2733,10 @@ noncomputable def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.Thre
                         -- the stash, atomically (formerly the separate
                         -- `linkServerFirstCaller` dispatch step).  Fails closed when the
                         -- server provided no reply object.
-                        -- WS-ZA ZA6.37: and joins the receiver's reply-waiter queue,
-                        -- as the per-core call links it (`linkReplyWaiter`).
                         match SystemState.linkServerStashedReply caller receiver st4 with
                         | .error e => .error e
                         | .ok ((), st5) =>
-                            .ok ((), (removeRunnable st5 caller).linkReplyWaiter caller receiver)
+                            .ok ((), removeRunnable st5 caller)
           else
             match endpointQueuePopHead endpointId true st with
             | .error e => .error e
@@ -2795,7 +2790,7 @@ end-to-end; the former separate dispatch-layer consume is gone.
 `removeCallerReplyFrame` is total (`removeCallerReplyFrame_isOk`) — both its
 legs are — so the folded transition's error surface is exactly the delivery
 leg's. -/
-noncomputable def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReply (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) : Kernel Unit :=
   fun st =>
     -- WS-H12d/A-09: Enforce message payload bounds at send boundary
@@ -2805,80 +2800,26 @@ noncomputable def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.Thr
     | none => .error .objectNotFound
     | some tcb =>
         match tcb.ipcState with
-        | .blockedOnReply _ replyTarget =>
-            -- WS-H1/M-02: Validate replier is the authorized server.  The
-            -- gate is a deliberate hardening over seL4-MCS, whose
+        | .blockedOnReply _ =>
+            -- The reply capability is the authority, as in seL4-MCS, whose
             -- `doReplyTransfer` reads only the reply's `replyTCB`.
-            -- WS-ZA ZA6.34: a caller recording no server (`replyTarget =
-            -- none`) is one whose server's finalisation forgot it, and the
-            -- reply's holder answers it as seL4 does.  AK1-B (I-H02) had
-            -- failed this arm closed while `none` was assumed unreachable;
-            -- the server-finalise redesign makes it a reachable, defined
-            -- state, so it is delivered rather than refused.
-              if replyTarget.all (replier == ·) then
-                -- WS-L1/L1-B: Use _fromTcb to avoid redundant lookupTcb on same state
-                match storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
-                | .error e => .error e
-                | .ok st' =>
-                    -- WS-SM SM6.D (PR #827 #3 fold): tear down the answered
-                    -- caller↔Reply link atomically with the delivery
-                    -- (single-use, seL4-MCS).  The caller was woken `.ready`
-                    -- above, so clearing its `replyObject` preserves the
-                    -- `blockedOnReply ⇒ replyObject` clause.
-                    -- **WS-RM (`v0.35.6`)**: and the answered frame comes off its
-                    -- reply stack first (`removeCallerReplyFrame`, seL4's
-                    -- `reply_remove`) — the same step the cross-core spine runs,
-                    -- and the identity wherever the answered frame is a head.
-                    -- WS-ZA ZA6.37: and the answered caller leaves its server's
-                    -- reply-waiter queue, as the per-core reply unlinks it
-                    -- (`unlinkReplyWaiterOpt`).
-                    match tcb.replyObject with
-                    | some rid =>
-                        match removeCallerReplyFrame target rid (ensureRunnable st' target) with
-                        | .error e => .error e
-                        | .ok ((), st'') => .ok ((), st''.unlinkReplyWaiterOpt target replyTarget)
-                    | none => .ok ((), (ensureRunnable st' target).unlinkReplyWaiterOpt target replyTarget)
-              else .error .replyCapInvalid
+            -- WS-L1/L1-B: Use _fromTcb to avoid redundant lookupTcb on same state
+            match storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
+            | .error e => .error e
+            | .ok st' =>
+                -- WS-SM SM6.D (PR #827 #3 fold): tear down the answered
+                -- caller↔Reply link atomically with the delivery
+                -- (single-use, seL4-MCS).  The caller was woken `.ready`
+                -- above, so clearing its `replyObject` preserves the
+                -- `blockedOnReply ⇒ replyObject` clause.
+                -- **WS-RM (`v0.35.6`)**: and the answered frame comes off its
+                -- reply stack first (`removeCallerReplyFrame`, seL4's
+                -- `reply_remove`) — the same step the cross-core spine runs,
+                -- and the identity wherever the answered frame is a head.
+                match tcb.replyObject with
+                | some rid => removeCallerReplyFrame target rid (ensureRunnable st' target)
+                | none => .ok ((), ensureRunnable st' target)
         | _ => .error .replyCapInvalid
-
-/-- The reply's frame-removal leg followed by the reply-waiter unlink: a
-successful step factors through a successful `removeCallerReplyFrame`. -/
-theorem removeCallerReplyFrame_unlink_ok {target : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
-    {s? : Option SeLe4n.ThreadId} {st st' : SystemState}
-    (h : (match removeCallerReplyFrame target rid st with
-      | .error e => .error e
-      | .ok ((), st'') => .ok ((), st''.unlinkReplyWaiterOpt target s?)) =
-        (.ok ((), st') : Except KernelError (Unit × SystemState))) :
-    ∃ st'', removeCallerReplyFrame target rid st = .ok ((), st'') ∧
-      st' = st''.unlinkReplyWaiterOpt target s? := by
-  cases hR : removeCallerReplyFrame target rid st with
-  | error e => simp [hR] at h
-  | ok p =>
-    obtain ⟨⟨⟩, st''⟩ := p
-    simp only [hR, Except.ok.injEq, Prod.mk.injEq, true_and] at h
-    exact ⟨st'', rfl, h.symm⟩
-
-/-- The reply's delivery leg followed by the reply-waiter unlink: a successful
-step factors through a successful delivery (the frame removal when the caller
-holds a Reply, the identity otherwise). -/
-theorem replyDelivery_unlink_ok {target : SeLe4n.ThreadId} {ro : Option SeLe4n.ReplyId}
-    {s? : Option SeLe4n.ThreadId} {st st' : SystemState}
-    (h : (match ro with
-      | some rid =>
-          match removeCallerReplyFrame target rid st with
-          | .error e => .error e
-          | .ok ((), st'') => .ok ((), st''.unlinkReplyWaiterOpt target s?)
-      | none => .ok ((), st.unlinkReplyWaiterOpt target s?)) =
-        (.ok ((), st') : Except KernelError (Unit × SystemState))) :
-    ∃ st'', (match ro with
-        | some rid => removeCallerReplyFrame target rid st
-        | none => .ok ((), st)) = .ok ((), st'') ∧
-      st' = st''.unlinkReplyWaiterOpt target s? := by
-  cases ro with
-  | none =>
-    simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
-    exact ⟨st, rfl, h.symm⟩
-  | some rid => exact removeCallerReplyFrame_unlink_ok h
 
 /-- WS-H12a: endpointReplyRecv now uses endpointReceiveDual instead of legacy
 endpointAwaitReceive. After completing the reply, the receiver enters the
@@ -2907,42 +2848,34 @@ noncomputable def endpointReplyRecv
     | none => .error .objectNotFound
     | some tcb =>
         match tcb.ipcState with
-        | .blockedOnReply _ expectedReplier =>
-            -- WS-H1/M-02: Validate receiver is the authorized replier,
-            -- symmetric to `endpointReply`: a caller recording no server
-            -- (WS-ZA ZA6.34, its server finalised) is answered as seL4-MCS's
-            -- `doReplyTransfer` answers it.
-              if expectedReplier.all (receiver == ·) then
-                -- WS-L1/L1-B: Use _fromTcb to avoid redundant lookupTcb on same state
-                match storeTcbIpcStateAndMessage_fromTcb st replyTarget tcb .ready (some msg) with
+        | .blockedOnReply _ =>
+            -- The reply capability is the authority, as in seL4-MCS.
+            -- WS-L1/L1-B: Use _fromTcb to avoid redundant lookupTcb on same state
+            match storeTcbIpcStateAndMessage_fromTcb st replyTarget tcb .ready (some msg) with
+            | .error e => .error e
+            | .ok st' =>
+                let st'' := ensureRunnable st' replyTarget
+                -- WS-SM SM6.D (PR #827 #3 fold): the reply leg tears down the
+                -- answered caller↔Reply link atomically (single-use), keyed on
+                -- the caller's own `replyObject` (no-op when unlinked) —
+                -- freeing the prior Reply *before* the receive leg so a
+                -- server-supplied `replyId` naming the same object passes the
+                -- stash/link admission (faithful seL4-MCS one-object reuse).
+                -- **WS-RM (`v0.35.6`)**: and the frame comes off its stack
+                -- first, which is also what makes the freed Reply linkable
+                -- again — `Reply.isFree` reads both links, so a frame still
+                -- named from above could not be reused even once consumed.
+                match (match tcb.replyObject with
+                    | some rid => removeCallerReplyFrame replyTarget rid st''
+                    | none => .ok ((), st'')) with
                 | .error e => .error e
-                | .ok st' =>
-                    let st'' := ensureRunnable st' replyTarget
-                    -- WS-SM SM6.D (PR #827 #3 fold): the reply leg tears down the
-                    -- answered caller↔Reply link atomically (single-use), keyed on
-                    -- the caller's own `replyObject` (no-op when unlinked) —
-                    -- freeing the prior Reply *before* the receive leg so a
-                    -- server-supplied `replyId` naming the same object passes the
-                    -- stash/link admission (faithful seL4-MCS one-object reuse).
-                    -- **WS-RM (`v0.35.6`)**: and the frame comes off its stack
-                    -- first, which is also what makes the freed Reply linkable
-                    -- again — `Reply.isFree` reads both links, so a frame still
-                    -- named from above could not be reused even once consumed.
-                    match (match tcb.replyObject with
-                        | some rid => removeCallerReplyFrame replyTarget rid st''
-                        | none => .ok ((), st'')) with
+                | .ok ((), st3) =>
+                    -- WS-H12a: Full dual-queue receive path after reply
+                    -- WS-SM SM6.D (#7.1 fold): the receive leg threads the
+                    -- server-supplied reply object for the next caller.
+                    match endpointReceiveDual endpointId receiver replyId st3 with
                     | .error e => .error e
-                    | .ok ((), st3) =>
-                        -- WS-H12a: Full dual-queue receive path after reply
-                        -- WS-SM SM6.D (#7.1 fold): the receive leg threads the
-                        -- server-supplied reply object for the next caller.
-                        -- WS-ZA ZA6.37: the answered caller leaves its server's
-                        -- reply-waiter queue first, as `endpointReply` unlinks it.
-                        match endpointReceiveDual endpointId receiver replyId
-                            (st3.unlinkReplyWaiterOpt replyTarget expectedReplier) with
-                        | .error e => .error e
-                        | .ok (_, st4) => .ok ((), st4)
-              else .error .replyCapInvalid
+                    | .ok (_, st4) => .ok ((), st4)
         | _ => .error .replyCapInvalid
 
 
@@ -2956,8 +2889,8 @@ noncomputable def endpointReplyRecv
 --
 -- The invariant holds because ALL production paths that create `blockedOnReply`
 -- set an explicit `replyTarget`:
--- - `endpointCall` (line 1737): `.blockedOnReply endpointId (some receiver)`
--- - `endpointReceiveDual` call path (line 1655): `.blockedOnReply endpointId (some receiver)`
+-- - `endpointCall` (line 1737): `.blockedOnReply endpointId`
+-- - `endpointReceiveDual` call path (line 1655): `.blockedOnReply endpointId`
 
 -- AJ1-C (M-02): Pre-send receiver linking. The theorem
 -- `endpointQueuePopHead_returns_head` (IPC/Invariant/Defs.lean) proves that

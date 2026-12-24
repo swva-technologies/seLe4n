@@ -27,10 +27,10 @@ encodes the hardware assumptions that the abstract kernel model relies on:
 
 ## Status
 
-AI6-E (L-24): Substantive runtime contract implementing 6-condition register
+AI6-E (L-24): Substantive runtime contract implementing 5-condition register
 consistency checks: (1) register-context match, (2) dequeue-on-dispatch
-readiness, (3) time-slice positivity, (4) IPC readiness, (5) EDF
-compatibility, and (6) budget sufficiency validation. These predicates
+readiness, (3) time-slice positivity, (4) IPC readiness, and (5) budget
+sufficiency validation. These predicates
 are well-typed and decidable, enabling non-vacuous `AdapterProofHooks`
 for both `preserveWriteRegister` and `preserveContextSwitch` on the
 production contract. Full hardware validation against actual RPi5 behavior
@@ -62,10 +62,7 @@ predicates:
    is not blocked on any IPC operation, enabling derivation of
    `currentNotEndpointQueueHead` and `currentNotOnNotificationWaitList`
    from the IPC invariants)
-5. **EDF compatibility**: `tcb.deadline.toNat == 0` (zero-deadline threads
-   trivially satisfy `edfCurrentHasEarliestDeadline`; the scheduler always
-   clears deadlines before dispatch on RPi5)
-6. **Budget sufficiency**: if the thread is SchedContext-bound, the bound
+5. **Budget sufficiency**: if the thread is SchedContext-bound, the bound
    SchedContext has `budgetRemaining > 0`
 
 This comprehensive check enables non-vacuous `AdapterProofHooks` for both
@@ -106,7 +103,7 @@ def budgetSufficientCheck (st' : SystemState) (tcb : TCB) : Bool :=
 
     When `scheduler.current = some tid`:
     - If the object is a TCB: checks register match, dequeue-on-dispatch,
-      time-slice positivity, IPC readiness, EDF compatibility, and budget.
+      time-slice positivity, IPC readiness, and budget.
     - If the object is missing or not a TCB: returns `false` (contract violation).
 
     LOW-05 / Y2-B: The pre-state parameter `_st` is retained for signature
@@ -128,9 +125,6 @@ def registerContextStableCheck (_st st' : SystemState) : Bool :=
       -- IPC readiness (AG7-D): enables derivation of currentNotEndpointQueueHead
       -- and currentNotOnNotificationWaitList from pre-state IPC invariants
       (decide (tcb.ipcState = .ready)) &&
-      -- EDF compatibility: zero deadline trivially satisfies earliest-deadline
-      -- ordering (AG7-D)
-      (tcb.deadline.toNat == 0) &&
       -- Budget sufficiency (AG7-D)
       budgetSufficientCheck st' tcb
     | none => false
@@ -358,11 +352,11 @@ theorem registerContextStableCheck_register_match
     st'.machine.regs = tcb.registerContext := by
   unfold registerContextStableCheck SystemState.getTcb? at hStable
   simp only [hCur, hObj, Bool.and_eq_true] at hStable
-  exact beq_iff_eq.mp hStable.1.1.1.1.1
+  exact beq_iff_eq.mp hStable.1.1.1.1
 
 /-- AN7-C: Dequeue-on-dispatch conjunct — when the check passes the current
     thread is NOT on the boot core's run queue, read from its own run-queue
-    links (a runnable-queue membership would violate EDF dispatch semantics). -/
+    links (a runnable-queue membership would violate dequeue-on-dispatch). -/
 theorem registerContextStableCheck_dequeue_on_dispatch
     (st st' : SeLe4n.Model.SystemState)
     (tid : SeLe4n.ThreadId) (tcb : SeLe4n.Model.TCB)
@@ -372,7 +366,7 @@ theorem registerContextStableCheck_dequeue_on_dispatch
     tcb.runCoreCode ≠ bootCoreId.val := by
   unfold registerContextStableCheck SystemState.getTcb? at hStable
   simp only [hCur, hObj, Bool.and_eq_true] at hStable
-  have h := hStable.1.1.1.1.2
+  have h := hStable.1.1.1.2
   simpa using h
 
 /-- AN7-C: Time-slice positivity conjunct — the dispatched TCB's time slice
@@ -386,7 +380,7 @@ theorem registerContextStableCheck_timeSlice_positive
     tcb.timeSlice > 0 := by
   unfold registerContextStableCheck SystemState.getTcb? at hStable
   simp only [hCur, hObj, Bool.and_eq_true] at hStable
-  have h := hStable.1.1.1.2
+  have h := hStable.1.1.2
   exact decide_eq_true_eq.mp h
 
 /-- AN7-C: IPC readiness conjunct — the dispatched TCB's IPC state is
@@ -400,22 +394,8 @@ theorem registerContextStableCheck_ipcReady
     tcb.ipcState = .ready := by
   unfold registerContextStableCheck SystemState.getTcb? at hStable
   simp only [hCur, hObj, Bool.and_eq_true] at hStable
-  have h := hStable.1.1.2
-  exact beq_iff_eq.mp (by simpa using h)
-
-/-- AN7-C: EDF compatibility conjunct — the dispatched TCB's deadline is
-    zero (trivially earliest among any EDF ordering). -/
-theorem registerContextStableCheck_edfCompatible
-    (st st' : SeLe4n.Model.SystemState)
-    (tid : SeLe4n.ThreadId) (tcb : SeLe4n.Model.TCB)
-    (hCur : (st'.scheduler.currentOnCore bootCoreId) = some tid)
-    (hObj : st'.objects[tid.toObjId]? = some (.tcb tcb))
-    (hStable : registerContextStableCheck st st' = true) :
-    tcb.deadline.toNat = 0 := by
-  unfold registerContextStableCheck SystemState.getTcb? at hStable
-  simp only [hCur, hObj, Bool.and_eq_true] at hStable
   have h := hStable.1.2
-  exact beq_iff_eq.mp h
+  exact beq_iff_eq.mp (by simpa using h)
 
 /-- AN7-C: Budget sufficiency conjunct — the dispatched TCB's
     `budgetSufficientCheck` passes.  Combined with AK9-E, this fails closed

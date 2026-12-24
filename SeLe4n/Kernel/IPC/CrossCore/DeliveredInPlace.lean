@@ -10,7 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationSignal
 # The delivered message written straight into the receiver's registers
 
 WS-ZA ZA4.7.  The specification's call and reply wake the receiver holding the
-message (`pendingMessage := some msg`), walk the priority chain, and then stage
+message (`pendingMessage := some msg`) and then stage
 the message into the receiver's return frame, dropping it
 (`Architecture.stageDeliveredMessage`).  A message of at most four words writes
 no IPC-buffer word, so its whole delivery is the frame.  The holding write
@@ -118,11 +118,11 @@ theorem holdMessage_receiverReady (msg : IpcMessage) :
   let s2 := (storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode)).updateTcb r
     receiverReady
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
-  let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+  let s5 := (s3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
     (replyWithCaller caller)
   let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
-  (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
+  (removeRunnableOnCore s7 caller core)
 
 /-- **The call rendezvous holds its message in one write**: the receiver woken
 with the message is the receiver woken without it, the message written in
@@ -148,12 +148,12 @@ theorem storeCallRendezvous_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjI
   rw [hHold, determineTargetCore_msg, enqueueRunnableOnCore_msg _ _ _ _ _ _ _]
   generalize enqueueRunnableOnCore s2 (determineTargetCore s2 r) r = s3
   rw [updateTcb_msg _ _ _ _ _ _ _ (fun h => absurd h hNe)]
-  generalize s3.updateTcb caller (callCallerTcb endpointId r) = s4
+  generalize s3.updateTcb caller (callCallerTcb endpointId) = s4
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)]
   generalize s4.modifyObject rid.toObjId (replyWithCaller caller) = s5
   rw [updateTcb_msg _ _ _ _ _ _ _ (fun h => absurd h hNe)]
   generalize s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s6
-  rw [updateTcb_msg _ _ _ _ _ _ _ ?_, removeRunnableOnCore_msg, linkReplyWaiter_msg]
+  rw [updateTcb_msg _ _ _ _ _ _ _ ?_, removeRunnableOnCore_msg]
   intros; rfl
 
 /-- The fallback of a delivery: the message built and held, as the
@@ -167,7 +167,7 @@ on this path, never shared with the frame's reads. -/
       badge := SeLe4n.Badge.opt badgeWord badged })
 
 /-- **The call rendezvous, delivered**: the receiver woken without the message,
-the priority walk, then the message's frame written into the receiver's saved
+then the message's frame written into the receiver's saved
 registers.  The message is built only where the receiver is, unexpectedly, not
 ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
 @[noinline] def performCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -175,8 +175,7 @@ ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1
+  let X := (storeCallRendezvousReady st endpointId caller r nextCode rid core)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
@@ -197,8 +196,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
       performCallDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDelivered
-  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
@@ -212,38 +210,10 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
   ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
 
-/-- `storeReplyRendezvous` with the caller woken holding no message. -/
-@[noinline] def storeReplyRendezvousReady (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : SystemState :=
-  (storeReplyLegReady st c rid).unlinkReplyWaiter c server
-
-theorem storeReplyRendezvous_eq_hold (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) :
-    storeReplyRendezvous st c server rid msg =
-      (storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg) := by
-  unfold storeReplyRendezvous storeReplyRendezvousReady storeReplyLeg storeReplyLegReady
-  dsimp only
-  have hHold : st.updateTcb c (callReceiverTcb msg) =
-      (st.updateTcb c receiverReady).mapTcbInPlace c (holdMessage msg) := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
-      SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_mapTcbInPlace,
-      holdMessage_receiverReady]
-  generalize st.updateTcb c receiverReady = s1 at hHold
-  rw [hHold, determineTargetCore_msg, enqueueRunnableOnCore_msg _ _ _ _ _ _ _]
-  generalize enqueueRunnableOnCore s1 (determineTargetCore s1 c) c = s2
-  rw [cutReplyFrameOutOrSelfInPlace_mapTcbInPlace]
-  generalize cutReplyFrameOutOrSelfInPlace s2 rid = s2
-  rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)]
-  generalize s2.modifyObject rid.toObjId replyConsumedObject = s3
-  rw [updateTcb_msg _ _ _ _ _ _ _ ?_, unlinkReplyWaiter_msg]
-  intros; rfl
-
-
-/-- The reply leg holding a message is the leg woken holding none, then the
-message held. -/
 theorem storeReplyLeg_eq_hold (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) :
-    storeReplyLeg st c rid msg = (storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg) := by
+    storeReplyLeg st c rid msg =
+      (storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg) := by
   unfold storeReplyLeg storeReplyLegReady
   dsimp only
   have hHold : st.updateTcb c (callReceiverTcb msg) =
@@ -287,14 +257,14 @@ theorem donationChainFrame_of_mapTcbInPlace_rev (st : SystemState) (t : SeLe4n.T
     · exact h
 
 /-- **The reply leg with the caller woken holding no message keeps the
-donation chain**, on a caller recording no server whose reply object heads no
-frame: it is the message-carrying leg less one TCB write
+donation chain**, on a caller whose reply object heads no
+context: it is the message-carrying leg less one TCB write
 (`storeReplyLeg_eq_hold`), which touches no Reply and no SchedContext. -/
 theorem storeReplyLegReady_preserves_donationChainWellFormed (st : SystemState)
     (c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (core : Concurrency.CoreId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
     (hG : replyWakesInPlace st c ct rid = true)
     (hObjInv : st.objects.invExt)
@@ -304,59 +274,6 @@ theorem storeReplyLegReady_preserves_donationChainWellFormed (st : SystemState)
     { registers := #[] } core (by simp) hT hIpc hRO hG hObjInv hChain
   rw [storeReplyLeg_eq_hold _ _ _ _] at h
   exact donationChainWellFormed_of_frame (donationChainFrame_of_mapTcbInPlace_rev _ _ _) h
-
-/-- **The in-place reply keeps the donation chain**, its caller woken with no
-message held: the reply that holds the message keeps it
-(`storeReplyRendezvous_preserves_donationChainWellFormed`), and the message is
-one TCB write on top of this state (`storeReplyRendezvous_eq_hold`), which
-touches no Reply and no SchedContext. -/
-theorem storeReplyRendezvousReady_preserves_donationChainWellFormed (st : SystemState)
-    (c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (core : Concurrency.CoreId)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hG : replyWakesInPlace st c ct rid = true)
-    (hObjInv : st.objects.invExt)
-    (hChain : donationChainWellFormed st) :
-    donationChainWellFormed (storeReplyRendezvousReady st c server rid) := by
-  have h := storeReplyRendezvous_preserves_donationChainWellFormed st c server ct ep rid
-    { registers := #[] } core (by simp) hT hIpc hRO hG hObjInv hChain
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _] at h
-  exact donationChainWellFormed_of_frame (donationChainFrame_of_mapTcbInPlace_rev _ _ _) h
-
-/-- **The reply, delivered**: the caller woken without the message, the
-server's priority walk, then the reply's frame written into the caller's saved
-registers. -/
-@[noinline] def performReplyDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (storeReplyRendezvousReady st c server rid) server core).1
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
-
-/-- **The reply rendezvous is the delivered one** for a message of at most four
-words. -/
-theorem performReplyRendezvous_eq_delivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
-    performReplyRendezvous st c server rid
-        { registers := Architecture.regMessageBody layout rf len,
-          badge := SeLe4n.Badge.opt badgeWord badged }
-        core =
-      performReplyDelivered st c server rid layout rf len badgeWord badged core := by
-  unfold performReplyRendezvous performReplyDelivered
-  rw [Architecture.regMessageFrameW_eq, storeReplyRendezvous_eq_hold _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
 
 /-- A call rendezvous carrying more than four words: held and staged as the
 specification does.  Out of line, so the woken receiver it names is built only
@@ -385,45 +302,6 @@ longer one is held and staged as the specification does
       core
   else callRendezvousStaged st endpointId caller r nextCode rid layout rf len
     (SeLe4n.Badge.opt badgeWord badged) core
-
-/-- The rendezvous of a reply longer than four words, its message read from the
-registers where it runs.  Out of line: the read (`Architecture.regMessageBody`)
-is a closure over the register file, and an inlined copy lets the compiler
-build that closure at the entry of every arm that inlines the rendezvous, on
-its in-place paths too. -/
-@[noinline] def performReplyRendezvousRegs (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
-  performReplyRendezvous st c server rid
-    { registers := Architecture.regMessageBody layout rf len,
-      badge := SeLe4n.Badge.opt badgeWord badged } core
-
-/-- The checked reply arm's rendezvous: a reply of at most four words is
-delivered straight into the caller's registers (`performReplyDelivered`). -/
-@[inline] def replyRendezvousDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
-  if Architecture.regMessageLength layout len ≤ 4 then
-    performReplyDelivered st c server rid layout rf len badgeWord badged core
-  else performReplyRendezvousRegs st c server rid layout rf len badgeWord badged core
-
-theorem replyRendezvousDelivered_eq (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) :
-    replyRendezvousDelivered st c server rid layout rf len badgeWord badged core =
-      performReplyRendezvous st c server rid
-        { registers := Architecture.regMessageBody layout rf len,
-          badge := SeLe4n.Badge.opt badgeWord badged }
-        core := by
-  unfold replyRendezvousDelivered
-  split
-  · next hSz => exact (performReplyRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ _ hSz).symm
-  · rfl
 
 /-! ### Send -/
 

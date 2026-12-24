@@ -33,22 +33,15 @@ open SeLe4n.Kernel.Concurrency (CoreId
 
 open SeLe4n.Kernel.SchedContext.PriorityManagement in
 /-- **The cores the live `.tcbSetPriority` / `.tcbSetMCPriority` may write** — the
-target's home core, where its run-queue bucket migrates; the executing core,
-which runs the demotion's preemption point inline; and, when the target is
-reply-blocked on a server, the home cores of the inheritance chain the change
-re-walks (`waiterChainWriteSet`).  A remote preemption is posted as an SGI, so
-the set over-approximates by one core there.
-
-The chain segment is read from the **pre-state**, though the walk runs after the
-priority write: the write moves neither a home core nor a blocking edge, so the
-two name the same cores (`priorityChangeMid_chainShape`).
+target's home core, where its run-queue bucket migrates, and the executing core,
+which runs the demotion's preemption point inline.  A remote preemption is posted
+as an SGI, so the set over-approximates by one core there.
 
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.167`. -/
 def priorityControlWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List CoreId :=
-  [determineTargetCore st tid, executingCore] ++
-    waiterChainWriteSet st tid executingCore st.objects.size
+  [determineTargetCore st tid, executingCore]
 
 /-- `v0.35.167`: the model-level preemption seam writes no replenish queue — it
 either returns its input or runs the reschedule handler, which writes run queues
@@ -85,7 +78,7 @@ theorem applyPriorityChangeOnCore_replenishQueueOnCore (st st' : SystemState)
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
   rw [priorityRescheduleOnCore_replenishQueueOnCore _ st' _ executingCore shouldPreempt
-      sgi c h, PriorityInheritance.repropagateFromWaiter_replenishQueueOnCore,
+      sgi c h,
     markKeyChangeFor_replenishQueueOnCore,
     SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_replenishQueueOnCore]
   obtain ⟨objs, hEq⟩ :=

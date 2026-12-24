@@ -72,12 +72,6 @@ theorem restoreToReadyCancelled (st : SystemState) (t : SeLe4n.ThreadId)
   of_shrink (chainObjectsKept.updateTcb st t _ hInv).linksShrink
     (RecordsStep.restoreToReadyCancelled st t hInv).invExt
 
-theorem unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : LendersFrame st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact refl hInv
-  | some s => exact unlinkReplyWaiter st w s hInv
-
 theorem cutThreadReplyFrameOut (st : SystemState) (t : TCB) (hInv : st.objects.invExt) :
     LendersFrame st (SeLe4n.Kernel.cutThreadReplyFrameOut st t) :=
   of_shrink (cutThreadReplyFrameOut_linksShrink st t hInv)
@@ -101,12 +95,6 @@ theorem cutCancelledCallerHead (st : SystemState) (t : TCB) (hInv : st.objects.i
     · exact .refl _
     · exact cutHeadFrameKeepingContext_linksShrink st _ hInv
   · exact .refl _
-
-theorem propagatePipChainCrossCore (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    LendersFrame st (PriorityInheritance.propagatePipChainCrossCore st t ec fuel).1 :=
-  of_kept (chainObjectsKept.propagatePipChainCrossCore st t ec fuel hInv)
-    (RecordsFrame.propagatePipChainCrossCore st t ec fuel hInv)
 
 end LendersFrame
 
@@ -134,13 +122,12 @@ theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact of_frame ((LendersFrame.removeFromBlockingEndpoint st t e hInv).andThen fun h =>
       LendersFrame.restoreToReadyCancelled _ t h)
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st t tcb hB]
     exact (returnDonationToCancelledCaller st t tcb hInv).andThen fun h => of_frame
       (((LendersFrame.cutThreadReplyFrameOut _ tcb h).andThen fun h =>
         LendersFrame.restoreToReadyCancelled _ t h).andThen fun h =>
-          (LendersFrame.consumeReplyLink _ t tcb h).andThen fun h =>
-            LendersFrame.unlinkReplyWaiterOpt _ t _ h)
+          LendersFrame.consumeReplyLink _ t tcb h)
   | blockedOnNotification n =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact of_frame ((LendersFrame.removeFromNotificationWaitQueue st t hInv).andThen fun h =>
@@ -153,23 +140,14 @@ theorem cancelIpcKeepingContexts (st : SystemState) (t : SeLe4n.ThreadId) (tcb :
     LendersStep ctx st (Lifecycle.Suspend.cancelIpcKeepingContexts st t tcb) :=
   (LendersFrame.cutCancelledCallerHead st tcb hInv).andThenStep fun h => cancelIpcBlocking _ t tcb h
 
-/-- The suspend's cancel and its priority revert. -/
-theorem suspendCancelRevert (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB) (ec : CoreId)
-    (hInv : st.objects.invExt) :
-    LendersStep ctx st (Lifecycle.Suspend.suspendCancelRevert st t tcb ec) := by
-  unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-  · exact (cancelIpcKeepingContexts st t tcb hInv).andThen fun h =>
-      of_frame (LendersFrame.propagatePipChainCrossCore _ _ ec _ h)
-  · exact cancelIpcKeepingContexts st t tcb hInv
-
 /-- **A reply holder's cancel** (seL4-MCS `cancelIPC` on the reply's holder):
-the suspend's cancel and revert, then the `Inactive` write. -/
-theorem cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId) (ec : CoreId)
+the suspend's cancel, then the `Inactive` write. -/
+theorem cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
-    LendersStep ctx st (SeLe4n.Kernel.cancelReplyHolder st holder ec) := by
-  rcases cancelReplyHolder_cases st holder ec with e | ⟨tcb, -, -, e⟩ <;> rw [e]
+    LendersStep ctx st (SeLe4n.Kernel.cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, -, -, e⟩ <;> rw [e]
   · exact refl hInv
-  · exact (suspendCancelRevert st holder tcb ec hInv).andThen fun h =>
+  · exact (cancelIpcKeepingContexts st holder tcb hInv).andThen fun h =>
       of_frame (LendersFrame.of_shrink (chainObjectsKept.updateTcb _ holder _ h).linksShrink
         (SystemState.updateTcb_preserves_objects_invExt _ _ _ h))
 

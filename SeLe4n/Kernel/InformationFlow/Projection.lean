@@ -266,14 +266,10 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- (donation chain state), not security-relevant observable state. Donation
       -- chain changes (returnDonatedSchedContext) modify only this field and must
       -- not leak through the NI projection.
-      -- AJ2-B (M-11): Strip pipBoost — cross-domain PIP boost reflects blocking
-      -- relationships and could leak timing information across security domains.
-      -- A thread's effective priority boost is an internal scheduling detail,
-      -- not a security-relevant observable property.
       -- WS-SM SM5.B (NI-M01 lineage, PR #805 review P2-4): Strip cpuAffinity —
       -- per-thread CPU *placement* is a scheduler resource-management decision
       -- (which physical core runs the thread), structurally the same class as
-      -- schedContextBinding and pipBoost above, not part of the thread's
+      -- schedContextBinding above, not part of the thread's
       -- observable logical identity for IPC/capability purposes.  Two states
       -- differing only by a (high/scheduler-driven) affinity change must project
       -- to the *same* low object, or the NI projection would leak cross-domain
@@ -286,7 +282,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- Reply object a blocked caller is waiting on.  Linking a high caller to a
       -- low-visible thread (or the cross-domain Call→Reply rendezvous) would
       -- otherwise change the low projection and leak the reply-object identity.
-      -- Structurally erased — same class as `schedContextBinding`/`pipBoost`
+      -- Structurally erased — same class as `schedContextBinding`
       -- above (internal IPC/donation plumbing, not the thread's observable
       -- logical identity).  The matching `Reply.caller` back-link is erased by
       -- the `.reply` arm below.
@@ -303,7 +299,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                              threadWordShown ctx observer tcb.scBindingOwnerCode then
                            tcb.scBindingOwnerCode
                          else 0,
-                       pipBoostCode := SeLe4n.Priority.optCode none, pendingMessage := none, timedOut := false,
+                       pendingMessage := none, timedOut := false,
                        replyObjectCode := 0,
                        pendingReceiveReplyCode := 0,
                        -- WS-BP BP7.9: the saved FP/SIMD context is the thread's
@@ -319,14 +315,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        -- own projection carries what an observer may see of
                        -- the run queue.
                        runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0,
-                       runNextCode := 0, runBucketPrevCode := 0,
-                       runBucketNextCode := 0,
-                       -- WS-ZA ZA4.6: the reply-waiter links and ends name the
-                       -- callers reply-blocked on the same server, whatever
-                       -- their domain; erased as `pipBoost`, which they feed,
-                       -- and `replyObject` are.
-                       replyWaiterPrevCode := 0, replyWaiterNextCode := 0,
-                       replyWaitersHeadCode := 0, replyWaitersCount := 0,
+                       runNextCode := 0,
                        -- WS-ZA ZA4.7: a blocked sender's badge, grant bit and
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/
@@ -367,10 +356,11 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- push writes this head, and an un-erased head would make a high caller's
       -- Call visible through a low-visible scheduling context.
       --
-      -- **WS-ZA ZA6.3 / ZA6.30**: strip the release-queue successor link —
-      -- `releaseNextCode` (seL4-MCS's intrusive release-queue successor).  One
-      -- core's release queue interleaves contexts of every domain, so a low
-      -- context's successor link can name a high context; it is erased as the
+      -- **WS-ZA ZA6.3 / ZA6.30**: strip the release-queue links —
+      -- `releaseNextCode` and `releasePrevCode` (seL4-MCS's intrusive
+      -- release-queue neighbours).  One core's release queue interleaves
+      -- contexts of every domain, so a low context's neighbour can be a high
+      -- context; the links are erased as the
       -- run-queue links are on the TCB arm (WS-ZA ZA4.5).  The context's own
       -- membership is kept: `releaseCoreCode` (the core whose queue holds it)
       -- and `releaseAt` (its release time, its place in that queue).  So each
@@ -387,6 +377,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                                 else 0,
                               scReplyCode := 0,
                               releaseNextCode := 0,
+                              releasePrevCode := 0,
                               -- The notification link (seL4-MCS's
                               -- `scNotification`) names a notification of any
                               -- domain; erased with the notification's own end.
@@ -1407,7 +1398,7 @@ non-observable preserves `projectCurrent`. `projectCurrent` returns
 `scheduler.current = none`. So when the previous current was already
 being projected as `none`, clearing it leaves the projection unchanged.
 
-This is the helper used by `schedContextUnbind` and `suspendThread` when
+This is the helper used by `schedContextUnbind` and `suspendThreadOnCore` when
 they clear `current` before rescheduling. Only `projectCurrent` and
 `projectMachineRegs` read `scheduler.current`; both produce `none` when
 current is high or absent. -/

@@ -40,7 +40,7 @@ disjunct (`sp preserved ∨ context switch in progress`).
 The restrictive contract still denies all register writes
 (`registerContextStable := False`), so proof hooks remain vacuously correct
 for the write path. A future context-switch-aware adapter (closed by
-AN9-D — DEF-C-M04 suspendThread atomicity — per
+AN9-D — DEF-C-M04 suspend atomicity — per
 WS-AN's closure, `docs/REGISTERED_DEBT.md`) will combine register-
 file load with `scheduler.current` update atomically, enabling proof
 hooks for the production contract.
@@ -144,7 +144,7 @@ private theorem registerContextStable_writeRegister_contextMatch
       simp only [writeRegisterState, hCurr, hObj] at hStable
       -- hStable : (regs == ctx && ...) = true; Bool.and_eq_true decomposes
       simp only [Bool.and_eq_true] at hStable
-      exact hStable.1.1.1.1.1
+      exact hStable.1.1.1.1
     | some (.endpoint _) | some (.notification _) | some (.cnode _) |
       some (.vspaceRoot _) | some (.schedContext _) | some (.untyped _) | some (.reply _) |
       some (.frame _) | some (.pageTable _) | some (.asidPool _) | none =>
@@ -198,11 +198,11 @@ def rpi5ProductionAdapterProofHooks :
     | some tcb =>
       simp only [hTcb, Bool.and_eq_true] at hStable
       have hRegs : (newRegs == tcb.registerContext) = true :=
-        hStable.1.1.1.1.1
+        hStable.1.1.1.1
       -- The check reads the thread's own run-queue links; the link agreement
       -- (the bundle's last conjunct) carries that to the abstract queue.
       have hNotRunnable : newTid ∉ st.scheduler.runnable := by
-        have h := hStable.1.1.1.1.2
+        have h := hStable.1.1.1.2
         have hR : st.runQueueRefined := hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
         intro hMem
         have hC : (st.scheduler.runQueueOnCore bootCoreId).contains newTid = true :=
@@ -214,16 +214,14 @@ def rpi5ProductionAdapterProofHooks :
         simp at h hC
         exact h hC
       have hTimeSlice : tcb.timeSlice > 0 := by
-        have h := hStable.1.1.1.2; simp at h; exact h
+        have h := hStable.1.1.2; simp at h; exact h
       have hIpcReady : tcb.ipcState = .ready := by
-        have h := hStable.1.1.2; exact eq_of_beq (by simpa using h)
-      have hDeadline : tcb.deadline.toNat = 0 := by
-        have h := hStable.1.2; exact eq_of_beq h
+        have h := hStable.1.2; exact eq_of_beq (by simpa using h)
       have hBudgetPost : currentBudgetPositive (contextSwitchState newTid newRegs st) :=
         registerContextStableCheck_budget newTid newRegs st tcb h0 hTcb hRaw
       exact contextSwitchState_preserves_proofLayerInvariantBundle
         newTid newRegs st tcb h0 hInv hTcb hRegs hNotRunnable hTimeSlice
-        hIpcReady hDeadline hBudgetPost
+        hIpcReady hBudgetPost
     | none =>
       simp [hTcb] at hStable
 

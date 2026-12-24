@@ -15,7 +15,12 @@
 -- staged" marker replaced with this landing note per the implement-the-improvement
 -- rule; see WS-SM SM6.)
 
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
 -- WS-LS LS2.4: the atomic step the seam commits, the footprint the entry's own
@@ -59,15 +64,14 @@ This closes the live half of the SM5.F.4 diff-based cross-core SGI dispatch for
 the syscall path: the existing `Platform.FFI.syscallDispatchInner` commits the
 post-state but never pokes a remote core, so a syscall whose effect makes a remote
 thread newly runnable (an endpoint-call receiver or notification waiter / bound TCB
-woken on another core — WS-SM SM6.A/SM6.B) or migrates its run-queue bucket (a
-`.call`'s donation boosting a passive server pinned to another core) would leave
+woken on another core — WS-SM SM6.A/SM6.B) or migrates its run-queue bucket would leave
 that core unscheduled until its next local timer tick.  This entry fires the IPI
 immediately after the commit.  (The `computeCrossCoreSgis` diff recovers *both*
-cases — see `crossCoreSgiBody_remote_wake` for the wake direction.)
+cases.)
 
 **Single-core inertness (trace safety).** On the boot core,
-`PriorityInheritance.computeCrossCoreSgis pre post bootCoreId = []` whenever every
-thread's home core is the boot core (`computeCrossCoreSgis_nil_single_core`), and
+`CoreDispatch.computeCrossCoreSgis pre post bootCoreId = []` whenever every
+thread's home core is the boot core, and
 a word with no flag raised fires nothing (`Concurrency.fireRaisedReschedules`).  So on the single-core
 configuration the entry is observably identical to the boot-pinned
 `syscallDispatchInner` — it commits the same state and performs no IPI.  The
@@ -904,7 +908,7 @@ from the hardware (`currentCoreId`), runs the verified
 `Platform.FFI.syscallDispatchFromAbi` atomically against the kernel state ref
 (`modifyGetKernelState`, committing the post-state), then — *after* the commit —
 fires the cross-core `.reschedule` SGIs recovered from the `(pre, post)` diff by
-`PriorityInheritance.computeCrossCoreSgis`, then — WS-SM SM7.B — runs the TLB
+`CoreDispatch.computeCrossCoreSgis`, then — WS-SM SM7.B — runs the TLB
 shootdown round(s) the commit posted (`completeShootdownRounds`, recovered from
 the `tlbShootdown` diff; inert for every non-shootdown syscall).
 
@@ -919,7 +923,7 @@ never takes the `.error` arm (`syscallDispatchFromAbi_total`); the arm is
 discharged inertly with an error frame.
 
 **WS-SM SM8.B (PR #861 review round 17): the local half of the reschedule.**
-`PriorityInheritance.scheduleLocalSuccessor` runs *inside* the atomic step,
+`CoreDispatch.scheduleLocalSuccessor` runs *inside* the atomic step,
 before the diffs are taken, and dispatches a successor when the transition
 vacated this core (`localSuccessorNeeded`).  It is the inline dual of
 `currentSlotChangeSgis`, which pokes every *remote* core whose `current` slot
@@ -1140,13 +1144,13 @@ theorem vacatedCore_next_syscall_rejected
     (syscallId : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (hVacated :
-      (PriorityInheritance.scheduleLocalSuccessor pre post execCore).scheduler.currentOnCore
+      (CoreDispatch.scheduleLocalSuccessor pre post execCore).scheduler.currentOnCore
         execCore = none) :
     Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30
-        (PriorityInheritance.scheduleLocalSuccessor pre post execCore)
+        (CoreDispatch.scheduleLocalSuccessor pre post execCore)
       = Except.ok (.returns (Architecture.errorFrame .illegalState false),
-                   PriorityInheritance.scheduleLocalSuccessor pre post execCore) :=
+                   CoreDispatch.scheduleLocalSuccessor pre post execCore) :=
   Platform.FFI.syscallDispatchFromAbi_illegalState_when_no_current ctx execCore syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 _ hVacated
 

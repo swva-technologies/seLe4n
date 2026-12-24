@@ -84,7 +84,6 @@ open SeLe4n.Testing
 #check @timerTickBudgetOnCore_preserves_objects_invExt
 #check @timeoutThread_preserves_objects_invExt
 #check @timeoutBlockedThreads_preserves_objects_invExt
-#check @revertPriorityInheritance_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
 
 -- SM5.D.2 headline theorems + preservation.
@@ -254,7 +253,7 @@ example (st : SystemState) (c : CoreId) (st' : SystemState)
 
 /-- Minimal test TCB at `tid`, priority `prio`, scheduling domain `dom`. -/
 private def mkTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
@@ -836,12 +835,19 @@ private def runAffinityTimeoutWakeChecks : IO Unit := do
     ((timerTickOnCore stRemote core1).scheduler.reschedulePendingOnCore core2)
   assertBool "the remote home core is poked: (core 2, .reschedule) is in the step's raised word"
     ((sgisOfRaised (perCoreTimerTickStep stRemote 1).2).contains (core2, SgiKind.reschedule))
-  -- Local-affinity waiter: the wake stays on the ticking core — no SGI at all.
+  -- Local-affinity waiter: the wake stays on the ticking core, so no other core
+  -- is poked.  The tick's dispatch finds the exhausted `tidCur` at the head of
+  -- its queue, parks it and keeps its own flag up, so the core pokes itself for
+  -- the decision over what stood behind it (`parkUnfundedHeadOnCore`).
   let stLocal := mkTimeoutWakeState (some core1)
   assertBool "local-affinity waiter wakes onto the ticking core's own queue"
     ((timerTickOnCore stLocal core1).queuedOn core1 tidW)
-  assertBool "a local timeout wake fires no SGI (the dispatch clears the local flag)"
-    ((perCoreTimerTickStep stLocal 1).2 == PerCoreFlags.none)
+  assertBool "a local timeout wake pokes no other core"
+    ((sgisOfRaised (perCoreTimerTickStep stLocal 1).2).all (·.1 == core1))
+  assertBool "the exhausted thread the dispatch parked left the queue"
+    (!(timerTickOnCore stLocal core1).queuedOn core1 (ThreadId.ofNat 320))
+  assertBool "the core that parked it owes itself the next decision"
+    ((perCoreTimerTickStep stLocal 1).2 == PerCoreFlags.none.set core1 true)
   -- Unbound waiter: boot-core placement (as before round 8) — but the boot
   -- core now gets its `.reschedule` poke, since the wake is remote to core 1.
   let stUnbound := mkTimeoutWakeState none

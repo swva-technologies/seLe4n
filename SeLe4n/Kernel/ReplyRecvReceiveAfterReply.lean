@@ -64,14 +64,12 @@ that keeps the entry's CNodes, and the reply step is such a state
 theorem endpointReplyRecvAnsweringBodyThen_eq {answer : Option Architecture.FaultReplyOutcome}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId}
-    {msg : IpcMessage} {executingCore : Concurrency.CoreId} {recordedServer : SeLe4n.ThreadId}
+    {msg : IpcMessage} {executingCore : Concurrency.CoreId}
     {req : Option (Capability × Array SeLe4n.CPtr)} {target : Option (TCB × Option CSpaceAddr)}
     {st : SystemState} (hInv : st.objects.invExt)
     (hEp : ∀ s, CNodeSlotsKept st s → recvEp s = .ok epId) :
-    endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore
-        recordedServer req target st =
-      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore
-        recordedServer req target st := by
+    endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore req target st =
+      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore req target st := by
   unfold endpointReplyRecvAnsweringBodyThen endpointReplyRecvAnsweringBody
   cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
   | mk st1 r1 =>
@@ -268,14 +266,12 @@ entry's CNodes, so two readers that agree there give one composite. -/
 theorem endpointReplyRecvAnsweringBodyThen_congr {answer : Option Architecture.FaultReplyOutcome}
     {recvEp recvEp' : SystemState → Except KernelError SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId}
-    {msg : IpcMessage} {executingCore : Concurrency.CoreId} {recordedServer : SeLe4n.ThreadId}
+    {msg : IpcMessage} {executingCore : Concurrency.CoreId}
     {req : Option (Capability × Array SeLe4n.CPtr)} {target : Option (TCB × Option CSpaceAddr)}
     {st : SystemState} (hInv : st.objects.invExt)
     (hEq : ∀ s, CNodeSlotsKept st s → recvEp s = recvEp' s) :
-    endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore
-        recordedServer req target st =
-      endpointReplyRecvAnsweringBodyThen answer recvEp' tid rid prevCaller msg executingCore
-        recordedServer req target st := by
+    endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore req target st =
+      endpointReplyRecvAnsweringBodyThen answer recvEp' tid rid prevCaller msg executingCore req target st := by
   unfold endpointReplyRecvAnsweringBodyThen
   cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
   | mk st1 r1 =>

@@ -164,7 +164,7 @@ theorem abortPendingIpcOnEndpoint_preserves_ipcInvariantFull
     (hInv : ipcInvariantFull st)
     (hAllNone : allTimeoutBudgetsNone st)
     (hNotReply : ∀ (tcb : TCB), st.getTcb? tid = some tcb →
-      ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+      ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hEnabled : dualRemovalEnabled endpointId isReceiveQ tid st)
     (hPred : splicePredecessorBlocked isReceiveQ endpointId st tid)
     (hDetached : ∀ st1, endpointQueueRemove endpointId isReceiveQ tid st = .ok st1 →
@@ -186,14 +186,14 @@ theorem abortPendingIpcOnEndpoint_preserves_ipcInvariantFull
   have hAllNone1 : allTimeoutBudgetsNone st1 :=
     allTimeoutBudgetsNone_of_frame (endpointQueueRemove_timeoutBudgetFrame hObjInv hRem) hAllNone
   have hNotReply1 : ∀ (tcbX : TCB), st1.getTcb? tid = some tcbX →
-      ∀ ep rt, tcbX.ipcState ≠ .blockedOnReply ep rt := by
-    intro tcbX hX ep rt hc
+      ∀ ep, tcbX.ipcState ≠ .blockedOnReply ep := by
+    intro tcbX hX ep hc
     have hXRaw := (SystemState.getTcb?_eq_some_iff st1 tid tcbX).mp hX
     rw [hAgree] at hXRaw
     obtain ⟨tcb0, h0, hEq⟩ :=
       endpointQueueRemoveDual_ipcStateFrame st stD endpointId isReceiveQ tid hObjInv hDual
         tid tcbX hXRaw
-    exact hNotReply tcb0 ((SystemState.getTcb?_eq_some_iff st tid tcb0).mpr h0) ep rt
+    exact hNotReply tcb0 ((SystemState.getTcb?_eq_some_iff st tid tcb0).mpr h0) ep
       (hEq.trans hc)
   obtain ⟨hNoHead, hNoTail, hNoIncoming⟩ := hDetached st1 hRem
   -- Step 1 of the two-step reading: the receive-completing store.
@@ -336,7 +336,7 @@ theorem abortPendingIpcOnEndpoint_preserves_donationOwnerValid
     (st st' : SystemState) (hInv : st.objects.invExt)
     (h : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st')
     (hNotReplyWait : ∀ t, st.getTcb? tid = some t →
-      ∀ epId replyTarget, t.ipcState ≠ .blockedOnReply epId replyTarget)
+      ∀ epId, t.ipcState ≠ .blockedOnReply epId)
     (hOwner : donationOwnerValid st) :
     donationOwnerValid st' := by
   intro donee doneeTcb scId owner hDoneeAt hBind
@@ -349,9 +349,9 @@ theorem abortPendingIpcOnEndpoint_preserves_donationOwnerValid
   -- thread does not by hypothesis.
   have hOwnerNe : owner.toObjId ≠ tid.toObjId := by
     intro hEq
-    obtain ⟨e, r, hR⟩ := hOwnerBlocked
+    obtain ⟨e, hR⟩ := hOwnerBlocked
     exact hNotReplyWait ownerTcb ((SystemState.getTcb?_eq_some_iff st tid ownerTcb).mpr
-      (hEq ▸ hOwnerAt)) e r hR
+      (hEq ▸ hOwnerAt)) e hR
   obtain ⟨ownerTcb', hOwnerAt', hIpc', hBind'⟩ :=
     abortPendingIpcOnEndpoint_tcb_forward_of_ne epId isReceiveQ tid st st' hInv h
       owner.toObjId hOwnerNe ownerTcb hOwnerAt

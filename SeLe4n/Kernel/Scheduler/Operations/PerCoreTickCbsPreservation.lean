@@ -123,9 +123,9 @@ theorem processOneReplenishmentOnCore_releaseStateAgree (st : SystemState) (ec :
     SystemState.releaseStateAgree (processOneReplenishmentOnCore st ec scId now) st := by
   have hR : SystemState.releaseStateAgree (refillSchedContext st scId now) st :=
     SystemState.releaseStateAgree.updateSchedContext st scId _ hInv (fun sc => by
-      obtain ⟨-, -, -, -, -, -, -, -, h4, h5, h6⟩ :=
+      obtain ⟨-, -, -, -, -, -, -, -, h4, h5, h6, h7⟩ :=
         SchedContext.fields_of_refillsErased (sc.releaseReadyHead_refillsErased now)
-      exact ⟨h4, h5, h6⟩)
+      exact ⟨h4, h5, h6, h7⟩)
   refine SystemState.releaseStateAgree.trans ⟨?_, ?_⟩ hR
   · exact SystemState.ReleaseLinksAgree.of_getSchedContext?
       (processOneReplenishmentOnCore_getSchedContext? st ec scId now hInv)
@@ -200,8 +200,7 @@ theorem scheduleEffectiveOnCore_replenishQueueOnCore (st : SystemState) (c : Cor
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_replenishQueueOnCore,
+      rw [parkUnfundedHeadOnCore_replenishQueueOnCore,
         idleFallbackOnCore_replenishQueueOnCore, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -304,8 +303,7 @@ theorem restoreIncomingContext_machine_timer (st : SystemState) (tid : SeLe4n.Th
 -- second proof.
 
 /-- WS-SM SM5.I: `timeoutThread` leaves the machine unchanged — every step
-(`endpointQueueRemove`, `storeObject`, `ensureRunnable`, optional
-`revertPriorityInheritance`) writes only the object store / run queues.  Mirrors
+(`endpointQueueRemove`, `storeObject`, `ensureRunnable`) writes only the object store / run queues.  Mirrors
 `timeoutThread_replenishQueueOnCore`. -/
 theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
@@ -320,17 +318,11 @@ theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
   · rename_i st2 hAbort
     have hMach2 : st2.machine = st.machine :=
       abortPendingIpcOnEndpoint_machine epId isReceiveQ tid st st2 hAbort
-    simp only [] at h
-    split at h <;>
-      · simp only [Except.ok.injEq] at h
-        subst h
-        first
-          | rw [PriorityInheritance.revert_preserves_machine]
-          | skip
-        try rw [SystemState.unlinkReplyWaiter_machine]
-        rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
-        show st2.machine = st.machine
-        rw [hMach2]
+    simp only [Except.ok.injEq] at h
+    subst h
+    rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
+    show st2.machine = st.machine
+    rw [hMach2]
 
 /-- WS-SM SM5.I: timing out **all** of a SchedContext's IPC-blocked threads leaves the
 machine unchanged (each step is a `timeoutThread`).  Mirrors
@@ -700,7 +692,7 @@ theorem timerTickOnCore_preserves_replenishmentPipelineOrderOnCore (st : SystemS
 -- ============================================================================
 --
 -- `replenishmentPipelineOrderOnCore` states the *strict* form: every queued
--- deadline exceeds `machine.timer`.  Under the live per-core composition the
+-- release time exceeds `machine.timer`.  Under the live per-core composition the
 -- boot core's committed step advances the shared clock, and a *remote* core's
 -- queue may then hold entries due at exactly the new clock until that core's
 -- own next committed tick drains them — the bounded release window inherent

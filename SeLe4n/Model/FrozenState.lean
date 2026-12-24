@@ -10,7 +10,7 @@
 import SeLe4n.Model.IntermediateState
 import SeLe4n.Model.SortedSearch
 import SeLe4n.Kernel.RadixTree.Bridge
-import SeLe4n.Kernel.Scheduler.RunQueueThreadLinks
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 
 /-!
@@ -795,8 +795,9 @@ theorem freezeObject_preserves_type (obj : KernelObject) :
     (freezeObject obj).objectType = obj.objectType := by
   cases obj <;> rfl
 
-/-- The boot core's run queue in order, read from the threads' run-queue links
-(WS-ZA ZA4.5: the abstract queue is ghost state the compiled freeze cannot read). -/
+/-- The boot core's queued threads, ready queue by ready queue, read from the
+threads' run-queue links (WS-ZA ZA4.5: the abstract queue is ghost state the
+compiled freeze cannot read). -/
 def bootRunQueueOrder (st : SystemState) : List SeLe4n.ThreadId :=
   st.runQueueWalk bootCoreId
 
@@ -813,8 +814,9 @@ set_option compiler.extract_closed false in
 /-- Q5-C: Freeze the scheduler state.
 AG1-E: Now includes `replenishQueue` for CBS scheduling support.
 WS-ZA ZA4.5: the run-queue tables are built from the threads' run-queue links
-(`bootRunQueueOrder`, `bootRunQueuePrio`); under the link agreement they are the
-abstract queue's tables (`freezeScheduler_byPriority_eq` and its siblings). -/
+(`bootRunQueueOrder`, `bootRunQueuePrio`); under the link agreement they answer
+as the abstract queue does (`freezeScheduler_byPriority_bucket` and its
+siblings). -/
 def freezeScheduler (st : SystemState) : FrozenSchedulerState :=
   -- WS-SM SM4.B phase-2: the frozen execution-phase snapshot is single-core;
   -- it captures `bootCoreId`'s per-core slots.
@@ -838,45 +840,6 @@ def freezeScheduler (st : SystemState) : FrozenSchedulerState :=
     -- WS-ZA ZA6.37: every core's release-queue ends, verbatim.
     releaseHeadCode := sched.releaseHeadCode
     releaseCount := sched.releaseCount }
-
-/-- Under the link agreement the walk is the abstract queue's list and each
-member's recorded priority is the queue's. -/
-theorem bootRunQueueOrder_eq {st : SystemState}
-    (h : st.runQueueRefinedOnCore bootCoreId) :
-    bootRunQueueOrder st = (st.scheduler.runQueueOnCore bootCoreId).toList :=
-  SystemState.runQueueRefinedOnCore.runQueueWalk_eq h
-
-theorem bootRunQueuePrio_eq {st : SystemState}
-    (h : st.runQueueRefinedOnCore bootCoreId) :
-    ∀ t ∈ (st.scheduler.runQueueOnCore bootCoreId).toList, bootRunQueuePrio st t =
-      (SeLe4n.Kernel.RunQueue.linkOf (st.scheduler.runQueueOnCore bootCoreId).links t).prio :=
-  fun _ ht => by unfold bootRunQueuePrio; rw [h.link_of_mem ht]
-
-theorem freezeScheduler_byPriority_eq {st : SystemState}
-    (h : st.runQueueRefinedOnCore bootCoreId) :
-    (freezeScheduler st).byPriority =
-      freezeMap SeLe4n.Priority.val (fun _ _ => SeLe4n.Priority.ext)
-        (st.scheduler.runQueueOnCore bootCoreId).byPriorityTable := by
-  show freezeMap _ _ _ = freezeMap _ _ _
-  rw [bootRunQueueOrder_eq h,
-    SeLe4n.Kernel.RunQueue.byPriorityTableOf_congr (bootRunQueuePrio_eq h)]; rfl
-
-theorem freezeScheduler_threadPriority_eq {st : SystemState}
-    (h : st.runQueueRefinedOnCore bootCoreId) :
-    (freezeScheduler st).threadPriority =
-      freezeMap SeLe4n.ThreadId.val (fun _ _ => SeLe4n.ThreadId.ext)
-        (st.scheduler.runQueueOnCore bootCoreId).threadPriorityTable := by
-  show freezeMap _ _ _ = freezeMap _ _ _
-  rw [bootRunQueueOrder_eq h,
-    SeLe4n.Kernel.RunQueue.threadPriorityTableOf_congr (bootRunQueuePrio_eq h)]; rfl
-
-theorem freezeScheduler_membership_eq {st : SystemState}
-    (h : st.runQueueRefinedOnCore bootCoreId) :
-    (freezeScheduler st).membership =
-      freezeMap SeLe4n.ThreadId.val (fun _ _ => SeLe4n.ThreadId.ext)
-        (st.scheduler.runQueueOnCore bootCoreId).membershipTable := by
-  show freezeMap _ _ _ = freezeMap _ _ _
-  rw [bootRunQueueOrder_eq h]; rfl
 
 -- The key-word closures this builder passes (`fun k => k.val`) are not cached
 -- as module constants: a cached closure is a closed term the module
@@ -1284,35 +1247,5 @@ def FrozenSystemState.getReply? (st : FrozenSystemState) (rid : SeLe4n.ReplyId) 
   | some (.reply r) => some r
   | _               => none
 
-
-/-- **The frozen mirror of `SystemState.threadBasePriority`** — `TCB.priority`,
-at every binding (`v0.35.133`).
-
-The live resolver collapsed when the base priority stopped having two homes, and
-this mirror collapses with it *in the same cut*, because a mirror that classifies
-where its subject no longer does is a divergence the differential cannot see
-until a scenario puts a `.bound` thread on both surfaces — which is exactly the
-defect PR #897 found here one operation over, at `v0.35.99`.
-
-Kept as a named definition rather than inlined, so `frozenSetMCPriority`'s
-capping rule and the frozen run queue read the question by name and neither
-surface can grow a second reading of it. -/
-def FrozenSystemState.threadBasePriority (_st : FrozenSystemState) (tcb : TCB) :
-    SeLe4n.Priority :=
-  tcb.priority
-
-/-- The one home, stated — the frozen twin of `threadBasePriority_eq`.  It
-subsumes the arm-specific readings (`_unbound`, `_donated`) this mirror used to
-need, which is why they are deleted rather than restated. -/
-@[simp] theorem FrozenSystemState.threadBasePriority_eq (st : FrozenSystemState)
-    (tcb : TCB) : st.threadBasePriority tcb = tcb.priority := rfl
-
-/-- The frozen reading and the live one are the same function of the same TCB,
-whatever either store holds.  Under two homes this could only have been stated
-per binding and under a consistency hypothesis; with one home it is `rfl`, which
-is the strongest form a live/frozen agreement can take. -/
-theorem FrozenSystemState.threadBasePriority_eq_live (fst : FrozenSystemState)
-    (st : SystemState) (tcb : TCB) :
-    fst.threadBasePriority tcb = st.threadBasePriority tcb := rfl
 
 end SeLe4n.Model

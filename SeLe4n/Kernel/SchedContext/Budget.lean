@@ -494,7 +494,7 @@ theorem SchedContext.fields_of_pendingErased {sc sc' : SchedContext}
       sc'.boundThreadCode = sc.boundThreadCode ∧ sc'.scReply = sc.scReply ∧
       sc'.isActive = sc.isActive ∧
       sc'.releaseNextCode = sc.releaseNextCode ∧ sc'.releaseCoreCode = sc.releaseCoreCode ∧
-      sc'.releaseAt = sc.releaseAt := by
+      sc'.releaseAt = sc.releaseAt ∧ sc'.releasePrevCode = sc.releasePrevCode := by
   have f : ∀ {α : Type} (g : SchedContext → α), (∀ s, g s.pendingErased = g s) →
       g sc' = g sc := fun g hg => by rw [← hg sc', h, hg]
   exact ⟨f (·.scId) (fun _ => rfl), f (·.budget) (fun _ => rfl), f (·.period) (fun _ => rfl),
@@ -503,7 +503,7 @@ theorem SchedContext.fields_of_pendingErased {sc sc' : SchedContext}
     f (·.boundThreadCode) (fun _ => rfl), f (·.scReply) (fun _ => rfl),
     f (·.isActive) (fun _ => rfl),
     f (·.releaseNextCode) (fun _ => rfl), f (·.releaseCoreCode) (fun _ => rfl),
-    f (·.releaseAt) (fun _ => rfl)⟩
+    f (·.releaseAt) (fun _ => rfl), f (·.releasePrevCode) (fun _ => rfl)⟩
 
 /-- The pending refills' edits leave the context's `refillMax`. -/
 theorem SchedContext.refillMax_of_pendingErased {sc sc' : SchedContext}
@@ -1237,14 +1237,14 @@ theorem SchedContext.fields_of_refillsErased {sc sc' : SchedContext}
       sc'.badge = sc.badge ∧ sc'.sporadic = sc.sporadic ∧ sc'.yieldFromCode = sc.yieldFromCode ∧
       sc'.boundThreadCode = sc.boundThreadCode ∧ sc'.scReply = sc.scReply ∧
       sc'.releaseNextCode = sc.releaseNextCode ∧ sc'.releaseCoreCode = sc.releaseCoreCode ∧
-      sc'.releaseAt = sc.releaseAt := by
+      sc'.releaseAt = sc.releaseAt ∧ sc'.releasePrevCode = sc.releasePrevCode := by
   have f : ∀ {α : Type} (g : SchedContext → α), (∀ s, g s.refillsErased = g s) →
       g sc' = g sc := fun g hg => by rw [← hg sc', h, hg]
   exact ⟨f (·.scId) (fun _ => rfl), f (·.budget) (fun _ => rfl), f (·.period) (fun _ => rfl),
     f (·.badge) (fun _ => rfl), f (·.sporadic) (fun _ => rfl), f (·.yieldFromCode) (fun _ => rfl),
     f (·.boundThreadCode) (fun _ => rfl), f (·.scReply) (fun _ => rfl),
     f (·.releaseNextCode) (fun _ => rfl), f (·.releaseCoreCode) (fun _ => rfl),
-    f (·.releaseAt) (fun _ => rfl)⟩
+    f (·.releaseAt) (fun _ => rfl), f (·.releasePrevCode) (fun _ => rfl)⟩
 
 /-- The bound thread, read through the erasure. -/
 theorem SchedContext.boundThread_of_refillsErased {sc sc' : SchedContext}
@@ -1326,6 +1326,11 @@ theorem SchedContext.refillUnblockCheck_releaseNextCode (sc : SchedContext) (t :
 theorem SchedContext.refillUnblockCheck_releaseAt (sc : SchedContext) (t : UInt64) :
     (sc.refillUnblockCheck t).releaseAt = sc.releaseAt :=
   by have h := congrArg (fun x : SchedContext => x.releaseAt) (sc.refillUnblockCheck_refillsErased t)
+     exact h
+
+theorem SchedContext.refillUnblockCheck_releasePrevCode (sc : SchedContext) (t : UInt64) :
+    (sc.refillUnblockCheck t).releasePrevCode = sc.releasePrevCode :=
+  by have h := congrArg (fun x : SchedContext => x.releasePrevCode) (sc.refillUnblockCheck_refillsErased t)
      exact h
 
 theorem SchedContext.refillUnblockCheck_boundThread (sc : SchedContext) (t : UInt64) :
@@ -2581,37 +2586,21 @@ context's release-queue fields. -/
 theorem spendRecord_release (sc : SchedContext) (start ticks now : UInt64) :
     (sc.chargeBudget start ticks now).releaseNextCode = sc.releaseNextCode ∧
       (sc.chargeBudget start ticks now).releaseCoreCode = sc.releaseCoreCode ∧
-      (sc.chargeBudget start ticks now).releaseAt = sc.releaseAt := by
-  obtain ⟨-, -, -, -, -, -, -, -, h4, h5, h6⟩ :=
+      (sc.chargeBudget start ticks now).releaseAt = sc.releaseAt ∧
+      (sc.chargeBudget start ticks now).releasePrevCode = sc.releasePrevCode := by
+  obtain ⟨-, -, -, -, -, -, -, -, hR⟩ :=
     SchedContext.fields_of_refillsErased (sc.chargeBudget_refillsErased start ticks now)
-  exact ⟨h4, h5, h6⟩
+  exact hR
 
 /-- WS-ZA ZA6.3: the drain's refill record (the release) writes none of the
 context's release-queue fields. -/
 theorem refillRecord_release (sc : SchedContext) (now : UInt64) :
     (sc.releaseReadyHead now).releaseNextCode = sc.releaseNextCode ∧
       (sc.releaseReadyHead now).releaseCoreCode = sc.releaseCoreCode ∧
-      (sc.releaseReadyHead now).releaseAt = sc.releaseAt := by
-  obtain ⟨-, -, -, -, -, -, -, -, h4, h5, h6⟩ :=
+      (sc.releaseReadyHead now).releaseAt = sc.releaseAt ∧
+      (sc.releaseReadyHead now).releasePrevCode = sc.releasePrevCode := by
+  obtain ⟨-, -, -, -, -, -, -, -, hR⟩ :=
     SchedContext.fields_of_refillsErased (sc.releaseReadyHead_refillsErased now)
-  exact ⟨h4, h5, h6⟩
-
--- ============================================================================
--- Admission
--- ============================================================================
-
-/-- CBS admission control. Checks whether adding `candidate` to the set of
-existing SchedContexts would exceed total utilization of 1000 per-mille
-(100% bandwidth). Uses integer arithmetic only.
-
-**AK2-E (S-M03) — ceiling-round admission**: `utilizationPerMille` uses
-ceiling-round division `(budget * 1000 + period - 1) / period`, an
-over-estimate of each context's true utilization, so admission never accepts a
-workload that would actually exceed 100% bandwidth. -/
-def admissionCheck (existing : List SchedContext) (candidate : SchedContext)
-    : Bool :=
-  let existingUtil := existing.foldl (fun acc sc => acc + sc.utilizationPerMille) 0
-  let candidateUtil := candidate.utilizationPerMille
-  existingUtil + candidateUtil ≤ 1000
+  exact hR
 
 end SeLe4n.Kernel

@@ -24,8 +24,7 @@ state its step stopped in (WS-SX SX34, D60, D61):
   (`replyRecvPopDonationR`);
 * the reply's capability transfer never refuses (`receiveTransferCaps_ok`);
 * a refused receive, and a refused post-receive donation, report the
-  nothing-received outcome (`replyRecvNothingReceived`: the recorded server's
-  priority-inheritance reversion, after the holder's deschedule where the pop
+  nothing-received outcome (`replyRecvNothingReceived`: the holder's deschedule where the pop
   handed a context back, D53) on the state the refusing step returned, D60's
   option (b).
 
@@ -50,7 +49,7 @@ the leg runs and the entry state is handed to the leg alone. -/
 @[noinline] noncomputable def endpointReplyRecvAnsweringBodyR (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr)) :
     RefusalCarrying CapTransferSummary := fun st =>
   match endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -68,28 +67,25 @@ the leg runs and the entry state is handed to the leg alone. -/
           (receiveReturnSchedContext true
             (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
       | (s, .error e) =>
-          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+          .error (e, replyRecvNothingReceived executingCore returnedSc? s)
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
+          match replyRecvPostReceiveDonationR tid nextThread
               returnedSc? st2 with
           | .error (e, _) =>
-              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+              .error (e, replyRecvNothingReceived executingCore returnedSc?
                 (receiveReturnSchedContext true
                   (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid))
           | .ok ((), st3) =>
-              .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
-                executingCore)
+              .ok (summary, st3)
 
 theorem endpointReplyRecvAnsweringBodyR_eq (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) :
-    (endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore
-        recordedServer req target st).mapError Prod.fst =
-      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore
-        recordedServer req target st := by
+    (endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore req target st).mapError Prod.fst =
+      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore req target st := by
   unfold endpointReplyRecvAnsweringBodyR endpointReplyRecvAnsweringBody
   cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
   | mk st1 r1 =>
@@ -122,7 +118,6 @@ noncomputable def replyRecvTransferOnCoreR (epId : SeLe4n.ObjId) (tid : SeLe4n.T
       let answer := replyRecvCallerFaultAnswer? st prevCaller label msg
       endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller
         (replyRecvLegMessage answer msg) executingCore
-        ((recordedReplyServer? st prevCaller).getD tid)
         (if answer.isSome then none else replyCapRequest st tid grant)
         (receiverCapTarget? st prevCaller) st
     else .error (.invalidArgument 0, st)
@@ -138,7 +133,7 @@ theorem replyRecvTransferOnCoreR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
   unfold replyRecvTransferOnCoreR replyRecvTransferOnCore
   split
   · rw [endpointReplyRecvAnsweringOnCore_eq_checked]
-    exact endpointReplyRecvAnsweringBodyR_eq _ _ _ _ _ _ _ _ _ _ st
+    exact endpointReplyRecvAnsweringBodyR_eq _ _ _ _ _ _ _ _ _ st
   · rfl
 
 /-- **The state a refused reply-receive transition reports**: the state its

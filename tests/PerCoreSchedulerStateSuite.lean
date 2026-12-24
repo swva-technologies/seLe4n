@@ -10,6 +10,7 @@
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Kernel.Scheduler.RunQueueThreadLinks
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 /-!
 # WS-SM SM4.B — Per-core `SchedulerState` accessor + theorem test suite

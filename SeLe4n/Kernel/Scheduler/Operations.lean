@@ -17,13 +17,13 @@ import SeLe4n.Kernel.Scheduler.Operations.Preservation
 This module re-exports all scheduler operation submodules. The implementation
 is decomposed into:
 
-- **Selection**: EDF three-level scheduling predicates, comparison proofs,
-  thread selection, and context save/restore definitions.
-- **Core**: Context save/restore frame lemmas and core scheduler transitions
-  (schedule, handleYield, timerTick, switchDomain, scheduleDomain).
+- **Selection**: thread selection by priority and arrival, and context
+  save/restore definitions.
+- **Core**: Context save/restore frame lemmas and the per-core scheduler transitions
+  (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`,
+  `switchDomainOnCore`, `scheduleDomainOnCore`).
 - **ReschedulePending**: the reschedule-SGI accumulator's writer hook for
   effective-key writes (`markKeyChangeFor`) and the flag-derived SGI list
   (`rescheduleSgisFromFlags`, the diff's successor at the commit).
-- **Preservation**: All scheduler invariant preservation theorems (base bundle,
-  domain-awareness, time-slice, EDF, context-matches, full bundle composition).
+- **Preservation**: Frame lemmas the scheduler invariant proofs share.
 -/

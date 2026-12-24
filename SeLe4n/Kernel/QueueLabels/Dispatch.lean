@@ -59,28 +59,24 @@ theorem EndpointWaitersShrink.of_views {st st' : SystemState}
 namespace QueueLabelsFrame
 
 /-- **A busy reply's holder cancelled** (seL4-MCS `receiveIPC`'s
-`cancelIPC(replyTCB)`): its IPC cancelled, its server's boost reverted, the
+`cancelIPC(replyTCB)`): its IPC cancelled and the
 holder made inactive. -/
-theorem cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId) (ec : CoreId)
+theorem cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (SeLe4n.Kernel.cancelReplyHolder st holder ec) := by
-  rcases cancelReplyHolder_cases st holder ec with e | ⟨tcb, -, -, e⟩
+    QueueLabelsFrame st (SeLe4n.Kernel.cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, -, -, e⟩
   · rw [e]; exact refl hInv
   rw [e]
   have S1 := cancelIpcKeepingContexts st holder tcb hInv
-  have S2 : QueueLabelsFrame st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact S1.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt))
-    · exact S1
-  exact S2.trans (updateTcb _ holder S2.invExt (f := fun t => { t with threadState := .Inactive })
+  exact S1.trans (updateTcb _ holder S1.invExt (f := fun t => { t with threadState := .Inactive })
     fun _ => TcbWaitsKept.of_ipc rfl)
 
 theorem cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (gate : SyscallGate)
-    (decoded : SyscallDecodeResult) (ec : CoreId) (st : SystemState) (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (SeLe4n.Kernel.cancelRecvBusyReply ctx tid gate decoded ec st) := by
-  rcases cancelRecvBusyReply_cases ctx tid gate decoded ec st with e | ⟨hd, -, e⟩ <;> rw [e]
+    (decoded : SyscallDecodeResult) (st : SystemState) (hInv : st.objects.invExt) :
+    QueueLabelsFrame st (SeLe4n.Kernel.cancelRecvBusyReply ctx tid gate decoded st) := by
+  rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, -, e⟩ <;> rw [e]
   · exact refl hInv
-  · exact cancelReplyHolder st hd ec hInv
+  · exact cancelReplyHolder st hd hInv
 
 theorem maybeDonateSchedContext (x : SystemState) (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hI : x.objects.invExt) : QueueLabelsFrame x (SeLe4n.Kernel.maybeDonateSchedContext x n t) :=
@@ -176,12 +172,12 @@ theorem receiveResolvedArm (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadI
     (hInv : st.objects.invExt)
     (hGate : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
     (h : SeLe4n.Kernel.receiveResolvedArm ctx decoded gate tid epId ec
-      (cancelRecvBusyReply ctx tid gate decoded ec st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     QueueLabelsStage ctx st st' := by
   unfold SeLe4n.Kernel.receiveResolvedArm at h
-  have hS := QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded ec st hInv
+  have hS := QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded st hInv
   have hIC := hS.invExt
-  generalize cancelRecvBusyReply ctx tid gate decoded ec st = stC at h hS hIC
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hS hIC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · cases hRes : resolveRecvReplyId gate decoded stC with
     | error _ => rw [hRes] at h; cases h
@@ -218,7 +214,7 @@ theorem receiveResolvedArm (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadI
     rw [hRecv] at G
     refine QueueLabelsGrowFrame.stage (F1.thenGrow (G.thenFrame ?_))
       (endpointFlowGate_implies_eq ctx epId _ _ hGate).symm
-    exact (QueueLabelsFrame.of_frame (RecordsFrame.applyReceiveRendezvousHandoff G.invExt
+    exact (QueueLabelsFrame.of_frame (RecordsFrame.applyReceiveRendezvousDonation G.invExt
       hHand)).andThen fun hI => .of_frame (RecordsFrame.stageDeliveredMessage _ _ _ hI)
   · cases h
 

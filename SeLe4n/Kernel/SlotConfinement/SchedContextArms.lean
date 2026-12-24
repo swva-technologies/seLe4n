@@ -27,7 +27,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5h The live SchedContext arms
@@ -392,9 +391,7 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
             -- the completed plain sender's unit frame after the donation; both
             -- stagers frame the scheduler and the machine, so the donation's
             -- confinement transports across them unchanged.
-            cases hDon : replyRecvPostReceiveDonation receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore
+            cases hDon : replyRecvPostReceiveDonation receiver nextThread
                 returnedSc? st2 with
             | error e =>
                 rw [hDon] at hStep
@@ -403,31 +400,19 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
               rcases pair2 with ⟨u2, st3⟩
               rw [hDon] at hStep
               simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              have hConf := replyRecvPostReceiveDonation_confinedToCores receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore
+              have hConf := replyRecvPostReceiveDonation_confinedToCores receiver nextThread
                 returnedSc? st2 st3 u2 hDon
-              -- WS-OD OD3.14: the receive leg's priority hand-off is the fourth
-              -- leg, read at the state it runs at.  On a non-delegated reply it is
-              -- the identity and its declared set is empty.
-              have hPip := applyReceiveLegPipHandoff_confinedToCores st3 receiver nextThread
-                ((recordedReplyServer? st prevCaller).getD receiver) executingCore
               have hStaged : observableSlotsConfinedToCores st2 st'
-                  (replyRecvPostReceiveDonationWriteSet receiver
-                    ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                    executingCore returnedSc? st2 ++
-                    (replyRecvPostDonationTailCores receiver nextThread
-                        ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                  (replyRecvPostReceiveDonationWriteSet receiver nextThread returnedSc? st2 ++
+                    (replyRecvPostDonationTailCores receiver nextThread executingCore
                         returnedSc? (receiveReturnSchedContext true st1a receiver) st2)) := by
                 rw [← hStep.2]
-                have hTail : replyRecvPostDonationTailCores receiver nextThread
-                    ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                have hTail : replyRecvPostDonationTailCores receiver nextThread executingCore
                     returnedSc? (receiveReturnSchedContext true st1a receiver) st2 =
-                    receiveLegPipHandoffWriteSet st3 receiver nextThread
-                      ((recordedReplyServer? st prevCaller).getD receiver) executingCore := by
+                    [] := by
                   unfold replyRecvPostDonationTailCores; rw [hDon]
                 rw [hTail]
-                exact observableSlotsConfinedToCores.append hConf hPip
+                simpa only [List.append_nil] using hConf
               have hRetRecv := observableSlotsConfinedToCores.append hRetConf hRecv
               simp only [List.nil_append] at hRetRecv
               have hPopAns := observableSlotsConfinedToCores.append hPopConf hAnsConf
@@ -536,54 +521,6 @@ theorem setThreadCpuAffinityWithMigration_confinedToCores
   · exact .inl h1
   · right; simp only [h1, false_or, or_self] at hc; exact hc
 
-/-- The waiter-side chain re-walk writes only the cores its write set names. -/
-theorem repropagateFromWaiter_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : CoreId) (fuel : Nat) :
-    observableSlotsConfinedToCores st
-      (PriorityInheritance.repropagateFromWaiter st tid ec fuel)
-      (waiterChainWriteSet st tid ec fuel) := by
-  unfold PriorityInheritance.repropagateFromWaiter waiterChainWriteSet
-  cases blockingServer st tid with
-  | none => exact observableSlotsConfinedToCores_of_eq _ rfl
-  | some server =>
-    exact propagatePipChainCrossCore_confinedToCores _ _ st server
-
-/-- A priority write keeps every thread's affinity and IPC state — the two
-fields a home core and a blocking edge are read from. -/
-theorem updatePrioritySource_tcbChainFields (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
-    ((SchedContext.PriorityManagement.updatePrioritySource st tid tcb p).getTcb? t).map
-        (fun x => (x.cpuAffinity, x.ipcState)) =
-      (st.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) := by
-  unfold SchedContext.PriorityManagement.updatePrioritySource
-  by_cases h : tid.toObjId = t.toObjId
-  · have ht : tid = t := ThreadId.toObjId_injective _ _ h
-    subst ht
-    rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv]
-    cases st.getTcb? tid <;> rfl
-  · rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInv _ h]
-
-/-- Re-storing a thread's TCB with the same affinity and IPC state keeps every
-thread's pair of chain fields — the MCP ceiling write is one. -/
-theorem insertTcb_tcbChainFields (st result : SystemState) (tid0 : SeLe4n.ThreadId)
-    (t0 t' : TCB) (hInv : st.objects.invExt)
-    (hOld : st.objects[tid0.toObjId]? = some (.tcb t0))
-    (hAff : t'.cpuAffinity = t0.cpuAffinity) (hIpc : t'.ipcState = t0.ipcState)
-    (hObj : result.objects = st.objects.insert tid0.toObjId (.tcb t')) (t : SeLe4n.ThreadId) :
-    (result.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) =
-      (st.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) := by
-  unfold SystemState.getTcb?
-  rw [hObj]
-  rw [ObjectStore.getElem?_insert st.objects tid0.toObjId (.tcb t') hInv t.toObjId]
-  by_cases hk : tid0.toObjId == t.toObjId
-  · simp only [hk, if_pos]
-    have hkey : st.objects[t.toObjId]? = some (.tcb t0) := by
-      have : t.toObjId = tid0.toObjId := (eq_of_beq hk).symm
-      rw [this]; exact hOld
-    rw [hkey]
-    simp [hAff, hIpc]
-  · simp only [hk, if_neg, Bool.not_eq_true]
-
 /-- WS-ZA ZA6.4: the configure's resume tail writes the bound thread's home core
 alone: a removal or a placement there, and a reschedule flag, which is no
 observable slot. -/
@@ -647,125 +584,123 @@ theorem schedContextConfigure_confinedToCores (vScId : SeLe4n.ValidObjId)
       -- Zeta-reduce the `let updated := …` binder so the admission guard is a
       -- splittable `if` rather than a `have`-wrapped one.
       simp only at hStep
+      -- admission granted
       split at hStep
-      · -- admission granted
+      · exact absurd hStep (by simp)
+      · next stStored hStore =>
+        have hScRaw : st.objects[vScId.val]? = some (.schedContext sc) := by
+          simpa using (SystemState.getSchedContext?_eq_some_iff st
+            (SeLe4n.SchedContextId.ofObjId vScId.val) sc).mp hSc
+        obtain ⟨scP, hScP, -⟩ := (SchedContextOps.purgeReplenishment_agree st
+          ⟨vScId.val.word⟩).getSchedContext?_some hSc
+        have hScPRaw := (SystemState.getSchedContext?_eq_some_iff _
+          (SeLe4n.SchedContextId.ofObjId vScId.val) scP).mp hScP
+        have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
         split at hStep
-        · exact absurd hStep (by simp)
-        · next stStored hStore =>
-          have hScRaw : st.objects[vScId.val]? = some (.schedContext sc) := by
-            simpa using (SystemState.getSchedContext?_eq_some_iff st
-              (SeLe4n.SchedContextId.ofObjId vScId.val) sc).mp hSc
-          obtain ⟨scP, hScP, -⟩ := (SchedContextOps.purgeReplenishment_agree st
-            ⟨vScId.val.word⟩).getSchedContext?_some hSc
-          have hScPRaw := (SystemState.getSchedContext?_eq_some_iff _
-            (SeLe4n.SchedContextId.ofObjId vScId.val) scP).mp hScP
-          have hInvP := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
-          split at hStep
-          · -- no bound thread: no scheduling effect at all
-            next hNone =>
-            simp only [hNone]
-            rw [Except.ok.injEq, Prod.mk.injEq] at hStep
-            obtain ⟨-, hs⟩ := hStep
-            subst hs
-            exact observableSlotsConfinedToCores.append
+        · -- no bound thread: no scheduling effect at all
+          next hNone =>
+          simp only [hNone]
+          rw [Except.ok.injEq, Prod.mk.injEq] at hStep
+          obtain ⟨-, hs⟩ := hStep
+          subst hs
+          exact observableSlotsConfinedToCores.append
+            (purgeReplenishment_confinedToCores st _)
+            (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+              (storeObject_scheduler_eq _ _ _ _ hStore)
+              (storeObject_machine_eq _ _ _ _ hStore))
+        · next boundTid hBound =>
+          simp only [hBound]
+          have hInvStored0 : stStored.objects.invExt :=
+            -- Named again for the same reason: the store's pre-state is the
+            -- post-replenish one, not `st`.
+            -- `by exact` postpones these until `hStore` has fixed the
+            -- pre-state; passed directly they pin it to `st` first.
+            storeObject_preserves_objects_invExt (st' := stStored) (hStore := hStore)
+              (hObjInv := by exact hInvP)
+          -- The SchedContext store is not a migration, and the replenish write
+          -- leaves `objects` alone, so the home core is already the pre-state's.
+          have hHomeStored0 : ∀ x : SeLe4n.ThreadId,
+              determineTargetCore stStored x = determineTargetCore st x := fun x => by
+            -- The lemma's own conclusion names the store's pre-state — the
+            -- post-replenish one. Ascribing the statement up front would pin
+            -- that to `st` and the store hypothesis would stop matching, so it
+            -- is elaborated unascribed and closed by defeq: the replenish
+            -- write leaves `objects`, and `determineTargetCore` reads nothing
+            -- else.
+            have h := storeObject_schedContext_determineTargetCore_eq (x := x) (sc := scP)
+              (hStore := hStore) (hPre := by exact hScPRaw) (hObjInv := by exact hInvP)
+            exact h.trans (determineTargetCore_congr _ _ x
+              (by rw [SchedContextOps.purgeReplenishment_getTcb?]))
+          have hGetSt0 : ∀ t, stStored.getTcb? t = st.getTcb? t := fun t =>
+            (storeObject_schedContextAt_getTcb?_eq
+              (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
+              stStored (SeLe4n.SchedContextId.ofObjId vScId.val) scP _ (by exact hScP)
+              (by exact hInvP) (by exact hStore) t).trans
+              (SchedContextOps.purgeReplenishment_getTcb? st _ t)
+          have hStoredConf0 : observableSlotsConfinedToCores st stStored [] :=
+            observableSlotsConfinedToCores.append
               (purgeReplenishment_confinedToCores st _)
               (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
                 (storeObject_scheduler_eq _ _ _ _ hStore)
                 (storeObject_machine_eq _ _ _ _ hStore))
-          · next boundTid hBound =>
-            simp only [hBound]
-            have hInvStored0 : stStored.objects.invExt :=
-              -- Named again for the same reason: the store's pre-state is the
-              -- post-replenish one, not `st`.
-              -- `by exact` postpones these until `hStore` has fixed the
-              -- pre-state; passed directly they pin it to `st` first.
-              storeObject_preserves_objects_invExt (st' := stStored) (hStore := hStore)
-                (hObjInv := by exact hInvP)
-            -- The SchedContext store is not a migration, and the replenish write
-            -- leaves `objects` alone, so the home core is already the pre-state's.
-            have hHomeStored0 : ∀ x : SeLe4n.ThreadId,
-                determineTargetCore stStored x = determineTargetCore st x := fun x => by
-              -- The lemma's own conclusion names the store's pre-state — the
-              -- post-replenish one. Ascribing the statement up front would pin
-              -- that to `st` and the store hypothesis would stop matching, so it
-              -- is elaborated unascribed and closed by defeq: the replenish
-              -- write leaves `objects`, and `determineTargetCore` reads nothing
-              -- else.
-              have h := storeObject_schedContext_determineTargetCore_eq (x := x) (sc := scP)
-                (hStore := hStore) (hPre := by exact hScPRaw) (hObjInv := by exact hInvP)
-              exact h.trans (determineTargetCore_congr _ _ x
-                (by rw [SchedContextOps.purgeReplenishment_getTcb?]))
-            have hGetSt0 : ∀ t, stStored.getTcb? t = st.getTcb? t := fun t =>
-              (storeObject_schedContextAt_getTcb?_eq
-                (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
-                stStored (SeLe4n.SchedContextId.ofObjId vScId.val) scP _ (by exact hScP)
-                (by exact hInvP) (by exact hStore) t).trans
-                (SchedContextOps.purgeReplenishment_getTcb? st _ t)
-            have hStoredConf0 : observableSlotsConfinedToCores st stStored [] :=
-              observableSlotsConfinedToCores.append
-                (purgeReplenishment_confinedToCores st _)
-                (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-                  (storeObject_scheduler_eq _ _ _ _ hStore)
-                  (storeObject_machine_eq _ _ _ _ hStore))
-            -- WS-ZA ZA6.4: the release placement on the home core writes the
-            -- release queue alone: no object a reading below sees, no slot.
-            have hAgP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
-              ⟨vScId.val.word⟩
-            have hInvStored := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvStored0
-            have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t =>
-              (hAgP.getTcb? t).trans (hGetSt0 t)
-            have hHomeStored : ∀ x : SeLe4n.ThreadId,
-                determineTargetCore (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.word⟩) x = determineTargetCore st x := fun x =>
-              (determineTargetCore_congr _ _ x (by rw [hAgP.getTcb? x])).trans (hHomeStored0 x)
-            have hStoredConf : observableSlotsConfinedToCores st
-                (stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩) [] :=
-              observableSlotsConfinedToCores.append hStoredConf0
-                (releasePlace_confinedToCores _ _ _)
-            clear hGetSt0 hHomeStored0 hStoredConf0 hInvStored0 hAgP
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
-              stPlaced at hStep hInvStored hGetSt hHomeStored hStoredConf
-            split at hStep
-            · next boundTcb hTcbStored =>
-              rw [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨-, hs⟩ := hStep
-              subst hs
-              -- The candidacy mark is a reschedule flag, no observable slot; the
-              -- resume tail writes the bound thread's home core alone, which
-              -- neither the store nor the release placement moves.
-              have hMark : observableSlotsConfinedToCores st
-                  (markCandidacyGainFor stPlaced boundTid (hasSufficientBudget st boundTcb)) [] :=
-                ⟨fun c hc => (markCandidacyGainFor_runQueueOnCore _ _ _ _).trans
-                    (hStoredConf.runQueue c hc),
-                  fun c hc => (markCandidacyGainFor_currentOnCore _ _ _ _).trans
-                    (hStoredConf.current c hc),
-                  fun c hc => (markCandidacyGainFor_activeDomainOnCore _ _ _ _).trans
-                    (hStoredConf.activeDomain c hc),
-                  fun c hc => (markCandidacyGainFor_domainTimeRemainingOnCore _ _ _ _).trans
-                    (hStoredConf.domainTimeRemaining c hc),
-                  fun c hc => (markCandidacyGainFor_domainScheduleIndexOnCore _ _ _ _).trans
-                    (hStoredConf.domainScheduleIndex c hc),
-                  fun c hc => by rw [markCandidacyGainFor_machine]; exact hStoredConf.regs c hc⟩
-              refine observableSlotsConfinedToCores_mono (fun c hc => ?_)
-                (observableSlotsConfinedToCores.append hMark
-                  (configureResumeBound_confinedToCores _ boundTid _))
-              simp only [List.nil_append, List.mem_singleton] at hc
-              rw [hc, determineTargetCore_congr_getTcb?
-                (markCandidacyGainFor stPlaced boundTid (hasSufficientBudget st boundTcb))
-                stPlaced boundTid (SystemState.getTcb?_congr_at (st := stPlaced)
-                  (by rw [markCandidacyGainFor_objects])),
-                hHomeStored]
-              simp
-            · -- the bound TCB vanished behind the store: no scheduling effect
-              next hNoTcb =>
-              rw [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨-, hs⟩ := hStep
-              subst hs
-              refine observableSlotsConfinedToCores_widen ?_
-              exact hStoredConf
-      · exact absurd hStep (by simp)
+          -- WS-ZA ZA6.4: the release placement on the home core writes the
+          -- release queue alone: no object a reading below sees, no slot.
+          have hAgP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
+            ⟨vScId.val.word⟩
+          have hInvStored := SystemState.releasePlace_objects_invExt stStored
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvStored0
+          have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
+              ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t =>
+            (hAgP.getTcb? t).trans (hGetSt0 t)
+          have hHomeStored : ∀ x : SeLe4n.ThreadId,
+              determineTargetCore (stStored.releasePlace (determineTargetCore st boundTid)
+                ⟨vScId.val.word⟩) x = determineTargetCore st x := fun x =>
+            (determineTargetCore_congr _ _ x (by rw [hAgP.getTcb? x])).trans (hHomeStored0 x)
+          have hStoredConf : observableSlotsConfinedToCores st
+              (stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩) [] :=
+            observableSlotsConfinedToCores.append hStoredConf0
+              (releasePlace_confinedToCores _ _ _)
+          clear hGetSt0 hHomeStored0 hStoredConf0 hInvStored0 hAgP
+          generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
+            stPlaced at hStep hInvStored hGetSt hHomeStored hStoredConf
+          split at hStep
+          · next boundTcb hTcbStored =>
+            rw [Except.ok.injEq, Prod.mk.injEq] at hStep
+            obtain ⟨-, hs⟩ := hStep
+            subst hs
+            -- The candidacy mark is a reschedule flag, no observable slot; the
+            -- resume tail writes the bound thread's home core alone, which
+            -- neither the store nor the release placement moves.
+            have hMark : observableSlotsConfinedToCores st
+                (markCandidacyGainFor stPlaced boundTid (hasSufficientBudget st boundTcb)) [] :=
+              ⟨fun c hc => (markCandidacyGainFor_runQueueOnCore _ _ _ _).trans
+                  (hStoredConf.runQueue c hc),
+                fun c hc => (markCandidacyGainFor_currentOnCore _ _ _ _).trans
+                  (hStoredConf.current c hc),
+                fun c hc => (markCandidacyGainFor_activeDomainOnCore _ _ _ _).trans
+                  (hStoredConf.activeDomain c hc),
+                fun c hc => (markCandidacyGainFor_domainTimeRemainingOnCore _ _ _ _).trans
+                  (hStoredConf.domainTimeRemaining c hc),
+                fun c hc => (markCandidacyGainFor_domainScheduleIndexOnCore _ _ _ _).trans
+                  (hStoredConf.domainScheduleIndex c hc),
+                fun c hc => by rw [markCandidacyGainFor_machine]; exact hStoredConf.regs c hc⟩
+            refine observableSlotsConfinedToCores_mono (fun c hc => ?_)
+              (observableSlotsConfinedToCores.append hMark
+                (configureResumeBound_confinedToCores _ boundTid _))
+            simp only [List.nil_append, List.mem_singleton] at hc
+            rw [hc, determineTargetCore_congr_getTcb?
+              (markCandidacyGainFor stPlaced boundTid (hasSufficientBudget st boundTcb))
+              stPlaced boundTid (SystemState.getTcb?_congr_at (st := stPlaced)
+                (by rw [markCandidacyGainFor_objects])),
+              hHomeStored]
+            simp
+          · -- the bound TCB vanished behind the store: no scheduling effect
+            next hNoTcb =>
+            rw [Except.ok.injEq, Prod.mk.injEq] at hStep
+            obtain ⟨-, hs⟩ := hStep
+            subst hs
+            refine observableSlotsConfinedToCores_widen ?_
+            exact hStoredConf
     · exact absurd hStep (by simp)
 
 /-- WS-ZA ZA6.4 (**the live `.schedContextConfigure` bound**): a configure

@@ -72,7 +72,7 @@ service at ID 0. This mirrors seL4's convention where capability pointer 0
 /-! ## AC4-C/F-01: Typed Identifier Safety Model
 
 All identifier types (`ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`, `Priority`,
-`Deadline`, `Irq`, `ServiceId`, `InterfaceId`, `SchedContextId`, `Badge`, `ASID`,
+`Irq`, `ServiceId`, `InterfaceId`, `SchedContextId`, `Badge`, `ASID`,
 `VAddr`, `PAddr`) wrap unbounded Lean `Nat` by design. This is intentional for
 proof ergonomics: unbounded naturals allow `simp`, `omega`, and `decide` to work
 without bit-width overflow reasoning, making theorem statements cleaner and proofs
@@ -193,7 +193,10 @@ end ObjId
 structure ThreadId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving Repr, Inhabited
+deriving Repr
+
+/-- The default id is the reserved 0. -/
+noncomputable instance : Inhabited ThreadId := ⟨⟨0⟩⟩
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable ThreadId where
@@ -243,9 +246,6 @@ namespace ThreadId
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : ThreadId) : Nat := id.val
-
-@[simp] theorem ofNat_val (id : ThreadId) : ofNat id.val = id := by
-  cases id; simp [ofNat, val]
 
 theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
   simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
@@ -487,10 +487,24 @@ theorem ThreadId.toObjId_injective (t1 t2 : ThreadId)
     (h : t1.toObjId = t2.toObjId) : t1 = t2 := by
   cases t1; cases t2; simp only [ThreadId.toObjId, ObjId.mk.injEq] at h; subst h; rfl
 
-/-- Scheduling domain identifier. -/
+/-- How many scheduling domains the kernel has: seL4's `CONFIG_NUM_DOMAINS`. -/
+abbrev numDomains : Nat := 16
+
+/-- How many priorities a thread can have: seL4's `CONFIG_NUM_PRIORITIES`. -/
+abbrev numPriorities : Nat := 256
+
+/-- Scheduling domain identifier: one of the kernel's `numDomains` domains, so a
+domain always names a row of a core's ready-queue table. -/
 structure DomainId where
-  val : Nat
+  /-- The domain's place among the kernel's domains. -/
+  index : Fin numDomains
 deriving DecidableEq, Repr, Inhabited
+
+/-- The domain's number. -/
+@[inline] def DomainId.val (d : DomainId) : Nat := d.index.val
+
+/-- A domain is one the kernel has. -/
+theorem DomainId.val_lt (d : DomainId) : d.val < numDomains := d.index.isLt
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -500,7 +514,7 @@ deriving DecidableEq, Repr, Inhabited
 namespace DomainId
 
 /-- Constructor helper kept explicit for migration ergonomics. -/
-@[inline] def ofNat (n : Nat) : DomainId := ⟨n⟩
+@[inline] def ofNat (n : Nat) : DomainId := ⟨Fin.ofNat numDomains n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : DomainId) : Nat := id.val
@@ -510,10 +524,21 @@ instance : ToString DomainId where
 
 end DomainId
 
-/-- Scheduling priority level. -/
+/-- Scheduling priority level: a byte, as seL4's priorities run from 0 to 255, so a
+priority always names a column of a core's ready-queue table. -/
 structure Priority where
-  val : Nat
-deriving DecidableEq, Repr, Inhabited
+  /-- The priority as the byte a thread holds. -/
+  byte : UInt8
+deriving DecidableEq, Repr
+
+/-- The default priority is the lowest. -/
+noncomputable instance : Inhabited Priority := ⟨⟨0⟩⟩
+
+/-- The priority's number. -/
+@[inline] def Priority.val (p : Priority) : Nat := p.byte.toNat
+
+/-- A priority is one the kernel has. -/
+theorem Priority.val_lt (p : Priority) : p.val < numPriorities := p.byte.toNat_lt
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -523,7 +548,7 @@ deriving DecidableEq, Repr, Inhabited
 namespace Priority
 
 /-- Constructor helper kept explicit for migration ergonomics. -/
-@[inline] def ofNat (n : Nat) : Priority := ⟨n⟩
+@[inline] def ofNat (n : Nat) : Priority := ⟨UInt8.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (prio : Priority) : Nat := prio.val
@@ -531,83 +556,7 @@ namespace Priority
 instance : ToString Priority where
   toString prio := toString prio.toNat
 
-/-- **A base priority raised by an inherited boost** — the one answer to the
-question priority inheritance asks of every scheduling decision.
-
-Priority inheritance records a raise as an `Option Priority`; a thread runs at
-the larger of its base and that raise, and an absent boost leaves the base
-alone.  The expression `⟨Nat.max base.val boost.val⟩` under a two-arm `match` was
-written out at **eight** sites — four in `effectiveSchedParams`, one each in
-`resolveEffectivePrioDeadline`'s callers, the endpoint wake, the scheduler
-invariant's bucket reading, and the frozen mirror of the run queue — which is
-this project's one-question-two-answers hazard at the size of an expression, and
-is how the frozen surface came to answer it a ninth time (`v0.35.28`).
-
-The **base is a parameter** rather than fixed at the thread's own priority,
-because it is not always the thread's: a `.bound` thread's base is its
-reservation's (`SchedContext.priority`), and a thread-owned base is its TCB's.
-Fixing it at the TCB would have covered seven of the eight sites and left the
-eighth spelling its own `match` — an abstraction that does not fit its subject
-is how a duplicate survives a de-duplication. -/
-@[inline] def raisedBy (base : Priority) : Option Priority → Priority
-  | none => base
-  | some boost => ⟨Nat.max base.val boost.val⟩
-
-/-- `raisedBy` is transparent to `simp`, so a proof that knows the boost reduces
-it exactly as it reduced the inline `match` it replaces. -/
-@[simp] theorem raisedBy_none (base : Priority) : base.raisedBy none = base := rfl
-
-@[simp] theorem raisedBy_some (base boost : Priority) :
-    base.raisedBy (some boost) = ⟨Nat.max base.val boost.val⟩ := rfl
-
-/-- WS-ZA ZA4.7: an optional priority as a scalar code, `0` for none and
-`p + 1` for `p`, so a field holding a priority boost stores no `some` cell
-(the same encoding as `ThreadId.optCode`). -/
-@[inline] def optCode : Option Priority → Nat
-  | none => 0
-  | some p => p.val + 1
-
-/-- The optional priority a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option Priority
-  | 0 => none
-  | k + 1 => some ⟨k⟩
-
-@[simp] theorem ofOptCode_optCode (o : Option Priority) : ofOptCode (optCode o) = o := by
-  cases o <;> rfl
-
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  cases n <;> rfl
-
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
-
-@[simp] theorem optCode_none : optCode none = 0 := rfl
-
-
 end Priority
-
-/-- M-03/WS-E6: Scheduling deadline for EDF (Earliest Deadline First) tie-breaking.
-A deadline of 0 means "no deadline set" (infinite deadline, lowest urgency among
-threads with deadlines). Nonzero values represent relative urgency: lower values
-are more urgent. This convention makes the type total without requiring `Option Nat`
-and preserves backward compatibility (all existing TCBs default to deadline 0). -/
-structure Deadline where
-  val : Nat
-deriving DecidableEq, Repr, Inhabited
-
-/-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
-    BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
-@[inline] instance : Hashable Deadline where
-  hash a := hash a.val
-
-namespace Deadline
-
-@[inline] def ofNat (n : Nat) : Deadline := ⟨n⟩
-@[inline] def toNat (d : Deadline) : Nat := d.val
-
-instance : ToString Deadline where
-  toString d := toString d.toNat
-
-end Deadline
 
 /-- Interrupt request line identifier. -/
 structure Irq where
@@ -1854,9 +1803,6 @@ instance : LawfulHashable DomainId where
 instance : LawfulHashable Priority where
   hash_eq _ _ h := by cases eq_of_beq h; rfl
 
-instance : LawfulHashable Deadline where
-  hash_eq _ _ h := by cases eq_of_beq h; rfl
-
 instance : LawfulHashable Irq where
   hash_eq _ _ h := by cases eq_of_beq h; rfl
 
@@ -1895,7 +1841,6 @@ instance : EquivBEq ObjId := ⟨⟩
 instance : EquivBEq ThreadId := ⟨⟩
 instance : EquivBEq DomainId := ⟨⟩
 instance : EquivBEq Priority := ⟨⟩
-instance : EquivBEq Deadline := ⟨⟩
 instance : EquivBEq Irq := ⟨⟩
 instance : EquivBEq ServiceId := ⟨⟩
 instance : EquivBEq CPtr := ⟨⟩
@@ -1917,9 +1862,6 @@ instance : LawfulBEq DomainId where
   eq_of_beq h := eq_of_beq h
   rfl := beq_self_eq_true _
 instance : LawfulBEq Priority where
-  eq_of_beq h := eq_of_beq h
-  rfl := beq_self_eq_true _
-instance : LawfulBEq Deadline where
   eq_of_beq h := eq_of_beq h
   rfl := beq_self_eq_true _
 instance : LawfulBEq Irq where
@@ -2083,47 +2025,42 @@ theorem ObjId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n
 theorem ThreadId.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ThreadId.ofNat n).toNat = n :=
   ThreadId.val_ofNat h
 
-/-- WS-H14d: DomainId roundtrip — construct then project. -/
-theorem DomainId.toNat_ofNat (n : Nat) : (DomainId.ofNat n).toNat = n := rfl
+/-- WS-H14d: DomainId roundtrip — construct then project, for a domain the
+kernel has. -/
+theorem DomainId.toNat_ofNat {n : Nat} (h : n < numDomains) : (DomainId.ofNat n).toNat = n :=
+  Nat.mod_eq_of_lt h
 
 /-- WS-H14d: DomainId roundtrip — project then reconstruct. -/
-theorem DomainId.ofNat_toNat (id : DomainId) : DomainId.ofNat id.toNat = id := rfl
-
-/-- WS-H14d: DomainId injectivity. -/
-theorem DomainId.ofNat_injective {n₁ n₂ : Nat} (h : DomainId.ofNat n₁ = DomainId.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+theorem DomainId.ofNat_toNat (id : DomainId) : DomainId.ofNat id.toNat = id :=
+  congrArg DomainId.mk (Fin.ext (Nat.mod_eq_of_lt id.index.isLt))
 
 /-- WS-H14d: DomainId extensionality. -/
-theorem DomainId.ext {a b : DomainId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
+theorem DomainId.ext {a b : DomainId} (h : a.val = b.val) : a = b :=
+  congrArg DomainId.mk (Fin.ext h)
 
-/-- WS-H14d: Priority roundtrip — construct then project. -/
-theorem Priority.toNat_ofNat (n : Nat) : (Priority.ofNat n).toNat = n := rfl
+/-- WS-H14d: DomainId injectivity. -/
+theorem DomainId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < numDomains) (h₂ : n₂ < numDomains)
+    (h : DomainId.ofNat n₁ = DomainId.ofNat n₂) : n₁ = n₂ := by
+  rw [← DomainId.toNat_ofNat h₁, ← DomainId.toNat_ofNat h₂, h]
 
-/-- WS-H14d: Priority roundtrip — project then reconstruct. -/
-theorem Priority.ofNat_toNat (p : Priority) : Priority.ofNat p.toNat = p := rfl
-
-/-- WS-H14d: Priority injectivity. -/
-theorem Priority.ofNat_injective {n₁ n₂ : Nat} (h : Priority.ofNat n₁ = Priority.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+/-- WS-H14d: Priority roundtrip — construct then project, for a priority the
+kernel has. -/
+theorem Priority.toNat_ofNat {n : Nat} (h : n < numPriorities) : (Priority.ofNat n).toNat = n := by
+  show (UInt8.ofNat n).toNat = n
+  rw [UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt h
 
 /-- WS-H14d: Priority extensionality. -/
-theorem Priority.ext {a b : Priority} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
+theorem Priority.ext {a b : Priority} (h : a.val = b.val) : a = b :=
+  congrArg Priority.mk (UInt8.toNat_inj.mp h)
 
-/-- WS-H14d: Deadline injectivity. -/
-theorem Deadline.ofNat_injective {n₁ n₂ : Nat} (h : Deadline.ofNat n₁ = Deadline.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+/-- WS-H14d: Priority roundtrip — project then reconstruct. -/
+theorem Priority.ofNat_toNat (p : Priority) : Priority.ofNat p.toNat = p :=
+  Priority.ext (Priority.toNat_ofNat p.val_lt)
 
-/-- WS-H14d: Deadline extensionality. -/
-theorem Deadline.ext {a b : Deadline} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
-
-/-- WS-H14d: Deadline roundtrip — construct then project. -/
-theorem Deadline.toNat_ofNat (n : Nat) : (Deadline.ofNat n).toNat = n := rfl
-
-/-- WS-H14d: Deadline roundtrip — project then reconstruct. -/
-theorem Deadline.ofNat_toNat (d : Deadline) : Deadline.ofNat d.toNat = d := rfl
+/-- WS-H14d: Priority injectivity. -/
+theorem Priority.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < numPriorities) (h₂ : n₂ < numPriorities)
+    (h : Priority.ofNat n₁ = Priority.ofNat n₂) : n₁ = n₂ := by
+  rw [← Priority.toNat_ofNat h₁, ← Priority.toNat_ofNat h₂, h]
 
 /-- WS-H14d: Irq roundtrip — construct then project. -/
 theorem Irq.toNat_ofNat (n : Nat) : (Irq.ofNat n).toNat = n := rfl

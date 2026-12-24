@@ -302,7 +302,7 @@ theorem RunQueueStage.of_retireTouched {st st' : SystemState}
     · rw [e]
     · rw [objYieldCodes_of_retireTouched t1, objYieldCodes_of_retireTouched t2]) hN hRes
   obtain ⟨hExt, hS1, hW⟩ := h hInv
-  have hT : ∀ o : Option KernelObject, retireTouched o → ∀ c, SystemState.objRunLinkOn o c = RunQueue.RunQueueLink.none := by
+  have hT : ∀ o : Option KernelObject, retireTouched o → ∀ c, SystemState.objRunLinkOn o c = RunQueueLink.none := by
     intro o h c
     cases o with
     | none => rfl
@@ -846,8 +846,8 @@ no thread and no scheduler field. -/
 theorem updateSchedContext_runQueueStage (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SchedContext → SchedContext)
     (hf : ∀ sc, (f sc).releaseNextCode = sc.releaseNextCode ∧
-      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt := by
-        intro _; exact ⟨rfl, rfl, rfl⟩)
+      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt ∧
+      (f sc).releasePrevCode = sc.releasePrevCode := by intro _; exact ⟨rfl, rfl, rfl, rfl⟩)
     (hv : ∀ sc, (f sc).refillView = sc.refillView := by intro _; rfl)
     (hy : ∀ sc, (f sc).yieldFromCode = sc.yieldFromCode := by intro _; first | rfl | simp)
     (hn : ∀ sc, (f sc).notificationCode = sc.notificationCode := by intro _; first | rfl | simp) :
@@ -877,7 +877,8 @@ off that context** — the drain's refill, whose placement closes it. -/
 theorem updateSchedContext_runQueueFrameStage (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SchedContext → SchedContext)
     (hf : ∀ sc, (f sc).releaseNextCode = sc.releaseNextCode ∧
-      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt)
+      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt ∧
+      (f sc).releasePrevCode = sc.releasePrevCode)
     (hy : ∀ sc, (f sc).yieldFromCode = sc.yieldFromCode := by intro _; first | rfl | simp)
     (hn : ∀ sc, (f sc).notificationCode = sc.notificationCode := by intro _; first | rfl | simp) :
     SystemState.RunQueueFrameStage (· = scId) st (st.updateSchedContext scId f) := by
@@ -900,14 +901,6 @@ theorem updateSchedContext_runQueueFrameStage (st : SystemState) (scId : SeLe4n.
   · show (st.updateSchedContext scId _).scheduler.currentCode = _
     rw [hU]
   · exact congrArg MachineState.residentCode (SystemState.updateSchedContext_machine st scId _)
-
-/-- The revert of a finalised reply's caller's boost is a run-queue stage
-(`propagatePipChainCrossCore_runQueueStage`). -/
-theorem finaliseReplyRevert_runQueueStage (st : SystemState) (server? : Option SeLe4n.ThreadId) :
-    SystemState.RunQueueStage st (finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact .refl st
-  | some s => exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage st s _ _
 
 /-- The finalisation's notification unbind is a run-queue stage. -/
 theorem finaliseUnbindStep_runQueueEntryStage (st : SystemState) :
@@ -955,12 +948,11 @@ theorem finaliseScReleaseStep_runQueueEntryStage (st : SystemState) :
     FinaliseScReleaseStep (SystemState.RunQueueEntryStage st) :=
   fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (cancelBoundDonationOnCore_runQueueStage hOk).entry
 
-/-- A reply-blocked caller's cancel with its boost reverted is a run-queue stage. -/
+/-- A reply-blocked caller's cancel is a run-queue stage. -/
 theorem finaliseReplyStep_runQueueEntryStage (st : SystemState) :
     FinaliseReplyStep (SystemState.RunQueueEntryStage st) :=
   fun s _ _ c t h _ _ _ _ =>
-    h.trans ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
-      (finaliseReplyRevert_runQueueStage _ _)).entry
+    h.trans (cancelIpcBlockingReclaimed_runQueueStage s c t).entry
 
 /-- WS-ZA ZA6.33: **the head cut is a run-queue stage**: a reply stored over
 itself, a context's head cleared (no refill field), and a holder's
@@ -1122,8 +1114,7 @@ finalised thread's suspend (`finaliseSuspend_runQueueEntryStage`), the
 release of the cores' holds on it, which writes no object and no queue, a
 context's reply-stack unlink (a reply and a context rewritten), a reply's
 caller cancel (a head reply's with its loan returned and its holder
-descheduled: `cancelIpcBlockingReclaimed_runQueueStage`) with its boost
-reverted, a stashed reply's unlink (a stash
+descheduled: `cancelIpcBlockingReclaimed_runQueueStage`), a stashed reply's unlink (a stash
 field rewritten, off the run links), the yield steps (the yield-link
 codes, a context's consumed count and a yielder's return registers), and a
 reply's pop off an unheld context with its settle
@@ -1152,7 +1143,6 @@ theorem finaliseFinalObject_runQueueEntryStage (target : UInt64) (st : SystemSta
       (RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)).entry)
     ⟨fun s t h => h.trans (SystemState.cancelYieldTo_runQueueStage s t).entry,
      fun s c h => h.trans (SystemState.completeYieldFrom_runQueueStage s c).entry⟩
-    (fun _ _ _ _ h hT _ hS => h.trans (orphanReplyWaiter_runQueueStage hT hS).entry)
     (fun s _ r c _ h _ _ _ _ => h.trans (finaliseReplyUnheldPop_runQueueStage s r c).entry)
     (fun s _ _ _ t h _ _ _ _ => h.trans (cutCancelledCallerHead_runQueueStage s t).entry)
     (fun s c h => h.trans (unbindSchedContextNotification_runQueueStage s c).entry)

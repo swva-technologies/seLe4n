@@ -164,9 +164,9 @@ theorem endpointReplyOnCore_objects_capacity_le
     st.objects.capacity ≤
       (endpointReplyOnCore replier target msg executingCore st).1.objects.capacity := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact Nat.le_refl _
-  · rw [hPost, SystemState.unlinkReplyWaiterOpt_objects_capacity]
+  · rw [hPost]
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hObj1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st' target .ready
@@ -324,14 +324,7 @@ theorem endpointReceiveDualWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjI
       | exact hRcv
       | (rename_i hU; exact hRcv.trans (receiveTransferCaps_mappingStage hU))
 
-/-! ### The donation lend and the chain walk -/
-
-theorem propagatePipChainCrossCore_mappingStage {st : SystemState} {tid : SeLe4n.ThreadId}
-    {ec : CoreId} {fuel : Nat} :
-    MappingStage st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  MappingStage.of_kindPreservingWrite
-    (PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st tid ec fuel)
-    (propagatePipChainCrossCore_kindPreservingWrite st tid ec fuel)
+/-! ### The donation lend -/
 
 theorem applyCallDonationOnCore_mappingStage {st st' : SystemState}
     {callerVtid receiverVtid : SeLe4n.ValidThreadId} {donorHome doneeHome : CoreId}
@@ -341,22 +334,17 @@ theorem applyCallDonationOnCore_mappingStage {st st' : SystemState}
     (fun hI => applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hI h)
     (fun hI => applyCallDonationOnCore_kindPreservingWrite _ _ _ _ _ _ hI h)
 
-theorem applyReceiveRendezvousHandoff_mappingStage {st st' : SystemState}
-    {receiver dequeued : SeLe4n.ThreadId} {executingCore : CoreId}
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st') :
+theorem applyReceiveRendezvousDonation_mappingStage {st st' : SystemState}
+    {receiver dequeued : SeLe4n.ThreadId}
+    (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
     MappingStage st st' := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose _ _ _ _ _ h
-  have hD : MappingStage st stDon := by
-    unfold applyReceiveRendezvousDonation at hDon
-    split at hDon
-    · unfold applyRendezvousCallDonation at hDon
-      split at hDon
-      · exact applyCallDonationOnCore_mappingStage hDon
-      · cases hDon
-    · cases hDon; exact MappingStage.refl _
-  split
-  · exact hD.trans propagatePipChainCrossCore_mappingStage
-  · exact hD
+  unfold applyReceiveRendezvousDonation at h
+  split at h
+  · unfold applyRendezvousCallDonation at h
+    split at h
+    · exact applyCallDonationOnCore_mappingStage h
+    · cases h
+  · cases h; exact MappingStage.refl _
 
 /-! ### Call -/
 
@@ -410,8 +398,7 @@ theorem endpointCallCrossCoreDispatch_mappingStage {endpointId : SeLe4n.ObjId}
     all_goals first
       | exact hC
       | (rename_i hD
-         exact (hC.trans ((applyCallDonationOnCore_mappingStage hD))).trans
-           propagatePipChainCrossCore_mappingStage)
+         exact (hC.trans ((applyCallDonationOnCore_mappingStage hD))))
 
 theorem endpointCallCrossCoreDispatchChecked_mappingStage {ctx : LabelingContext}
     {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId} {payload : SendPayload}
@@ -491,7 +478,7 @@ theorem endpointReplyOnCore_mappingStage {replier target : SeLe4n.ThreadId} {msg
     MappingStage st (endpointReplyOnCore replier target msg executingCore st).1 :=
   fun hInv => by
     rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hInv
-      with h | ⟨expected, r1, hS, hA⟩
+      with h | ⟨r1, hS, hA⟩
     · rw [h]; exact ⟨hInv, id, id⟩
     · exact MappingStage.of_postAgrees
         (fun h => endpointReplyOnCore_preserves_objects_invExt _ _ _ _ _ h)
@@ -557,10 +544,9 @@ theorem endpointReplyCrossCoreDispatch_mappingStage {replier target : SeLe4n.Thr
     all_goals first
       | exact MappingStage.refl _
       | exact hR
-      | exact hR.trans propagatePipChainCrossCore_mappingStage
+      | exact hR
       | (rename_i hD
-         exact (hR.trans (applyReplyDonationOnCore_mappingStage hD)).trans
-           propagatePipChainCrossCore_mappingStage)
+         exact (hR.trans (applyReplyDonationOnCore_mappingStage hD)))
       | (rename_i hD
          exact hR.trans (applyReplyDonationOnCore_mappingStage hD))
 
@@ -766,9 +752,9 @@ theorem replyRecvPopDonation_mappingStage {rid : SeLe4n.ReplyId} {target : SeLe4
       exact popUnheldReplyHead_mappingStage hPop
 
 theorem replyRecvPostReceiveDonation_mappingStage
-    {tid recordedServer nextThread : SeLe4n.ThreadId} {serverCore : CoreId}
+    {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok ((), st')) : MappingStage st st' := by
   unfold replyRecvPostReceiveDonation at h
   split at h
@@ -777,9 +763,8 @@ theorem replyRecvPostReceiveDonation_mappingStage
       · cases h
       · rename_i st2 hD
         cases h
-        exact (applyRendezvousCallDonation_mappingStage hD).trans
-          propagatePipChainCrossCore_mappingStage
-    · cases h; exact propagatePipChainCrossCore_mappingStage
+        exact (applyRendezvousCallDonation_mappingStage hD)
+    · cases h; exact .refl _
   · rename_i holder
     have hH : MappingStage st (replyRecvHolderDeschedule tid holder st) := by
       unfold replyRecvHolderDeschedule
@@ -791,21 +776,9 @@ theorem replyRecvPostReceiveDonation_mappingStage
       · cases h
       · rename_i st2 hD
         cases h
-        exact (hH.trans (applyRendezvousCallDonation_mappingStage hD)).trans
-          propagatePipChainCrossCore_mappingStage
+        exact (hH.trans (applyRendezvousCallDonation_mappingStage hD))
     · cases h
-      exact (descheduleAtPlacement_mappingStage st holder).trans
-        propagatePipChainCrossCore_mappingStage
-
-theorem applyReceiveLegPipHandoff_mappingStage (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
-    MappingStage st (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore) := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · exact MappingStage.refl _
-  split
-  · exact propagatePipChainCrossCore_mappingStage
-  · exact MappingStage.refl _
+      exact (descheduleAtPlacement_mappingStage st holder)
 
 /-- The reply leg's answer to its caller: the ordinary staging, or the fault
 reply's decoded outcome. -/

@@ -39,8 +39,7 @@ prevention is the responsibility of user-level scheduling policy, not the kernel
    enforcement. seLe4n has since modeled its own bandwidth-enforcement
    layer (WS-Z): the `SchedContext` subsystem
    (`SeLe4n/Kernel/SchedContext/`) with a CBS budget engine
-   (`consumeBudget`, `scheduleReplenishment`, `admissionCheck`,
-   `cbsUpdateDeadline`) and per-core CBS under SMP
+   (`refillBudgetCheck`, `refillUpdate`, `releasePlace`) and per-core CBS under SMP
    (`Scheduler/Operations/PerCoreCbs.lean`, SM5).
 
 ### seL4 Precedent
@@ -51,11 +50,10 @@ enforcement but are a separate scheduling policy layer above the base kernel.
 
 ### Formal Model Status
 
-The scheduler's `schedule` function (`Core.lean`) selects the highest-priority
-runnable thread via `chooseThread`. EDF deadline tie-breaking lives inside
-the selection helpers (`betterCandidate` / `chooseBestInBucketEffective` in
-`Scheduler/Operations/Selection.lean`) and changes the priority metric, not
-the preemption semantics.
+The scheduler (`scheduleEffectiveOnCore`) picks the first thread of the active
+domain's highest occupied priority (`chooseThreadEffectiveOnCore` in
+`Scheduler/Operations/Selection.lean`); threads of one priority are served first
+in, first out.
 
 Liveness properties now exist but are **hypothesis-conditional**, so the
 headline of this advisory stands: starvation freedom is not guaranteed

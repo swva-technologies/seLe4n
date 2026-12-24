@@ -49,7 +49,7 @@ namespace SeLe4n.Testing.An10Cascade
 
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 10) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
@@ -302,55 +302,6 @@ def an10_d_typed_helper_equivalence : IO Bool := do
 -- regression in any migrated function — even if the pre-/post-form happen
 -- to diverge only on a corner case — is caught here.
 -- ============================================================================
-
-/-- AN10-D.6 — `getCurrentPriority` returns the **thread's own** priority for a
-bound TCB, the same answer the thread gives unbound: the binding does not decide
-the priority.
-
-WS-RR (`v0.35.133`) made `TCB.priority` the base's one home; WS-SX SX6.4 retired
-the reservation's priority altogether (seL4-MCS's scheduling context carries
-none).  The AN10-D migration this row was written for — typed `getSchedContext?`
-in place of a raw store read — is unaffected.  The row discriminates by
-comparing the bound reading against the same thread unbound, on a configured
-reservation (budget 100, period 1000), so a resolver that read anything off the
-reservation would part from the unbound answer. -/
-def an10_d_getCurrentPriority_bound : IO Bool := do
-  let scId : SchedContextId := SchedContextId.ofNat 300
-  let sc : Kernel.SchedContext :=
-    { mkEmptySchedContext 300 with
-        budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨100⟩ }
-  let unbound : TCB :=
-    { mkTcb 51 with
-        scBindingScCode := 0, scBindingOwnerCode := 0, priority := ⟨5⟩ }
-  let tcb : TCB :=
-    { unbound with
-        scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
-        scBindingOwnerCode := 0 }
-  let st : SystemState := { (default : SystemState) with
-    objects := ((default : SystemState).objects
-      |>.insert scId.toObjId (.schedContext sc)) }
-  let get := SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriority st
-  return get tcb == ⟨5⟩ && get tcb == get unbound
-
-/-- AN10-D.7 — `getCurrentPriority` falls back to the TCB's own
-`priority` for an `.unbound` TCB.  This confirms the unbound branch is
-unaffected by the typed-helper migration. -/
-def an10_d_getCurrentPriority_unbound : IO Bool := do
-  let tcb : TCB :=
-    { mkTcb 52 with scBindingScCode := 0, scBindingOwnerCode := 0, priority := ⟨13⟩ }
-  let st : SystemState := default
-  return SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriority st tcb == ⟨13⟩
-
-/-- AN10-D.8 — `getCurrentPriority` falls back to the TCB's own
-`priority` when the bound SchedContext is missing (defensive
-fall-through path; unreachable under
-`schedContextBindingConsistent`). -/
-def an10_d_getCurrentPriority_bound_missing : IO Bool := do
-  let scId : SchedContextId := SchedContextId.ofNat 9001
-  let tcb : TCB :=
-    { mkTcb 53 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0, priority := ⟨21⟩ }
-  let st : SystemState := default  -- SchedContext absent
-  return SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriority st tcb == ⟨21⟩
 
 /-- AN10-D.9 — `hasSufficientBudget` (post-migration via
 `getSchedContext?`) accepts a bound TCB whose SchedContext has a
@@ -619,7 +570,7 @@ def an10_e_returnDonatedSchedContextValid_reduces : IO Bool := do
   -- arm must be a *waiting donor* — `.unbound` and `.blockedOnReply`.  A plain
   -- TCB here is a state the kernel refuses, which would make the two arms differ
   -- for the wrong reason and say nothing about the wrapper.
-  let outerTcb : TCB := ((mkTcb 3).setIpcState (.blockedOnReply (ObjId.ofNat 200) (some originalOwnerTid)))
+  let outerTcb : TCB := ((mkTcb 3).setIpcState (.blockedOnReply (ObjId.ofNat 200)))
   let stPop : SystemState := { (default : SystemState) with
     objects := ((default : SystemState).objects
       |>.insert scId.toObjId (.schedContext sc)
@@ -755,9 +706,6 @@ def runAll : IO Bool := do
     ("an10_c_storeObjectKindChecked_accepts_same_variant", an10_c_storeObjectKindChecked_accepts_same_variant),
     ("an10_d_dispatch_validators_reachable", an10_d_dispatch_validators_reachable),
     ("an10_d_typed_helper_equivalence", an10_d_typed_helper_equivalence),
-    ("an10_d_getCurrentPriority_bound", an10_d_getCurrentPriority_bound),
-    ("an10_d_getCurrentPriority_unbound", an10_d_getCurrentPriority_unbound),
-    ("an10_d_getCurrentPriority_bound_missing", an10_d_getCurrentPriority_bound_missing),
     ("an10_d_hasSufficientBudget_positive", an10_d_hasSufficientBudget_positive),
     ("an10_d_hasSufficientBudget_zero", an10_d_hasSufficientBudget_zero),
     ("an10_d_clearPendingState_populated", an10_d_clearPendingState_populated),

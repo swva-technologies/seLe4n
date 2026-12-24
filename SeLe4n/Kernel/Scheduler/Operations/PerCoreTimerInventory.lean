@@ -191,8 +191,6 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
     pctt! "runningOnSomeCore: audit-pass-2 guard — is tid current on some core (no double-placement)"
       runningOnSomeCore .replenish,
     -- ── .budget ──
-    pctt! "revertPriorityInheritance_preserves_objects_invExt: PIP revert preserves object-store invariant"
-      revertPriorityInheritance_preserves_objects_invExt .budget,
     pctt! "timeoutThread_preserves_objects_invExt: timeout-thread preserves object-store invariant"
       timeoutThread_preserves_objects_invExt .budget,
     pctt! "timeoutBlockedThreads_preserves_objects_invExt: timeout-blocked-threads preserves object-store invariant"
@@ -303,12 +301,12 @@ def perCoreTimerTheorems : List PerCoreTimerTheorem :=
     pctt! "perCoreTimerTickEntry_def: SM5.I entry-driver body-shape marker (flagged step + commit-coupled shadow advance + fire-SGIs)"
       perCoreTimerTickEntry_def .decidability  ]
 
-/-- WS-SM SM5.D: the inventory has 92 substantive entries (audit-pass-2: removed
+/-- WS-SM SM5.D: the inventory has 91 substantive entries (audit-pass-2: removed
 5 obsolete in-tick domain-rotation theorems + the retired `timerTickOnCore_rotates_domain`;
 added 2 pure-decrement frames + 5 `currentThreadInActiveDomain` preservation theorems).
 A regression that adds a new SM5.D theorem without registering it fails this count
 witness at the Tier-3 surface check. -/
-theorem perCoreTimerTheorems_count : perCoreTimerTheorems.length = 92 := by decide
+theorem perCoreTimerTheorems_count : perCoreTimerTheorems.length = 91 := by decide
 
 theorem perCoreTimerTheorems_lockSet_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .lockSet)).length = 20 := by decide
@@ -320,7 +318,7 @@ theorem perCoreTimerTheorems_replenish_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .replenish)).length = 8 := by decide
 
 theorem perCoreTimerTheorems_budget_count :
-    (perCoreTimerTheorems.filter (fun t => t.category == .budget)).length = 12 := by decide
+    (perCoreTimerTheorems.filter (fun t => t.category == .budget)).length = 11 := by decide
 
 theorem perCoreTimerTheorems_tick_count :
     (perCoreTimerTheorems.filter (fun t => t.category == .tick)).length = 19 := by decide

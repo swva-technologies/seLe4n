@@ -145,6 +145,7 @@ theorem scheduleEffectiveOnCore_current_isSome {st st' : SystemState} {c : CoreI
   split at h
   · cases h
   · cases h
+    rw [parkUnfundedHeadOnCore_currentOnCore]
     unfold idleFallbackOnCore
     rw [if_pos (by rw [idleDispatchableOnCore_saveOutgoingContextOnCore st c hInv]; exact hIdle)]
     simp

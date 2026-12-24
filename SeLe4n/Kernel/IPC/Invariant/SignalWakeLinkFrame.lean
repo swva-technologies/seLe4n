@@ -204,9 +204,9 @@ never on a reply, so it owns no donation. -/
 theorem signalWokenThread?_not_blockedOnReply {st : SystemState} {n : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} (hNWC : notificationWaiterConsistent st)
     (h : signalWokenThread? st n = some t) :
-    ∀ tcb, st.objects[t.toObjId]? = some (.tcb tcb) → ∀ ep rt,
-      tcb.ipcState ≠ .blockedOnReply ep rt := by
-  intro tcb hT ep rt hR
+    ∀ tcb, st.objects[t.toObjId]? = some (.tcb tcb) → ∀ ep,
+      tcb.ipcState ≠ .blockedOnReply ep := by
+  intro tcb hT ep hR
   unfold signalWokenThread? at h
   cases hB : boundDeliveryTarget? st n with
   | some p =>

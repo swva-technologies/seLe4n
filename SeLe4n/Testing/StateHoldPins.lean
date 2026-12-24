@@ -52,12 +52,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.fpReleaseOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
       callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 3 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
-      callee := "List.appendTR._redArg", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
-      callee := "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
-      callee := "SeLe4n.Kernel.PriorityInheritance.repropagateFromWaiter", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
       callee := "SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucketOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
@@ -73,9 +67,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.dispatchVacatedCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
@@ -101,9 +95,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.dispatchVacatedCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.fpAccessEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
@@ -113,7 +107,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
@@ -121,7 +115,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
       callee := "SeLe4n.Kernel.markCandidacyGainFor", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
-      callee := "SeLe4n.Kernel.markKeyChangeParts", count := 3 }
+      callee := "SeLe4n.Kernel.markKeyChangeParts", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
       callee := "SeLe4n.Kernel.markQueuedOrCurrent", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationWaitOnCoreImpl",
@@ -147,7 +141,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreRescheduleEntry",
@@ -159,7 +153,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedTrapFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
@@ -177,16 +171,16 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.timerTickOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Model.SystemState.clearReschedulePendingOnCore", count := 1 }
+      callee := "SeLe4n.Kernel.parkUnfundedHeadOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Model.SystemState.runRemoveOnCoreImpl", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong._redArg",
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong",
       callee := "Array.append._redArg", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong._redArg",
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong",
       callee := "Array.push", count := 3 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong._redArg",
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong",
       callee := "Array.append._redArg", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong._redArg",
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong",
       callee := "Array.push", count := 3 }
   , { kind := "alias", caller := "SeLe4n.Kernel.returnDonatedSchedContextWord",
       callee := "SeLe4n.Kernel.markKeyChangeFrom", count := 4 }
@@ -217,7 +211,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.Architecture.withoutShootdownAsidOpsSpare", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
@@ -283,9 +277,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Kernel.Architecture.saveCapturedSyscallFrameImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.PriorityInheritance.dispatchVacatedCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.dispatchVacatedCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
-      callee := "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCoreImpl", count := 1 }
+      callee := "SeLe4n.Kernel.CoreDispatch.settleResidencyOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
@@ -296,9 +290,9 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Model.SystemState.runAppendOnCoreImpl",
       callee := "Array.set", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runPrependOnCoreImpl",
+  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runDetachOnCore",
       callee := "Array.set", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runUnlinkEndsAt",
+  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runPrependOnCoreImpl",
       callee := "Array.set", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
       callee := "SeLe4n.Platform.Boot.installRootServer", count := 1 }
@@ -363,13 +357,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl",
       callee := "SeLe4n.Kernel.popHeldReplyHead", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
-      callee := "SeLe4n.Kernel.Lifecycle.Suspend.resumeReadyMidStateImpl", count := 3 }
-  , { kind := "state", caller := "SeLe4n.Kernel.PriorityInheritance.pipBoostWithWake",
-      callee := "SeLe4n.Kernel.PriorityInheritance.updatePipBoostOnCoreImpl", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
-      callee := "SeLe4n.Kernel.PriorityInheritance.pipBoostWithWake", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.PriorityInheritance.revertPriorityInheritance",
-      callee := "SeLe4n.Kernel.PriorityInheritance.updatePipBoost", count := 1 }
+      callee := "SeLe4n.Kernel.Lifecycle.Suspend.resumeReadyMidState", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore.spec_0", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords",

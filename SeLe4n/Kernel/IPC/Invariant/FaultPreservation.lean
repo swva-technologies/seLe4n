@@ -212,8 +212,8 @@ theorem faultDeliverOnCore_preserves_ipcInvariantFull
       ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep := by
     intro tcb hTcb ep; rw [hCallerReady tcb hTcb]; exact fun h => by cases h
   have hNotReply : ∀ (tcb : TCB), st.getTcb? tid = some tcb →
-      ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt := by
-    intro tcb hTcb ep rt; rw [hCallerReady tcb hTcb]; exact fun h => by cases h
+      ∀ ep, tcb.ipcState ≠ .blockedOnReply ep := by
+    intro tcb hTcb ep; rw [hCallerReady tcb hTcb]; exact fun h => by cases h
   rcases hRes : resolveFaultHandler st tid with e | tgt
   · simp only [faultDeliverOnCore, hRes]
     exact recordPendingFault_preserves_ipcInvariantFull _ tid _
@@ -349,7 +349,7 @@ theorem faultDeliverOnCoreChecked_preserves_objects_invExt
 `ipcInvariantFull` on both outcomes.
 
 The composition: the live `.reply` chain's own bundle theorem (which brings
-the donation return and the priority-inheritance reversion with it — the
+the donation return with it — the
 reason a bare reply's post-state satisfies only
 `ipcInvariantFullExceptDonationOwner` and this one satisfies the full bundle),
 then either the restart writeback or the abandon.

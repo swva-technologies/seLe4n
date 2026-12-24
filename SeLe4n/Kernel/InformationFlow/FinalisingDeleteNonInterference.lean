@@ -421,10 +421,10 @@ theorem threadFinaliseHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
   intro t ht
   rw [SystemState.getObject?_eq_getElem] at ht
   obtain ⟨t0, h0, hE⟩ := h.tcb_back ht
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ :=
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ :=
     hT t0 (by rw [SystemState.getObject?_eq_getElem]; exact h0)
   rw [hE]
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, fun r sc hr hn => a10 r sc ?_ hn⟩
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, fun r sc hr hn => a9 r sc ?_ hn⟩
   rw [SystemState.getObject?_eq_getElem] at hr ⊢
   exact h.back hr (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
 
@@ -523,10 +523,6 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
     (hW : teardownWellFormed st) (hB : reachableDeleteBundle st)
     (hFlow : donationOwnerFlowsToHolder ctx st) (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hStep : cspaceDeleteSlotFinalising ec addr st = .ok ((), st'))
     (hLabelled : idPoolsLabelled ctx st) (hBL : asidBindingsLabelled ctx st)
     (hTableLabels : tableLabelsFollowRoots ctx st) :
@@ -547,8 +543,7 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
   rw [retireFinalisedObject_preserves_projection ctx observer ec _ _ hB2.1 hB2.2.1.2.2
       (fun h0 => (hR2 h0).1) (fun h0 => (hR2 h0).2.1) (fun h0 => (hR2 h0).2.2.1)
       (fun h0 => (hR2 h0).2.2.2.1) (fun h0 => (hR2 h0).2.2.2.2.1)
-      (fun h0 => (hR2 h0).2.2.2.2.2) (hFr.donationOwnerFlowsToHolder hFlow) hValid hIdx2
-      hBlockingChainHigh hNamed
+      (fun h0 => (hR2 h0).2.2.2.2.2) (hFr.donationOwnerFlowsToHolder hFlow) hValid hIdx2 hNamed
       (idPoolsLabelled_of_idPools_eq hLabelled
         ((finaliseDestroyedCapabilities_idPools _ _ _ hF).trans (cspaceDeleteSlot_idPools hD)))
       (fun h0 => retiredRootPoolHidden_of_bindings hBL2 (hR2 h0).1),
@@ -577,17 +572,13 @@ theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : C
     (hW : teardownWellFormed st) (hB : reachableDeleteBundle st)
     (hFlow : donationOwnerFlowsToHolder ctx st) (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hStep : cspaceDeleteSlotZombie ec addr st = .ok ((), st'))
     (hLabelled : idPoolsLabelled ctx st) (hBL : asidBindingsLabelled ctx st)
     (hTableLabels : tableLabelsFollowRoots ctx st) :
     projectState ctx observer st' = projectState ctx observer st := by
   rw [cspaceDeleteSlotZombie_of_leaf hLeaf] at hStep
   exact cspaceDeleteSlotFinalising_preserves_projection hCNodeHigh hTables hPages hRet hNamed hW hB hFlow
-    hValid hIdx hBlockingChainHigh hStep hLabelled hBL hTableLabels
+    hValid hIdx hStep hLabelled hBL hTableLabels
 
 end FinalisingDeleteProjection
 

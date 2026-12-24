@@ -204,8 +204,7 @@ the symmetric shrinking phase never removes) and `CoreId`-ascending (so the
 declared list is its own acquisition sequence).  Both come from `allCores` being
 `List.finRange numCores` — sorted and `Nodup` — rather than from a `dedup` whose
 ordering would then need its own proof, and the length bound comes free with
-them.  That is the derivation `pipChainHomeCores` (WS-RR RR7.40) already used
-and justified; RR8.12 made it the shared answer, because the two fixed-arity
+them.  RR8.12 made it the shared answer, because the two fixed-arity
 spellings beside it (`sortedSchedCorePair`, `sortedSchedCoreTriple`) were the
 same question at two arities and a third arity was about to be needed.
 

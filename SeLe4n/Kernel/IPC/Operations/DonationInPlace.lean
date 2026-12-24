@@ -47,12 +47,10 @@ specification's). -/
             -- The old head is read here, so nothing holds the context when it is
             -- written.
             let below := sc.scReplyCode
-            let cp := donor.boostedPriority
-            let cd := donor.deadline
+            let cp := donor.priority
             let cdom := donor.domain
             let ce := hasSufficientBudget st donor
-            let sp := srv.boostedPriority
-            let sd := srv.deadline
+            let sp := srv.priority
             let sdom := srv.domain
             let se := hasSufficientBudget st srv
             let s1 := st.updateSchedContext scId fun s =>
@@ -73,7 +71,7 @@ specification's). -/
                 scBindingScCode := SchedContextBinding.scCode (.donated scId client),
                 scBindingOwnerCode := SchedContextBinding.ownerCode (.donated scId client) }
             markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
-              (markCandidacyGainFor s5 client ce) client cp cd cdom) server se) server sp sd sdom
+              (markCandidacyGainFor s5 client ce) client cp cdom) server se) server sp sdom
 
 /-- The push frame a donor's own free reply resolves to. -/
 theorem donationPushFrame?_of (st : SystemState) (donor : TCB) (rid : SeLe4n.ReplyId) (pr : Reply)
@@ -93,11 +91,12 @@ theorem markKeyChangeFrom_of_getTcb (pre post : SystemState) (tid : SeLe4n.Threa
     (h : pre.getTcb? tid = some t) :
     markKeyChangeFrom pre post tid =
       markKeyChangeParts (markCandidacyGainFor post tid (hasSufficientBudget pre t)) tid
-        t.boostedPriority (t.deadline) t.domain := by
+        t.priority t.domain := by
   unfold markKeyChangeFrom
   rw [h]
   dsimp only
-  rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+  rw [markKeyChangeFor_eq_parts]
+  rfl
 
 /-- **The donation, in place**: on a state whose checks all pass — the context
 held by the donor, the donor's own reply free and not already the context's

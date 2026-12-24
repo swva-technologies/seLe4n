@@ -27,9 +27,7 @@ kernel state.  Two steps live here:
   bring-up entry `Kernel.secondaryKernelMain` — bring-up **is** the core's first
   reschedule).  It runs the **verified** `Kernel.handleRescheduleSgiOnCore`
   transition (SM5.C.5: budget-aware re-choose, preempt only when the candidate
-  outranks the current thread in the selector's own strict-preference order —
-  higher resolved effective priority, or an earlier resolved deadline at equal
-  effective priority; PR #880 round 7) and commits its result.  It emits no
+  has a strictly higher priority than the current thread) and commits its result.  It emits no
   SGIs: a local dispatch wakes nothing remote.
 
 This module holds the pure steps + their correctness theorems so each `BaseIO`

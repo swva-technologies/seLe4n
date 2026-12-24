@@ -9,15 +9,14 @@ import SeLe4n.Kernel.IPC.Operations.DonationInPlace
 # A donating call, each object written in its slot
 
 seL4-MCS's `sendIPC` on a call to a passive server: the rendezvous, then
-`schedContext_donate` and `reply_push` (`donateSchedContext`), then the priority
-walk.  When every check of the rendezvous and of the donation passes on the
-pre-state, each write lands in its slot (`donateSchedContextInPlace`), the
-replenishment migration between the donor's and the server's home cores moves
-the context's release link in its slot (`migrateSchedContextReplenishment`,
-compiled as `migrateReplenishmentWrite`), and a message of at most four words is
-written straight into the server's registers (`performCallDonatingDelivered`):
-the call builds no object, no message and no table, on one core or across two.
--/
+`schedContext_donate` and `reply_push` (`donateSchedContext`).  When every check of the
+rendezvous and of the donation passes on the pre-state, each write lands in its slot
+(`donateSchedContextInPlace`), the replenishment migration between the donor's and the
+server's home cores moves the context's release link in its slot
+(`migrateSchedContextReplenishment`, compiled as `migrateReplenishmentWrite`), and a
+message of at most four words is written straight into the server's registers
+(`performCallDonatingDelivered`): the call builds no object, no message and no table, on
+one core or across two. -/
 
 namespace SeLe4n.Kernel
 
@@ -110,9 +109,8 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
               cases st.getTcb? server <;> (try simp only [Option.map_none]) <;>
               try (with_reducible rfl)
             all_goals
-              try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
-                TCB.withMessageSlots_domain, deadline_withMessageSlots,
-                hasSufficientBudget_withMessageSlots]
+              try simp only [Option.map_some, TCB.withMessageSlots_priority,
+                TCB.withMessageSlots_domain, hasSufficientBudget_withMessageSlots]
               try dsimp only
               rw [updateSchedContext_msg r ρ μ π _ _ _,
                 modifyObject_msg r ρ μ _ _ _
@@ -127,9 +125,8 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
               cases st.getTcb? server <;> (try simp only [Option.map_none]) <;>
               try (with_reducible rfl)
             all_goals
-              try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
-                TCB.withMessageSlots_domain, deadline_withMessageSlots,
-                hasSufficientBudget_withMessageSlots]
+              try simp only [Option.map_some, TCB.withMessageSlots_priority,
+                TCB.withMessageSlots_domain, hasSufficientBudget_withMessageSlots]
               try dsimp only
               rw [updateSchedContext_msg r ρ μ π _ _ _,
                 modifyObject_msg r ρ μ _ _ _
@@ -167,10 +164,22 @@ theorem releaseQueuedAnywhere_mapTcbInPlace (st : SystemState) (s : SeLe4n.Sched
     (st.mapTcbInPlace r g).releaseQueuedAnywhere s = st.releaseQueuedAnywhere s := by
   unfold SystemState.releaseQueuedAnywhere; rw [SystemState.getSchedContext?_mapTcbInPlace]
 
+theorem releasePredOn_mapTcbInPlace (st : SystemState) :
+    (st.mapTcbInPlace r g).releasePredOn = st.releasePredOn := by
+  funext c s; unfold SystemState.releasePredOn SystemState.releasePrevOn
+  rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.mapTcbInPlace_scheduler]
+
+theorem releaseSetPrev_mapTcbInPlace (st : SystemState) (n p : UInt64) :
+    (st.mapTcbInPlace r g).releaseSetPrev n p = (st.releaseSetPrev n p).mapTcbInPlace r g := by
+  unfold SystemState.releaseSetPrev
+  split
+  · rfl
+  · exact mapSchedContextInPlace_mapTcbInPlace r g st _ _
+
 theorem releaseUnlinkOn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     (st.mapTcbInPlace r g).releaseUnlinkOn c s = (st.releaseUnlinkOn c s).mapTcbInPlace r g := by
   unfold SystemState.releaseUnlinkOn
-  simp only [releaseQueuedOn_mapTcbInPlace, SystemState.releasePredOf_eq,
+  simp only [releaseQueuedOn_mapTcbInPlace, releasePredOn_mapTcbInPlace, releaseSetPrev_mapTcbInPlace,
     releaseNextOn_mapTcbInPlace, SystemState.mapTcbInPlace_scheduler,
     mapSchedContextInPlace_mapTcbInPlace]
   split
@@ -182,6 +191,7 @@ theorem releaseLinkIn_mapTcbInPlace (st : SystemState) (c : CoreId) (s : SeLe4n.
     (st.mapTcbInPlace r g).releaseLinkIn c s t = (st.releaseLinkIn c s t).mapTcbInPlace r g := by
   unfold SystemState.releaseLinkIn
   simp only [SystemState.releasePredBefore_eq, releaseNextOn_mapTcbInPlace,
+    releaseSetPrev_mapTcbInPlace,
     releaseAtOn_mapTcbInPlace, SystemState.mapTcbInPlace_scheduler,
     mapSchedContextInPlace_mapTcbInPlace]
   split <;> rfl
@@ -256,18 +266,16 @@ link in its slot whatever the cores. -/
   | some ct => ⟨ct.scBindingScCode⟩
   | none => ⟨0⟩
 
-/-- The donating call's state after the server's priority walk: the
-rendezvous, the donation, the replenishment migration from the donor's home
-core to the server's (`donorHome`, `doneeHome`, read off the pre-state), the
-walk, each write in its slot. -/
+/-- The donating call's state: the rendezvous, the donation, then the
+replenishment migration from the donor's home core to the server's
+(`donorHome`, `doneeHome`, read off the pre-state), each write in its slot. -/
 noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvous st endpointId caller r next rid msg core)
-        caller r scId) scId donorHome doneeHome) r core).1
+        caller r scId) scId donorHome doneeHome)
 
 /-- `performCallDonating` behind the successor's link word
 (`performCallDonatingCode_eq`). -/
@@ -275,10 +283,9 @@ noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.Ob
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvousCode st endpointId caller r nextCode rid msg
-        core) caller r scId) scId donorHome doneeHome) r core).1
+        core) caller r scId) scId donorHome doneeHome)
 
 theorem performCallDonatingCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -291,7 +298,7 @@ theorem performCallDonatingCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId
   rw [storeCallRendezvousCode_eq]
 
 /-- **The donating call, delivered**: the server woken without the message, the
-donation, the priority walk, then the message's frame written into the server's
+donation, then the message's frame written into the server's
 saved registers. -/
 @[noinline] def performCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -299,10 +306,9 @@ saved registers. -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  let X := (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid core)
-        caller r scId) scId donorHome doneeHome) r core).1
+        caller r scId) scId donorHome doneeHome)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
@@ -353,8 +359,7 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
   unfold performCallDonating performCallDonatingDelivered
   rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]

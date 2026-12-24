@@ -2173,13 +2173,7 @@ INDIRECT_BASELINE = {
     # cell rewrite, `mapValueAt` (WS-SX SX53.3 3.7.4.13): the operation was
     # unclassified, so neither pattern looked for it.
     ("SeLe4n/Kernel/SchedContext/ReleaseLinks.lean",
-     "releaseLinkObjects", "param", "write"): 1,
-    ("SeLe4n/Kernel/SchedContext/ReleaseLinks.lean",
-     "releaseUnlinkObjects", "param", "write"): 1,
-    ("SeLe4n/Kernel/Scheduler/ReplyWaitersOps.lean",
-     "linkReplyObjects", "param", "write"): 1,
-    ("SeLe4n/Kernel/Scheduler/ReplyWaitersOps.lean",
-     "unlinkReplyObjects", "param", "write"): 1,
+     "releaseSetPrevObjects", "param", "write"): 1,
     ("SeLe4n/Kernel/Scheduler/RunQueueHeadEnqueue.lean",
      "prependLinkObjects", "param", "write"): 1,
     ("SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean",

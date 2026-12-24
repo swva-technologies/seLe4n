@@ -210,12 +210,12 @@ theorem popFrame_updateSchedContext (s : SystemState) (scId : SeLe4n.SchedContex
   · exact popFrame.refl s
 
 theorem markKeyChangeParts_popFrame (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    popFrame (markKeyChangeParts st tid p0 d0 dom0) st := by
-  have hO := markKeyChangeParts_objects st tid p0 d0 dom0
+    (dom0 : SeLe4n.DomainId) :
+    popFrame (markKeyChangeParts st tid p0 dom0) st := by
+  have hO := markKeyChangeParts_objects st tid p0 dom0
   have hX : ∀ {F : Type} (extract : SystemState → F),
       (∀ (s : SystemState) c, extract (s.markReschedulePendingOnCore c) = extract s) →
-      extract (markKeyChangeParts st tid p0 d0 dom0) = extract st := by
+      extract (markKeyChangeParts st tid p0 dom0) = extract st := by
     intro F extract h
     unfold markKeyChangeParts
     split
@@ -250,9 +250,9 @@ theorem returnDonatedSchedContextInPlace_popFrame (st : SystemState)
         · exact popFrame.refl st
         · split
           · exact popFrame.refl st
-          · refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
+          · refine (markKeyChangeParts_popFrame _ _ _ _).trans
               ((markCandidacyGainFor_popFrame _ _ _).trans
-              ((markKeyChangeParts_popFrame _ _ _ _ _).trans
+              ((markKeyChangeParts_popFrame _ _ _ _).trans
               ((markCandidacyGainFor_popFrame _ _ _).trans ?_)))
             split
             · refine (popFrame_updateTcb _ _ _ ?_).trans
@@ -276,9 +276,10 @@ theorem releaseLinkIn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.Sch
   unfold SystemState.releaseLinkIn
   dsimp only
   split
-  · exact fun _ => ObjectStore.findsKey_mapValueAt _ _ _ _
-  · exact fun _ => (ObjectStore.findsKey_mapValueAt _ _ _ _).trans
-      (ObjectStore.findsKey_mapValueAt _ _ _ _)
+  · exact fun x => (ObjectStore.findsKey_mapValueAt _ _ _ _).trans
+      (releaseSetPrev_keepsFinds st _ _ x)
+  · exact fun x => ((ObjectStore.findsKey_mapValueAt _ _ _ _).trans
+      (ObjectStore.findsKey_mapValueAt _ _ _ _)).trans (releaseSetPrev_keepsFinds st _ _ x)
 
 theorem releaseInsertOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
     (t : UInt64) : (st.releaseInsertOn c s t).objectsKeepFinds st := by

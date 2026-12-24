@@ -116,8 +116,6 @@ run_gate_check "META" "${SCRIPT_DIR}/test_qemu_smp_deadlock_stress.sh"
 run_gate_check "META" "${SCRIPT_DIR}/test_qemu_smp_wake.sh"
 # SM5.D — per-core timer tick (formal: tests/SmpTimerSuite.lean).
 run_gate_check "META" "${SCRIPT_DIR}/test_qemu_smp_timer.sh"
-# SM5.F.10 — cross-core priority inheritance (formal: tests/SmpPipSuite.lean).
-run_gate_check "META" "${SCRIPT_DIR}/test_qemu_smp_pip.sh"
 # SM5.G.6 — per-core domain rotation (formal: tests/SmpDomainSuite.lean).
 run_gate_check "META" "${SCRIPT_DIR}/test_qemu_smp_domain.sh"
 # SM5.H — per-core CBS replenishment and migration (formal:

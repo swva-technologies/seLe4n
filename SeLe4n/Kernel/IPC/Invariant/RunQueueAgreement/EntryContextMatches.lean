@@ -9,7 +9,7 @@ import SeLe4n.Kernel.ContextLenders.Entry
 /-!
 # The executing core's bank is its current thread's context after the settle
 
-WS-ZA ZA6.10.  The residency settle (`PriorityInheritance.settleResidencyOnCore`)
+WS-ZA ZA6.10.  The residency settle (`CoreDispatch.settleResidencyOnCore`)
 can now switch the executing core to its idle thread, when its chosen thread is
 still resident on another core, and raise another core's reschedule flag.  This
 module proves the settle keeps `contextMatchesCurrentOnCore` on the executing
@@ -29,7 +29,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance
+open SeLe4n.Kernel.CoreDispatch
 
 /-- The vacated core's dispatch keeps the core's match. -/
 theorem dispatchVacatedCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
@@ -174,11 +174,11 @@ theorem perCoreRescheduleEntryState_preserves_contextMatchesCurrentOnCore (coreI
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) c := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st ⟨coreId.toNat, hlt⟩ frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st ⟨coreId.toNat, hlt⟩
@@ -233,11 +233,11 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOnCore (coreId
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) c := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st ⟨coreId.toNat, hlt⟩ frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st ⟨coreId.toNat, hlt⟩
@@ -336,10 +336,10 @@ theorem fpAccessEntryState_preserves_contextMatchesCurrentOnCore (coreId : UInt6
     (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
     (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
-    contextMatchesCurrentOnCore (activateThreadAt (PriorityInheritance.settleResidencyAt
+    contextMatchesCurrentOnCore (activateThreadAt (CoreDispatch.settleResidencyAt
       (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2
         coreId) coreId) c := by
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt, fpAccessEntryStep,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt, fpAccessEntryStep,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st c frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st c frame hInv h
@@ -431,7 +431,7 @@ theorem faultEntryDeliver_preserves_contextMatchesCurrentOnCore (lctx : Labeling
       have hV := faultDeliveredState_vacates lctx st f ectx w c tid hInv hCur
       generalize faultDeliveredState lctx st f ectx w c tid = D at hDI hV
       dsimp only
-      unfold PriorityInheritance.scheduleLocalSuccessorFrom
+      unfold CoreDispatch.scheduleLocalSuccessorFrom
       split
       · split
         · rename_i st' hR
@@ -471,11 +471,11 @@ theorem faultEntryState_preserves_contextMatchesCurrentOnCore (lctx : LabelingCo
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt)
     (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId frame) ectx w
           coreId).2 coreId) coreId))) c := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st ⟨coreId.toNat, hlt⟩ frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st ⟨coreId.toNat, hlt⟩
@@ -505,11 +505,11 @@ theorem unknownSyscallEntryState_preserves_contextMatchesCurrentOnCore (lctx : L
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt)
     (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx (Concurrency.saveCapturedSyscallFrameAt st coreId frame)
           ectx w coreId).2 coreId) coreId))) c := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedSyscallFrameAt, hc]
   have hSv := saveCapturedSyscallFrame_preserves_objects_invExt st ⟨coreId.toNat, hlt⟩ frame hInv
   have hSc := saveCapturedSyscallFrame_preserves_contextMatchesCurrentOnCore st

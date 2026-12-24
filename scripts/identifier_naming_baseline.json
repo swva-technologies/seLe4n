@@ -307,15 +307,6 @@
  "an10_d_dispatch_validators_reachable": {
   "tests/An10CascadeSuite.lean": 2
  },
- "an10_d_getCurrentPriority_bound": {
-  "tests/An10CascadeSuite.lean": 2
- },
- "an10_d_getCurrentPriority_bound_missing": {
-  "tests/An10CascadeSuite.lean": 2
- },
- "an10_d_getCurrentPriority_unbound": {
-  "tests/An10CascadeSuite.lean": 2
- },
  "an10_d_hasSufficientBudget_positive": {
   "tests/An10CascadeSuite.lean": 2
  },
@@ -394,8 +385,7 @@
  },
  "h10": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 12,
-  "SeLe4n/Kernel/CrossSubsystem.lean": 2,
-  "SeLe4n/Kernel/CrossSubsystemPerCore.lean": 2
+  "SeLe4n/Kernel/CrossSubsystem.lean": 2
  },
  "h11": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 12,
@@ -404,13 +394,10 @@
  "h12": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
   "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2,
-  "SeLe4n/Kernel/RobinHood/Invariant/Preservation.lean": 15,
-  "SeLe4n/Kernel/Scheduler/Operations/Preservation.lean": 4,
-  "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": 5
+  "SeLe4n/Kernel/RobinHood/Invariant/Preservation.lean": 15
  },
  "h13": {
-  "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2,
-  "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": 1
+  "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2
  },
  "h14": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6
@@ -442,24 +429,8 @@
  "h21": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6
  },
- "h23": {
-  "SeLe4n/Kernel/Scheduler/Operations/Preservation.lean": 4,
-  "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": 5
- },
- "h31": {
-  "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": 3
- },
  "hSm1": {
   "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2
- },
- "pm_ak2e_01_utilizationCeiling": {
-  "tests/PriorityManagementSuite.lean": 2
- },
- "pm_ak2e_02_utilizationExact": {
-  "tests/PriorityManagementSuite.lean": 2
- },
- "pm_ak2e_03_utilizationZeroPeriod": {
-  "tests/PriorityManagementSuite.lean": 2
  },
  "pm_ak2f_01_replenishFifoOnTie": {
   "tests/PriorityManagementSuite.lean": 2
@@ -467,13 +438,7 @@
  "pm_ak2f_02_replenishSortedAcrossTimes": {
   "tests/PriorityManagementSuite.lean": 2
  },
- "pm_ak8d_01_hardwarePriorityCeilingRejects": {
-  "tests/PriorityManagementSuite.lean": 2
- },
  "pm_ak8d_02_maxHardwarePriorityAccepts": {
-  "tests/PriorityManagementSuite.lean": 2
- },
- "pm_ak8d_03_setMCPriorityHardwareCeilingRejects": {
   "tests/PriorityManagementSuite.lean": 2
  },
  "runAC1BudgetFailClosedChecks": {
@@ -499,12 +464,6 @@
  },
  "sm0t_sub_args": {
   "scripts/test_tier4_nightly_candidates.sh": 3
- },
- "test_AK8_E_bound_missing_sc_is_objectNotFound": {
-  "tests/Ak8CoverageSuite.lean": 2
- },
- "test_AK8_E_unbound_returns_tcb_priority": {
-  "tests/Ak8CoverageSuite.lean": 2
  },
  "test_AK8_G_storeEndpointChecked_cross_variant_rejected": {
   "tests/Ak8CoverageSuite.lean": 2

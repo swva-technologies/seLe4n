@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.KernelRecords.IpcPrimitives
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReply
 
 /-!
 # The donation writes keep the records' reads
@@ -31,31 +31,33 @@ namespace RecordsFrame
 /-- The release-link edits write contexts and the scheduler only. -/
 theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_asidPools (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : (st.releaseRemoveOn c s).asidPools = st.asidPools := by
-  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn
+  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn SystemState.releaseSetPrev
   split
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_asidPools (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).asidPools = st.asidPools := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
+    SystemState.releaseSetPrev
   split
   · rfl
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_machine (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : (st.releaseRemoveOn c s).machine = st.machine := by
-  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn
+  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn SystemState.releaseSetPrev
   split
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_machine (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).machine = st.machine := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
+    SystemState.releaseSetPrev
   split
   · rfl
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
 
 /-- A key-change mark raises reschedule flags only. -/
 theorem markKeyChangeFrom (pre st : SystemState) (t : SeLe4n.ThreadId)
@@ -206,36 +208,6 @@ theorem cleanupPreReceiveDonationMigrated {st st' : SystemState} {receiver : SeL
   · exact F1.trans (migrateSchedContextReplenishment _ _ _ _ F1.invExt)
   · exact F1
 
-/-- **The priority-inheritance chain walk keeps every record view**: it writes
-threads' boosts and run links, and the scheduler. -/
-theorem propagatePipChainCrossCore (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.propagatePipChainCrossCore st t ec fuel).1 := by
-  refine ⟨fun k => ?_, asid_of_onlyObjectsScheduler
-    (propagatePipChainCrossCore_onlyObjectsSchedulerDiffer fuel st t ec),
-    PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st t ec fuel hInv,
-    width_of_onlyObjectsScheduler (propagatePipChainCrossCore_onlyObjectsSchedulerDiffer fuel st t ec)⟩
-  rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st t ec hInv k with
-    e | ⟨pre, post, hPre, hPost, -⟩
-  · rw [e]
-  · obtain ⟨tcb, p, hT, hw⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st t ec
-      fuel hInv ⟨k.word⟩ post hPost
-    have hk : (⟨k.word⟩ : SeLe4n.ThreadId).toObjId = k := rfl
-    rw [hk, hPre] at hT; cases hT
-    have hR := congrFun (propagatePipChainCrossCore_replyViews_eq st t ec fuel hInv) k
-    unfold SystemState.replyViews SystemState.getObject? at hR
-    rw [hPost, hPre] at hR
-    simp only [objReplyView_tcb, Option.some.injEq] at hR
-    rw [hPost, hPre, recordViewOf_tcb, recordViewOf_tcb]
-    unfold TCB.recordView
-    rw [hR, TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnNextCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.queuePrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.queueNextCode hw]
-
 /-- A store of an object with no record view over a slot with none. -/
 theorem storeObject_noView {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
     (hInv : st.objects.invExt) (h : SeLe4n.Model.storeObject k o st = .ok ((), st'))
@@ -314,17 +286,6 @@ theorem applyReceiveRendezvousDonation {st st' : SystemState} {receiver dequeued
   split at h
   · exact applyRendezvousCallDonation hInv h
   · cases h; exact refl hInv
-
-/-- The receive rendezvous' hand-off: the lend, then the chain walk. -/
-theorem applyReceiveRendezvousHandoff {st st' : SystemState} {receiver dequeued : SeLe4n.ThreadId}
-    {ec : CoreId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.applyReceiveRendezvousHandoff st receiver dequeued ec = .ok st') :
-    RecordsFrame st st' := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose _ _ _ _ _ h
-  have F := applyReceiveRendezvousDonation hInv hDon
-  split
-  · exact F.trans (propagatePipChainCrossCore _ _ _ _ F.invExt)
-  · exact F
 
 end RecordsFrame
 

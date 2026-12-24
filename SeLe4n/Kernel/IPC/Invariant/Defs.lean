@@ -255,20 +255,8 @@ inductive QueueNextPath (st : SystemState) : SeLe4n.ThreadId → SeLe4n.ThreadId
 reach itself via `queueNext`. Prevents infinite loops during IPC queue
 traversal (`intrusiveQueueWellFormed`, `collectQueueMembers`).
 
-**Naming disambiguation (AN5-B / SCH-M05)**: this predicate is *not* the
-priority-inheritance `blockingAcyclic` at
-`Scheduler/PriorityInheritance/BlockingGraph.lean:127`. The two operate
-on different edge relations:
-
-* `tcbQueueChainAcyclic` (this file, IPC scope) — edge `a → b` iff
-  `a.queueNext = some b`. Consumed by IPC dual-queue proofs.
-* `blockingAcyclic` (PIP scope) — edge `tid → server` iff `tid` blocks on
-  a reply to `server`. Consumed by PIP bounded-inversion + WCRT proofs.
-
-A system can satisfy one without the other. The names are retained
-because both are well-established across ~73 + ~76 proof sites; a
-rename would cause a mechanical cascade disproportionate to the
-clarity gain. -/
+This is a fact about the intrusive queue links alone (`a → b` iff
+`a.queueNext = some b`). -/
 def tcbQueueChainAcyclic (st : SystemState) : Prop :=
   ∀ (tid : SeLe4n.ThreadId), ¬ QueueNextPath st tid tid
 
@@ -1193,8 +1181,8 @@ def blockedOnCallNotRunnable (st : SystemState) : Prop :=
 
 /-- WS-H1/C-01: A thread blocked awaiting a reply is not runnable. -/
 def blockedOnReplyNotRunnable (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) tcb endpointId replyTarget,
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState = .blockedOnReply endpointId replyTarget →
+  ∀ (tid : SeLe4n.ThreadId) tcb endpointId,
+    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState = .blockedOnReply endpointId →
     tid ∉ st.scheduler.runnable
 
 /-- WS-F6/D2: A thread blocked on notification wait is not runnable.
@@ -1672,8 +1660,8 @@ def replyCallerLinkageReciprocal (st : SystemState) : Prop :=
       st.objects[rid.toObjId]? = some (.reply r) →
       r.caller = some tid →
       ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧ tcb.replyObject = some rid ∧
-        ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-          tcb.ipcState = .blockedOnReply ep rt)
+        ∃ (ep : SeLe4n.ObjId),
+          tcb.ipcState = .blockedOnReply ep)
 
 /-- WS-SM SM6.D (#7.4 / IPC de-threading D2): the **third clause** of
 `replyCallerLinkage`, as a first-class predicate — every `.blockedOnReply` caller
@@ -1684,9 +1672,9 @@ projection.  The #7 D6 fold links the caller's reply atomically with the blockin
 store, so this holds at the transition boundary. -/
 def blockedOnReplyHasReplyObject (st : SystemState) : Prop :=
   ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
-      (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
+      (ep : SeLe4n.ObjId),
       st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.ipcState = .blockedOnReply ep rt →
+      tcb.ipcState = .blockedOnReply ep →
       ∃ rid, tcb.replyObject = some rid
 
 /-- WS-SM SM6.D (#7.4): `replyCallerLinkage` = the bidirectional reciprocity
@@ -1726,13 +1714,13 @@ a write-only invariant. -/
 theorem blockedOnReply_caller_is_answerable (st : SystemState)
     (h : replyCallerLinkage st)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
+    (ep : SeLe4n.ObjId) 
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hBlk : tcb.ipcState = .blockedOnReply ep rt) :
+    (hBlk : tcb.ipcState = .blockedOnReply ep) :
     ∃ (rid : SeLe4n.ReplyId) (r : Reply),
       tcb.replyObject = some rid ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧ r.caller = some tid := by
-  obtain ⟨rid, hRep⟩ := h.2 tid tcb ep rt hTcb hBlk
+  obtain ⟨rid, hRep⟩ := h.2 tid tcb ep hTcb hBlk
   obtain ⟨r, hr, hrc⟩ := h.1.1 tid tcb rid hTcb hRep
   exact ⟨rid, r, hRep, hr, hrc⟩
 
@@ -1749,18 +1737,18 @@ than carrying them as extra hypotheses. -/
 theorem replyObject_none_of_not_blockedOnReply (st : SystemState)
     (h : replyCallerLinkage st) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hNot : ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt) :
+    (hNot : ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     tcb.replyObject = none := by
   cases hRO : tcb.replyObject with
   | none => rfl
   | some rid =>
     exfalso
     obtain ⟨r, hr, hrc⟩ := h.1.1 tid tcb rid hTcb hRO
-    obtain ⟨tcb', hTcb', _, ep, rt, hBlk⟩ := h.1.2 rid r tid hr hrc
+    obtain ⟨tcb', hTcb', _, ep, hBlk⟩ := h.1.2 rid r tid hr hrc
     rw [hTcb] at hTcb'
     have hx : tcb' = tcb := (KernelObject.tcb.inj (Option.some.inj hTcb')).symm
     rw [hx] at hBlk
-    exact hNot ep rt hBlk
+    exact hNot ep hBlk
 
 /-- WS-SM SM6.D (PR #822 review 6J9Kjg/6J9Kp6): a server-first receive **stash**
 (`TCB.pendingReceiveReply`) is well-formed — it occurs only on a TCB that is still
@@ -1977,7 +1965,7 @@ theorem ipcSchedulerContractPredicates_of_objectsAgreeOffRunLinks {st st' : Syst
   · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h2 tid tcb e hT
   · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h3 tid tcb e hT
   · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h4 tid tcb e hT
-  · intro tid tcb e r hT; run_links_back hA at tcb hT; rw [hS]; exact h5 tid tcb e r hT
+  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h5 tid tcb e hT
   · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h6 tid tcb e hT
 
 open SeLe4n.Model.SystemState in
@@ -2027,19 +2015,6 @@ theorem schedulerInvariantBundle_of_objectsAgreeOffRunLinks {st st' : SystemStat
   cases hC : st.scheduler.currentOnCore bootCoreId with
   | none => trivial
   | some x => rw [hC] at h3; exact hA.exists_tcb_iff.mpr h3
-
-/-- The current thread heads no endpoint queue: it reads the scheduler and the
-endpoints, neither of which a run-link write touches. -/
-theorem currentNotEndpointQueueHead_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (hS : st'.scheduler = st.scheduler)
-    (h : currentNotEndpointQueueHead st) : currentNotEndpointQueueHead st' := by
-  unfold currentNotEndpointQueueHead at h ⊢
-  rw [hS]
-  cases hC : st.scheduler.currentOnCore bootCoreId with
-  | none => trivial
-  | some x =>
-    rw [hC] at h
-    exact fun oid ep hEp => h oid ep (hA.get_endpoint_iff.mp hEp)
 
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 fold): upstream reply-link / server-first-stash frames.
@@ -2822,7 +2797,7 @@ def blockedThreadTimeoutConsistent (st : SystemState) : Prop :=
     (∃ sc, st.objects[scId.toObjId]? = some (.schedContext sc)) ∧
     -- (2) The thread is in a blocking IPC state
     (match tcb.ipcState with
-     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ _ => True
+     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ => True
      | _ => False)
 
 /-- Z6-J: Any state where all timeoutBudget fields are `none` trivially
@@ -2938,12 +2913,7 @@ breaking any potential chain of length > 2.
 
 AG8-F: The structural building blocks are `donationChainAcyclic_general`
 (re-extracts the blocked-on-reply property from `donationOwnerValid`) and
-`blockedOnReply_cannot_call` (proves blocked threads cannot call). These
-provide the *ingredients* of the k>2 prevention argument, but the formal
-bridge lemma from donation edges to `blockingAcyclic` (proving donation
-chains are a sub-relation of the blocking graph) is recorded as a post-1.0
-hardening candidate; registered in `docs/REGISTERED_DEBT.md`
-(Registered debt index, C.1). -/
+`blockedOnReply_cannot_call` (proves blocked threads cannot call). -/
 def donationChainAcyclic (st : SystemState) : Prop :=
   ∀ (tid1 tid2 : SeLe4n.ThreadId) (tcb1 tcb2 : TCB)
     (scId1 scId2 : SeLe4n.SchedContextId),
@@ -2991,7 +2961,7 @@ def donationOwnerValid (st : SystemState) : Prop :=
       sc.boundThread = some tid) ∧
     (∃ ownerTcb, st.objects[owner.toObjId]? = some (.tcb ownerTcb) ∧
       ownerTcb.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, ownerTcb.ipcState = .blockedOnReply epId replyTarget)
+      ∃ epId, ownerTcb.ipcState = .blockedOnReply epId)
 
 /-- WS-OD OD4.4: **the one clause of `donationReturnOuterValid` a caller must
 supply.**
@@ -3049,7 +3019,7 @@ structure donationReturnOuterValid (st : SystemState)
   outerIsDonor : ∀ outer, newOwner? = some outer →
     ∃ outerTcb, st.objects[outer.toObjId]? = some (.tcb outerTcb) ∧
       outerTcb.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, outerTcb.ipcState = .blockedOnReply epId replyTarget
+      ∃ epId, outerTcb.ipcState = .blockedOnReply epId
   /-- The outer caller is not the thread being rebound: a donation whose owner is
   itself would be a self-loop, and the pop would then be writing the fact it is
   supposed to be reading. -/
@@ -3161,7 +3131,7 @@ theorem outerCallerAcceptable_some_char (st : SystemState)
     outer ≠ originalOwner ∧ outer ≠ serverTid ∧
     ∃ outerTcb, st.getTcb? outer = some outerTcb ∧
       outerTcb.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, outerTcb.ipcState = .blockedOnReply epId replyTarget := by
+      ∃ epId, outerTcb.ipcState = .blockedOnReply epId := by
   unfold outerCallerAcceptable at h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
@@ -3181,7 +3151,7 @@ theorem outerCallerAcceptable_some_char (st : SystemState)
     refine ⟨outerTcb, rfl, hBnd, ?_⟩
     revert hI
     cases hIpc : outerTcb.ipcState with
-    | blockedOnReply ep rt => intro _; exact ⟨ep, rt, rfl⟩
+    | blockedOnReply ep => intro _; exact ⟨ep, rfl⟩
     | ready => intro hc; exact absurd hc (by simp)
     | blockedOnSend _ => intro hc; exact absurd hc (by simp)
     | blockedOnReceive _ => intro hc; exact absurd hc (by simp)
@@ -4861,7 +4831,7 @@ theorem replyCallerLinkageReciprocal.linkedIsBlockedOnReply {st : SystemState}
     {rid : SeLe4n.ReplyId}
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hRO : tcb.replyObject = some rid) :
-    ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId), tcb.ipcState = .blockedOnReply ep rt := by
+    ∃ (ep : SeLe4n.ObjId), tcb.ipcState = .blockedOnReply ep := by
   obtain ⟨r, hReply, hCaller⟩ := h.1 tid tcb rid hTcb hRO
   obtain ⟨tcb2, hTcb2, _, hBlk⟩ := h.2 rid r tid hReply hCaller
   rw [hTcb2] at hTcb
@@ -4874,14 +4844,14 @@ reply object and so is invisible to `replyCallerLinkageReciprocal`. -/
 theorem replyCallerLinkageReciprocal.unlinkedOfNotBlockedOnReply {st : SystemState}
     (h : replyCallerLinkageReciprocal st) {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hNotReply : ∀ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-      tcb.ipcState ≠ .blockedOnReply ep rt) :
+    (hNotReply : ∀ (ep : SeLe4n.ObjId),
+      tcb.ipcState ≠ .blockedOnReply ep) :
     tcb.replyObject = none := by
   cases hRO : tcb.replyObject with
   | none => rfl
   | some rid =>
-    obtain ⟨ep, rt, hBlk⟩ := h.linkedIsBlockedOnReply hTcb hRO
-    exact absurd hBlk (hNotReply ep rt)
+    obtain ⟨ep, hBlk⟩ := h.linkedIsBlockedOnReply hTcb hRO
+    exact absurd hBlk (hNotReply ep)
 
 /-- WS-RR RR3.7: the reply-linkage data `replyCallerLinkageReciprocal` reads.
 
@@ -4922,10 +4892,10 @@ structure replyLinkageFrame (st st' : SystemState) : Prop where
     tcb.replyObject = some rid →
     ∃ tcb', st'.objects[tid.toObjId]? = some (.tcb tcb') ∧
       tcb'.replyObject = tcb.replyObject ∧
-      ∀ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-        tcb.ipcState = .blockedOnReply ep rt →
-        ∃ (ep' : SeLe4n.ObjId) (rt' : Option SeLe4n.ThreadId),
-          tcb'.ipcState = .blockedOnReply ep' rt'
+      ∀ (ep : SeLe4n.ObjId),
+        tcb.ipcState = .blockedOnReply ep →
+        ∃ (ep' : SeLe4n.ObjId),
+          tcb'.ipcState = .blockedOnReply ep'
 
 namespace replyLinkageFrame
 
@@ -4946,7 +4916,7 @@ theorem callerAgree_of_objectAgree {st st' : SystemState}
 /-- Reflexivity: a state frames onto itself. -/
 theorem refl (st : SystemState) : replyLinkageFrame st st :=
   ⟨fun _ _ => Iff.rfl, fun _ tcb' h => ⟨tcb', h, rfl⟩,
-   fun _ tcb _ h _ => ⟨tcb, h, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩⟩
+   fun _ tcb _ h _ => ⟨tcb, h, rfl, fun ep hb => ⟨ep, hb⟩⟩⟩
 
 /-- Transitivity: chain two reply-linkage frames.  The middle state's TCB is
 still linked (its `replyObject` is the pre-state's), which is what lets
@@ -4963,15 +4933,15 @@ theorem trans {st st' st'' : SystemState}
      obtain ⟨tcb', h', hEq', hBlk'⟩ := h1.pushLinked tid tcb rid h hRO
      obtain ⟨tcb'', h'', hEq'', hBlk''⟩ :=
        h2.pushLinked tid tcb' rid h' (hEq'.trans hRO)
-     refine ⟨tcb'', h'', hEq''.trans hEq', fun ep rt hb => ?_⟩
-     obtain ⟨ep', rt', hb'⟩ := hBlk' ep rt hb
-     exact hBlk'' ep' rt' hb'⟩
+     refine ⟨tcb'', h'', hEq''.trans hEq', fun ep hb => ?_⟩
+     obtain ⟨ep', hb'⟩ := hBlk' ep hb
+     exact hBlk'' ep' hb'⟩
 
 /-- A step that leaves the object map untouched frames trivially. -/
 theorem of_objects_eq {st st' : SystemState} (hObjs : st'.objects = st.objects) :
     replyLinkageFrame st st' :=
   ⟨fun _ _ => by rw [hObjs], fun _ tcb' h => ⟨tcb', by rw [hObjs] at h; exact h, rfl⟩,
-   fun _ tcb _ h _ => ⟨tcb, by rw [hObjs]; exact h, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩⟩
+   fun _ tcb _ h _ => ⟨tcb, by rw [hObjs]; exact h, rfl, fun ep hb => ⟨ep, hb⟩⟩⟩
 
 /-- WS-ZA ZA4.5: a step writing only run-queue links keeps every reply link. -/
 theorem of_objectsAgreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st) :
@@ -4982,7 +4952,7 @@ theorem of_objectsAgreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeO
   · run_links_back h at tcb' hT
     exact ⟨tcb', hT, rfl⟩
   · run_links_fwd h at tcb hT
-    exact ⟨_, hT, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩
+    exact ⟨_, hT, rfl, fun ep hb => ⟨ep, hb⟩⟩
 
 theorem of_ntfnLinksRewritten {st st' : SystemState} (h : ntfnLinksRewritten st st') :
     replyLinkageFrame st st' := by
@@ -4992,7 +4962,7 @@ theorem of_ntfnLinksRewritten {st st' : SystemState} (h : ntfnLinksRewritten st 
   · ntfn_links_back h at tcb' hT
     exact ⟨tcb', hT, rfl⟩
   · ntfn_links_fwd h at tcb hT
-    exact ⟨_, hT, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩
+    exact ⟨_, hT, rfl, fun ep hb => ⟨ep, hb⟩⟩
 
 /-- The pointwise form, for steps whose object map agrees key by key rather than
 definitionally. -/
@@ -5000,7 +4970,7 @@ theorem of_getElem_eq {st st' : SystemState}
     (hObjs : ∀ oid : SeLe4n.ObjId, st'.objects[oid]? = st.objects[oid]?) :
     replyLinkageFrame st st' :=
   ⟨fun rid _ => by rw [hObjs], fun tid tcb' h => ⟨tcb', by rw [hObjs] at h; exact h, rfl⟩,
-   fun tid tcb _ h _ => ⟨tcb, by rw [hObjs]; exact h, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩⟩
+   fun tid tcb _ h _ => ⟨tcb, by rw [hObjs]; exact h, rfl, fun ep hb => ⟨ep, hb⟩⟩⟩
 
 /-- WS-RR RR3.7: unlinkedness transports forward across a frame — a slot whose
 pre-state thread carried no reply object still carries none, because the frame
@@ -5031,8 +5001,8 @@ theorem replyCallerLinkageReciprocal_of_frame {st st' : SystemState}
       (hFrame.replyCallerAgree rid (some tid)).mp ⟨r, hReply', hCaller⟩
     obtain ⟨tcb, hTcb, hRO, hBlk⟩ := hInv.2 rid r0 tid hReply0 hCaller0
     obtain ⟨tcb', hTcb', hEq, hBlk'⟩ := hFrame.pushLinked tid tcb rid hTcb hRO
-    obtain ⟨ep, rt, hb⟩ := hBlk
-    exact ⟨tcb', hTcb', hEq.trans hRO, hBlk' ep rt hb⟩
+    obtain ⟨ep, hb⟩ := hBlk
+    exact ⟨tcb', hTcb', hEq.trans hRO, hBlk' ep hb⟩
 
 -- ============================================================================
 -- Z7-I: Donation budget transfer consistency
@@ -5134,8 +5104,8 @@ cannot enter `endpointCall` (which requires `.ready` state per the
 are in the runnable queue and thus dispatched to execute). -/
 theorem blockedOnReply_cannot_call
     (ipcState : ThreadIpcState)
-    (epId : SeLe4n.ObjId) (replyTarget : Option SeLe4n.ThreadId)
-    (h : ipcState = .blockedOnReply epId replyTarget) :
+    (epId : SeLe4n.ObjId)
+    (h : ipcState = .blockedOnReply epId) :
     ipcState ≠ .ready := by
   rw [h]; intro hContra; cases hContra
 
@@ -5229,10 +5199,10 @@ structure donationOwnerFrame (st st' : SystemState) : Prop where
   ownerForward : ∀ (owner : SeLe4n.ThreadId) (ownerTcb : TCB),
     st.objects[owner.toObjId]? = some (.tcb ownerTcb) →
     ownerTcb.schedContextBinding.isDonated = false →
-    (∃ epId replyTarget, ownerTcb.ipcState = .blockedOnReply epId replyTarget) →
+    (∃ epId, ownerTcb.ipcState = .blockedOnReply epId) →
     ∃ ownerTcb', st'.objects[owner.toObjId]? = some (.tcb ownerTcb') ∧
       ownerTcb'.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, ownerTcb'.ipcState = .blockedOnReply epId replyTarget
+      ∃ epId, ownerTcb'.ipcState = .blockedOnReply epId
 
 namespace donationOwnerFrame
 
@@ -5298,11 +5268,11 @@ theorem donationOwnerValid_of_frames
   intro tid tcb scId owner hTcb hBinding
   obtain ⟨tcbSt, hTcbSt, hBindEq⟩ := hBind tid tcb hTcb
   rw [hBinding] at hBindEq
-  obtain ⟨⟨sc, hScSt, hBound⟩, ⟨ownerTcb, hOwnerSt, hUnbound, ep, rt, hReply⟩⟩ :=
+  obtain ⟨⟨sc, hScSt, hBound⟩, ⟨ownerTcb, hOwnerSt, hUnbound, ep, hReply⟩⟩ :=
     hInv tid tcbSt scId owner hTcbSt hBindEq
   obtain ⟨sc', hSc', hBound'⟩ := hFrame.scForward scId sc hScSt
   exact ⟨⟨sc', hSc', hBound'.trans hBound⟩,
-    hFrame.ownerForward owner ownerTcb hOwnerSt hUnbound ⟨ep, rt, hReply⟩⟩
+    hFrame.ownerForward owner ownerTcb hOwnerSt hUnbound ⟨ep, hReply⟩⟩
 
 -- ============================================================================
 -- WS-RR RR3.12: `donationOwnerValid`, relaxed at the thread a reply has woken
@@ -5343,7 +5313,7 @@ def donationOwnerValidExcept (st : SystemState) (woken : SeLe4n.ThreadId) : Prop
     (∃ ownerTcb, st.objects[owner.toObjId]? = some (.tcb ownerTcb) ∧
       ownerTcb.schedContextBinding.isDonated = false ∧
       (owner = woken ∨
-        ∃ epId replyTarget, ownerTcb.ipcState = .blockedOnReply epId replyTarget))
+        ∃ epId, ownerTcb.ipcState = .blockedOnReply epId))
 
 /-- WS-RR RR3.12: the full invariant is the relaxed one at every `woken`. -/
 theorem donationOwnerValidExcept_of_donationOwnerValid
@@ -5577,7 +5547,7 @@ theorem donationOwnerValidExcept_of_frames
   intro tid tcb scId owner hTcb hBinding
   obtain ⟨tcbSt, hTcbSt, hBindEq⟩ := hBind tid tcb hTcb
   rw [hBinding] at hBindEq
-  obtain ⟨⟨sc, hScSt, hBound⟩, ⟨ownerTcb, hOwnerSt, hUnbound, ep, rt, hReply⟩⟩ :=
+  obtain ⟨⟨sc, hScSt, hBound⟩, ⟨ownerTcb, hOwnerSt, hUnbound, ep, hReply⟩⟩ :=
     hInv tid tcbSt scId owner hTcbSt hBindEq
   obtain ⟨ownerTcb', hOwner', hBind', hCase⟩ := hFrame.tcbForward owner ownerTcb hOwnerSt
   obtain ⟨sc', hSc', hBound'⟩ := hFrame.scForward scId sc hScSt
@@ -5585,7 +5555,7 @@ theorem donationOwnerValidExcept_of_frames
     ⟨ownerTcb', hOwner', by rw [hBind']; exact hUnbound, ?_⟩⟩
   cases hCase with
   | inl hw => exact Or.inl hw
-  | inr hi => exact Or.inr ⟨ep, rt, hi.trans hReply⟩
+  | inr hi => exact Or.inr ⟨ep, hi.trans hReply⟩
 
 /-- **No loan names a thread that is not waiting on a reply**, read across a
 binding frame: `donationOwnerValid` puts every loan's owner on a reply wait.  The
@@ -5593,13 +5563,13 @@ call donation's donor obligation (`hCallerNotOwner`) at the state the donation
 runs on, from the state before the call blocked the donor. -/
 theorem notDonationOwner_of_notBlockedOnReply {st st' : SystemState} {x : SeLe4n.ThreadId}
     (hDOV : donationOwnerValid st) (hBind : sameSchedContextBindings st st')
-    (hX : ∀ tcb, st.getTcb? x = some tcb → ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt) :
+    (hX : ∀ tcb, st.getTcb? x = some tcb → ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
       st'.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId x := by
   intro tid tcb scId hT hB
   obtain ⟨t0, h0, e0⟩ := hBind tid tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-  obtain ⟨-, oT, hO, -, ep, rt, hR⟩ := hDOV tid t0 scId x h0 (e0.trans hB)
-  exact hX oT ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hO) ep rt hR
+  obtain ⟨-, oT, hO, -, ep, hR⟩ := hDOV tid t0 scId x h0 (e0.trans hB)
+  exact hX oT ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hO) ep hR
 
 -- ============================================================================
 -- Notification binding reciprocity
@@ -6200,11 +6170,11 @@ theorem replyCallerLinkage_of_storeAgrees {st st' : SystemState}
     exact ⟨r, by rw [hA]; exact hR, hCaller⟩
   · intro rid r tid hR hCaller
     rw [hA] at hR
-    obtain ⟨tcb, hTcb, hRep, ep, rt, hBlk⟩ := hBwd rid r tid hR hCaller
-    exact ⟨tcb, by rw [hA]; exact hTcb, hRep, ep, rt, hBlk⟩
-  · intro tid tcb ep rt hTcb hBlk
+    obtain ⟨tcb, hTcb, hRep, ep, hBlk⟩ := hBwd rid r tid hR hCaller
+    exact ⟨tcb, by rw [hA]; exact hTcb, hRep, ep, hBlk⟩
+  · intro tid tcb ep hTcb hBlk
     rw [hA] at hTcb
-    exact hHas tid tcb ep rt hTcb hBlk
+    exact hHas tid tcb ep hTcb hBlk
 
 theorem pendingReceiveReplyWellFormed_of_storeAgrees {st st' : SystemState}
     (hA : objectStoreAgrees st st') (h : pendingReceiveReplyWellFormed st) :
@@ -6339,8 +6309,8 @@ def replyCallerLinkageReciprocalExcept (st : SystemState) (woken : SeLe4n.Thread
       st.objects[rid.toObjId]? = some (.reply r) →
       r.caller = some tid →
       ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧ tcb.replyObject = some rid ∧
-        (tid = woken ∨ ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-          tcb.ipcState = .blockedOnReply ep rt))
+        (tid = woken ∨ ∃ (ep : SeLe4n.ObjId),
+          tcb.ipcState = .blockedOnReply ep))
 
 /-- WS-RR RR8.16: the relaxed linkage, split exactly as the full one is.
 
@@ -6409,9 +6379,9 @@ theorem replyCallerLinkageReciprocalExcept_of_frame {st st' : SystemState}
     obtain ⟨tcb, hTcb, hRO, hCase⟩ := hInv.2 rid r0 tid hReply0 hCaller0
     obtain ⟨tcb', hTcb', hEq, hBlk'⟩ := hFrame.pushLinked tid tcb rid hTcb hRO
     refine ⟨tcb', hTcb', hEq.trans hRO, ?_⟩
-    rcases hCase with hW | ⟨ep, rt, hb⟩
+    rcases hCase with hW | ⟨ep, hb⟩
     · exact Or.inl hW
-    · exact Or.inr (hBlk' ep rt hb)
+    · exact Or.inr (hBlk' ep hb)
 
 /-- **WS-RR RR8.7: `ipcInvariantFull` with the reply linkage relaxed at one woken
 caller** — the honest statement about the state a reply path reaches between
@@ -6458,10 +6428,10 @@ theorem replyCallerLinkage_refutes_woken_linked_caller {st : SystemState}
     (hGetR0 : st.objects[rid.toObjId]? = some (.reply r0))
     (hLinked : r0.caller = some caller)
     (hCallerWoken : ∀ (tcb : TCB), st.objects[caller.toObjId]? = some (.tcb tcb) →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt) :
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     False := by
-  obtain ⟨tcb, hTcb, _, ep, rt, hBlk⟩ := hRCL.1.2 rid r0 caller hGetR0 hLinked
-  exact hCallerWoken tcb hTcb ep rt hBlk
+  obtain ⟨tcb, hTcb, _, ep, hBlk⟩ := hRCL.1.2 rid r0 caller hGetR0 hLinked
+  exact hCallerWoken tcb hTcb ep hBlk
 
 /-- WS-RR RR8.7: the relaxed bundle plus the full reply linkage is the full
 bundle. -/
@@ -7543,7 +7513,7 @@ theorem returnDonatedSchedContext_donationOwnerValid_at_target
       sc.boundThread = some tid) ∧
     (∃ ownerTcb, st'.objects[owner'.toObjId]? = some (.tcb ownerTcb) ∧
       ownerTcb.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, ownerTcb.ipcState = .blockedOnReply epId replyTarget) := by
+      ∃ epId, ownerTcb.ipcState = .blockedOnReply epId) := by
   have hTidEq : tid = originalOwner := SeLe4n.ThreadId.toObjId_injective tid originalOwner hTidO
   -- The written binding is a donation, so the return is one level up the stack.
   obtain ⟨outer, hL⟩ : ∃ outer, SeLe4n.ThreadId.linkNorm newOwner? = some outer := by
@@ -7560,7 +7530,7 @@ theorem returnDonatedSchedContext_donationOwnerValid_at_target
   obtain ⟨sc0, head?, hPre, hPost⟩ :=
     returnDonatedSchedContext_post_schedContext st st' serverTid scId' tid hObjInv newOwner? h
   -- Clause 2: the outer caller's own TCB, carried across the pop's writes.
-  obtain ⟨outerTcb, hOuterObj, hOuterUnbound, ep, rt, hOuterBlocked⟩ :=
+  obtain ⟨outerTcb, hOuterObj, hOuterUnbound, ep, hOuterBlocked⟩ :=
     hOuter.outerIsDonor owner' hOuterEq
   have hNeTarget : owner'.toObjId ≠ tid.toObjId := fun hEq =>
     hOuter.outerNeTarget owner' hOuterEq (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
@@ -7570,7 +7540,7 @@ theorem returnDonatedSchedContext_donationOwnerValid_at_target
     intro hEq; rw [hEq, hPre] at hOuterObj; cases hOuterObj
   have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId' tid
     newOwner? h
-  refine ⟨⟨_, hPost, ?_⟩, ⟨outerTcb, ?_, hOuterUnbound, ep, rt, hOuterBlocked⟩⟩
+  refine ⟨⟨_, hPost, ?_⟩, ⟨outerTcb, ?_, hOuterUnbound, ep, hOuterBlocked⟩⟩
   · show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some tid)) = some tid
     exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
   rw [returnDonatedSchedContext_objects_ne st st' serverTid scId' tid hObjInv newOwner? h
@@ -7660,10 +7630,10 @@ theorem returnDonatedSchedContext_establishes_donationOwnerValid_of_except
   -- WS-RR RR3.12: the relaxed disjunct is `owner' = originalOwner`, which `hOwnerNO`
   -- has just excluded -- so the relaxed hypothesis yields the full `.blockedOnReply`
   -- clause for every donation that survives the return.
-  obtain ⟨ep, rt, hReply0⟩ : ∃ epId replyTarget,
-      ownerTcb.ipcState = .blockedOnReply epId replyTarget :=
+  obtain ⟨ep, hReply0⟩ : ∃ epId,
+      ownerTcb.ipcState = .blockedOnReply epId :=
     hCase0.resolve_left (fun hEq => hOwnerNO (by rw [hEq]))
-  refine ⟨⟨sc', ?_, hBound'⟩, ⟨ownerTcb, ?_, hUnbound0, ep, rt, hReply0⟩⟩
+  refine ⟨⟨sc', ?_, hBound'⟩, ⟨ownerTcb, ?_, hUnbound0, ep, hReply0⟩⟩
   · rw [returnDonatedSchedContext_objects_ne st st' serverTid scId originalOwner hObjInv newOwner? h
       scId'.toObjId hScIdNe hScNeO hScNeS
       (fun r hr => by rw [hSc'] at hr; cases hr)]; exact hSc'
@@ -7917,10 +7887,10 @@ theorem cleanupPreReceiveDonation_preserves_blockedOnReplyHasReplyObject
     (hObjInv : st.objects.invExt)
     (hInv : blockedOnReplyHasReplyObject st) :
     blockedOnReplyHasReplyObject (cleanupPreReceiveDonation st receiver) := by
-  intro tid tcb ep rt hTcb hBlk
+  intro tid tcb ep hTcb hBlk
   obtain ⟨tcb0, hTcb0, hIpc, hRepl⟩ :=
     cleanupPreReceiveDonation_tcb_ipcState_replyObject_backward st receiver hObjInv tid tcb hTcb
-  obtain ⟨rid, hRid⟩ := hInv tid tcb0 ep rt hTcb0 (by rw [hIpc]; exact hBlk)
+  obtain ⟨rid, hRid⟩ := hInv tid tcb0 ep hTcb0 (by rw [hIpc]; exact hBlk)
   exact ⟨rid, hRepl ▸ hRid⟩
 
 /-- AI4-A: TCB forward transport through returnDonatedSchedContext for queue fields.

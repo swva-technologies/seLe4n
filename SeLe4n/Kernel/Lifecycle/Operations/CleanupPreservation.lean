@@ -1290,7 +1290,7 @@ theorem cancelBoundDonationOnCore_refined {st st' : SystemState}
       (fun sc => { sc with boundThreadCode := 0, isActive := false }) hInv
     have h1 := (SystemState.releaseStateAgree.updateSchedContext st scId
       (fun sc => { sc with boundThreadCode := 0, isActive := false }) hInv
-      (fun _ => ⟨rfl, rfl, rfl⟩)).refined hRef
+      (fun _ => ⟨rfl, rfl, rfl, rfl⟩)).refined hRef
     have h2 := SchedContextOps.purgeReplenishment_refined h1 scId
     have hX := SchedContextOps.purgeReplenishment_objects_invExt _ scId hMid
     have h3 := (SystemState.releaseStateAgree.of_getSchedContext?
@@ -2008,14 +2008,7 @@ def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
     -- pointing at the gone thread, so the later `.reply` resolves a stale caller and
     -- never consumes the Reply.  Mirrors the Reply reject + seL4 revoke-before-
     -- destroy: the outstanding reply must be replied-to / cancelled first.
-    --
-    -- **WS-ZA ZA4.6: nor a server with callers still waiting on its reply.**
-    -- Destroying it left each waiter naming it as its server, and a TCB later
-    -- retyped at the same id inherited their priority boost past its own
-    -- maximum controlled priority.  A non-empty reply-waiter queue (its head
-    -- code is set) refuses the destroy until those callers are answered or
-    -- cancelled, as a Reply with a waiting caller is refused above.
-    if tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0 then .error .revocationRequired
+    if tcb.replyObject.isSome then .error .revocationRequired
     else .ok st
   | .schedContext sc =>
     -- **WS-OD OD5.4: a scheduling context that heads a reply stack cannot be
@@ -2308,8 +2301,8 @@ theorem lifecyclePreRetypeCleanup_flat_subset
       -- TCB still holding a reply link (`.error`, vacuous on `.ok`); reduce the
       -- reject-`if` away on the `.ok` path and finish the cleanup-identity proof.
       simp only [] at hOk
-      have hRO : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) = false := by
-        cases hr : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) with
+      have hRO : tcb.replyObject.isSome = false := by
+        cases hr : tcb.replyObject.isSome with
         | false => rfl
         | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
       rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
@@ -2391,8 +2384,8 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
       have hArmShoot : stArm.tlbShootdown = st.tlbShootdown :=
         cancelDonationArmOnCore_tlbShootdown_eq st stArm tcb.tid tcb hArm
       simp only [] at hOk
-      have hRO : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) = false := by
-        cases hr : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) with
+      have hRO : tcb.replyObject.isSome = false := by
+        cases hr : tcb.replyObject.isSome with
         | false => rfl
         | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
       rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
@@ -3539,7 +3532,7 @@ theorem cancelBoundDonationOnCore_runQueueStage {st st' : SystemState}
             (SystemState.updateSchedContext_getTcb? st scId _ hInv x)
         · exact fun hInv => SystemState.StateMono.of_getTcb
             (SystemState.updateSchedContext_getTcb? st scId _ hInv)
-        · exact fun hInv => .updateSchedContext st scId _ hInv (fun _ => ⟨rfl, rfl, rfl⟩)
+        · exact fun hInv => .updateSchedContext st scId _ hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
         · exact fun hInv => .updateSchedContext st scId _ hInv
         · exact fun hInv => Kernel.YieldLinksKept.updateSchedContext st scId _ hInv (fun _ => rfl)
         · exact fun hInv => Kernel.NotificationLinksKept.updateSchedContext st scId _ hInv
@@ -3800,32 +3793,6 @@ theorem removeFromAllEndpointQueues_eq_blocking (st : SystemState) (tid : SeLe4n
       rw [hE] at hv
       cases hv
     · exact endpointSweepBody_id_off st tid e hInv hOnly _ k v hk (fun _ h => h)
-
-/-- The targeted dequeue writes TCBs only through the splice: every TCB the
-splice leaves survives verbatim. -/
-theorem removeFromBlockingEndpoint_tcb_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t0 : TCB)
-    (h : (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t0)) :
-    (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t0) := by
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
-  · exact h
-  · have hNe : e ≠ k := fun hek => by subst hek; rw [h] at hE; cases hE
-    rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hExt]; exact h
-
-/-- A TCB reading after the targeted dequeue is the splice's. -/
-theorem removeFromBlockingEndpoint_tcb_source (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t' : TCB)
-    (h : (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t')) :
-    (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') := by
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc] at h
-  · exact h
-  · by_cases hNe : e = k
-    · subst hNe
-      have := (SystemState.rewriteObject_objects_self _ e _ _ hExt).symm.trans h
-      cases this
-    · rwa [SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hExt] at h
 
 /-- An endpoint reading after the targeted dequeue had an endpoint at the same
 key before it. -/

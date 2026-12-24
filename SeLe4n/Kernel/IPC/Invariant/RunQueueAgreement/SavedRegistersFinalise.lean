@@ -73,10 +73,6 @@ theorem of_runLinks {pre post : SystemState} (h : post.objectsAgreeOffRunLinks p
     savedRegsKeptExcept W pre post := fun t _ =>
   TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext (h.getTcb? t)
 
-/-- A step that writes reply-waiter links alone. -/
-theorem of_replyLinks {pre post : SystemState} (h : SystemState.objectsAgreeOffReplyLinks post pre) :
-    savedRegsKeptExcept W pre post := fun t _ => h.getTcb?_map TCB.registerContext (fun _ => rfl) t
-
 /-- A thread's TCB rewritten without its saved registers. -/
 theorem updateTcb (st : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt) (hf : ∀ x, (f x).registerContext = x.registerContext) :
@@ -539,25 +535,6 @@ theorem of_restoreToReadyStaging_written (st : SystemState) (tid : SeLe4n.Thread
   unfold Lifecycle.Suspend.restoreToReadyStaging
   exact updateTcb_written st tid _ hInv hW
 
-/-- The boost's propagation writes boost codes and run-queue links alone. -/
-theorem of_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  of_map fun x => SystemState.map_tcbField_eq_of_refines TCB.registerContext
-    (fun t0 hT0 => by
-      obtain ⟨t', hT'⟩ := Option.isSome_iff_exists.mp
-        (PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome fuel st tid ec hInv x
-          (by rw [hT0]; rfl))
-      obtain ⟨t1, p, h1, hw⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid
-        ec fuel hInv x t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
-      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h1] at hT0
-      cases hT0
-      exact ⟨t', hT', (TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hw).trans rfl⟩)
-    (fun t' hT' => by
-      obtain ⟨t1, _, h1, _⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid
-        ec fuel hInv x t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
-      exact ⟨t1, (SystemState.getTcb?_eq_some_iff _ _ _).mpr h1⟩)
-
 end savedRegsKeptExcept
 
 /-- **A cancellation writes the cancelled thread alone**: every arm removes it
@@ -585,33 +562,24 @@ theorem cancelIpcBlocking_savedRegsKeptExcept (st : SystemState) (v : SeLe4n.Thr
   | blockedOnNotification _ =>
     exact (savedRegsKeptExcept.of_removeFromNotificationWaitQueue st v hInv).trans
       (hQ _ (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv))
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt st v tcb hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt _ tcb hR
     have hT := Lifecycle.Suspend.restoreToReadyStaging_invExt _ v true hS
-    exact ((((savedRegsKeptExcept.of_returnDonationToCancelledCaller st v tcb hInv).trans
+    exact (((savedRegsKeptExcept.of_returnDonationToCancelledCaller st v tcb hInv).trans
       (savedRegsKeptExcept.of_cutThreadReplyFrameOut _ tcb hR)).trans (hQ _ hS)).trans
-      (savedRegsKeptExcept.of_consumeReplyLink _ v tcb hT)).trans
-      (savedRegsKeptExcept.of_replyLinks
-        (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ v _))
+      (savedRegsKeptExcept.of_consumeReplyLink _ v tcb hT)
 
 /-- **A reply's caller cancel writes the caller alone**: the reclaim's extra
-steps write run-queue links and release fields, the boost's revert boost codes. -/
+steps write run-queue links and release fields. -/
 theorem finaliseReplyCancel_savedRegsKeptExcept (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : st.objects.invExt) :
     savedRegsKeptExcept (· = c) st
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t st) t.blockingServer?) := by
-  have hI1 := cancelIpcBlockingReclaimed_objects_invExt c t st
-    (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st c t hInv)
-  have h1 : savedRegsKeptExcept (· = c) st (cancelIpcBlockingReclaimed c t st) :=
-    (cancelIpcBlocking_savedRegsKeptExcept st c t hInv).trans
-      (savedRegsKeptExcept.of_map fun x => by
-        rw [← TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext
-          (cancelIpcBlockingReclaimed_getTcb? c t st x)])
-  unfold finaliseReplyRevert
-  cases t.blockingServer? with
-  | none => exact h1
-  | some sv => exact h1.trans (.of_propagatePipChainCrossCore _ sv _ _ hI1)
+      (cancelIpcBlockingReclaimed c t st) := by
+  exact (cancelIpcBlocking_savedRegsKeptExcept st c t hInv).trans
+    (savedRegsKeptExcept.of_map fun x => by
+      rw [← TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext
+        (cancelIpcBlockingReclaimed_getTcb? c t st x)])
 
 /-! ### The finalisation's other steps -/
 
@@ -734,7 +702,7 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
   have blocked : ∀ {a : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}, P a → a.getTcb? t = some tcb →
       tcb.ipcState ≠ .ready → ∀ u, u = t → offCoreFree e st u := fun h hT hS u hu => by
     subst hu; exact offCoreFree_of_blockedSince B h.1.2 hT hS
-  refine (finaliseFinalObject_closed_linked P ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ target s
+  refine (finaliseFinalObject_closed_linked P ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ target s
     ⟨hR, hL.1, .refl s⟩ hL.1.2.1 hL.2).1.2.2
   · intro en q s ep t tcb h hE hH hT hC
     have R := h.1; have L := h.2.1
@@ -826,9 +794,8 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
         (.updateSchedContext s1 _ _ (storeObject_preserves_objects_invExt s s1 _ _ L.2.1 hS))) none
   · intro s x r c t h hO hC hT hF
     have R := h.1; have L := h.2.1
-    obtain ⟨-, -, -, -, ⟨ep, rt, hSt⟩, -⟩ := replyCallerFinalisable_parts hF
-    exact step h (readyEntry_stage R ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
-        (finaliseReplyRevert_runQueueStage _ _)))
+    obtain ⟨-, -, -, -, ⟨ep, hSt⟩, -⟩ := replyCallerFinalisable_parts hF
+    exact step h (readyEntry_stage R (cancelIpcBlockingReclaimed_runQueueStage s c t))
       (finaliseReplyStep_keepsIpcInvariantFull s x r c t L hO hC hT hF)
       (finaliseReplyCancel_savedRegsKeptExcept s c t L.2.1)
       (blocked h hT (by rw [hSt]; exact fun y => by cases y))
@@ -852,17 +819,6 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
           (FinaliseFrame.completeYieldFrom s c L.2.1))
         (completeYieldFrom_savedRegsKeptExcept L.2.1)
         (fun _ ⟨_, _, hS, hC, hu⟩ => hu ▸ offCoreFree_of_yieldFromSince B R.1 hS hC)
-  · intro s w x t h hT _ hS
-    have R := h.1; have L := h.2.1
-    exact step h (readyEntry_stage R (orphanReplyWaiter_runQueueStage hT hS))
-      (L.of_frame (orphanReplyWaiter_preserves_ipcInvariantFull L.1 hT hS)
-        (FinaliseFrame.orphanReplyWaiter s w x L.2.1))
-      ((savedRegsKeptExcept.of_map fun y => by
-          by_cases hy : w.toObjId = y.toObjId
-          · rw [← ThreadId.toObjId_injective _ _ hy, SystemState.mapTcbInPlace_getTcb?_self,
-              Option.map_map]; rfl
-          · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hy]).trans
-        (.of_replyLinks (SystemState.unlinkReplyWaiter_objectsAgreeOffReplyLinks _ _ _))) none
   · intro s x r c t h _ hLk hX _ hT hA
     have R := h.1; have L := h.2.1
     exact step h (readyEntry_stage R (finaliseReplyUnheldPop_runQueueStage s r c))

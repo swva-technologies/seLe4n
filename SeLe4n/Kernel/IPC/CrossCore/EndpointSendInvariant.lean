@@ -272,7 +272,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound) :
     ipcInvariantFull (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
@@ -313,7 +313,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound)
     (c : CoreId) :
@@ -362,7 +362,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound) :
     ipcInvariantFull
@@ -424,7 +424,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound)
     (c : CoreId) :

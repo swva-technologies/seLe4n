@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -84,8 +84,9 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   `donationChainAcyclic` 排除循环捐赠
 - **预算驱动的 IPC 超时** — 预算耗尽的阻塞线程会被移出其端点队列
   （`timeoutThread`）
-- **优先级继承** — 传递式传播，经机器检查无阻塞环（`blockingAcyclic`），并有有
-  界反转定理（`pip_bounded_inversion`）
+- **常数时间调度** — 与 seL4 一样，每个域和优先级一条就绪队列，并配有位图：选取、入队
+  和移除线程的步数固定，且已证明选中的是优先级最高的线程
+  （`chooseThreadEffectiveOnCore_selects_highest`）
 - **有界延迟** — 最坏响应时间的参数化上界
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   （`bounded_scheduling_latency_exists`，另有每核形式），在
@@ -137,11 +138,11 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.185` |
+| **版本** | `0.37.186` |
 | **Lean 工具链** | `v4.28.0` |
-| **生产代码行数** | 772,271 行，分布于 816 个文件 |
-| **测试代码行数** | 95,974 行，分布于 74 个测试套件 |
-| **已证明的声明** | 29,398 个定理/引理声明（零 sorry/axiom） |
+| **生产代码行数** | 733,165 行，分布于 800 个文件 |
+| **测试代码行数** | 92,673 行，分布于 71 个测试套件 |
+| **已证明的声明** | 27,957 个定理/引理声明（零 sorry/axiom） |
 | **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |
@@ -244,7 +245,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -284,7 +285,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **被动服务器** | SchedContext 捐赠 | 带 `donationChainAcyclic` 不变量的已验证捐赠 |
 | **IPC** | 每个端点一条队列，经 TCB 链接 | 每个端点一条发送队列和一条接收队列，均经 TCB 链接，可在任意位置 O(1) 移除；预算驱动的超时 |
 | **信息流** | 二元 high/low 划分 | 可配置的 N 域策略、由 `enforcementBoundaryExtended_count` 固定的强制边界、每步一条非干扰定理，以及对每次授权解密的能力控制审计记录 |
-| **优先级继承** | 不在内核中 | 经机器检查的传递式 PIP，无阻塞环，并有有界反转定理 |
 | **有界延迟** | 无形式化 WCRT 上界 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`，在活性模块上证明 |
 | **对象存储** | 位于物理地址的对象 | 按对象 ID 索引的数组：一次查找或写入只是一个单元；CNode 与 seL4 一样是扁平槽位数组 |
 | **内存映射** | 内核不强制 W^X | 按帧强制 W^X 作为不变量；内存类型检查拒绝 RAM 的非缓存别名 |

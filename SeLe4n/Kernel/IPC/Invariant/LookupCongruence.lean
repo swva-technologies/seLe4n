@@ -320,28 +320,6 @@ theorem removeRunnable_offSchedulerAgrees (st : SystemState) (tid : SeLe4n.Threa
   .of_runLinkStep (removeRunnable_onlyObjectsSchedulerDiffer st tid)
     (removeRunnable_objectsAgreeOffRunLinks st tid)
 
-/-- WS-ZA ZA4.6: joining a reply-waiter queue writes the object store alone,
-off the run-queue (and reply-waiter) links. -/
-theorem linkReplyWaiter_offSchedulerAgrees (st : SystemState) (w s : SeLe4n.ThreadId) :
-    OffSchedulerAgrees st (st.linkReplyWaiter w s) :=
-  .of_runLinkStep (SystemState.linkReplyWaiter_onlyObjectsSchedulerDiffer st w s)
-    (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks st w s)
-
-/-- WS-ZA ZA4.6: leaving a reply-waiter queue, likewise. -/
-theorem unlinkReplyWaiter_offSchedulerAgrees (st : SystemState) (w s : SeLe4n.ThreadId) :
-    OffSchedulerAgrees st (st.unlinkReplyWaiter w s) :=
-  .of_runLinkStep (SystemState.unlinkReplyWaiter_onlyObjectsSchedulerDiffer st w s)
-    (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks st w s)
-
-/-- WS-ZA ZA6.34: leaving the queue of the server a reply wait names, if it
-names one (a caller its server's finalisation forgot is on none). -/
-theorem unlinkReplyWaiterOpt_offSchedulerAgrees (st : SystemState) (w : SeLe4n.ThreadId)
-    (s? : Option SeLe4n.ThreadId) :
-    OffSchedulerAgrees st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact OffSchedulerAgrees.refl st
-  | some s => exact unlinkReplyWaiter_offSchedulerAgrees st w s
-
 /-- WS-ZA ZA4.7: recording a blocking sender's badge and grant bit writes only
 fields off the IPC read view. -/
 theorem recordSendCap_offSchedulerAgrees (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -481,19 +459,16 @@ is the TCB of the other store with its run-queue fields rewritten. -/
 theorem lookupTcb_back_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffSchedulerLinks s1) {tid : SeLe4n.ThreadId} {t' : TCB}
     (hL : lookupTcb s2 tid = some t') :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
       lookupTcb s1 tid = some t ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                    runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
-                    replyWaiterPrevCode := rwp, replyWaiterNextCode := rwn,
-                    replyWaitersHeadCode := rwh, replyWaitersCount := rwc,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } := by
   unfold lookupTcb at hL ⊢
   cases hr : tid.isReserved
   · simp only [hr, Bool.false_eq_true, ↓reduceIte] at hL ⊢
-    obtain ⟨t, rc, rp, rpv, rnx, rbpv, rbnx, rwp, rwn, rwh, rwc, ib, ibd, icg, icgr, ifs, ht, e⟩ :=
+    obtain ⟨t, rc, rp, rpv, rnx, ib, ibd, icg, icgr, ifs, ht, e⟩ :=
       h.get_tcb_back ((SystemState.getTcb?_eq_some_iff s2 tid t').mp hL)
-    exact ⟨t, rc, rp, rpv, rnx, rbpv, rbnx, rwp, rwn, rwh, rwc, ib, ibd, icg, icgr, ifs, (SystemState.getTcb?_eq_some_iff s1 tid t).mpr ht, e⟩
+    exact ⟨t, rc, rp, rpv, rnx, ib, ibd, icg, icgr, ifs, (SystemState.getTcb?_eq_some_iff s1 tid t).mpr ht, e⟩
   · simp only [hr, ↓reduceIte] at hL; cases hL
 
 open SeLe4n.Model.SystemState in
@@ -511,7 +486,7 @@ theorem modifyTcb_offSchedulerAgrees {s1 s2 r2 : SystemState}
   cases hL2 : lookupTcb s2 tid with
   | none => simp only [hL2] at h2; cases h2
   | some tcb2 =>
-    obtain ⟨tcb, rc, rp, rpv, rnx, rbpv, rbnx, rwp, rwn, rwh, rwc, ib, ibd, icg, icgr, ifs, hL, hTcbEq⟩ :=
+    obtain ⟨tcb, rc, rp, rpv, rnx, ib, ibd, icg, icgr, ifs, hL, hTcbEq⟩ :=
       lookupTcb_back_of_objectsAgreeOffSchedulerLinks hRel.objects hL2
     simp only [hL2] at h2
     simp only [hL]
@@ -527,7 +502,7 @@ theorem modifyTcb_offSchedulerAgrees {s1 s2 r2 : SystemState}
         obtain ⟨⟨⟩, r1'⟩ := p1
         refine ⟨r1', rfl, storeObject_offSchedulerAgrees_of_agree _ ?_ hRel hInv1 hInv2 hSO1 hSO2⟩
         rw [hTcbEq]
-        exact congrArg KernelObject.tcb (hf tcb rc rp rpv rnx rbpv rbnx rwp rwn rwh rwc ib ibd icg icgr ifs)
+        exact congrArg KernelObject.tcb (hf tcb rc rp rpv rnx ib ibd icg icgr ifs)
 
 /-- SM6.D step congruence: `storeTcbIpcStateAndMessage` succeeds on the
 single-core-side state whenever it succeeds on the cross-core-side state,
@@ -538,7 +513,7 @@ theorem storeTcbIpcStateAndMessage_offSchedulerAgrees {s1 s2 r2 : SystemState}
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
     (h2 : storeTcbIpcStateAndMessage s2 tid ipc msg = .ok r2) :
     ∃ r1, storeTcbIpcStateAndMessage s1 tid ipc msg = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
-  modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
+  modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
 
 /-- **`v0.35.161`** step congruence: `storeTcbQueueLinks` succeeds on the
 single-core-side state whenever it succeeds on the cross-core-side state, with
@@ -550,7 +525,7 @@ theorem storeTcbQueueLinks_offSchedulerAgrees {s1 s2 r2 : SystemState}
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
     (h2 : storeTcbQueueLinks s2 tid prev pprev next = .ok r2) :
     ∃ r1, storeTcbQueueLinks s1 tid prev pprev next = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
-  modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
+  modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
 
 /-- WS-ZA ZA4.4 step congruence: the notification link-in — two `modifyTcb`
 writes — carries the off-scheduler agreement. -/
@@ -562,7 +537,7 @@ theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 r2 : SystemState}
     ∃ r1, linkNtfnWaiter s1 waiter tail = .ok r1 ∧ OffSchedulerAgrees r1 r2 := by
   obtain ⟨m2, hM2, hR2⟩ := linkNtfnWaiter_ok_cases h2
   obtain ⟨m1, hM1, hRel1⟩ := modifyTcb_offSchedulerAgrees waiter _
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 hM2
+    (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 hM2
   have hInvM1 := modifyTcb_preserves_objects_invExt hInv1 hM1
   have hInvM2 := modifyTcb_preserves_objects_invExt hInv2 hM2
   unfold linkNtfnWaiter storeTcbNtfnLinks
@@ -570,7 +545,7 @@ theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 r2 : SystemState}
   unfold relinkNtfnNext modifyTcbOpt at hR2 ⊢
   cases tail with
   | none => cases hR2; exact ⟨m1, rfl, hRel1⟩
-  | some t => exact modifyTcb_offSchedulerAgrees t _ (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => rfl) hRel1 hInvM1 hInvM2 hR2
+  | some t => exact modifyTcb_offSchedulerAgrees t _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel1 hInvM1 hInvM2 hR2
 
 open SeLe4n.Model.SystemState in
 /-- **`v0.35.161`** step congruence: `endpointQueueEnqueue` succeeds on the
@@ -604,7 +579,7 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
       cases hL2 : lookupTcb s2 tid with
       | none => simp
       | some tcb2 =>
-        obtain ⟨tcb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hL, rfl⟩ :=
+        obtain ⟨tcb, _, _, _, _, _, _, _, _, _, hL, rfl⟩ :=
           lookupTcb_back_of_objectsAgreeOffSchedulerLinks hRel.objects hL2
         rw [hL]
         simp only []
@@ -644,7 +619,7 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
               cases hLT2 : lookupTcb s2 tailTid with
               | none => simp
               | some tailTcb2 =>
-                obtain ⟨tailTcb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hLT, hTailEq⟩ :=
+                obtain ⟨tailTcb, _, _, _, _, _, _, _, _, _, hLT, hTailEq⟩ :=
                   lookupTcb_back_of_objectsAgreeOffSchedulerLinks hRel.objects hLT2
                 have hQP : tailTcb2.queuePrev = tailTcb.queuePrev := by subst hTailEq; rfl
                 have hQPP : tailTcb2.queuePPrev = tailTcb.queuePPrev := by subst hTailEq; rfl

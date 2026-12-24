@@ -89,8 +89,7 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
           · exact refl hInv
           · split
             · rename_i st2 hR
-              exact (A2.andThen fun h => removeCallerReplyFrame h hR).andThen fun h =>
-                unlinkReplyWaiterOpt _ _ _ h
+              exact A2.andThen fun h => removeCallerReplyFrame h hR
             · exact refl hInv
     · exact refl hInv
 
@@ -229,7 +228,7 @@ variable {ctx : LabelingContext}
 `reply_remove`): the reply leg, then the donation return to the answered
 caller, whose owner obligation is read at the pre-reply state through the reply
 linkage (`answeredFrame_labelEq`) and carried across the reply leg's links
-shrink; then the priority walk. -/
+shrink. -/
 theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg : IpcMessage}
     {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (hLink : replyCallerLinkageReciprocal st) (keep : Bool := false) :
@@ -256,9 +255,9 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
     all_goals first
       | exact refl hInv
       | exact of_frame A
-      | exact of_frame (A.andThen fun h => LendersFrame.propagatePipChainCrossCore _ _ _ _ h)
+      | exact of_frame (A)
       | (refine LendersStep.andThen ?_ fun h =>
-           of_frame (LendersFrame.propagatePipChainCrossCore _ _ _ _ h)
+           of_frame (LendersFrame.refl h)
          apply hPop <;> assumption)
       | (apply hPop <;> assumption)
 

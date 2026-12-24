@@ -136,8 +136,8 @@ theorem cancelIpcBlocking_victim_ready_of_ipcState
     obtain ⟨hI1, t1, hL1, _⟩ :=
       removeFromNotificationWaitQueue_tcb_lookup st v v.toObjId x hObjInv hAt
     exact restoreVictimReady v _ t1 _ hI1 (lookupTcb_of_objects_of_not_reserved _ v t1 hL1 hNR)
-  | blockedOnReply ep rt =>
-    rw [cancelIpcBlocking_reply_arm_eq st v tcbV ep rt hIp]
+  | blockedOnReply ep =>
+    rw [cancelIpcBlocking_reply_arm_eq st v tcbV ep hIp]
     -- the reclaim, then the splice: both keep a TCB at the victim's key
     have hIR : (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV).objects.invExt :=
       Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt st v tcbV hObjInv
@@ -162,17 +162,11 @@ theorem cancelIpcBlocking_victim_ready_of_ipcState
     | none =>
       rw [Lifecycle.Suspend.consumeReplyLink_none _ v tcbV hRO]
       intro t' h
-      obtain ⟨t0, h, e⟩ :=
-        (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _).get_tcb' h
-      rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e]
       rw [hAtY] at h
       cases h
       exact hReadyY
     | some rid =>
       intro t' h
-      obtain ⟨t0, h, e⟩ :=
-        (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _).get_tcb' h
-      rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e]
       rw [Lifecycle.Suspend.consumeReplyLink_some _ v tcbV rid hRO] at h
       have hIY : (Lifecycle.Suspend.restoreToReadyStaging
           (cutThreadReplyFrameOut
@@ -236,7 +230,7 @@ structure cancelIpcBlockingArmPremises (st : SystemState) (v : SeLe4n.ThreadId)
       tcbV.ipcState = ThreadIpcState.blockedOnCall epId) → sweptThreadQueueCoherent st v
   notificationArm : ∀ nId, tcbV.ipcState = ThreadIpcState.blockedOnNotification nId →
     sweptThreadOffQueueChains st v
-  replyArm : ∀ epV rtV, tcbV.ipcState = ThreadIpcState.blockedOnReply epV rtV →
+  replyArm : ∀ epV, tcbV.ipcState = ThreadIpcState.blockedOnReply epV →
     cancelReplyArmPremises st v tcbV
 
 /-- **WS-RR RR8.10 — the arm-complete composite**: `cancelIpcBlocking` preserves
@@ -274,9 +268,9 @@ theorem cancelIpcBlocking_preserves_ipcInvariantFull
   | blockedOnNotification nId =>
     exact cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull st v tcbV nId hObjInv
       hLookup hIp hBundle (hArms.notificationArm nId hIp)
-  | blockedOnReply ep rt =>
-    have hR := hArms.replyArm ep rt hIp
-    exact cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st v tcbV ep rt hObjInv hLookup
+  | blockedOnReply ep =>
+    have hR := hArms.replyArm ep hIp
+    exact cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st v tcbV ep hObjInv hLookup
       hIp hBundle hR.resolves (hAllBudgetsNone v tcbV (lookupTcb_some_objects st v tcbV hLookup))
       hR.offQueue hR.owed hR.holder hR.stack
 
@@ -458,14 +452,13 @@ theorem cancelIpcBlocking_getSchedContext?_eq_of_reclaim_frame (st : SystemState
     rw [restoreToReadyStaging_getSchedContext?_eq _ v _
         (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv),
       removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv]
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
       (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV hR
     dsimp only
-    rw [(SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _).getSchedContext?,
-      consumeReplyLink_getSchedContext?_eq _ v tcbV
+    rw [consumeReplyLink_getSchedContext?_eq _ v tcbV
         (Lifecycle.Suspend.restoreToReadyStaging_invExt _ v _ hS),
       restoreToReadyStaging_getSchedContext?_eq _ v _ hS,
       cutThreadReplyFrameOut_getSchedContext?_eq _ tcbV hR, hReclaim]
@@ -556,7 +549,7 @@ theorem cancelIpcBlocking_releaseStateAgree (st : SystemState) (v : SeLe4n.Threa
       rw [restoreToReadyStaging_getSchedContext?_eq _ v _
           (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv),
         removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv]
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
@@ -564,8 +557,7 @@ theorem cancelIpcBlocking_releaseStateAgree (st : SystemState) (v : SeLe4n.Threa
     dsimp only
     refine SystemState.ReleaseLinksAgree.trans (.of_getSchedContext? fun s => ?_)
       (returnDonationToCancelledCaller_releaseStateAgree st v tcbV hInv).1
-    rw [(SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _).getSchedContext?,
-      consumeReplyLink_getSchedContext?_eq _ v tcbV
+    rw [consumeReplyLink_getSchedContext?_eq _ v tcbV
         (Lifecycle.Suspend.restoreToReadyStaging_invExt _ v _ hS),
       restoreToReadyStaging_getSchedContext?_eq _ v _ hS,
       cutThreadReplyFrameOut_getSchedContext?_eq _ tcbV hR]
@@ -658,7 +650,7 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
         fun t => tcbRefillView_bind_of_threadState
           (removeFromNotificationWaitQueue_tcbField_frame TCB.threadState
             (fun _ _ _ _ _ _ => rfl) st v hInv t))
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
@@ -666,8 +658,6 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
     have hU := Lifecycle.Suspend.restoreToReadyStaging_invExt _ v
       true hS
     dsimp only
-    refine (RefillViewsKept.of_agreeOffRunLinks
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _)).trans ?_
     refine (RefillViewsKept.of_getSchedContext?_eq
       (consumeReplyLink_getSchedContext?_eq _ v tcbV hU)
       fun t => tcbRefillView_bind_of_threadState
@@ -778,7 +768,7 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
       (.of_tcbMap (fun t => removeFromNotificationWaitQueue_tcbField_frame TCB.yieldToCode
           (fun _ _ _ _ _ _ => rfl) st v hInv t)
         (removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv))
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
@@ -786,9 +776,6 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
     have hU := Lifecycle.Suspend.restoreToReadyStaging_invExt _ v
       true hS
     dsimp only
-    refine YieldLinksKept.trans (.of_map KernelObject.withoutReplyLinks
-      (fun o => by cases o <;> rfl)
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ v _)) ?_
     refine YieldLinksKept.trans (.of_tcbMap
       (consumeReplyLink_map_frame TCB.yieldToCode (fun _ => rfl) _ v tcbV hU)
       (consumeReplyLink_getSchedContext?_eq _ v tcbV hU)) ?_
@@ -921,7 +908,7 @@ theorem cancelIpcBlocking_notificationLinksKept (st : SystemState) (v : SeLe4n.T
     · rw [h]
     · rw [hn, hn']; simp only [objNotificationLinkCodes, hs]
     · rw [ht, ht']; rfl
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
@@ -929,9 +916,6 @@ theorem cancelIpcBlocking_notificationLinksKept (st : SystemState) (v : SeLe4n.T
     have hU := Lifecycle.Suspend.restoreToReadyStaging_invExt _ v
       true hS
     dsimp only
-    refine NotificationLinksKept.trans (.of_map KernelObject.withoutReplyLinks
-      (fun o => by cases o <;> rfl)
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ v _)) ?_
     refine NotificationLinksKept.trans (consumeReplyLink_notificationLinksKept _ v tcbV hU) ?_
     refine NotificationLinksKept.trans (restoreToReadyStaging_notificationLinksKept _ v _ hS) ?_
     exact (cutThreadReplyFrameOut_notificationLinksKept _ tcbV hR).trans
@@ -1149,7 +1133,7 @@ theorem cancelIpcBlocking_tableReferenceFrame (st : SystemState) (victim : SeLe4
     exact (removeFromNotificationWaitQueue_tableReferenceFrame st victim hInv).trans
       (restoreToReadyStaging_tableReferenceFrame _ victim _
         (removeFromNotificationWaitQueue_preserves_objects_invExt st victim hInv))
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st victim tcb hInv
     have hS := cutThreadReplyFrameOut_preserves_objects_invExt
@@ -1160,9 +1144,7 @@ theorem cancelIpcBlocking_tableReferenceFrame (st : SystemState) (victim : SeLe4
     have f3 := ((returnDonationToCancelledCaller_tableReferenceFrame st victim tcb hInv).trans
       (cutThreadReplyFrameOut_tableReferenceFrame _ tcb hR)).trans
       (restoreToReadyStaging_tableReferenceFrame _ victim true hS)
-    have f4 := f3.trans (consumeReplyLink_tableReferenceFrame _ victim tcb hU)
-    exact f4.trans (.of_agreeOffRunLinks
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _))
+    exact f3.trans (consumeReplyLink_tableReferenceFrame _ victim tcb hU)
 
 /-- **WS-ZA ZA4.5: the teardown keeps the run queues in agreement with the
 links** — it writes no scheduler slot (`cancelIpcBlocking_scheduler_eq`) and moves

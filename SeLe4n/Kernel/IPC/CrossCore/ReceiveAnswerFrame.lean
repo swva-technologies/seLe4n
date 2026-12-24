@@ -10,7 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveAnswerCommute
 WS-SX SX31.  Answering the replied-to caller before the receive leg instead of
 after it needs two facts about the steps between: they commute with the
 answer's slot write (`ReceiveAnswerCommute`, extended here to the post-receive
-donation, the holder's deschedule and the priority hand-off), and they leave
+donation and the holder's deschedule), and they leave
 what the stage reads off the caller -- its IPC state and its pending message --
 as it was (`answerReadsKept`).  The second is what lets the stage computed on
 the receive's entry state be the stage computed on the tail's result.
@@ -54,10 +54,6 @@ theorem answerReadsKept_of_objects {c : SeLe4n.ThreadId} {X Y : SystemState}
     (h : answerReadsOf (Y.objects[c.toObjId]?) = answerReadsOf (X.objects[c.toObjId]?)) :
     answerReadsKept c X Y := by
   unfold answerReadsKept; rw [getTcb?_map_answerReads, getTcb?_map_answerReads, h]
-
-theorem answerReadsKept_iff_objects {c : SeLe4n.ThreadId} {X Y : SystemState} :
-    answerReadsKept c X Y ↔ answerReadsOf (Y.objects[c.toObjId]?) = answerReadsOf (X.objects[c.toObjId]?) := by
-  unfold answerReadsKept; rw [getTcb?_map_answerReads, getTcb?_map_answerReads]
 
 theorem mapTcbInPlace_answerReadsKept (c x : SeLe4n.ThreadId) (X : SystemState) (g : TCB → TCB)
     (hg : x = c → ∀ t, tcbAnswerReads (g t) = tcbAnswerReads t) :
@@ -215,10 +211,6 @@ theorem linkCallerReply_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemStat
       split at h
       · exact storeObject_answerReadsKept c Za Z' _ _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (fun e => absurd e (ne_toObjId hc)) h
       · cases h
-
-theorem linkReplyWaiter_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (w s : SeLe4n.ThreadId) :
-    answerReadsKept c Z (Z.linkReplyWaiter w s) :=
-  answerReadsKept_of_agreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks Z w s)
 
 theorem removeRunnableOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState)
     (t : SeLe4n.ThreadId) (k : CoreId) : answerReadsKept c Z (removeRunnableOnCore Z t k) :=
@@ -526,7 +518,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
       split
       · split
         · exact .refl _
-        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
+        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k) none with
         | error e => exact .refl _
         | ok Zb =>
           have hF2 := hF1.trans (storeTcbIpcStateAndMessage_answerReadsKept c Za Zb _ _ _ hs h2)
@@ -543,8 +535,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
               cases h4 : storeTcbIpcStateAndMessage Zc tid .ready _ with
               | error e => exact .refl _
               | ok Zd =>
-                exact (hF3.trans (storeTcbIpcStateAndMessage_answerReadsKept c Zc Zd _ _ _ ht h4)).trans
-                  (linkReplyWaiter_answerReadsKept c Zd sender tid)
+                exact (hF3.trans (storeTcbIpcStateAndMessage_answerReadsKept c Zc Zd _ _ _ ht h4))
       · cases h2 : storeTcbIpcStateAndMessage Za sender .ready none with
         | error e => exact .refl _
         | ok Zb =>
@@ -1036,10 +1027,10 @@ theorem replyRecvHolderDeschedule_answer (Z : SystemState) (tid holder : SeLe4n.
     | some k => exact removeRunnableOnCore_answer r ρ μ id κ Z holder k
 
 /-- **The post-receive donation commutes with the answer.** -/
-theorem replyRecvPostReceiveDonation_answer (tid rs nt : SeLe4n.ThreadId) (ec : CoreId)
+theorem replyRecvPostReceiveDonation_answer (tid nt : SeLe4n.ThreadId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState) :
-    replyRecvPostReceiveDonation tid rs nt ec ret? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
-      (replyRecvPostReceiveDonation tid rs nt ec ret? Z).map
+    replyRecvPostReceiveDonation tid nt ret? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
+      (replyRecvPostReceiveDonation tid nt ret? Z).map
         (fun p => (p.1, p.2.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ))) := by
   unfold replyRecvPostReceiveDonation
   rw [rendezvousDequeuedCall_answer]
@@ -1052,9 +1043,7 @@ theorem replyRecvPostReceiveDonation_answer (tid rs nt : SeLe4n.ThreadId) (ec : 
       | error e => rfl
       | ok Za =>
         dsimp only [Except.map]
-        rw [propagatePipChainCrossCore_answer r ρ μ id κ Za rs ec]
     · dsimp only [Except.map]
-      rw [propagatePipChainCrossCore_answer r ρ μ id κ Z rs ec]
   | some p =>
     obtain ⟨scId, holder⟩ := p
     dsimp only
@@ -1065,8 +1054,6 @@ theorem replyRecvPostReceiveDonation_answer (tid rs nt : SeLe4n.ThreadId) (ec : 
       | error e => rfl
       | ok Za =>
         dsimp only [Except.map]
-        rw [propagatePipChainCrossCore_answer r ρ μ id κ Za rs ec
-          ]
     · dsimp only [Except.map]
       have hD : descheduleAtPlacement (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) holder =
           (descheduleAtPlacement Z holder).mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ) := by
@@ -1075,43 +1062,10 @@ theorem replyRecvPostReceiveDonation_answer (tid rs nt : SeLe4n.ThreadId) (ec : 
         cases placedCoreOf? Z holder with
         | none => rfl
         | some k => exact removeRunnableOnCore_answer r ρ μ id κ Z holder k
-      rw [hD, propagatePipChainCrossCore_answer r ρ μ id κ _ rs ec]
+      rw [hD]
 
 end PostReceive
 section PostReceiveFrame
-
-theorem updatePipBoostOnCore_answerReadsKept (c : SeLe4n.ThreadId) (s : SystemState) (k : CoreId)
-    (t : SeLe4n.ThreadId) :
-    answerReadsKept c s (PriorityInheritance.updatePipBoostOnCore s k t) := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  split
-  · dsimp only
-    split
-    · exact .refl _
-    · have h1 := updateTcb_answerReadsKept c t s
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode s t }) (fun _ _ => rfl)
-      rw [answerReadsKept_iff_objects, markKeyChangeParts_objects, ← answerReadsKept_iff_objects]
-      split
-      · exact h1.trans (answerReadsKept_of_agreeOffRunLinks
-          (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ _ _ _))
-      · exact h1
-  · exact .refl _
-
-theorem propagatePipChainCrossCore_answerReadsKept (c : SeLe4n.ThreadId) (s : SystemState) (t : SeLe4n.ThreadId)
-    (ec : CoreId) :
-    answerReadsKept c s (PriorityInheritance.propagatePipChainCrossCore s t ec).1 := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  dsimp only
-  generalize s.objects.size = fuel
-  induction fuel generalizing s t with
-  | zero => exact .refl _
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    split
-    · exact (updatePipBoostOnCore_answerReadsKept c s _ t).trans
-        (ih _ _)
-    · exact updatePipBoostOnCore_answerReadsKept c s _ t
 
 theorem descheduleAtPlacement_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (t : SeLe4n.ThreadId) :
     answerReadsKept c Z (descheduleAtPlacement Z t) := by
@@ -1257,9 +1211,9 @@ end PostReceiveFrame
 
 section Tail
 
-theorem replyRecvPostReceiveDonation_answerReadsKept (c tid rs nt : SeLe4n.ThreadId) (ec : CoreId)
+theorem replyRecvPostReceiveDonation_answerReadsKept (c tid nt : SeLe4n.ThreadId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z Z' : SystemState)
-    (h : replyRecvPostReceiveDonation tid rs nt ec ret? Z = .ok ((), Z')) :
+    (h : replyRecvPostReceiveDonation tid nt ret? Z = .ok ((), Z')) :
     answerReadsKept c Z Z' := by
   unfold replyRecvPostReceiveDonation at h
   cases ret? with
@@ -1270,10 +1224,9 @@ theorem replyRecvPostReceiveDonation_answerReadsKept (c tid rs nt : SeLe4n.Threa
       | error e => rw [hA] at h; cases h
       | ok Za =>
         rw [hA] at h; cases h
-        exact (applyRendezvousCallDonation_answerReadsKept c _ _ _ _ hA).trans
-            (propagatePipChainCrossCore_answerReadsKept c _ _ _)
+        exact (applyRendezvousCallDonation_answerReadsKept c _ _ _ _ hA)
     · cases h
-      exact propagatePipChainCrossCore_answerReadsKept c _ _ _
+      exact .refl _
   | some p =>
     obtain ⟨scId, holder⟩ := p
     dsimp only at h
@@ -1283,34 +1236,9 @@ theorem replyRecvPostReceiveDonation_answerReadsKept (c tid rs nt : SeLe4n.Threa
       | ok Za =>
         rw [hA] at h; cases h
         exact ((replyRecvHolderDeschedule_answerReadsKept c tid holder Z).trans
-            (applyRendezvousCallDonation_answerReadsKept c _ _ _ _ hA)).trans
-            (propagatePipChainCrossCore_answerReadsKept c _ _ _)
+            (applyRendezvousCallDonation_answerReadsKept c _ _ _ _ hA))
     · cases h
-      exact (descheduleAtPlacement_answerReadsKept c Z holder).trans
-          (propagatePipChainCrossCore_answerReadsKept c _ _ _)
-
-theorem applyReceiveLegPipHandoff_answer (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (κ : Nat → Nat) (Z : SystemState)
-    (receiver dequeued walked : SeLe4n.ThreadId) (ec : CoreId) :
-    applyReceiveLegPipHandoff (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) receiver dequeued walked ec =
-      (applyReceiveLegPipHandoff Z receiver dequeued walked ec).mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ) := by
-  unfold applyReceiveLegPipHandoff applyReceiverPipHandoff
-  rw [rendezvousDequeuedCall_answer]
-  split
-  · rfl
-  · split
-    · exact propagatePipChainCrossCore_answer r ρ μ id κ Z receiver ec
-    · rfl
-
-theorem applyReceiveLegPipHandoff_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState)
-    (receiver dequeued walked : SeLe4n.ThreadId) (ec : CoreId) :
-    answerReadsKept c Z (applyReceiveLegPipHandoff Z receiver dequeued walked ec) := by
-  unfold applyReceiveLegPipHandoff applyReceiverPipHandoff
-  split
-  · exact .refl _
-  · split
-    · exact propagatePipChainCrossCore_answerReadsKept c Z receiver ec
-    · exact .refl _
+      exact (descheduleAtPlacement_answerReadsKept c Z holder)
 
 end Tail
 

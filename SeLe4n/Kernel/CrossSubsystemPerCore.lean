@@ -60,7 +60,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 -- §1  Per-core master cross-subsystem invariant
 -- ============================================================================
 
-/-- SM4.D: per-core form of `crossSubsystemInvariant`.  Nine conjuncts
+/-- SM4.D: per-core form of `crossSubsystemInvariant`.  Eight conjuncts
 are core-independent and unchanged; the seventh (`schedContextRunQueueConsistent`)
 is replaced by the SM4.C per-core form `schedContextRunQueueConsistent_perCore`. -/
 def crossSubsystemInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
@@ -71,7 +71,6 @@ def crossSubsystemInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
   schedContextStoreConsistent st ∧
   schedContextNotDualBound st ∧
   schedContextRunQueueConsistent_perCore st c ∧
-  PriorityInheritance.blockingAcyclic st ∧
   lifecycleObjectTypeLockstep st ∧
   untypedRegionsDisjoint st
 
@@ -101,9 +100,9 @@ theorem default_crossSubsystemInvariant_perCore (c : CoreId) :
     crossSubsystemInvariant_perCore (default : SystemState) c := by
   have h := default_crossSubsystemInvariant
   unfold crossSubsystemInvariant at h
-  obtain ⟨h1, h2, h3, h4, h5, h6, _h7, h8, h9, h10⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, _h7, h8, h9⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6,
-    default_schedContextRunQueueConsistent_perCore c, h8, h9, h10⟩
+    default_schedContextRunQueueConsistent_perCore c, h8, h9⟩
 
 theorem default_crossSubsystemInvariant_smp :
     crossSubsystemInvariant_smp (default : SystemState) :=

@@ -42,8 +42,8 @@ def ipcWaitsOnEndpoint (s : ThreadIpcState) (e : SeLe4n.ObjId) : Prop :=
 @[simp] theorem ipcWaitsOnEndpoint_ready (e : SeLe4n.ObjId) : ¬ ipcWaitsOnEndpoint .ready e := by
   rintro (h | h | h) <;> cases h
 
-@[simp] theorem ipcWaitsOnEndpoint_blockedOnReply (e o : SeLe4n.ObjId) (r : Option SeLe4n.ThreadId) :
-    ¬ ipcWaitsOnEndpoint (.blockedOnReply o r) e := by
+@[simp] theorem ipcWaitsOnEndpoint_blockedOnReply (e o : SeLe4n.ObjId) :
+    ¬ ipcWaitsOnEndpoint (.blockedOnReply o) e := by
   rintro (h | h | h) <;> cases h
 
 @[simp] theorem ipcWaitsOnEndpoint_blockedOnNotification (e n : SeLe4n.ObjId) :
@@ -109,7 +109,7 @@ theorem endpointQueueEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeL
     Sum.inl.injEq, Sum.inr.injEq] at h <;> try rfl
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-    obtain ⟨-, -, -, -, -, -, hP, hN⟩ := h
+    obtain ⟨-, -, -, -, -, hP, hN⟩ := h
     simp only [endpointQueueEntryLabelsAgree, TCB.queuePrev, TCB.queueNext, hP, hN]
   · rename_i x y
     simp only [Endpoint.recordView, Prod.mk.injEq] at h
@@ -241,7 +241,7 @@ theorem of_coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') :
     EndpointWaitersShrink st st' :=
   fun _ _ _ hT hW => by
     obtain ⟨t, hT0, hv⟩ := F.getTcb?_view hT
-    exact ⟨t, hT0, (TcbRecordView.core_eq hv).2.1 ▸ hW⟩
+    exact ⟨t, hT0, (TcbRecordView.core_eq hv).1 ▸ hW⟩
 
 theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : EndpointWaitersShrink st st' :=
   of_coreFrame F.core
@@ -308,7 +308,7 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
     Sum.inl.injEq, Sum.inr.injEq] at h <;> try rfl
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-    obtain ⟨-, hI, -, -, hP, hN⟩ := h
+    obtain ⟨hI, -, -, hP, hN, -⟩ := h
     simp only [notificationEntryLabelsAgree, TCB.ntfnPrev, TCB.ntfnNext, hI, hP, hN]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at h
@@ -372,7 +372,7 @@ theorem _root_.SeLe4n.Kernel.notificationEntryLabelsAgree_of_coreView
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.core, TcbRecordView.mk.injEq] at hC
     simp only [Prod.mk.injEq] at hN
-    simp only [notificationEntryLabelsAgree, TCB.ntfnPrev, TCB.ntfnNext, hC.2.1, hN.1, hN.2]
+    simp only [notificationEntryLabelsAgree, TCB.ntfnPrev, TCB.ntfnNext, hC.1, hN.1, hN.2]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at hN
     obtain ⟨hB, hH, hT⟩ := hN
@@ -777,23 +777,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
     exact insert hInv fun ctx H => hN x hO ctx _ (H _ _ hO)
 
-/-- **A thread rewritten in its slot.** -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbNtfnKept x (g x)) :
-    NtfnLabelsKept st (st.mapTcbInPlace t g) :=
-  of_slot (k := t.toObjId) (fun j hj => by
-      rw [SystemState.objects_mapTcbInPlace]
-      simp only [beq_iff_eq, show ¬ t.toObjId = j from fun e => hj e.symm, if_false])
-    fun ctx H o' hO => by
-      rw [SystemState.objects_mapTcbInPlace] at hO
-      simp only [beq_self_eq_true, if_true] at hO
-      cases hS : st.objects[t.toObjId]? with
-      | none => rw [hS] at hO; cases hO
-      | some o =>
-        rw [hS] at hO
-        cases o <;> simp only [Option.map_some, KernelObject.mapTcb, Option.some.injEq] at hO <;>
-          subst hO <;> first | exact hN _ hS ctx _ (H _ _ hS) | exact H _ _ hS
-
 end NtfnLabelsKept
 
 /-- **A thread write that keeps its share of the endpoint queues' link
@@ -880,23 +863,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     rw [SystemState.updateTcb_eq_of_some hT]
     have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
     exact insert hInv fun ctx H => hQ x hO ctx _ (H _ _ hO)
-
-/-- **A thread rewritten in its slot.** -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hQ : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbEndpointLinksKept x (g x)) :
-    EndpointQueueLabelsKept st (st.mapTcbInPlace t g) :=
-  of_slot (k := t.toObjId) (fun j hj => by
-      rw [SystemState.objects_mapTcbInPlace]
-      simp only [beq_iff_eq, show ¬ t.toObjId = j from fun e => hj e.symm, if_false])
-    fun ctx H o' hO => by
-      rw [SystemState.objects_mapTcbInPlace] at hO
-      simp only [beq_self_eq_true, if_true] at hO
-      cases hS : st.objects[t.toObjId]? with
-      | none => rw [hS] at hO; cases hO
-      | some o =>
-        rw [hS] at hO
-        cases o <;> simp only [Option.map_some, KernelObject.mapTcb, Option.some.injEq] at hO <;>
-          subst hO <;> first | exact hQ _ hS ctx _ (H _ _ hS) | exact H _ _ hS
 
 end EndpointQueueLabelsKept
 
@@ -987,75 +953,6 @@ theorem storeTcbReceiveComplete {st st' : SystemState} {t : SeLe4n.ThreadId}
       tcb_ntfn_kept) :
     QueueLabelsFrame st st' :=
   modifyTcb hInv h (fun _ => TcbWaitsKept.of_noWait (by simp)) hN
-
-/-- **A thread rewritten in its slot**, keeping its waits. -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hInv : st.objects.invExt) (hS : ∀ x, TcbWaitsKept x (g x))
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbNtfnKept x (g x) := by tcb_ntfn_kept)
-    (hQ : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbEndpointLinksKept x (g x) := by
-      tcb_endpoint_links_kept) :
-    QueueLabelsFrame st (st.mapTcbInPlace t g) := by
-  refine ⟨fun u tcb' e hU hW => ?_, NtfnLabelsKept.mapTcbInPlace st t hN,
-    EndpointQueueLabelsKept.mapTcbInPlace st t hQ,
-    SystemState.mapTcbInPlace_objects_invExt _ _ _ hInv, by asid_bindings_kept⟩
-  by_cases hk : t.toObjId = u.toObjId
-  · have hu : u = t := (SeLe4n.ThreadId.toObjId_injective _ _ hk).symm
-    subst hu
-    rw [SystemState.mapTcbInPlace_getTcb?_self] at hU
-    cases hT : st.getTcb? u with
-    | none => rw [hT] at hU; cases hU
-    | some x => rw [hT] at hU; cases hU; exact ⟨x, rfl, hS x e hW⟩
-  · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hk] at hU
-    exact ⟨tcb', hU, hW⟩
-
-theorem updateTcbAtCode (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
-    (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x) := by tcb_ntfn_kept)
-    (hQ : ∀ x, TcbEndpointLinksKept x (g x) := by tcb_endpoint_links_kept) :
-    QueueLabelsFrame st (st.updateTcbAtCode k g) := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact refl hInv
-  · exact mapTcbInPlace st _ hInv hS (fun x _ => hN x) fun x _ => hQ x
-
-/-- A sentinel-link thread write that keeps every thread's waits. -/
-theorem updateTcbAtLink (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
-    (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x))
-    (hQ : ∀ x, TcbEndpointLinksKept x (g x)) :
-    QueueLabelsFrame st (st.updateTcbAtLink k g) := by
-  rw [SystemState.updateTcbAtLink_eq_code]; exact updateTcbAtCode st _ hInv hS hN hQ
-
-/-- **The reply-waiter link writes keep every thread's IPC state.** -/
-theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (st.linkReplyWaiter w s) := by
-  unfold SystemState.linkReplyWaiter
-  have S1 := mapTcbInPlace st w hInv (g := fun x => { x with
-    replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
-    fun _ => TcbWaitsKept.of_ipc rfl
-  have S2 := S1.trans (updateTcbAtLink _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := w.word })
-    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept))
-  exact S2.trans (mapTcbInPlace _ s S2.invExt fun _ => TcbWaitsKept.of_ipc rfl)
-
-theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (st.unlinkReplyWaiter w s) := by
-  unfold SystemState.unlinkReplyWaiter
-  have S1 := updateTcbAtLink st (st.replyPrevCode w) hInv
-    (g := fun x => { x with replyWaiterNextCode := st.replyNextCode w })
-    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept)
-  have S2 := S1.trans (updateTcbAtLink _ (st.replyNextCode w) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := st.replyPrevCode w })
-    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept))
-  have S3 := S2.trans (mapTcbInPlace _ s S2.invExt (g := fun x => { x with
-    replyWaitersHeadCode := if st.replyPrevCode w = 0 then st.replyNextCode w
-      else x.replyWaitersHeadCode,
-    replyWaitersCount := x.replyWaitersCount - 1 }) fun _ => TcbWaitsKept.of_ipc rfl)
-  exact S3.trans (mapTcbInPlace _ w S3.invExt fun _ => TcbWaitsKept.of_ipc rfl)
-
-theorem unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : QueueLabelsFrame st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact refl hInv
-  | some s => exact unlinkReplyWaiter st w s hInv
 
 end QueueLabelsFrame
 

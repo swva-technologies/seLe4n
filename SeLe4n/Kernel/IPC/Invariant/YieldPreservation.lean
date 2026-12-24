@@ -111,8 +111,8 @@ theorem scheduleEffectiveOnCore_preserves_ipcInvariantFull (st : SystemState) (c
   · cases hStep
   · cases hStep
     exact ipcInvariantFull_of_objectsAgreeOffRunLinks
-      ((SystemState.objectsAgreeOffRunLinks.of_objects_eq
-        (SystemState.clearReschedulePendingOnCore_objects _ c)).trans
+      ((parkUnfundedHeadOnCore_objectsAgreeOffRunLinks
+        (idleFallbackOnCore (saveOutgoingContextOnCore st c) c) c).trans
         (idleFallbackOnCore_objectsAgreeOffRunLinks (saveOutgoingContextOnCore st c) c)) hS
   · split at hStep
     · split at hStep

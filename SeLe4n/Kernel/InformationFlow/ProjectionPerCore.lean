@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.InformationFlow.Projection
-import SeLe4n.Kernel.Scheduler.RunQueueThreadLinks
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 /-!
 # WS-SM SM4.D — Per-core information-flow projections
@@ -113,24 +113,26 @@ noncomputable def projectStateOnCore (ctx : LabelingContext) (observer : IfObser
     machineRegs := projectMachineRegsOnCore ctx observer st c }
 
 /-- WS-ZA ZA4.5: `projectRunnableOnCore` read along the threads' run-queue
-links instead of the proof-only ghost queue, so it has executable code.  Equal
-to the ghost form wherever the links refine the queue
-(`projectRunnableOnCoreByLinks_eq`). -/
+links instead of the proof-only ghost queue, so it has executable code.  Where
+the links refine the queue it holds the ghost form's threads, listed ready queue
+by ready queue (`projectRunnableOnCoreByLinks_eq`). -/
 def projectRunnableOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   (st.runQueueWalk c).filter (threadObservable ctx observer)
 
 theorem projectRunnableOnCoreByLinks_eq (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} {c : CoreId} (h : st.runQueueRefinedOnCore c) :
-    projectRunnableOnCoreByLinks ctx observer st c = projectRunnableOnCore ctx observer st c := by
+    projectRunnableOnCoreByLinks ctx observer st c =
+      st.readingOrder c (projectRunnableOnCore ctx observer st c) := by
   unfold projectRunnableOnCoreByLinks projectRunnableOnCore
-  rw [h.runQueueWalk_eq]
+  rw [SystemState.runQueueWalk_eq h, SystemState.readingOrder_filter]
 
 /-- WS-ZA ZA4.5: `projectStateOnCore` with its runnable component read along the
 links (`projectRunnableOnCoreByLinks`); WS-UC UC2: and its object index read off
 the object table (`projectObjectIndexByTable`).  Every other component is the
-same projection.  Executable, and equal to `projectStateOnCore` wherever the
-links refine core `c`'s queue and the bookkeeping agrees with the object table
+same projection.  Executable, and equal to `projectStateOnCore` with the runnable
+threads listed ready queue by ready queue wherever the links refine core `c`'s
+queue and the bookkeeping agrees with the object table
 (`projectStateOnCoreByLinks_eq`). -/
 def projectStateOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : ObservableState :=
@@ -151,7 +153,9 @@ def projectStateOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
 theorem projectStateOnCoreByLinks_eq (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} {c : CoreId} (h : st.runQueueRefinedOnCore c)
     (hA : st.bookkeepingAgrees) (hInv : st.objects.invExt) :
-    projectStateOnCoreByLinks ctx observer st c = projectStateOnCore ctx observer st c := by
+    projectStateOnCoreByLinks ctx observer st c =
+      { projectStateOnCore ctx observer st c with
+        runnable := st.readingOrder c (projectRunnableOnCore ctx observer st c) } := by
   unfold projectStateOnCoreByLinks projectStateOnCore
   rw [projectRunnableOnCoreByLinks_eq ctx observer h,
     projectObjectIndexByTable_eq ctx observer hA hInv]
@@ -166,7 +170,9 @@ def projectStateByLinks (ctx : LabelingContext) (observer : IfObserver)
 theorem projectStateByLinks_eq (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} (h : st.runQueueRefinedOnCore bootCoreId)
     (hA : st.bookkeepingAgrees) (hInv : st.objects.invExt) :
-    projectStateByLinks ctx observer st = projectState ctx observer st :=
+    projectStateByLinks ctx observer st =
+      { projectState ctx observer st with
+        runnable := st.readingOrder bootCoreId (projectRunnable ctx observer st) } :=
   projectStateOnCoreByLinks_eq ctx observer h hA hInv
 
 -- ============================================================================

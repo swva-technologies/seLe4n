@@ -8,7 +8,12 @@
 -/
 
 import SeLe4n.Kernel.SchedContext.OperationsPerCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Lifecycle.ResumeFootprint
 import SeLe4n.Kernel.SchedContext.PriorityControlFootprint
 
@@ -321,25 +326,23 @@ theorem schedContextConfigure_replenishQueueOnCore_ne_of_sc (st st' : SystemStat
   · rw [hSc] at h
     dsimp only at h
     split at h
-    · split at h
-      · exact absurd h (by simp)
-      · rename_i stStored hStore
-        have hSched := SeLe4n.Model.storeObject_scheduler_eq _ _ _ _ hStore
-        split at h
-        · rw [Except.ok.injEq, Prod.mk.injEq] at h
-          rw [← h.2, hSched]
-          exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
-        · split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2, SchedContextOps.configureResumeBound_replenishQueueOnCore,
-              markCandidacyGainFor_replenishQueueOnCore,
-              SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ c (hHome _ (by assumption)), hSched]
-            exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2, SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ c (hHome _ (by assumption)),
-              hSched]
-            exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
     · exact absurd h (by simp)
+    · rename_i stStored hStore
+      have hSched := SeLe4n.Model.storeObject_scheduler_eq _ _ _ _ hStore
+      split at h
+      · rw [Except.ok.injEq, Prod.mk.injEq] at h
+        rw [← h.2, hSched]
+        exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
+      · split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2, SchedContextOps.configureResumeBound_replenishQueueOnCore,
+            markCandidacyGainFor_replenishQueueOnCore,
+            SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ c (hHome _ (by assumption)), hSched]
+          exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2, SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ c (hHome _ (by assumption)),
+            hSched]
+          exact SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ hne
 
 /-- **WS-RR RR8.12 Cut C6b: the `.schedContextConfigure` arm's exactness frame.**
 

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -95,9 +95,11 @@ folgenden Punkte verweisen darauf.
   Spenden aus
 - **Budgetgesteuerte IPC-Timeouts** — ein blockierter Thread mit erschöpftem
   Budget wird aus der Warteschlange seines Endpoints entfernt (`timeoutThread`)
-- **Prioritätsvererbung** — transitive Weitergabe mit maschinell geprüfter
-  Freiheit von Blockierungszyklen (`blockingAcyclic`) und einem Theorem zur
-  beschränkten Inversion (`pip_bounded_inversion`)
+- **Scheduling in konstanter Zeit** — eine Bereitschaftsliste je Domäne und
+  Priorität mit einer Bitmap, wie in seL4: Auswählen, Einreihen und Entfernen
+  eines Threads brauchen eine feste Zahl von Schritten, und die Auswahl ist
+  bewiesen die mit der höchsten Priorität
+  (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Beschränkte Latenz** — eine parametrische Schranke für die
   Worst-Case-Antwortzeit, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, mit einer Form pro Kern), bewiesen über
@@ -164,11 +166,11 @@ folgenden Punkte verweisen darauf.
 
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.185` |
+| **Version** | `0.37.186` |
 | **Lean-Toolchain** | `v4.28.0` |
-| **Produktions-LoC (Lean)** | 772.271 über 816 Dateien |
-| **Test-LoC (Lean)** | 95.974 über 74 Testsuiten |
-| **Bewiesene Deklarationen** | 29.398 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
+| **Produktions-LoC (Lean)** | 733.165 über 800 Dateien |
+| **Test-LoC (Lean)** | 92.673 über 71 Testsuiten |
+| **Bewiesene Deklarationen** | 27.957 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |
@@ -280,7 +282,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -322,7 +324,6 @@ Datei steht in [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Passive Server** | SchedContext-Spende | Verifizierte Spende mit der Invariante `donationChainAcyclic` |
 | **IPC** | Eine Warteschlange pro Endpoint, über die TCBs verkettet | Eine Sende- und eine Empfangswarteschlange pro Endpoint, beide über die TCBs verkettet, mit Entfernen in O(1) an jeder Position; budgetgesteuerte Timeouts |
 | **Informationsfluss** | Binäre High/Low-Partition | Konfigurierbare Richtlinie mit N Domänen, eine durch `enforcementBoundaryExtended_count` festgelegte Durchsetzungsgrenze, ein Nichtinterferenz-Theorem pro Schritt und ein capability-gesteuerter Audit-Pfad für jede genehmigte Deklassifizierung |
-| **Prioritätsvererbung** | Nicht im Kernel | Maschinell geprüfte transitive PIP ohne Blockierungszyklen, mit einem Theorem zur beschränkten Inversion |
 | **Beschränkte Latenz** | Keine formale WCRT-Schranke | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, bewiesen über die Liveness-Module |
 | **Objektspeicher** | Objekte an physischen Adressen | Ein nach Objekt-ID indiziertes Array: Lesen oder Schreiben ist eine Zelle; CNodes sind flache Slot-Arrays wie in seL4 |
 | **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | W^X pro Frame als Invariante erzwungen; Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |

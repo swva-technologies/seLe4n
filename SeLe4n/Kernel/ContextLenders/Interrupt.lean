@@ -214,7 +214,7 @@ theorem interruptEntryState_lendersStage (ctx : LabelingContext) (coreId intId :
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt)
     (hA : notificationLabelsAgree ctx st) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv

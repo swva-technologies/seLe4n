@@ -1258,7 +1258,7 @@ private theorem rpi5Deployment_rootTask_startable (v : BCM2712Config) (hv : v.Ad
     (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
   exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
-    rpi5_initialThreads_not_idle.1 (by decide) (by decide) rfl
+    rpi5_initialThreads_not_idle.1 (by decide) (by decide)
 
 /-- **WS-BP BP7.11**: the untrusted thread is startable on the idle stage. -/
 private theorem rpi5Deployment_untrusted_startable (v : BCM2712Config) (hv : v.Admissible) :
@@ -1268,10 +1268,10 @@ private theorem rpi5Deployment_untrusted_startable (v : BCM2712Config) (hv : v.A
     (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
   exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _ hT
-    rpi5_initialThreads_not_idle.2 (by decide) (by decide) rfl
+    rpi5_initialThreads_not_idle.2 (by decide) (by decide)
 
 /-- **WS-BP BP7.11**: both are startable on the idle stage — configured,
-    `.Inactive`, unqueued, with the default time slice and no boost. -/
+    `.Inactive`, unqueued, with the default time slice. -/
 private theorem rpi5Deployment_initialThreads_startable (v : BCM2712Config)
     (hv : v.Admissible) :
     ∀ tid ∈ PlatformBinding.initialThreads (platform := RPi5Platform),

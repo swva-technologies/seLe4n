@@ -64,28 +64,6 @@ theorem bootFromPlatformCheckedStartedFor_physicalAddressWidthWithinBound
       · cases hBase
     · cases hBase
 
-/-- A boot-shaped thread waits on no reply and heads no reply-waiter queue. -/
-theorem bootTcbShape_replyView_idle {tcb : TCB} (h : bootTcbShape tcb) :
-    tcb.replyView = ReplyView.idle := by
-  obtain ⟨-, hIpc, -, -, -, -, -, -, -, -, -, hP, hN, hH, hC, -⟩ := h
-  have hP' : tcb.replyWaiterPrevCode = 0 := by
-    rw [← TCB.linkCode_replyWaiterPrev, hP]; rfl
-  have hN' : tcb.replyWaiterNextCode = 0 := by
-    rw [← TCB.linkCode_replyWaiterNext, hN]; rfl
-  have hH' : tcb.replyWaitersHeadCode = 0 := by
-    rw [← TCB.linkCode_replyWaitersHead, hH]; rfl
-  unfold TCB.replyView ReplyView.idle
-  rw [hP', hN', hH', hC]
-  simp only [TCB.blockingServer?_eq, hIpc]
-
-/-- **A state of linked boot shape keeps the reply-waiter queues consistent**:
-every thread is boot shaped, so every view is idle and every queue empty. -/
-theorem replyWaitersConsistent_of_bootLinkedShape (ist : IntermediateState)
-    (h : bootLinkedShape ist) : ist.state.replyWaitersConsistent :=
-  SystemState.replyWaitersConsistent_of_idle fun _ _ hv => by
-    obtain ⟨t, hO, rfl⟩ := SystemState.tcb_of_replyViews hv
-    exact bootTcbShape_replyView_idle ((h.1 _ _ hO).2.2.2.1 t rfl)
-
 /-- WS-SX SX53.2 part 4: **the started boot binds only configured address
 spaces**: every ASID its table binds is the ASID of a configured address space
 whose id the binding names
@@ -148,8 +126,8 @@ theorem bootFromPlatformCheckedStartedFor_asidBindingsLabelled
 
 /-- **The started boot installs every record the kernel entries carry**
 (`kernelRecordsSound`): the object and ASID tables well formed and the VSpace
-bundle (the intermediate state's table facts and the proof-layer bundle), the
-reply-waiter queues consistent and no fault record outside a parked thread (the
+bundle (the intermediate state's table facts and the proof-layer bundle), no
+fault record outside a parked thread (the
 boot shape), and the machine's physical-address width within the bound (the
 checked boot's width gate).  Every kernel entry keeps it, so it holds of every
 state the kernel reaches. -/
@@ -161,7 +139,6 @@ theorem bootFromPlatformCheckedStartedFor_kernelRecordsSound
   have hShape := bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
   have hB := bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle cores hNodup config ist h
   exact ⟨⟨ist.hAllTables.objects.1, hB.2.2.2.2.2.2.1⟩,
-    replyWaitersConsistent_of_bootLinkedShape ist hShape,
     bootFromPlatformCheckedStartedFor_faultRecordParked cores config ist h,
     bootFromPlatformCheckedStartedFor_physicalAddressWidthWithinBound cores config ist h⟩
 

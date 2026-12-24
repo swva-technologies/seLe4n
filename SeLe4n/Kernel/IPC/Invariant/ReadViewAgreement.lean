@@ -15,7 +15,7 @@ import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
 
 Two states agree on the **IPC read view** when every object the IPC invariant
 bundle reads is the same on both sides once each thread's scheduler state (its
-run-queue and reply-waiter links, its `threadState`, and the per-send capability
+run-queue links, its `threadState`, and the per-send capability
 record), its taint words and its bound-notification code are cleared; the
 binding is compared on its own (`sameNotificationBindings`).  This file holds the relation and its transport of every
 conjunct of `ipcInvariantFull`.  It needs only the invariant definitions and the
@@ -108,12 +108,6 @@ theorem _root_.SeLe4n.Model.TCB.eq_withIpcReadView_of_eq {t t' : TCB}
     (e : t'.ipcReadView = t.ipcReadView) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
                   runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
-                  runBucketPrevCode := t'.runBucketPrevCode,
-                  runBucketNextCode := t'.runBucketNextCode,
-                  replyWaiterPrevCode := t'.replyWaiterPrevCode,
-                  replyWaiterNextCode := t'.replyWaiterNextCode,
-                  replyWaitersHeadCode := t'.replyWaitersHeadCode,
-                  replyWaitersCount := t'.replyWaitersCount,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend,
                   spaceLinks := t'.spaceLinks, threadState := t'.threadState,
@@ -169,8 +163,8 @@ structure ipcReadViewAgreement (s1 s2 : SystemState) : Prop where
     s2.objects[oid]? = some (.reply r) ↔ s1.objects[oid]? = some (.reply r)
   /-- The SchedContext clause is likewise *content* agreement, stated in the
   `s1 → s2` direction the transports consume: the bundle reads only an SC's
-  existence and its `boundThread`, so budget, period, priority, deadline and
-  domain rewrites — the `.schedContextConfigure` and priority arms — stay
+  existence and its `boundThread`, so budget, period, badge and refill
+  rewrites — the `.schedContextConfigure` and priority arms — stay
   inside the frame. -/
   schedContext : ∀ (oid : SeLe4n.ObjId) (sc : SeLe4n.Kernel.SchedContext),
     s1.objects[oid]? = some (.schedContext sc) →
@@ -560,7 +554,7 @@ theorem of_updateTcb_inactiveAfterCall (s : SystemState) (tid : SeLe4n.ThreadId)
       (fun oid hNe => SystemState.updateTcb_objects_ne s tid _ oid (Ne.symm hNe) hInv) rfl
 
 /-- A single SchedContext rewrite preserving `boundThread` — budget, period,
-priority, deadline, domain and the lock word are free — is read-view
+badge, refills and the lock word are free — is read-view
 agreement.  The `.schedContextConfigure` arm's store and the priority arms'
 SC-priority update are exactly this shape. -/
 theorem of_schedContext_content_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
@@ -635,40 +629,34 @@ theorem trans {s1 s2 s3 : SystemState}
 form `run_links_back` substitutes. -/
 theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t' : TCB} (hx : s2.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx ib : UInt64) (ibd icg icgr ifs : Bool)
       (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s1.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                    runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
-                    replyWaiterPrevCode := rwp, replyWaiterNextCode := rwn,
-                    replyWaitersHeadCode := rwh, replyWaitersCount := rwc,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
                     spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
                     taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,
                     taintTag4 := w4, taintTag5 := w5, taintTag6 := w6, taintTag7 := w7,
                     taintCount := wc, taintSaturated := ws } := by
   obtain ⟨t, ht, e⟩ := hView.tcb x t' hx
-  exact ⟨t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e⟩
+  exact ⟨t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e⟩
 
 /-- The same, from `s1` to `s2` — the form `run_links_fwd` substitutes. -/
 theorem get_tcb_fwd {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t : TCB} (hx : s1.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool)
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx ib : UInt64) (ibd icg icgr ifs : Bool)
       (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s2.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                    runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
-                    replyWaiterPrevCode := rwp, replyWaiterNextCode := rwn,
-                    replyWaitersHeadCode := rwh, replyWaitersCount := rwc,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
                     spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
                     taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,
                     taintTag4 := w4, taintTag5 := w5, taintTag6 := w6, taintTag7 := w7,
                     taintCount := wc, taintSaturated := ws } := by
   obtain ⟨t', ht, e⟩ := hView.tcbFwd x t hx
-  exact ⟨t', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e.symm⟩
+  exact ⟨t', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e.symm⟩
 
 /-- The typed-getter form of the reply clause. -/
 theorem getReply?_iff {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
@@ -862,7 +850,7 @@ theorem ipcStateQueueMembershipConsistent_of_readViewAgreement {s1 s2 : SystemSt
         exact Or.inr ⟨prev, _, hPrev, hNext⟩
   | ready => trivial
   | blockedOnNotification nid => trivial
-  | blockedOnReply ep rt => trivial
+  | blockedOnReply ep => trivial
 
 /-- Read-view transport of `queueNextBlockingConsistent`. -/
 theorem queueNextBlockingConsistent_of_readViewAgreement {s1 s2 : SystemState}
@@ -954,9 +942,9 @@ theorem replyCallerLinkageReciprocal_of_readViewAgreement {s1 s2 : SystemState}
 theorem blockedOnReplyHasReplyObject_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
     (h : blockedOnReplyHasReplyObject s1) : blockedOnReplyHasReplyObject s2 := by
-  intro tid tcb ep rt hTcb hIpc
+  intro tid tcb ep hTcb hIpc
   run_links_back hView at tcb hTcb
-  exact h tid tcb ep rt hTcb hIpc
+  exact h tid tcb ep hTcb hIpc
 
 /-- Read-view transport of `replyCallerLinkage`. -/
 theorem replyCallerLinkage_of_readViewAgreement {s1 s2 : SystemState}
@@ -1077,8 +1065,8 @@ theorem donationOwnerFrame.of_readViewAgreement {s1 s2 : SystemState}
   have eB : t'.ipcReadView.schedContextBinding = ownerTcb.ipcReadView.schedContextBinding :=
     congrArg TCB.schedContextBinding e
   have eI : t'.ipcReadView.ipcState = ownerTcb.ipcReadView.ipcState := congrArg TCB.ipcState e
-  obtain ⟨ep, rt, hb⟩ := hR
-  exact ⟨t', ht, by rw [show t'.schedContextBinding = _ from eB]; exact hU, ep, rt, eI.trans hb⟩
+  obtain ⟨ep, hb⟩ := hR
+  exact ⟨t', ht, by rw [show t'.schedContextBinding = _ from eB]; exact hU, ep, eI.trans hb⟩
 
 /-- The IPC read view frames the timeout budget: it is inside the view. -/
 theorem timeoutBudgetFrame.of_readViewAgreement {s1 s2 : SystemState}
@@ -1100,7 +1088,7 @@ theorem replyLinkageFrame.of_readViewAgreement {s1 s2 : SystemState}
     have eI : t'.ipcReadView.ipcState = tcb.ipcReadView.ipcState := congrArg TCB.ipcState e
     have eR : t'.ipcReadView.replyObject = tcb.ipcReadView.replyObject :=
       congrArg TCB.replyObject e
-    exact ⟨t', ht, eR, fun ep rt hb => ⟨ep, rt, eI.trans hb⟩⟩
+    exact ⟨t', ht, eR, fun ep hb => ⟨ep, eI.trans hb⟩⟩
 
 /-- Read-view transport of the scheduler bundle, across a step that leaves the
 scheduler alone: the bundle reads the scheduler and whether the current thread's
@@ -1133,7 +1121,7 @@ theorem ipcSchedulerContractPredicates_of_readViewAgreement {s1 s2 : SystemState
   · intro tid tcb e hT; run_links_back hView at tcb hT; rw [hS]; exact h2 tid tcb e hT
   · intro tid tcb e hT; run_links_back hView at tcb hT; rw [hS]; exact h3 tid tcb e hT
   · intro tid tcb e hT; run_links_back hView at tcb hT; rw [hS]; exact h4 tid tcb e hT
-  · intro tid tcb e r hT; run_links_back hView at tcb hT; rw [hS]; exact h5 tid tcb e r hT
+  · intro tid tcb e hT; run_links_back hView at tcb hT; rw [hS]; exact h5 tid tcb e hT
   · intro tid tcb e hT; run_links_back hView at tcb hT; rw [hS]; exact h6 tid tcb e hT
 
 end SeLe4n.Kernel

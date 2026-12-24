@@ -266,40 +266,6 @@ impl From<Priority> for u64 {
     }
 }
 
-/// Deadline for EDF scheduling. 0 means "no deadline" (infinite, lowest urgency).
-///
-/// Lean: `SeLe4n.Deadline` (Prelude.lean:178)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(transparent)]
-pub struct Deadline(pub(crate) u64);
-
-impl Deadline {
-    /// No deadline set (infinite deadline, lowest urgency).
-    pub const NONE: Self = Self(0);
-
-    /// Immediate deadline (most urgent).
-    pub const IMMEDIATE: Self = Self(1);
-
-    /// Returns the raw inner value.
-    #[inline]
-    pub const fn raw(&self) -> u64 {
-        self.0
-    }
-}
-
-impl From<u64> for Deadline {
-    #[inline]
-    fn from(v: u64) -> Self {
-        Self(v)
-    }
-}
-impl From<Deadline> for u64 {
-    #[inline]
-    fn from(d: Deadline) -> u64 {
-        d.0
-    }
-}
-
 /// Interrupt request line identifier.
 ///
 /// Lean: `SeLe4n.Irq` (Prelude.lean:204)

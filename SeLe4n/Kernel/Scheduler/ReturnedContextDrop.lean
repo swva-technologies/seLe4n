@@ -386,7 +386,7 @@ theorem dropReturnedContextCaller_not_current_unbound (caller : SeLe4n.ThreadId)
   · rw [if_neg hC]; exact hC
 
 /-- **The drop vacates the slot it takes**, so the local successor rule
-(`PriorityInheritance.localSuccessorNeededFrom`, keyed on a vacated slot) chooses
+(`CoreDispatch.localSuccessorNeededFrom`, keyed on a vacated slot) chooses
 a successor. -/
 theorem dropReturnedContextCaller_currentOnCore_none (caller : SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) (hCur : post.scheduler.currentOnCore c = some caller)

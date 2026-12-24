@@ -102,7 +102,7 @@ theorem notificationWait_preserves_ipcInvariantFull_perCore
     (hWaiterNotRecv : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hWaiterReady : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         tcb.ipcState = .ready)
@@ -142,7 +142,7 @@ theorem endpointSendDual_preserves_ipcInvariantFull_perCore
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hStep : endpointSendDual endpointId sender payload st = .ok ((), st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
@@ -219,7 +219,7 @@ theorem endpointCall_preserves_ipcInvariantFull_perCore
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         tcb.ipcState = .ready)
     (hStep : endpointCall endpointId caller payload st = .ok ((), st'))
@@ -343,7 +343,7 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hStep : endpointSendDualWithCaps endpointId sender payload
              st = .ok (summary, st'))
     (c : CoreId) :
@@ -422,7 +422,7 @@ theorem endpointCallWithCaps_preserves_ipcInvariantFull_perCore
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         tcb.ipcState = .ready)
     (hStep : endpointCallWithCaps endpointId caller payload

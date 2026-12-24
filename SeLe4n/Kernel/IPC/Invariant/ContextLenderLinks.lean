@@ -285,10 +285,6 @@ theorem removeRunnableOnCore (st : SystemState) (t : SeLe4n.ThreadId) (c : Concu
     chainObjectsKept st (SeLe4n.Kernel.removeRunnableOnCore st t c) :=
   of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st t c)
 
-theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) :
-    chainObjectsKept st (st.linkReplyWaiter w s) :=
-  of_objectsAgreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks st w s)
-
 theorem recordSendCap (st : SystemState) (t : SeLe4n.ThreadId) (b : Option SeLe4n.Badge)
     (g gr : Bool) : chainObjectsKept st (SeLe4n.Kernel.recordSendCap st t b g gr) :=
   of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks st t b g gr)
@@ -559,9 +555,9 @@ theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
   have hK2 := hK1.trans (chainObjectsKept.enqueueRunnableOnCore s1 (determineTargetCore s1 r) r hI1)
   have hI2 := enqueueRunnableOnCore_preserves_objects_invExt s1 (determineTargetCore s1 r) r hI1
   generalize enqueueRunnableOnCore s1 (determineTargetCore s1 r) r = s2 at hI2 hK2
-  have hK3 := hK2.trans (chainObjectsKept.updateTcb s2 caller (callCallerTcb endpointId r) hI2)
-  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 caller (callCallerTcb endpointId r) hI2
-  generalize s2.updateTcb caller (callCallerTcb endpointId r) = s3 at hI3 hK3
+  have hK3 := hK2.trans (chainObjectsKept.updateTcb s2 caller (callCallerTcb endpointId) hI2)
+  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 caller (callCallerTcb endpointId) hI2
+  generalize s2.updateTcb caller (callCallerTcb endpointId) = s3 at hI3 hK3
   have hOff := contextStackLinksShrinkOff.shrink_trans hK3.linksShrink
     (modifyObject_replyWithCaller_linksShrinkOff s3 rid caller hI3)
   have hI4 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller caller) hI3
@@ -573,8 +569,7 @@ theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
   generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s5 at hI5 hK5
   have hK6 := hK5.trans (chainObjectsKept.updateTcb s5 r (fun t => { t with pendingReceiveReplyCode := 0 }) hI5)
   generalize s5.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = s6 at hK6
-  have hK7 := hK6.trans ((chainObjectsKept.removeRunnableOnCore s6 caller core).trans
-    (chainObjectsKept.linkReplyWaiter _ caller r))
+  have hK7 := hK6.trans ((chainObjectsKept.removeRunnableOnCore s6 caller core))
   exact lendingLabelsEqual_of_linksShrinkOff hChain hFlow hR ((Reply.isFree_iff rep).mp hFree).2.2
     (hOff.trans_shrink hK7.linksShrink)
 
@@ -625,9 +620,9 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
   have hK2 := hK1.trans (chainObjectsKept.enqueueRunnableOnCore s1 (determineTargetCore s1 r) r hI1)
   have hI2 := enqueueRunnableOnCore_preserves_objects_invExt s1 (determineTargetCore s1 r) r hI1
   generalize enqueueRunnableOnCore s1 (determineTargetCore s1 r) r = s2 at hI2 hK2
-  have hK3 := hK2.trans (chainObjectsKept.updateTcb s2 caller (callCallerTcb endpointId r) hI2)
-  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 caller (callCallerTcb endpointId r) hI2
-  generalize s2.updateTcb caller (callCallerTcb endpointId r) = s3 at hI3 hK3
+  have hK3 := hK2.trans (chainObjectsKept.updateTcb s2 caller (callCallerTcb endpointId) hI2)
+  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 caller (callCallerTcb endpointId) hI2
+  generalize s2.updateTcb caller (callCallerTcb endpointId) = s3 at hI3 hK3
   refine lendingLabelsEqual_of_inPlaceLink (caller := caller) hChain hFlow hR hFree hK3 hI3 ?_
   have hI4 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller caller) hI3
   generalize s3.modifyObject rid.toObjId (replyWithCaller caller) = s4 at hI4
@@ -637,7 +632,7 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI4
   generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s5 at hI5 hK5
   exact (hK5.trans (chainObjectsKept.updateTcb s5 r (fun t => { t with pendingReceiveReplyCode := 0 }) hI5)).trans
-    ((chainObjectsKept.removeRunnableOnCore _ caller core).trans (chainObjectsKept.linkReplyWaiter _ caller r))
+    ((chainObjectsKept.removeRunnableOnCore _ caller core))
 
 /-- **The lenders across the receive's in-place take of a queued caller**
 (`storeReceiveCallReady`). -/
@@ -653,9 +648,9 @@ theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContex
     (ThreadId.ofLinkCode nextCode) hInv
   have hK0 := chainObjectsKept.storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) hInv
   generalize storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) = s0 at hI0 hK0
-  have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId receiver) hI0)
-  have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId receiver) hI0
-  generalize s0.updateTcb s (callCallerTcb endpointId receiver) = s1 at hI1 hK1
+  have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId) hI0)
+  have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId) hI0
+  generalize s0.updateTcb s (callCallerTcb endpointId) = s1 at hI1 hK1
   refine lendingLabelsEqual_of_inPlaceLink (caller := s) hChain hFlow hR hFree hK1 hI1 ?_
   have hI2 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller s) hI1
   generalize s1.modifyObject rid.toObjId (replyWithCaller s) = s2 at hI2
@@ -664,8 +659,7 @@ theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContex
   have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
   generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s3 at hI3 hK3
-  exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver receiverReady hI3)).trans
-    (chainObjectsKept.linkReplyWaiter _ s receiver)
+  exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver receiverReady hI3))
 
 /-- **The lenders across the specification's take of a queued caller**
 (`receiveCallTakeState`). -/
@@ -680,9 +674,9 @@ theorem receiveCallTakeState_preserves_lendingLabelsEqual {ctx : LabelingContext
   have hI0 := storePopHead_preserves_objects_invExt' st endpointId false s sTcb.queueNext hInv
   have hK0 := chainObjectsKept.storePopHead st endpointId false s sTcb.queueNext hInv
   generalize storePopHead st endpointId false s sTcb.queueNext = s0 at hI0 hK0
-  have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId receiver) hI0)
-  have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId receiver) hI0
-  generalize s0.updateTcb s (callCallerTcb endpointId receiver) = s1 at hI1 hK1
+  have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId) hI0)
+  have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId) hI0
+  generalize s0.updateTcb s (callCallerTcb endpointId) = s1 at hI1 hK1
   refine lendingLabelsEqual_of_inPlaceLink (caller := s) hChain hFlow hR hFree hK1 hI1 ?_
   have hI2 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller s) hI1
   generalize s1.modifyObject rid.toObjId (replyWithCaller s) = s2 at hI2
@@ -691,8 +685,7 @@ theorem receiveCallTakeState_preserves_lendingLabelsEqual {ctx : LabelingContext
   have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
   generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s3 at hI3 hK3
-  exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver _ hI3)).trans
-    (chainObjectsKept.linkReplyWaiter _ s receiver)
+  exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver _ hI3))
 
 /-- **The link between writers of neither kind**, the monadic form: the
 freeness the link checks at its own state is read back at the pre-state, where
@@ -740,8 +733,7 @@ theorem endpointCallOnCore_preserves_lendingLabelsEqual {ctx : LabelingContext}
               · rename_i st5 hL
                 obtain ⟨rid, ⟨rep, hR, hN⟩, hOff, _⟩ := linkServerStashedReply_linksShrinkOff hI4 hL
                 exact lendingLabelsEqual_of_keptLink hChain hFlow hK4 hR hN hOff
-                  ((chainObjectsKept.removeRunnableOnCore st5 caller core).trans
-                    (chainObjectsKept.linkReplyWaiter _ caller receiver))
+                  ((chainObjectsKept.removeRunnableOnCore st5 caller core))
       · split
         · exact hFlow
         · rename_i receiver _ st1 hPop
@@ -806,8 +798,7 @@ theorem endpointCall_preserves_lendingLabelsEqual {ctx : LabelingContext}
       rename_i st5 hL
       obtain ⟨rid, ⟨rep, hR, hN⟩, hOff, _⟩ := linkServerStashedReply_linksShrinkOff hI4 hL
       exact lendingLabelsEqual_of_keptLink hChain hFlow hK4 hR hN hOff
-        ((chainObjectsKept.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st5 caller)).trans
-          (chainObjectsKept.linkReplyWaiter _ caller receiver))
+        ((chainObjectsKept.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st5 caller)))
     · split at h <;> try cases h
       rename_i receiver _ st1 hPop
       have hK1 := chainObjectsKept.endpointQueuePopHead hInv hPop
@@ -966,7 +957,7 @@ theorem endpointReceiveDualOnCore_preserves_lendingLabelsEqual {ctx : LabelingCo
                         (chainObjectsKept.storeTcbIpcStateAndMessage hI3 hS4).reply
                         (chainObjectsKept.storeTcbIpcStateAndMessage hI3 hS4).schedContext
                         (chainObjectsKept.storeTcbIpcStateAndMessage hI3 hS4).binding))
-                      (chainObjectsKept.linkReplyWaiter _ sender receiver)
+                      (chainObjectsKept.refl _)
                   · exact hFlow
           · split
             · exact hFlow
@@ -1060,7 +1051,7 @@ theorem endpointReceiveDual_preserves_lendingLabelsEqual {ctx : LabelingContext}
         rename_i st4 hS4
         exact lendingLabelsEqual_of_keptLink hChain hFlow hK2 hR hN
           (hOff.trans_shrink (chainObjectsKept.storeTcbIpcStateAndMessage hI3 hS4).linksShrink)
-          (chainObjectsKept.linkReplyWaiter _ _ receiver)
+          (chainObjectsKept.refl _)
       · split at h <;> try cases h
         rename_i st2 hS2
         have hK2 := hK1.trans (chainObjectsKept.storeTcbIpcStateAndMessage hI1 hS2)

@@ -201,8 +201,8 @@ theorem activateThreadAt (st : SystemState) (coreId : UInt64) (hInv : st.objects
   · exact refl hInv
 
 theorem settleResidencyAt (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.settleResidencyAt st coreId) := by
-  unfold PriorityInheritance.settleResidencyAt
+    RecordsFrame st (CoreDispatch.settleResidencyAt st coreId) := by
+  unfold CoreDispatch.settleResidencyAt
   split
   · exact settleResidencyOnCore st _ hInv
   · exact refl hInv

@@ -35,8 +35,6 @@ deriving instance DecidableEq for SeLe4n.Model.PageTableInstall
 
 deriving instance DecidableEq for SeLe4n.Kernel.RunQueueLink
 
-deriving instance DecidableEq for SeLe4n.Kernel.BucketEnds
-
 deriving instance Inhabited for SeLe4n.Kernel.SecurityDomain
 
 end SeLe4n.Testing

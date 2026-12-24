@@ -429,28 +429,20 @@ def chainNeutralConstructors : List (Name × String) :=
       "a busy reply's holder cancelled by a receive (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`): the specification's cancel and revert (`suspendCancelRevert`, through `cancelIpcKeepingContexts`, whose reply arm's chain writes are the registered head cut and frame cut) and the holder's `threadState`; its own body builds no chain-bearing record")
   , (`SeLe4n.Kernel.dispatchInvocationByR,
       "WS-ZA ZA5.2: its own stores are `updateTcb` writes of `maxControlledPriority`, `ipcBuffer`, the fault handler and the CSpace/VSpace roots; every SchedContext or Reply it reaches is written by a helper (the affinity's replenishment migration, the suspend and resume performs) that answers for its own update")
-  , (`SeLe4n.Kernel.timerTickBudget,
-      "`{ sc with budgetRemaining := _, … }` plus the TCB's time slice; `scReply` is untouched")
   , (`SeLe4n.Kernel.timerTickBudgetOnCore,
-      "the per-core spelling of the same budget accounting; same reason")
+      "the budget accounting plus the TCB's time slice; `scReply` is untouched")
   , (`SeLe4n.Kernel.refillSchedContext,
       "rebuilds a SchedContext for its replenishment; `scReply` is untouched")
-  , (`SeLe4n.Kernel.handleYieldWithBudget,
-      "`{ sc with budgetRemaining := Budget.zero, isActive := false }`; `scReply` is untouched")
   , (`SeLe4n.Kernel.cancelBoundDonationOnCore,
       "`{ sc with boundThread := none, isActive := false }` and the TCB's `schedContextBinding`; the binding graph, not the stack")
   , (`SeLe4n.Kernel.cancelBoundDonationPerform,
       "the in-place state of the same per-core binding cancel (`cancelBoundDonationOnCore_of_bound`): `{ sc with boundThreadCode := 0, isActive := false }`; `scReply` is untouched")
-  , (`SeLe4n.Kernel.Lifecycle.Suspend.suspendThread,
-      "composes `consumeReplyLink`, which is registered; writes no chain field in its own body (its direct store is `updateTcb`, which the frontier reaches since v0.35.66 — the entry left this list at v0.35.64, when the frontier did not, and that gap was the fail-open direction)")
   , (`SeLe4n.Kernel.Lifecycle.Suspend.suspendThreadOnCore,
       "composes `consumeReplyLink`, which is registered; writes no chain field in its own body")
   , (`SeLe4n.Kernel.endpointCall,
       "the single-core call: its one direct store is the `updateTcb` that writes a caller linking no reply `Inactive` (`threadState` alone, seL4's `sendIPC` without `Grant`/`GrantReply`); the reply it links on the other path is written by `linkServerStashedReply`, a registered write site that answers for its own update")
   , (`SeLe4n.Kernel.endpointCallOnCore,
       "the per-core call: its one direct store is the `updateTcb` that writes a caller linking no reply `Inactive` (`threadState` alone, seL4's `sendIPC` without `Grant`/`GrantReply`); the reply it links on the other path is written by `linkServerStashedReply`, a registered write site that answers for its own update")
-  , (`SeLe4n.Kernel.Liveness.stepPost,
-      "the scheduler trace model's step: a SchedContext budget update and a replenish queue; no chain field")
     -- The dispatch payoff's pack-inhabitation witnesses.  They build a fresh
     -- `Reply` (every link `none`) and a `SchedContext` whose only assignment is
     -- `boundThread`, so they construct chain-bearing records and set no chain
@@ -846,10 +838,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
                `SeLe4n.Kernel.removeCallerReplyFrameState_head_preserves_donationChainWellFormedExcept]
         [`SeLe4n.Kernel.removeCallerReplyFrameState_preserves_lendingLabelsEqual])
     -- WS-ZA ZA4.7: the in-place reply.  `replyConsumedObject` is the consume
-    -- as an object rewrite; the leg that runs it (WS-ZA ZA6.34: factored out
-    -- of `storeReplyRendezvous`, which adds only the reply-waiter unlink, so
-    -- that a caller recording no server runs it alone) answers a caller whose
-    -- reply heads no frame, so it keeps the chain whole.
+    -- as an object rewrite; the leg that runs it answers a caller whose reply
+    -- heads no frame, so it keeps the chain whole.
   , (`SeLe4n.Kernel.replyConsumedObject, .halfStep `SeLe4n.Kernel.storeReplyLeg)
   , (`SeLe4n.Kernel.storeReplyLeg,
       .states [`SeLe4n.Kernel.storeReplyLeg_preserves_donationChainWellFormed]
@@ -857,12 +847,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.storeReplyLegReady,
       .states [`SeLe4n.Kernel.storeReplyLegReady_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.storeReplyLegReady_preserves_lendingLabelsEqual])
-    -- WS-ZA ZA6.31: the fault reply's store is the reply's with no message
-    -- (`storeFaultReplyRendezvous_eq`, `rfl`).
-  , (`SeLe4n.Kernel.storeFaultReplyRendezvous,
-      .mirrors `SeLe4n.Kernel.storeReplyLeg)
-    -- The fault reply's leg on the donated and unheld shapes: the reply leg
-    -- at the empty message (`storeFaultReplyLeg_eq`, `rfl`).
+    -- WS-ZA ZA6.31: the fault reply's leg is the reply's at the empty message
+    -- (`storeFaultReplyLeg_eq`, `rfl`).
   , (`SeLe4n.Kernel.storeFaultReplyLeg,
       .states [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_lendingLabelsEqual])

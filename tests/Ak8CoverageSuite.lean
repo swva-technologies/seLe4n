@@ -36,7 +36,6 @@ runtime-observable surface:
 
 | Sub-task | What this suite verifies                                            |
 | -------- | ------------------------------------------------------------------- |
-| AK8-E    | `getCurrentPriorityChecked` ok / `.objectNotFound` paths            |
 | AK8-G    | `frozenStoreTcbChecked`/Endpoint/Notification reject cross-variant |
 | AK8-H    | `frozenSchedContextUnbind` transactional (TCB lookup before SC mut) |
 | AK8-I    | a frozen CNode is its slot array; a phantom key never enters        |
@@ -57,75 +56,6 @@ open SeLe4n.Kernel
 open SeLe4n.Testing
 
 namespace SeLe4n.Testing.Ak8Coverage
-
--- ============================================================================
--- AK8-E (C-M06) — getCurrentPriorityChecked
--- ============================================================================
-
-/-- AK8-E success: an unbound TCB returns `.ok tcb.priority` (no SC lookup
-required). -/
-def test_AK8_E_unbound_returns_tcb_priority : IO Bool := do
-  let tcb : TCB :=
-    { tid := ThreadId.ofNat 1
-      priority := ⟨42⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0
-      scBindingScCode := 0, scBindingOwnerCode := 0 }
-  match SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriorityChecked
-          (default : SystemState) tcb with
-  | .ok p => return p.val == 42
-  | .error _ => return false
-
-/-- AK8-E success: a TCB bound to an existing SchedContext returns the
-**thread's own** priority, and still requires the reservation to resolve.
-
-WS-RR (`v0.35.133`): this asserted the SC's priority, because the base had two
-homes and this reader chose the reservation's.  With `TCB.priority` the base's one
-home it returns the thread's field at every binding; the lookup survives because
-its FAILURE is the error this `Checked` variant exists to surface (AK8-E.3), not
-because it decides the priority.
-
-Since WS-SX SX6.4 a scheduling context carries no priority at all, so the
-thread's field (5) is the only reading there is. -/
-def test_checkedPriority_bound_reads_thread_field : IO Bool := do
-  let scId : SchedContextId := SchedContextId.ofNat 200
-  let sc : Kernel.SchedContext :=
-    { scId := scId
-      budget := ⟨100⟩, period := ⟨1000⟩
-      budgetRemaining := ⟨100⟩
-      boundThreadCode := 0, isActive := false
-      refillTailCount := 0 }
-  let tcb : TCB :=
-    { tid := ThreadId.ofNat 2
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
-  let st : SystemState := { (default : SystemState) with
-    objects := (default : SystemState).objects.insert scId.toObjId
-      (.schedContext sc) }
-  match SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriorityChecked
-          st tcb with
-  | .ok p => return p.val == 5
-  | .error _ => return false
-
-/-- AK8-E failure: a TCB bound to a SchedContext that does not exist in
-the object store returns `.error .objectNotFound`. -/
-def test_AK8_E_bound_missing_sc_is_objectNotFound : IO Bool := do
-  let scId : SchedContextId := SchedContextId.ofNat 9999
-  let tcb : TCB :=
-    { tid := ThreadId.ofNat 3
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
-  match SeLe4n.Kernel.SchedContext.PriorityManagement.getCurrentPriorityChecked
-          (default : SystemState) tcb with
-  | .ok _ => return false
-  | .error e => return e == KernelError.objectNotFound
 
 -- ============================================================================
 -- AK8-G (DS-M01) — frozenStore*Checked variants reject cross-variant
@@ -347,13 +277,7 @@ def test_phantom_key_insert_is_dropped : IO Bool := do
 with the semantically-named test function.  The runner walks the table
 and prints `AK8-X.<n> PASS` or `AK8-X.<n> FAIL` per row. -/
 def ak8Tests : List (String × IO Bool) :=
-  [ ("AK8-E.1 unbound TCB returns its own priority",
-       test_AK8_E_unbound_returns_tcb_priority)
-  , ("AK8-E.2 bound TCB returns its own priority, not its reservation's",
-       test_checkedPriority_bound_reads_thread_field)
-  , ("AK8-E.3 bound TCB with missing SC -> .objectNotFound",
-       test_AK8_E_bound_missing_sc_is_objectNotFound)
-  , ("AK8-G.1 storeTcbChecked same-kind succeeds",
+  [ ("AK8-G.1 storeTcbChecked same-kind succeeds",
        test_AK8_G_storeTcbChecked_same_kind_ok)
   , ("AK8-G.2 storeTcbChecked cross-variant rejected",
        test_AK8_G_storeTcbChecked_cross_variant_rejected)

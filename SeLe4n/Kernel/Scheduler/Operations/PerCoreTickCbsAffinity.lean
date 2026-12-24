@@ -378,27 +378,6 @@ theorem enqueueRunnableOnCore_homeBindFrame (st : SystemState) (c : CoreId)
   ⟨fun x => enqueueRunnableOnCore_determineTargetCore_eq st c t x hInv,
    fun s => enqueueRunnableOnCore_boundThread st c t hInv s⟩
 
-/-- A priority-inheritance boost write. -/
-theorem updatePipBoostOnCore_homeBindFrame (st : SystemState) (c : CoreId)
-    (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    homeBindFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  ⟨fun x => PriorityInheritance.updatePipBoostOnCore_determineTargetCore st c t x hInv,
-   fun s => by rw [PriorityInheritance.updatePipBoostOnCore_getSchedContext? st c t hInv]⟩
-
-/-- The priority-inheritance revert: one boost write per chain link. -/
-theorem revertPriorityInheritance_homeBindFrame (st : SystemState) (t : SeLe4n.ThreadId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    homeBindFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact .refl _
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have hB := updatePipBoostOnCore_homeBindFrame st bootCoreId t hInv
-    split
-    · exact hB.trans (ih _ _
-        (PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st bootCoreId t hInv))
-    · exact hB
-
 /-- The timeout's abort: its endpoint splice and the timed-out TCB keep every
 thread's placement, and it writes no SchedContext. -/
 theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
@@ -438,8 +417,7 @@ theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceive
             ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hPre))] at hPost
         cases hPost
 
-/-- The timeout of one IPC-blocked thread: the abort, the wake on its home core,
-the reply-waiter unlink and the revert. -/
+/-- The timeout of one IPC-blocked thread: the abort, the wake on its home core. -/
 theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
@@ -452,16 +430,7 @@ theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     have hW : homeBindFrame st (wakeThread st2 tid ec).1 :=
       (abortPendingIpcOnEndpoint_homeBindFrame hInv hA).trans
         (enqueueRunnableOnCore_homeBindFrame st2 _ tid hInv2)
-    have hInvW : (wakeThread st2 tid ec).1.objects.invExt :=
-      enqueueRunnableOnCore_preserves_objects_invExt st2 _ tid hInv2
-    dsimp only at h
-    split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact hW.trans ((homeBindFrame.of_agreeOffRunLinks
-        (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _)).trans
-        (revertPriorityInheritance_homeBindFrame _ _ _
-          (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInvW)))
-    · rw [Except.ok.injEq] at h; subst h; exact hW
+    rw [Except.ok.injEq] at h; subst h; exact hW
 
 /-- The exhausted context's timeout pass: its bound thread is timed out when it
 is blocked in IPC, and nothing is written otherwise. -/
@@ -496,7 +465,7 @@ timeout pass and the diagnostic write keep every home, every bound thread and
 every release queue. -/
 theorem budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
     (st : SystemState) (c c' : CoreId) (tid : SeLe4n.ThreadId)
-    (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (hInv : st.objects.invExt)
     (hHome : ∀ t, sc.boundThread = some t → determineTargetCore st t = c)
@@ -556,7 +525,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
     (hCons : replenishQueueAffinityConsistentOnCore st c') :
     replenishQueueAffinityConsistentOnCore st3 c' := by
   have hEx : ∀ scId sc (hSc : st.getSchedContext? scId = some sc)
-      (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId),
+      (preKey : SeLe4n.Priority × SeLe4n.DomainId),
       tcb.schedContextBinding.scId? = some scId →
       replenishQueueAffinityConsistentOnCore (budgetExhaustOnCore st c tid preKey scId sc hSc 1) c' :=
     fun scId sc hSc preKey hb =>
@@ -580,7 +549,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
           (SystemState.rewriteAdmissible_tcb hTcb
             { tcb with timeSlice := st.scheduler.configDefaultTimeSlice }) hInv rfl).trans
           (.of_agreeOffRunLinks (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
-            tcb.boostedPriority))).affinityConsistent
+            tcb.priority))).affinityConsistent
           (SystemState.runEnqueueOnCore_replenishQueueOnCore _ _ _ _ _) hCons
       · simp only [timerTickBudgetOnCore, hB, if_neg hS, Prod.mk.injEq] at hStep
         obtain ⟨rfl, -⟩ := hStep
@@ -619,7 +588,7 @@ def currentBoundHomedOnCore (st : SystemState) (c : CoreId) : Prop :=
 
 
 /-- The context a charge writes back — `ticks` consumed, the consumed budget
-scheduled as a refill, the deadline moved on — keeps its release link core: the
+scheduled as a refill — keeps its release link core: the
 exhausting tick's (`spentSchedContext`, one tick) and the bound yield's (its
 budget). -/
 theorem chargedSchedContext_releaseCoreCode (sc : SchedContext) (start ticks now : UInt64) :
@@ -755,8 +724,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
     · exact absurd hStep (by simp)
     · split at hStep
       · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_determineTargetCore]
         exact dropCurrentOnCore_determineTargetCore st c hInv t
-      · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+      · rw [Except.ok.injEq] at hStep; subst hStep
+        exact parkUnfundedHeadOnCore_determineTargetCore st c t
     · split at hStep
       · split at hStep
         · rename_i sSw hSw
@@ -767,8 +738,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
           exact switchToThreadOnCore_determineTargetCore st c _ sSw hInv hSw t
         · split at hStep
           · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_determineTargetCore]
             exact dropCurrentOnCore_determineTargetCore st c hInv t
-          · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+          · rw [Except.ok.injEq] at hStep; subst hStep
+            exact parkUnfundedHeadOnCore_determineTargetCore st c t
       · rw [Except.ok.injEq] at hStep; subst hStep; rfl
   · intro scId
     unfold handleRescheduleSgiOnCore at hStep
@@ -776,8 +749,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
     · exact absurd hStep (by simp)
     · split at hStep
       · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_getSchedContext?, dropCurrentOnCore_getSchedContext?]
         exact preemptCurrentOnCore_boundThread st c _ hInv scId
-      · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+      · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_getSchedContext?]
     · split at hStep
       · split at hStep
         · rename_i sSw hSw
@@ -786,8 +761,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
           exact switchToThreadOnCore_boundThread st c _ sSw hInv hSw scId
         · split at hStep
           · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_getSchedContext?, dropCurrentOnCore_getSchedContext?]
             exact preemptCurrentOnCore_boundThread st c _ hInv scId
-          · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+          · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_getSchedContext?]
       · rw [Except.ok.injEq] at hStep; subst hStep; rfl
   · exact hCons
 

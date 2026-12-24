@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.185-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -76,8 +76,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
   IPC؛ ويستبعد `donationChainAcyclic` المنح الدائري
 - **مهلات IPC المدفوعة بالميزانية** — يُزال الخيط المحجوب الذي نفدت ميزانيته من
   طابور نقطة النهاية الخاصة به (`timeoutThread`)
-- **وراثة الأولوية** — انتشار متعدٍّ مع خلوّ مُتحقَّق آليًا من دورات الحجب
-  (`blockingAcyclic`) ومبرهنة انعكاس محدود (`pip_bounded_inversion`)
+- **جدولة بزمن ثابت** — طابور جاهزية واحد لكل نطاق وأولوية مع خريطة بتّات، كما
+  في seL4: اختيار خيط وإدراجه وإزالته خطوات بعدد ثابت، والاختيار مُبرهَن أنه
+  الأعلى أولوية (`chooseThreadEffectiveOnCore_selects_highest`)
 - **زمن استجابة محدود** — حدّ وسيطي لأسوأ زمن استجابة،
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`، مع صيغة لكل نواة معالج)، مُبرهَن على وحدات
@@ -135,11 +136,11 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 
 | السمة | القيمة |
 |-------|--------|
-| **الإصدار** | `0.37.185` |
+| **الإصدار** | `0.37.186` |
 | **سلسلة أدوات Lean** | `v4.28.0` |
-| **أسطر Lean الإنتاجية** | 772,271 عبر 816 ملفًا |
-| **أسطر Lean للاختبارات** | 95,974 عبر 74 مجموعة اختبار |
-| **الإعلانات المُبرهَنة** | 29,398 إعلانًا theorem/lemma (صفر sorry/axiom) |
+| **أسطر Lean الإنتاجية** | 733,165 عبر 800 ملف |
+| **أسطر Lean للاختبارات** | 92,673 عبر 71 مجموعة اختبار |
+| **الإعلانات المُبرهَنة** | 27,957 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة)، واختبار المضيف `sele4n-lean-boundary` |
 | **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |
@@ -245,7 +246,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -286,7 +287,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **الخوادم السلبية** | منح SchedContext | منح مُتحقَّق منه مع اللامتغيّر `donationChainAcyclic` |
 | **IPC** | طابور واحد لكل نقطة نهاية، مربوط عبر كتل TCB | طابور إرسال وطابور استقبال لكل نقطة نهاية، كلاهما مربوط عبر كتل TCB مع إزالة بزمن O(1) من أي موضع؛ مهلات مدفوعة بالميزانية |
 | **تدفق المعلومات** | تقسيم ثنائي مرتفع/منخفض | سياسة قابلة للضبط بعدد N من النطاقات، وحدّ إنفاذ يثبّته `enforcementBoundaryExtended_count`، ومبرهنة عدم تداخل لكل خطوة، وسجل تدقيق تتحكم فيه القدرات لكل رفع سرية مصرّح به |
-| **وراثة الأولوية** | ليست في النواة | PIP متعدٍّ مُتحقَّق منه آليًا بلا دورات حجب، مع مبرهنة انعكاس محدود |
 | **زمن استجابة محدود** | لا حدّ WCRT رسمي | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`، مُبرهَن على وحدات الحيوية |
 | **مخزن الكائنات** | كائنات في عناوين فيزيائية | مصفوفة مفهرسة بمعرّف الكائن: البحث أو الكتابة خانة واحدة؛ وعُقد CNode مصفوفات خانات مسطّحة كما في seL4 |
 | **تعيين الذاكرة** | لا تفرض النواة W^X | فرض W^X لكل إطار لامتغيّرًا؛ وفحوص نوع الذاكرة ترفض الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM |

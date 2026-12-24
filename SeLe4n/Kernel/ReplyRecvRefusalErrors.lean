@@ -521,10 +521,10 @@ theorem endpointReplyRecvAnsweringBodyR_error_notLookup
     {answer : Option Architecture.FaultReplyOutcome}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {core : CoreId}
-    {rs : SeLe4n.ThreadId} {req : Option (Capability × Array SeLe4n.CPtr)}
+    {req : Option (Capability × Array SeLe4n.CPtr)}
     {target : Option (TCB × Option CSpaceAddr)} {st s : SystemState} {e : KernelError}
     (hInv : st.objects.invExt) (hA : replyRecvPopAdmits st rid prevCaller = true)
-    (h : endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg core rs req target st =
+    (h : endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg core req target st =
       .error (e, s)) :
     s = st ∨ isFailedLookupError e = false := by
   unfold endpointReplyRecvAnsweringBodyR at h
@@ -564,7 +564,7 @@ theorem endpointReplyRecvAnsweringBodyR_error_notLookup
   split at h
   · rename_i e3 s3 hD
     cases h
-    have hSpec := replyRecvPostReceiveDonationR_eq tid rs next core ret? st2
+    have hSpec := replyRecvPostReceiveDonationR_eq tid next ret? st2
     rw [hD] at hSpec
     unfold replyRecvPostReceiveDonation at hSpec
     revert hSpec
@@ -750,7 +750,7 @@ theorem cancelReceiveBusyReply_cases_of_fault {ctx : LabelingContext} {e : CoreI
       (cancelReceiveBusyReply ctx e st) t ke = some f) :
     cancelReceiveBusyReply ctx e st = st ∨
       (∃ (tid holder : SeLe4n.ThreadId), st.scheduler.currentOnCore e = some tid ∧
-        holder ≠ tid ∧ cancelReceiveBusyReply ctx e st = cancelReplyHolder st holder e) ∨
+        holder ≠ tid ∧ cancelReceiveBusyReply ctx e st = cancelReplyHolder st holder) ∨
       ReplyRecvAfterReplyEntry ctx e st (cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | h | hA | hB
   · exact Or.inl h
@@ -783,7 +783,6 @@ theorem replyRecvTransferThenR_refused_error
   revert h
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro h
@@ -1112,23 +1111,21 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
 /-! ### Where an after-reply report raises its capability fault (WS-SX SX36.1) -/
 
 /-- The nothing-received outcome keeps every CNode: the holder-only deschedule
-and the priority-inheritance walk write run links and priorities alone. -/
-theorem replyRecvNothingReceived_cnodeSlotsKept (rs : SeLe4n.ThreadId) (c : CoreId)
+writes run links alone. -/
+theorem replyRecvNothingReceived_cnodeSlotsKept (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
-    (hInv : s.objects.invExt) : CNodeSlotsKept s (replyRecvNothingReceived rs c ret? s) := by
+    : CNodeSlotsKept s (replyRecvNothingReceived c ret? s) := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => exact propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ hInv
+  | none => exact CNodeSlotsKept.refl _
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
     by_cases hK : s.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder c hK]
-      exact propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ hInv
+      exact CNodeSlotsKept.refl _
     · rw [descheduleKeepingCurrentOnCore_of_not_current s holder c hK]
-      exact (descheduleAtPlacement_cnodeSlotsKept s holder).trans
-        (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _
-          (descheduleAtPlacement_preserves_objects_invExt _ _ hInv))
+      exact (descheduleAtPlacement_cnodeSlotsKept s holder)
 
 /-- **The after-reply composite's refusals past a receive endpoint that
 resolved are no capability lookup's**: where the endpoint read on the answered
@@ -1138,14 +1135,14 @@ theorem endpointReplyRecvAnsweringBodyThenR_error_notLookup_of_ok
     {answer : Option Architecture.FaultReplyOutcome}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {core : CoreId}
-    {rs : SeLe4n.ThreadId} {req : Option (Capability × Array SeLe4n.CPtr)}
+    {req : Option (Capability × Array SeLe4n.CPtr)}
     {target : Option (TCB × Option CSpaceAddr)} {st s : SystemState} {e : KernelError}
     (hInv : st.objects.invExt) (hA : replyRecvPopAdmits st rid prevCaller = true)
     (hOk : ∀ ret? popped, replyRecvPopDonation rid prevCaller
         (endpointReplyOnCore tid prevCaller msg core st).1 = .ok (ret?, popped) →
       ∃ epId, recvEp (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
         prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) = .ok epId)
-    (h : endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg core rs req target
+    (h : endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg core req target
       st = .error (e, s)) :
     s = st ∨ isFailedLookupError e = false := by
   unfold endpointReplyRecvAnsweringBodyThenR at h
@@ -1188,7 +1185,7 @@ theorem endpointReplyRecvAnsweringBodyThenR_error_notLookup_of_ok
   split at h
   · rename_i e3 s3 hD
     cases h
-    have hSpec := replyRecvPostReceiveDonationR_eq tid rs next core ret? st2
+    have hSpec := replyRecvPostReceiveDonationR_eq tid next ret? st2
     rw [hD] at hSpec
     unfold replyRecvPostReceiveDonation at hSpec
     revert hSpec
@@ -1331,7 +1328,7 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
         replyRecvPopDonation rid prev st1 = .ok (ret?, popped) ∧
         replyRecvReplyTransfer (replyRecvCallerFaultAnswer? st prev label msg) st t prev grant
           popped = .ok (xs, st1p) ∧
-        s0 = replyRecvNothingReceived ((recordedReplyServer? st prev).getD t) e ret?
+        s0 = replyRecvNothingReceived e ret?
           (replyRecvAnswerCaller (replyRecvCallerFaultAnswer? st prev label msg) st1p prev
             xs.capInfo))) := by
   obtain ⟨tid, tcb, decoded, rid, prev, badge, grant, hCur', hObj, hDec, hRR, hRef, s0, hY, hW⟩ :=
@@ -1399,7 +1396,7 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
       decoded.msgInfo.label
       { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := badge })
       st1p prev xs.capInfo) s0 := by
-    rw [hRan]; exact K1.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _ _ hIX)
+    rw [hRan]; exact K1.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _)
   obtain ⟨cap, hL, hAcc, -⟩ := replyRecvReceiveEndpoint_resolved hEok
   obtain ⟨_, -, -, hRt, -⟩ := syscallLookupCap_implies_capability_held _ _ cap _ hL
   obtain ⟨hResS, hAccS⟩ := replyRecvReceiveCap_of_cnodeSlotsKept (hK.trans (CNodeSlotsKept.of_taintSteps hTS)) _

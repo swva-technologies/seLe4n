@@ -14,7 +14,12 @@ import SeLe4n.Kernel.Lifecycle.Invariant.CancellationReplyShape
 import SeLe4n.Kernel.Concurrency.Locks.ResolvedFootprintBounds
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 import SeLe4n.Kernel.SchedContext.SchedContextFootprint
 import SeLe4n.Testing.StateBuilder
@@ -192,18 +197,15 @@ open SeLe4n.Testing
 #check @Lifecycle.Suspend.suspendThreadOnCore_sgi_remote_reschedule
 #check @Lifecycle.Suspend.suspendThreadOnCore_local_no_sgi
 
--- PR #831 review 2: disinheritance scheduling points (local preemption gate +
--- the diff seam's deboosted-current rule) + the factored G7 dispatch.
-#check @Lifecycle.Suspend.currentEffectivePrio?
-#check @Lifecycle.Suspend.currentDeboostedFrom
+-- The suspend's scheduling point: the factored G7 dispatch.
 #check @Lifecycle.Suspend.suspendRescheduleOnCore
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_sgi_shape
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_local_no_sgi
-#check @SeLe4n.Kernel.PriorityInheritance.crossCoreSgiBody_remote_deboost_current
+#check @SeLe4n.Kernel.CoreDispatch.crossCoreSgiBody_remote_deboost_current
 
 -- PR #831 review 4: running-core resolution + write-set-honest sweeps.
 #check @Lifecycle.Suspend.runningCoreOf?
-#check @SeLe4n.Kernel.PriorityInheritance.currentScan_boot_of_single_core
+#check @SeLe4n.Kernel.CoreDispatch.currentScan_boot_of_single_core
 #check @queueSpliceNeighbors?
 
 -- Audit closure: the sorted same-kind scheduler-lock segment (a three-endpoint
@@ -216,7 +218,7 @@ open SeLe4n.Testing
 #check @default_currentThreadUniqueAcrossCores
 #check @removeRunnableOnCore_preserves_currentThreadUniqueAcrossCores
 #check @descheduleThread_preserves_currentThreadUniqueAcrossCores
-#check @PriorityInheritance.crossCoreSgiBody_remote_deschedule
+#check @CoreDispatch.crossCoreSgiBody_remote_deschedule
 -- WS-RR RR7.22 (residual): the object-store sweep, characterised per key.  The
 -- fact the cancellation bundle needs — "afterwards no endpoint still names the
 -- swept thread at a boundary" — is false of the accumulator mid-fold, so it is
@@ -401,13 +403,10 @@ open SeLe4n.Testing
 #check @lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next
 #check @lockSet_cancelIpcBlockingOnCore_notificationArm_covers_prev
 #check @lockSet_cancelIpcBlockingOnCore_notificationArm_covers_next
-#check @lockSet_cancelIpcBlockingOnCore_replyArm_covers_server
-#check @lockSet_cancelIpcBlockingOnCore_replyArm_covers_prev
-#check @lockSet_cancelIpcBlockingOnCore_replyArm_covers_next
-#check @lockSet_cancelIpcBlockingOnCore_size_le_thirteen
+#check @lockSet_cancelIpcBlockingOnCore_size_le_ten
 #check @lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation
 #check @lockSet_cancelIpcBlockingOnCore_size_le_of_donation
-#check @lockSet_tcbSuspendOnCore_size_le_seventeen
+#check @lockSet_tcbSuspendOnCore_size_le_fourteen
 #check @lockSet_tcbSuspendOnCore_size_le
 -- ...and the frames that license it: the arms that declare no neighbour write
 -- none.
@@ -608,10 +607,10 @@ WS-OD OD3.1: the arm's reclaim is now a reply-stack *pop*, whose head validation
 is fail-closed, so the statement gained `donationChainWellFormed` — the predicate
 that says the head this context names resolves.  Without it the reclaim could
 refuse, and a refused reclaim leaves exactly the donation this result denies. -/
-example (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
+example (ep : SeLe4n.ObjId) 
     (holder : SeLe4n.ThreadId) (holderTcb : TCB) (sc : SeLe4n.SchedContextId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
-    (hBlocked : tcb.ipcState = .blockedOnReply ep rt)
+    (hBlocked : tcb.ipcState = .blockedOnReply ep)
     (hOwner : donationOwnerValid st) (hLink : replyCallerLinkageReciprocal st)
     (hChain : donationChainWellFormed st)
     (hHolder : donatedContextIsOwnerFrameHead st victim)
@@ -623,7 +622,7 @@ example (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
     (hTcb : (Lifecycle.Suspend.cancelIpcBlocking st victim tcb).objects[holder.toObjId]?
       = some (.tcb holderTcb)) :
     holderTcb.schedContextBinding ≠ .donated sc victim :=
-  cancelIpcBlocking_reply_no_donation_to_victim st victim tcb ep rt hInv hLookup hBlocked
+  cancelIpcBlocking_reply_no_donation_to_victim st victim tcb ep hInv hLookup hBlocked
     hOwner hLink (cancelDonationResolves_of_chainWellFormed st victim tcb hChain) hHolder hStack
     holder holderTcb sc hTcb
 
@@ -636,9 +635,9 @@ facts: `hOwed` runs head -> binding (the pop's carriage is stated over the bindi
 and `hHolder` runs binding -> head (the no-donation payoff quantifies over
 bindings).  Neither entails the other and `ipcInvariantFull` entails neither, so a
 caller discharges both. -/
-example (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
+example (ep : SeLe4n.ObjId) 
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
-    (hBlocked : tcb.ipcState = .blockedOnReply ep rt)
+    (hBlocked : tcb.ipcState = .blockedOnReply ep)
     (hBundle : ipcInvariantFull st) (hChain : donationChainWellFormed st)
     (hBudgets : allTimeoutBudgetsNone st)
     (hOff : sweptThreadOffQueueChains st victim)
@@ -646,21 +645,21 @@ example (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
     (hHolder : donatedContextIsOwnerFrameHead st victim)
     (hStack : cancelDonationStackValid st victim tcb) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
-  cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st victim tcb ep rt hInv hLookup
+  cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st victim tcb ep hInv hLookup
     hBlocked hBundle (cancelDonationResolves_of_chainWellFormed st victim tcb hChain)
     (hBudgets victim tcb (lookupTcb_some_objects st victim tcb hLookup)) hOff hOwed hHolder hStack
 
 /-- **WS-RR RR8.7**: and the arm *is* that composition — reclaim, splice, then the
 teardown pair — by `rfl`, so a step inserted or reordered fails to elaborate rather
 than quietly escaping the keystone above. -/
-example (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
-    (hBlocked : tcb.ipcState = .blockedOnReply ep rt) :
+example (ep : SeLe4n.ObjId) 
+    (hBlocked : tcb.ipcState = .blockedOnReply ep) :
     Lifecycle.Suspend.cancelIpcBlocking st victim tcb =
       restoredAndConsumed
         (cutThreadReplyFrameOut
           (Lifecycle.Suspend.returnDonationToCancelledCaller st victim tcb) tcb)
         victim tcb true :=
-  cancelIpcBlocking_reply_arm_eq st victim tcb ep rt hBlocked
+  cancelIpcBlocking_reply_arm_eq st victim tcb ep hBlocked
 
 /-- WS-RR RR7.22 (residual): the swept thread holds no Reply object, derived from
 the bundle's own reciprocity rather than assumed. -/
@@ -670,7 +669,7 @@ example (ep : SeLe4n.ObjId)
     (hBlocked : tcb.ipcState = .blockedOnReceive ep) :
     tcb.replyObject = none :=
   replyObject_none_of_not_blockedOnReply st hLink victim tcb hTcb
-    (fun _ _ hEq => by rw [hBlocked] at hEq; cases hEq)
+    (fun _ hEq => by rw [hBlocked] at hEq; cases hEq)
 
 end ElaborationExamples
 
@@ -699,7 +698,7 @@ private def nextTid : SeLe4n.ThreadId := ⟨714⟩
 private def runnerTid : SeLe4n.ThreadId := ⟨715⟩
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The victim's TCB as stored in `st` (`default` when absent — assertions on
@@ -830,7 +829,7 @@ private def stReplyBlocked : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
-        replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId (some ownerTid))))
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId)))
     |>.build)
 
 /-- WS-OD OD3.5: a reply-blocked victim that *also* carries queue links — the
@@ -847,7 +846,7 @@ private def stReplyBlockedStaleLinks : SystemState :=
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
         queuePrevCode := SeLe4n.ThreadId.linkCode (some bystanderTid),
-        queueNextCode := SeLe4n.ThreadId.linkCode (some ownerTid) } (.blockedOnReply epId (some ownerTid))))
+        queueNextCode := SeLe4n.ThreadId.linkCode (some ownerTid) } (.blockedOnReply epId)))
     |>.build)
 
 private def runReplyCancelChecks : IO Unit := do
@@ -899,11 +898,8 @@ private def runReplyCancelChecks : IO Unit := do
   let lsStale := lockSet_cancelIpcBlockingOnCore stReplyBlockedStaleLinks victimTid
   assertBool "no neighbour TCB write lock in the reply arm's footprint"
     (decide ((tcbLock bystanderTid, AccessMode.write) ∉ lsStale.pairs))
-  -- WS-ZA ZA4.6: the stale successor happens to be the victim's recorded server,
-  -- which the reply arm now declares on its own account: `unlinkReplyWaiter`
-  -- rewrites the server's reply-waiter head and count.
-  assertBool "...the recorded server is declared, as the reply-waiter unlink writes it"
-    (decide ((tcbLock ownerTid, AccessMode.write) ∈ lsStale.pairs))
+  assertBool "...on either side"
+    (decide ((tcbLock ownerTid, AccessMode.write) ∉ lsStale.pairs))
   assertBool "...and the reply arm's footprint is within the sharp nine-member bound"
     (decide (lsStale.size ≤ 9))
 
@@ -1303,7 +1299,7 @@ private def runPerCoreSuspendChecks : IO Unit := do
           -- (d) the diff seam re-derives the same poke (the SM6.E
           -- descheduled-current rule of `crossCoreSgiBody`).
           assertBool "computeCrossCoreSgis recovers the deschedule SGI from the diff"
-            ((PriorityInheritance.computeCrossCoreSgis stRunningRemote st' bootCoreId).any
+            ((CoreDispatch.computeCrossCoreSgis stRunningRemote st' bootCoreId).any
               (fun p => p.1 == core1 && p.2 == SgiKind.reschedule))
       | .error _ => assertBool "remote suspend succeeds" false
       -- (b) LOCAL: the executing core suspends its own current thread —
@@ -1335,7 +1331,7 @@ private def runPerCoreSuspendChecks : IO Unit := do
       | .ok (st', sgi) =>
           assertBool "boot-local suspend surfaces no SGI" (decide (sgi = none))
           assertBool "boot-local suspend fires nothing through the diff seam"
-            (decide (PriorityInheritance.computeCrossCoreSgis stRunningBoot st'
+            (decide (CoreDispatch.computeCrossCoreSgis stRunningBoot st'
               bootCoreId = []))
       | .error _ => assertBool "boot-local suspend succeeds" false
 
@@ -1378,183 +1374,55 @@ private def runSendReceiveCancelChecks : IO Unit := do
           | _ => false))
 
 -- ----------------------------------------------------------------------------
--- Scenario M (SM6.E PIP-revert ordering fix): suspending a reply-blocked
--- client drops the server's donated boost (D4-N capture → clear →
--- revert-from-server), migrates the server's bucket on ITS home core
--- (`updatePipBoostOnCore` via the SM5.F.4 chain walk), and the diff seam
--- derives the re-bucketing poke (the PR #831 review fix).
+-- Scenario M: priorities are fixed numbers, as in seL4.  Suspending a
+-- reply-blocked client leaves the server that would have answered it alone:
+-- its priority, its place in its home core's ready queue, and its core, which
+-- gets no poke.
 -- ----------------------------------------------------------------------------
 
 private def serverTid : SeLe4n.ThreadId := ⟨716⟩
 private def core2 : CoreId := ⟨2, by decide⟩
 
 /-- A high-priority victim (prio 200, home core 1, running current there)
-reply-blocked on a PIP-boosted server (base prio 50, `pipBoost` 200, home
-core 2, runnable there).  Pre-fix, `suspendThread`'s revert-at-the-victim
-ran before the victim left `waitersOf(server)`, so the recompute was a
-fixed-point no-op and the server retained the suspended victim's donated
-priority indefinitely. -/
-private def stPipDonation : SystemState :=
+reply-blocked on a call a server (prio 50, home core 2, runnable there) took. -/
+private def stBlockedClient : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
           threadState := .Running,
-          replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId (some serverTid))))
+          replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
-          threadState := .Ready,
-          pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) })
+          threadState := .Ready })
       |>.build)
   let st1 := enqueueRunnableOnCore base core2 serverTid
   { st1 with scheduler := st1.scheduler.setCurrentOnCore core1 (some victimTid) }
 
-private def runPipDonationDropChecks : IO Unit := do
-  IO.println "--- §3.14 SM6.E PIP donation drop on suspend (ordering fix) ---"
+private def runFixedPrioritySuspendChecks : IO Unit := do
+  IO.println "--- §3.14 suspending a blocked client leaves its server alone ---"
   match victimTid.toValid? with
   | none => assertBool "setup: victim ValidThreadId" false
   | some vtid =>
-      assertBool "setup: server runnable on core 2 carrying the donated boost"
-        ((match stPipDonation.getTcb? serverTid with
-          | some s => decide (s.pipBoost = some ⟨200⟩)
-          | none => false)
-          && (stPipDonation.queuedOn core2 serverTid)
-          && decide ((stPipDonation.queuedPriorityOn core2 serverTid)
-              = some ⟨200⟩))
-      match suspendThreadOnCore stPipDonation vtid bootCoreId with
+      assertBool "setup: server runnable on core 2 at its own priority"
+        (stBlockedClient.queuedOn core2 serverTid
+          && decide (stBlockedClient.queuedPriorityOn core2 serverTid = some ⟨50⟩))
+      match suspendThreadOnCore stBlockedClient vtid bootCoreId with
       | .ok (st', sgi) =>
-          -- (i) the ordering fix: the revert runs AFTER the teardown, from the
-          -- captured server, so the recompute sees `waitersOf(server)` without
-          -- the victim and genuinely drops the donation.
-          assertBool "suspend drops the server's donated pipBoost"
-            (match st'.getTcb? serverTid with
-             | some s => decide (s.pipBoost = none)
-             | none => false)
-          -- (ii) per-core migration: the server stays runnable on ITS home
-          -- core and its recorded bucket drops 200 → 50 (the boot-pinned
-          -- `updatePipBoost` would have left the core-2 bucket at the stale
-          -- 200 — the SM5.F per-core-PIP-migration gap this closes).
-          assertBool "server stays runnable on core 2 across the bucket migration"
-            ((st'.queuedOn core2 serverTid))
-          assertBool "server's core-2 bucket is re-keyed to its base priority"
-            (decide ((st'.queuedPriorityOn core2 serverTid)
-              = some ⟨50⟩))
-          -- (iii) the review fix: the diff seam derives the core-2
-          -- re-bucketing poke the syscall entry fires.
-          assertBool "diff seam pokes core 2 for the server re-bucketing"
-            ((PriorityInheritance.computeCrossCoreSgis stPipDonation st' bootCoreId).any
-              (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-          assertBool "diff seam still pokes core 1 for the victim deschedule"
-            ((PriorityInheritance.computeCrossCoreSgis stPipDonation st' bootCoreId).any
+          assertBool "the server keeps its queue place and priority"
+            (st'.queuedOn core2 serverTid
+              && decide (st'.queuedPriorityOn core2 serverTid = some ⟨50⟩)
+              && ((st'.getTcb? serverTid).map (·.priority) == some ⟨50⟩))
+          assertBool "the server's core gets no poke"
+            (!(CoreDispatch.computeCrossCoreSgis stBlockedClient st' bootCoreId).any
+              (fun p => p.1 == core2))
+          assertBool "diff seam pokes core 1 for the victim deschedule"
+            ((CoreDispatch.computeCrossCoreSgis stBlockedClient st' bootCoreId).any
               (fun p => p.1 == core1 && p.2 == SgiKind.reschedule))
-          assertBool "surfaced SGI remains the victim's home-core poke"
+          assertBool "surfaced SGI is the victim's home-core poke"
             (decide (sgi = some (core1, SgiKind.reschedule)))
-      | .error _ => assertBool "PIP-donation suspend succeeds" false
-      -- Single-core mirror: the boot pipeline drops the boost through the same
-      -- capture → clear → revert-from-server order.  Run as the live boot-core
-      -- suspend (`bootSuspendThread`); the reference `suspendThread` is proof-only.
-      let stBootPip :=
-        (BootstrapBuilder.empty
-          |>.withObject epId (.endpoint {})
-          |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
-          |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 none with
-              threadState := .Running,
-              replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId (some serverTid))))
-          |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 none with
-              threadState := .Ready,
-              pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) })
-          |>.withRunnable [serverTid]
-          |>.build)
-      match bootSuspendThread stBootPip vtid with
-      | .ok st' =>
-          assertBool "single-core suspend also drops the server's donated boost"
-            (match st'.getTcb? serverTid with
-             | some s => decide (s.pipBoost = none)
-             | none => false)
-      | .error _ => assertBool "single-core PIP suspend succeeds" false
+      | .error _ => assertBool "blocked-client suspend succeeds" false
 
--- ----------------------------------------------------------------------------
--- Scenario N (PR #831 review 2): disinheritance scheduling points.  Suspending
--- a reply-blocked client deboosts its STILL-RUNNING server — (a) when the
--- executing core itself runs the server, a mid-priority ready thread must
--- preempt inline (no SGI can reach the executing core); (b) the single-core
--- pipeline mirrors it; (c) when the server runs on a remote core, the diff
--- seam's deboosted-current rule pokes that core.
--- ----------------------------------------------------------------------------
-
-/-- The executing (boot) core runs the victim's server (base 50, boost 200);
-a prio-100 bystander waits in the boot queue; the victim (prio 200, home
-core 1, NOT current anywhere) is reply-blocked on the server. -/
-private def stLocalDeboost : SystemState :=
-  let base :=
-    (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint {})
-      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
-      |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
-          threadState := .Ready,
-          replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId (some serverTid))))
-      |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 none with
-          threadState := .Running,
-          pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) })
-      |>.withObject bystanderTid.toObjId (.tcb { mkTcb 712 100 none with
-          threadState := .Ready })
-      |>.withRunnable [bystanderTid]
-      |>.build)
-  { base with scheduler := base.scheduler.setCurrentOnCore bootCoreId (some serverTid) }
-
-/-- The server (base 50, boost 200) is RUNNING on core 2 (current, not
-queued); the victim (home core 1, not current) is reply-blocked on it. -/
-private def stRemoteDeboost : SystemState :=
-  let base :=
-    (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint {})
-      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
-      |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
-          threadState := .Ready,
-          replyObjectCode := SeLe4n.ReplyId.linkCode (some rId) } (.blockedOnReply epId (some serverTid))))
-      |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
-          threadState := .Running,
-          pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) })
-      |>.build)
-  { base with scheduler := base.scheduler.setCurrentOnCore core2 (some serverTid) }
-
-private def runDisinheritanceSchedulingChecks : IO Unit := do
-  IO.println "--- §3.15 SM6.E disinheritance scheduling points (PR #831 review 2) ---"
-  match victimTid.toValid? with
-  | none => assertBool "setup: victim ValidThreadId" false
-  | some vtid =>
-      -- (a) LOCAL: the executing core runs the server; the deboosted (50)
-      -- current must be preempted inline by the prio-100 bystander.
-      match suspendThreadOnCore stLocalDeboost vtid bootCoreId with
-      | .ok (st', sgi) =>
-          assertBool "local disinheritance surfaces no SGI (victim was not current)"
-            (decide (sgi = none))
-          assertBool "deboosted server loses the boot current slot to the bystander"
-            (decide (st'.scheduler.currentOnCore bootCoreId = some bystanderTid))
-          assertBool "preempted server is re-enqueued on the boot queue at base priority"
-            ((st'.queuedOn bootCoreId serverTid)
-              && decide ((st'.queuedPriorityOn bootCoreId serverTid)
-                  = some ⟨50⟩))
-      | .error _ => assertBool "local-disinheritance suspend succeeds" false
-      -- (b) single-core mirror (boot pipeline, run as the live `bootSuspendThread`;
-      -- the reference `suspendThread` is proof-only).
-      match bootSuspendThread stLocalDeboost vtid with
-      | .ok st' =>
-          assertBool "single-core suspend also preempts the deboosted boot current"
-            (decide (st'.scheduler.currentOnCore bootCoreId = some bystanderTid))
-      | .error _ => assertBool "single-core local-disinheritance suspend succeeds" false
-      -- (c) REMOTE still-current: the state does not switch the remote core
-      -- (only its own scheduler may), but the diff seam must poke it.
-      match suspendThreadOnCore stRemoteDeboost vtid bootCoreId with
-      | .ok (st', sgi) =>
-          assertBool "remote still-current deboost surfaces no victim SGI"
-            (decide (sgi = none))
-          assertBool "server remains current on core 2 (only the poke crosses cores)"
-            (decide (st'.scheduler.currentOnCore core2 = some serverTid))
-          assertBool "diff seam pokes core 2 for the still-current deboosted server"
-            ((PriorityInheritance.computeCrossCoreSgis stRemoteDeboost st' bootCoreId).any
-              (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-      | .error _ => assertBool "remote-deboost suspend succeeds" false
       -- (d) footprint (PR #831 review 3): the executing core's run-queue
       -- write lock is a declared member of the suspend scheduler-domain
       -- footprint (the G7 local preemption gate writes under it), alongside
@@ -1602,7 +1470,7 @@ private def runUnboundRunningSuspendChecks : IO Unit := do
              | some t => decide (t.threadState = .Inactive)
              | none => false)
           assertBool "diff seam derives the running-core poke (re-keyed descheduled rule)"
-            ((PriorityInheritance.computeCrossCoreSgis stUnboundRunningRemote st'
+            ((CoreDispatch.computeCrossCoreSgis stUnboundRunningRemote st'
               bootCoreId).any (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
           -- Audit closure, re-keyed at WS-RR RR8.6: the deschedule writes the core
           -- the state PLACES the victim on — core 2, where it is current — and
@@ -1704,65 +1572,65 @@ private def runPlacementDescheduleChecks : IO Unit := do
           none []))
 
 -- ----------------------------------------------------------------------------
--- Scenario P (audit closure): the diff seam's EDF deadline dimension and
--- queued-raise direction, plus full three-core suspend separation.
+-- Scenario P (audit closure): the diff seam's priority dimension in both
+-- directions, plus full three-core suspend separation.
 -- ----------------------------------------------------------------------------
 
-/-- A core-2-homed thread queued on core 2 (prio 30, deadline 1000). -/
-private def stEdfPre : SystemState :=
+/-- A core-2-homed thread queued on core 2 (prio 30). -/
+private def stQueuedPre : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject victimTid.toObjId (.tcb { mkTcb 710 30 (some core2) with
-          threadState := .Ready, deadline := ⟨1000⟩ })
+          threadState := .Ready })
       |>.build)
   enqueueRunnableOnCore base core2 victimTid
 
-/-- Rewrite one field of the victim's TCB in `stEdfPre`. -/
-private def stEdfWith (f : TCB → TCB) : SystemState :=
-  match stEdfPre.getTcb? victimTid with
-  | some t => { stEdfPre with
-      objects := stEdfPre.objects.insert victimTid.toObjId (.tcb (f t)) }
-  | none => stEdfPre
+/-- Rewrite one field of the victim's TCB in `stQueuedPre`. -/
+private def stQueuedWith (f : TCB → TCB) : SystemState :=
+  match stQueuedPre.getTcb? victimTid with
+  | some t => { stQueuedPre with
+      objects := stQueuedPre.objects.insert victimTid.toObjId (.tcb (f t)) }
+  | none => stQueuedPre
 
-/-- The victim RUNNING (current, not queued) on core 2, deadline 10. -/
-private def stEdfCurPre : SystemState :=
+/-- The victim RUNNING (current, not queued) on core 2, prio 30. -/
+private def stRunningPre : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject victimTid.toObjId (.tcb { mkTcb 710 30 (some core2) with
-          threadState := .Running, deadline := ⟨10⟩ })
+          threadState := .Running })
       |>.build)
   { base with scheduler := base.scheduler.setCurrentOnCore core2 (some victimTid) }
 
-private def stEdfCurWith (f : TCB → TCB) : SystemState :=
-  match stEdfCurPre.getTcb? victimTid with
-  | some t => { stEdfCurPre with
-      objects := stEdfCurPre.objects.insert victimTid.toObjId (.tcb (f t)) }
-  | none => stEdfCurPre
+private def stRunningWith (f : TCB → TCB) : SystemState :=
+  match stRunningPre.getTcb? victimTid with
+  | some t => { stRunningPre with
+      objects := stRunningPre.objects.insert victimTid.toObjId (.tcb (f t)) }
+  | none => stRunningPre
 
-private def runDiffSeamEdfChecks : IO Unit := do
-  IO.println "--- §3.17 audit closure: EDF deadline dimension + queued raise + 3-core suspend ---"
-  -- (a) deadline-only change of a remote QUEUED thread fires the home poke
-  -- (within-bucket selection is EDF; the bucket does not move).
-  assertBool "queued remote deadline change fires the home-core poke"
-    ((PriorityInheritance.computeCrossCoreSgis stEdfPre
-      (stEdfWith (fun t => { t with deadline := ⟨10⟩ })) bootCoreId).any
+private def runDiffSeamPriorityChecks : IO Unit := do
+  IO.println "--- §3.17 audit closure: priority changes + 3-core suspend ---"
+  -- (a) a priority DROP of a remote queued thread fires the home poke: the
+  -- thread changed queue, whichever way it moved.
+  assertBool "queued remote priority drop fires the home-core poke"
+    ((CoreDispatch.computeCrossCoreSgis stQueuedPre
+      (stQueuedWith (fun t => { t with priority := .ofNat 10 })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
   -- (b) priority RAISE of a remote queued thread fires (the wake/re-bucket
   -- rule is direction-agnostic by design).
   assertBool "queued remote priority raise fires the home-core poke"
-    ((PriorityInheritance.computeCrossCoreSgis stEdfPre
-      (stEdfWith (fun t => { t with priority := ⟨99⟩ })) bootCoreId).any
+    ((CoreDispatch.computeCrossCoreSgis stQueuedPre
+      (stQueuedWith (fun t => { t with priority := ⟨99⟩ })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-  -- (c) a STILL-CURRENT remote thread whose deadline moved LATER is weakened —
+  -- (c) a STILL-CURRENT remote thread whose priority fell is weakened —
   -- the running core must re-run its preemption gate.
-  assertBool "still-current remote deadline-later fires the running-core poke"
-    ((PriorityInheritance.computeCrossCoreSgis stEdfCurPre
-      (stEdfCurWith (fun t => { t with deadline := ⟨1000⟩ })) bootCoreId).any
+  assertBool "still-current remote priority drop fires the running-core poke"
+    ((CoreDispatch.computeCrossCoreSgis stRunningPre
+      (stRunningWith (fun t => { t with priority := .ofNat 10 })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-  -- (d) ... and a STRENGTHENING (deadline pulled earlier) fires nothing.
-  assertBool "still-current remote deadline-earlier fires nothing"
-    (decide (PriorityInheritance.computeCrossCoreSgis stEdfCurPre
-      (stEdfCurWith (fun t => { t with deadline := ⟨1⟩ })) bootCoreId = []))
+  -- (d) ... and a STRENGTHENING fires nothing.
+  assertBool "still-current remote priority raise fires nothing"
+    (decide (CoreDispatch.computeCrossCoreSgis stRunningPre
+      (stRunningWith (fun t => { t with priority := .ofNat 99 })) bootCoreId = []))
   -- (e) three-core separation: victim (home boot, unbound) RUNNING on core 2,
   -- suspended from core 1 — the SGI and the slot clear both target core 2.
   match victimTid.toValid? with
@@ -1984,36 +1852,16 @@ private def runDonationDoublePopFootprintChecks : IO Unit := do
       (fun p => p.1 matches LockKey.replenishQueue _)).length = 3))
 
 -- ----------------------------------------------------------------------------
--- Scenario P (WS-HP HP5): the head-driven reclaim, and the state on which the
--- two candidate triggers disagree.
+-- Scenario P (WS-HP HP5): the reclaim follows the reply frame, whoever holds the
+-- donated context.
 -- ----------------------------------------------------------------------------
-
-/-- **WS-HP HP5**: the *superseded* binding-driven trigger, spelled here and
-nowhere else.
-
-A second production spelling of "which donation does this cancellation reclaim"
-would be the duplication this project retires — but a witness that cannot name what
-it replaced cannot show that the replacement changed anything, which is the whole
-point of the pair below.  So the retired reading lives in the test that refutes it,
-exactly as `FrozenOpsSuite`'s `FO-042` keeps the retired reply-side trigger. -/
-private def bindingDrivenCancelledCallerDonation? (st : SystemState)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
-  match tcb.ipcState with
-  | .blockedOnReply _ (some holder) =>
-    match lookupTcb st holder with
-    | some holderTcb =>
-      match holderTcb.schedContextBinding with
-      | .donated scId owner => if owner == tid then some (scId, holder) else none
-      | _ => none
-    | none => none
-  | _ => none
 
 /-- A scheduling context bound to `bound`, heading the reply stack at `head?`. -/
 private def mkStackedSc (bound : Option SeLe4n.ThreadId)
     (head? : Option SeLe4n.ReplyId) : SchedContext :=
   { mkSc bound true with scReplyCode := SeLe4n.ReplyId.linkCode (head?) }
 
-/-- **The seL4-MCS shape both triggers agree on**: the victim Called a passive
+/-- **The common seL4-MCS shape**: the victim Called a passive
 server, donating its reservation, so its own reply object heads the context and the
 server holds `.donated scId victim`.  Home cores differ (victim core 1, server
 core 2) so the replenishment migration is observable, and the server is `.ready`,
@@ -2027,7 +1875,7 @@ private def stFrameHeadReclaim : SystemState :=
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid) })
       |>.withObject scId.toObjId (.schedContext (mkStackedSc (some serverTid) (some rId)))
@@ -2047,39 +1895,20 @@ private def stForeignHeadReclaim : SystemState :=
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid) })
       |>.withObject scId.toObjId (.schedContext (mkStackedSc (some serverTid) (some rId)))
       |>.build)
   withReleaseEntryOnCore base core2 scId 42
 
-/-- **The shape on which the two triggers disagree** — and the reason HP5 has to
-land before HP6.
-
-Everything is as above except *who* holds the donation: the victim's recorded reply
-target (`serverTid`) has given its own binding up, and the context is bound to a
-third thread (`runnerTid`) which holds `.donated scId victim`.  Every conjunct of
-`donationOwnerValid` holds — the context is bound to its holder, and the owner is an
-`.unbound`, reply-blocked thread — and so does `donatedContextIsOwnerFrameHead`: the
-victim's frame still heads the context.
-
-The binding-driven reclaim reads the *recorded reply target*, finds no donation
-there and declines, leaving `.donated scId victim` live across a cancellation that
-made the victim `.ready` — which is exactly the `donationOwnerValid` break WS-RR
-RR7.22 was written to close, reappearing at the one place that reading cannot see.
-The head-driven reclaim follows the frame and reclaims it.
-
-**Not a live defect when this fixture was written, which is why it is hand-built.**
-Under the sever in force until `v0.35.44` a *pop* left no orphan head — the proved
-half was `severAtCut_pop_leaves_no_head` (HP2.3), retired with the policy — which
-is why the two readings agreed everywhere the reply path could put the state and
-why HP4 and HP5 both preserved behaviour (the golden trace is byte-identical across
-each).  **HP6.8 (`v0.35.45`) makes this shape reachable**: the splice re-heads the
-frame below a cut, whose recorded reply server is by then `.unbound`.  So the
-fixture now stands for a state the kernel produces rather than one it could only
-be handed, and HP5 landing first is what stopped it arriving together with a
-reclaim that cannot see it. -/
+/-- **The donated context is held by a thread other than the server called**:
+everything is as above except that `serverTid` has given its own binding up and the
+context is bound to a third thread (`runnerTid`), which holds `.donated scId victim`.
+The victim's frame still heads the context, so the reclaim must take it from
+`runnerTid`; a cancellation that left it there would make the victim `.ready` while
+its context stayed donated.  The splice below a cut frame (HP6.8) reaches this
+shape. -/
 private def stOrphanHeadReclaim : SystemState :=
   let base :=
     (BootstrapBuilder.empty
@@ -2088,7 +1917,7 @@ private def stOrphanHeadReclaim : SystemState :=
           { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb (mkTcb 716 50 (some core2)))
       |>.withObject runnerTid.toObjId (.tcb { mkTcb 715 40 (some core2) with
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid) })
@@ -2098,34 +1927,18 @@ private def stOrphanHeadReclaim : SystemState :=
 
 /-- **WS-HP HP5: the reclaim's trigger, measured on both shapes.**
 
-The decisive half is (iv): a state on which the two readings *differ*, with both
-answers computed here — the head-driven one from production, the binding-driven one
-from the local copy above — so the assertions are known to discriminate rather than
-assumed to.
-
-**On the mutation discipline.**  Reverting `cancelledCallerDonation?` to the binding
-reading does not reach these assertions: it fails to elaborate the theorems in
-`Lifecycle/Suspend.lean` that state the head reading (`_eq_some`, `_eq_unguarded`,
-`_eq_answeredFrameHeadContext?`), because HP5 states the head reading rather than
-merely computing it.  Since WS-SX SX14.1 the reading also checks that the frame
-records the victim as its caller, which (v) exhibits.  That is the stronger outcome — a
-behavioural revert is refused by the proof surface before any test runs — and it is
-why the discrimination is exhibited *inside* the witness instead of by mutating
-production. -/
+The trigger reads the victim's reply frame: which context it heads, and who holds
+that context.  Since WS-SX SX14.1 it also checks that the frame records the victim as
+its caller, which (v) exhibits. -/
 private def runFrameHeadReclaimChecks : IO Unit := do
   IO.println "--- §3.20 WS-HP HP5 the head-driven cancellation reclaim ---"
-  -- (i) The agreeing shape: the trigger fires, and it fires on the same pair the
-  -- retired reading would have found.  That is the measurement that the flip is
-  -- behaviour-preserving on every state `severAtCut` can produce.
+  -- (i) The common shape: the trigger names the context and the server holding it.
   let tcb := victimTcb stFrameHeadReclaim
   assertBool "setup: the victim's reply frame heads the context, bound to the server"
     (decide (replyFrameHeadContext? stFrameHeadReclaim rId = some scId
       ∧ replyFrameHeadHolder? stFrameHeadReclaim rId = some (scId, serverTid)))
   assertBool "the head-driven trigger resolves (context, holder)"
     (decide (Lifecycle.Suspend.cancelledCallerDonation? stFrameHeadReclaim victimTid tcb
-      = some (scId, serverTid)))
-  assertBool "...and the RETIRED binding-driven reading agrees on this shape"
-    (decide (bindingDrivenCancelledCallerDonation? stFrameHeadReclaim victimTid tcb
       = some (scId, serverTid)))
   -- (ii) HP5.4: the head the pop clears IS the victim's own reply object, and the
   -- two removal members are `none` — both theorems now, not fixture observations.
@@ -2161,19 +1974,15 @@ private def runFrameHeadReclaimChecks : IO Unit := do
   assertBool "...and lands on the victim's home core at its original time"
     ((st'.releaseEntriesOn core1).any
       (fun e => e.1 == scId && e.2 == 42))
-  -- (iv) **The decisive case**: on the orphan-head shape the two triggers answer
-  -- differently, and only the head-driven one reclaims.  The mutation keeps every
-  -- object in the state and moves the donation off the recorded reply target.
+  -- (iv) **The decisive case**: the context is held by another thread than the
+  -- server called, and the reclaim still finds it.
   let orphanTcb := victimTcb stOrphanHeadReclaim
-  assertBool "setup: the recorded reply target holds no donation"
+  assertBool "setup: the server called holds no donation"
     (match stOrphanHeadReclaim.getTcb? serverTid with
      | some t => decide (t.schedContextBinding = .unbound)
      | none => false)
   assertBool "setup: the frame still heads the context, bound to a third thread"
     (decide (replyFrameHeadHolder? stOrphanHeadReclaim rId = some (scId, runnerTid)))
-  assertBool "the RETIRED binding-driven reading declines here"
-    (decide (bindingDrivenCancelledCallerDonation? stOrphanHeadReclaim victimTid orphanTcb
-      = none))
   assertBool "the head-driven trigger resolves the real holder"
     (decide (Lifecycle.Suspend.cancelledCallerDonation? stOrphanHeadReclaim victimTid orphanTcb
       = some (scId, runnerTid)))
@@ -2253,7 +2062,7 @@ private def stRefusedReclaimRemoteHolder : SystemState :=
           { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
           threadState := .Ready,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid) })
@@ -2362,7 +2171,7 @@ private def retiredHolderWake (stPre stPost : SystemState) (victim : SeLe4n.Thre
           && !(runnableOnSomeCore stPost holder || runningOnSomeCore stPost holder) then
         let c := determineTargetCore stPre holder
         -- `RunQueue.insert` on core `c`'s queue, written through the threads' links.
-        stPost.runEnqueueOnCore c holder post.boostedPriority
+        stPost.runEnqueueOnCore c holder post.priority
       else stPost
     | _, _ => stPost
 
@@ -2395,7 +2204,7 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb (TCB.setIpcState { mkTcb 716 50 (some core2) with
           threadState := .BlockedCall,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid),
@@ -2423,7 +2232,7 @@ private def stReadyHolderReclaim : SystemState :=
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
+          scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject serverTid.toObjId (.tcb { mkTcb 716 50 (some core2) with
           threadState := .Ready,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid) })
@@ -2894,9 +2703,9 @@ private def runReclaimMigrationFootprintChecks : IO Unit := do
             ∉ schedLockSet_suspendThreadOnCore stQ vtid bootCoreId)
           && decide ((LockKey.replenishQueue core1, Concurrency.AccessMode.write)
             ∉ schedLockSet_suspendThreadOnCore stQ vtid bootCoreId))
-      assertBool "...and the holder's placed core and the executing core, as before"
+      assertBool "...nor the server's placed core, whose priority no cancel moves; the executing core stays"
         (decide ((LockKey.runQueue core2, Concurrency.AccessMode.write)
-            ∈ schedLockSet_suspendThreadOnCore stQ vtid bootCoreId)
+            ∉ schedLockSet_suspendThreadOnCore stQ vtid bootCoreId)
           && decide ((LockKey.runQueue bootCoreId, Concurrency.AccessMode.write)
             ∈ schedLockSet_suspendThreadOnCore stQ vtid bootCoreId))
       -- (vi) CONTROL: the resolved segment is not "every core" — a core the arm
@@ -2939,11 +2748,10 @@ def runSmpCancellationChecks : IO Unit := do
   runMirrorSgiChecks
   runPerCoreSuspendChecks
   runSendReceiveCancelChecks
-  runPipDonationDropChecks
-  runDisinheritanceSchedulingChecks
+  runFixedPrioritySuspendChecks
   runUnboundRunningSuspendChecks
   runPlacementDescheduleChecks
-  runDiffSeamEdfChecks
+  runDiffSeamPriorityChecks
   runUnblockFrameStagingChecks
   runUnblockFrameDeliveryChecks
   runDonationDoublePopFootprintChecks

@@ -2344,10 +2344,6 @@ theorem withInterruptsDisabled_restores (f : MachineState → MachineState)
     (ms : MachineState) :
     (withInterruptsDisabled f ms).interruptsEnabled = ms.interruptsEnabled := rfl
 
-/-- AG5-G: `tick` preserves interrupt state. -/
-theorem tick_preserves_interruptsEnabled (ms : MachineState) :
-    (tick ms).interruptsEnabled = ms.interruptsEnabled := rfl
-
 -- ============================================================================
 -- Register read-after-write and frame lemmas (WS-E4 preparation)
 -- ============================================================================

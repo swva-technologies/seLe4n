@@ -60,10 +60,9 @@ inventory was written:
   with their inventories), `Sgi.lean`, `Runtime.lean` (live entry seams),
   `Anchors.lean`.
 - `SeLe4n/Kernel/Scheduler/Operations/PerCore*.lean` — the SM5 per-core
-  scheduler: selection, switch, wake, timer tick, idle, PIP, domain, CBS
+  scheduler: selection, switch, wake, timer tick, idle, domain, CBS
   (`PerCoreCbs`), WCRT (`PerCoreWcrt`), plus
-  `Scheduler/Invariant/PerCore*.lean` and
-  `Scheduler/PriorityInheritance/PerCore.lean`.
+  `Scheduler/Invariant/PerCore*.lean`.
 - `SeLe4n/Kernel/IPC/CrossCore/` + `IPC/Invariant/PerCoreBundle*.lean` —
   SM6 cross-core IPC: endpoint call/reply, notification signal,
   cancellation, and the `ipcInvariantFull_perCore` bundle.
@@ -181,10 +180,10 @@ inventory was written:
   - Re-export hub: `SeLe4n/Kernel/RadixTree.lean`.
 - `SeLe4n/Kernel/SchedContext/` — scheduling context subsystem (WS-Z, v0.23.0–v0.23.20):
   - `Types.lean` — `SchedContextId`, `Budget`, `Period`, `Bandwidth`, `ReplenishmentEntry`, `SchedContext`, `SchedContextBinding` (unbound/bound/donated), BEq instances.
-  - `Budget.lean` — CBS budget operations: `consumeBudget`, replenishment scheduling/processing, `cbsBudgetCheck`, `admissionCheck`.
+  - `Budget.lean` — seL4-MCS's refill operations: `refillBudgetCheck`, `releaseReadyHead`, `refillUnblockCheck`, `refillNew`, `refillUpdate`.
   - `ReplenishQueue.lean` — sorted replenishment queue: `insert`, `popDue`, `remove`, `hasDue` with `pairwiseSortedBy` invariant.
   - `Operations.lean` — `schedContextConfigure` (invoked on a per-core SchedControl capability), `schedContextBind`, `schedContextUnbind`.
-  - `PriorityManagement.lean` — D2: `setPriorityOp`, `setMCPriorityOp`, MCP authority validation, run queue migration on priority change.
+  - `PriorityManagement.lean` — D2: MCP authority validation, the priority write and the run-queue re-bucket behind `setPriorityOnCore` / `setMCPriorityOnCore` (`PriorityManagementPerCore.lean`).
   - `Invariant/Defs.lean` — `budgetWithinBounds`, `replenishmentListWellFormed`, `schedContextWellFormed`, `replenishmentAmountsBounded`, preservation proofs, bandwidth theorems.
   - `Invariant/Preservation.lean` — operation-level preservation theorems for Z5 operations.
   - `Invariant/PriorityPreservation.lean` — D2: transport lemmas, `authority_nonEscalation` proofs for priority ops.
@@ -278,15 +277,11 @@ inventory was written:
 - `SeLe4n/Kernel/Scheduler/Invariant.lean`
   - M1 component invariants and scheduler bundle alias.
 - `SeLe4n/Kernel/Scheduler/Operations.lean` (re-export hub)
-  - `Operations/Selection.lean` — EDF predicates, thread selection, candidate ordering.
-  - `Operations/Core.lean` — core transitions (`schedule`, `handleYield`, `timerTick`).
+  - `Operations/Selection.lean` — thread selection and candidate ordering.
+  - `Operations/Core.lean` — core transitions (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`).
   - `Operations/Preservation.lean` — scheduler invariant preservation theorems.
-- `SeLe4n/Kernel/Scheduler/PriorityInheritance/` — D4: Priority Inheritance Protocol (WS-AB, v0.24.8–v0.25.0):
-  - `BlockingGraph.lean` — blocking relation, chain walk, `blockingAcyclic`, chain depth bounded by `objectIndex.length`.
-  - `Compute.lean` — `computeMaxWaiterPriority`.
-  - `Propagate.lean` — `updatePipBoostOnCore` (and `updatePipBoost`, its boot-core instance since v0.35.66), `propagatePriorityInheritance`, `revertPriorityInheritance`.
-  - `Preservation.lean` — 16 frame lemmas (scheduler, IPC, cross-subsystem).
-  - `BoundedInversion.lean` — `pip_bounded_inversion`, `wcrt_parametric_bound`, determinism.
+- `SeLe4n/Kernel/Scheduler/ReadyTable.lean`, `RunQueueThreadLinks.lean`, `ReadyQueueWalk.lean` — each core's ready queues: the table with its bitmap, the links through the TCBs, and the reading along them.
+- `SeLe4n/Kernel/Scheduler/CoreDispatch.lean` — the reschedule SGIs a step owes other cores.
 - `SeLe4n/Kernel/Scheduler/Liveness/` — D5: Bounded Latency Theorem (WS-AB, v0.25.0–v0.25.1):
   - `TraceModel.lean` — `SchedulerStep` inductive, `SchedulerTrace`, query predicates.
   - `TimerTick.lean` — budget monotonicity, preemption bounds.
@@ -294,7 +289,7 @@ inventory was written:
   - `Yield.lean` — yield/rotation semantics, FIFO progress bounds.
   - `BandExhaustion.lean` — priority-band exhaustion analysis.
   - `DomainRotation.lean` — domain rotation bounds.
-  - `WCRT.lean` — `wcrtBound_unfold` / `bounded_scheduling_latency_exists`: WCRT = D×L\_max + N×(B+P), PIP enhancement.
+  - `WCRT.lean` — `wcrtBound_unfold` / `bounded_scheduling_latency_exists`: WCRT = D×L\_max + N×(B+P).
 
 ### Capability subsystem
 
@@ -422,7 +417,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
   - `Operations/CleanupPreservation.lean` — cleanup preservation theorems, `detachCNodeSlots`, `lifecyclePreRetypeCleanup` (the destroy cleanup, kept with no live caller since `v0.36.125`), AN4-G.2 `lifecycleCleanupPipeline` wrapper.
   - `Operations/ScrubAndUntyped.lean` — `CarveRequest` (every object kind, at seL4's size and alignment), `UntypedStage`, `untypedRetypeObject` + capacity / freshness / alignment / per-kind / authority-first theorems.
   - `Operations/RetypeWrappers.lean` — the ASID shootdown round fold and the carve-scrub cache-maintenance discharge (the in-place retype's production wrappers were deleted at `v0.36.125`).
-- `SeLe4n/Kernel/Lifecycle/Suspend.lean` — D1: `suspendThread`/`resumeThread` with run-queue cleanup and state transitions.
+- `SeLe4n/Kernel/Lifecycle/Suspend.lean` — D1: `resumeThreadOnCore` and the teardown steps of `suspendThreadOnCore`, with run-queue cleanup and state transitions.
 - `SeLe4n/Kernel/Lifecycle/Invariant.lean`
   - step-3 lifecycle invariant components and bundle layering,
   - AN4-B (H-03): the redundant `lifecycleIdentityNoTypeAliasConflict` conjunct (derivable in one step from `lifecycleIdentityTypeExact` via lookup determinism) was removed; `lifecycleIdentityAliasingInvariant` is now an `abbrev` for the exactness witness. The capability-reference side of the bundle was retired at v0.35.78 — every predicate in it was stated over a reader that read the object store, so each was a tautology — and `lifecycleInvariantBundle` is the exactness witness alone.

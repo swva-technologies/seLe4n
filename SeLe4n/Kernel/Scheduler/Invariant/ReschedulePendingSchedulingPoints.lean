@@ -28,7 +28,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance (scheduleLocalSuccessor dispatchVacatedCore
+open SeLe4n.Kernel.CoreDispatch (scheduleLocalSuccessor dispatchVacatedCore
   deferResidentElsewhere settleResidencyOnCore pokeReleasedResident_objects
   pokeReleasedResident_scheduler pokeReleasedResident_flag_mono pokeReleasedResident_machine)
 
@@ -162,6 +162,18 @@ theorem clearReschedulePendingOnCore_stepCovers (e : CoreId) (st : SystemState) 
     have hne : e ≠ c := Ne.symm hc
     simp [SystemState.clearReschedulePendingOnCore, SchedulerState.clearReschedulePendingOnCore_reschedulePendingOnCore_ne _ _ _ hne]
 
+/-- The end of an empty scheduling point on the executing core covers. -/
+theorem parkUnfundedHeadOnCore_stepCovers (e : CoreId) (st : SystemState) :
+    stepCovers e st (parkUnfundedHeadOnCore st e) :=
+  stepCovers_of_local_slots
+    (schedKeyView_of_objectsAgreeOffRunLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st e))
+    (budgetEligibleView_of_objectsAgreeOffRunLinks
+      (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st e))
+    (fun c _ _ ht => parkUnfundedHeadOnCore_queuedOn st e c ht)
+    fun c hc => by
+      have hne : e ≠ c := Ne.symm hc
+      simp [parkUnfundedHeadOnCore_reschedulePendingOnCore_ne st e c hne]
+
 /-- The drop of an out-of-domain incumbent re-queues it and clears the slot, all
 on its own core. -/
 theorem dropCurrentOnCore_stepCovers (e : CoreId) (st : SystemState)
@@ -187,8 +199,8 @@ theorem handleRescheduleSgiOnCore_stepCovers (e : CoreId) (st st' : SystemState)
   · split at h
     · injection h with h; subst h
       exact stepCovers_trans (dropCurrentOnCore_stepCovers e st hInv)
-        (clearReschedulePendingOnCore_stepCovers e _)
-    · injection h with h; subst h; exact clearReschedulePendingOnCore_stepCovers e st
+        (parkUnfundedHeadOnCore_stepCovers e _)
+    · injection h with h; subst h; exact parkUnfundedHeadOnCore_stepCovers e st
   · split at h
     · split at h
       · injection h with h; subst h
@@ -198,15 +210,15 @@ theorem handleRescheduleSgiOnCore_stepCovers (e : CoreId) (st st' : SystemState)
       · split at h
         · injection h with h; subst h
           exact stepCovers_trans (dropCurrentOnCore_stepCovers e st hInv)
-            (clearReschedulePendingOnCore_stepCovers e _)
-        · injection h with h; subst h; exact clearReschedulePendingOnCore_stepCovers e st
+            (parkUnfundedHeadOnCore_stepCovers e _)
+        · injection h with h; subst h; exact parkUnfundedHeadOnCore_stepCovers e st
     · injection h with h; subst h; exact clearReschedulePendingOnCore_stepCovers e st
 
 /-- The commit's local successor covers, whichever caller the seam captured. -/
 theorem scheduleLocalSuccessorFrom_stepCovers (e : CoreId) (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (hInv : post.objects.invExt) :
-    stepCovers e post (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    stepCovers e post (CoreDispatch.scheduleLocalSuccessorFrom caller? post e) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -304,7 +316,7 @@ thread is a machine write on core `e`, and the poke of the released thread's
 queue core only raises that core's flag. -/
 theorem settleRecord_stepCovers (e : CoreId) (Y : SystemState) (r : Option SeLe4n.ThreadId)
     (o n : UInt64) :
-    stepCovers e Y (PriorityInheritance.pokeReleasedResident
+    stepCovers e Y (CoreDispatch.pokeReleasedResident
       { Y with machine := Y.machine.setResidentOnCore e r } e o n) :=
   stepCovers_trans
     (stepCovers_of_scheduler_eq_residentKept (post := { Y with machine := Y.machine.setResidentOnCore e r })
@@ -402,8 +414,8 @@ theorem dropReturnedContextCaller_stepCovers (e : CoreId) (returnable : Bool)
 
 theorem scheduleLocalSuccessorFrom_preserves_objects_invExt (e : CoreId)
     (caller? : Option SeLe4n.ThreadId) (post : SystemState) (hInv : post.objects.invExt) :
-    (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e).objects.invExt := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    (CoreDispatch.scheduleLocalSuccessorFrom caller? post e).objects.invExt := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -419,7 +431,7 @@ theorem syscallCommitTail_stepCovers (e : CoreId) (returnable : Bool)
     (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (o : Architecture.SyscallOutcome) (hInv : post.objects.invExt) :
     stepCovers e post (settleResidencyOnCore
-      (PriorityInheritance.scheduleLocalSuccessorFrom caller?
+      (CoreDispatch.scheduleLocalSuccessorFrom caller?
         (dropReturnedContextCaller returnable caller?
           (Architecture.stageCallerReturnFor caller? post e o) e) e) e) := by
   obtain ⟨hStage, hStageInv⟩ := stageCallerReturnFor_stepCovers e caller? post o hInv
@@ -451,21 +463,14 @@ theorem scheduleEffectiveOnCore_stepCovers (e : CoreId) (st st' : SystemState)
   split at h
   · cases h
   · cases h
-    refine stepCovers_trans hS (stepCovers_of_local_slots
-      (schedKeyView_of_objectsAgreeOffRunLinks
-        (.trans (.of_objects_eq (SystemState.clearReschedulePendingOnCore_objects _ _))
-          (idleFallbackOnCore_objectsAgreeOffRunLinks _ e)))
+    refine stepCovers_trans hS (stepCovers_trans (stepCovers_of_local_slots
+      (schedKeyView_of_objectsAgreeOffRunLinks (idleFallbackOnCore_objectsAgreeOffRunLinks _ e))
       (budgetEligibleView_of_objectsAgreeOffRunLinks
-        (.trans (.of_objects_eq (SystemState.clearReschedulePendingOnCore_objects _ _))
-          (idleFallbackOnCore_objectsAgreeOffRunLinks _ e)))
-      (fun c _ t ht => idleFallbackOnCore_queuedOn_imp _ e c t
-        (by rwa [(SystemState.RunCoresAgree.of_objects
-          (SystemState.clearReschedulePendingOnCore_objects _ _)).queuedOn] at ht)) ?_)
+        (idleFallbackOnCore_objectsAgreeOffRunLinks _ e))
+      (fun c _ t ht => idleFallbackOnCore_queuedOn_imp _ e c t ht) ?_)
+      (parkUnfundedHeadOnCore_stepCovers e _))
     intro c hc
     have hne : e ≠ c := Ne.symm hc
-    simp only [SystemState.clearReschedulePendingOnCore,
-      SchedulerState.clearReschedulePendingOnCore_currentOnCore,
-      SchedulerState.clearReschedulePendingOnCore_reschedulePendingOnCore_ne _ _ _ hne]
     unfold idleFallbackOnCore
     split
     · simp [dispatchIdleOnCore, hne]

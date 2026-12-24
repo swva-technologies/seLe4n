@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
 import SeLe4n.Kernel.IPC.Invariant.PerCoreBundlePreservation
@@ -69,7 +70,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
 /-- The key-change hook writes a flag or nothing. -/
 theorem markKeyChangeFor_preserves_ipcInvariantFull (st : SystemState)
-    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId)
     (h : ipcInvariantFull st) : ipcInvariantFull (markKeyChangeFor st tid k) :=
   ipcInvariantFull_of_objects_eq (markKeyChangeFor_objects _ _ _)
     h
@@ -99,6 +100,13 @@ theorem clearReschedulePendingOnCore_preserves_ipcInvariantFull (st : SystemStat
     (c : CoreId) (h : ipcInvariantFull st) :
     ipcInvariantFull (st.clearReschedulePendingOnCore c) :=
   ipcInvariantFull_of_objects_eq (st := st) rfl h
+
+/-- The end of an empty scheduling point writes run-queue links and a flag. -/
+theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
+    (c : CoreId) (h : ipcInvariantFull st) :
+    ipcInvariantFull (parkUnfundedHeadOnCore st c) :=
+  ipcInvariantFull_of_objectsAgreeOffRunLinks
+    (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c) h
 
 -- ============================================================================
 -- §2  Service-registry arms (`.serviceRegister`, `.serviceRevoke`)
@@ -554,12 +562,12 @@ theorem storeObject_tcb_preserveReplyLinkFields_preserves_replyCallerLinkage
     obtain ⟨tcb0, hTcb0, hRO0, hBlk0⟩ := hInv.1.2 rid r tid ((hReplyFrame rid r).mp hr') hrc
     obtain ⟨tcb', hTcb', hROeq, hIpcEq⟩ :=
       hFwd tid tcb0 ((getTcb?_eq_some_iff st tid tcb0).mpr hTcb0)
-    obtain ⟨ep, rt, hIpc⟩ := hBlk0
+    obtain ⟨ep, hIpc⟩ := hBlk0
     exact ⟨tcb', (getTcb?_eq_some_iff st' tid tcb').mp hTcb', hROeq.trans hRO0,
-      ⟨ep, rt, hIpcEq.trans hIpc⟩⟩
-  · intro tid tcb ep rt hTcb' hBlk
+      ⟨ep, hIpcEq.trans hIpc⟩⟩
+  · intro tid tcb ep hTcb' hBlk
     obtain ⟨tcb0, hTcb0, hRO0, hIpc0⟩ := hBack tid tcb ((getTcb?_eq_some_iff st' tid tcb).mpr hTcb')
-    obtain ⟨rid, hRid⟩ := hInv.2 tid tcb0 ep rt ((getTcb?_eq_some_iff st tid tcb0).mp hTcb0)
+    obtain ⟨rid, hRid⟩ := hInv.2 tid tcb0 ep ((getTcb?_eq_some_iff st tid tcb0).mp hTcb0)
       (hIpc0.trans hBlk)
     exact ⟨rid, hRO0 ▸ hRid⟩
 
@@ -1596,51 +1604,49 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
     · rename_i sc hSc
       dsimp only at hStep
       split at hStep
-      · split at hStep
-        · contradiction
-        · rename_i stStored hStore
-          have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
-            (SchedContextId.ofObjId vScId.val) sc).mp hSc
-          -- The purge writes the context's release links alone: the store it
-          -- leaves holds the context off them, with the same bound thread.
-          have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
-          have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.word⟩ hInv
-          have hObjInvCleaned :=
-            SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
-          obtain ⟨scP, hScP, hEP⟩ := hA.symm.getSchedContext?_some' hSc
-          have hInvStored := storeObject_schedContextContentUpdate_preserves_ipcInvariantFull
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
-            stStored vScId.val scP _ hObjInvCleaned hInvCleaned
-            ((SystemState.getSchedContext?_eq_some_iff _ _ scP).mp hScP) hStore
-            (by
-              have h := SeLe4n.Kernel.SchedContext.proj_eq_of_withoutRelease_eq (sc' := sc)
-                (sc := scP) (fun x : SchedContext => x.boundThread) hEP
-              exact (SchedContextOps.configuredSchedContext_boundThread _ _ _ _ _ _ _ _).trans h)
-          have hObjInvStored0 := storeObject_preserves_objects_invExt
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
-            stStored vScId.val _ hObjInvCleaned hStore
+      · contradiction
+      · rename_i stStored hStore
+        have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
+          (SchedContextId.ofObjId vScId.val) sc).mp hSc
+        -- The purge writes the context's release links alone: the store it
+        -- leaves holds the context off them, with the same bound thread.
+        have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
+        have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.word⟩ hInv
+        have hObjInvCleaned :=
+          SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
+        obtain ⟨scP, hScP, hEP⟩ := hA.symm.getSchedContext?_some' hSc
+        have hInvStored := storeObject_schedContextContentUpdate_preserves_ipcInvariantFull
+          (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
+          stStored vScId.val scP _ hObjInvCleaned hInvCleaned
+          ((SystemState.getSchedContext?_eq_some_iff _ _ scP).mp hScP) hStore
+          (by
+            have h := SeLe4n.Kernel.SchedContext.proj_eq_of_withoutRelease_eq (sc' := sc)
+              (sc := scP) (fun x : SchedContext => x.boundThread) hEP
+            exact (SchedContextOps.configuredSchedContext_boundThread _ _ _ _ _ _ _ _).trans h)
+        have hObjInvStored0 := storeObject_preserves_objects_invExt
+          (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
+          stStored vScId.val _ hObjInvCleaned hStore
+        split at hStep
+        · cases hStep
+          exact hInvStored
+        · rename_i boundTid hBound
+          -- The release placement writes release links alone (WS-ZA ZA6.4).
+          have hObjInvStored := SystemState.releasePlace_objects_invExt stStored
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hObjInvStored0
+          replace hInvStored := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
+            (.of_releaseLinks (SystemState.releasePlace_agree stStored
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩)) hInvStored
+          generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
+            stPlaced at hStep hObjInvStored hInvStored
           split at hStep
+          · rename_i boundTcb hBT
+            cases hStep
+            -- WS-ZA ZA6.4: the resume tail writes run-queue links alone.
+            refine ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
+              (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _)) ?_
+            exact markCandidacyGainFor_preserves_ipcInvariantFull _ _ _ hInvStored
           · cases hStep
             exact hInvStored
-          · rename_i boundTid hBound
-            -- The release placement writes release links alone (WS-ZA ZA6.4).
-            have hObjInvStored := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hObjInvStored0
-            replace hInvStored := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
-              (.of_releaseLinks (SystemState.releasePlace_agree stStored
-                (determineTargetCore st boundTid) ⟨vScId.val.word⟩)) hInvStored
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
-              stPlaced at hStep hObjInvStored hInvStored
-            split at hStep
-            · rename_i boundTcb hBT
-              cases hStep
-              -- WS-ZA ZA6.4: the resume tail writes run-queue links alone.
-              refine ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
-                (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _)) ?_
-              exact markCandidacyGainFor_preserves_ipcInvariantFull _ _ _ hInvStored
-            · cases hStep
-              exact hInvStored
-      · contradiction
     · contradiction
 
 /-- WS-ZA ZA6.4: `.schedContextConfigure` through a core's control: the move of
@@ -2147,10 +2153,10 @@ theorem handleRescheduleSgiOnCore_preserves_ipcInvariantFull (st : SystemState)
   · split at hStep
     · rename_i hOut
       cases hStep
-      exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _
+      exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _
         (dropCurrentOnCore_preserves_ipcInvariantFull st c hObjInv hInv)
     · cases hStep
-      exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
+      exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _ hInv
   · split at hStep
     · split at hStep
       · rename_i sSw hSw
@@ -2160,10 +2166,10 @@ theorem handleRescheduleSgiOnCore_preserves_ipcInvariantFull (st : SystemState)
       · split at hStep
         · rename_i hOut
           cases hStep
-          exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _
+          exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _
             (dropCurrentOnCore_preserves_ipcInvariantFull st c hObjInv hInv)
         · cases hStep
-          exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
+          exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _ hInv
     · cases hStep
       exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
 
@@ -2208,7 +2214,7 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   have hObjMid : (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
       (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-      (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)).objects.invExt := by
+      (determineTargetCore st tid)) tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _
       (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt
@@ -2216,15 +2222,13 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
   have hInvMid : ipcInvariantFull (markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)) :=
+        (determineTargetCore st tid)) tid tcb.schedKey) :=
     markKeyChangeFor_preserves_ipcInvariantFull _ _ _
     (migrateRunQueueBucketOnCore_preserves_ipcInvariantFull _ _ _ _
       (updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre))
   exact priorityRescheduleOnCore_preserves_ipcInvariantFull _ _ _ _ _ _
-    (PriorityInheritance.repropagateFromWaiter_preserves_objects_invExt _ _ _ _ hObjMid)
-    (PriorityInheritance.repropagateFromWaiter_preserves ipcInvariantFull _ _ _ _
-      (fun _ _ => propagatePipChainCrossCore_preserves_ipcInvariantFull _ _ _ _ hObjMid hInvMid)
-      hInvMid) hStep
+    (hObjMid)
+    hInvMid hStep
 
 /-- `.tcbSetPriority`: authority check, then the priority write and bucket
 re-key — no conjunct-read field or membership moves. -/
@@ -2757,7 +2761,7 @@ per-arm hypotheses. -/
 structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop where
   notSc : ∀ sc : SchedContext, st.objects[target]? ≠ some (.schedContext sc)
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
-    ∀ ep rt, t.ipcState ≠ .blockedOnReply ep rt
+    ∀ ep, t.ipcState ≠ .blockedOnReply ep
   tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
   tcbNoPrev : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queuePrev = none
   tcbSelfId : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.tid.toObjId = target
@@ -2850,7 +2854,7 @@ structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
     (owner : SeLe4n.ThreadId), st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.schedContextBinding = .donated scId owner → scId.toObjId ≠ target
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
-    ∀ ep rt, t.ipcState ≠ .blockedOnReply ep rt
+    ∀ ep, t.ipcState ≠ .blockedOnReply ep
   tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
   blockedRefsAvoid : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
@@ -3107,7 +3111,7 @@ private theorem retypeWrite_blockedOnReplyHasReplyObject
     (hFresh : retypeReplacementFresh newObj)
     (hInv : blockedOnReplyHasReplyObject st) :
     blockedOnReplyHasReplyObject st' := by
-  intro tid tcb ep rt hT hIpc
+  intro tid tcb ep hT hIpc
   by_cases hK : tid.toObjId = target
   · rw [hK] at hT
     obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
@@ -3115,7 +3119,7 @@ private theorem retypeWrite_blockedOnReplyHasReplyObject
     rw [hReady] at hIpc
     cases hIpc
   · rw [hNe _ hK] at hT
-    exact hInv tid tcb ep rt hT hIpc
+    exact hInv tid tcb ep hT hIpc
 
 private theorem retypeWrite_queueNextBlockingConsistent
     {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
@@ -3279,8 +3283,8 @@ private theorem retypeWrite_donationOwnerValid
     have hneSc : scId.toObjId ≠ target := hDet.scNotDonated tid tcb scId owner hT hB
     have hneOwner : owner.toObjId ≠ target := by
       intro hEq
-      obtain ⟨epId, rt, hIpc⟩ := hOBlocked
-      exact hDet.notOwner ownerTcb (hEq ▸ hOT) epId rt hIpc
+      obtain ⟨epId, hIpc⟩ := hOBlocked
+      exact hDet.notOwner ownerTcb (hEq ▸ hOT) epId hIpc
     refine ⟨⟨sc, ?_, hBound⟩, ⟨ownerTcb, ?_, hOUnbound, hOBlocked⟩⟩
     · rw [hNe _ hneSc]; exact hSc
     · rw [hNe _ hneOwner]; exact hOT
@@ -3373,7 +3377,7 @@ private theorem retypeWrite_ipcStateQueueMembershipConsistent
           exact (hDet.blockedRefsAvoid tid tcb hT).2.2 (hEq ▸ hIpc)
         exact hWitness epId tid ep hneEp hEp hWit
     | ready => trivial
-    | blockedOnReply ep rt => trivial
+    | blockedOnReply ep => trivial
     | blockedOnNotification n => trivial
 
 private theorem retypeWrite_replyCallerLinkageReciprocal
@@ -3406,8 +3410,8 @@ private theorem retypeWrite_replyCallerLinkageReciprocal
       obtain ⟨tcb, hT, hRO, hBlocked⟩ := hInv.2 rid r tid hR hCaller
       have hneT : tid.toObjId ≠ target := by
         intro hEq
-        obtain ⟨ep, rt, hIpc⟩ := hBlocked
-        exact hDet.notOwner tcb (hEq ▸ hT) ep rt hIpc
+        obtain ⟨ep, hIpc⟩ := hBlocked
+        exact hDet.notOwner tcb (hEq ▸ hT) ep hIpc
       exact ⟨tcb, by rw [hNe _ hneT]; exact hT, hRO, hBlocked⟩
 
 private theorem retypeWrite_pendingReceiveReplyWellFormed
@@ -3903,7 +3907,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
   · intro tid tcb scId owner hT' hB hEq
     obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT' hB
     exact hNoSc sc (hEq ▸ hSc)
-  · intro t' hT' ep rt hIpc
+  · intro t' hT' ep hIpc
     rw [hT] at hT'; cases hT'
     rw [threadQuiescent_ipcState hQ] at hIpc; cases hIpc
   · intro t' hT'
@@ -3944,7 +3948,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     exact hNoR r (hEq ▸ (SystemState.getReply?_eq_some_iff st rid r).mp hR)
   · rw [hT]
     simp [notificationBindingCodes, KernelObject.bindingCodes,
-      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.1]
 
 /-- A binding read off its codes names the context its context word names. -/
 theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
@@ -4505,7 +4509,7 @@ private theorem restoreToReady_getElem_eq_of_quiescent
         have h5 := hQ.noStash tcb hLk
         have h6 := (TCB.pendingFault_eq_none_iff _).1 (hNoFault tcb hLk)
         cases tcb
-        simp_all [ThreadIpcState.objectCodeOr, ThreadIpcState.replierCodeOr, ThreadIpcState.stateCode]
+        simp_all [ThreadIpcState.objectCodeOr, ThreadIpcState.stateCode]
       rw [hSame]
       have hPre : st.objects[tid.toObjId]? = some (.tcb tcb) :=
         (SystemState.getTcb?_eq_some_iff st tid tcb).mp hLk
@@ -4515,8 +4519,8 @@ private theorem restoreToReady_getElem_eq_of_quiescent
         exact hPre.symm
       · exact ObjectStore.getElem?_insert_ne st.objects _ hK hObjInv
 
-/-- The resume mid-state — IPC-field restore plus the `threadState`/`pipBoost`
-store, neither field bundle-read — preserves the bundle from a quiescent
+/-- The resume mid-state — IPC-field restore plus the `threadState`
+store, which the bundle does not read — preserves the bundle from a quiescent
 victim. -/
 private theorem resumeReadyMidState_preserves_ipcInvariantFull
     (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -4537,7 +4541,7 @@ private theorem resumeReadyMidState_preserves_ipcInvariantFull
       rw [SystemState.updateTcb_eq_of_some hLk]
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
         (Lifecycle.Suspend.restoreToReady st tid) tid t
-        { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }
+        { t with threadState := .Restart }
         hObjInv1 hInv1
         ((SystemState.getTcb?_eq_some_iff _ tid t).mp hLk)
         rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -4564,13 +4568,6 @@ theorem enqueueRunnableOnCore_preserves_ipcInvariantFull
         (hReady tcb hLk) hObjInv
       exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
 
-theorem resumeReadyMidState_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) :
-    (Lifecycle.Suspend.resumeReadyMidState st tid).objects.invExt := by
-  unfold Lifecycle.Suspend.resumeReadyMidState
-  exact SystemState.updateTcb_preserves_objects_invExt _ _ _
-    (Lifecycle.Suspend.restoreToReady_invExt st tid hObjInv)
-
 private theorem resumeReadyMidState_getTcb_ready
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
@@ -4591,10 +4588,10 @@ private theorem resumeReadyMidState_getTcb_ready
       rw [SystemState.updateTcb_eq_of_some hLk] at hT
       have hTobj := (SystemState.getTcb?_eq_some_iff _ tid tcb).mp hT
       dsimp only at hTobj
-      have hAt : ((Lifecycle.Suspend.restoreToReady st tid).objects.insert tid.toObjId (KernelObject.tcb { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }))[tid.toObjId]? = some (KernelObject.tcb { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }) := by
+      have hAt : ((Lifecycle.Suspend.restoreToReady st tid).objects.insert tid.toObjId (KernelObject.tcb { t with threadState := .Restart }))[tid.toObjId]? = some (KernelObject.tcb { t with threadState := .Restart }) := by
         exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
       rw [hAt] at hTobj
-      obtain rfl : ({ t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) } : TCB) = tcb := by
+      obtain rfl : ({ t with threadState := .Restart } : TCB) = tcb := by
         simpa using hTobj
       show t.ipcState = .ready
       have hPre1 := (SystemState.getTcb?_eq_some_iff _ tid t).mp hLk
@@ -4954,10 +4951,10 @@ private theorem clearPendingState_getElem_eq_of_quiescent
 
 /-- The suspend-tail scheduling point: at most one reschedule handler run. -/
 private theorem suspendRescheduleOnCore_preserves_ipcInvariantFull
-    (st st' : SystemState) (home ec : CoreId) (wasCur localDeboosted : Bool)
+    (st st' : SystemState) (home ec : CoreId) (wasCur : Bool)
     (sgi : Option (CoreId × Concurrency.SgiKind))
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hStep : Lifecycle.Suspend.suspendRescheduleOnCore st home ec wasCur localDeboosted = .ok (st', sgi)) :
+    (hStep : Lifecycle.Suspend.suspendRescheduleOnCore st home ec wasCur = .ok (st', sgi)) :
     ipcInvariantFull st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at hStep
   split at hStep
@@ -4968,24 +4965,10 @@ private theorem suspendRescheduleOnCore_preserves_ipcInvariantFull
           cases hStep
           exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
       | error e => rw [hRes] at hStep; cases hStep
-    · split at hStep
-      · cases hRes : handleRescheduleSgiOnCore st ec with
-        | ok st4 =>
-            rw [hRes] at hStep
-            cases hStep
-            exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
-        | error e => rw [hRes] at hStep; cases hStep
-      · cases hStep
-        exact hInv
-  · split at hStep
-    · cases hRes : handleRescheduleSgiOnCore st ec with
-      | ok st4 =>
-          rw [hRes] at hStep
-          cases hStep
-          exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
-      | error e => rw [hRes] at hStep; cases hStep
     · cases hStep
       exact hInv
+  · cases hStep
+    exact hInv
 
 /-- The bound-donation cancel, read through a **view** of the thread: the
 binding the cancel matches on is `tcbV`'s, while the TCB it rewrites is the
@@ -5314,8 +5297,7 @@ theorem schedContextYieldToOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedCo
         · exact hC _ hO2 hI2
 
 /-- `.tcbSuspend` (dispatch arm): the whole per-core suspension pipeline —
-the IPC cancel (inert on a quiescent victim), PIP revert (empty for a `.ready`
-victim), the placement deschedule, pending-state clear, deactivation store, the
+the IPC cancel (inert on a quiescent victim), the placement deschedule, pending-state clear, deactivation store, the
 release removal (release links alone), the yield-link cancel and the local
 scheduling point — preserves `ipcInvariantFull`.  WS-ZA ZA6.33: seL4's
 `suspend` neither unbinds the victim's context nor returns a loan, so no binding
@@ -5345,14 +5327,9 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
       · have hReady := hQ.ready tcb hLk
         have hC : Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = st := by
           rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply _ _ _
-            (by rw [hReady]; intro _ _ h; cases h)]
+            (by rw [hReady]; intro _ h; cases h)]
           exact cancelIpcBlocking_ready_id st vtid.val tcb hReady
         rw [hC] at hStep
-        have hBS : PriorityInheritance.blockingServer st vtid.val = none := by
-          unfold PriorityInheritance.blockingServer
-          simp [hLk, hReady]
-        rw [hBS] at hStep
-        dsimp only at hStep
         unfold Lifecycle.Suspend.clearPendingStateValid at hStep
         have hShapeD : ∀ tcbX : TCB, st.getTcb? vtid.val = some tcbX →
             tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧
@@ -5369,7 +5346,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
         have hInvR := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
           (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree _ vtid.val)) hInvI
         have hObjInvR := Lifecycle.Suspend.releaseRemoveThread_objects_invExt _ vtid.val hObjInvI
-        exact suspendRescheduleOnCore_preserves_ipcInvariantFull _ st' _ ec _ _ sgi
+        exact suspendRescheduleOnCore_preserves_ipcInvariantFull _ st' _ ec _ sgi
           (SystemState.cancelYieldTo_preserves_objects_invExt _ _ hObjInvR)
           (cancelYieldTo_preserves_ipcInvariantFull _ _ hObjInvR hInvR) hStep
 

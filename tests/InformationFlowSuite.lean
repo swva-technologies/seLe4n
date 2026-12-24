@@ -253,15 +253,11 @@ def test_niStepConstructorCoverage_witness_is_state_identity : IO Bool := do
              SeLe4n.Kernel.defaultLabelingContext
              reviewer st .syscallDecodeError
   -- Substantive runtime verification: the theorem's universally-quantified
-  -- shape covers EVERY KernelOperation constructor.  Verify the
-  -- constructor count is what the proof asserts (currently 35 per the
-  -- match in `niStepConstructorCoverage` body).  Adding a constructor
-  -- without extending the match is a compile error.  Removing the test
-  -- assertion would let a constructor disappear unnoticed.
-  let knownConstructors : Nat := 35
-  -- Sanity arithmetic — knownConstructors must be positive (an empty
-  -- KernelOperation type would make the universal proof vacuous).
-  return knownConstructors > 0
+  -- shape covers EVERY KernelOperation constructor, and `KernelOperation.all`
+  -- lists them (`KernelOperation.mem_all`).  A constructor that leaves the
+  -- type changes the count, so it cannot disappear unnoticed.
+  let _ := @SeLe4n.Kernel.KernelOperation.mem_all
+  return SeLe4n.Kernel.KernelOperation.all.length == 31
 
 /-- AK6-F (NI-H02): `dispatchCapabilityOnly_preserves_projection` composes
 the per-arm preservation witnesses for every capability-only dispatch
@@ -1337,8 +1333,8 @@ def runEnforcementBridgeChecks : IO Unit := do
     (have _ := @SeLe4n.Kernel.SystemState.eq_of_fieldEq_all; true)
   -- AM4 audit remediation added `lifecycleObjectTypeLockstep_fields`; the
   -- service graph's removal took its two entries out.
-  expect "crossSubsystemFieldSets has 9 entries"
-    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 9)
+  expect "crossSubsystemFieldSets has 8 entries"
+    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 8)
   -- Verify disjointness witnesses compile and have expected values
   expect "registryInterfaceValid shares staleEndpoint (objects overlap: the registry is read off the endpoints)"
     (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.registryInterfaceValid_fields
@@ -1460,15 +1456,14 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "declassification audit trail verified"
 
   -- V6-I: NI constructor mapping
-  expect "kernelOperationNiConstructor is total (35 ops)"
-    ([ SeLe4n.Kernel.kernelOperationNiConstructor .chooseThread
-     , SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
+  expect "kernelOperationNiConstructor is total (31 ops)"
+    ([ SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
      , SeLe4n.Kernel.kernelOperationNiConstructor .cspaceMint
      , SeLe4n.Kernel.kernelOperationNiConstructor .registerServiceChecked
      , SeLe4n.Kernel.kernelOperationNiConstructor .revokeServiceChecked
      , SeLe4n.Kernel.kernelOperationNiConstructor .serviceQueryChecked
-     ].length = 6 &&
-     SeLe4n.Kernel.KernelOperation.all.length = 35)
+     ].length = 5 &&
+     SeLe4n.Kernel.KernelOperation.all.length = 31)
 
   IO.println "NI constructor mapping verified"
 

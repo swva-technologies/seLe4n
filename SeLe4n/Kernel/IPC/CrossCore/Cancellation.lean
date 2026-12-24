@@ -44,7 +44,7 @@ lock-set discipline:
   followed by the placement deschedule + remote poke — definitionally
   `descheduleThread` on the reclaim-complete teardown
   (`cancelIpcBlockingOnCore_eq_reclaimed_deschedule`).  This is the G2+G4+G7 slice
-  of `suspendThread` generalised across cores: on a single core G4's
+  of the suspend, across cores: on a single core G4's
   `removeRunnable` is bootCore-pinned and G7 reschedules locally; across cores
   the deschedule must target the core the victim is actually on and an
   actively-running remote victim must be interrupted.  The footprint is
@@ -377,7 +377,7 @@ theorem descheduleThread_independent_of_other_core
 -- in the `SeLe4n.Kernel` namespace — so every reference in the tree is untouched.
 --
 -- The move is this project's *a shared answer must be reachable from every asker*
--- rule, not tidying.  The single-core `Lifecycle.Suspend.suspendThread`'s G2 needs
+-- rule, not tidying.  A suspend declared in `Lifecycle/Suspend.lean` needed
 -- the reclaim-complete teardown and could not see it: this module **imports**
 -- `Lifecycle/Suspend.lean`, so the second asker reached for the bare teardown and
 -- the holder strand WS-OD OD1.7 exists to prevent was reachable on it.  When a
@@ -728,7 +728,7 @@ would sever (`consumeReplyLink`) — present iff the victim is `.blockedOnReply`
 holding a live `replyObject` forward link. -/
 def cancelConsumedReply? (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
-  | .blockedOnReply _ _ => tcb.replyObject
+  | .blockedOnReply _ => tcb.replyObject
   | _ => none
 
 /-- WS-OD OD3.5: **the queue-neighbour TCBs *this arm* relinks.**
@@ -767,9 +767,6 @@ def cancelArmSpliceNeighbors? (tcb : TCB) :
     Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
   if (cancelBlockedEndpoint? tcb).isSome then queueSpliceNeighbors? tcb
   else if (cancelBlockedNotification? tcb).isSome then (tcb.ntfnPrev, tcb.ntfnNext)
-  else if tcb.blockingServer?.isSome then
-    (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode,
-      SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode)
   else (none, none)
 
 /-- WS-OD OD3.5: on the arm that splices, the narrowed resolver **is** the
@@ -796,30 +793,12 @@ notification-queue links. -/
   rw [hE, h]
   rfl
 
-/-- WS-ZA ZA4.6: on the reply arm with a recorded server it is the victim's
-two reply-waiter links -- the TCBs `unlinkReplyWaiter` links past the victim. -/
-@[simp] theorem cancelArmSpliceNeighbors?_of_blockingServer (tcb : TCB)
-    (server : SeLe4n.ThreadId) (h : tcb.blockingServer? = some server) :
-    cancelArmSpliceNeighbors? tcb
-      = (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode,
-          SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode) := by
-  have hE : cancelBlockedEndpoint? tcb = none := by
-    unfold TCB.blockingServer? at h; unfold cancelBlockedEndpoint?
-    split at h <;> simp_all
-  have hN : cancelBlockedNotification? tcb = none := by
-    unfold TCB.blockingServer? at h; unfold cancelBlockedNotification?
-    split at h <;> simp_all
-  unfold cancelArmSpliceNeighbors?
-  rw [hE, hN, h]
-  rfl
-
 /-- WS-OD OD3.5: and on every other arm it is empty. -/
 @[simp] theorem cancelArmSpliceNeighbors?_of_unqueued (tcb : TCB)
-    (h : cancelBlockedEndpoint? tcb = none) (hN : cancelBlockedNotification? tcb = none)
-    (hR : tcb.blockingServer? = none) :
+    (h : cancelBlockedEndpoint? tcb = none) (hN : cancelBlockedNotification? tcb = none) :
     cancelArmSpliceNeighbors? tcb = (none, none) := by
   unfold cancelArmSpliceNeighbors?
-  rw [h, hN, hR]
+  rw [h, hN]
   rfl
 
 /-- WS-SM SM6.E.3: the SchedContext a donation cancellation would write —
@@ -878,7 +857,7 @@ frame has something above it is not the innermost live caller, so no reclaim is
 resolved for it) and are declared independently because the footprint does not
 get to assume that.  The outer caller stays **read**: the pop validates it
 (`outerCallerAcceptable`) and names it as the new owner without writing its TCB.
-`lockSet_cancelIpcBlockingOnCore_size_le_thirteen` is the bound over all argument
+`lockSet_cancelIpcBlockingOnCore_size_le_ten` is the bound over all argument
 values (`lockSet_cancelIpcBlockingOnCore_size_le` is its corollary at the
 ceiling); the reachable reply-arm figure is seven since `v0.36.136`, by the two
 merges above. -/
@@ -1053,7 +1032,7 @@ theorem cancelReclaimHead?_eq_replyObject (st : SystemState)
   -- in a module downstream of this one; the two extract the same three facts.
   unfold Lifecycle.Suspend.cancelledCallerDonation? at h
   cases hIpc : tcb.ipcState with
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [hIpc] at h
     cases hRO : tcb.replyObject with
     | none => rw [hRO] at h; cases h
@@ -1086,7 +1065,7 @@ observation about reachable states.  The footprint declares them independently
 because it does not get to assume that. -/
 def cancelSplicedFrameAbove? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
-  | .blockedOnReply _ _ => tcb.replyObject.bind (replyFrameAbove? st)
+  | .blockedOnReply _ => tcb.replyObject.bind (replyFrameAbove? st)
   | _ => none
 
 /-- **WS-HP HP3.1**: the frame **below** the cancelled caller's own -- the second
@@ -1104,7 +1083,7 @@ since `v0.36.136` the removal of a contextless stack top severs the frame below
 (`severReplyFrameBelowStores`), so that write is declared. -/
 def cancelCutFrameBelow? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
-  | .blockedOnReply _ _ => tcb.replyObject.bind (replyFrameBelow? st)
+  | .blockedOnReply _ => tcb.replyObject.bind (replyFrameBelow? st)
   | _ => none
 
 /-- **WS-HP HP5.4: a reclaim and a removal are structurally exclusive** — the pop
@@ -1131,7 +1110,7 @@ theorem cancelSplicedFrameAbove?_of_donation (st : SystemState)
   unfold cancelSplicedFrameAbove?
   unfold Lifecycle.Suspend.cancelledCallerDonation? at h
   cases hIpc : tcb.ipcState with
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [hIpc] at h
     cases hRO : tcb.replyObject with
     | none => rw [hRO] at h; cases h
@@ -1159,7 +1138,7 @@ theorem cancelCutFrameBelow?_of_donation (st : SystemState)
   unfold cancelCutFrameBelow?
   unfold Lifecycle.Suspend.cancelledCallerDonation? at h
   cases hIpc : tcb.ipcState with
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [hIpc] at h
     cases hRO : tcb.replyObject with
     | none => rw [hRO] at h; cases h
@@ -1202,9 +1181,9 @@ selector every exclusivity lemma in this family reads; on any other arm the
 declared member is `none` and the removal is the identity, so there is nothing to
 contain. -/
 theorem cutFrameBelow?_mem_cancelCutFrameBelow? (st : SystemState) (tcb : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId)
+    (ep : SeLe4n.ObjId) 
     (rid above below : SeLe4n.ReplyId) (r b : Reply)
-    (hIp : tcb.ipcState = .blockedOnReply ep rt)
+    (hIp : tcb.ipcState = .blockedOnReply ep)
     (hRO : tcb.replyObject = some rid)
     (hR : st.getReply? rid = some r)
     (hAbove : replyFrameAbove? st rid = some above)
@@ -1218,8 +1197,8 @@ theorem cutFrameBelow?_mem_cancelCutFrameBelow? (st : SystemState) (tcb : TCB)
 stack top, which the removal cuts from it, is the member this arm's footprint
 declares. -/
 theorem severFrameBelow_mem_cancelCutFrameBelow? (st : SystemState) (tcb : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId) (rid below : SeLe4n.ReplyId) (r : Reply)
-    (hIp : tcb.ipcState = .blockedOnReply ep rt)
+    (ep : SeLe4n.ObjId) (rid below : SeLe4n.ReplyId) (r : Reply)
+    (hIp : tcb.ipcState = .blockedOnReply ep)
     (hRO : tcb.replyObject = some rid)
     (hR : st.getReply? rid = some r) (hNext : r.next = none) (hPrev : r.prev = some below) :
     cancelCutFrameBelow? st tcb = some below := by
@@ -1249,7 +1228,7 @@ theorem cancelledCallerDonation?_some_blockedOnReply
     {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
     {scId : SeLe4n.SchedContextId} {holder : SeLe4n.ThreadId}
     (h : Lifecycle.Suspend.cancelledCallerDonation? st tid tcb = some (scId, holder)) :
-    ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt := by
+    ∃ ep, tcb.ipcState = .blockedOnReply ep := by
   unfold Lifecycle.Suspend.cancelledCallerDonation? at h
   repeat' split at h
   all_goals simp_all
@@ -1301,7 +1280,7 @@ def lockSet_cancelIpcBlockingOnCore (st : SystemState)
       -- PR #831 review 4: the splice's neighbour-TCB writes (`queuePrev`'s
       -- `queueNext` patch + `queueNext`'s `queuePrev` patch) are footprint
       -- members, resolved from the victim's interior links.
-      lockSetExtendOpt (lockSetExtendOpt
+      lockSetExtendOpt
         (lockSetExtendOpt
           (lockSet_cancelIpcBlocking victimTid (cancelBlockedEndpoint? tcb)
             (cancelBlockedNotification? tcb) (cancelConsumedReply? tcb)
@@ -1326,18 +1305,12 @@ def lockSet_cancelIpcBlockingOnCore (st : SystemState)
           -- `.ready` arms these two extensions are `none` and the footprint
           -- stops declaring write locks on threads the operation never touches.
           ((cancelArmSpliceNeighbors? tcb).1.map (fun p => (tcbLock p, .write))))
-        ((cancelArmSpliceNeighbors? tcb).2.map (fun n => (tcbLock n, .write))))
-        -- **WS-ZA ZA4.6**: and, on the reply arm, the recorded server whose
-        -- reply-waiter head and count `unlinkReplyWaiter` rewrites.
-        (tcb.blockingServer?.map (fun s => (tcbLock s, .write)))
+        ((cancelArmSpliceNeighbors? tcb).2.map (fun n => (tcbLock n, .write)))
   | none =>
       lockSet_cancelIpcBlocking victimTid none none none none none none none none none none
 
 /-- **WS-OD OD3.5: the reply arm's resolved footprint has no endpoint-queue
-neighbour members** -- and, since **WS-ZA ZA4.6**, it declares instead the victim's
-two reply-waiter links and its recorded server, which `unlinkReplyWaiter`
-rewrites when the victim waits on a server (`rt = some _`); a victim with no
-recorded server is on no reply-waiter queue and declares none of the three.
+neighbour members.**
 
 Stated as an equation rather than as a `∉`, because a `∉` would be false for an
 accidental reason — the victim's `queuePrev` could happen to *be* the donation
@@ -1354,39 +1327,25 @@ land on the holder, its endpoint and *its* two neighbours — all four declared
 here since OD1.5. -/
 theorem lockSet_cancelIpcBlockingOnCore_replyArm_eq (st : SystemState)
     (victimTid : SeLe4n.ThreadId) (tcb : TCB) (ep : SeLe4n.ObjId)
-    (rt : Option SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
-    (hIp : tcb.ipcState = .blockedOnReply ep rt) :
+    (hIp : tcb.ipcState = .blockedOnReply ep) :
     lockSet_cancelIpcBlockingOnCore st victimTid
-      = lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt
-          (lockSet_cancelIpcBlocking victimTid none none (cancelConsumedReply? tcb)
+      = lockSet_cancelIpcBlocking victimTid none none (cancelConsumedReply? tcb)
             ((Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb).map Prod.fst)
             ((Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb).map Prod.snd)
             (cancelBelowHeadReads? st victimTid tcb).1
             (cancelBelowHeadReads? st victimTid tcb).2
             (cancelReclaimHead? st victimTid tcb)
             (cancelSplicedFrameAbove? st tcb)
-            (cancelCutFrameBelow? st tcb))
-          (rt.bind fun _ => (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode).map
-            fun p => (tcbLock p, AccessMode.write)))
-          (rt.bind fun _ => (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode).map
-            fun n => (tcbLock n, AccessMode.write)))
-          (rt.map fun s => (tcbLock s, AccessMode.write)) := by
+            (cancelCutFrameBelow? st tcb) := by
   have hE : cancelBlockedEndpoint? tcb = none := by
     unfold cancelBlockedEndpoint?; rw [hIp]
   have hN : cancelBlockedNotification? tcb = none := by
     unfold cancelBlockedNotification?; rw [hIp]
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  cases rt with
-  | none =>
-    have hR : tcb.blockingServer? = none := by unfold TCB.blockingServer?; rw [hIp]
-    simp only [hE, hN, hR, cancelArmSpliceNeighbors?_of_unqueued tcb hE hN hR,
-      Option.map_none, Option.bind_none]
-  | some server =>
-    have hR : tcb.blockingServer? = some server := by unfold TCB.blockingServer?; rw [hIp]
-    simp only [hE, hN, hR, cancelArmSpliceNeighbors?_of_blockingServer tcb server hR,
-      Option.map_some, Option.bind_some]
+  simp only [hE, hN, cancelArmSpliceNeighbors?_of_unqueued tcb hE hN, Option.map_none]
+  rfl
 
 /-- **WS-OD OD3.5**: …and the arm that *does* splice keeps both members.  The
 narrowing is a change of *which arm* declares them, not a removal: on an
@@ -1401,8 +1360,6 @@ theorem lockSet_cancelIpcBlockingOnCore_endpointArm_covers_prev (st : SystemStat
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedEndpoint tcb ep hE, queueSpliceNeighbors?,
     hPrev]
-  -- WS-ZA ZA4.6: the recorded server's member sits outside.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
 /-- **WS-OD OD3.5**: and the successor's. -/
@@ -1416,8 +1373,6 @@ theorem lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next (st : SystemStat
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedEndpoint tcb ep hE, queueSpliceNeighbors?,
     hNext]
-  -- WS-ZA ZA4.6: the recorded server's member sits outside.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- WS-ZA ZA4.4: the notification arm declares the victim's queue predecessor,
@@ -1431,8 +1386,6 @@ theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_prev (st : System
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN, hPrev]
-  -- WS-ZA ZA4.6: the recorded server's member sits outside.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
 /-- WS-ZA ZA4.4: and its successor, whose predecessor link the unlink rewrites. -/
@@ -1445,49 +1398,6 @@ theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_next (st : System
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN, hNext]
-  -- WS-ZA ZA4.6: the recorded server's member sits outside.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
-  exact LockSet.mem_insertOrMerge_write_self _ _
-
-/-- **WS-ZA ZA4.6**: the reply arm with a recorded server declares that server,
-whose reply-waiter head and count `unlinkReplyWaiter` rewrites. -/
-theorem lockSet_cancelIpcBlockingOnCore_replyArm_covers_server (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (server : SeLe4n.ThreadId)
-    (hT : st.getTcb? victimTid = some tcb)
-    (hR : tcb.blockingServer? = some server) :
-    (tcbLock server, AccessMode.write)
-      ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
-  unfold lockSet_cancelIpcBlockingOnCore
-  rw [hT]
-  simp only [hR]
-  exact LockSet.mem_insertOrMerge_write_self _ _
-
-/-- **WS-ZA ZA4.6**: and the victim's reply-waiter predecessor, whose successor
-link the unlink rewrites. -/
-theorem lockSet_cancelIpcBlockingOnCore_replyArm_covers_prev (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (server p : SeLe4n.ThreadId)
-    (hT : st.getTcb? victimTid = some tcb)
-    (hR : tcb.blockingServer? = some server)
-    (hPrev : SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode = some p) :
-    (tcbLock p, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
-  unfold lockSet_cancelIpcBlockingOnCore
-  rw [hT]
-  simp only [cancelArmSpliceNeighbors?_of_blockingServer tcb server hR, hPrev]
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
-
-/-- **WS-ZA ZA4.6**: and its successor, whose predecessor link the unlink
-rewrites. -/
-theorem lockSet_cancelIpcBlockingOnCore_replyArm_covers_next (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (server x : SeLe4n.ThreadId)
-    (hT : st.getTcb? victimTid = some tcb)
-    (hR : tcb.blockingServer? = some server)
-    (hNext : SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode = some x) :
-    (tcbLock x, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
-  unfold lockSet_cancelIpcBlockingOnCore
-  rw [hT]
-  simp only [cancelArmSpliceNeighbors?_of_blockingServer tcb server hR, hNext]
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- **WS-OD (`v0.35.4`)**: the three reply-stack objects the donated arm's pop
@@ -1643,8 +1553,7 @@ theorem lockSet_cancelIpcBlockingOnCore_correct (st : SystemState)
   unfold lockSet_cancelIpcBlockingOnCore
   cases st.getTcb? victimTid with
   | some tcb =>
-      -- PR #831 review 4: the neighbour-TCB extensions (and, since WS-ZA ZA4.6,
-      -- the recorded server) are `.tcb`-kind writes, permitted for `.tcbSuspend`.
+      -- PR #831 review 4: the neighbour-TCB extensions are `.tcb`-kind writes, permitted for `.tcbSuspend`.
       have hTcb : ∀ (o : Option SeLe4n.ThreadId) pp,
           o.map (fun x => (tcbLock x, AccessMode.write)) = some pp →
             pp.fst.kind ∈ permittedKinds .tcbSuspend := by
@@ -1658,9 +1567,8 @@ theorem lockSet_cancelIpcBlockingOnCore_correct (st : SystemState)
           rw [tcbLock_kind]; decide
       exact lockSet_consistent_extendOpt _ _ _
         (lockSet_consistent_extendOpt _ _ _
-          (lockSet_consistent_extendOpt _ _ _
-            (lockSet_consistent_cancelIpcBlocking victimTid _ _ _ _ _ _ _ _ _ _)
-            (hTcb _)) (hTcb _)) (hTcb _)
+          (lockSet_consistent_cancelIpcBlocking victimTid _ _ _ _ _ _ _ _ _ _)
+          (hTcb _)) (hTcb _)
   | none =>
       exact lockSet_consistent_cancelIpcBlocking victimTid none none none none none none
         none none none none
@@ -1973,9 +1881,9 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_victim (st : SystemState)
       ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   split
-  · iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_victim_tcb_write_mem _ _ _ _ _ _ _ _ _ _ _
-  · exact lockSet_cancelIpcBlocking_victim_tcb_write_mem _ _ _ _ _ _ _ _ _ _ _
+  · iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_victim_tcb_write_mem ..
+  · exact lockSet_cancelIpcBlocking_victim_tcb_write_mem ..
 
 /-- WS-OD (`v0.35.4`): the blocked endpoint's write lock, on the endpoint arm. -/
 theorem lockSet_cancelIpcBlockingOnCore_covers_blockedEndpoint (st : SystemState)
@@ -1986,8 +1894,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_blockedEndpoint (st : SystemState
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hE]
-  iterate 3 apply mem_write_lockSetExtendOpt
-  exact lockSet_cancelIpcBlocking_blocked_endpoint_write_mem _ _ _ _ _ _ _ _ _ _ _
+  iterate 2 apply mem_write_lockSetExtendOpt
+  exact lockSet_cancelIpcBlocking_blocked_endpoint_write_mem ..
 
 /-- WS-OD (`v0.35.4`): the blocked notification's, on the notification arm. -/
 theorem lockSet_cancelIpcBlockingOnCore_covers_blockedNotification (st : SystemState)
@@ -1998,8 +1906,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_blockedNotification (st : SystemS
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hN]
-  iterate 3 apply mem_write_lockSetExtendOpt
-  exact lockSet_cancelIpcBlocking_blocked_notification_write_mem _ _ _ _ _ _ _ _ _ _ _
+  iterate 2 apply mem_write_lockSetExtendOpt
+  exact lockSet_cancelIpcBlocking_blocked_notification_write_mem ..
 
 /-- WS-OD (`v0.35.4`): the consumed Reply's, on the reply arm. -/
 theorem lockSet_cancelIpcBlockingOnCore_covers_consumedReply (st : SystemState)
@@ -2010,8 +1918,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_consumedReply (st : SystemState)
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hR]
-  iterate 3 apply mem_write_lockSetExtendOpt
-  exact lockSet_cancelIpcBlocking_consumed_reply_write_mem _ _ _ _ _ _ _ _ _ _ _
+  iterate 2 apply mem_write_lockSetExtendOpt
+  exact lockSet_cancelIpcBlocking_consumed_reply_write_mem ..
 
 /-- **WS-OD (`v0.35.4`)**: **the reclaim's writes are declared** — the context
 handed back, the holder it is taken from, the state-level lock the index
@@ -2040,20 +1948,20 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_reclaim (st : SystemState)
   simp only [hRes, Option.map_some, cancelBelowHeadReads?_of_donation st victimTid tcb scId holder hRes,
     cancelReclaimHead?_of_donation st victimTid tcb scId holder hRes]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_returned_donation_sc_write_mem _ _ _ _ _ _ _ _ _ _ _
-  · iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_donation_holder_tcb_write_mem _ _ _ _ _ _ _ _ _ _ _
-  · iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_stateLevel_write_mem _ _ _ _ _ _ _ _ _ _ _
+  · iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_returned_donation_sc_write_mem ..
+  · iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_donation_holder_tcb_write_mem ..
+  · iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_stateLevel_write_mem ..
   · intro head hHead
     rw [hHead]
-    iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_reclaim_head_write_mem _ _ _ _ _ _ _ _ _ _ _
+    iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_reclaim_head_write_mem ..
   · intro below hBelow
     rw [hBelow]
-    iterate 3 apply mem_write_lockSetExtendOpt
-    exact lockSet_cancelIpcBlocking_below_head_write_mem _ _ _ _ _ _ _ _ _ _ _
+    iterate 2 apply mem_write_lockSetExtendOpt
+    exact lockSet_cancelIpcBlocking_below_head_write_mem ..
 
 /-- WS-OD (`v0.35.4`): the outer caller the reclaim validates is a declared key. -/
 theorem lockSet_cancelIpcBlockingOnCore_covers_outerCaller_key (st : SystemState)
@@ -2067,7 +1975,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_outerCaller_key (st : SystemState
   rw [hT]
   simp only [hRes, Option.map_some, cancelBelowHeadReads?_of_donation st victimTid tcb scId holder hRes,
     cancelReclaimHead?_of_donation st victimTid tcb scId holder hRes, hOuter]
-  iterate 3 apply containsKey_lockSetExtendOpt_of_containsKey
+  iterate 2 apply containsKey_lockSetExtendOpt_of_containsKey
   exact lockSet_cancelIpcBlocking_outer_caller_containsKey _ _ _ _ _ _ _ _ _ _ _
 
 /-- WS-OD (`v0.35.4`): the frame above the cut, which the splice rewrites, is a
@@ -2081,8 +1989,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_splicedFrameAbove (st : SystemSta
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hA]
-  iterate 3 apply mem_write_lockSetExtendOpt
-  exact lockSet_cancelIpcBlocking_spliced_frame_above_write_mem _ _ _ _ _ _ _ _ _ _ _
+  iterate 2 apply mem_write_lockSetExtendOpt
+  exact lockSet_cancelIpcBlocking_spliced_frame_above_write_mem ..
 
 /-- **WS-HP HP3.4**: and the frame the splice re-links *below* the cut is one too
 — the resolved coverage theorem this family carries for every member, tying the
@@ -2099,8 +2007,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_splicedFrameBelow (st : SystemSta
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hB]
-  iterate 3 apply mem_write_lockSetExtendOpt
-  exact lockSet_cancelIpcBlocking_spliced_frame_below_write_mem _ _ _ _ _ _ _ _ _ _ _
+  iterate 2 apply mem_write_lockSetExtendOpt
+  exact lockSet_cancelIpcBlocking_spliced_frame_below_write_mem ..
 
 -- ============================================================================
 -- §7c  Coverage of the state-resolved donation-cancellation footprint
@@ -2556,8 +2464,7 @@ fully correct across the core boundary:
    `cancelIpcBlocking` teardown's (endpoint/notification dequeue, reply-link
    consume, TCB IPC-field clear) off the run-queue links the deschedules
    rewrite (WS-ZA ZA4.5), so every single-core teardown theorem
-   (e.g. `cancelIpcBlocking_preserves_objects_invExt` and the
-   `suspendThread_transientWindowInvariant` shape) transports to the
+   (e.g. `cancelIpcBlocking_preserves_objects_invExt`) transports to the
    cross-core composite unchanged.
 
 Until RR8.6 the placed core was the victim's *home* (`determineTargetCore`),
@@ -3028,10 +2935,7 @@ the object-store table write lock; the **run-queue** write locks of the core
 the pre-state **places** the victim on (`placedCoreOf?` — the G4 deschedule
 writes that core's queue and current slot; absent when the victim is placed
 nowhere, which is every genuinely blocked victim) and of the executing core
-(the G7 reschedule — inline after a local deschedule, and the local-
-disinheritance preemption gate `handleRescheduleSgiOnCore` may switch/re-enqueue
-under the executing core's queue when the G2b PIP revert deboosted its current
-thread, PR #831 review 3); and the replenish-queue write locks of the donation
+(the G7 reschedule — inline after a local deschedule); and the replenish-queue write locks of the donation
 arms (victim home = purge/migration source, owner home = the migration
 destination, outer home = the second pop's destination), in the plan §4.4
 cross-domain ascending order `object < runQueue < replenishQueue` with each
@@ -3060,19 +2964,6 @@ with a core already named.  Widening costs the two existing members nothing
 (`…_contains_placed_runQueue_write`, `…_contains_executing_runQueue_write`), and
 `maxLockSetSize` does not move — a `LockSet` carries no cardinality bound,
 the ceiling being the *object* domain's.
-
-**Dynamic chain extension (declared, not static — PR #831 review 3).**  The
-G2b PIP revert (`propagatePipChainCrossCore` from the captured blocking
-server) re-buckets each chain member's run queue on **that member's** home
-core (`updatePipBoostOnCore`).  The chain is state-discovered, so no static
-footprint can enumerate those cores — exactly the SM3.C.11 argument for the
-chain members' TCB locks.  The obligation is declared by
-`pipChainStart_tcbSuspend` (SM3.B.3): the SM3.C.11 walker must acquire, per
-chain step, the member's TCB **write** lock *and* its home-core
-`LockKey.runQueue` **write** lock together (see the amended SM3.C
-consumer contract in `LockSetTransitions.lean`).  The same declaration
-covers the `.call`/`.reply`/`.replyRecv` walks, which run the identical
-`updatePipBoostOnCore` re-bucketing.
 
 **WS-OD OD5.3: G3's replenish members are a TRIPLE, because the pipeline pops
 twice at call depth ≥ 2.**  (`v0.35.170` appends G2's own migration pair beside
@@ -3187,18 +3078,15 @@ namespace Lifecycle.Suspend
 reschedule seam factored out of `suspendThreadOnCore` so the SGI discipline is
 provable arm-by-arm.  `runningCore` is the core the victim was current on
 (`runningCoreOf?`; the executing core when it was current nowhere, since
-WS-RR RR8.6).  Four arms:
+WS-RR RR8.6).  Three arms:
 
 * victim was current on the **executing** core (`wasCurrent ∧ runningCore = ec`):
   reschedule inline, surface nothing;
 * victim was current on a **remote** core: surface that core's `.reschedule`
-  SGI — running the local preemption gate first iff the G2b PIP revert
-  deboosted the executing core's own current thread (`localDeboosted`,
-  PR #831 review 2);
-* victim not current anywhere: surface nothing — but still run the local
-  preemption gate on a local disinheritance. -/
+  SGI;
+* victim not current anywhere: surface nothing. -/
 noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool)
+    (wasCurrent : Bool)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   if wasCurrent then
     if runningCore == executingCore then
@@ -3206,44 +3094,34 @@ noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore execut
       | .ok st' => .ok (st', none)
       | .error e => .error e
     else
-      if localDeboosted then
-        match handleRescheduleSgiOnCore st executingCore with
-        | .ok st' => .ok (st', some (runningCore, SgiKind.reschedule))
-        | .error e => .error e
-      else
-        .ok (st, some (runningCore, SgiKind.reschedule))
+      .ok (st, some (runningCore, SgiKind.reschedule))
   else
-    if localDeboosted then
-      match handleRescheduleSgiOnCore st executingCore with
-      | .ok st' => .ok (st', none)
-      | .error e => .error e
-    else
-      .ok (st, none)
+    .ok (st, none)
 
 /-- `suspendRescheduleOnCore` as compiled: the local reschedule never refuses
 (`handleRescheduleSgiOnCore_eq_state`), so the state and the interrupt are each
 chosen once and the answer is built once. -/
 def suspendRescheduleOnCoreImpl (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool)
+    (wasCurrent : Bool)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let remote := wasCurrent && !(runningCore == executingCore)
-  let st' := if localDeboosted || (wasCurrent && !remote) then
+  let st' := if wasCurrent && !remote then
       handleRescheduleOnCoreState st executingCore else st
   .ok (st', if remote then some (runningCore, SgiKind.reschedule) else none)
 
 @[csimp] theorem suspendRescheduleOnCore_eq_impl :
     @suspendRescheduleOnCore = @suspendRescheduleOnCoreImpl := by
-  funext st runningCore executingCore wasCurrent localDeboosted
+  funext st runningCore executingCore wasCurrent
   unfold suspendRescheduleOnCore suspendRescheduleOnCoreImpl
   rw [handleRescheduleSgiOnCore_eq_state]
-  cases wasCurrent <;> cases localDeboosted <;> cases runningCore == executingCore <;> rfl
+  cases wasCurrent <;> cases runningCore == executingCore <;> rfl
 
 /-- WS-SM SM6.E (SGI discipline, G7-dispatch level): every SGI the dispatch
 surfaces is a `.reschedule` targeting the running core, and only when that core
 is remote. -/
 theorem suspendRescheduleOnCore_sgi_shape (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (c : CoreId) (k : SgiKind)
-    (h : suspendRescheduleOnCore st home ec wc ld = .ok (st', some (c, k))) :
+    (home ec : CoreId) (wc : Bool) (c : CoreId) (k : SgiKind)
+    (h : suspendRescheduleOnCore st home ec wc = .ok (st', some (c, k))) :
     c = home ∧ k = SgiKind.reschedule ∧ home ≠ ec := by
   unfold suspendRescheduleOnCore at h
   split at h
@@ -3253,26 +3131,16 @@ theorem suspendRescheduleOnCore_sgi_shape (st st' : SystemState)
       · cases h
     · rename_i hNotLocal
       have hne : home ≠ ec := fun hEq => hNotLocal (by simp [hEq])
-      split at h
-      · split at h
-        · injection h with h; injection h with h1 h2
-          injection h2 with h2; injection h2 with hc hk
-          exact ⟨hc.symm, hk.symm, hne⟩
-        · cases h
-      · injection h with h; injection h with h1 h2
-        injection h2 with h2; injection h2 with hc hk
-        exact ⟨hc.symm, hk.symm, hne⟩
-  · split at h
-    · split at h
-      · injection h with h; injection h with h1 h2; cases h2
-      · cases h
-    · injection h with h; injection h with h1 h2; cases h2
+      injection h with h; injection h with h1 h2
+      injection h2 with h2; injection h2 with hc hk
+      exact ⟨hc.symm, hk.symm, hne⟩
+  · injection h with h; injection h with h1 h2; cases h2
 
 /-- WS-SM SM6.E (G7-dispatch level): a local home surfaces no SGI. -/
 theorem suspendRescheduleOnCore_local_no_sgi (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi : Option (CoreId × SgiKind))
     (hLocal : home = ec)
-    (h : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi)) :
+    (h : suspendRescheduleOnCore st home ec wc = .ok (st', sgi)) :
     sgi = none := by
   unfold suspendRescheduleOnCore at h
   split at h
@@ -3282,17 +3150,12 @@ theorem suspendRescheduleOnCore_local_no_sgi (st st' : SystemState)
       · cases h
     · rename_i hNotLocal
       exact absurd (by simp [hLocal]) hNotLocal
-  · split at h
-    · split at h
-      · injection h with h; injection h with h1 h2; exact h2.symm
-      · cases h
-    · injection h with h; injection h with h1 h2; exact h2.symm
+  · injection h with h; injection h with h1 h2; exact h2.symm
 
-/-- WS-SM SM6.E (live wiring): the **complete** per-core suspend — the
-cross-core analogue of `suspendThread`, exactly as `resumeThreadOnCore`
-(SM5.F.6) is the cross-core analogue of `resumeThread`.
+/-- WS-SM SM6.E (live wiring): the **complete** per-core suspend, seL4's
+`suspend`.
 
-The single-core G1–G7 pipeline generalised across cores:
+The G1–G7 pipeline across cores:
 
 * **G1** — TCB lookup + `.Inactive` rejection (unchanged).
 * **G4-precapture (WS-RR RR8.6)** — the core the state **places** the victim
@@ -3301,23 +3164,11 @@ The single-core G1–G7 pipeline generalised across cores:
 * **G7-precapture** — the core actually **running** the victim
   (`runningCoreOf?`, pre-state resolution per the SM3.B discipline), which
   G7 must make choose a successor.
-* **G2 (IPC teardown) + G2b (per-core PIP revert)** — the teardown is
+* **G2 (IPC teardown)** — the teardown is
   seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`, WS-ZA ZA6.33): a reply
   wait is ended by `reply_remove_tcb`, so a context the victim lent stays with
-  the thread running on it and nothing is handed back.  The upstream blocking
-  server is captured BEFORE the teardown clears the victim's
-  `ipcState` (the D4-N capture → clear → revert-from-server order
-  `timeoutThread` uses; see the `suspendThread` ordering-fix note), and the
-  revert then walks the chain from that server on the post-teardown state —
-  `waitersOf` no longer includes the victim, so each chain member's
-  `pipBoost` genuinely drops the victim's donation.  Per-core: the walk is
-  the SM5.F.4 `propagatePipChainCrossCore` (functionally revert-capable —
-  `revert_eq_propagate`'s recompute-from-current-`waitersOf` argument),
-  which migrates each chain member's run-queue bucket on **its** home core
-  via `updatePipBoostOnCore` — not the boot-pinned `updatePipBoost` — and
-  the cross-core `.reschedule` pokes the re-bucketing warrants are
-  re-derived by the diff seam (`computeCrossCoreSgis`, fired by both
-  `.tcbSuspend` entry paths).
+  the thread running on it and nothing is handed back.  No other thread's
+  priority changes, as in seL4.
 * **G4** — `descheduleAt` at the pre-captured placement: the victim leaves
   the run queue and the current slot of the core the state places it on.  The
   single-core form's bootCore-pinned `removeRunnable` left a remote victim
@@ -3350,19 +3201,8 @@ The single-core G1–G7 pipeline generalised across cores:
     the running core must receive so it stops executing the suspended thread
     — the same SGI the diff seam re-derives (`crossCoreSgiBody`'s SM6.E
     descheduled-current rule) on the generic syscall path.
-  * **LOCAL DISINHERITANCE** (PR #831 review 2): independent of the victim's
-    placement, if the G2b PIP revert lowered the **executing core's own
-    current thread's** effective priority (the executing core may be running
-    a chain member — e.g. the victim's server), G7 also runs the local
-    preemption gate (`handleRescheduleSgiOnCore`): a ready local thread whose
-    priority sits between the server's base and its old donation must
-    preempt now, not at the next timer tick.  No SGI can deliver this — the
-    diff seam pokes only remote cores (its still-current companion rule
-    `crossCoreSgiBody_remote_deboost_current` covers the *remote* deboosted
-    server).  A priority raise triggers nothing (the running choice can only
-    outrank strictly more).
 
-Errors mirror `suspendThread`: `invalidArgument` for a non-TCB target,
+The only error is `invalidArgument` for a non-TCB target,
 decided before any write; an already-`.Inactive` thread is suspended with
 nothing written and no SGI, as seL4's `suspend` leaves it.
 No later step refuses (`suspendThreadOnCore_total`): seL4's `suspend` never
@@ -3371,13 +3211,12 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
-  -- AK7-clean: every TCB read goes through the typed `getTcb?` accessor
-  -- (unlike the single-core `suspendThread`'s raw G1/G6 lookups —
-  -- `resumeThreadOnCore`'s reader discipline, mirrored).
+  -- AK7-clean: every TCB read goes through the typed `getTcb?` accessor,
+  -- as in `resumeThreadOnCore`.
   match st.getTcb? tid with
   | some tcb =>
     -- WS-SX SX4: seL4's `suspend` of a thread already `Inactive` succeeds
-    -- and changes nothing (see `suspendThread`).
+    -- and changes nothing.
     if tcb.threadState == .Inactive then .ok (st, none)
     else
       -- G4-precapture (WS-RR RR8.6): the core the state PLACES the victim on,
@@ -3385,8 +3224,7 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- `suspendThreadOnCoreLockSet` declares it, and removed at below.
       -- Nothing between here and the removal moves a thread between scheduler
       -- slots: the IPC cancel writes objects and, at a cut head, reschedule
-      -- flags, and the priority-inheritance revert re-buckets a chain member
-      -- inside the queue it already sits in.
+      -- flags.
       let placed := placedCoreOf? st tid
       -- G7-precapture (PR #831 review 4, P1): the core ACTUALLY running the
       -- victim (`runningCoreOf?`) — its home on every committed state (the
@@ -3396,39 +3234,19 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- read because G7 asks a different question of it (which core must
       -- choose a successor) than G4 does (where the thread is).
       let runningCore? := runningCoreOf? st tid
-      -- Local-disinheritance precapture (PR #831 review 2): the executing
-      -- core's current thread's entry-time effective priority.  G2b's PIP
-      -- revert can LOWER it (the current thread may be a chain member — e.g.
-      -- the executing core is running the victim's server), and a
-      -- deboosted-but-still-current thread receives no SGI (the diff seam
-      -- pokes only *remote* cores), so the drop is re-checked at G7 and a
-      -- LOCAL scheduling point is run.
-      let execCurPre := currentEffectivePrio? st executingCore
-      -- G2-precapture (D4-N, SM6.E ordering fix — see `suspendThread`): the
-      -- reply-blocking edge is read before G2 clears it.
-      let maybeBlockingServer := PriorityInheritance.blockingServer st tid
       -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
       -- the endpoint and notification waits dequeued from the one object the
       -- thread state names, a reply wait ended by `reply_remove_tcb` -- the
       -- frame cut off its stack and off the context it heads, which stays with
       -- the thread it is bound to.  Nothing is handed back and nothing refuses.
       let st := cancelIpcKeepingContexts st tid tcb
-      -- G2b (D4-N × SM5.F.4): revert the PIP chain from the captured server
-      -- on the post-teardown state, migrating each chain member's run-queue
-      -- bucket on its OWN home core (the boot-pinned `revertPriorityInheritance`
-      -- migrated only the boot queue — the SM5.F per-core-PIP-migration gap).
-      let st := match maybeBlockingServer with
-        | some serverId =>
-          (PriorityInheritance.propagatePipChainCrossCore st serverId executingCore).1
-        | none => st
       -- G4 (WS-RR RR8.6): deschedule the victim where the state places it —
       -- one removal, at the pre-captured placement, in place of the home
       -- removal and the running-core removal that used to stand here.
       let st := descheduleAt st tid placed
       let st := clearPendingStateValid st vtid
-      -- G6 (`v0.35.72`): the typed in-place rewrite -- the single-core
-      -- `suspendThread`'s G6 since `v0.35.64`, and the identity on an absent
-      -- thread, exactly as the raw store's own match was.
+      -- G6 (`v0.35.72`): the typed in-place rewrite, the identity on an
+      -- absent thread.
       let st := st.updateTcb tid fun t => { t with threadState := .Inactive }
       -- G6a (WS-ZA ZA6.33): seL4-MCS's `tcbReleaseRemove`: the context the
       -- victim runs on leaves the release queue that holds it.  The victim
@@ -3437,80 +3255,26 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- G6b (WS-ZA ZA6.6): the victim's yield link cancelled, seL4-MCS's
       -- `schedContext_cancelYieldTo` as the last write of its `suspend`.
       let st := cancelYieldTo st tid
-      -- Local-disinheritance recheck (PR #831 review 2): the executing core's
-      -- entry-time current thread is STILL current and its effective priority
-      -- dropped across the pipeline (the G2b revert deboosted it) — a ready
-      -- local thread may now outrank the running choice, and no SGI ever
-      -- reaches the executing core, so G7 must run the local preemption gate.
       suspendRescheduleOnCore st (runningCore?.getD executingCore) executingCore
-        runningCore?.isSome (currentDeboostedFrom st executingCore execCurPre)
+        runningCore?.isSome
   | none => .error (.invalidArgument 0)
 
 /-- WS-ZA ZA5.2: `suspendRescheduleOnCore`'s state, which it always reaches
 (`suspendRescheduleOnCore_eq_state`): the local scheduling point never refuses. -/
 def suspendRescheduleState (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool) : SystemState :=
+    (wasCurrent : Bool) : SystemState :=
   if wasCurrent then
     if runningCore == executingCore then handleRescheduleOnCoreState st executingCore
-    else if localDeboosted then handleRescheduleOnCoreState st executingCore
     else st
-  else if localDeboosted then handleRescheduleOnCoreState st executingCore
   else st
 
 theorem suspendRescheduleOnCore_eq_state (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool) :
-    ∃ sgi, suspendRescheduleOnCore st runningCore executingCore wasCurrent localDeboosted =
-      .ok (suspendRescheduleState st runningCore executingCore wasCurrent localDeboosted, sgi) := by
+    (wasCurrent : Bool) :
+    ∃ sgi, suspendRescheduleOnCore st runningCore executingCore wasCurrent =
+      .ok (suspendRescheduleState st runningCore executingCore wasCurrent, sgi) := by
   unfold suspendRescheduleOnCore suspendRescheduleState
   simp only [handleRescheduleSgiOnCore_eq_state]
-  split <;> (try split) <;> (try split) <;> exact ⟨_, rfl⟩
-
-/-- WS-ZA ZA5.2: the executing core's current thread's effective priority:
-`currentEffectivePrio?` without its pair or `some`.  With no current thread,
-or none in the store, it is 0, which the deboost test never reads as a
-priority: it reads none from the current code, and no priority falls below 0. -/
-@[inline] def currentEffectivePrioWord (st : SystemState) (ec : CoreId) : Nat :=
-  let k := st.scheduler.currentCode.get ec
-  if k = 0 then 0
-  else
-    match st.getTcb? ⟨k⟩ with
-    | some t => t.boostedPriority.val
-    | none => 0
-
-/-- WS-ZA ZA5.2: `currentDeboostedFrom` over the snapshot's current code and
-effective priority (`currentDeboostedFrom_eq_code`). -/
-def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode : UInt64) (prio : Nat) :
-    Bool :=
-  if curCode = 0 then false
-  else
-    post.scheduler.currentCode.get ec == curCode &&
-      (match post.getTcb? ⟨curCode⟩ with
-       | some t => decide (t.boostedPriority.val < prio)
-       | none => false)
-
-theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
-    currentDeboostedFrom post ec (currentEffectivePrio? st ec) =
-      currentDeboostedFromCode post ec (st.scheduler.currentCode.get ec)
-        (currentEffectivePrioWord st ec) := by
-  unfold currentEffectivePrio? currentEffectivePrioWord
-  simp only [SchedulerState.currentOnCore]
-  generalize st.scheduler.currentCode.get ec = k
-  by_cases hk : k = 0
-  · simp only [hk, SeLe4n.ThreadId.ofLinkCode, ↓reduceIte]; rfl
-  · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
-    cases hT : st.getTcb? ⟨k⟩ with
-    | none =>
-      unfold currentDeboostedFromCode
-      cases post.getTcb? ⟨k⟩ <;> simp [currentDeboostedFrom, hk]
-    | some t =>
-      unfold currentDeboostedFrom currentDeboostedFromCode
-      simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority, hk, ↓reduceIte]
-      rw [currentOnCore_beq_some]
-      have hL : SeLe4n.ThreadId.linkIs (post.scheduler.currentCode.get ec) ⟨k⟩ =
-          (post.scheduler.currentCode.get ec == k) := by
-        by_cases h : post.scheduler.currentCode.get ec = k <;>
-          simp [SeLe4n.ThreadId.linkIs, h, hk]
-      rw [hL]; rfl
+  split <;> (try split) <;> exact ⟨_, rfl⟩
 
 -- ============================================================================
 -- §14  WS-RR RR2.17 — the `.tcbSuspend` operation preserves `ipcInvariant`
@@ -3518,7 +3282,7 @@ theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
 -- SM6.E closed `ipcInvariant` over the *cancellation composite*
 -- (`cancelIpcBlockingOnCore`, `cancelDonationArmOnCore`).  The operation the live
 -- `.tcbSuspend` arm actually runs is `suspendThreadOnCore`, which is that
--- composite plus five more stages: the cross-core priority-inheritance revert,
+-- composite plus four more stages:
 -- two home/running-core deschedules, the pending-state clear, the
 -- `threadState := .Inactive` store, and the local scheduling point.  Each of
 -- those writes TCBs or scheduler slots and nothing else, which is exactly what
@@ -3559,12 +3323,12 @@ theorem clearPendingState_notification_backward (st : SystemState) (tid : SeLe4n
   · exact id
 
 /-- WS-RR RR2.17: a successful suspend-reschedule either left the state alone or
-ran exactly one `handleRescheduleSgiOnCore`.  Its four arms differ only in which
+ran exactly one `handleRescheduleSgiOnCore`.  Its three arms differ only in which
 SGI they surface, which is why every state-level consequence factors through this
 dichotomy instead of repeating the case split. -/
 theorem suspendRescheduleOnCore_state_dichotomy (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     st' = st ∨ handleRescheduleSgiOnCore st ec = .ok st' := by
   revert hStep
   unfold suspendRescheduleOnCore
@@ -3576,36 +3340,22 @@ theorem suspendRescheduleOnCore_state_dichotomy (st st' : SystemState)
         intro hStep
         simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
         exact Or.inr (hStep.1 ▸ rfl)
-    · split
-      · cases hH : handleRescheduleSgiOnCore st ec with
-        | error e => intro hStep; cases hStep
-        | ok stH =>
-          intro hStep
-          simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-          exact Or.inr (hStep.1 ▸ rfl)
-      · intro hStep
-        simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-        exact Or.inl hStep.1.symm
-  · split
-    · cases hH : handleRescheduleSgiOnCore st ec with
-      | error e => intro hStep; cases hStep
-      | ok stH =>
-        intro hStep
-        simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-        exact Or.inr (hStep.1 ▸ rfl)
     · intro hStep
       simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
       exact Or.inl hStep.1.symm
+  · intro hStep
+    simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
+    exact Or.inl hStep.1.symm
 
 /-- WS-RR RR2.17: the suspend's local scheduling point frames every
 notification — its only object write is the preempted thread's context save. -/
 theorem suspendRescheduleOnCore_notification_backward (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
     (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) (ntfn : Notification)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?))
     (h : st'.objects[oid]? = some (.notification ntfn)) :
     st.objects[oid]? = some (.notification ntfn) := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ h
   · exact handleRescheduleSgiOnCore_notification_backward st ec st' hInv oid ntfn hH h
@@ -3613,17 +3363,17 @@ theorem suspendRescheduleOnCore_notification_backward (st st' : SystemState)
 /-- WS-RR RR2.17: the suspend's local scheduling point preserves the object-store
 invariant. -/
 theorem suspendRescheduleOnCore_preserves_objects_invExt (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
     (hInv : st.objects.invExt)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     st'.objects.invExt := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ hInv
   · exact handleRescheduleSgiOnCore_preserves_objects_invExt st ec st' hInv hH
 
 /-- WS-SM SM6.E: a target that does not resolve to a TCB is rejected with
-`invalidArgument`, exactly as `suspendThread`. -/
+`invalidArgument`. -/
 theorem suspendThreadOnCore_rejects_absent (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (ec : CoreId)
     (hGet : st.getTcb? vtid.val = none) :
@@ -3631,7 +3381,7 @@ theorem suspendThreadOnCore_rejects_absent (st : SystemState)
   simp only [suspendThreadOnCore, hGet]
 
 /-- WS-SX SX4: an already-`.Inactive` victim is suspended with nothing written
-and no SGI, exactly as `suspendThread` and seL4's `suspend` leave it. -/
+and no SGI, exactly as seL4's `suspend` leaves it. -/
 theorem suspendThreadOnCore_of_inactive (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (ec : CoreId) (tcb : TCB)
     (hGet : st.getTcb? vtid.val = some tcb)
@@ -3653,7 +3403,7 @@ theorem suspendThreadOnCore_sgi_remote_reschedule (st st' : SystemState)
   split at h
   · split at h
     · cases h
-    · obtain ⟨hc, hk, hne⟩ := suspendRescheduleOnCore_sgi_shape _ _ _ _ _ _ _ _ h
+    · obtain ⟨hc, hk, hne⟩ := suspendRescheduleOnCore_sgi_shape _ _ _ _ _ _ _ h
       refine ⟨?_, hk, hc ▸ hne⟩
       cases hR : runningCoreOf? st vtid.val with
       | none => exact absurd (by simp [hR]) hne
@@ -3676,7 +3426,7 @@ theorem suspendThreadOnCore_local_no_sgi (st st' : SystemState)
   split at h
   · split at h
     · cases h; rfl
-    · exact suspendRescheduleOnCore_local_no_sgi _ _ _ _ _ _ _ hLocal h
+    · exact suspendRescheduleOnCore_local_no_sgi _ _ _ _ _ _ hLocal h
   · cases h
 
 /-- WS-ZA ZA6.33: **the suspend is total**: a thread that is held is
@@ -3689,7 +3439,7 @@ theorem suspendThreadOnCore_total (st : SystemState) (vtid : SeLe4n.ValidThreadI
   · exact ⟨st, none, by simp only [suspendThreadOnCore, hGet, hI, ↓reduceIte]⟩
   have hb : (tcb.threadState == .Inactive) = false := by simpa using hI
   simp only [suspendThreadOnCore, hGet, hb, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨sgi, h⟩ := suspendRescheduleOnCore_eq_state _ _ _ _ _
+  obtain ⟨sgi, h⟩ := suspendRescheduleOnCore_eq_state _ _ _ _
   exact ⟨_, sgi, h⟩
 
 end Lifecycle.Suspend
@@ -3909,18 +3659,6 @@ theorem releaseRemoveThread_ipcInvariantStage (st : SystemState) (tid : SeLe4n.T
    fun _ h => ipcInvariant_of_objectsAgreeOffSchedulerLinks
      (.of_releaseLinks (releaseRemoveThread_agree st tid)) h⟩
 
-/-- WS-RR RR2.17: the cross-core priority-inheritance revert is a stage — it
-writes `pipBoost` and run-queue buckets, never a notification. -/
-theorem propagatePipChainCrossCore_ipcInvariantStage (st : SystemState)
-    (serverId : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) :
-    IpcInvariantStage st (PriorityInheritance.propagatePipChainCrossCore st serverId ec fuel).1 :=
-  IpcInvariantStage.of_notification_backward
-    (fun h => PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st
-      serverId ec fuel h)
-    (fun oid ntfn hInv hObj =>
-      PriorityInheritance.propagatePipChainCrossCore_notification_backward st serverId ec fuel
-        hInv oid ntfn hObj)
-
 /-- WS-RR RR2.17: the donation-cancellation dispatcher is a stage on the arm that
 succeeds; on an error arm the composite never reaches the next stage. -/
 theorem cancelSuspendDonation_ipcInvariantStage (st st' : SystemState)
@@ -3983,13 +3721,13 @@ theorem tcbStore_ipcInvariantStage (st st' : SystemState) (tid : SeLe4n.ThreadId
 
 /-- WS-RR RR2.17: the suspend's local scheduling point is a stage. -/
 theorem suspendRescheduleOnCore_ipcInvariantStage (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     IpcInvariantStage st st' :=
   IpcInvariantStage.of_notification_backward
-    (fun h => suspendRescheduleOnCore_preserves_objects_invExt st st' home ec wc ld sgi? h hStep)
+    (fun h => suspendRescheduleOnCore_preserves_objects_invExt st st' home ec wc sgi? h hStep)
     (fun oid ntfn hInv hObj =>
-      suspendRescheduleOnCore_notification_backward st st' home ec wc ld sgi? hInv oid ntfn
+      suspendRescheduleOnCore_notification_backward st st' home ec wc sgi? hInv oid ntfn
         hStep hObj)
 
 
@@ -4041,8 +3779,8 @@ theorem updateTcb_ipcInvariantStage (s : SystemState) (tid : SeLe4n.ThreadId)
 
 SM6.E closed `ipcInvariant` over the *cancellation composite*
 (`cancelIpcBlockingOnCore`, `cancelDonationArmOnCore`).  What the dispatch entry
-actually calls is `suspendThreadOnCore`, which is that composite plus six more
-stages: the cross-core priority-inheritance revert, the donated-context return,
+actually calls is `suspendThreadOnCore`, which is that composite plus five more
+stages: the donated-context return,
 the placement deschedule, the pending-state clear, the
 `threadState := .Inactive` store, and the local scheduling point.  None of them
 writes a notification object, which is the whole of what `ipcInvariant` says —
@@ -4066,21 +3804,13 @@ theorem suspendThreadOnCore_ipcInvariantStage
       split at hStep
       case isTrue => cases hStep; exact IpcInvariantStage.refl st
       case isFalse =>
-        -- Stages 1-2: the IPC teardown, then the cross-core PIP revert.
+        -- Stage 1: the IPC teardown.
         refine IpcInvariantStage.trans (st' := ?_) ?_ ?_
-        · exact (match PriorityInheritance.blockingServer st vtid.val with
-                 | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                     (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-                 | none => cancelIpcKeepingContexts st vtid.val tcb)
-        · cases PriorityInheritance.blockingServer st vtid.val with
-          | none => exact cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb
-          | some serverId =>
-              exact IpcInvariantStage.trans
-                (cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb)
-                (propagatePipChainCrossCore_ipcInvariantStage _ serverId executingCore _)
+        · exact (cancelIpcKeepingContexts st vtid.val tcb)
+        · exact cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb
         · -- Stage 3 onwards, on the post-revert state.
           refine IpcInvariantStage.trans ?_
-            (suspendRescheduleOnCore_ipcInvariantStage _ st' _ executingCore _ _ sgi? hStep)
+            (suspendRescheduleOnCore_ipcInvariantStage _ st' _ executingCore _ sgi? hStep)
           refine IpcInvariantStage.trans
             (descheduleAt_ipcInvariantStage _ vtid.val (placedCoreOf? st vtid.val)) ?_
           refine IpcInvariantStage.trans (clearPendingState_ipcInvariantStage _ vtid.val) ?_
@@ -4143,26 +3873,11 @@ theorem suspendThreadOnCore_preserves_ipcInvariant
 -- one way a scheduling point places a thread is by dispatching it, and the
 -- chooser's membership fact (`chooseThreadEffectiveOnCore_some_mem_runQueueOnCore`)
 -- is stated under it.  The placement frames the two directions share
--- (`propagatePipChainCrossCore_threadPlacedOnSomeCore`,
--- `descheduleAt_threadPlacedOnSomeCore_ne`,
+-- (`descheduleAt_threadPlacedOnSomeCore_ne`,
 -- `cancelSuspendDonation_threadPlacedOnSomeCore`) are equations and serve both.
 
 -- **WS-RR RR8.12 (fifth cut)**: the lemmas that read the reclaim step's own
 -- guards live with the step, in `SeLe4n/Kernel/Lifecycle/Suspend.lean`.
-
-/-- **WS-RR RR8.12 (Cut 4)**: G2b — the priority-inheritance revert frames every
-thread's placement.  A boost migrates a run-queue *bucket* and writes no
-`current` slot, so the walk neither admits nor drops a member anywhere. -/
-theorem propagatePipChainCrossCore_threadPlacedOnSomeCore (st : SystemState)
-    (startTid u : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    threadPlacedOnSomeCore
-        (PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 u
-      = threadPlacedOnSomeCore st u :=
-  threadPlacedOnSomeCore_congr_at st _ u
-    (fun c => by
-      rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore fuel st startTid ec c])
-    (fun c =>
-      PriorityInheritance.propagatePipChainCrossCore_queuedOn fuel st startTid u ec c hInv)
 
 /-- **WS-RR RR8.12 (Cut 4)**: G4 — the placement removal is about the **victim**,
 so it frames every other thread's placement.  `threadPlacedOnSomeCore_congr` will
@@ -4208,18 +3923,15 @@ theorem descheduleAt_threadPlacedOnSomeCore_ne (st : SystemState)
 re-queues the incumbent where it ran and clears the slot. -/
 theorem dropCurrentOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
     (u : SeLe4n.ThreadId) (hInv : st.objects.invExt) (h : threadPlacedOnSomeCore st u = false) :
-    threadPlacedOnSomeCore ((dropCurrentOnCore st c).clearReschedulePendingOnCore c) u = false := by
+    threadPlacedOnSomeCore (dropCurrentOnCore st c) u = false := by
   have hPre : threadPlacedOnSomeCore (preemptCurrentOnCore st c (idleThreadId c)) u = false := by
     rw [preemptCurrentOnCore_threadPlacedOnSomeCore _ _ _ _ hInv]; exact h
-  cases hP : threadPlacedOnSomeCore
-      ((dropCurrentOnCore st c).clearReschedulePendingOnCore c) u with
+  cases hP : threadPlacedOnSomeCore (dropCurrentOnCore st c) u with
   | false => rfl
   | true =>
     exfalso
     rcases (threadPlacedOnSomeCore_eq_true_iff _ u).mp hP with ⟨c', hc'⟩ | ⟨c', hq'⟩
-    · simp only [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_currentOnCore] at hc'
-      by_cases hcc : c = c'
+    · by_cases hcc : c = c'
       · subst hcc; rw [dropCurrentOnCore_currentOnCore_self] at hc'; cases hc'
       · rw [dropCurrentOnCore_currentOnCore_ne st c c' hcc,
           ← preemptCurrentOnCore_currentOnCore st c (idleThreadId c) c'] at hc'
@@ -4228,6 +3940,19 @@ theorem dropCurrentOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
     · have hq0 : (preemptCurrentOnCore st c (idleThreadId c)).queuedOn c' u = true := hq'
       have := (threadPlacedOnSomeCore_eq_true_iff _ u).mpr (Or.inr ⟨c', hq0⟩)
       rw [hPre] at this; cases this
+
+/-- The end of an empty scheduling point places no thread. -/
+theorem parkUnfundedHeadOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
+    (u : SeLe4n.ThreadId) (h : threadPlacedOnSomeCore st u = false) :
+    threadPlacedOnSomeCore (parkUnfundedHeadOnCore st c) u = false := by
+  cases hP : threadPlacedOnSomeCore (parkUnfundedHeadOnCore st c) u with
+  | false => rfl
+  | true =>
+    exfalso
+    rw [← Bool.not_eq_true, threadPlacedOnSomeCore_eq_true_iff] at h
+    rcases (threadPlacedOnSomeCore_eq_true_iff _ u).mp hP with ⟨c', hc'⟩ | ⟨c', hq'⟩
+    · exact h (.inl ⟨c', by rwa [parkUnfundedHeadOnCore_currentOnCore] at hc'⟩)
+    · exact h (.inr ⟨c', parkUnfundedHeadOnCore_queuedOn st c c' hq'⟩)
 
 /-- **`v0.35.158`**: the per-core scheduling point keeps an **unplaced** thread
 unplaced.  Its two non-identity arms dispatch a thread the chooser took out of
@@ -4248,8 +3973,9 @@ theorem handleRescheduleSgiOnCore_preserves_unplaced
   split at hStep
   · exact absurd hStep (by simp)
   · split at hStep
-    · rw [← Except.ok.inj hStep]; exact dropCurrentOnCore_preserves_unplaced st c u hInv h
-    · rw [← Except.ok.inj hStep]; exact h
+    · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced _ c u
+        (dropCurrentOnCore_preserves_unplaced st c u hInv h)
+    · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced st c u h
   · split at hStep
     · rename_i tid hChoose _
       have hMem : tid ∈ st.scheduler.runQueueOnCore c :=
@@ -4268,21 +3994,22 @@ theorem handleRescheduleSgiOnCore_preserves_unplaced
         rw [Except.ok.injEq] at hStep; subst hStep
         exact switchToThreadOnCore_preserves_unplaced st sSw c tid u hu hInv hSw h
       · split at hStep
-        · rw [← Except.ok.inj hStep]; exact dropCurrentOnCore_preserves_unplaced st c u hInv h
-        · rw [← Except.ok.inj hStep]; exact h
+        · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced _ c u
+            (dropCurrentOnCore_preserves_unplaced st c u hInv h)
+        · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced st c u h
     · rw [← Except.ok.inj hStep]; exact h
 
 /-- **`v0.35.158`**: G7 — the suspend's scheduling point keeps an unplaced
 thread unplaced.  Its identity arms are immediate and its three handler arms are
 `handleRescheduleSgiOnCore`, through the dichotomy the module already states. -/
 theorem suspendRescheduleOnCore_preserves_unplaced
-    (st st' : SystemState) (home ec : CoreId) (wc ld : Bool)
+    (st st' : SystemState) (home ec : CoreId) (wc : Bool)
     (sgi? : Option (CoreId × SgiKind)) (u : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (hR : st.runQueueRefinedOnCore ec)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?))
     (h : threadPlacedOnSomeCore st u = false) :
     threadPlacedOnSomeCore st' u = false := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ h
   · exact handleRescheduleSgiOnCore_preserves_unplaced st st' ec u hInv hR hH h

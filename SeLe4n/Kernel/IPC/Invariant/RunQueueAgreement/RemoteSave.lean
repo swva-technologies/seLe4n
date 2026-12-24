@@ -149,10 +149,10 @@ theorem _root_.SeLe4n.Model.SystemState.holdsOnlyCurrentOn_of_frame {st st' : Sy
 it records the current thread when the core resumes it at EL0, and nobody
 otherwise. -/
 theorem settleResidencyOnCore_holdsOnlyCurrentOn (st : SystemState) (c : CoreId) :
-    (PriorityInheritance.settleResidencyOnCore st c).holdsOnlyCurrentOn c := by
+    (CoreDispatch.settleResidencyOnCore st c).holdsOnlyCurrentOn c := by
   intro t h
-  rw [PriorityInheritance.settleResidencyOnCore_resident] at h
-  rw [PriorityInheritance.settleResidencyOnCore_currentOnCore]
+  rw [CoreDispatch.settleResidencyOnCore_resident] at h
+  rw [CoreDispatch.settleResidencyOnCore_currentOnCore]
   split at h
   · exact ThreadId.of_linkNorm_eq_some h
   · cases h
@@ -166,8 +166,8 @@ theorem activateThreadOnCore_holdsOnlyCurrentOn (st : SystemState) (c d : CoreId
 /-- **An entry's tail on the core its raw id names**: settle, then activation. -/
 theorem entryTailAt_holdsOnlyCurrentOn (M : SystemState) (coreId : UInt64) (c : CoreId)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt M coreId) coreId).holdsOnlyCurrentOn c := by
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt, hc]
+    (activateThreadAt (CoreDispatch.settleResidencyAt M coreId) coreId).holdsOnlyCurrentOn c := by
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt, hc]
   exact activateThreadOnCore_holdsOnlyCurrentOn _ c c (settleResidencyOnCore_holdsOnlyCurrentOn M c)
 
 /-- ...and with the entry's two ledger clears after it, which write neither a
@@ -175,7 +175,7 @@ slot nor a record. -/
 theorem entryTailAt_cleared_holdsOnlyCurrentOn (M : SystemState) (coreId : UInt64) (c : CoreId)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
     (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt M coreId) coreId))).holdsOnlyCurrentOn c :=
+      (activateThreadAt (CoreDispatch.settleResidencyAt M coreId) coreId))).holdsOnlyCurrentOn c :=
   SystemState.holdsOnlyCurrentOn_of_frame rfl rfl (entryTailAt_holdsOnlyCurrentOn M coreId c hc)
 
 /-- **The timer entry leaves its core holding only its current thread.** -/
@@ -183,7 +183,7 @@ theorem perCoreTimerTickEntryState_holdsOnlyCurrentOn (coreId : UInt64) (c : Cor
     (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).holdsOnlyCurrentOn c :=
   entryTailAt_cleared_holdsOnlyCurrentOn _ coreId c hc
@@ -195,7 +195,7 @@ theorem perCoreRescheduleEntryState_holdsOnlyCurrentOn (coreId : UInt64) (c : Co
     (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).holdsOnlyCurrentOn c :=
   entryTailAt_cleared_holdsOnlyCurrentOn _ coreId c hc
@@ -206,7 +206,7 @@ theorem interruptEntryState_holdsOnlyCurrentOn (coreId intId : UInt64) (c : Core
     (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).holdsOnlyCurrentOn c :=
   entryTailAt_cleared_holdsOnlyCurrentOn _ coreId c hc
@@ -217,7 +217,7 @@ theorem faultEntryState_holdsOnlyCurrentOn (lctx : LabelingContext) (coreId : UI
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).holdsOnlyCurrentOn c :=
@@ -230,7 +230,7 @@ theorem unknownSyscallEntryState_holdsOnlyCurrentOn (lctx : LabelingContext) (co
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).holdsOnlyCurrentOn c :=
@@ -240,7 +240,7 @@ theorem unknownSyscallEntryState_holdsOnlyCurrentOn (lctx : LabelingContext) (co
 theorem fpAccessEntryState_holdsOnlyCurrentOn (coreId : UInt64) (c : CoreId)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
         coreId).holdsOnlyCurrentOn c :=
   entryTailAt_holdsOnlyCurrentOn _ coreId c hc

@@ -46,7 +46,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §1  The object-store walk
@@ -277,7 +276,7 @@ theorem applyCallDonation_preserves_donationOwnerValid
     (hObjInv : st.objects.invExt)
     (hDOV : donationOwnerValid st)
     (hCallerBlockedOnReply : ∀ tcb, st.getTcb? callerVtid.val = some tcb →
-        ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt)
+        ∃ ep, tcb.ipcState = .blockedOnReply ep)
     (hReceiverNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
         st.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId receiverVtid.val)
     (hCallerNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
@@ -328,9 +327,9 @@ theorem applyCallDonation_preserves_donationOwnerValid
       subst hScEq; subst hOwnEq
       refine ⟨⟨scPost, (getSchedContext?_eq_some_iff st' scId scPost).mp hScPost,
         by rw [hTidR]; exact hScPostBound⟩, ?_⟩
-      obtain ⟨ep, rt, hIpc⟩ := hCallerBlockedOnReply cTcb hCPre
+      obtain ⟨ep, hIpc⟩ := hCallerBlockedOnReply cTcb hCPre
       exact ⟨{ cTcb with scBindingScCode := 0, scBindingOwnerCode := 0 },
-        (getTcb?_eq_some_iff st' callerVtid.val _).mp hCPost, rfl, ⟨ep, rt, hIpc⟩⟩
+        (getTcb?_eq_some_iff st' callerVtid.val _).mp hCPost, rfl, ⟨ep, hIpc⟩⟩
     · by_cases hTidC : tid = callerVtid.val
       · -- The donor is left `.unbound`, so it is not a donation.
         have hEq : tcb' = { cTcb with scBindingScCode := 0, scBindingOwnerCode := 0 } := by
@@ -696,7 +695,7 @@ one TCB, leaving every field the fifteen binding-free conjuncts read intact and
 every other object alone, agrees.
 
 Stated over the post-state *readings* rather than over `storeObject`, so a
-transition that writes through `ObjectStore.insert` directly (the PIP boost) or that
+transition that writes through `ObjectStore.insert` directly or that
 frames by construction can instantiate it too. -/
 theorem donationReadAgreement_of_tcbFieldUpdateAgree
     (st st' : SystemState) (key : SeLe4n.ObjId) (oldTcb newTcb : TCB)
@@ -1106,9 +1105,9 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
       (fun s tx h => ?_) (fun s ty h => ?_)
       hAcyclic hOwnerValid hBudgetTransfer
     · obtain ⟨ty, h1, e1, e2, e3, e4, e5, e6, _, _⟩ := hBwd s tx h
-      exact ⟨ty, h1, congrArg _ e1, e2, e3, e4, e5, e6⟩
+      exact ⟨ty, h1, e1, e2, e3, e4, e5, e6⟩
     · obtain ⟨tx, h1, e1, e2, e3, e4, e5, e6, _, _⟩ := hFwd s ty h
-      exact ⟨tx, h1, congrArg _ e1, e2, e3, e4, e5, e6⟩
+      exact ⟨tx, h1, e1, e2, e3, e4, e5, e6⟩
   refine ipcInvariantFull_of_core_replyCallerLinkage hCore ⟨⟨?_, ?_⟩, ?_⟩ ⟨?_, ?_, ?_⟩ hOwnerUnique
     ?_ ?_ (.of_codes hCodes hInv.notificationBindingReciprocal) ?_
   -- 16a. replyCallerLinkageReciprocal, TCB → Reply.
@@ -1120,14 +1119,14 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
   -- 16b. replyCallerLinkageReciprocal, Reply → TCB.
   · intro rid r tid hR hCaller
     obtain ⟨r0, hRPre, hCaller0⟩ := (hRC rid (some tid)).mp ⟨r, hR, hCaller⟩
-    obtain ⟨ty, hTy, hRO, ep, rt, hIpc⟩ :=
+    obtain ⟨ty, hTy, hRO, ep, hIpc⟩ :=
       hInv.replyCallerLinkage.1.2 rid r0 tid hRPre hCaller0
     obtain ⟨tx, hTx, hIS, _, _, _, _, _, hROeq, _⟩ := hFwd tid.toObjId ty hTy
-    exact ⟨tx, hTx, hROeq ▸ hRO, ep, rt, hIS ▸ hIpc⟩
+    exact ⟨tx, hTx, hROeq ▸ hRO, ep, hIS ▸ hIpc⟩
   -- 16c. blockedOnReplyHasReplyObject.
-  · intro tid tcb ep rt hTcb hIpc
+  · intro tid tcb ep hTcb hIpc
     obtain ⟨ty, hTy, hIS, _, _, _, _, _, hRO, _⟩ := hBwd tid.toObjId tcb hTcb
-    obtain ⟨rid, hRid⟩ := hInv.replyCallerLinkage.2 tid ty ep rt hTy (hIS ▸ hIpc)
+    obtain ⟨rid, hRid⟩ := hInv.replyCallerLinkage.2 tid ty ep hTy (hIS ▸ hIpc)
     exact ⟨rid, hRO ▸ hRid⟩
   -- 17a. pendingReceiveReplyWellFormed, the stash is well-formed.
   · intro tid tcb rid hTcb hStash
@@ -1203,9 +1202,7 @@ alone, preserves the whole bundle; no conjunct reads the scheduler.
 
 This is the binding-*preserving* companion of
 `ipcInvariantFull_of_donationReadAgreement`: because the binding survives, the
-five donation conjuncts come for free rather than being supplied.  The PIP boost
-(`updatePipBoostOnCore`, which writes `pipBoost` and re-keys a run-queue bucket)
-is exactly this shape, and it is the middle of both live dispatch chains. -/
+five donation conjuncts come for free rather than being supplied.  -/
 theorem ipcInvariantFull_of_tcbFieldUpdateAgree
     (st st' : SystemState) (key : SeLe4n.ObjId) (oldTcb newTcb : TCB)
     (hInv : ipcInvariantFull st)
@@ -1335,7 +1332,7 @@ theorem notificationWait_preserves_ipcInvariantFull
     (hWaiterNotRecv : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.objects[waiter.toObjId]? = some (.tcb tcb) →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hWaiterReady : ∀ (tcb : TCB), st.objects[waiter.toObjId]? = some (.tcb tcb) →
         tcb.ipcState = .ready)
@@ -1352,7 +1349,7 @@ theorem notificationWait_preserves_ipcInvariantFull
 invariant — its three stores are `storeObject`s, which do.  The mirror
 `returnDonatedSchedContext_preserves_objects_invExt` was already in the tree; the
 donation side had none, so a consumer that runs a further store after the
-donation (the live `.call` chain runs the priority-inheritance walk) had no way
+donation had no way
 to keep the invariant alive. -/
 theorem donateSchedContext_preserves_objects_invExt
     (st st' : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
@@ -1770,7 +1767,7 @@ theorem applyCallDonation_preserves_ipcInvariantFull
     (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st)
     (hCallerBlockedOnReply : ∀ tcb, st.getTcb? callerVtid.val = some tcb →
-        ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt)
+        ∃ ep, tcb.ipcState = .blockedOnReply ep)
     (hReceiverNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
         st.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId receiverVtid.val)
     (hCallerNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
@@ -1799,7 +1796,7 @@ theorem applyCallDonationOnCore_preserves_ipcInvariantFull
     (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st)
     (hCallerBlockedOnReply : ∀ tcb, st.getTcb? callerVtid.val = some tcb →
-        ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt)
+        ∃ ep, tcb.ipcState = .blockedOnReply ep)
     (hReceiverNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
         st.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId receiverVtid.val)
     (hCallerNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
@@ -2121,110 +2118,6 @@ theorem applyReplyDonation_preserves_objects_invExt
   · exact keepDonatedSchedContext_objects_invExt hObjInv hK
 
 
--- ============================================================================
--- §8  WS-RR RR2.6 — the cross-core priority-inheritance chain walk
--- ============================================================================
---
--- Moved here from the staged `IPC/CrossCore/DispatchInvariant.lean` during the
--- RR2 closure audit: nothing in these three theorems reads a staged surface —
--- the boost is `Scheduler/PriorityInheritance/Propagate.lean` and the driver is
--- §2's `ipcInvariantFull_of_tcbFieldUpdate` — so staging them was pinning
--- production-provable facts behind an import they never used.  Both dispatch
--- chains (`.call`, staged; `.reply`, production) end on this walk.
-
-/-- WS-RR RR2.6: `updatePipBoostOnCore` preserves the whole IPC bundle.
-
-It writes one TCB's `pipBoost` — a field no conjunct reads — and re-keys that
-thread's run-queue bucket on its home core, which changes the queue *value* but
-no thread's membership.  Everything the bundle reads is therefore intact. -/
-theorem updatePipBoostOnCore_preserves_ipcInvariantFull (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
-    ipcInvariantFull (updatePipBoostOnCore st c tid) := by
-  -- The boost's object write keeps the bundle; the re-key then rewrites
-  -- run-queue links only (WS-ZA ZA4.5), and moves no thread's membership.
-  have hRefInv : ipcInvariantFull (pipBoostWrite st tid) := by
-    cases hAt : st.getTcb? tid with
-    | none => rw [pipBoostWrite_eq_self_of_getTcb?_none st tid hAt]; exact hInv
-    | some tcb =>
-        obtain ⟨p, hPost⟩ := pipBoostWrite_objects_at st tid tcb hAt hObjInv
-        have hAtRaw := (getTcb?_eq_some_iff st tid tcb).mp hAt
-        have hPostRaw := (getTcb?_eq_some_iff (pipBoostWrite st tid) tid _).mp hPost
-        have hFrame : ∀ (oid : SeLe4n.ObjId), oid ≠ tid.toObjId →
-            (pipBoostWrite st tid).objects[oid]? = st.objects[oid]? := fun oid hNe =>
-          pipBoostWrite_objects_ne st tid oid (by simpa using fun h => hNe h.symm) hObjInv
-        exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb _ hInv hAtRaw hPostRaw
-          hFrame rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  exact ipcInvariantFull_of_objectsAgreeOffRunLinks
-    (updatePipBoostOnCore_objectsAgreeOffRunLinks st c tid) hRefInv
-
-/-- WS-RR RR2.6: the cross-core PIP boost with wake preserves the bundle — its
-state component is exactly `updatePipBoostOnCore` on the thread's home core; the
-SGI it returns is a notification for the runtime, not a state change. -/
-theorem pipBoostWithWake_preserves_ipcInvariantFull (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId)
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
-    ipcInvariantFull (pipBoostWithWake st tid ec).1 :=
-  updatePipBoostOnCore_preserves_ipcInvariantFull st (determineTargetCore st tid) tid
-    hObjInv hInv
-
-/-- **WS-RR RR2.6 / RR2.11**: the cross-core priority-inheritance chain walk
-preserves the whole IPC bundle.
-
-The walk is a fold of `pipBoostWithWake` boosts along the blocking chain, so the
-induction is on the fuel with the per-step theorem above.  This is the stage both
-live dispatch chains end on, and it had no bundle theorem before RR2 — only the
-object-store and blocking-graph frames. -/
-theorem propagatePipChainCrossCore_preserves_ipcInvariantFull (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat)
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
-    ipcInvariantFull (propagatePipChainCrossCore st tid ec fuel).1 := by
-  induction fuel generalizing st tid with
-  | zero => rw [propagatePipChainCrossCore_zero]; exact hInv
-  | succ n ih =>
-    rw [propagatePipChainCrossCore_step]
-    have hInv' := pipBoostWithWake_preserves_ipcInvariantFull st tid ec hObjInv hInv
-    have hObj' := pipBoostWithWake_preserves_objects_invExt st tid ec hObjInv
-    cases hB : blockingServer st tid with
-    | none => exact hInv'
-    | some nextServer => exact ih _ nextServer hObj' hInv'
-
-
-
-/-- **WS-RM (`v0.35.6`)**: the priority-inheritance walk frames the donation
-chain.  Every step is one `updatePipBoostOnCore`, whose single object write is a
-`.tcb` at a key that already held one, so no Reply and no SchedContext is
-created, destroyed or rewritten along the walk — however long it is. -/
-theorem pipBoostWithWake_donationChainFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (hObjInv : st.objects.invExt) :
-    donationChainFrame st (pipBoostWithWake st tid ec).1 :=
-  donationChainFrame.of_no_chain_object_write
-    (fun oid r => (PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st
-      (determineTargetCore st tid) tid hObjInv oid).1 r)
-    (fun oid sc => (PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st
-      (determineTargetCore st tid) tid hObjInv oid).2 sc)
-
-/-- **WS-RM (`v0.35.6`)**: and so does the whole walk, by induction on its fuel. -/
-theorem propagatePipChainCrossCore_donationChainFrame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hObjInv : st.objects.invExt) :
-    donationChainFrame st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 := by
-  induction fuel generalizing st tid with
-  | zero => rw [PriorityInheritance.propagatePipChainCrossCore_zero]; exact donationChainFrame.refl st
-  | succ n ih =>
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have hStep := pipBoostWithWake_donationChainFrame st tid ec hObjInv
-    have hObj' := PriorityInheritance.pipBoostWithWake_preserves_objects_invExt st tid ec hObjInv
-    cases hB : PriorityInheritance.blockingServer st tid with
-    | none => exact hStep
-    | some nextServer => exact hStep.trans (ih _ nextServer hObj')
-
-/-- **WS-RM (`v0.35.6`)**: hence the walk preserves the chain invariant. -/
-theorem propagatePipChainCrossCore_preserves_donationChainWellFormed (st : SystemState)
-    (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hObjInv : st.objects.invExt)
-    (hChain : donationChainWellFormed st) :
-    donationChainWellFormed (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  donationChainWellFormed_of_frame
-    (propagatePipChainCrossCore_donationChainFrame st tid ec fuel hObjInv) hChain
-
 /-! ### WS-OD OD3.6 — the receive rendezvous hand-off's invariant surface
 
 `applyReceiveRendezvousDonation` is the step both receiving arms run, so its
@@ -2292,101 +2185,6 @@ theorem applyReceiveRendezvousDonation_preserves_ipcInvariantFull
       exact hReceiverNotOwner
     · rw [hDv]
       exact hDequeuedNotOwner
-
-/-! ### WS-OD OD3.14 — and the priority hand-off that runs beside it
-
-`applyReceiveRendezvousHandoff` is OD3.6's donation plus the PIP chain walk from
-the receiver, under one reading of the guard.  Each obligation below is the two
-existing ones composed: the donation's, and the walk's frame — no new argument,
-which is the point of expressing the step over the two rather than inlining it. -/
-
-/-- WS-OD OD3.14: the hand-off preserves the object-store extension invariant —
-the donation does (OD3.6) and the chain walk does (SM5.F.2). -/
-theorem applyReceiveRendezvousHandoff_preserves_objects_invExt
-    (st st'' : SystemState) (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st'') :
-    st''.objects.invExt := by
-  obtain ⟨stDon, hDon, hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st'' receiver dequeued executingCore h
-  have hObjDon : stDon.objects.invExt :=
-    applyReceiveRendezvousDonation_preserves_objects_invExt st stDon receiver dequeued
-      hObjInv hDon
-  subst hEq
-  split
-  · exact propagatePipChainCrossCore_preserves_objects_invExt stDon receiver executingCore _
-      hObjDon
-  · exact hObjDon
-
-/-- **WS-OD OD3.14: the hand-off preserves `ipcInvariantFull`.**
-
-The caller obligation is OD3.6's and no more: the walk writes `pipBoost` and
-run-queue buckets, which the bundle reads nowhere, so it contributes a frame
-rather than a hypothesis. -/
-theorem applyReceiveRendezvousHandoff_preserves_ipcInvariantFull
-    (st st'' : SystemState) (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st)
-    (hReceiverNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
-        st.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId receiver)
-    (hDequeuedNotOwner : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
-        st.getTcb? tid = some tcb → tcb.schedContextBinding ≠ .donated scId dequeued)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st'') :
-    ipcInvariantFull st'' := by
-  obtain ⟨stDon, hDon, hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st'' receiver dequeued executingCore h
-  have hObjDon : stDon.objects.invExt :=
-    applyReceiveRendezvousDonation_preserves_objects_invExt st stDon receiver dequeued
-      hObjInv hDon
-  have hInvDon : ipcInvariantFull stDon :=
-    applyReceiveRendezvousDonation_preserves_ipcInvariantFull st stDon receiver dequeued
-      hObjInv hInv hReceiverNotOwner hDequeuedNotOwner hDon
-  subst hEq
-  split
-  · exact propagatePipChainCrossCore_preserves_ipcInvariantFull stDon receiver executingCore _
-      hObjDon hInvDon
-  · exact hInvDon
-
-/-- WS-OD OD3.14: the hand-off keeps SM5.H's replenish-queue affinity — the
-`hObjInvDon` hypothesis `Donation.lean` had to leave open (it sits below the
-module that proves the donation preserves `invExt`) is discharged here. -/
-theorem applyReceiveRendezvousHandoff_preserves_replenishAffinity_smp
-    (st st'' : SystemState) (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt)
-    (hCons : replenishQueueAffinityConsistent_smp st)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st'') :
-    replenishQueueAffinityConsistent_smp st'' :=
-  applyReceiveRendezvousHandoff_preserves_replenishQueueAffinityConsistent_smp
-    st st'' receiver dequeued executingCore hObjInv
-    (fun stDon hDon => applyReceiveRendezvousDonation_preserves_objects_invExt st stDon
-      receiver dequeued hObjInv hDon)
-    hCons h
-
-/-- WS-OD OD3.14: the receive leg's hand-off preserves the object-store extension
-invariant — the identity arm trivially, the walk arm by SM5.F.2. -/
-theorem applyReceiveLegPipHandoff_preserves_objects_invExt (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt) :
-    (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore).objects.invExt := by
-  rcases applyReceiveLegPipHandoff_cases st receiver dequeued alreadyWalked executingCore with
-    hEq | hEq <;> rw [hEq]
-  · exact hObjInv
-  · exact propagatePipChainCrossCore_preserves_objects_invExt st receiver executingCore _ hObjInv
-
-/-- WS-OD OD3.14: and it preserves `ipcInvariantFull`, with no caller obligation
-at all — unlike the donation half, a chain walk writes only `pipBoost` and
-run-queue buckets, which the bundle reads nowhere. -/
-theorem applyReceiveLegPipHandoff_preserves_ipcInvariantFull (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
-    ipcInvariantFull
-      (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore) := by
-  rcases applyReceiveLegPipHandoff_cases st receiver dequeued alreadyWalked executingCore with
-    hEq | hEq <;> rw [hEq]
-  · exact hInv
-  · exact propagatePipChainCrossCore_preserves_ipcInvariantFull st receiver executingCore _
-      hObjInv hInv
-
 
 -- ============================================================================
 -- §6  WS-OD OD3.8 — the pop preserves the donation chain
@@ -3658,8 +3456,7 @@ donated, and passes it down; OD4.2 widened the guard, OD4.1 gave the push a
 reply-stack frame so the pop can find its way back, and this is the payoff.
 
 Two conclusions, because a passive server needs both to run: its own binding
-names the context (so `resolveEffectivePrioDeadline` reads a real reservation
-rather than falling back to the legacy TCB priority), and the context's
+names the context (so it runs on a real reservation), and the context's
 `boundThread` names it back (so the CBS engine charges *it*).  The `.donated`
 premise on the caller is exactly "call depth ≥ 2": a caller holding a donation
 is an intermediate server of a longer chain, by construction of the chain. -/

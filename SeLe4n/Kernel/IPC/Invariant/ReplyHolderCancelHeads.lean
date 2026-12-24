@@ -170,17 +170,6 @@ theorem restoreToReadyCancelled (st : SystemState) (v : SeLe4n.ThreadId)
   unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
   exact updateTcb_self st v _ hInv
 
-/-- The priority revert writes boosts and run-queue links. -/
-theorem propagatePip (v : SeLe4n.ThreadId) (st : SystemState) (s : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    HeadFrameExcept v st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 :=
-  of_frames (fun k ep h => by
-      rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv k
-        with e | ⟨_, _, _, h2, _⟩
-      · rwa [e] at h
-      · rw [h2] at h; cases h)
-    (propagatePipChainCrossCore_ipcStateFrame st s ec fuel hInv)
-
 /-- The cut of the caller's frame off the context it heads writes a reply, a
 sched context and a binding. -/
 theorem cutCancelledCallerHead (v : SeLe4n.ThreadId) (st : SystemState) (tcb : TCB)
@@ -233,28 +222,6 @@ theorem consumeReplyLink (v : SeLe4n.ThreadId) (st : SystemState) (c : SeLe4n.Th
     (ipcStateFrame_of_map fun x =>
       consumeReplyLink_map_frame TCB.ipcState (fun _ => rfl) st c tcb hInv x)
 
-/-- The exit from a server's reply-waiter queue writes reply-waiter links. -/
-theorem unlinkReplyWaiterOpt (v : SeLe4n.ThreadId) (st : SystemState) (w : SeLe4n.ThreadId)
-    (s? : Option SeLe4n.ThreadId) : HeadFrameExcept v st (st.unlinkReplyWaiterOpt w s?) := by
-  have hA := SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks st w s?
-  refine of_frames (fun k ep h => ?_) (fun t tcb' h => ?_)
-  · have e := hA k
-    rw [h] at e
-    cases h0 : st.objects[k]? with
-    | none => rw [h0] at e; cases e
-    | some o =>
-      rw [h0] at e
-      exact congrArg some (KernelObject.withoutReplyLinks_eq_of_not_tcb
-        (Option.some.inj e).symm (fun _ h => by cases h))
-  · have e := hA t.toObjId
-    rw [h] at e
-    cases h0 : st.objects[t.toObjId]? with
-    | none => rw [h0] at e; cases e
-    | some o =>
-      rw [h0] at e
-      obtain ⟨t0, rfl, h2⟩ := KernelObject.withoutReplyLinks_eq_tcb (Option.some.inj e).symm
-      exact ⟨t0, rfl, by simpa [TCB.withoutReplyLinks] using congrArg TCB.ipcState h2⟩
-
 /-- The notification arm writes the notification, the holder and its two
 notification-queue neighbours' notification links. -/
 theorem purgedAndRestored (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
@@ -277,18 +244,18 @@ theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
     (hLookup : lookupTcb st v = some tcb) (F : QueueHeadCancelFacts st) :
     queueHeadBlockedConsistent (Lifecycle.Suspend.cancelIpcKeepingContexts st v tcb) := by
   have hT := lookupTcb_some_objects st v tcb hLookup
-  have hCutId : (∀ e r, tcb.ipcState ≠ .blockedOnReply e r) →
+  have hCutId : (∀ e, tcb.ipcState ≠ .blockedOnReply e) →
       Lifecycle.Suspend.cutCancelledCallerHead st tcb = st := fun hN => by
     unfold Lifecycle.Suspend.cutCancelledCallerHead
     split
-    · rename_i e r h; exact absurd h (hN e r)
+    · rename_i e h; exact absurd h (hN e)
     · rfl
   have hEpArm : ∀ e, (tcb.ipcState = .blockedOnSend e ∨ tcb.ipcState = .blockedOnReceive e ∨
       tcb.ipcState = .blockedOnCall e) →
       queueHeadBlockedConsistent (Lifecycle.Suspend.cancelIpcKeepingContexts st v tcb) := by
     intro e hB
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
-    rw [hCutId (fun e' r h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h),
+    rw [hCutId (fun e' h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h),
       cancelIpcBlocking_endpoint_arm_eq st v tcb e hB hInv
         (endpointBoundariesOnly_of_blocked st v tcb e hT hB F.heads F.tails)]
     exact sweptAndRestored_queueHeadBlockedConsistent st v true tcb hInv F.links F.acyclic
@@ -296,20 +263,20 @@ theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
   cases hIp : tcb.ipcState with
   | ready =>
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts Lifecycle.Suspend.cancelIpcBlocking
-    rw [hCutId (fun e r h => by rw [hIp] at h; cases h), hIp]
+    rw [hCutId (fun e h => by rw [hIp] at h; cases h), hIp]
     exact F.heads
   | blockedOnSend e => exact hEpArm e (Or.inl hIp)
   | blockedOnReceive e => exact hEpArm e (Or.inr (Or.inl hIp))
   | blockedOnCall e => exact hEpArm e (Or.inr (Or.inr hIp))
   | blockedOnNotification n =>
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
-    rw [hCutId (fun e r h => by rw [hIp] at h; cases h),
+    rw [hCutId (fun e h => by rw [hIp] at h; cases h),
       cancelIpcBlocking_notification_arm_eq st v tcb n hIp]
     exact (HeadFrameExcept.purgedAndRestored st v tcb hInv hLookup).heads F.heads
       (notEndpointHead_of_notQueueBlocked F.heads hT fun _ => by
         rw [hIp]; refine ⟨?_, ?_, ?_⟩ <;> intro h <;> cases h)
-  | blockedOnReply e r =>
-    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st v tcb e r hIp hInv]
+  | blockedOnReply e =>
+    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st v tcb e hIp hInv]
     have hC : Lifecycle.Suspend.cutCancelledCallerHead st tcb =
         Lifecycle.Suspend.cutThreadHeadFrameKeepingContext st tcb := by
       unfold Lifecycle.Suspend.cutCancelledCallerHead; rw [hIp]
@@ -322,8 +289,7 @@ theorem cancelIpcKeepingContexts_queueHeadBlockedConsistent (st : SystemState)
     have hI4 := Lifecycle.Suspend.consumeReplyLink_preserves_objects_invExt _ v tcb hI3
     refine ((((h1.trans (HeadFrameExcept.cutThreadReplyFrameOut v _ tcb hI1)).trans
       (HeadFrameExcept.restoreToReadyCancelled _ v hI2)).trans
-      (HeadFrameExcept.consumeReplyLink v _ v tcb hI3)).trans
-      (HeadFrameExcept.unlinkReplyWaiterOpt v _ v _)).heads F.heads
+      (HeadFrameExcept.consumeReplyLink v _ v tcb hI3))).heads F.heads
       (notEndpointHead_of_notQueueBlocked F.heads hT fun _ => by
         rw [hIp]; refine ⟨?_, ?_, ?_⟩ <;> intro h <;> cases h)
 
@@ -349,39 +315,25 @@ theorem ipcStateFrame_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {f : 
 
 /-- **A reply holder's cancel keeps every endpoint head blocked** (WS-SX SX4):
 the IPC teardown (`cancelIpcKeepingContexts_queueHeadBlockedConsistent`), then
-the boost revert and the `Inactive` write, which move no endpoint and no IPC
-state. -/
+the `Inactive` write, which moves no endpoint and no IPC state. -/
 theorem cancelReplyHolder_queueHeadBlockedConsistent (st : SystemState)
-    (holder : SeLe4n.ThreadId) (ec : Concurrency.CoreId) (hInv : st.objects.invExt)
+    (holder : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (F : QueueHeadCancelFacts st) :
-    queueHeadBlockedConsistent (cancelReplyHolder st holder ec) := by
-  rcases cancelReplyHolder_cases st holder ec with h | ⟨tcb, hL, -, h⟩
+    queueHeadBlockedConsistent (cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, hL, -, h⟩
   · rw [h]; exact F.heads
   rw [h]
   have hQ1 := cancelIpcKeepingContexts_queueHeadBlockedConsistent st holder tcb hInv hL F
   have hI1 := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st holder tcb hInv
-  have hQ2 : queueHeadBlockedConsistent
-      (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) := by
-    unfold Lifecycle.Suspend.suspendCancelRevert
-    dsimp only
-    split
-    · exact (HeadFrameExcept.propagatePip holder _ _ ec _ hI1).heads_of_ipcStateFrame
-        (propagatePipChainCrossCore_ipcStateFrame _ _ ec _ hI1) hQ1
-    · exact hQ1
-  have hI2 : (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec).objects.invExt := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt _ _ _ _ hI1
-    · exact hI1
-  exact (HeadFrameExcept.updateTcb_self _ holder _ hI2).heads_of_ipcStateFrame
-    (ipcStateFrame_updateTcb hI2 fun _ => rfl) hQ2
+  exact (HeadFrameExcept.updateTcb_self _ holder _ hI1).heads_of_ipcStateFrame
+    (ipcStateFrame_updateTcb hI1 fun _ => rfl) hQ1
 
 /-! ### Every other thread keeps what the cancel does not write -/
 
 /-- **A TCB reading a reply holder's cancel cannot move on another thread**: on
 every thread but the holder the cancel writes the endpoint and notification
 queue links (the dequeue), the binding's owner code (the head cut), the
-reply-waiter and run-queue links and the priority boost (the unlink and the
-revert); a reading blind to all of them reads every other thread alike across
+run-queue links (the suspend's deschedule); a reading blind to all of them reads every other thread alike across
 it (`cancelReplyHolder_tcbReadingKeptExcept`). -/
 structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
   queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
@@ -389,9 +341,7 @@ structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = g t
   ownerCode : ∀ t : TCB, g { t with scBindingOwnerCode := 0 } = g t
-  replyLinks : ∀ t : TCB, g t.withoutReplyLinks = g t
   runLinks : ∀ t : TCB, g t.withoutRunLinks = g t
-  pipBoost : ∀ (t : TCB) p, g { t with pipBoostCode := p } = g t
 
 /-- **A step after which every thread but `v` reads `g` as it did before**, a
 TCB standing for a TCB in both directions. -/
@@ -406,7 +356,7 @@ abbrev IpcStateKeptExcept (v : SeLe4n.ThreadId) (st st' : SystemState) : Prop :=
 
 /-- The IPC state is a reading the cancel cannot move on another thread. -/
 theorem ipcState_cancelBlind : TcbReadingCancelBlind TCB.ipcState :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 namespace TcbReadingKeptExcept
 
@@ -448,46 +398,6 @@ theorem of_back_fwd
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr ht'] at h'
       cases h'
 
-/-- The priority revert. -/
-theorem propagatePip (hg : TcbReadingCancelBlind g) (v : SeLe4n.ThreadId) (st : SystemState)
-    (s : SeLe4n.ThreadId) (ec : Concurrency.CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    TcbReadingKeptExcept g v st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 :=
-  of_back_fwd (fun y t' h => by
-    obtain ⟨t, p, ht, he⟩ :=
-      PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec fuel hInv y t' h
-    refine ⟨t, ht, ?_⟩
-    calc g t = g { t with pipBoostCode := p } := (hg.pipBoost t p).symm
-      _ = g ({ t with pipBoostCode := p } : TCB).withoutRunLinks := (hg.runLinks _).symm
-      _ = g t'.withoutRunLinks := by rw [he]
-      _ = g t' := hg.runLinks t') fun y t h => by
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv
-      y.toObjId with e | ⟨pre, post, h1, h2, _⟩
-    · exact ⟨t, by rw [e]; exact h⟩
-    · exact ⟨post, h2⟩
-
-/-- The exit from a server's reply-waiter queue. -/
-theorem unlinkReplyWaiterOpt (hg : TcbReadingCancelBlind g) (v : SeLe4n.ThreadId)
-    (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId) :
-    TcbReadingKeptExcept g v st (st.unlinkReplyWaiterOpt w s?) := by
-  have hA := SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks st w s?
-  refine of_back_fwd (fun y t' h => ?_) (fun y t h => ?_)
-  · have e := hA y.toObjId
-    rw [h] at e
-    cases h0 : st.objects[y.toObjId]? with
-    | none => rw [h0] at e; cases e
-    | some o =>
-      rw [h0] at e
-      obtain ⟨t0, rfl, h2⟩ := KernelObject.withoutReplyLinks_eq_tcb (Option.some.inj e).symm
-      exact ⟨t0, rfl, by rw [← hg.replyLinks t0, h2, hg.replyLinks]⟩
-  · have e := hA y.toObjId
-    rw [h] at e
-    cases h0 : (st.unlinkReplyWaiterOpt w s?).objects[y.toObjId]? with
-    | none => rw [h0] at e; cases e
-    | some o =>
-      rw [h0] at e
-      obtain ⟨t0, rfl, -⟩ := KernelObject.withoutReplyLinks_eq_tcb (Option.some.inj e)
-      exact ⟨t0, rfl⟩
-
 /-- The notification arm. -/
 theorem purgedAndRestored (hg : TcbReadingCancelBlind g) (st : SystemState) (v : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
@@ -508,11 +418,11 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
     (hg : TcbReadingCancelBlind g) (st : SystemState) (v : SeLe4n.ThreadId)
     (tcb : TCB) (hInv : st.objects.invExt) :
     TcbReadingKeptExcept g v st (Lifecycle.Suspend.cancelIpcKeepingContexts st v tcb) := by
-  have hCutId : (∀ e r, tcb.ipcState ≠ .blockedOnReply e r) →
+  have hCutId : (∀ e, tcb.ipcState ≠ .blockedOnReply e) →
       Lifecycle.Suspend.cutCancelledCallerHead st tcb = st := fun hN => by
     unfold Lifecycle.Suspend.cutCancelledCallerHead
     split
-    · rename_i e r h; exact absurd h (hN e r)
+    · rename_i e h; exact absurd h (hN e)
     · rfl
   have hEp : ∀ e, (tcb.ipcState = .blockedOnSend e ∨ tcb.ipcState = .blockedOnReceive e ∨
       tcb.ipcState = .blockedOnCall e) →
@@ -520,7 +430,7 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
     intro e hB
     have hI2 := removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
-    rw [hCutId (fun e' r h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h)]
+    rw [hCutId (fun e' h => by rcases hB with h' | h' | h' <;> rw [h'] at h <;> cases h)]
     have hEq : Lifecycle.Suspend.cancelIpcBlocking st v tcb =
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromBlockingEndpoint st v e) v := by
       unfold Lifecycle.Suspend.cancelIpcBlocking
@@ -535,18 +445,18 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
   cases hIp : tcb.ipcState with
   | ready =>
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts Lifecycle.Suspend.cancelIpcBlocking
-    rw [hCutId (fun e r h => by rw [hIp] at h; cases h), hIp]
+    rw [hCutId (fun e h => by rw [hIp] at h; cases h), hIp]
     exact fun _ _ => rfl
   | blockedOnSend e => exact hEp e (Or.inl hIp)
   | blockedOnReceive e => exact hEp e (Or.inr (Or.inl hIp))
   | blockedOnCall e => exact hEp e (Or.inr (Or.inr hIp))
   | blockedOnNotification n =>
     unfold Lifecycle.Suspend.cancelIpcKeepingContexts
-    rw [hCutId (fun e r h => by rw [hIp] at h; cases h),
+    rw [hCutId (fun e h => by rw [hIp] at h; cases h),
       cancelIpcBlocking_notification_arm_eq st v tcb n hIp]
     exact TcbReadingKeptExcept.purgedAndRestored hg st v hInv
-  | blockedOnReply e r =>
-    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st v tcb e r hIp hInv]
+  | blockedOnReply e =>
+    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st v tcb e hIp hInv]
     have hC : Lifecycle.Suspend.cutCancelledCallerHead st tcb =
         Lifecycle.Suspend.cutThreadHeadFrameKeepingContext st tcb := by
       unfold Lifecycle.Suspend.cutCancelledCallerHead; rw [hIp]
@@ -559,8 +469,7 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
     have hI2 := cutThreadReplyFrameOut_preserves_objects_invExt _ tcb hI1
     have hI3 := Lifecycle.Suspend.restoreToReadyCancelled_invExt _ v hI2
     refine (((h1.trans (.of_all fun y => by rw [cutThreadReplyFrameOut_getTcb?_eq _ tcb hI1 y])).trans
-      ?_).trans (.of_ne fun y hy => consumeReplyLink_getTcb?_ne _ v tcb hI3 y hy)).trans
-      (TcbReadingKeptExcept.unlinkReplyWaiterOpt hg v _ v _)
+      ?_).trans (.of_ne fun y hy => consumeReplyLink_getTcb?_ne _ v tcb hI3 y hy))
     unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
     exact TcbReadingKeptExcept.updateTcb_self _ v _ hI2
 
@@ -568,29 +477,20 @@ theorem cancelIpcKeepingContexts_tcbReadingKeptExcept {β : Type} {g : TCB → �
 teardown, the revert and the `Inactive` write, which is the holder's own. -/
 theorem cancelReplyHolder_tcbReadingKeptExcept {β : Type} {g : TCB → β}
     (hg : TcbReadingCancelBlind g) (st : SystemState) (holder : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) (hInv : st.objects.invExt) :
-    TcbReadingKeptExcept g holder st (cancelReplyHolder st holder ec) := by
-  rcases cancelReplyHolder_cases st holder ec with h | ⟨tcb, -, -, h⟩
+    (hInv : st.objects.invExt) :
+    TcbReadingKeptExcept g holder st (cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact fun _ _ => rfl
   rw [h]
   have hK := cancelIpcKeepingContexts_tcbReadingKeptExcept hg st holder tcb hInv
   have hI1 := Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st holder tcb hInv
-  have hI2 : (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec).objects.invExt := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt _ _ _ _ hI1
-    · exact hI1
-  have hR : TcbReadingKeptExcept g holder st
-      (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact hK.trans (TcbReadingKeptExcept.propagatePip hg holder _ _ ec _ hI1)
-    · exact hK
-  exact hR.trans (TcbReadingKeptExcept.updateTcb_self _ holder _ hI2)
+  exact hK.trans (TcbReadingKeptExcept.updateTcb_self _ holder _ hI1)
 
 /-- **A reply holder's cancel moves no IPC state but the holder's.** -/
 theorem cancelReplyHolder_ipcStateKeptExcept (st : SystemState) (holder : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) (hInv : st.objects.invExt) :
-    IpcStateKeptExcept holder st (cancelReplyHolder st holder ec) :=
-  cancelReplyHolder_tcbReadingKeptExcept ipcState_cancelBlind st holder ec hInv
+    (hInv : st.objects.invExt) :
+    IpcStateKeptExcept holder st (cancelReplyHolder st holder) :=
+  cancelReplyHolder_tcbReadingKeptExcept ipcState_cancelBlind st holder hInv
 
 
 end SeLe4n.Kernel

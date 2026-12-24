@@ -271,7 +271,7 @@ theorem notificationWaitCrossCoreDispatch_preserves_ipcInvariantFull
     (hWaiterNotRecv : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hWaiterReady : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         tcb.ipcState = .ready) :

@@ -310,8 +310,8 @@ macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
 
 /-- A thread blocked on a reply is blocked. -/
 theorem blockedAt_of_blockedOnReply {st : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
-    {e : SeLe4n.ObjId} {r : Option SeLe4n.ThreadId} (hT : lookupTcb st t = some tcb)
-    (hS : tcb.ipcState = .blockedOnReply e r) : blockedAt st t :=
+    {e : SeLe4n.ObjId} (hT : lookupTcb st t = some tcb)
+    (hS : tcb.ipcState = .blockedOnReply e) : blockedAt st t :=
   ⟨tcb, getTcb?_of_lookupTcb st t tcb hT, by rw [hS]; exact fun h => by cases h⟩
 
 /-- The reply: the thread it wakes is blocked on the reply, which `hBlk` says is
@@ -323,8 +323,7 @@ theorem endpointReplyOnCore_runQueueStage (replier target : SeLe4n.ThreadId) (ms
   repeat' (first | split | dsimp only)
   all_goals first
     | exact RunQueueStage.refl _
-    | (refine RunQueueStage.trans ?_ (SystemState.unlinkReplyWaiterOpt_runQueueStage _ _ _)
-       first
+    | (first
         | (refine (storeTcbIpcStateAndMessage_fromTcb_runQueueStage (by assumption)
               (by assumption) rfl).then_wake _ ?_
               (blockedAt_of_blockedOnReply (by assumption) (by assumption))
@@ -372,9 +371,8 @@ theorem endpointReplyCrossCoreDispatch_runQueueStage (replier target : SeLe4n.Th
   all_goals first
     | exact RunQueueStage.refl _
     | exact hE
-    | exact hE.trans (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
-    | exact (hE.trans (applyReplyDonationOnCore_runQueueStage (by assumption))).trans
-        (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
+    | exact hE
+    | exact (hE.trans (applyReplyDonationOnCore_runQueueStage (by assumption)))
     | exact hE.trans (applyReplyDonationOnCore_runQueueStage (by assumption))
 
 theorem endpointReplyCrossCoreDispatchChecked_runQueueStage (ctx : LabelingContext)
@@ -436,7 +434,7 @@ theorem faultReplyOnCore_runQueueEntryStage (replier faulted : SeLe4n.ThreadId) 
   · rename_i stR sgi hR
     rw [hR] at hE
     obtain ⟨s, hOk⟩ := endpointReplyCrossCoreDispatch_ok_reply (by rw [hR])
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     exact hE.entry.trans (faultReplyApplyOnCore_runQueueEntryStage stR faulted _
       (fun x hx => endpointReplyCrossCoreDispatch_ok_target_ready replier faulted _ c st hInv
         (by rw [hR]) (by rw [hR]; exact hx))
@@ -540,32 +538,16 @@ theorem applyRendezvousCallDonation_runQueueStage {st st' : SystemState}
       (by rw [SeLe4n.ThreadId.toValid?_some_val_eq donor donorV hV]; exact hD) h
   · cases h
 
-theorem applyReceiveRendezvousHandoff_runQueueStage {st st' : SystemState}
-    {receiver dequeued : SeLe4n.ThreadId} {c : Concurrency.CoreId}
+theorem applyReceiveRendezvousDonation_runQueueStage {st st' : SystemState}
+    {receiver dequeued : SeLe4n.ThreadId}
     (hC : st.coherentAt dequeued)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued c = .ok st') :
+    (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
     RunQueueStage st st' := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose st st' receiver
-    dequeued c h
-  have s0 : RunQueueStage st stDon := by
-    unfold applyReceiveRendezvousDonation at hDon
-    split at hDon
-    · rename_i hCall
-      exact applyRendezvousCallDonation_runQueueStage (rendezvousDequeuedCall_activeAt hC hCall)
-        hDon
-    · cases hDon; exact RunQueueStage.refl _
-  split
-  · exact s0.trans (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
-  · exact s0
-
-theorem applyReceiveLegPipHandoff_runQueueStage (st : SystemState)
-    (receiver dequeued walked : SeLe4n.ThreadId) (c : Concurrency.CoreId) :
-    RunQueueStage st (applyReceiveLegPipHandoff st receiver dequeued walked c) := by
-  unfold applyReceiveLegPipHandoff applyReceiverPipHandoff
-  repeat' split
-  all_goals first
-    | exact RunQueueStage.refl _
-    | exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _
+  unfold applyReceiveRendezvousDonation at h
+  split at h
+  · rename_i hCall
+    exact applyRendezvousCallDonation_runQueueStage (rendezvousDequeuedCall_activeAt hC hCall) h
+  · cases h; exact RunQueueStage.refl _
 
 theorem replyRecvPopDonation_runQueueStage {rid : SeLe4n.ReplyId} {target : SeLe4n.ThreadId}
     {st st' : SystemState} {r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
@@ -597,42 +579,38 @@ theorem replyRecvHolderDeschedule_runQueueStage (tid holder : SeLe4n.ThreadId)
   · exact descheduleAt_runQueueStage _ _ _
 
 /-- The nothing-received outcome is a run-queue stage: a placement deschedule
-where the pop handed a context back, then the priority-inheritance walk. -/
-theorem replyRecvNothingReceived_runQueueStage (rs : SeLe4n.ThreadId) (c : Concurrency.CoreId)
+where the pop handed a context back. -/
+theorem replyRecvNothingReceived_runQueueStage (c : Concurrency.CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState) :
-    RunQueueStage s (replyRecvNothingReceived rs c ret? s) := by
+    RunQueueStage s (replyRecvNothingReceived c ret? s) := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _
+  | none => exact .refl _
   | some p =>
     obtain ⟨_, holder⟩ := p
-    exact (descheduleKeepingCurrentOnCore_runQueueStage _ _ _).trans
-      (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
+    exact (descheduleKeepingCurrentOnCore_runQueueStage _ _ _)
 
-theorem replyRecvPostReceiveDonation_runQueueStage {tid recordedServer nextThread : SeLe4n.ThreadId}
-    {c : Concurrency.CoreId} {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
+theorem replyRecvPostReceiveDonation_runQueueStage {tid nextThread : SeLe4n.ThreadId}
+    {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
     {st st' : SystemState}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hC : st.coherentAt nextThread)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread c returned? st = .ok ((), st')) :
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st = .ok ((), st')) :
     RunQueueStage st st' := by
   unfold replyRecvPostReceiveDonation at h
   repeat' (first | split at h | dsimp only at h)
   all_goals first
     | (cases h; done)
-    | (cases h; exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
+    | (cases h; exact .refl _)
     | (cases h
        exact (applyRendezvousCallDonation_runQueueStage
-         (rendezvousDequeuedCall_activeAt hC (by assumption)) (by assumption)).trans
-         (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _))
+         (rendezvousDequeuedCall_activeAt hC (by assumption)) (by assumption)))
     | (cases h
        refine ((replyRecvHolderDeschedule_runQueueStage tid _ st).trans
-         (applyRendezvousCallDonation_runQueueStage ?_ (by assumption))).trans
-         (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)
+         (applyRendezvousCallDonation_runQueueStage ?_ (by assumption)))
        exact activeKeptStage.of_stage (replyRecvHolderDeschedule_runQueueStage _ _ _) hInv hRf _
          (rendezvousDequeuedCall_activeAt hC (by assumption)))
     | (cases h
-       exact (descheduleAt_runQueueStage _ _ _).trans
-         (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _))
+       exact (descheduleAt_runQueueStage _ _ _))
 
 /-- The reply keeps every current slot. -/
 theorem endpointReplyOnCore_currentOnCore (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
@@ -640,10 +618,9 @@ theorem endpointReplyOnCore_currentOnCore (replier target : SeLe4n.ThreadId) (ms
     (endpointReplyOnCore replier target msg c st).1.scheduler.currentOnCore c' =
       st.scheduler.currentOnCore c' := by
   rcases endpointReplyOnCore_state_eq replier target msg c st with
-    hEq | ⟨tcb, st1, server, pre, -, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st1, pre, -, hStore, hPost, hTail⟩
   · rw [hEq]
-  · rw [hPost, SchedulerState.currentOnCore, SystemState.unlinkReplyWaiterOpt_scheduler,
-      ← SchedulerState.currentOnCore]
+  · rw [hPost]
     have hS1 := storeTcbIpcStateAndMessage_fromTcb_scheduler_eq hStore
     rcases hTail with ⟨-, hEq⟩ | ⟨rid, -, hR⟩
     · rw [hEq, wakeThread_state_eq_enqueue, enqueueRunnableOnCore_currentOnCore, hS1]
@@ -657,13 +634,11 @@ theorem endpointReplyOnCore_preserves_queueHeadBlockedConsistent (replier target
     (hQ : queueHeadBlockedConsistent st) {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (hOk : (endpointReplyOnCore replier target msg c st).2 = .ok sgi?) :
     queueHeadBlockedConsistent (endpointReplyOnCore replier target msg c st).1 := by
-  obtain ⟨-, tcb0, e, ex, -, hL0, hS0, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+  obtain ⟨-, tcb0, e, ex, hL0, hS0, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
   rcases endpointReplyOnCore_state_eq replier target msg c st with
-    hEq | ⟨tcb, st1, server, pre, hL, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st1, pre, hL, hStore, hPost, hTail⟩
   · rw [hEq]; exact hQ
   · rw [hPost]
-    refine queueHeadBlockedConsistent_of_readViewAgreement (.of_objectsAgreeOffRunLinks
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _)) ?_
     obtain rfl : tcb0 = tcb := Option.some.inj (hL0.symm.trans hL)
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hL]; exact hStore

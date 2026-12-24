@@ -113,12 +113,7 @@ open SeLe4n.Testing
 -- WS-SM SM6.D (PR #822 review): the reply donation return was keyed on the RECORDED
 -- SERVER (the caller's `blockedOnReply` server, who holds the donated SC), not the
 -- possibly-delegated cap holder.  **WS-HP HP4 moved the trigger onto the answered
--- reply FRAME and HP7 (`v0.35.46`) deleted the binding-driven resolver**, whose only
--- remaining consumer was the witness that refutes it; the retired reading is
--- `bindingDrivenReplyServerDonation?` below, private to this suite.
--- `recordedReplyServer?` survives: the reply path still reads it for the
--- priority-inheritance chain walk, which keys on waiters rather than on donations.
-#check @recordedReplyServer?
+-- reply FRAME and HP7 (`v0.35.46`) deleted the binding-driven resolver**.
 #check @answeredFrameHeadContext?
 #check @replyFrameHeadHolder?
 -- WS-SM SM6.D: the per-object reply WRITE lock is in the reply footprint once the
@@ -132,7 +127,7 @@ open SeLe4n.Testing
 #check @lockSet_endpointCall_reply_write_mem
 -- PR #827 review #3 (reply-fold): the single-use `consumeCallerReply` teardown is
 -- folded into `endpointReplyOnCore` itself — atomic with the delivery — so this
--- below-API dispatch (delivery + donation return + PIP reversion) and every direct
+-- below-API dispatch (delivery + donation return) and every direct
 -- caller of the primitive get full single-use reply semantics by construction.
 #check @endpointReplyCrossCoreDispatch
 #check @endpointReplyCrossCoreDispatchChecked
@@ -144,7 +139,6 @@ open SeLe4n.Testing
 -- `IPC/CrossCore/EndpointReplyRecv.lean`), which both dispatch tables call.
 
 -- SM6.C.9 reply donation-chain length bound:
-#check @endpointReply_donation_chain_length_bounded
 
 -- ============================================================================
 -- §2  Elaboration-time examples (Tier-3): theorems apply to typed inputs
@@ -152,18 +146,18 @@ open SeLe4n.Testing
 
 /-- SM6.C.2: a reply unblocking a remote caller emits the reschedule SGI. -/
 example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
+    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId)
     (targetTcb' : TCB)
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
     (hHasRO : tcb.replyObject.isSome)
     (hTcb' : st'.getTcb? target = some targetTcb')
     (hRemote : determineTargetCore st' target ≠ executingCore) :
     (endpointReplyOnCore replier target msg executingCore st).2
       = .ok (some (determineTargetCore st' target, SgiKind.reschedule)) :=
-  endpointReplyOnCore_remote_wake replier target msg executingCore st st' tcb ep expected
+  endpointReplyOnCore_remote_wake replier target msg executingCore st st' tcb ep
     targetTcb' hSz1 hLk hIpc hStore hHasRO hTcb' hRemote
 
 /-- SM6.C (WS-LS LS2.1: over the pair): the reply is a single 2PL-atomic step
@@ -180,10 +174,10 @@ example (replier target : SeLe4n.ThreadId) (cnRoot : SeLe4n.ObjId) (msg : IpcMes
 /-- SM6.C.8: a cross-core reply unblocking a high caller is invisible on every core. -/
 example (ctx : LabelingContext) (observer : IfObserver)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
+    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId)
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
     (hObjInv : st.objects.invExt)
     (hIdxComplete : objectIndexSetComplete st)
@@ -191,7 +185,7 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (hTargetObjHigh : objectObservable ctx observer target.toObjId = false) :
     lowEquivalent_smp ctx observer (endpointReplyOnCore replier target msg executingCore st).1 st :=
   endpointReplyOnCore_reply_path_NI_smp ctx observer replier target msg executingCore st st' tcb ep
-    expected hSz1 hLk hIpc hStore hObjInv hIdxComplete hTargetHigh hTargetObjHigh
+    hSz1 hLk hIpc hStore hObjInv hIdxComplete hTargetHigh hTargetObjHigh
 
 -- ============================================================================
 -- §3  Runtime assertions (Tier-2): the SM6.C cross-core reply scenarios
@@ -226,34 +220,6 @@ private def core1 : CoreId := ⟨1, by decide⟩
 deschedule landing on it can only have come from the server's own placement. -/
 private def core2 : CoreId := ⟨2, by decide⟩
 
-/-- **WS-HP HP7 (`v0.35.46`)**: the *superseded* binding-driven donation-pop
-trigger, spelled here and nowhere else.
-
-`endpointReplyServerDonation?` was the reply path's trigger until HP4 (`v0.35.38`)
-moved both spines onto the answered reply frame's own `.head` link, and HP6.2
-(`v0.35.44`) repointed the last footprints off it.  A second production spelling of
-"which donation does this reply return" would be the duplication this project
-retires -- but a witness that cannot name what it replaced cannot show that the
-replacement changed anything, which is the whole point of the orphan-head pair
-below.  So the retired reading lives in the test that refutes it, exactly as
-`SmpCancellationSuite`'s `bindingDrivenCancelledCallerDonation?` does for the
-cancellation side and `FrozenOpsSuite`'s `FO-042` for the frozen surface.
-
-Spelled as the composition the deleted definition was — `recordedReplyServer?`
-then that server's own `.donated` binding — so a reader can see it is the retired
-reading verbatim rather than a paraphrase of it. -/
-private def bindingDrivenReplyServerDonation? (st : SystemState)
-    (target : SeLe4n.ThreadId) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
-  match recordedReplyServer? st target with
-  | some server =>
-    match st.getTcb? server with
-    | some sTcb =>
-      match sTcb.schedContextBinding with
-      | .donated scId owner => some (scId, owner)
-      | _ => none
-    | none => none
-  | none => none
-
 private def epId : SeLe4n.ObjId := ⟨600⟩
 private def cnRoot : SeLe4n.ObjId := ⟨300⟩
 private def serverTid : SeLe4n.ThreadId := ⟨601⟩
@@ -274,7 +240,7 @@ private def replyMsg2 : IpcMessage :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) (ipc : ThreadIpcState) : TCB :=
   (TCB.setIpcState
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff } ipc)
 
 private def replyLocal711 : SeLe4n.ReplyId := ⟨711⟩
@@ -282,7 +248,7 @@ private def replyRemote712 : SeLe4n.ReplyId := ⟨712⟩
 
 /-- A client blocked on a reply from the server, holding reply object `rid`. -/
 private def mkReplyClient (tid : Nat) (aff : Option CoreId) (rid : SeLe4n.ReplyId) : TCB :=
-  { mkTcb tid 30 aff (.blockedOnReply epId (some serverTid)) with
+  { mkTcb tid 30 aff (.blockedOnReply epId) with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }
 
 /-- Endpoint + a ready (unbound) server (replier) + two clients `BlockedOnReply`
@@ -315,7 +281,7 @@ private def stNoReplyObject : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb (mkTcb 602 30 none (.blockedOnReply epId (some serverTid))))
+        (.tcb (mkTcb 602 30 none (.blockedOnReply epId)))
     |>.withObject replyOrphan713.toObjId
         (.reply { replyId := replyOrphan713,
                   callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
@@ -364,7 +330,7 @@ private def runLockSetChecks : IO Unit := do
   -- SM6.C.5: the replyRecv lock-set is hierarchically correct.
   assertBool "replyRecv lock-set kinds all permitted"
     (decide (∀ p ∈ (lockSet_replyRecv serverTid cnRoot clientLocalTid epId none none none
-          none false none none none none none none none none none none none none none none
+          none false none none none none none none none none none none none none none
           (senderCnodeRootObjId := none)).pairs,
         p.fst.kind ∈ permittedKinds .replyRecv))
   -- SM6.C.1: the state-resolved reply lock-set is hierarchically correct.
@@ -468,10 +434,10 @@ private def stLinked : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
     |>.withObject clientRemoteTid.toObjId
-        (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
+        (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId)))
     |>.withObject replyId707.toObjId
         (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [serverTid]
@@ -505,7 +471,7 @@ private def runConsumeChecks : IO Unit := do
   let (post2, res2) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stLinked
   assertBool "unlinked caller is answered by no reply (replyCapInvalid), caller left blocked"
     (match res2, post2.getTcb? clientRemoteTid with
-     | .error .replyCapInvalid, some t => decide (t.ipcState = .blockedOnReply epId (some serverTid))
+     | .error .replyCapInvalid, some t => decide (t.ipcState = .blockedOnReply epId)
      | _, _ => false)
 
 /-- **WS-RM (`v0.35.6`)**: `stLinked` with the answered Reply carrying a frame
@@ -524,10 +490,10 @@ private def stLinkedWithFrameAbove : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
     |>.withObject clientRemoteTid.toObjId
-        (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
+        (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId)))
     |>.withObject replyId707.toObjId
         (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                   nextFrameCode := replyId708.word, headOfCode := 0 })
@@ -593,7 +559,7 @@ private def stReplyRecv : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709) })
     |>.withObject replyId709.toObjId
         (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
@@ -644,7 +610,7 @@ private def stReplyRecvCrossLinked : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId708) })
     |>.withObject replyId709.toObjId
         (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
@@ -706,62 +672,6 @@ private def runDonationChecks : IO Unit := do
       assertBool "…and the trigger really does decline there, so this is not a vacuous pass"
         (decide (replyFrameHeadHolder? stBase replyId707 = none))
   | none => assertBool "clientLocalTid is a valid thread id" false
-  -- WS-SM SM6.D (PR #822 review 6J90-... donation): the donation return is keyed on
-  -- the RECORDED SERVER, not the (possibly delegated) cap holder.  Build a state
-  -- where `clientLocalTid` is `blockedOnReply (some serverTid)` and `serverTid`
-  -- holds `.donated scId clientLocalTid`; `wrongTid` is an unrelated (delegate)
-  -- replier holding no donation.
-  -- **WS-HP HP6.2 (`v0.35.44`)**: the fixture carries the *reply stack* a live
-  -- `Call` donation leaves, for the reason HP4.3 gave the deschedule witness one:
-  -- the footprint's donation members are now resolved from the answered frame, so
-  -- a state with a `.donated` binding and no stack declares nothing at all and
-  -- the assertions below would pass vacuously -- which is how this witness
-  -- failed the moment the repoint landed.  A binding with no stack is also a
-  -- state no live path produces, so the stronger fixture is the faithful one.
-  let stDonated : SystemState :=
-    (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint {})
-      |>.withObject serverTid.toObjId
-          (.tcb { mkTcb 601 50 none .ready with
-                    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId clientLocalTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId clientLocalTid) })
-      |>.withObject clientLocalTid.toObjId
-          (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
-                    replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
-      |>.withObject replyId707.toObjId
-          (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
-                    nextFrameCode := 0, headOfCode := scId.word })
-      |>.withObject scId.toObjId
-          (.schedContext { SchedContext.empty scId with
-                            boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-                            scReplyCode := replyId707.word })
-      |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
-      |>.withRunnable [serverTid]
-      |>.build)
-  assertBool "recordedReplyServer? resolves the caller's recorded blockedOnReply server"
-    (decide (recordedReplyServer? stDonated clientLocalTid = some serverTid))
-  -- The key finding: the resolved donation is the RECORDED SERVER's, regardless of
-  -- which thread holds the reply cap (the delegate `wrongTid` holds none).
-  assertBool "the RETIRED binding-driven reading resolves the recorded server's donation"
-    (decide (bindingDrivenReplyServerDonation? stDonated clientLocalTid
-               = some (scId, clientLocalTid)))
-  -- ...and on this shape the LIVE head-driven trigger's holder **is** the recorded
-  -- server -- the thread whose binding the retired reading reads.  Not the same
-  -- *pair*: the retired reading's second component is the donation's OWNER and the
-  -- live one's is its HOLDER, which is HP4's component-swap hazard and is why they
-  -- are asserted separately rather than compared.  What coincides here is the
-  -- thread the pop unbinds, and that coincidence is exactly what the orphan head
-  -- below breaks, so these rows are a witness for the flip and not for the fixture.
-  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
-  -- The state-resolved reply lock-set therefore covers the returned SC write lock
-  -- AND the recorded server's TCB write lock, even on a delegated reply where the
-  -- cap holder (`wrongTid`) is not the server.
-  -- The state-resolved reply footprint is proof-only: that it holds the returned
-  -- SchedContext's and the recorded server's write locks on a delegated reply is
-  -- `lockSet_endpointReplyOnCore_covers_donationPop`, for every state.
-  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
-  -- The footprint declaring the thread the pop unbinds, on `.reply` and on
-  -- `.replyRecv`, is `lockSet_endpointReplyOnCore_covers_donationPop` and
-  -- `lockSet_endpointReplyRecvOnCore_covers_donationPop`, for every state.
   -- ==========================================================================
   -- `v0.35.37`: the donation return deschedules at the server's PLACEMENT
   -- ==========================================================================
@@ -784,10 +694,7 @@ private def runDonationChecks : IO Unit := do
   --
   -- **WS-HP HP4.3**: the fixture now carries the *reply stack* a live `Call`
   -- donation leaves, because the pop is keyed on the answered frame: the client's
-  -- Reply heads the context and the context names it back.  Before the flip the
-  -- pop read the recorded server's `.donated` binding and no stack was needed --
-  -- which is a state no live path produces, so the stronger fixture is also the
-  -- more faithful one.
+  -- Reply heads the context and the context names it back.  
   let stQueuedServer : SystemState :=
     enqueueRunnableOnCore
       (BootstrapBuilder.empty
@@ -796,7 +703,7 @@ private def runDonationChecks : IO Unit := do
             (.tcb { mkTcb 601 50 none .ready with
                       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId clientLocalTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId clientLocalTid) })
         |>.withObject clientLocalTid.toObjId
-            (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
+            (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                       replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId707) })
         |>.withObject replyId707.toObjId
             (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
@@ -850,7 +757,7 @@ private def runDonationChecks : IO Unit := do
 -- WS-ZA ZA6.34: a reply-cap holder answers an ORPHAN, whose head no thread holds
 -- ============================================================================
 --
--- The caller's server was finalised (`.blockedOnReply _ none`) and the context
+-- The caller's server was finalised (`.blockedOnReply _`) and the context
 -- its Call lent sits at the head of the caller's reply stack, held by nobody.
 -- seL4-MCS's `doReplyTransfer` reads only the reply's `replyTCB`, so a holder of
 -- the reply capability still delivers, and `reply_pop` hands the unheld context
@@ -862,7 +769,7 @@ private def stUnheldOrphan : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId none) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709) })
     |>.withObject replyId709.toObjId
         (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
@@ -902,7 +809,7 @@ private def stUnheldOrphanHoldsOwn : SystemState :=
     |>.withObject epId (.endpoint {})
     |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
     |>.withObject clientLocalTid.toObjId
-        (.tcb { mkTcb 602 30 none (.blockedOnReply epId none) with
+        (.tcb { mkTcb 602 30 none (.blockedOnReply epId) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId709),
                   scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ownScId),
                   scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode
@@ -942,7 +849,7 @@ private def runUnheldOrphanSeverChecks : IO Unit := do
      | none => false)
 
 private def runDispatchChecks : IO Unit := do
-  IO.println "--- §3.6 SM6.C cross-core dispatch + SM6.C.9 chain bound ---"
+  IO.println "--- §3.6 SM6.C cross-core dispatch ---"
   -- The live cross-core reply dispatch wakes the remote caller on its home core.
   let (st', res) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stBase
   assertBool "cross-core reply dispatch succeeds"
@@ -952,9 +859,6 @@ private def runDispatchChecks : IO Unit := do
      | some (tgt, kind) => decide (tgt = core1 ∧ kind = SgiKind.reschedule) | none => false)
   assertBool "cross-core reply dispatch enqueues the remote caller on core 1"
     ((st'.queuedOn core1 clientRemoteTid))
-  -- SM6.C.9: the cross-core PIP-revert chain emits at most `fuel` SGIs.
-  assertBool "donation-chain PIP reversion emits at most `fuel` (=8) cross-core SGIs"
-    (decide ((PriorityInheritance.propagatePipChainCrossCore stBase serverTid bootCoreId 8).2.length ≤ 8))
 
 /-- The server with its saved message-info word set to `word` (`x1`, the word
 the entry spilled into its TCB). -/
@@ -965,7 +869,7 @@ private def stWithReplierInfo (word : UInt64) : SystemState :=
         (.tcb { mkTcb 601 50 none .ready with
                 registerContext := { ({} : SeLe4n.RegisterFile) with x1 := word } })
     |>.withObject clientLocalTid.toObjId
-        (.tcb (mkTcb 602 30 none (.blockedOnReply epId (some serverTid))))
+        (.tcb (mkTcb 602 30 none (.blockedOnReply epId)))
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -978,7 +882,7 @@ private def runWordOnlyReplyChecks : IO Unit := do
   IO.println "--- word-only reply: the extra-capability count decides inertness ---"
   -- length 2, no extra capability.
   let st0 := stWithReplierInfo 2
-  let ct : TCB := mkTcb 602 30 none (.blockedOnReply epId (some serverTid))
+  let ct : TCB := mkTcb 602 30 none (.blockedOnReply epId)
   assertBool "a frame naming no extra capability is read as such"
     (replyFrameNamesNoCapsW st0 serverTid)
   -- The specification's request under the grant right is then none: a

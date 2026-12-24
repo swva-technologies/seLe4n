@@ -72,9 +72,6 @@ to sort and nothing to merge), and they are related to the resolved family by
 coverage theorems rather than consumed by the resolver.  Requiring the canonical
 shape of them would refuse the literals, which are correct; requiring them to be
 consumed would refuse every one, since the resolver consumes the resolved forms.
-`PriorityInheritance.pipChainSchedFootprint` is outside for the sharper reason
-that its object segment is a per-thread TCB lock per chain member rather than
-the single table lock, so its ladder is a different proposition.
 
 Building this module is the check; `scripts/test_tier1_build.sh` builds it.
 -/

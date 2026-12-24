@@ -76,7 +76,7 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 
 /-- Helper: construct a minimal test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct an empty FrozenSystemState. -/
@@ -218,7 +218,7 @@ private def tph005c_callBlocksForReply : IO Unit := do
       | some cTcb =>
           expect "TPH-005f caller blocked on reply" (
             match cTcb.ipcState with
-            | .blockedOnReply _ _ => true
+            | .blockedOnReply _ => true
             | _ => false)
       | none => throw <| IO.userError "caller TCB missing"
   | .error e => throw <| IO.userError s!"call should succeed: {toString e}"

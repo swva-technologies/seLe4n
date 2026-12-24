@@ -22,7 +22,7 @@ parallelism while still bounding per-domain CPU share (plan §4.2).
 
 This module collects the SM5.G theorem surface on top of the SM4.B per-core
 `SchedulerState` domain fields (`activeDomainOnCore`, `domainScheduleIndexOnCore`,
-`domainTimeRemainingOnCore`) and the SM5.A selector `chooseThreadOnCore`.
+`domainTimeRemainingOnCore`) and the SM5.A selector `chooseThreadEffectiveOnCore`.
 
 * **SM5.G.1** — the per-core active-domain query is the existing
   `SchedulerState.activeDomainOnCore` accessor (the form plan §3.7's
@@ -38,11 +38,11 @@ This module collects the SM5.G theorem surface on top of the SM4.B per-core
   `activeDomainOnCore_isInDomainSchedule` (unconditionally) and *preserves* it on
   the untouched cores; the literal plan §3.7 Theorem 3.7.1 membership form
   (`activeDomainOnCore_isInDomainSchedule_mem`) follows.
-* **SM5.G.4** — `chooseThreadOnCore_respects_activeDomain`: every thread selected
-  by `chooseThreadOnCore` is in core `c`'s active domain (and its budget-aware
+* **SM5.G.4** — `chooseThreadEffectiveOnCore_respects_activeDomain`: every thread selected
+  by `chooseThreadEffectiveOnCore` is in core `c`'s active domain (and its budget-aware
   companion).
 * **SM5.G.5** — cross-core domain independence: `advanceDomainOnCore st c` frames
-  every other core's scheduler reads, so `chooseThreadOnCore · c'` is unchanged for
+  every other core's scheduler reads, so `chooseThreadEffectiveOnCore · c'` is unchanged for
   `c' ≠ c`; the `advanceDomainOnCoreLockSet` footprint structurally pins the
   rotation to core `c`'s (per-core scheduler) run-queue lock.
 
@@ -410,145 +410,9 @@ theorem advanceDomainOnCore_activeDomain_mem (st : SystemState) (c : CoreId)
     (advanceDomainOnCore_establishes_activeDomainOnCore_isInDomainSchedule st c)
     (by rw [advanceDomainOnCore_domainSchedule]; exact hSched)
 
--- ============================================================================
--- §5  SM5.G.4 — `chooseThreadOnCore_respects_activeDomain`
--- ============================================================================
---
--- A thread the per-core selector picks is in core `c`'s active domain.  This is
--- the "selection respects the domain barrier" property — the security/correctness
--- guarantee of domain scheduling: a core in domain `d` never dispatches a thread
--- of a different domain (temporal isolation between domains).  The fold-eligibility
--- lemma below mirrors `chooseBestRunnableBy_result_mem` (PerCoreChooseThread.lean):
--- a recorded candidate not only is a member of the scanned list, it also passed the
--- eligibility filter.
-
-/-- SM5.G.4 helper: the result of a `chooseBestRunnableBy` fold (from any `best`
-that is itself eligible-witnessed) resolves to a TCB satisfying `eligible`, or was
-the recorded `best`.  Mirrors `chooseBestRunnableBy_result_mem_aux` but tracks the
-eligibility witness rather than list membership. -/
-private theorem chooseBestRunnableBy_result_eligible_aux
-    (objects : SeLe4n.ObjId → Option KernelObject) (eligible : TCB → Bool) :
-    ∀ (list : List SeLe4n.ThreadId)
-      (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-      (rt : SeLe4n.ThreadId) (rp : SeLe4n.Priority) (rd : SeLe4n.Deadline),
-      chooseBestRunnableBy objects eligible list best = .ok (some (rt, rp, rd)) →
-      (∃ rtcb : TCB, objects rt.toObjId = some (.tcb rtcb) ∧ eligible rtcb = true)
-        ∨ (∃ p d, best = some (rt, p, d)) := by
-  intro list
-  induction list with
-  | nil =>
-    intro best rt rp rd h
-    simp only [chooseBestRunnableBy] at h
-    exact Or.inr ⟨rp, rd, by rw [Except.ok.injEq] at h; rw [h]⟩
-  | cons hd tl ih =>
-    intro best rt rp rd h
-    unfold chooseBestRunnableBy at h
-    cases hObj : objects hd.toObjId with
-    -- Round 15: a non-TCB head is skipped with `best` untouched, so both
-    -- disjuncts carry over from the tail.
-    | none =>
-      rw [hObj] at h
-      rcases ih _ rt rp rd h with hprops | hb
-      · exact Or.inl hprops
-      · exact Or.inr hb
-    | some obj =>
-      cases obj with
-      | tcb tcb =>
-        rw [hObj] at h
-        by_cases hElig : eligible tcb
-        · cases best with
-          | none =>
-            simp only [hElig, if_true] at h
-            rcases ih _ rt rp rd h with hprops | ⟨p, d, hb⟩
-            · exact Or.inl hprops
-            · simp only [Option.some.injEq, Prod.mk.injEq] at hb
-              exact Or.inl ⟨tcb, hb.1 ▸ hObj, hElig⟩
-          | some y =>
-            obtain ⟨yt, yp, yd⟩ := y
-            by_cases hBetter : isBetterCandidate yp yd tcb.priority tcb.deadline
-            · simp only [hElig, hBetter, if_true] at h
-              rcases ih _ rt rp rd h with hprops | ⟨p, d, hb⟩
-              · exact Or.inl hprops
-              · simp only [Option.some.injEq, Prod.mk.injEq] at hb
-                exact Or.inl ⟨tcb, hb.1 ▸ hObj, hElig⟩
-            · simp only [hElig, hBetter, if_true] at h
-              rcases ih _ rt rp rd h with hprops | ⟨p, d, hb⟩
-              · exact Or.inl hprops
-              · exact Or.inr ⟨p, d, hb⟩
-        · simp only [hElig] at h
-          rcases ih _ rt rp rd h with hprops | hb
-          · exact Or.inl hprops
-          · exact Or.inr hb
-      | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        rw [hObj] at h
-        rcases ih _ rt rp rd h with hprops | hb
-        · exact Or.inl hprops
-        · exact Or.inr hb
-
-/-- SM5.G.4 helper: a `none`-seeded `chooseBestRunnableBy` fold that selects `rt`
-witnesses that `rt` resolves to a TCB satisfying `eligible`. -/
-theorem chooseBestRunnableBy_result_eligible
-    (objects : SeLe4n.ObjId → Option KernelObject) (eligible : TCB → Bool)
-    (list : List SeLe4n.ThreadId)
-    (rt : SeLe4n.ThreadId) (rp : SeLe4n.Priority) (rd : SeLe4n.Deadline)
-    (h : chooseBestRunnableBy objects eligible list none = .ok (some (rt, rp, rd))) :
-    ∃ rtcb : TCB, objects rt.toObjId = some (.tcb rtcb) ∧ eligible rtcb = true := by
-  rcases chooseBestRunnableBy_result_eligible_aux objects eligible list none rt rp rd h with
-    hp | ⟨_, _, hb⟩
-  · exact hp
-  · exact absurd hb (by simp)
-
-/-- SM5.G.4 helper: a bucket-first selection (max-bucket scan + full-list fallback)
-over the active domain `ad` records a thread whose TCB is in domain `ad`. -/
-theorem chooseBestInBucket_result_eligible
-    (objects : SeLe4n.ObjId → Option KernelObject) (rq : RunQueue) (ad : SeLe4n.DomainId)
-    (rt : SeLe4n.ThreadId) (rp : SeLe4n.Priority) (rd : SeLe4n.Deadline)
-    (h : chooseBestInBucket objects rq ad = .ok (some (rt, rp, rd))) :
-    ∃ rtcb : TCB, objects rt.toObjId = some (.tcb rtcb) ∧ rtcb.domain = ad := by
-  rw [bucketFirst_fullScan_equivalence] at h
-  cases hMax : chooseBestRunnableInDomain objects rq.maxPriorityBucket ad none with
-  | error e => rw [hMax] at h; simp at h
-  | ok val =>
-    cases val with
-    | some r =>
-      rw [hMax] at h
-      simp only [Except.ok.injEq, Option.some.injEq] at h
-      subst h
-      obtain ⟨rtcb, hObj, hElig⟩ := chooseBestRunnableBy_result_eligible objects
-        (fun tcb => tcb.domain == ad) rq.maxPriorityBucket rt rp rd hMax
-      exact ⟨rtcb, hObj, eq_of_beq hElig⟩
-    | none =>
-      rw [hMax] at h
-      obtain ⟨rtcb, hObj, hElig⟩ := chooseBestRunnableBy_result_eligible objects
-        (fun tcb => tcb.domain == ad) rq.toList rt rp rd h
-      exact ⟨rtcb, hObj, eq_of_beq hElig⟩
-
-/-- WS-SM SM5.G.4 (plan §3.7, `chooseThreadOnCore_respects_activeDomain`): a thread
-selected by `chooseThreadOnCore` on core `c` is in core `c`'s active scheduling
-domain.  The domain barrier is honoured by selection: a core never dispatches a
-thread of a domain other than its current active one (temporal isolation). -/
-theorem chooseThreadOnCore_respects_activeDomain
-    (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hSel : chooseThreadOnCore st c = .ok (some tid))
-    (hTcb : st.getTcb? tid = some tcb) :
-    tcb.domain = st.scheduler.activeDomainOnCore c := by
-  obtain ⟨p, d, hbucket⟩ := chooseThreadOnCore_eq_some_imp_bucket_some st c tid hSel
-  obtain ⟨rtcb, hObj, hDom⟩ := chooseBestInBucket_result_eligible (st.objects[·]?)
-    (st.scheduler.runQueueOnCore c) (st.scheduler.activeDomainOnCore c) tid p d hbucket
-  have hObjTcb : st.objects[tid.toObjId]? = some (.tcb tcb) :=
-    (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
-  rw [hObj] at hObjTcb
-  simp only [Option.some.injEq, KernelObject.tcb.injEq] at hObjTcb
-  subst hObjTcb
-  exact hDom
-
--- The budget-aware domain-respect trio (`chooseBestRunnableEffective_result_eligible`,
--- `chooseBestInBucketEffective_result_eligible`,
--- `chooseThreadEffectiveOnCore_respects_activeDomain`) moved to
--- `Operations/PerCoreChooseThread.lean` (PR #880 round 7) so the
--- `handleRescheduleSgiOnCore` domain wrapper upstream of this module can cite it;
--- this module keeps consuming it via that import.
+-- §5 SM5.G.4, `chooseThreadEffectiveOnCore_respects_activeDomain` (a core never
+-- dispatches a thread of a domain other than its active one), is proved beside the
+-- selection in `Operations/PerCoreChooseThread.lean`.
 
 -- ============================================================================
 -- §6  SM5.G.5 — cross-core domain independence + footprint
@@ -556,23 +420,23 @@ theorem chooseThreadOnCore_respects_activeDomain
 
 /-- WS-SM SM5.G.5 (cross-core domain independence): rotating core `c`'s domain
 leaves core `c'`'s thread selection unchanged (`c' ≠ c`).  The rotation writes only
-core `c`'s domain triple, so the three reads `chooseThreadOnCore` makes on `c'`
-(`objects`, `runQueueOnCore c'`, `activeDomainOnCore c'`) are all framed.  Different
+core `c`'s domain triple, so the three reads the selection makes on `c'`
+(`objects`, `runQueueEndsOnCore c'`, `activeDomainOnCore c'`) are all framed.  Different
 cores' domain rotations are independent — the whole point of per-core domain
 scheduling (plan §4.2). -/
 theorem advanceDomainOnCore_independent_of_other_core (st : SystemState) (c c' : CoreId)
     (h : c ≠ c') :
-    chooseThreadOnCore (advanceDomainOnCore st c) c' = chooseThreadOnCore st c' := by
-  apply chooseThreadOnCore_frame
+    chooseThreadEffectiveOnCore (advanceDomainOnCore st c) c' = chooseThreadEffectiveOnCore st c' := by
+  apply chooseThreadEffectiveOnCore_frame
   · exact advanceDomainOnCore_objects st c
-  · exact advanceDomainOnCore_runQueueOnCore st c c'
+  · exact by unfold advanceDomainOnCore; split <;> simp
   · exact advanceDomainOnCore_activeDomainOnCore_ne st c c' h
 
 /-- WS-SM SM5.G.5 (plan §3.7, the `c₁ ≠ c₂` named form): the selection on core `c₁`
 does not depend on core `c₂`'s domain rotation. -/
 theorem advanceDomainOnCore_perCore_independence (st : SystemState) (c₁ c₂ : CoreId)
     (h : c₁ ≠ c₂) :
-    chooseThreadOnCore (advanceDomainOnCore st c₂) c₁ = chooseThreadOnCore st c₁ :=
+    chooseThreadEffectiveOnCore (advanceDomainOnCore st c₂) c₁ = chooseThreadEffectiveOnCore st c₁ :=
   advanceDomainOnCore_independent_of_other_core st c₂ c₁ (Ne.symm h)
 
 /-- WS-SM SM5.G.5: the lock-set footprint of `advanceDomainOnCore c`.
@@ -921,8 +785,7 @@ theorem scheduleEffectiveOnCore_domainSchedule (st : SystemState) (c : CoreId)
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_domainSchedule,
+      rw [parkUnfundedHeadOnCore_domainSchedule,
         idleFallbackOnCore_domainSchedule, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with

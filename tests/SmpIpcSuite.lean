@@ -53,8 +53,7 @@ pipelines** threaded through the evolving state:
   `endpointCallCrossCoreDispatch` agree with the bare transition;
 * **§3.9** SchedContext **donation** round trip: a bound-SC client calls a
   passive (unbound-SC) server homed on a remote core — the SC donates to the
-  server (`applyCallDonation`), the server's donated-priority boost migrates
-  its run-queue bucket on its home core (cross-core PIP), and the reply
+  server (`applyCallDonation`), and the reply
   returns the SC to the client (`applyReplyDonationOnCore`);
 * **§3.10** **capability transfer** across cores: a Call carrying a capability
   installs it into the receiver's CSpace via `ipcUnwrapCaps` (grant-right
@@ -130,7 +129,6 @@ open SeLe4n.Testing
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_donation
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_donation
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_receiver
-#check @SeLe4n.Kernel.endpointCallDispatchWriteSet_eq_live_of_rendezvous
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_coversWrites
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_executing_runQueue_write
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_receiver_runQueue_write
@@ -149,7 +147,6 @@ open SeLe4n.Testing
 #check @endpointReplyOnCore_replay_rejected
 #check @endpointReplyOnCore_atomic_under_lockSet
 #check @endpointReplyRecv_lockSet_correct
-#check @endpointReply_donation_chain_length_bounded
 -- SM6.D.2: the six IPC operations preserve every core's bundle view (production):
 #check @endpointSendDual_preserves_ipcInvariantFull_perCore
 #check @endpointReceiveDual_preserves_ipcInvariantFull_perCore
@@ -158,10 +155,9 @@ open SeLe4n.Testing
 #check @endpointReplyRecv_preserves_ipcInvariantFull_perCore
 #check @notificationSignal_preserves_ipcInvariantFull_perCore
 #check @notificationWait_preserves_ipcInvariantFull_perCore
--- SchedContext donation (SM6.A.5 / SM6.C.3) + cross-core PIP (production):
+-- SchedContext donation (SM6.A.5 / SM6.C.3, production):
 #check @applyCallDonation
 #check @applyReplyDonationOnCore
-#check @SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore
 -- Capability transfer across cores (SM6.A.8, production):
 #check @ipcUnwrapCaps
 -- Info-flow-checked cross-core dispatch + its flow theorems (production):
@@ -199,11 +195,11 @@ example (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPa
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true) :
     endpointCallOnCore endpointId caller payload executingCore st
-      = ((removeRunnableOnCore st5 caller executingCore).linkReplyWaiter caller receiver,
+      = ((removeRunnableOnCore st5 caller executingCore),
          .ok (wakeThread st'' receiver executingCore).2) :=
   endpointCallOnCore_rendezvous_eq endpointId caller payload executingCore st ep receiver
     recvTcb0 st' st'' st4 st5 hObj hHead hPop hStore hCallerStore hLink hLinks
@@ -281,7 +277,7 @@ private def sendMsgE : IpcMessage :=
 -- `.Inactive` default: a context returned to a thread is settled only while its
 -- holder is active (`settleReturnedContext`, seL4's `schedContext_resume`).
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff, threadState := .Ready }
 
 /-- The 4-thread / 4-core IPC workload: two client/server pairs, one per core
@@ -481,7 +477,7 @@ private def runTwoThreadRoundTripChecks : IO Unit := do
       ((rt.afterCallA.queuedOn c1 serverB))
     -- The caller blocks awaiting the reply, descheduled from its own core.
     assertBool "call blocks client A as blockedOnReply (recorded receiver B)"
-      (ipcStateIs rt.afterCallA clientA (.blockedOnReply epAB (some serverB)))
+      (ipcStateIs rt.afterCallA clientA (.blockedOnReply epAB))
     assertBool "call deschedules client A from core 0's run queue"
       (!(rt.afterCallA.queuedOn c0 clientA))
     assertBool "call links client A to the server's stashed reply object"
@@ -627,7 +623,7 @@ private def runClientFirstChecks : IO Unit := do
       assertBool "a Call rendezvous on receive wakes nobody (no SGI — Call contract)"
         (sgiR == none)
       assertBool "the popped caller transitions to blockedOnReply (recorded receiver B)"
-        (ipcStateIs stRecv clientA (.blockedOnReply epAB (some serverB)))
+        (ipcStateIs stRecv clientA (.blockedOnReply epAB))
       assertBool "the popped caller is linked to the server-supplied reply object"
         (match stRecv.getReply? replyB, stRecv.getTcb? clientA with
          | some r, some t => decide (r.caller = some clientA ∧ t.replyObject = some replyB)
@@ -674,7 +670,7 @@ private def runReplyRecvLoopChecks : IO Unit := do
       assertBool "replyRecv's reply leg queues A on its home core 0"
         ((st4.queuedOn c0 clientA))
       assertBool "replyRecv's receive leg pops C into blockedOnReply (recorded receiver B)"
-        (ipcStateIs st4 clientC (.blockedOnReply epAB (some serverB)))
+        (ipcStateIs st4 clientC (.blockedOnReply epAB))
       assertBool "replyRecv's receive leg re-links the SAME reply object to C"
         (match st4.getReply? replyB, st4.getTcb? clientC with
          | some r, some t => decide (r.caller = some clientC ∧ t.replyObject = some replyB)
@@ -782,7 +778,7 @@ private def runDispatchCoherenceChecks : IO Unit := do
   | some stCur =>
     assertBool "the trapping core's current thread is the caller"
       (stCur.scheduler.currentOnCore c2 == some clientC)
-  -- The full cross-core dispatch (WithCaps + donation + PIP) agrees with the
+  -- The full cross-core dispatch (WithCaps + donation) agrees with the
   -- bare transition on the capless rendezvous: same SGI, same receiver wake.
   match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
   | none => assertBool "dispatch fixture setup succeeded" false
@@ -796,7 +792,7 @@ private def runDispatchCoherenceChecks : IO Unit := do
     assertBool "cross-core dispatch wakes the server with the request payload"
       (ipcStateIs stDisp serverB .ready && receivedIs stDisp serverB callMsgA)
     assertBool "cross-core dispatch blocks the caller as blockedOnReply"
-      (ipcStateIs stDisp clientA (.blockedOnReply epAB (some serverB)))
+      (ipcStateIs stDisp clientA (.blockedOnReply epAB))
 
 -- ============================================================================
 -- §3.9 SchedContext donation round trip (call donates, reply returns)
@@ -854,18 +850,12 @@ private def runDonationChecks : IO Unit := do
     assertBool "the donated SchedContext's boundThread moves to the server"
       (match stCall.getSchedContext? scClient with
        | some sc => decide (sc.boundThread = some donServer) | none => false)
-    -- Cross-core PIP: the donated priority (60) boosts the server on its home core.
-    assertBool "the server inherits the client's donated priority (pipBoost = 60)"
-      (match stCall.getTcb? donServer with
-       | some t => decide (t.pipBoost = some ⟨60⟩) | none => false)
-    assertBool "the boosted server is enqueued on its home core 1"
+    assertBool "the woken server is enqueued on its home core 1"
       ((stCall.queuedOn c1 donServer))
-    -- The scheduler resolves the server's EFFECTIVE priority to the donated 60
-    -- (via the donated SchedContext's priority ⊔ the PIP boost) — the run-queue
-    -- bucket key is the stale enqueue-time base, but selection reads the resolver.
-    assertBool "the server's effective scheduling priority is the donated 60 (was base 20)"
+    -- Priority is the thread's own, as in seL4: a lent context carries none.
+    assertBool "the server runs at its own priority (20), not the client's 60"
       (match stCall.getTcb? donServer with
-       | some t => decide ((resolveEffectivePrioDeadline stCall t).1 = ⟨60⟩) | none => false)
+       | some t => decide (t.priority = ⟨20⟩) | none => false)
     -- Dispatch the woken donated server on its HOME core (core 1) so it is CURRENT
     -- there before the reply: the reply is issued from the core the server runs
     -- on, so the server must be current on core 1 for the scenario to be the one
@@ -1411,7 +1401,7 @@ private def runFlowCheckedChecks : IO Unit := do
     assertBool "a high→low reply is denied as an invalid reply cap"
       (match resRDenied with | .error .replyCapInvalid => true | _ => false)
     assertBool "the denied reply leaves the client still blockedOnReply (undelivered)"
-      (ipcStateIs stRDenied clientA (.blockedOnReply epAB (some serverB)))
+      (ipcStateIs stRDenied clientA (.blockedOnReply epAB))
     assertBool "the denied reply leaves the whole footprint unchanged (caller/replier/reply/endpoint)"
       (stRDenied.objects[clientA.toObjId]? == rt.afterCallA.objects[clientA.toObjId]?
         && stRDenied.objects[serverB.toObjId]? == rt.afterCallA.objects[serverB.toObjId]?
@@ -1488,7 +1478,7 @@ private def runLiveApiChecks : IO Unit := do
     assertBool "authorized live .call rendezvouses: server B receives (.ready)"
       (ipcStateIs st' apiServer .ready)
     assertBool "authorized live .call blocks the caller as blockedOnReply"
-      (ipcStateIs st' apiCaller (.blockedOnReply apiEp (some apiServer)))
+      (ipcStateIs st' apiCaller (.blockedOnReply apiEp))
     assertBool "authorized live .call wakes the server on its home core 1"
       ((st'.queuedOn c1 apiServer))
   -- WRITE ONLY (no `Grant`, no `GrantReply`): seL4's `sendIPC` delivers the
@@ -1548,7 +1538,7 @@ private def runCancellationCompositionChecks : IO Unit := do
   | .ok rt =>
     -- rt.afterCallA: client A is blockedOnReply(server B), linked to reply B.
     assertBool "pre: client A is blockedOnReply and linked to its reply object"
-      (ipcStateIs rt.afterCallA clientA (.blockedOnReply epAB (some serverB))
+      (ipcStateIs rt.afterCallA clientA (.blockedOnReply epAB)
         && (match rt.afterCallA.getReply? replyB with
             | some r => decide (r.caller = some clientA) | none => false))
     -- Cancel the client's blocked IPC (the suspend pipeline's teardown slice).
@@ -1577,7 +1567,7 @@ private def runCancellationCompositionChecks : IO Unit := do
 -- `.tcbSuspend` arm actually calls. These checks exercise that operation on the
 -- state the donation round trip produces — a passive server holding a donated
 -- SchedContext, current on its own core — which is the arm where the five
--- post-teardown stages (PIP revert, two deschedules, pending-state clear,
+-- post-teardown stages (two deschedules, pending-state clear,
 -- `.Inactive` store, local scheduling point) all do something.
 
 private def runSuspendArmChecks : IO Unit := do
@@ -1719,7 +1709,7 @@ private def ipcStateLabel (st : SystemState) (tid : SeLe4n.ThreadId) : String :=
       | .blockedOnSend _ => "blockedOnSend"
       | .blockedOnReceive _ => "blockedOnReceive"
       | .blockedOnNotification _ => "blockedOnNotification"
-      | .blockedOnReply _ _ => "blockedOnReply"
+      | .blockedOnReply _ => "blockedOnReply"
       | .blockedOnCall _ => "blockedOnCall"
   | none => "absent"
 
@@ -1950,7 +1940,7 @@ private def popOuter : SeLe4n.ThreadId := ⟨83⟩
 up its binding and waits on a reply.  Named so the negatives can vary one clause
 at a time rather than deleting the caller outright. -/
 private def popWaitingDonor : TCB :=
-  ((mkTcb 83 40 none).setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat 76) (some popClient)))
+  ((mkTcb 83 40 none).setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat 76)))
 
 /-- A donation return's pre-state: the context is bound to the server, which
 holds it `.donated` from the client.  `head?` says whether the context heads a
@@ -2262,7 +2252,7 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
     -- collapse onto `pushOuterBlockedTcb` with it.
     |>.withObject pushOuter.toObjId
         (.tcb (TCB.setIpcState { mkTcb 93 50 none with
-                  replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor))))
+                  replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97))))
     |>.build)
 
 /-- The donor's own reply object, fresh: linked to the donor, on no stack —
@@ -2283,7 +2273,7 @@ the `replyObject`, which WS-HP HP5.1 made false by keying the cancellation recla
 trigger on that very field. -/
 private def pushOuterBlockedTcb : TCB :=
   (TCB.setIpcState { mkTcb 93 50 none with
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)))
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97)))
 
 private def pushBindingOf (st : SystemState) (tid : SeLe4n.ThreadId) :
     Option SchedContextBinding :=
@@ -2698,7 +2688,7 @@ again locally. -/
 private def replyRemovalInOrderDonorTcb : TCB :=
   (TCB.setIpcState { mkTcb 91 40 none with
       scBindingScCode := 0, scBindingOwnerCode := 0,
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (ThreadIpcState.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (ThreadIpcState.blockedOnReply (SeLe4n.ObjId.ofNat 97)))
 
 /-- **WS-RM**: the removal witness's state, from a pushed depth-2 chain: the outer
 caller reply-blocked on the intermediate one, plus the **delegate** that holds a
@@ -2775,7 +2765,7 @@ private def runReplyFrameRemovalChecks : IO Unit := do
     -- the recorded replier `pushDonor` has a call of its own still outstanding.
     assertBool "pre: the outer caller records `pushDonor` as its replier"
       (match stChain.getTcb? pushOuter with
-       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)
+       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97)
        | none => false)
     -- Through the DELEGATE, which is what makes the reply out of order: the
     -- recorded replier `pushDonor` has a call of its own still outstanding, so
@@ -2928,35 +2918,8 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
         (match stQueued.getReply? donReply with
          | some r => r.next == some (.head scClient)
          | none => false)
-      -- **The chain payoff's own condition, exhibited on this state.**
-      -- `endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed` used to
-      -- hold under `answeredHeadContextIsServerDonation`, a pre-state fact neither
-      -- `ipcInvariantFull` nor `donationChainWellFormed` entails (the bundle
-      -- relates a caller's recorded reply target to no donation, and the chain
-      -- invariant carries no binding clause at all).  A hypothesis nothing exhibits
-      -- is indistinguishable from one that cannot hold, so the two rows below are
-      -- its premise and its conclusion at the only quadruple that satisfies them,
-      -- on a state a real MCS chain reaches through the live operations.
-      --
-      -- **WS-HP HP4.4 and HP7 (`v0.35.46`).**  HP4.4 replaced that condition in the
-      -- composite with the strictly weaker `replyFrameHeadIsBound`, and HP7 deleted
-      -- it -- so these two rows now exhibit the **retired** reading, kept because
-      -- they are what shows the retired and the head-bound readings coincide on this
-      -- shape, and the row after them exhibits the head-bound reading.  WS-ZA ZA6.34
-      -- retired that one too: the pop now handles a head bound to nobody, so the
-      -- composite carries no condition beyond the chain.  Both are worth
-      -- having: a cut that changed only the head-bound reading would leave the
-      -- first two passing, and a cut that changed only the trigger would leave the
-      -- third passing.
-      assertBool "the RETIRED chain condition's premise: the answered caller records the server"
-        (recordedReplyServer? stQueued donClient == some donServer)
-      assertBool "...and its conclusion: that server holds the context that frame heads"
-        (replyDonationReturn? stQueued donServer == some (scClient, donClient))
-      -- ...and the head-bound reading the chain composite carried until WS-ZA
-      -- ZA6.34: the context the answered frame heads is bound to *some* thread.
-      -- Weaker by construction -- it names no particular server -- and here the
-      -- holder it names is the recorded server, which is the coincidence HP6.8's
-      -- splice can break at an orphan head.
+      -- The context the answered frame heads is bound to a thread, here the
+      -- server: the holder the pop unbinds is read off the context.
       assertBool "the head-bound reading: the head context is bound, and here to that server"
         (replyFrameHeadContext? stQueued donReply == some scClient
          && replyFrameHeadHolder? stQueued donReply == some (scClient, donServer))
@@ -2997,7 +2960,7 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
         assertBool "PAYOFF: the queued second client is now the one awaiting a reply"
           (match stLoop.getTcb? loopCaller2 with
            | some t => match t.ipcState with
-                       | .blockedOnReply _ _ => true
+                       | .blockedOnReply _ => true
                        | _ => false
            | none => false)
         assertBool "PAYOFF: ...linked to the SAME Reply object (faithful one-object reuse)"
@@ -3011,16 +2974,12 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
 
 
 -- ============================================================================
--- WS-OD OD3.14 — the receive rendezvous' PRIORITY hand-off
+-- WS-OD OD3.14 — a receive rendezvous with a server on its own context
 -- ============================================================================
 
-/-- OD3.14: the **active** server's own scheduling context, priority 20 — well
-below the queued caller's 60.
-
-With it bound, `applyCallDonation` is the identity (it donates only to an
-`.unbound` receiver), which is the case the inversion bites hardest: no
-donation fires at all, so the receiver's `pipBoost` is the *only* channel the
-queued caller's priority has. -/
+/-- OD3.14: the **active** server's own scheduling context.  With it bound,
+`applyCallDonation` is the identity (it donates only to an `.unbound`
+receiver). -/
 private def scHandoffServer : SeLe4n.SchedContextId := SchedContextId.ofNat 845
 
 private def handoffServerSc : SchedContext :=
@@ -3039,14 +2998,10 @@ private def stHandoffActiveBase : SystemState :=
 /-- WS-OD OD3.14: the client-first rendezvous, at runtime.
 
 The caller parks a `Call` on an endpoint with no receiver; the server then takes
-it with `seL4_Recv`.  That is the shape `.call` never reaches — there the
-receiver is already waiting and the call arm propagates the chain itself — and
-it is the shape the `.receive` arm handled without any propagation at all until
-OD3.14, so a chain blocked behind the caller stopped dead at it. -/
-
-
-private def runReceivePriorityHandoffChecks : IO Unit := do
-  IO.println "--- WS-OD OD3.14 the receive rendezvous' priority hand-off ---"
+it with `seL4_Recv`, the shape `.call` never reaches.  The server keeps its own
+context and its own priority, as in seL4. -/
+private def runActiveServerReceiveChecks : IO Unit := do
+  IO.println "--- WS-OD OD3.14 a receive rendezvous with a server on its own context ---"
   match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: the no-receiver call parks the caller" false
   | some (stParked, _) =>
@@ -3057,7 +3012,7 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
     | some (stRecv, (sender, _)) =>
       assertBool "the receive dequeues the parked caller" (sender == donClient)
       assertBool "the dequeued caller is blocked on reply to THIS receiver"
-        (ipcStateIs stRecv donClient (.blockedOnReply donEp (some donServer)))
+        (ipcStateIs stRecv donClient (.blockedOnReply donEp))
       assertBool "the rendezvous guard fires on the dequeued caller"
         (decide (rendezvousDequeuedCall stRecv donClient = true))
       -- The kernel's receive runs the whole leg, hand-off included, so the state
@@ -3065,24 +3020,14 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
       -- shape is no longer runnable on its own: the receive leg is one compiled
       -- step.)
       let stHandoff := stRecv
-      -- ...and the hand-off carries the queued caller's 60 across.
-      assertBool "the hand-off boosts the receiver to the queued caller's priority (60)"
+      assertBool "the receiver keeps its own priority (20), not the caller's 60"
         (match stHandoff.getTcb? donServer with
-         | some t => decide (t.pipBoost = some ⟨60⟩) | none => false)
-      assertBool "...so the receiver's effective scheduling priority becomes 60"
-        (match stHandoff.getTcb? donServer with
-         | some t => decide ((resolveEffectivePrioDeadline stHandoff t).1 = ⟨60⟩)
+         | some t => decide (t.priority = ⟨20⟩)
          | none => false)
       assertBool "the active receiver keeps its OWN SchedContext (no donation fired)"
         (match stHandoff.getTcb? donServer with
          | some t => decide (t.schedContextBinding = .bound scHandoffServer) | none => false)
-      -- The sibling step, `.replyRecv`'s receive-leg hand-off, is the identity
-      -- exactly when the reply leg's walk started at the receiver: that is
-      -- `applyReceiveLegPipHandoff_of_not_delegated` and `_cases`, proved for every
-      -- state (its pre-hand-off state is internal to the compiled receive leg).
-  -- NEGATIVE: a receive that BLOCKS dequeues nobody, so the guard is false and
-  -- neither half of the hand-off runs.  This is the arm that keeps every result
-  -- taken before OD3.14 true on the states it held for.
+  -- NEGATIVE: a receive that BLOCKS dequeues nobody, so the guard is false.
   match okPair (recvRead donEp donServer (some donReply) c1
       stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: a receive with no sender blocks" false
@@ -3091,9 +3036,6 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
       (sender == donServer)
     assertBool "NEGATIVE: ...so the rendezvous guard is false"
       (decide (rendezvousDequeuedCall stBlocked donServer = false))
-    assertBool "NEGATIVE: ...and the receive installs no boost"
-      (match stBlocked.getTcb? donServer with
-       | some t => decide (t.pipBoost = none) | none => false)
   -- NEGATIVE: a plain `Send` rendezvous wakes its sender `.ready` rather than
   -- leaving it reply-blocked, so it lends the receiver nothing and the guard is
   -- false there too.
@@ -3108,9 +3050,6 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
         (sender == donClient && ipcStateIs stSendRdv donClient .ready)
       assertBool "NEGATIVE: ...so the rendezvous guard is false"
         (decide (rendezvousDequeuedCall stSendRdv donClient = false))
-      assertBool "NEGATIVE: ...and the receive installs no boost"
-        (match stSendRdv.getTcb? donServer with
-         | some t => decide (t.pipBoost = none) | none => false)
 
 -- ============================================================================
 -- WS-RM — what a middle removal costs at stack depth three
@@ -3163,7 +3102,7 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
                 pushServer.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 92 30 none with
                           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated pushSc pushDonor), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated pushSc pushDonor),
-                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth3Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth3Server)))) }
+                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth3Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97)))) }
       match donateSchedContext stReady pushServer depth3Server pushSc with
       | .error e => .error e
       | .ok depth3 =>
@@ -3176,7 +3115,7 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
                   objects := depth3.objects.insert pushDonor.toObjId
                     (.tcb (TCB.setIpcState { mkTcb 91 40 none with
                               scBindingScCode := 0, scBindingOwnerCode := 0,
-                              replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))) }
+                              replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97)))) }
 
 /-- The three-frame stack on `pushStore`'s hand-built depth-1 state. -/
 private def depth3Chain : Except KernelError SystemState := depth3ChainFrom pushStore
@@ -3206,7 +3145,7 @@ private def runMiddleRemovalDepthThreeChecks : IO Unit := do
     -- frame a delegate answers a MIDDLE frame rather than the head.
     assertBool "pre: the middle caller is blocked on its own call"
       (match chain.getTcb? pushDonor with
-       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)
+       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97)
        | none => false)
     assertBool "the footprint resolves the frame ABOVE the middle one"
       (answeredReplyFrameAbove? chain pushDonor == some depth3Reply)
@@ -3320,7 +3259,7 @@ private def runMiddleFrameRecipientChecks : IO Unit := do
         (pushLinksOf stSusp depth3Reply == some (none, some (.head pushSc)))
       assertBool "...and the outer caller is still blocked on its orphaned reply"
         (match stSusp.getTcb? pushOuter with
-         | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)
+         | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97)
          | none => false)
       match replyArmAsCurrent depth3Server pushServer IpcMessage.empty bootCoreId
           stSusp with
@@ -3392,7 +3331,7 @@ private def depth4Chain : Except KernelError SystemState :=
                 depth3Server.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 101 25 none with
                           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated pushSc pushServer), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated pushSc pushServer),
-                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth4Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth4Server)))) }
+                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth4Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97)))) }
       donateSchedContext stReady depth3Server depth4Server pushSc
 
 private def runMiddleRemovalDepthFourChecks : IO Unit := do
@@ -3421,7 +3360,7 @@ private def runMiddleRemovalDepthFourChecks : IO Unit := do
     -- the THIRD frame from the bottom, so two frames remain below the cut.
     assertBool "pre: the cut frame's caller is blocked on its own call"
       (match chain.getTcb? pushServer with
-       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth3Server)
+       | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97)
        | none => false)
     assertBool "the footprint resolves the frame ABOVE the cut"
       (answeredReplyFrameAbove? chain pushServer == some depth4Reply)
@@ -3627,31 +3566,12 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
 --        (WS-RR RR8.12, PR #897 review)
 -- ============================================================================
 
-/-! The post-receive half used to deschedule `recordedReplyServer?` — the server
-the answered caller recorded when it **Called** — while the thread the pop makes
-`.unbound` is the answered frame's head context's own `boundThread`.  HP4
-(`v0.35.38`) repointed the pop's *trigger* onto the frame and left the
-*deschedule* on the binding-era proxy; HP6.8 (`v0.35.45`) made the splice live,
-which is what puts the two readings in disagreement — a spliced middle caller
-leaves an **orphan head**, and there the context's bound thread is not the thread
-the caller recorded.
-
-Two-sided, and the suite measures both sides: the holder stayed runnable while
-`.unbound` (`hasSufficientBudget` is unconditionally `true` there, so it runs at
-its legacy TCB band charged to no reservation — PR #895 round 8's defect on the
-sibling site that round did not sweep), and an unrelated thread still holding its
-own reservation was taken off its run queue and left `.ready`, which WS-OD OD1.7
-enumerates as unrecoverable (`.tcbResume` demands `.Inactive`, `schedContextBind`
-re-buckets only an already-queued thread, and `chooseThreadOnCore` never scans
-ready TCBs).
-
-The retired reading lives here, `private`, and nowhere else. -/
-
-/-- The superseded deschedule target: the server the answered caller recorded at
-Call time, which is the holder only while nothing has re-headed the stack. -/
-private def recordedServerDescheduleTarget (st : SystemState) (prevCaller receiver : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId :=
-  (recordedReplyServer? st prevCaller).getD receiver
+/-! The thread the pop makes `.unbound` is the answered frame's head context's
+own `boundThread`, and that is the thread the post-receive half deschedules.  A
+holder left runnable while `.unbound` would run charged to no reservation
+(`hasSufficientBudget` is unconditionally `true` there); a bystander taken off
+its run queue and left `.ready` would be stranded.  The suite measures both
+sides. -/
 
 private def orphanS1 : SeLe4n.ThreadId := ⟨861⟩
 private def orphanClient : SeLe4n.ThreadId := ⟨862⟩
@@ -3664,7 +3584,7 @@ private def orphanSc : SeLe4n.SchedContextId := ⟨868⟩
 private def orphanS1Sc : SeLe4n.SchedContextId := ⟨869⟩
 
 /-- **The orphan head**: `orphanReply` heads `orphanSc`, whose `boundThread` is
-`orphanHolder`, while `orphanClient` recorded `orphanS1` as its server.  A plain
+`orphanHolder`; `orphanS1` is a bystander.  A plain
 `Send` waits on the endpoint so the receive leg takes the **non-rendezvous** arm,
 which is the arm that deschedules unconditionally.  `orphanS1` carries a
 reservation of its own, so descheduling it is a measurable strand rather than a
@@ -3681,7 +3601,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withObject orphanClient.toObjId (.tcb (TCB.setIpcState { mkTcb 862 30 (some c1) with
         threadState := .BlockedReply,
         replyObjectCode := SeLe4n.ReplyId.linkCode (some orphanReply),
-        scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply orphanEp (some orphanS1))))
+        scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply orphanEp)))
     |>.withObject orphanS1.toObjId (.tcb { mkTcb 861 40 (some c2) with
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound orphanS1Sc), scBindingOwnerCode := 0 })
     |>.withObject orphanHolder.toObjId (.tcb { mkTcb 863 50 (some c3) with
@@ -3699,27 +3619,13 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withRunnable [orphanS1, orphanHolder, orphanDelegate]
     |>.build)
 
-/-- The CONTROL: `stOrphanHeadReplyRecv` with the answered caller recording the
-**holder** — one field different, and the two readings then coincide, which is
-the ordinary non-delegated steady state. -/
-private def stAgreeingHeadReplyRecv : SystemState :=
-  match stOrphanHeadReplyRecv.getTcb? orphanClient with
-  | none => stOrphanHeadReplyRecv
-  | some t =>
-      { stOrphanHeadReplyRecv with
-          objects := stOrphanHeadReplyRecv.objects.insert orphanClient.toObjId
-            (.tcb (t.setIpcState (.blockedOnReply orphanEp (some orphanHolder)))) }
-
 private def runReplyRecvHolderDescheduleChecks : IO Unit := do
   IO.println "--- §3.27 WS-RR RR8.12: the `.replyRecv` deschedule names the pop's holder ---"
   let st := stOrphanHeadReplyRecv
-  -- (i) Setup: the two readings DISAGREE on this state, which is the whole point.
+  -- (i) Setup.
   assertBool "setup: the answered frame heads the context, whose bound thread is the holder"
     (replyFrameHeadHolder? st orphanReply == some (orphanSc, orphanHolder))
-  assertBool "setup: ...while the caller recorded a DIFFERENT server"
-    (decide (recordedServerDescheduleTarget st orphanClient orphanDelegate = orphanS1)
-      && decide (orphanS1 ≠ orphanHolder))
-  assertBool "setup: both are runnable, and the recorded server holds its own reservation"
+  assertBool "setup: both are runnable, and the bystander holds its own reservation"
     (runnableOnSomeCore st orphanHolder && runnableOnSomeCore st orphanS1
       && decide ((st.getTcb? orphanS1).map (·.schedContextBinding)
           = some (SchedContextBinding.bound orphanS1Sc)))
@@ -3734,30 +3640,11 @@ private def runReplyRecvHolderDescheduleChecks : IO Unit := do
       -- ...and the deschedule takes THAT thread off its run queue.
       assertBool "...and the deschedule takes the HOLDER off its core: no unbudgeted runnable"
         (!runnableOnSomeCore stOut orphanHolder && !runningOnSomeCore stOut orphanHolder)
-      -- ...while the recorded server, which lost nothing, keeps its placement.
-      assertBool "...while the recorded server keeps its reservation AND its placement"
+      -- ...while the bystander, which lost nothing, keeps its placement.
+      assertBool "...while the bystander keeps its reservation AND its placement"
         (decide ((stOut.getTcb? orphanS1).map (·.schedContextBinding)
             = some (SchedContextBinding.bound orphanS1Sc))
           && threadPlacedOnSomeCore stOut orphanS1)
-      -- The retired reading, computed beside the live one: it names the thread
-      -- the fix stopped descheduling, so the assertions above discriminate.
-      assertBool "NEGATIVE: the RETIRED target is the recorded server, not the holder"
-        (decide (recordedServerDescheduleTarget st orphanClient orphanDelegate ≠ orphanHolder))
-  -- (iii) The CONTROL: the same fixture with the caller recording the holder --
-  -- one field different, the two readings agreeing, which is the non-delegated
-  -- steady state.  There the fix is the identity, so an implementation that
-  -- descheduled `recordedReplyServer?` passes (iii) and fails (ii): that is what
-  -- makes (ii) a measurement of the DIVERGENCE rather than of the deschedule.
-  let stAgree := stAgreeingHeadReplyRecv
-  assertBool "CONTROL setup: here the recorded server IS the holder"
-    (decide (recordedServerDescheduleTarget stAgree orphanClient orphanDelegate = orphanHolder))
-  match SeLe4n.Testing.replyRecvAsCurrent orphanEp orphanDelegate orphanReply IpcMessage.empty false c0 stAgree with
-  | .error e => assertBool s!"the control `.replyRecv` must succeed (got {reprStr e})" false
-  | .ok (_, stOut) =>
-      assertBool "CONTROL: the holder is descheduled here too -- the fix is the identity"
-        (!runnableOnSomeCore stOut orphanHolder && !runningOnSomeCore stOut orphanHolder)
-      assertBool "CONTROL: ...and the bystander is untouched, as it is on the divergent shape"
-        (threadPlacedOnSomeCore stOut orphanS1)
 
 -- ============================================================================
 -- §3.28 the pre-receive donation return migrates its replenishments
@@ -4164,7 +4051,7 @@ private def runReplyRecvFootprintChecks : IO Unit := do
       assertBool "(b) ...and the second client is the one now awaiting the server's reply"
         (match stOut.getTcb? fpClient2 with
          | some t => match t.ipcState with
-                     | .blockedOnReply _ _ => true
+                     | .blockedOnReply _ => true
                      | _ => false
          | none => false)
   -- (c) a delegated invoker: it answers the first server's client (the pop unbinds
@@ -4232,8 +4119,7 @@ private def runCallReplyFootprintChecks : IO Unit := do
     -- The call's replenish segment, write set and lock footprint are
     -- specification objects, proven for every state rather than sampled here:
     -- the segment is the donation's pair of homes
-    -- (`endpointCallDispatchReplenishCores_of_donation`), the write set is the
-    -- live arm's on a rendezvous (`endpointCallDispatchWriteSet_eq_live_of_rendezvous`),
+    -- (`endpointCallDispatchReplenishCores_of_donation`),
     -- and the footprint names the executing core's and the receiver's run queues,
     -- covers the donation's replenish pair and the RR2.4 parametric set, and
     -- covers the arm's writes.
@@ -4436,19 +4322,14 @@ private def runRetypeReservationChecks : IO Unit := do
             && replenishCountFor stOld c1 scClient == 1 && replenishCountFor stOld c0 scClient == 0)
         assertBool "(a) NEGATIVE (the defect): the retired retype FALSIFIES the affinity invariant"
           (!replenishAffinityConsistentB stOld)
-      -- REFUSAL: the client waits on the holder for its reply, so the cleanup
-      -- refuses (`revocationRequired`): destroying a thread with reply waiters would
-      -- leave them naming a server whose id a later carve reuses.
-      assertBool "(a) the destroy cleanup of a holder with a reply waiter is refused"
-        (liveRetypeTcb stDon donServer).isNone
-      -- WS-ZA ZA4.6 regression: the refusal is `revocationRequired`, and it is the
-      -- reply-waiter clause that refuses (the server holds no reply object, above).
-      assertBool "(a) REGRESSION: the refusal is revocationRequired, from the reply-waiter queue"
-        ((match lifecyclePreRetypeCleanup stDon donServer.toObjId (.tcb serverTcb)
-              retypeReplacement with
-          | .error .revocationRequired => true
-          | _ => false)
-          && serverTcb.replyWaitersHeadCode != 0)
+      -- The client waits on the holder for its reply.  The holder's reply object
+      -- is the client's alone (seL4 keeps no list of waiters on a server), so the
+      -- cleanup destroys the holder and the client keeps waiting on its reply.
+      assertBool "(a) the destroy cleanup of a holder with a waiting client succeeds"
+        (liveRetypeTcb stDon donServer).isSome
+      assertBool "(a) ...and the client still waits on its reply"
+        ((liveRetypeTcb stDon donServer).any fun s =>
+          ipcStateIs s donClient (.blockedOnReply donEp))
       -- PAYOFF (WS-SX SX8, seL4's `schedContext_unbindTCB`): the reservation arm
       -- the retype runs unbinds the holder and hands the context to no one; it
       -- keeps its reply stack, and the client gets it back only through
@@ -4780,12 +4661,11 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
     -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
 
 /-- **seL4 `receiveIPC`'s link rule, on the receive-side lock set.**  A dequeued
-`Call` is linked to the reply -- and only then donated to and queued on the
-receiver's reply waiters -- when its cap grants (`Grant` or `GrantReply`) and the
+`Call` is linked to the reply -- and only then donated to the receiver -- when
+its cap grants (`Grant` or `GrantReply`) and the
 receive supplies a reply object; otherwise it is delivered and left `Inactive`.
 The receive-side members key on that same test, so the no-link shapes declare no
-SchedContext lock and no reply-waiter head, and the live transition is measured
-writing neither. -/
+SchedContext lock, and the live transition is measured writing none. -/
 private def runReceiveLinkRuleLockChecks : IO Unit := do
   IO.println "--- seL4 receiveIPC link rule: the receive lock set follows the link ---"
   -- (f) a queued `Call` whose cap grants no reply, to a passive server.
@@ -4799,8 +4679,6 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
     assertBool "(f) the linked-caller resolver names nobody: the cap grants no reply"
       (decide (receiveRendezvousLinkedCaller? stNoGrant donEp true = none))
     -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
-    assertBool "(f) ...and resolves no reply-waiter head"
-      (decide (receiveRendezvousReplyWaiterHead? stNoGrant donEp donServer true = none))
     match okPair (recvRead donEp donServer (some donReply) c1 stNoGrant) with
     | none => assertBool "(f) the receive completes the rendezvous" false
     | some (stRecv, (sender, _)) =>
@@ -4966,7 +4844,7 @@ def runSmpIpcChecks : IO Unit := do
   runMiddleRemovalDepthThreeChecks
   runMiddleFrameRecipientChecks
   runMiddleRemovalDepthFourChecks
-  runReceivePriorityHandoffChecks
+  runActiveServerReceiveChecks
   runReceiveReplenishSegmentChecks
   runReplyRecvHolderDescheduleChecks
   runPreReceiveReturnMigrationChecks

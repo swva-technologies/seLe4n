@@ -41,44 +41,6 @@ open SeLe4n.Kernel.Concurrency
 
 namespace Lifecycle.Suspend
 
-/-- **The suspend's IPC cancel and the boost revert, as the specification runs
-them** (seL4's `cancelIPC`): `cancelIpcKeepingContexts` — an endpoint wait
-dequeued from the one endpoint the thread state names, a reply wait ended by
-`reply_remove_tcb` — and, for a thread that waited on a reply, the
-priority-inheritance walk from the server it waited on, read off its TCB before
-the cancel clears the edge. -/
-noncomputable def suspendCancelRevert (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (executingCore : CoreId) : SystemState :=
-  let server? := tcb.blockingServer?
-  let st1 := cancelIpcKeepingContexts st tid tcb
-  match server? with
-  | some s => (PriorityInheritance.propagatePipChainCrossCore st1 s executingCore).1
-  | none => st1
-
-/-- `suspendCancelRevert` on the thread's four words (`waitWords`), out of line,
-so a caller keeps no thread record across it. -/
-@[noinline] def suspendCancelRevertWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (state object replier reply : UInt64) (executingCore : CoreId) : SystemState :=
-  -- The server is matched before the cancel: an `Option` held across it would
-  -- be boxed.
-  match (waitWords state object replier reply).blockingServer? with
-  | some s => (PriorityInheritance.propagatePipChainCrossCore
-      (cancelIpcKeepingContextsWords st tid state object replier reply) s executingCore).1
-  | none => cancelIpcKeepingContextsWords st tid state object replier reply
-
-/-- `suspendCancelRevert` as compiled. -/
-@[inline] def suspendCancelRevertImpl (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (executingCore : CoreId) : SystemState :=
-  suspendCancelRevertWords st tid tcb.ipcStateCode tcb.ipcObjectCode tcb.ipcReplierCode
-    tcb.replyObjectCode executingCore
-
-@[csimp] theorem suspendCancelRevert_eq_impl :
-    @suspendCancelRevert = @suspendCancelRevertImpl := by
-  funext st tid tcb executingCore
-  unfold suspendCancelRevert suspendCancelRevertImpl suspendCancelRevertWords
-  rw [cancelIpcKeepingContexts_eq_impl]
-  rfl
-
 /-- **The IPC teardown of an admitted suspend, as its writes** (seL4's
 `cancelIPC`): a thread blocked on a notification the store holds leaves that
 notification's queue wherever it waits there and is restored `.ready` and set to
@@ -86,10 +48,9 @@ restart (`storeNotificationBlockedCancelled`, which the
 specification's `cancelIpcBlocking` notification arm is,
 `cancelIpcBlocking_notification_inPlace`), the notification read once and the
 waiter's head question asked of its code; every other thread is torn down by the
-specification's own cancel and revert (`suspendCancelRevert`), on the state the
+specification's own cancel (`cancelIpcKeepingContexts`), on the state the
 syscall entry hands it alone. -/
-def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId)
-    (executingCore : CoreId) : SystemState :=
+def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
     if tcb.ipcStateCode = 2 then
@@ -98,8 +59,8 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId)
       | some ntfn =>
         storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
           tcb.ntfnPrevCode tcb.ntfnNextCode
-      | none => suspendCancelRevert st tid tcb executingCore
-    else suspendCancelRevert st tid tcb executingCore
+      | none => cancelIpcKeepingContexts st tid tcb
+    else cancelIpcKeepingContexts st tid tcb
   | none => st
 
 /-- Whether `tid` names a thread whose state is `.Inactive`. -/
@@ -135,9 +96,8 @@ the suspend's state is `suspendPerform` (`suspendThreadOnCore_of_admitted`). -/
       | _ => true
   | none => false
 
-/-- **The admitted suspend** (seL4's `suspend`): the placement, the core
-running the thread and the executing core's current priority read before
-anything is written; then the IPC teardown (`suspendTeardownState`), the
+/-- **The admitted suspend** (seL4's `suspend`): the placement and the
+core running the thread read before anything is written; then the IPC teardown (`suspendTeardownState`), the
 thread's removal from where the state places it, its pending state cleared,
 `.Inactive`, its context off the release queues (`releaseRemoveThread`, seL4's
 `tcbReleaseRemove`), its yield link cancelled and the local scheduling point.
@@ -150,22 +110,19 @@ def suspendPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCo
   if threadIsInactive st tid then st else
   let placed := placedCoreOf? st tid
   let runningCore? := runningCoreOf? st tid
-  let curCode := st.scheduler.currentCode.get executingCore
-  let prio := currentEffectivePrioWord st executingCore
-  let st0 := suspendTeardownState st tid executingCore
+  let st0 := suspendTeardownState st tid
   let st1 := descheduleAt st0 tid placed
   let st2 := clearPendingStateValid st1 vtid
   let st3 := st2.updateTcb tid fun t => { t with threadState := .Inactive }
   let st3a := releaseRemoveThread st3 tid
   let st4 := cancelYieldTo st3a tid
   suspendRescheduleState st4 (runningCore?.getD executingCore) executingCore
-    runningCore?.isSome (currentDeboostedFromCode st4 executingCore curCode prio)
+    runningCore?.isSome
 
 /-- **Every check `suspendThreadOnCore` makes is `suspendAdmitted`'s, and when
 it passes the suspend commits as `suspendPerform`.**  The notification arm's
-teardown is the in-place cancel, and that thread waits on no server; every other
-arm's teardown is the specification's cancel and revert, so the two states are
-one. -/
+teardown is the in-place cancel; every other arm's teardown is the
+specification's cancel, so the two states are one. -/
 theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) (h : suspendAdmitted st vtid.val = true) :
     ∃ sgi, suspendThreadOnCore st vtid executingCore =
@@ -189,47 +146,27 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
       simp only [threadIsInactive, hT, hI]
     simp only [hT, hI, Bool.false_or] at h
     have hArm := h
-    have hBS : PriorityInheritance.blockingServer st vtid.val = tcb.blockingServer? := by
-      unfold PriorityInheritance.blockingServer; rw [hT]; rfl
-    -- The teardown is the specification's cancel, then its revert.
-    have hMid : suspendTeardownState st vtid.val executingCore =
-        match tcb.blockingServer? with
-        | some s => (PriorityInheritance.propagatePipChainCrossCore
-            (cancelIpcKeepingContexts st vtid.val tcb) s executingCore).1
-        | none => cancelIpcKeepingContexts st vtid.val tcb := by
-      have hGen : suspendCancelRevert st vtid.val tcb executingCore =
-          match tcb.blockingServer? with
-          | some s => (PriorityInheritance.propagatePipChainCrossCore
-              (cancelIpcKeepingContexts st vtid.val tcb) s executingCore).1
-          | none => cancelIpcKeepingContexts st vtid.val tcb := rfl
+    -- The teardown is the specification's cancel.
+    have hMid : suspendTeardownState st vtid.val =
+        cancelIpcKeepingContexts st vtid.val tcb := by
       unfold suspendTeardownState
       rw [hT]
       by_cases hc : tcb.ipcStateCode = 2
       · simp only [hc, ↓reduceIte]
         cases hN : st.getNotification? ⟨tcb.ipcObjectCode⟩ with
-        | none => simp only; exact hGen
+        | none => rfl
         | some ntfn =>
           have hB : tcb.ipcState = .blockedOnNotification ⟨tcb.ipcObjectCode⟩ := by
             simp [TCB.ipcState, ThreadIpcState.ofCodes, hc]
           have hHead := Notification.waitHeadCode_linkIs ntfn vtid.val
-          have hNS : tcb.blockingServer? = none := by simp [TCB.blockingServer?, hB]
-          simp only [hNS, hHead]
-          rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ _ h; cases h)]
+          simp only [hHead]
+          rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ h; cases h)]
           exact ((cancelIpcBlocking_notification_inPlace hN hT hB).trans
             (storeNotificationBlockedCancelled_tcb _ _ _ _ _)).symm
-      · simp only [hc, ↓reduceIte]; exact hGen
+      · simp only [hc, ↓reduceIte]
     unfold suspendThreadOnCore suspendPerform
-    cases hS : tcb.blockingServer? with
-    | none =>
-      rw [hS] at hMid
-      simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hBS, hS, hMid,
-        currentDeboostedFrom_eq_code st]
-      exact suspendRescheduleOnCore_eq_state _ _ _ _ _
-    | some s =>
-      rw [hS] at hMid
-      simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hBS, hS, hMid,
-        currentDeboostedFrom_eq_code st]
-      exact suspendRescheduleOnCore_eq_state _ _ _ _ _
+    simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hMid]
+    exact suspendRescheduleOnCore_eq_state _ _ _ _
 
 end Lifecycle.Suspend
 

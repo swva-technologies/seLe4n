@@ -162,10 +162,10 @@ noncomputable def replyRecvArmReport (ctx : LabelingContext) (tid : SeLe4n.Threa
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (replyAddr : SeLe4n.CPtr)
     (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState) : SystemState :=
   match callerExtraCapsFault? st tid mi.extraCaps with
-  | some _ => receiveArmReport ctx tid true replyAddr executingCore cap st
+  | some _ => receiveArmReport ctx tid true replyAddr cap st
   | none =>
     if replyRecvRepliesToNoOne st tid replyAddr || replyRecvReplyRefused ctx st tid replyAddr then
-      receiveArmReport ctx tid true replyAddr executingCore cap st
+      receiveArmReport ctx tid true replyAddr cap st
     else replyRecvAnsweringReport ctx tid mi regs replyAddr executingCore cap st
 
 /-- **The flow a refused answering reply-receive carries, its receive
@@ -294,7 +294,7 @@ borrowed, so nothing is built and the state is not held. -/
       (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
       (fun _ _ c _ _ => c.word)
 
-/-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on this server and
+/-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on the reply and
 then blocks, every write in its slot: the caller's reply leg may write in place
 (`replyWakesInPlace`), no sender waits on the endpoint, the server may block
 there in place and its reply object, consumed by the reply leg, is free, not
@@ -307,7 +307,7 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ (some server) => server.word == tid.word
+        | .blockedOnReply _ => true
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyWakesInPlace st c ct rid
@@ -349,28 +349,27 @@ its arguments are computed before the reply step runs. -/
 @[noinline] noncomputable def endpointReplyRecvAnsweringBodyS (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr)) :
     RefusalCarrying Unit := fun st =>
   match replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
   | .error es => .error es
   | .ok (returnedSc?, stA) =>
-      replyRecvAnsweringReceiveLegS epId tid rid executingCore recordedServer returnedSc? stA
+      replyRecvAnsweringReceiveLegS epId tid rid executingCore returnedSc? stA
 
 /-- The composite is its reply step, then its receive step, with no
 assumption. -/
 theorem endpointReplyRecvAnsweringBodyR_split (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) :
-    endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore
-        recordedServer req target st =
+    endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore req target st =
       match replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
       | .error es => .error es
       | .ok (returnedSc?, stA) =>
-          replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc? stA := by
+          replyRecvAnsweringReceiveLegR epId tid rid executingCore returnedSc? stA := by
   unfold endpointReplyRecvAnsweringBodyR replyRecvAnsweringReplyLegR
     replyRecvAnsweringReceiveLegR
   cases endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -396,13 +395,12 @@ assumption. -/
 theorem endpointReplyRecvAnsweringBodyS_eq (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) :
-    endpointReplyRecvAnsweringBodyS answer epId tid rid prevCaller msg executingCore recordedServer
+    endpointReplyRecvAnsweringBodyS answer epId tid rid prevCaller msg executingCore
         req target st =
-      match endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore
-          recordedServer req target st with
+      match endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore req target st with
       | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
       | .error es => .error es := by
   rw [endpointReplyRecvAnsweringBodyR_split]
@@ -424,7 +422,6 @@ leg in it. -/
       let answer := replyRecvCallerFaultAnswer? st prevCaller label msg
       endpointReplyRecvAnsweringBodyS answer epId tid rid prevCaller
         (replyRecvLegMessage answer msg) executingCore
-        ((recordedReplyServer? st prevCaller).getD tid)
         (if answer.isSome then none else replyCapRequest st tid grant)
         (receiverCapTarget? st prevCaller) st
     else .error (.invalidArgument 0, st)
@@ -442,13 +439,6 @@ theorem replyRecvTransferOnCoreS_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
   · rw [if_pos hA, if_pos hA, endpointReplyRecvAnsweringBodyS_eq]
   · rw [if_neg hA, if_neg hA]
 
-/-- The server the reply-receive's receive leg is taken for: the one the
-answered caller `c` records, else the replier `tid`.  Out of line, the state
-borrowed, so the rendezvous reads it before the reply step's writes. -/
-@[noinline] def replyRecvLegServer (st : @& SystemState) (c tid : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId :=
-  (recordedReplyServer? st c).getD tid
-
 /-- **The reply-receive's rendezvous, written** (no specification step runs):
 where the pop is admitted, the reply step's checks on the entry state
 (`replyRecvReplyStepK`), then its writes (`replyRecvReplyWritten`) and the
@@ -461,7 +451,6 @@ whose frame asks for the count its message-info word names
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
-    let server := replyRecvLegServer st c tid
     let refuse : KernelError → Except (KernelError × SystemState) (Unit × SystemState) :=
       fun e => .error (e, st)
     if replyRecvPopAdmits st rid c then
@@ -469,8 +458,7 @@ whose frame asks for the count its message-info word names
         (fun s => replyRecvReplyWritten s tid c rid grant layout rf len label
           (badge.getD SeLe4n.Badge.zero) badge.isSome executingCore)
         refuse
-        (fun code stA => replyRecvReceiveLegCode epId tid rid executingCore
-          server code stA)
+        (fun code stA => replyRecvReceiveLegCode epId tid rid executingCore code stA)
     else refuse (.invalidArgument 0)
 
 /-- **The written rendezvous is the specification's** on a reply of at most
@@ -485,21 +473,19 @@ theorem replyRecvRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
   unfold replyRecvRendezvousR
   rw [← replyRecvTransferOnCoreS_eq]
-  unfold replyRecvRendezvousW replyRecvTransferOnCoreS replyRecvLegServer
+  unfold replyRecvRendezvousW replyRecvTransferOnCoreS
   by_cases hA : replyRecvPopAdmits st rid c = true
   · rw [if_pos hA, if_pos hA]
     unfold endpointReplyRecvAnsweringBodyS
     dsimp only
     have h := replyRecvAnsweringReplyLegR_stepK
       (fun e s => (Except.error (e, s) : Except (KernelError × SystemState) (Unit × SystemState)))
-      (fun r s => replyRecvAnsweringReceiveLegS epId tid rid executingCore
-        ((recordedReplyServer? st c).getD tid) r s)
+      (fun r s => replyRecvAnsweringReceiveLegS epId tid rid executingCore r s)
       tid c rid grant layout rf len label (badge.getD SeLe4n.Badge.zero) badge.isSome
       executingCore st { registers := Architecture.regMessageBody layout rf len, badge := badge }
       (by rw [Badge.opt_getD_isSome]) hA hL hRq
     rw [replyRecvReplyStepK_congr_ok c rid st _ _ _
-      (fun _ s => replyRecvAnsweringReceiveLegS epId tid rid executingCore
-        ((recordedReplyServer? st c).getD tid) (replyRecvPopReturned? st rid c) s)
+      (fun _ s => replyRecvAnsweringReceiveLegS epId tid rid executingCore (replyRecvPopReturned? st rid c) s)
       (by rw [replyRecvAnsweringReceiveLegS_eq_legC, replyRecvReceiveLegCode_eq])]
     rw [← h]
     split
@@ -507,10 +493,9 @@ theorem replyRecvRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     · next r s hX => rw [hX]
   · rw [if_neg hA, if_neg hA]
 
-/-- WS-ZA ZA6.34: **a reply-receive answering a caller recording no server that
-may block in place**, read on the pre-state: the caller `c` blocked on reply
-object `rid` with no server recorded (its server finalised, seL4-MCS's
-`finaliseCap`), the unheld pop's checks (`replyUnheldPopsInPlace`), no sender
+/-- WS-ZA ZA6.34: **a reply-receive answering a caller whose context no
+thread holds, that may block in place**, read on the pre-state: the caller `c`
+blocked on reply object `rid`, the unheld pop's checks (`replyUnheldPopsInPlace`), no sender
 waiting on the endpoint, the replier a thread that may block there in place and
 the reply object not stashed and in its slot for the stasher record.  Every
 read is a code. -/
@@ -520,7 +505,7 @@ read is a code. -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ none => true
+        | .blockedOnReply _ => true
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
    | none => false) &&
@@ -536,50 +521,18 @@ read is a code. -/
    | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
-/-- WS-SX SX8.3: **a reply-receive answering a caller recording no server whose
-reply object is linked to nothing, that may block in place**, read on the
-pre-state: the caller `c` blocked on reply object `rid` with no server recorded,
-the reply object neither heading a stack nor on one (`replyUnlinkedInPlace`: the
-state SchedContext_Unbind of a lent context leaves once the server is
-finalised), no sender waiting on the endpoint, the replier a thread that may
-block there in place and the reply object not stashed and in its slot for the
-stasher record.  Every read is a code. -/
-@[inline] def replyRecvUnlinkedBlocks (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  tid.word != c.word &&
-  (match st.getTcb? c with
-   | some ct =>
-       (match ct.ipcState with
-        | .blockedOnReply _ none => true
-        | _ => false) &&
-       SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
-   | none => false) &&
-  replyUnlinkedInPlace st c rid &&
-  (match st.getEndpoint? epId with
-   | some ep =>
-       ep.sendQ.head.isNone &&
-       (match st.getTcb? tid with
-        | some rt => receiveBlockAdmits rt && enqueuesInPlaceCode st epId tid ep.recvTailCode
-        | none => false)
-   | none => false) &&
-  (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
-   | none => false)
-
 /-- **The reply arm whose blocking reply-receive writes in place**, as a code
-read on the pre-state: 1 to 5 for the arm whose checks pass first (the
+read on the pre-state: 1 to 4 for the arm whose checks pass first (the
 rendezvous, `replyRecvBlocksFast`; the donated, `replyRecvDonatedBlocks`; the
-held, `replyRecvHeldBlocks`; the unheld, `replyRecvUnheldBlocks`; the unlinked,
-`replyRecvUnlinkedBlocks`), 0 when none does.  A code, so choosing the arm
+held, `replyRecvHeldBlocks`; the unheld, `replyRecvUnheldBlocks`), 0 when none does.  A code, so choosing the arm
 allocates nothing (`ReplyRecvArm.ofCode`, `replyRecvBlockArmCode_spec`); out of
-line, so the five guards are compiled once for every answer that reads them. -/
+line, so the four guards are compiled once for every answer that reads them. -/
 @[noinline] def replyRecvBlockArmCode (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Nat :=
   if replyRecvBlocksFast st epId tid c rid then 1
   else if replyRecvDonatedBlocks st epId tid c rid then 2
   else if replyRecvHeldBlocks st epId tid c rid then 3
   else if replyRecvUnheldBlocks st epId tid c rid then 4
-  else if replyRecvUnlinkedBlocks st epId tid c rid then 5
   else 0
 
 /-- The arm a nonzero `replyRecvBlockArmCode` names. -/
@@ -587,19 +540,16 @@ line, so the five guards are compiled once for every answer that reads them. -/
   | 1 => .rendezvous
   | 2 => .donated
   | 3 => .held
-  | 4 => .unheld
-  | 6 => .rendezvous
-  | 7 => .unheld
-  | _ => .unlinked
+  | 5 => .rendezvous
+  | _ => .unheld
 
 /-- Whether the Call take a nonzero `replyRecvCallTakeArmCode` names lends the
 taken caller's context: as its arm does (`ReplyRecvArm.callLends`) on codes 1
-to 5, not on the own-context codes 6 to 8, whose server keeps its own. -/
+to 4, not on the own-context codes 5 and 6, whose server keeps its own. -/
 @[inline] def replyRecvCallLendsOfCode : Nat → Bool
   | 3 => false
+  | 5 => false
   | 6 => false
-  | 7 => false
-  | 8 => false
   | _ => true
 
 /-- **The checked reply-receive whose reply leg transfers capabilities**, its
@@ -641,9 +591,9 @@ specification's path (`replyRecvCapsArmR_eq`). -/
     | none => replyRecvRendezvousW epId tid c rid badge grant layout rf len label executingCore st
 
 /-- **The reply arm whose reply-receive takes a waiting sender in place**, as a
-code read on the pre-state: 1 to 5 for the arm whose reply-leg guard passes
+code read on the pre-state: 1 to 4 for the arm whose reply-leg guard passes
 first (`ReplyRecvArm.legGuard`: the rendezvous, the donated, the held, the
-unheld, the unlinked), the caller's reply object the one named and present and
+unheld), the caller's reply object the one named and present and
 the endpoint's send queue offering a sender the take writes in place
 (`replyRecvSenderTakes`); 0 otherwise.  A code, so choosing the arm allocates
 nothing (`ReplyRecvArm.ofCode`, `replyRecvTakeArmCode_spec`); out of line, so the
@@ -658,7 +608,6 @@ guards are compiled once for every answer that reads them. -/
         else if ReplyRecvArm.donated.legGuard st tid c rid ct then 2
         else if ReplyRecvArm.held.legGuard st tid c rid ct then 3
         else if ReplyRecvArm.unheld.legGuard st tid c rid ct then 4
-        else if ReplyRecvArm.unlinked.legGuard st tid c rid ct then 5
         else 0
       else 0
   | none => 0
@@ -755,8 +704,8 @@ arm's guards are compiled once (`replyRecvArmCallCode_spec`). -/
   else 0
 
 /-- **The reply arm whose reply-receive takes a queued caller in place**, as a
-code read on the pre-state: 1 to 5 for the first arm (the rendezvous, the
-donated, the held, the unheld, the unlinked) whose reply-leg guard
+code read on the pre-state: 1 to 4 for the first arm (the rendezvous, the
+donated, the held, the unheld) whose reply-leg guard
 (`ReplyRecvArm.legGuard`) and Call-take guard (`ReplyRecvArm.callGuard`) pass,
 the caller's reply object the one named and present and the head of the
 endpoint's send queue a caller blocked by a routed capability-free call
@@ -775,16 +724,14 @@ compiled once for every answer and length that reads them. -/
           | some s =>
             match st.getTcb? s with
             | some sTcb =>
-              if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 6 != 0 then
-                replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 6
+              if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 != 0 then
+                replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5
               else if replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0 != 0 then
                 replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0
               else if replyRecvArmCallCode .held st epId tid c rid ct s sTcb 3 0 != 0 then
                 replyRecvArmCallCode .held st epId tid c rid ct s sTcb 3 0
-              else if replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 7 != 0 then
-                replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 7
-              else if replyRecvArmCallCode .unlinked st epId tid c rid ct s sTcb 5 8 != 0 then
-                replyRecvArmCallCode .unlinked st epId tid c rid ct s sTcb 5 8
+              else if replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 6 != 0 then
+                replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 6
               else 0
             | none => 0
           | none => 0
@@ -829,7 +776,7 @@ when the server's frame is written. -/
 @[noinline] def replyRecvCallTakeAnswer (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (m0 m1 m2 m3 : UInt64) (len : Nat)
-    (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+    (st : SystemState) : SystemState :=
   match st.getEndpoint? epId with
   | some ep =>
     match ep.sendQ.head with
@@ -846,7 +793,7 @@ when the server's frame is written. -/
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
               sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-              (determineTargetCore st tid) executingCore layout len badge m0 m1 m2 m3
+              (determineTargetCore st tid) layout len badge m0 m1 m2 m3
               sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
               sTcb.ipcBadged
           else
@@ -859,7 +806,7 @@ when the server's frame is written. -/
                   (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
                   epId s sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩
-                  (determineTargetCore st s) (determineTargetCore st tid) executingCore
+                  (determineTargetCore st s) (determineTargetCore st tid)
                   layout len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                   stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
@@ -890,7 +837,7 @@ specification's path (`replyRecvArmCallTakeR_eq`). -/
       .ok ((), replyRecvCallTakeAnswer epId tid c rid badge grant layout
         (Architecture.regLayoutWord layout rf 0)
         (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
-        (Architecture.regLayoutWord layout rf 3) len executingCore st)
+        (Architecture.regLayoutWord layout rf 3) len st)
     else replyRecvArmTakeR epId tid c rid badge grant layout rf len label executingCore st
 
 /-- **The checked reply-receive answering a faulted caller**: in place on every
@@ -959,7 +906,7 @@ register file, so nothing outside the server's TCB holds the register file
 when the server's frame is written. -/
 @[noinline] def replyRecvCallFaultTakeAnswer (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (m0 m1 m2 m3 : UInt64)
-    (len label : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+    (len label : Nat) (st : SystemState) : SystemState :=
   match st.getTcb? c with
   | some ct =>
     match st.getEndpoint? epId with
@@ -977,7 +924,7 @@ when the server's frame is written. -/
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
               sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-              (determineTargetCore st tid) executingCore ct.faultKind label ct.faultIp
+              (determineTargetCore st tid) ct.faultKind label ct.faultIp
               ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
               ct.faultX5 ct.faultX6 ct.faultX7 layout len m0 m1 m2 m3 sTcb.registerContext
               mi.length
@@ -1004,7 +951,7 @@ otherwise (`replyRecvCallFaultArmR_eq`). -/
       .ok ((), replyRecvCallFaultTakeAnswer epId tid c rid layout
         (Architecture.regLayoutWord layout rf 0)
         (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
-        (Architecture.regLayoutWord layout rf 3) len label executingCore st)
+        (Architecture.regLayoutWord layout rf 3) len label st)
     else replyRecvFaultArmR epId tid c rid badge grant layout rf len label executingCore st
 
 -- Its own compiled copy is never run (every caller inlines it), so it
@@ -1265,7 +1212,6 @@ from a replier whose frame asks for the count its message-info word names
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) (rf : SeLe4n.RegisterFile)
     (len label : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
-    let server := replyRecvLegServer st c tid
     let refuse : KernelError → Except (KernelError × SystemState) (Unit × SystemState) :=
       fun e => .error (e, st)
     if replyRecvPopAdmits st rid c then
@@ -1273,8 +1219,7 @@ from a replier whose frame asks for the count its message-info word names
         (fun s => replyRecvReplyWrittenLong s tid c rid grant rf len label
           (badge.getD SeLe4n.Badge.zero) badge.isSome executingCore)
         refuse
-        (fun code stA => replyRecvReceiveLegCode epId tid rid executingCore
-          server code stA)
+        (fun code stA => replyRecvReceiveLegCode epId tid rid executingCore code stA)
     else refuse (.invalidArgument 0)
 
 /-- **The written long rendezvous is the specification's** on a reply of `len`
@@ -1291,21 +1236,19 @@ theorem replyRecvLongRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Thread
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
   unfold replyRecvLongRendezvousR
   rw [← replyRecvTransferOnCoreS_eq]
-  unfold replyRecvLongRendezvousW replyRecvTransferOnCoreS replyRecvLegServer
+  unfold replyRecvLongRendezvousW replyRecvTransferOnCoreS
   by_cases hA : replyRecvPopAdmits st rid c = true
   · rw [if_pos hA, if_pos hA]
     unfold endpointReplyRecvAnsweringBodyS
     dsimp only
     have h := replyRecvAnsweringReplyLegR_stepKLong
       (fun e s => (Except.error (e, s) : Except (KernelError × SystemState) (Unit × SystemState)))
-      (fun r s => replyRecvAnsweringReceiveLegS epId tid rid executingCore
-        ((recordedReplyServer? st c).getD tid) r s)
+      (fun r s => replyRecvAnsweringReceiveLegS epId tid rid executingCore r s)
       tid c rid grant rf len label (badge.getD SeLe4n.Badge.zero) badge.isSome
       executingCore st { registers := longReplyRecvRegs rf st tid len, badge := badge } stcb
       (by rw [Badge.opt_getD_isSome]) hA hLen hSzL hS hReq
     rw [replyRecvReplyStepK_congr_ok c rid st _ _ _
-      (fun _ s => replyRecvAnsweringReceiveLegS epId tid rid executingCore
-        ((recordedReplyServer? st c).getD tid) (replyRecvPopReturned? st rid c) s)
+      (fun _ s => replyRecvAnsweringReceiveLegS epId tid rid executingCore (replyRecvPopReturned? st rid c) s)
       (by rw [replyRecvAnsweringReceiveLegS_eq_legC, replyRecvReceiveLegCode_eq])]
     rw [← h]
     split
@@ -1426,7 +1369,7 @@ register file, so nothing outside the server's TCB holds the register file
 when the server's frame is written. -/
 @[noinline] def replyRecvLongCallTakeAnswer (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
-    (m0 m1 m2 m3 : UInt64) (count len : Nat) (executingCore : Concurrency.CoreId)
+    (m0 m1 m2 m3 : UInt64) (count len : Nat)
     (st : SystemState) : SystemState :=
   match st.getEndpoint? epId with
   | some ep =>
@@ -1444,7 +1387,7 @@ when the server's frame is written. -/
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
               sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-              (determineTargetCore st tid) executingCore len badge m0 m1 m2 m3
+              (determineTargetCore st tid) len badge m0 m1 m2 m3
               sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
               sTcb.ipcBadged
           else
@@ -1457,7 +1400,7 @@ when the server's frame is written. -/
                   (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
                   ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid
                   epId s sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩
-                  (determineTargetCore st s) (determineTargetCore st tid) executingCore
+                  (determineTargetCore st s) (determineTargetCore st tid)
                   len badge m0 m1 m2 m3 sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                   stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
@@ -1489,7 +1432,7 @@ arm (`replyRecvLongTakeArmR`); the specification's path
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 0)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 1)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 2)
-        (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 3) (routedExtraCaps rf) len executingCore st)
+        (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 3) (routedExtraCaps rf) len st)
     else replyRecvLongTakeArmR epId tid c rid badge grant rf len label executingCore st
 
 /-- The long reply-receive whose reply leg transfers, its caller unfaulted:
@@ -1584,7 +1527,7 @@ register file, so nothing outside the server's TCB holds the register file
 when the server's frame is written. -/
 @[noinline] def replyRecvLongCallFaultTakeAnswer (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (m0 m1 m2 m3 : UInt64)
-    (len label : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+    (len label : Nat) (st : SystemState) : SystemState :=
   match st.getTcb? c with
   | some ct =>
     match st.getEndpoint? epId with
@@ -1602,7 +1545,7 @@ when the server's frame is written. -/
               (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid))
               ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId s
               sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-              (determineTargetCore st tid) executingCore ct.faultKind label ct.faultIp
+              (determineTargetCore st tid) ct.faultKind label ct.faultIp
               ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
               ct.faultX5 ct.faultX6 ct.faultX7 len m0 m1 m2 m3 sTcb.registerContext mi.length
               (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -1627,7 +1570,7 @@ otherwise (`replyRecvLongCallFaultArmR_eq`). -/
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 0)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 1)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 2)
-        (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 3) len label executingCore st)
+        (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 3) len label st)
     else replyRecvLongFaultArmR epId tid c rid badge grant rf len label executingCore st
 
 /-- **The long reply-receive whose receive completes the bound notification, in

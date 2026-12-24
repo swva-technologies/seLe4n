@@ -19,7 +19,7 @@ reply arm (`ReplyRecvCallTakeComposed`), and the reply leg guards
 (`ReplyRecvLegGuards`): the pop's keeps, the take-and-donation guards read on
 the pre-state past the reply leg (`receiveCallDonatesPastReply`) and past the
 pop (`receiveCallDonatesPastPop`), each arm's carry of them across its leg and
-pop (`storeReplyRendezvous_callDonationGuard`,
+pop (`storeReplyLeg_callDonationGuard`,
 `popDonationSettled_callDonationGuard`, `storeReplyLeg_callDonationGuard`) and
 across the receive's context return
 (`receiveReturnSchedContext_callDonationGuard`), the in-place lend of the
@@ -228,7 +228,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) (ct : TCB) (rp : Reply)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (home : CoreId)
     (epId : SeLe4n.ObjId) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB) (P : SystemState)
-    (hP : popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid scId home = P)
+    (hP : popDonationSettledInPlace (storeReplyLeg st c rid msg) c tid scId home = P)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
@@ -293,14 +293,14 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     rw [hk] at hPopNe
     exact hPopNe rfl
   -- the reply leg
-  have hKS := storeReplyRendezvousReady_keepsSendCaps st c tid rid
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _] at hP
-  generalize hS1 : storeReplyRendezvousReady st c tid rid = S1 at hKS hP
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC hU x hx hy
-  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c tid rid hFC
-  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyRendezvousReady_caller st c tid rid ct hTc hFC hRc
+  have hKS := storeReplyLegReady_keepsSendCaps st c rid
+  rw [storeReplyLeg_eq_hold _ _ _ _] at hP
+  generalize hS1 : storeReplyLegReady st c rid = S1 at hKS hP
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
+  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
+  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyLegReady_caller st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc hU
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
@@ -477,8 +477,7 @@ theorem storeReceiveCallReady_msg (r : SeLe4n.ThreadId)
     updateTcb_msg r ρ μ π _ s _ (fun h => absurd h.symm hS),
     modifyObject_msg r ρ μ _ rid.toObjId _ (fun o => by cases o <;> rfl),
     updateTcb_msg r ρ μ π _ s _ (fun h => absurd h.symm hS),
-    updateTcb_msg r ρ μ π _ receiver _ (fun h => absurd h.symm hR),
-    linkReplyWaiter_msg]
+    updateTcb_msg r ρ μ π _ receiver _ (fun h => absurd h.symm hR)]
 
 end Commute
 
@@ -609,7 +608,7 @@ leg**: every check of `receiveCallDonatesInPlace` but the reply object's being
 free, read on the pre-state, with the receiver read as the receive's context
 return leaves it: holding no context, or holding the one the return takes back
 (`receiveReturnFires`).  On the pre-state the reply object still links the
-answered caller; the reply leg frees it (`storeReplyRendezvous_callDonationGuard`
+answered caller; the reply leg frees it (`storeReplyLeg_callDonationGuard`
 carries the rest and proves that one), and the return clears the receiver's
 binding (`receiveReturnSchedContext_callDonationGuard`). -/
 @[inline] def receiveCallDonatesPastReply (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -665,421 +664,6 @@ pre-state (`receiveCallDonatesPastReply`): the reply object, linking no stack,
 comes out free, and the reply leg writes nothing else the guard reads, nor
 anything the return's guard reads (the server's binding, its notification's
 context, that context's thread). -/
-theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (ct : TCB) (rp : Reply)
-    (epId : SeLe4n.ObjId) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hFC : st.objects.findsKey c.toObjId = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp))
-    (hU : replyFrameUncut st rid)
-    (hNx : rp.next = none)
-    (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
-    (hE : st.objects[epId]? = some (.endpoint ep))
-    (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
-    (rt : TCB) (hRtT : st.getTcb? tid = some rt)
-    (hG : receiveCallTakesPastPop st epId tid s sTcb = true) :
-    (storeReplyRendezvous st c tid rid msg).objects[epId]? = some (.endpoint ep) ∧
-      ∃ sTcb1, (storeReplyRendezvous st c tid rid msg).objects[s.toObjId]? = some (.tcb sTcb1) ∧
-        SenderWordsKept sTcb1 sTcb ∧
-        sTcb1.scBindingScCode = sTcb.scBindingScCode ∧
-        determineTargetCore (storeReplyRendezvous st c tid rid msg) s =
-          determineTargetCore st s ∧
-        determineTargetCore (storeReplyRendezvous st c tid rid msg) tid =
-          determineTargetCore st tid ∧
-        receiveCallTakesReplyInPlace (storeReplyRendezvous st c tid rid msg) epId tid s sTcb1 rid =
-          true ∧
-        (callerContextReady st s sTcb rid = true →
-          callerContextReady (storeReplyRendezvous st c tid rid msg) s sTcb1 rid = true) ∧
-        ∃ rt1, (storeReplyRendezvous st c tid rid msg).getTcb? tid = some rt1 ∧
-          rt1.scBindingScCode = rt.scBindingScCode ∧
-          receiveReturnFires true (storeReplyRendezvous st c tid rid msg) tid = receiveReturnFires true st tid := by
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hRc : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hRp; cases hRp
-  have hEc : epId ≠ c.toObjId := fun e => by rw [e, hT] at hE; cases hE
-  have hEr : epId ≠ rid.toObjId := fun e => by rw [e, hRp] at hE; cases hE
-  have hSc' : s.toObjId ≠ c.toObjId := fun e => hSC (SeLe4n.ThreadId.toObjId_injective _ _ e)
-  have hSr : s.toObjId ≠ rid.toObjId := fun e => by rw [e, hRp] at hS; cases hS
-  have hTc' : tid.toObjId ≠ c.toObjId := fun e => hNe (SeLe4n.ThreadId.toObjId_injective _ _ e)
-  have hG' := hG
-  simp only [receiveCallTakesPastPop, Bool.and_eq_true] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩ := hG'
-  have hRtO : st.objects[tid.toObjId]? = some (.tcb rt) :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mp hRtT
-  have hTr : tid.toObjId ≠ rid.toObjId := fun e => by rw [e, hRp] at hRtO; cases hRtO
-  -- the reply leg
-  have hKS := storeReplyRendezvousReady_keepsSendCaps st c tid rid
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _]
-  generalize hS1 : storeReplyRendezvousReady st c tid rid = S1 at hKS
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC hU x hx hy
-  have hHold : ∀ x, x ≠ c.toObjId →
-      (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
-  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c tid rid hFC
-  obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyRendezvousReady_caller st c tid rid ct hTc hFC hRc
-  have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc hU
-  generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hHold ⊢
-  have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
-      (T.objects[x]?).map KernelObject.withoutRunLinks =
-        (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
-    rw [hHold _ hx]; exact hAg x hx hy
-  have hTC : ∃ t, T.objects[c.toObjId]? = some (.tcb t) := ⟨holdMessage msg tc1, by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl⟩
-  have hTR : T.objects[rid.toObjId]? = some (.reply rp.consumed) := by rw [hHold _ hRc]; exact hR1
-  have hV : ∀ x, T.getObjectType? x = st.getObjectType? x := by
-    intro x
-    by_cases hxc : x = c.toObjId
-    · subst hxc; obtain ⟨t, h⟩ := hTC
-      unfold SystemState.getObjectType?; rw [h, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc]; rfl
-    · by_cases hxr : x = rid.toObjId
-      · subst hxr; unfold SystemState.getObjectType?; rw [hTR, hRp]; rfl
-      · exact getObjectType?_of_view (hView x hxc hxr)
-  have hKF : T.objectsKeepFinds st := by
-    rw [← hTdef]; exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans hK
-  have hTcb : ∀ p : SeLe4n.ThreadId, (st.getTcb? p).isSome = true → (T.getTcb? p).isSome = true := by
-    intro p hp
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hp
-    have h1 := (SystemState.getTcb?_eq_some_iff _ _ _).mp ht
-    by_cases hpc : p.toObjId = c.toObjId
-    · obtain ⟨t', h⟩ := hTC
-      exact Option.isSome_iff_exists.mpr ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr (hpc ▸ h)⟩
-    · by_cases hpr : p.toObjId = rid.toObjId
-      · rw [hpr, hRp] at h1; cases h1
-      · obtain ⟨t', h', _⟩ := agreeAt_tcb (hView _ hpc hpr) h1
-        exact Option.isSome_iff_exists.mpr ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr h'⟩
-  have hSL : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
-      storeLeavesIndexAndTypes T id ty = true :=
-    fun h => storeLeavesIndexAndTypes_of_frame hV h
-  -- the queued caller and the server, as they were
-  obtain ⟨sTcb1, hS1o, e1⟩ := agreeAt_tcb (hAg _ hSc' hSr) hS
-  have hsT : T.objects[s.toObjId]? = some (.tcb sTcb1) := by rw [hHold _ hSc']; exact hS1o
-  have hw : sTcb1.sendCapWords = sTcb.sendCapWords := by
-    have k := hKS s.toObjId
-    rw [hS1o, hS] at k
-    simpa [KernelObject.sendCapWords] using k
-  have hKept := SenderWordsKept.of_withoutRunLinks e1 hw
-  have wl : ∀ {α : Type} (g : TCB → α), (∀ u : TCB, g u.withoutRunLinks = g u) →
-      g sTcb1 = g sTcb := fun g hg => by rw [← hg sTcb1, ← hg sTcb, e1]
-  have hBind : sTcb1.scBindingScCode = sTcb.scBindingScCode := wl TCB.scBindingScCode (fun _ => rfl)
-  have hAff : sTcb1.cpuAffinity = sTcb.cpuAffinity := wl TCB.cpuAffinity (fun _ => rfl)
-  have hROc : sTcb1.replyObjectCode = sTcb.replyObjectCode := wl TCB.replyObjectCode (fun _ => rfl)
-  have hQ : sTcb1.queueNext = sTcb.queueNext := by simp only [TCB.queueNext, hKept.queueNext]
-  obtain ⟨rt1, hRt1, e2⟩ := agreeAt_tcb (hView _ hTc' hTr) hRtO
-  have hB2 : rt1.scBindingScCode = rt.scBindingScCode := by
-    have := congrArg TCB.scBindingScCode e2; exact this
-  have hA2 : rt1.cpuAffinity = rt.cpuAffinity := by
-    have := congrArg TCB.cpuAffinity e2; exact this
-  have hDs : determineTargetCore T s = determineTargetCore st s := by
-    unfold determineTargetCore
-    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsT, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
-    dsimp only
-    rw [hAff]
-  have hDt : determineTargetCore T tid = determineTargetCore st tid := by
-    unfold determineTargetCore
-    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hRt1, hRtT]
-    dsimp only
-    rw [hA2]
-  have hFree : rp.consumed.isFree = true := by
-    rw [Reply.isFree_iff]
-    refine ⟨Reply.consumed_caller _, ?_, ?_⟩ <;> simp [Reply.consumed, hNx]
-  have hRtG : T.getTcb? tid = some rt1 := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hRt1
-  have hRpG : T.getReply? rid = some rp.consumed := (SystemState.getReply?_eq_some_iff _ _ _).mpr hTR
-  have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
-  have hSWT := sendWakesInPlace_of_frame epId s sTcb.queueNext hKF hV hTcb hSW
-  have hLRtT := hSL hLRt
-  have hFRtT := (hKF _).trans hFRt
-  have hLRT := hSL hLR
-  have hFRT := (hKF _).trans hFR
-  -- the receive's return reads the receiver's binding, its notification's
-  -- context and that context's thread, none of which the reply leg writes
-  have hObjBind : ∀ {α : Type} (g : KernelObject → Option α),
-      (∀ o, g o.withoutRunLinks = g o) → (∀ t, g (.tcb t) = none) → (∀ r, g (.reply r) = none) →
-      ∀ x : SeLe4n.ObjId, (T.objects[x]?).bind g = (st.objects[x]?).bind g := by
-    intro α g hg ht hr x
-    by_cases hxc : x = c.toObjId
-    · subst hxc
-      obtain ⟨t', h⟩ := hTC
-      rw [h, hT]; simp [ht]
-    by_cases hxr : x = rid.toObjId
-    · subst hxr
-      rw [hTR, hRp]; simp [hr]
-    have e := congrArg (fun o => Option.bind o g) (hView x hxc hxr)
-    simpa [Option.bind_map, Function.comp_def, hg] using e
-  have hNt : ∀ n, T.getNotification? n = st.getNotification? n := by
-    intro n
-    have gN : ∀ (S : SystemState), S.getNotification? n = (S.objects[n]?).bind
-        (fun o => match o with | .notification m => some m | _ => none) := by
-      intro S; unfold SystemState.getNotification?
-      cases S.objects[n]? with
-      | none => rfl
-      | some o => cases o <;> rfl
-    rw [gN, gN]
-    exact hObjBind _ (fun o => by cases o <;> rfl) (fun _ => rfl) (fun _ => rfl) n
-  have hSct : ∀ q, T.getSchedContext? q = st.getSchedContext? q := by
-    intro q
-    have gS : ∀ (S : SystemState), S.getSchedContext? q = (S.objects[q.toObjId]?).bind
-        (fun o => match o with | .schedContext m => some m | _ => none) := by
-      intro S; unfold SystemState.getSchedContext?
-      cases S.objects[q.toObjId]? with
-      | none => rfl
-      | some o => cases o <;> rfl
-    rw [gS, gS]
-    exact hObjBind _ (fun o => by cases o <;> rfl) (fun _ => rfl) (fun _ => rfl) _
-  have hFires : receiveReturnFires true T tid = receiveReturnFires true st tid := by
-    have hBN : rt1.boundNotificationCode = rt.boundNotificationCode := by
-      have := congrArg TCB.boundNotificationCode e2; exact this
-    have hO2 : rt1.scBindingOwnerCode = rt.scBindingOwnerCode := by
-      have := congrArg TCB.scBindingOwnerCode e2; exact this
-    unfold receiveReturnFires
-    rw [hRtG, hRtT]
-    dsimp only
-    rw [hBN, signalReturnGuard_congr (st := st) (st' := T)
-      (by rw [hNt]) (fun q => by rw [hSct]) (by rw [hRtG, hRtT]; simp only [Option.map_some,
-        TCB.schedContextBinding, hB2, hO2])]
-  refine ⟨agreeAt_of_not_tcb (hView _ hEc hEr) (fun _ e => by cases e) hE, sTcb1, hsT, hKept,
-    hBind, hDs, hDt, ?_, ?_, rt1, hRtG, hB2, hFires⟩
-  · simp only [Bool.not_eq_true', bne_iff_ne, ne_eq] at hRS hRN hRRes
-    unfold receiveCallTakesReplyInPlace
-    rw [hRpG, hQ, hRO', hKept.ipcState]
-    simp only [hRtG, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
-      Bool.not_eq_true', bne_iff_ne, ne_eq, Option.isSome_some]
-    have hRidRes : rid.isReserved = false := by
-      simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.word_ne_zero hRid]
-    and_intros
-    all_goals (first | assumption | trivial)
-  · intro hCtx
-    obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
-      ⟨_, rfl, fun h => by simp only [callerContextReady, h, ↓reduceIte, Bool.false_eq_true] at hCtx⟩
-    have hCtx' := hCtx
-    unfold callerContextReady at hCtx'
-    rw [hk] at hCtx'
-    simp only [hk0, ↓reduceIte, Bool.and_eq_true] at hCtx'
-    obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hCtx'
-    obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k⟩ = some scs := by
-      cases h : st.getSchedContext? ⟨k⟩ with
-      | none => rw [h] at hScM; cases hScM
-      | some scs => exact ⟨scs, rfl⟩
-    rw [hScs] at hScM
-    simp only [Bool.and_eq_true] at hScM
-    have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) :=
-      (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScs
-    have hkc : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ c.toObjId := fun e => by
-      rw [e, hT] at hScsO; cases hScsO
-    have hkr : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun e => by
-      rw [e, hRp] at hScsO; cases hScsO
-    have hkT : T.getSchedContext? ⟨k⟩ = some scs := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-      (agreeAt_of_not_tcb (hView _ hkc hkr) (fun _ e => by cases e) hScsO)
-    have hLscT := hSL hLsc
-    have hFscT := (hKF _).trans hFsc
-    simp only [callerContextReady, hBind, hk, hk0, ↓reduceIte, hkT, Bool.and_eq_true]
-    and_intros
-    all_goals (first | assumption | trivial | skip)
-    · exact hScM.1
-    · have hM := hScM.2
-      revert hM
-      cases scs.scReply with
-      | none => intro _; rfl
-      | some old =>
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Option.isSome_iff_exists]
-        rintro ⟨⟨⟨hOR, hOL⟩, hOF⟩, oR, hoR⟩
-        have hoRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hoR
-        have hoc : old.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hoRo; cases hoRo
-        have hor : old.toObjId ≠ rid.toObjId := fun e =>
-          hOR (SeLe4n.ReplyId.toObjId_injective _ _ e)
-        exact ⟨⟨⟨hOR, hSL hOL⟩, (hKF _).trans hOF⟩, oR, (SystemState.getReply?_eq_some_iff _ _ _).mpr
-          (agreeAt_of_not_tcb (hView _ hoc hor) (fun _ e => by cases e) hoRo)⟩
-
-/-- The reply leg carries the donating take: the take's part (storeReplyRendezvous_callTakeGuard), with the
-caller's context and the server's binding read across it. -/
-theorem storeReplyRendezvous_callDonationGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (ct : TCB) (rp : Reply)
-    (epId : SeLe4n.ObjId) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hFC : st.objects.findsKey c.toObjId = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp))
-    (hU : replyFrameUncut st rid)
-    (hNx : rp.next = none)
-    (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
-    (hE : st.objects[epId]? = some (.endpoint ep))
-    (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
-    (hG : receiveCallDonatesPastReply st epId tid s sTcb rid = true) :
-    (storeReplyRendezvous st c tid rid msg).objects[epId]? = some (.endpoint ep) ∧
-      ∃ sTcb1, (storeReplyRendezvous st c tid rid msg).objects[s.toObjId]? = some (.tcb sTcb1) ∧
-        SenderWordsKept sTcb1 sTcb ∧
-        sTcb1.scBindingScCode = sTcb.scBindingScCode ∧
-        determineTargetCore (storeReplyRendezvous st c tid rid msg) s =
-          determineTargetCore st s ∧
-        determineTargetCore (storeReplyRendezvous st c tid rid msg) tid =
-          determineTargetCore st tid ∧
-        receiveCallTakesReplyInPlace (storeReplyRendezvous st c tid rid msg) epId tid s sTcb1 rid =
-          true ∧
-        callerContextReady (storeReplyRendezvous st c tid rid msg) s sTcb1 rid = true ∧
-        ∃ rt1, (storeReplyRendezvous st c tid rid msg).getTcb? tid = some rt1 ∧
-          (rt1.scBindingScCode = 0 ∨
-            receiveReturnFires true (storeReplyRendezvous st c tid rid msg) tid = true) := by
-  have hG2 := (Bool.and_eq_true _ _).mp (show (receiveCallTakesPastPop st epId tid s sTcb && _) = true from hG)
-  have hTk : receiveCallTakesPastPop st epId tid s sTcb = true := hG2.1
-  have hRT := hG2.2
-  obtain ⟨rt, hRtT⟩ : ∃ rt, st.getTcb? tid = some rt := by
-    cases h : st.getTcb? tid with
-    | none => rw [h] at hRT; cases hRT
-    | some rt => exact ⟨rt, rfl⟩
-  rw [hRtT] at hRT
-  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hRT
-  obtain ⟨hRt0, hCtx⟩ := hRT
-  obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-    storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
-  refine ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx hCtx, rt1, hRt1, ?_⟩
-  rcases hRt0 with h0 | hf
-  · exact Or.inl (hB1.trans h0)
-  · exact Or.inr (hF1.trans hf)
-
-/-- **The receive's return carries the receive leg's donating take** (seL4-MCS
-`receiveIPC`: `maybeReturnSchedContext`, then `reply_push`'s donation).  On a
-state where the take's checks and the caller's context hold, and the receiver
-either holds no context or holds the one its bound notification names (the
-return fires), the state the return leaves has the endpoint and the queued
-caller as they were, both threads homed where they were, and the take's and
-the donation's in-place guard holds there: the return clears only the
-receiver's binding, so the receiver comes out holding no context, and it
-rewrites only the returned context, which is bound to the receiver while the
-caller's is bound to the caller. -/
-theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : SeLe4n.ObjId)
-    (ep : Endpoint) (tid s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (rt : TCB)
-    (hE : T.objects[epId]? = some (.endpoint ep))
-    (hS : T.objects[s.toObjId]? = some (.tcb sTcb))
-    (hTk : receiveCallTakesReplyInPlace T epId tid s sTcb rid = true)
-    (hCx : callerContextReady T s sTcb rid = true)
-    (hRt : T.getTcb? tid = some rt)
-    (hOr : rt.scBindingScCode = 0 ∨ receiveReturnFires true T tid = true) :
-    (receiveReturnSchedContext true T tid).objects[epId]? = some (.endpoint ep) ∧
-      (receiveReturnSchedContext true T tid).objects[s.toObjId]? = some (.tcb sTcb) ∧
-      determineTargetCore (receiveReturnSchedContext true T tid) s = determineTargetCore T s ∧
-      determineTargetCore (receiveReturnSchedContext true T tid) tid =
-        determineTargetCore T tid ∧
-      receiveCallDonatesInPlace (receiveReturnSchedContext true T tid) epId tid s sTcb rid =
-        true := by
-  have hRtO : T.objects[tid.toObjId]? = some (.tcb rt) :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mp hRt
-  rcases hOr with h0 | hF
-  · rw [receiveReturnSchedContext_of_scUnbound hRtO h0]
-    refine ⟨hE, hS, rfl, rfl, ?_⟩
-    unfold receiveCallDonatesInPlace
-    rw [hTk, hRt]
-    simp only [callDonationReady_eq_callerContextReady, h0, hCx]
-    rfl
-  have hst : s ≠ tid := by
-    have h := hTk
-    simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-    exact fun e => h.1.1.1.1.1.1.1.1.1.2 e.symm
-  have hsT : s.toObjId ≠ tid.toObjId := fun e => hst (SeLe4n.ThreadId.toObjId_injective _ _ e)
-  obtain ⟨rt', hRt', hRtR⟩ := receiveReturnSchedContext_getTcb?_self_of_fires hF
-  rw [hRt] at hRt'
-  cases hRt'
-  -- the caller's context, bound to the caller
-  obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
-    ⟨_, rfl, fun h => by simp only [callerContextReady, h, ↓reduceIte, Bool.false_eq_true] at hCx⟩
-  obtain ⟨sc, hScT, hBTs⟩ : ∃ sc, T.getSchedContext? ⟨k⟩ = some sc ∧
-      SeLe4n.ThreadId.linkIs sc.boundThreadCode s = true := by
-    have h := hCx
-    unfold callerContextReady at h
-    rw [hk] at h
-    simp only [hk0, ↓reduceIte, Bool.and_eq_true] at h
-    obtain ⟨-, hM⟩ := h
-    cases e : T.getSchedContext? ⟨k⟩ with
-    | none => rw [e] at hM; cases hM
-    | some sc =>
-      rw [e] at hM
-      simp only [Bool.and_eq_true] at hM
-      exact ⟨sc, rfl, hM.1⟩
-  have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScT
-  have hkT : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ tid.toObjId := fun e => by
-    rw [e, hRtO] at hScO; cases hScO
-  have hAgK := receiveReturnSchedContext_agreeOff true T tid _ hkT (fun sc0 h => by
-    rw [hScO] at h; cases h
-    intro e
-    exact hst (Option.some.inj
-      (((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBTs).symm.trans e)))
-  obtain ⟨sc', hScO', hW⟩ := withoutRelease_map_eq_sc hAgK hScO
-  have hScR : (receiveReturnSchedContext true T tid).getSchedContext? ⟨k⟩ = some sc' :=
-    (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hScO'
-  have hBT : sc'.boundThreadCode = sc.boundThreadCode := by
-    have := congrArg SchedContext.boundThreadCode hW; exact this
-  have hRP : sc'.scReply = sc.scReply := by
-    have := congrArg SchedContext.scReply hW; exact this
-  -- the queued caller and the endpoint, as they were
-  have hsR : (receiveReturnSchedContext true T tid).objects[s.toObjId]? = some (.tcb sTcb) :=
-    withoutRelease_map_eq_of_not_sc
-      (receiveReturnSchedContext_agreeOff true T tid _ hsT
-        (fun _ h => by rw [hS] at h; cases h)) hS (fun _ e => by cases e)
-  have hAg := receiveReturnSchedContext_returnAgree true T tid
-  have hER : (receiveReturnSchedContext true T tid).objects[epId]? = some (.endpoint ep) := by
-    rcases hAg epId with e | ⟨o0, o', h0, h1, r⟩
-    · rw [e, hE]
-    · rw [hE] at h0; cases h0
-      rcases r with rfl | ⟨_, e1, _⟩ | ⟨_, _, e1, _⟩
-      · exact h1
-      · cases e1
-      · cases e1
-  -- every reply as it was
-  have hRpR : ∀ r, (receiveReturnSchedContext true T tid).getReply? r = T.getReply? r := by
-    intro r
-    unfold SystemState.getReply?
-    rcases hAg r.toObjId with e | ⟨o, o', h0, h1, rr⟩
-    · rw [e]
-    · rw [h0, h1]
-      rcases rr with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
-  have hKF := receiveReturnSchedContext_keepsFinds true T tid
-  generalize receiveReturnSchedContext true T tid = R at hAg hKF hRtR hScR hsR hER hRpR ⊢
-  have hV : ∀ x, R.getObjectType? x = T.getObjectType? x := by
-    intro x
-    unfold SystemState.getObjectType?
-    rcases hAg x with e | ⟨o, o', h0, h1, r⟩
-    · rw [e]
-    · rw [h0, h1]
-      rcases r with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
-  have hTcb : ∀ p : SeLe4n.ThreadId, (R.getTcb? p).isSome = (T.getTcb? p).isSome := by
-    intro p
-    unfold SystemState.getTcb?
-    rcases hAg p.toObjId with e | ⟨o, o', h0, h1, r⟩
-    · rw [e]
-    · rw [h0, h1]
-      rcases r with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
-  have hSL : ∀ id ty, storeLeavesIndexAndTypes R id ty = storeLeavesIndexAndTypes T id ty :=
-    fun _ _ => Bool.eq_iff_iff.mpr ⟨fun h => storeLeavesIndexAndTypes_of_frame (fun x => (hV x).symm) h,
-      fun h => storeLeavesIndexAndTypes_of_frame hV h⟩
-  have hSW : ∀ n, sendWakesInPlace R epId s n = sendWakesInPlace T epId s n :=
-    fun n => Bool.eq_iff_iff.mpr
-      ⟨fun h => sendWakesInPlace_of_frame epId s n (fun k => (hKF k).symm) (fun x => (hV x).symm)
-          (fun p hp => (hTcb p).symm.trans hp) h,
-        fun h => sendWakesInPlace_of_frame epId s n hKF hV (fun p hp => (hTcb p).trans hp) h⟩
-  have hKF' : ∀ k, R.objects.findsKey k = T.objects.findsKey k := hKF
-  refine ⟨hER, hsR, ?_, ?_, ?_⟩
-  · unfold determineTargetCore
-    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsR, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
-  · unfold determineTargetCore
-    rw [hRtR, hRt]
-  · unfold receiveCallDonatesInPlace
-    rw [hRtR]
-    have hTk' : receiveCallTakesReplyInPlace R epId tid s sTcb rid = true := by
-      rw [← hTk]
-      unfold receiveCallTakesReplyInPlace
-      simp only [hSW, hSL, hKF', hTcb, hRpR]
-    have hCx' : callerContextReady R s sTcb rid = true := by
-      rw [← hCx]
-      unfold callerContextReady
-      rw [hk]
-      simp only [hSL, hKF', hScR, hScT, hBT, hRP, hRpR]
-    simp only [hTk', callDonationReady_eq_callerContextReady, hCx']
-    rfl
-
-end CallTakeGuard
-
-/-- **The call-take's guard across the reply leg alone**:
-`storeReplyRendezvous_callDonationGuard` for `storeReplyLeg` (no server's reply
-waiters to leave). -/
 theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) (ct : TCB) (rp : Reply)
     (epId : SeLe4n.ObjId) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
@@ -1131,7 +715,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
-  obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
+  obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyLegReady_caller st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hHold ⊢
@@ -1350,5 +934,146 @@ theorem storeReplyLeg_callDonationGuard (st : SystemState) (c tid : SeLe4n.Threa
   rcases hRt0 with h0 | hf
   · exact Or.inl (hB1.trans h0)
   · exact Or.inr (hF1.trans hf)
+
+/-- **The receive's return carries the receive leg's donating take** (seL4-MCS
+`receiveIPC`: `maybeReturnSchedContext`, then `reply_push`'s donation).  On a
+state where the take's checks and the caller's context hold, and the receiver
+either holds no context or holds the one its bound notification names (the
+return fires), the state the return leaves has the endpoint and the queued
+caller as they were, both threads homed where they were, and the take's and
+the donation's in-place guard holds there: the return clears only the
+receiver's binding, so the receiver comes out holding no context, and it
+rewrites only the returned context, which is bound to the receiver while the
+caller's is bound to the caller. -/
+theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : SeLe4n.ObjId)
+    (ep : Endpoint) (tid s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (rt : TCB)
+    (hE : T.objects[epId]? = some (.endpoint ep))
+    (hS : T.objects[s.toObjId]? = some (.tcb sTcb))
+    (hTk : receiveCallTakesReplyInPlace T epId tid s sTcb rid = true)
+    (hCx : callerContextReady T s sTcb rid = true)
+    (hRt : T.getTcb? tid = some rt)
+    (hOr : rt.scBindingScCode = 0 ∨ receiveReturnFires true T tid = true) :
+    (receiveReturnSchedContext true T tid).objects[epId]? = some (.endpoint ep) ∧
+      (receiveReturnSchedContext true T tid).objects[s.toObjId]? = some (.tcb sTcb) ∧
+      determineTargetCore (receiveReturnSchedContext true T tid) s = determineTargetCore T s ∧
+      determineTargetCore (receiveReturnSchedContext true T tid) tid =
+        determineTargetCore T tid ∧
+      receiveCallDonatesInPlace (receiveReturnSchedContext true T tid) epId tid s sTcb rid =
+        true := by
+  have hRtO : T.objects[tid.toObjId]? = some (.tcb rt) :=
+    (SystemState.getTcb?_eq_some_iff _ _ _).mp hRt
+  rcases hOr with h0 | hF
+  · rw [receiveReturnSchedContext_of_scUnbound hRtO h0]
+    refine ⟨hE, hS, rfl, rfl, ?_⟩
+    unfold receiveCallDonatesInPlace
+    rw [hTk, hRt]
+    simp only [callDonationReady_eq_callerContextReady, h0, hCx]
+    rfl
+  have hst : s ≠ tid := by
+    have h := hTk
+    simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+    exact fun e => h.1.1.1.1.1.1.1.1.1.2 e.symm
+  have hsT : s.toObjId ≠ tid.toObjId := fun e => hst (SeLe4n.ThreadId.toObjId_injective _ _ e)
+  obtain ⟨rt', hRt', hRtR⟩ := receiveReturnSchedContext_getTcb?_self_of_fires hF
+  rw [hRt] at hRt'
+  cases hRt'
+  -- the caller's context, bound to the caller
+  obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
+    ⟨_, rfl, fun h => by simp only [callerContextReady, h, ↓reduceIte, Bool.false_eq_true] at hCx⟩
+  obtain ⟨sc, hScT, hBTs⟩ : ∃ sc, T.getSchedContext? ⟨k⟩ = some sc ∧
+      SeLe4n.ThreadId.linkIs sc.boundThreadCode s = true := by
+    have h := hCx
+    unfold callerContextReady at h
+    rw [hk] at h
+    simp only [hk0, ↓reduceIte, Bool.and_eq_true] at h
+    obtain ⟨-, hM⟩ := h
+    cases e : T.getSchedContext? ⟨k⟩ with
+    | none => rw [e] at hM; cases hM
+    | some sc =>
+      rw [e] at hM
+      simp only [Bool.and_eq_true] at hM
+      exact ⟨sc, rfl, hM.1⟩
+  have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScT
+  have hkT : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ tid.toObjId := fun e => by
+    rw [e, hRtO] at hScO; cases hScO
+  have hAgK := receiveReturnSchedContext_agreeOff true T tid _ hkT (fun sc0 h => by
+    rw [hScO] at h; cases h
+    intro e
+    exact hst (Option.some.inj
+      (((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBTs).symm.trans e)))
+  obtain ⟨sc', hScO', hW⟩ := withoutRelease_map_eq_sc hAgK hScO
+  have hScR : (receiveReturnSchedContext true T tid).getSchedContext? ⟨k⟩ = some sc' :=
+    (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hScO'
+  have hBT : sc'.boundThreadCode = sc.boundThreadCode := by
+    have := congrArg SchedContext.boundThreadCode hW; exact this
+  have hRP : sc'.scReply = sc.scReply := by
+    have := congrArg SchedContext.scReply hW; exact this
+  -- the queued caller and the endpoint, as they were
+  have hsR : (receiveReturnSchedContext true T tid).objects[s.toObjId]? = some (.tcb sTcb) :=
+    withoutRelease_map_eq_of_not_sc
+      (receiveReturnSchedContext_agreeOff true T tid _ hsT
+        (fun _ h => by rw [hS] at h; cases h)) hS (fun _ e => by cases e)
+  have hAg := receiveReturnSchedContext_returnAgree true T tid
+  have hER : (receiveReturnSchedContext true T tid).objects[epId]? = some (.endpoint ep) := by
+    rcases hAg epId with e | ⟨o0, o', h0, h1, r⟩
+    · rw [e, hE]
+    · rw [hE] at h0; cases h0
+      rcases r with rfl | ⟨_, e1, _⟩ | ⟨_, _, e1, _⟩
+      · exact h1
+      · cases e1
+      · cases e1
+  -- every reply as it was
+  have hRpR : ∀ r, (receiveReturnSchedContext true T tid).getReply? r = T.getReply? r := by
+    intro r
+    unfold SystemState.getReply?
+    rcases hAg r.toObjId with e | ⟨o, o', h0, h1, rr⟩
+    · rw [e]
+    · rw [h0, h1]
+      rcases rr with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
+  have hKF := receiveReturnSchedContext_keepsFinds true T tid
+  generalize receiveReturnSchedContext true T tid = R at hAg hKF hRtR hScR hsR hER hRpR ⊢
+  have hV : ∀ x, R.getObjectType? x = T.getObjectType? x := by
+    intro x
+    unfold SystemState.getObjectType?
+    rcases hAg x with e | ⟨o, o', h0, h1, r⟩
+    · rw [e]
+    · rw [h0, h1]
+      rcases r with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
+  have hTcb : ∀ p : SeLe4n.ThreadId, (R.getTcb? p).isSome = (T.getTcb? p).isSome := by
+    intro p
+    unfold SystemState.getTcb?
+    rcases hAg p.toObjId with e | ⟨o, o', h0, h1, r⟩
+    · rw [e]
+    · rw [h0, h1]
+      rcases r with rfl | ⟨t, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
+  have hSL : ∀ id ty, storeLeavesIndexAndTypes R id ty = storeLeavesIndexAndTypes T id ty :=
+    fun _ _ => Bool.eq_iff_iff.mpr ⟨fun h => storeLeavesIndexAndTypes_of_frame (fun x => (hV x).symm) h,
+      fun h => storeLeavesIndexAndTypes_of_frame hV h⟩
+  have hSW : ∀ n, sendWakesInPlace R epId s n = sendWakesInPlace T epId s n :=
+    fun n => Bool.eq_iff_iff.mpr
+      ⟨fun h => sendWakesInPlace_of_frame epId s n (fun k => (hKF k).symm) (fun x => (hV x).symm)
+          (fun p hp => (hTcb p).symm.trans hp) h,
+        fun h => sendWakesInPlace_of_frame epId s n hKF hV (fun p hp => (hTcb p).trans hp) h⟩
+  have hKF' : ∀ k, R.objects.findsKey k = T.objects.findsKey k := hKF
+  refine ⟨hER, hsR, ?_, ?_, ?_⟩
+  · unfold determineTargetCore
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hsR, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hS]
+  · unfold determineTargetCore
+    rw [hRtR, hRt]
+  · unfold receiveCallDonatesInPlace
+    rw [hRtR]
+    have hTk' : receiveCallTakesReplyInPlace R epId tid s sTcb rid = true := by
+      rw [← hTk]
+      unfold receiveCallTakesReplyInPlace
+      simp only [hSW, hSL, hKF', hTcb, hRpR]
+    have hCx' : callerContextReady R s sTcb rid = true := by
+      rw [← hCx]
+      unfold callerContextReady
+      rw [hk]
+      simp only [hSL, hKF', hScR, hScT, hBT, hRP, hRpR]
+    simp only [hTk', callDonationReady_eq_callerContextReady, hCx']
+    rfl
+
+end CallTakeGuard
 
 end SeLe4n.Kernel

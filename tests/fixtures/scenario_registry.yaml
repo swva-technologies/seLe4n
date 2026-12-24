@@ -377,7 +377,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runSchedulerTimingDomainTrace
     subsystem: Scheduler
-    description: "EDF tie-break chosen thread: some 12"
+    description: "equal-priority chosen thread: some 1"
   STD-004:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runSchedulerTimingDomainTrace
@@ -911,11 +911,6 @@ scenarios:
     function: runSchedContextOpsTrace
     subsystem: SchedContext
     description: "schedContextUnbind not-bound: SeLe4n.Model.KernelError.illegalState"
-  SCO-012:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runSchedContextOpsTrace
-    subsystem: SchedContext
-    description: "admission without-exclude=true with-exclude=true"
   SCO-013:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runSchedContextOpsTrace
@@ -935,7 +930,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runSchedContextOpsTrace
     subsystem: SchedContext
-    description: "admission-failure: admitted=false"
+    description: "configure beside a 90% context: budget=some 200"
   SCO-018:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runSchedContextOpsTrace

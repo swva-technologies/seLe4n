@@ -6,13 +6,13 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDonatedInPlace
 import SeLe4n.Kernel.IPC.Operations.UnheldContextPopInPlace
 
 /-!
-# The reply to a caller recording no server, written in place
+# The reply on a context no thread holds, written in place
 
-WS-ZA ZA6.34: a caller whose server was finalised is blocked on its reply with
-no server recorded (seL4-MCS's `finaliseCap` → `schedContext_unbindTCB`, which
-leaves the callers blocked), and a holder of the reply capability may still
-answer it (`doReplyTransfer`).  The reply leg wakes the caller and consumes its
-reply object, with no server's reply waiters to leave (`storeReplyLegReady`);
+WS-ZA ZA6.34: a caller whose server was finalised stays blocked on its reply
+(seL4-MCS's `finaliseCap` → `schedContext_unbindTCB`, which leaves the callers
+blocked), and a holder of the reply capability may still answer it
+(`doReplyTransfer`).  The reply leg wakes the caller and consumes its
+reply object (`storeReplyLegReady`);
 then, where the reply object heads a context no thread holds, `reply_pop` hands
 the context to the caller (`returnUnheldSchedContextInPlace`, settled on the
 caller's home core).  Every refusal is ruled out before the first write
@@ -29,109 +29,11 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
 section ReplyLeg
 
-/-- **Off the answered caller and its reply object, the reply leg's writes
-touch only links.** -/
-theorem storeReplyLegReady_agree (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB)
-    (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
-    (hU : replyFrameUncut st rid)
-    (x : SeLe4n.ObjId) (hxc : x ≠ c.toObjId) (hxr : x ≠ rid.toObjId) :
-    ((storeReplyLegReady st c rid).objects[x]?).map KernelObject.withoutRunLinks =
-      (st.objects[x]?).map KernelObject.withoutRunLinks := by
-  unfold storeReplyLegReady
-  dsimp only
-  rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
-  have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
-    rfl
-  have hF1 : (st.updateTcb c receiverReady).objects.findsKey c.toObjId = true := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
-    exact (SystemState.mapTcbInPlace_keepsFinds _ _ _ _).trans hFC
-  rw [objects_updateTcb_ne _ _ _ x hxc, objects_modifyObject_ne _ _ _ x hxr,
-    enqueueRunnableOnCore_agree_of_findsKey _ _ c (receiverReady ct) hT1
-      (by simp [receiverReady]) hF1 x,
-    objects_updateTcb_ne _ _ _ x hxc]
-
-/-- The reply leg's writes keep every key where it is found. -/
-theorem storeReplyLegReady_keepsFinds (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (hFC : st.objects.findsKey c.toObjId = true) :
-    (storeReplyLegReady st c rid).objectsKeepFinds st := by
-  unfold storeReplyLegReady
-  dsimp only
-  have hK1 : (st.updateTcb c receiverReady).objectsKeepFinds st := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
-    exact SystemState.mapTcbInPlace_keepsFinds _ _ _
-  rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
-  refine (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans ?_
-  rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
-  refine (show SystemState.objectsKeepFinds _ _ from
-    fun _ => ObjectStore.findsKey_mapValueAt _ _ _ _).trans ?_
-  refine (cutReplyFrameOutOrSelfInPlace_keepsFinds _ _).trans ?_
-  exact (enqueueRunnableOnCore_keepsFinds _ _ c ((hK1 _).trans hFC)).trans hK1
-
-/-- The reply leg's writes leave its reply object consumed. -/
-theorem storeReplyLegReady_reply (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB) (rp : Reply)
-    (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hNe : rid.toObjId ≠ c.toObjId)
-    (hU : replyFrameUncut st rid) :
-    (storeReplyLegReady st c rid).objects[rid.toObjId]? = some (.reply rp.consumed) := by
-  unfold storeReplyLegReady
-  dsimp only
-  rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
-  have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
-    rfl
-  have hF1 : (st.updateTcb c receiverReady).objects.findsKey c.toObjId = true := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
-    exact (SystemState.mapTcbInPlace_keepsFinds _ _ _ _).trans hFC
-  have hA2 := enqueueRunnableOnCore_agree_of_findsKey _
-    (determineTargetCore (st.updateTcb c receiverReady) c) c (receiverReady ct) hT1
-      (by simp [receiverReady]) hF1
-  rw [objects_updateTcb_ne _ _ _ _ hNe, objects_modifyObject_self _ _ _,
-    hA2.get_reply_iff.mpr (by rw [objects_updateTcb_ne _ _ _ _ hNe]; exact hRp)]
-  rfl
-
-/-- The answered caller after the reply leg, off its run-queue links: woken
-ready with its reply object released, every other field as it was. -/
-theorem storeReplyLegReady_callerView (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB)
-    (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
-    (hNe : rid.toObjId ≠ c.toObjId) :
-    ∃ t, (storeReplyLegReady st c rid).objects[c.toObjId]? = some (.tcb t) ∧
-      t.withoutRunLinks = ({ receiverReady ct with replyObjectCode := 0 } : TCB).withoutRunLinks := by
-  unfold storeReplyLegReady
-  dsimp only
-  have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
-    rfl
-  have hF1 : (st.updateTcb c receiverReady).objects.findsKey c.toObjId = true := by
-    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
-    exact (SystemState.mapTcbInPlace_keepsFinds _ _ _ _).trans hFC
-  have hA2 := enqueueRunnableOnCore_agree_of_findsKey _
-    (determineTargetCore (st.updateTcb c receiverReady) c) c (receiverReady ct) hT1
-      (by simp [receiverReady]) hF1
-  obtain ⟨t2, h2, e2⟩ := hA2.get_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1)
-  have h3 : ((cutReplyFrameOutOrSelfInPlace (enqueueRunnableOnCore (st.updateTcb c receiverReady)
-      (determineTargetCore (st.updateTcb c receiverReady) c) c) rid).modifyObject rid.toObjId
-        replyConsumedObject).getTcb? c = some t2 :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mpr
-      (by rw [objects_modifyObject_ne _ _ _ _ (fun e => hNe e.symm),
-            cutReplyFrameOutOrSelfInPlace_objects_of_not_reply (by rw [h2]; simp) rid]; exact h2)
-  refine ⟨{ t2 with replyObjectCode := 0 }, ?_, ?_⟩
-  · rw [SystemState.updateTcb_eq_mapTcbInPlace _ c (fun t => { t with replyObjectCode := 0 })]
-    exact (SystemState.getTcb?_eq_some_iff _ _ _).mp
-      (by rw [SystemState.mapTcbInPlace_getTcb?_self, h3]; rfl)
-  · have hR : ∀ t : TCB, ({ t with replyObjectCode := 0 } : TCB).withoutRunLinks =
-        { t.withoutRunLinks with replyObjectCode := 0 } := fun _ => rfl
-    rw [hR, hR, e2]
-
 end ReplyLeg
 
 section UnheldGate
 
-/-- **A reply to a caller recording no server whose pop may write in place**,
+/-- **A reply on an unheld context whose pop may write in place**,
 read on the pre-state: the caller `c` an unreserved thread, its slot and its
 reply object's local, the reply object heading the stack of context `s` (the
 context naming it back), and the unheld pop's own gate passing there
@@ -286,7 +188,7 @@ end UnheldGate
 section UnheldPopMoves
 
 /-- **The unheld pop commutes with a delivery**, to the recipient it binds or to
-any other thread: the pop reads the recipient's priority, deadline, domain and
+any other thread: the pop reads the recipient's priority, domain and
 budget, none of which a delivery writes. -/
 theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
@@ -318,9 +220,8 @@ theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
           cases st.getTcb? owner <;> (try simp only [Option.map_none]) <;>
           try (with_reducible rfl)
         all_goals
-          try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
-            TCB.withMessageSlots_domain, deadline_withMessageSlots,
-            hasSufficientBudget_withMessageSlots]
+          try simp only [Option.map_some, TCB.withMessageSlots_priority,
+            TCB.withMessageSlots_domain, hasSufficientBudget_withMessageSlots]
           try dsimp only
           cases rr.prev with
           | none =>
@@ -502,27 +403,5 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
   exact hPopT
 
 end UnheldReplyDelivered
-
-section UnlinkedReplyDelivered
-
-/-- **A reply object linked to nothing, answered in place** (WS-SX SX8.3): the
-caller `c` an unreserved thread, its slot and its reply object's local, and the
-reply object neither heading a stack nor sitting on one.  This is the shape a
-caller is left in when the context it lent was let go by SchedContext_Unbind
-(`schedContextUnbindReply`, seL4's `schedContext_unbindReply`) and its server
-was then finalised: no context to hand back, no server to leave.  The same test
-as `replyWakesInPlace`, which reads no TCB. -/
-@[inline] def replyUnlinkedInPlace (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : Bool :=
-  !c.isReserved &&
-  storeLeavesIndexAndTypes st c.toObjId .tcb &&
-  st.objects.findsKey c.toObjId &&
-  storeLeavesIndexAndTypes st rid.toObjId .reply &&
-  st.objects.findsKey rid.toObjId &&
-  (match st.getReply? rid with
-   | some rp => rp.next.isNone && rp.prev.isNone
-   | none => false)
-
-end UnlinkedReplyDelivered
 
 end SeLe4n.Kernel

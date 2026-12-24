@@ -384,8 +384,6 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerInventory.lean", "syntax"): 1,
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreWcrtInventory.lean", "macro_rules"): 1,
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreWcrtInventory.lean", "syntax"): 1,
-    ("SeLe4n/Kernel/Scheduler/PriorityInheritance/PerCoreInventory.lean", "macro_rules"): 1,
-    ("SeLe4n/Kernel/Scheduler/PriorityInheritance/PerCoreInventory.lean", "syntax"): 1,
     # WS-ZA ZA4.5: the `run_links_back` / `run_links_fwd` tactics -- two
     # tactic-category macros -- and (WS-ZA ZA6.8) two `resident_frame`
     # alternatives over the run-queue writers' machine frames; they mint no
@@ -405,7 +403,7 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/ReschedulePendingArms/Cancellation.lean", "macro_rules"): 2,
     ("SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean", "macro_rules"): 16,
     ("SeLe4n/Kernel/ReschedulePendingArms/Entry.lean", "macro_rules"): 5,
-    ("SeLe4n/Kernel/ReschedulePendingArms/Ipc.lean", "macro_rules"): 31,
+    ("SeLe4n/Kernel/ReschedulePendingArms/Ipc.lean", "macro_rules"): 30,
     ("SeLe4n/Kernel/ReschedulePendingArms/Lifecycle.lean", "macro_rules"): 2,
     ("SeLe4n/Platform/FFI.lean", "initialize"): 2,
     # PR #889 review round 17: the boot entry's contract, decided over the

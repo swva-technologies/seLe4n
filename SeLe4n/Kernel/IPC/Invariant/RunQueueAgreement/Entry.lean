@@ -76,7 +76,7 @@ theorem requeueOutgoingOnCore_runQueueWindowStage (st : SystemState) (c : CoreId
         have hA' : (saveOutgoingContextOnCore st c).runEnqueueAdmits c tid = true := by
           rw [SystemState.runEnqueueAdmits_congr (hCode tid) c]; exact hA
         have h2 := SystemState.RunQueueWindowStage.requeueCurrent
-          (saveOutgoingContextOnCore st c) c tid tcb.boostedPriority
+          (saveOutgoingContextOnCore st c) c tid tcb.priority
           (by rw [saveOutgoingContextOnCore_scheduler]; exact hCur)
         rw [SystemState.runEnqueueOnCore_of_admits _ hA'] at h2
         exact hS.trans h2
@@ -165,8 +165,8 @@ theorem perCoreRescheduleStep_runQueueEntryStage (st : SystemState) (coreId : UI
   · exact (RunQueueStage.refl _).entry
 
 theorem dispatchVacatedCore_runQueueEntryStage (st : SystemState) (c : CoreId) :
-    SystemState.RunQueueEntryStage st (PriorityInheritance.dispatchVacatedCore st c) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    SystemState.RunQueueEntryStage st (CoreDispatch.dispatchVacatedCore st c) := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact (RunQueueStage.refl _).entry
   · split
@@ -177,8 +177,8 @@ theorem dispatchVacatedCore_runQueueEntryStage (st : SystemState) (c : CoreId) :
 theorem scheduleLocalSuccessorFrom_runQueueEntryStage (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) :
     SystemState.RunQueueEntryStage post
-      (PriorityInheritance.scheduleLocalSuccessorFrom caller? post c) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+      (CoreDispatch.scheduleLocalSuccessorFrom caller? post c) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i hR; exact handleRescheduleSgiOnCore_runQueueEntryStage hR
@@ -189,8 +189,8 @@ theorem scheduleLocalSuccessorFrom_runQueueEntryStage (caller? : Option SeLe4n.T
 its saved context into the bank, then switches to its idle thread, or drops its
 current slot. -/
 theorem deferResidentElsewhere_runQueueEntryStage (st : SystemState) (c : CoreId) :
-    SystemState.RunQueueEntryStage st (PriorityInheritance.deferResidentElsewhere st c) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    SystemState.RunQueueEntryStage st (CoreDispatch.deferResidentElsewhere st c) := by
+  unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
     have hR := (restoreIncomingContextOnCore_runQueueStage st c tid).entry
@@ -227,12 +227,12 @@ linked thread resident.  The record alone is no stage: it is the one write
 that sets a resident thread. -/
 theorem recordResidentThenActivate_runQueueEntryStage (st : SystemState) (c : CoreId) :
     SystemState.RunQueueEntryStage
-      (PriorityInheritance.deferResidentElsewhere (PriorityInheritance.dispatchVacatedCore st c) c)
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore st c) c) := by
-  have A := (activateThreadOnCore_runQueueStage (PriorityInheritance.settleResidencyOnCore st c) c).entry
-  obtain ⟨hO, hQ, hE, hC, hS⟩ := PriorityInheritance.settleResidencyOnCore_frame st c
+      (CoreDispatch.deferResidentElsewhere (CoreDispatch.dispatchVacatedCore st c) c)
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore st c) c) := by
+  have A := (activateThreadOnCore_runQueueStage (CoreDispatch.settleResidencyOnCore st c) c).entry
+  obtain ⟨hO, hQ, hE, hC, hS⟩ := CoreDispatch.settleResidencyOnCore_frame st c
   refine SystemState.RunQueueEntryStage.of_frameThen
-    (m := PriorityInheritance.settleResidencyOnCore st c) hO hQ hE hC hS A fun h r =>
+    (m := CoreDispatch.settleResidencyOnCore st c) hO hQ hE hC hS A fun h r =>
     ⟨fun k hk => by
       rw [← hO]
       exact (A.1.live (hO ▸ h) (SystemState.runQueueRefined_of_frame
@@ -245,10 +245,10 @@ theorem recordResidentThenActivate_runQueueEntryStage (st : SystemState) (c : Co
       activateThreadOnCore_settle_unlinkedOnCore st c (by rw [hO]; exact h) tid t
         (Or.inr (by rw [activateThreadOnCore_residentOnCore]; exact hR)) hT)
   · refine Or.inl ?_
-    have e : (PriorityInheritance.settleResidencyOnCore st c).machine.residentOnCore d =
-        (PriorityInheritance.deferResidentElsewhere
-          (PriorityInheritance.dispatchVacatedCore st c) c).machine.residentOnCore d :=
-      PriorityInheritance.settleResidencyOnCore_residentOnCore_ne st c d (Ne.symm hd)
+    have e : (CoreDispatch.settleResidencyOnCore st c).machine.residentOnCore d =
+        (CoreDispatch.deferResidentElsewhere
+          (CoreDispatch.dispatchVacatedCore st c) c).machine.residentOnCore d :=
+      CoreDispatch.settleResidencyOnCore_residentOnCore_ne st c d (Ne.symm hd)
     rw [← e]; exact hR
 
 /-- **Residency settlement and the activation**: the vacated core's dispatch,
@@ -256,15 +256,15 @@ the deferral of a thread resident elsewhere, then the residency record with the
 activation after it. -/
 theorem settleThenActivateOnCore_runQueueEntryStage (st : SystemState) (c : CoreId) :
     SystemState.RunQueueEntryStage st
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore st c) c) :=
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore st c) c) :=
   ((dispatchVacatedCore_runQueueEntryStage st c).trans
     (deferResidentElsewhere_runQueueEntryStage _ c)).trans
       (recordResidentThenActivate_runQueueEntryStage st c)
 
 theorem settleThenActivateAt_runQueueEntryStage (st : SystemState) (coreId : UInt64) :
     SystemState.RunQueueEntryStage st
-      (activateThreadAt (PriorityInheritance.settleResidencyAt st coreId) coreId) := by
-  unfold PriorityInheritance.settleResidencyAt activateThreadAt
+      (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId) := by
+  unfold CoreDispatch.settleResidencyAt activateThreadAt
   cases Concurrency.coreIdOfUInt64? coreId with
   | some c => exact settleThenActivateOnCore_runQueueEntryStage st c
   | none => exact (RunQueueStage.refl _).entry
@@ -473,7 +473,6 @@ theorem replyRecvTransferStoppedState_runQueueEntryStage {epId : SeLe4n.ObjId}
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩
@@ -482,7 +481,7 @@ theorem replyRecvTransferStoppedState_runQueueEntryStage {epId : SeLe4n.ObjId}
       (endpointReplyOnCore tid prevCaller m c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩
@@ -554,7 +553,7 @@ theorem replyRecvTransferStoppedState_runQueueEntryStage {epId : SeLe4n.ObjId}
   rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    (replyRecvNothingReceived_runQueueStage _ _ _).entry
 
 open SeLe4n.Model.SystemState in
 /-- **The run queues agree across a reply-receive whose receive is read after
@@ -581,7 +580,6 @@ theorem replyRecvTransferThenStoppedState_runQueueEntryStage
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyThenR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩
@@ -590,7 +588,7 @@ theorem replyRecvTransferThenStoppedState_runQueueEntryStage
       (endpointReplyOnCore tid prevCaller m c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩
@@ -662,11 +660,11 @@ theorem replyRecvTransferThenStoppedState_runQueueEntryStage
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
-    exact ((hE.trans hPopS).entry.trans AS).trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    exact ((hE.trans hPopS).entry.trans AS).trans (replyRecvNothingReceived_runQueueStage _ _ _).entry
   rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    (replyRecvNothingReceived_runQueueStage _ _ _).entry
 
 /-- **The caller's answer keeps the executing core's current thread** where the
 answered caller is another thread: the staged frame and the restart write a TCB
@@ -692,19 +690,17 @@ theorem replyRecvAnswerCaller_currentOnCore (answer : Option Architecture.FaultR
 
 /-- **The nothing-received outcome keeps the executing core's current thread**,
 whatever holder it deschedules: a holder current there keeps the slot
-(`descheduleKeepingCurrentOnCore`), any other is removed where it is placed,
-and the priority-inheritance walk moves no current slot. -/
-theorem replyRecvNothingReceived_currentOnCore (rs : SeLe4n.ThreadId) (c : CoreId)
+(`descheduleKeepingCurrentOnCore`), any other is removed where it is placed. -/
+theorem replyRecvNothingReceived_currentOnCore (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) {S : SystemState}
     {tid : SeLe4n.ThreadId} (h : S.scheduler.currentOnCore c = some tid) :
-    (replyRecvNothingReceived rs c ret? S).scheduler.currentOnCore c = some tid := by
+    (replyRecvNothingReceived c ret? S).scheduler.currentOnCore c = some tid := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]; exact h
+  | none => exact h
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
-    rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]
     by_cases hH : S.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current S holder c hH]; exact h
     · rw [descheduleKeepingCurrentOnCore_of_not_current S holder c hH]
@@ -717,7 +713,7 @@ theorem replyRecvNothingReceived_currentOnCore (rs : SeLe4n.ThreadId) (c : CoreI
 and the executing core's current thread** (WS-SX SX36.1): the run-queue reading
 of `replyRecvNothingReceivedAfterReply_facts`. -/
 theorem replyRecvNothingReceivedAfterReply_entryFacts
-    {answer : Option Architecture.FaultReplyOutcome} {t prev rs : SeLe4n.ThreadId}
+    {answer : Option Architecture.FaultReplyOutcome} {t prev : SeLe4n.ThreadId}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {rid : SeLe4n.ReplyId}
     {st st1 popped st1p : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
     {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {xs : CapTransferSummary}
@@ -727,12 +723,12 @@ theorem replyRecvNothingReceivedAfterReply_entryFacts
     (hPop : replyRecvPopDonation rid prev st1 = .ok (ret?, popped))
     (hX : replyRecvReplyTransfer answer st t prev grant popped = .ok (xs, st1p)) :
     queueHeadBlockedConsistent
-        (replyRecvNothingReceived rs c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
-      (replyRecvNothingReceived rs c ret?
+        (replyRecvNothingReceived c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
+      (replyRecvNothingReceived c ret?
         (replyRecvAnswerCaller answer st1p prev xs.capInfo)).scheduler.currentOnCore c = some t := by
   obtain ⟨tcb0, hT0, hRun, -⟩ := hD.runnable hCur
   have hNe : prev ≠ t := by
-    obtain ⟨-, tcb', ep, ex, -, hL, hS', -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _
+    obtain ⟨-, tcb', ep, ex, hL, hS', -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _
       (show (endpointReplyOnCore t prev msg c st).2 = .ok sgi by rw [hR])
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     rintro rfl
@@ -758,8 +754,8 @@ theorem replyRecvNothingReceivedAfterReply_entryFacts
   have B := ((show EndpointsAndIpcStatesBack st1 popped from ⟨hPE, hPT⟩).trans
     (show EndpointsAndIpcStatesBack popped st1p from ⟨hXE, hXT⟩)).trans
     ((show EndpointsAndIpcStatesBack st1p _ from ⟨hE, hT⟩).trans
-      (replyRecvNothingReceived_endpointsAndIpcStatesBack rs c ret? _ hIa))
-  exact ⟨B.queueHeadBlocked hQ1, replyRecvNothingReceived_currentOnCore rs c ret?
+      (replyRecvNothingReceived_endpointsAndIpcStatesBack c ret? _ hIa))
+  exact ⟨B.queueHeadBlocked hQ1, replyRecvNothingReceived_currentOnCore c ret?
     (replyRecvAnswerCaller_currentOnCore answer xs.capInfo hCp hNe)⟩
 
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
@@ -808,8 +804,8 @@ theorem applyReplyDonationOnCore_keep_currentOnCore {st st' : SystemState}
         rw [returnDonatedSchedContext_scheduler_eq st s _ _ _ n hS]; rfl)
 
 /-- **The cross-core reply, keeping the current slot, keeps core `c`'s current
-thread** (WS-SX SX36.2): the reply leg and the chain walk write no current slot,
-and the return keeps it. -/
+thread** (WS-SX SX36.2): the reply leg writes no current slot, and the return
+keeps it. -/
 theorem endpointReplyCrossCoreDispatch_keep_currentOnCore {replier target t : SeLe4n.ThreadId}
     {msg : IpcMessage} {c : CoreId} {st st' : SystemState} {x : Option (CoreId × SgiKind)}
     (hInv : st.objects.invExt)
@@ -831,9 +827,6 @@ theorem endpointReplyCrossCoreDispatch_keep_currentOnCore {replier target t : Se
     all_goals first
       | (cases h; done)
       | (cases h; exact hC)
-      | (cases h; rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]; exact hC)
-      | (rename_i hRet; cases h; rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]
-         exact applyReplyDonationOnCore_keep_currentOnCore hI1 hRet hC)
       | (rename_i hRet; cases h; exact applyReplyDonationOnCore_keep_currentOnCore hI1 hRet hC)
 
 /-- **The `.reply` arm's transition, keeping the current slot, keeps core `c`'s
@@ -924,7 +917,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
         hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
       · rw [hEq]; exact (RunQueueStage.refl _).entry
-      · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd e
+      · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd
       · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
@@ -970,7 +963,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
         hEq | ⟨_, hd, -, -, hEq⟩ | hB
       · rw [hEq]; exact ⟨E1.queueHeads, hCur1⟩
       · rw [hEq]
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd e E1.objInv E1.queueHeadCancelFacts,
+        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E1.objInv E1.queueHeadCancelFacts,
           by rw [cancelReplyHolder_currentOnCore]; exact hCur1⟩
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state
@@ -1163,7 +1156,7 @@ theorem perCoreTimerTickEntryState_runQueueEntryStage (coreId : UInt64)
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
     SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans
@@ -1175,7 +1168,7 @@ secondary core's first entry is this one). -/
 theorem perCoreRescheduleEntryState_runQueueEntryStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   (((saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans
@@ -1230,7 +1223,7 @@ theorem faultEntryState_runQueueEntryStage (lctx : LabelingContext) (coreId : UI
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st) :
     SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
@@ -1252,7 +1245,7 @@ theorem unknownSyscallEntryState_runQueueEntryStage (lctx : LabelingContext) (co
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st) :
     SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
@@ -1297,7 +1290,7 @@ theorem fpAccessOnCore_runQueueStage (st : SystemState) (c : CoreId)
 theorem fpAccessEntryState_runQueueEntryStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) :
-    SystemState.RunQueueEntryStage st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    SystemState.RunQueueEntryStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   refine (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans ?_
   refine SystemState.RunQueueEntryStage.trans ?_ (settleThenActivateAt_runQueueEntryStage _ coreId)
@@ -1354,7 +1347,7 @@ theorem perCoreTimerTickEntryState_preserves_refillsSound (coreId : UInt64)
     (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).refillsSound :=
   (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff').refillsSound
@@ -1366,7 +1359,7 @@ theorem perCoreRescheduleEntryState_preserves_refillsSound (coreId : UInt64)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRel : st.releaseQueueRefined)
     (hS : st.refillsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).refillsSound :=
   (perCoreRescheduleEntryState_runQueueEntryStage coreId frame st).refillsSound hInv hR hRel hS
@@ -1377,7 +1370,7 @@ theorem faultEntryState_preserves_refillsSound (lctx : LabelingContext) (coreId 
     (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).refillsSound :=
@@ -1390,7 +1383,7 @@ theorem unknownSyscallEntryState_preserves_refillsSound (lctx : LabelingContext)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (st : SystemState)
     (E : EntryPremises st) (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).refillsSound :=
@@ -1402,7 +1395,7 @@ theorem fpAccessEntryState_preserves_refillsSound (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).refillsSound :=
   (fpAccessEntryState_runQueueEntryStage coreId frame live st).refillsSound hInv hR hRel hS
 
@@ -1447,7 +1440,7 @@ theorem perCoreTimerTickEntryState_preserves_yieldLinksAgree (coreId : UInt64)
     (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).yieldLinksAgree :=
   (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff'
@@ -1458,7 +1451,7 @@ theorem perCoreRescheduleEntryState_preserves_yieldLinksAgree (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hY : st.yieldLinksAgree) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).yieldLinksAgree :=
   (perCoreRescheduleEntryState_runQueueEntryStage coreId frame st).yieldLinksAgree hInv hR hY
@@ -1469,7 +1462,7 @@ theorem faultEntryState_preserves_yieldLinksAgree (lctx : LabelingContext) (core
     (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st)
     (hY : st.yieldLinksAgree) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).yieldLinksAgree :=
@@ -1482,7 +1475,7 @@ theorem unknownSyscallEntryState_preserves_yieldLinksAgree (lctx : LabelingConte
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (st : SystemState)
     (E : EntryPremises st) (hY : st.yieldLinksAgree) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).yieldLinksAgree :=
@@ -1494,7 +1487,7 @@ theorem fpAccessEntryState_preserves_yieldLinksAgree (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : st.yieldLinksAgree) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId).yieldLinksAgree :=
   (fpAccessEntryState_runQueueEntryStage coreId frame live st).yieldLinksAgree hInv hR hY
 
@@ -1538,7 +1531,7 @@ theorem perCoreTimerTickEntryState_preserves_notificationLinksAgree (coreId : UI
     (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
     notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff'
@@ -1549,7 +1542,7 @@ theorem perCoreRescheduleEntryState_preserves_notificationLinksAgree (coreId : U
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hY : notificationLinksAgree st) :
     notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   (perCoreRescheduleEntryState_runQueueEntryStage coreId frame st).notificationLinksAgree hInv hR hY
@@ -1560,7 +1553,7 @@ theorem faultEntryState_preserves_notificationLinksAgree (lctx : LabelingContext
     (w : FaultRegisterWindow) (st : SystemState) (E : EntryPremises st)
     (hY : notificationLinksAgree st) :
     notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
@@ -1573,7 +1566,7 @@ theorem unknownSyscallEntryState_preserves_notificationLinksAgree (lctx : Labeli
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (st : SystemState)
     (E : EntryPremises st) (hY : notificationLinksAgree st) :
     notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
@@ -1585,7 +1578,7 @@ theorem fpAccessEntryState_preserves_notificationLinksAgree (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (hY : notificationLinksAgree st) :
-    notificationLinksAgree (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    notificationLinksAgree (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) :=
   (fpAccessEntryState_runQueueEntryStage coreId frame live st).notificationLinksAgree hInv hR hY
 
@@ -1620,7 +1613,7 @@ the step, the settle and activation, and the ledger drains. -/
 theorem interruptEntryState_runQueueEntryStage (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st) :
     SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   have hS := saveCapturedTrapFrameAt_runQueueStage st coreId frame
@@ -1633,7 +1626,7 @@ theorem interruptEntryState_preserves_refillsSound (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st)
     (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).refillsSound :=
   (interruptEntryState_runQueueEntryStage coreId intId frame st E).refillsSound
@@ -1644,7 +1637,7 @@ theorem interruptEntryState_preserves_yieldLinksAgree (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st)
     (hY : st.yieldLinksAgree) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).yieldLinksAgree :=
   (interruptEntryState_runQueueEntryStage coreId intId frame st E).yieldLinksAgree
@@ -1655,7 +1648,7 @@ theorem interruptEntryState_preserves_notificationLinksAgree (coreId intId : UIn
     (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st)
     (hY : notificationLinksAgree st) :
     notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   (interruptEntryState_runQueueEntryStage coreId intId frame st E).notificationLinksAgree

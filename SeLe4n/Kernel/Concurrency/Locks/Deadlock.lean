@@ -81,9 +81,8 @@ hypotheses from the SM3.B canonical-sort discipline, so they are
 ## Relationship to SM3.C
 
 SM3.C's `DynamicChainExtension` proved a *special case* — two cores
-walking PIP blocking chains cannot mutually wait
-(`dynamic_chain_no_mutual_wait`), using the `ObjId.val` order on the
-all-`.tcb` chain locks.  SM3.D generalises to **arbitrary lock sets** and
+extending chains of thread locks cannot mutually wait, using the `ObjId.val`
+order on the all-`.tcb` chain locks.  SM3.D generalises to **arbitrary lock sets** and
 **arbitrary numbers of cores**, using the full `LockKey` total order
 (kind-level lexicographic, SM0.I).  The dynamic-chain result is the
 TCB-only instance of SM3.D's general theorem.
@@ -1044,43 +1043,37 @@ theorem lockSet_endpointReceive_size_lt (a : ThreadId) (b c : ObjId) (d : Option
     (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : Option ThreadId)
     (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
     (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
-    (o : Option ThreadId)
     -- **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, read when its
-    -- extra capabilities are looked up at the rendezvous; `3 + 13 = 16`.
-    (p : Option ObjId) :
-    (lockSet_endpointReceive a b c d e f g h i j k l m n o p).size
+    -- extra capabilities are looked up at the rendezvous; `3 + 12 = 15`.
+    (o : Option ObjId) :
+    (lockSet_endpointReceive a b c d e f g h i j k l m n o).size
       < maxLockSetSize := by
   -- One below the ceiling: the resolved footprint declares the receive slot's
   -- CNode beside it (`lockSet_endpointReceiveOnCore`).
   unfold lockSet_endpointReceive maxLockSetSize
   refine Nat.lt_of_le_sub_one (by decide) ?_
-  -- **WS-ZA ZA4.6**: and the receiver's old reply-waiter head; `3 + 12 = 15`.
-  refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
-  exact Nat.le_trans (Nat.add_le_add_right (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) 1)
-    (by size_bound)
+  exact Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) (by size_bound)
 
-/-- The receive's footprint holds at most sixteen members: three fixed and
-thirteen optionals, so a busy reply's cancel, at most thirteen more, still fits
+/-- The receive's footprint holds at most fifteen members: three fixed and
+twelve optionals, so a busy reply's cancel, at most thirteen more, still fits
 under the ceiling (`lockSet_receiveCancellingHolder_size_le`). -/
-theorem lockSet_endpointReceive_size_le_sixteen (a : ThreadId) (b c : ObjId)
+theorem lockSet_endpointReceive_size_le_fifteen (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option ReplyId) (f : Bool) (g : Option SchedContextId)
     (h : Option ThreadId) (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
-    (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId) (o : Option ThreadId)
-    (p : Option ObjId) :
-    (lockSet_endpointReceive a b c d e f g h i j k l m n o p).size ≤ 16 := by
+    (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
+    (o : Option ObjId) :
+    (lockSet_endpointReceive a b c d e f g h i j k l m n o).size ≤ 15 := by
   unfold lockSet_endpointReceive
-  refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
-  exact Nat.le_trans (Nat.add_le_add_right (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) 1)
-    (by size_bound)
+  exact Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) (by size_bound)
 
 /-- …so it is within the ceiling (the bound every footprint states). -/
 theorem lockSet_endpointReceive_size_le (a : ThreadId) (b c : ObjId) (d : Option ThreadId)
     (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : Option ThreadId)
     (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
     (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
-    (o : Option ThreadId) (p : Option ObjId) :
-    (lockSet_endpointReceive a b c d e f g h i j k l m n o p).size ≤ maxLockSetSize :=
-  Nat.le_of_lt (lockSet_endpointReceive_size_lt a b c d e f g h i j k l m n o p)
+    (o : Option ObjId) :
+    (lockSet_endpointReceive a b c d e f g h i j k l m n o).size ≤ maxLockSetSize :=
+  Nat.le_of_lt (lockSet_endpointReceive_size_lt a b c d e f g h i j k l m n o)
 
 -- WS-RR RR7.7: and over the capability-transfer destination, which is where
 -- `lockSet_endpointCallWithCaps` now lives.  Five optionals over a three-member
@@ -1097,16 +1090,15 @@ theorem lockSet_endpointReceive_size_le (a : ThreadId) (b c : ObjId) (d : Option
 theorem lockSet_endpointCall_size_le (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option SchedContextId)
     (f : Option ReplyId) (g : Option ObjId) (h : Option ThreadId)
-    (i : Option ReplyId) (j : Option ThreadId) :
-    (lockSet_endpointCall a b c d e f g h i j).size ≤ maxLockSetSize := by
+    (i : Option ReplyId) :
+    (lockSet_endpointCall a b c d e f g h i).size ≤ maxLockSetSize := by
   unfold lockSet_endpointCall maxLockSetSize
   -- PR #822 review: the server-first stashed reply is folded in as an optional;
   -- WS-RR RR7.7 adds the destination CNode and the state-level lock outside it;
   -- WS-OD OD3.11 the queue-structure neighbour outside those; WS-OD `v0.35.4`
-  -- the old head the push rewrites; WS-ZA ZA4.6 the receiver's old
-  -- reply-waiter head -- so the bound is the eight-extension form,
-  -- `3 + 8 = 11`, inside the constant.
-  exact Nat.le_trans (size_le_8 _ _ _ _ _ _ _ _ _) (by size_bound)
+  -- the old head the push rewrites -- so the bound is the seven-extension
+  -- form, `3 + 7 = 10`, inside the constant.
+  exact Nat.le_trans (size_le_7 _ _ _ _ _ _ _ _) (by size_bound)
 
 -- WS-RR RR7.18: stated over the **reply optional** too.  It was defaulted here
 -- while `lockSet_endpointReply` takes six arguments, so the bound covered only
@@ -1123,10 +1115,8 @@ theorem lockSet_endpointReply_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     -- **WS-RM (`v0.35.6`)**: and at the frame-above arity.
     (j : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
-    (k : Option ReplyId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter-neighbour arity.
-    (m n : Option ThreadId) :
-    (lockSet_endpointReply a b c d e f g h i j k m n).size ≤ maxLockSetSize := by
+    (k : Option ReplyId) :
+    (lockSet_endpointReply a b c d e f g h i j k).size ≤ maxLockSetSize := by
   unfold lockSet_endpointReply maxLockSetSize
   -- WS-OD OD3.5: a fourth optional — the state-level lock the donation
   -- return's `scThreadIndex` write takes.  **WS-OD OD3.7**: a fifth and a
@@ -1135,28 +1125,27 @@ theorem lockSet_endpointReply_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
   -- seventh -- the stack head the pop clears, declared on its own account.
   -- **WS-RM (`v0.35.6`)**: an eighth -- the frame above the answered caller's
   -- reply object, which the removal's splice rewrites.
-  -- **WS-ZA ZA4.6**: and two more -- the answered caller's reply-waiter
-  -- neighbours.  **WS-SX SX12 (D31)**: less the origin member HP10.6 had
-  -- added, `3 + 11 = 14`.
-  exact Nat.le_trans (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) (by size_bound)
+  -- **WS-SX SX12 (D31)**: less the origin member HP10.6 had added,
+  -- `3 + 9 = 12`.
+  exact Nat.le_trans (size_le_9 _ _ _ _ _ _ _ _ _ _) (by size_bound)
 
 /-- And with one member more -- the CNode the reply's capability transfer
 installs into, which the state-resolved reply footprint adds
-(`lockSet_endpointReplyOnCore`).  `14 + 1 = 15`. -/
+(`lockSet_endpointReplyOnCore`).  `12 + 2 = 14`. -/
 theorem lockSet_endpointReply_extendOpt_extendOpt_size_le (a : ThreadId) (b : ObjId)
     (c : ThreadId)
     (d : Option SchedContextId) (e : Option ThreadId) (f : Option ReplyId)
     (g : Option ReplyId) (h : Option ThreadId) (i : Option ReplyId) (j : Option ReplyId)
-    (k : Option ReplyId) (m n : Option ThreadId)
+    (k : Option ReplyId)
     (o o' : Option (LockKey × AccessMode)) :
-    (lockSetExtendOpt (lockSetExtendOpt (lockSet_endpointReply a b c d e f g h i j k m n) o)
+    (lockSetExtendOpt (lockSetExtendOpt (lockSet_endpointReply a b c d e f g h i j k) o)
         o').size
       ≤ maxLockSetSize := by
   refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
   refine Nat.le_trans (Nat.add_le_add_right (lockSetExtendOpt_size_le _ _) 1) ?_
   unfold lockSet_endpointReply maxLockSetSize
   exact Nat.le_trans (Nat.add_le_add_right
-    (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 1) 1)
+    (Nat.add_le_add_right (size_le_9 _ _ _ _ _ _ _ _ _ _) 1) 1)
     (by size_bound)
 
 -- WS-RR RR7.11: and over the state-level member the capability install needs.
@@ -1189,99 +1178,91 @@ theorem lockSet_endpointReply_extendOpt_extendOpt_size_le (a : ThreadId) (b : Ob
 -- negative: the symbol must not come back.
 
 /-- **PR #894 review: the sender branch of the reachable bound, with no
-invariant at all — sixteen.**
+invariant at all — eighteen.**
 
 `receivePreReturn?_of_sender`: a `.replyRecv` whose receive leg finds a queued
 sender rendezvouses rather than blocking, so the invoking thread's own
 pre-receive return does not run and the five members it contributes are absent.
-`4 + 12 = 16`, which is what this arm declared before PR #894's review.
+`4 + 14 = 18`.
 
 **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, read when its extra
-capabilities are looked up at the rendezvous — live on this branch only, so the
-figure moves 21 → 22 and the blocking branches below do not. -/
-theorem lockSet_replyRecv_size_le_twentytwo_of_no_preReturn
+capabilities are looked up at the rendezvous — live on this branch only. -/
+theorem lockSet_replyRecv_size_le_eighteen_of_no_preReturn
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (k : Option SchedContextId)
+    (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
     (o : Option ReplyId) (p : Option ReplyId)
     -- **WS-RM (`v0.35.6`)**: and at the frame-above arity.
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
     (w : Option ReplyId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter arity.
-    (y z aa : Option ThreadId)
     -- **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, live on exactly
     -- this branch.
     (bb : Option ObjId) :
-    (lockSet_replyRecv a b c d e f g h i j k l m n o p
-        none none none none none v w y z aa bb).size ≤ 22 := by
+    (lockSet_replyRecv a b c d e f g h i k l m n o p
+        none none none none none v w bb).size ≤ 18 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_18 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_14 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
-/-- **WS-ZA ZA4.7: the sender branch with the pop live — twenty.**
+/-- **WS-ZA ZA4.7: the sender branch with the pop live — sixteen.**
 
 A frame that heads a context has no frame above it and none below it
 (`answeredReplyFrameAbove?_none_of_headContext`), so on the branch where the pop
 fires the splice's two members are absent; with the invoker's pre-receive return
-absent too (a rendezvous) and no redirect, `4 + 16 = 20`, the dequeued sender's
+absent too (a rendezvous) and no redirect, `4 + 12 = 16`, the dequeued sender's
 CSpace root counted. -/
-theorem lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_frameAbove
+theorem lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (k : Option SchedContextId)
+    (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
-    (o : Option ReplyId) (p : Option ReplyId)
-    (y z aa : Option ThreadId) (bb : Option ObjId) :
-    (lockSet_replyRecv a b c d e f g h i j k l m n o p
-        none none none none none none none y z aa bb).size ≤ 20 := by
+    (o : Option ReplyId) (p : Option ReplyId) (bb : Option ObjId) :
+    (lockSet_replyRecv a b c d e f g h i k l m n o p
+        none none none none none none none bb).size ≤ 16 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_16 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
-/-- **The rendezvous branch with no context popped — twenty.**
+/-- **The rendezvous branch with no context popped — sixteen.**
 
 Where the answered frame heads no context the pop contributes nothing, so the
 Reply one frame below the head and that frame's caller's TCB are absent; with the
-invoker's pre-receive return absent too (a rendezvous), `4 + 16 = 20`, the
-dequeued sender's CSpace root counted.  WS-SX SX12 (D31) deleted the origin member
-the HP10.6 form of this bound also counted, which is why it is one below that
-form's twenty-one. -/
-theorem lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_belowHead
+invoker's pre-receive return absent too (a rendezvous), `4 + 12 = 16`, the
+dequeued sender's CSpace root counted.  -/
+theorem lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (k : Option SchedContextId)
+    (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
     (n : Option ThreadId) (o : Option ReplyId) (p : Option ReplyId)
-    (v : Option ReplyId) (w : Option ReplyId)
-    (y z aa : Option ThreadId) (bb : Option ObjId) :
-    (lockSet_replyRecv a b c d e f g h i j k none none n o p
-        none none none none none v w y z aa bb).size ≤ 20 := by
+    (v : Option ReplyId) (w : Option ReplyId) (bb : Option ObjId) :
+    (lockSet_replyRecv a b c d e f g h i k none none n o p
+        none none none none none v w bb).size ≤ 16 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_16 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
 /-- **PR #894 review: the blocking branch of the reachable bound, with no
-invariant at all — eighteen.**
+invariant at all — nineteen.**
 
 `receiveRendezvousDonatedSc?_of_no_sender`: with nothing queued to send there is
 no thread to dequeue, no context to re-donate and no frame for that push to
 rewrite, so those three members are absent and the invoker's own pre-receive
-return is the group that *is* live.  `4 + 14 = 18`.
+return is the group that *is* live.  `4 + 15 = 19`.
 
-With the sender branch above, eighteen bounds **every** state: the two groups are
-mutually exclusive, so three of the ceiling's twenty-one are slack no state can
-take up. -/
-theorem lockSet_replyRecv_size_le_twentytwo_of_no_sender
+With the sender branch above, nineteen bounds **every** state: the two groups are
+mutually exclusive. -/
+theorem lockSet_replyRecv_size_le_nineteen_of_no_sender
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId)
+    (h : Option ReplyId) (i : Bool)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
     (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
@@ -1289,39 +1270,35 @@ theorem lockSet_replyRecv_size_le_twentytwo_of_no_sender
     -- **WS-RM (`v0.35.6`)**: and at the frame-above arity.
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
-    (w : Option ReplyId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter arity.
-    (y z : Option ThreadId) :
-    (lockSet_replyRecv a b c d none f g h i j none l m n none p
-        q r s t u v w y z none none).size ≤ 22 := by
+    (w : Option ReplyId) :
+    (lockSet_replyRecv a b c d none f g h i none l m n none p
+        q r s t u v w none).size ≤ 19 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_18 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_15 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
 /-- **WS-RM (`v0.35.6`): the blocking branch with no frame above the answered
-reply — eighteen, the figure PR #894's review established.**
+reply — seventeen.**
 
 `answeredReplyFrameAbove?` is `none` on every reply of the nested Call pattern,
 which is every reply the tree could make before `v0.35.6`: the answered frame is
 the stack head and nothing links down to it.  So the member the removal's splice
 declares is absent and this is PR #894's `4 + 14 = 18` verbatim. -/
-theorem lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove
+theorem lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId)
+    (h : Option ReplyId) (i : Bool)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
     (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
-    (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter arity.
-    (y z : Option ThreadId) :
-    (lockSet_replyRecv a b c d none f g h i j none l m n none p
-        q r s t u none none y z none none).size ≤ 20 := by
+    (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId) :
+    (lockSet_replyRecv a b c d none f g h i none l m n none p
+        q r s t u none none none).size ≤ 17 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_16 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_13 _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1336,22 +1313,20 @@ that frame's caller — are live only when it **is**.  So the splice's two membe
 (the frame above the cut and the frame below it) are never paid for on top of
 them; they are paid for *instead* of them, and a reachable `.replyRecv` that
 splices declares one lock fewer than one that pops.  `4 + 13 = 17`. -/
-theorem lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head
+theorem lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (n : Option ThreadId)
+    (h : Option ReplyId) (i : Bool) (n : Option ThreadId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
-    (w : Option ReplyId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter arity.
-    (y z : Option ThreadId) :
-    (lockSet_replyRecv a b c d none f g h i j none none none n none none
-        q r s t u v w y z none none).size ≤ 19 := by
+    (w : Option ReplyId) :
+    (lockSet_replyRecv a b c d none f g h i none none none n none none
+        q r s t u v w none).size ≤ 16 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_15 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1364,7 +1339,7 @@ theorem lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head
 -- which deleted that member, back to `4 + 19 = 23`.
 theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (k : Option SchedContextId)
+    (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
     (o : Option ReplyId) (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
@@ -1373,16 +1348,12 @@ theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : Threa
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
     (w : Option ReplyId)
-    -- **WS-ZA ZA4.6**: and at the reply-waiter arity -- the reply leg's two
-    -- unlinked neighbours and the receive leg's old head, `4 + 23 = 27`.
-    (y z aa : Option ThreadId)
     -- **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, read when its
-    -- extra capabilities are looked up at the rendezvous -- `4 + 24 = 28`, the
-    -- footprint `maxLockSetSize` now stands at.
+    -- extra capabilities are looked up at the rendezvous -- `4 + 19 = 23`.
     (bb : Option ObjId) :
-    (lockSet_replyRecv a b c d e f g h i j k l m n o p q r s t u v w y z aa bb).size + 4
+    (lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb).size + 4
       ≤ maxLockSetSize := by
-  -- Four below the ceiling: the resolved footprint declares, beside it, the
+  -- At least four below the ceiling: the resolved footprint declares, beside it, the
   -- receive slot's CNode the receive leg installs into, read before and after
   -- the reply leg's capability transfer, the answered caller's receive slot's
   -- CNode the reply leg installs into, and the CDT lock that install takes
@@ -1390,31 +1361,22 @@ theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : Threa
   unfold maxLockSetSize
   refine Nat.add_le_of_le_sub (by decide) ?_
   unfold lockSet_replyRecv
-  refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
-  refine Nat.le_trans (Nat.add_le_add_right (lockSetExtendOpt_size_le _ _) 1) ?_
-  refine Nat.le_trans (Nat.add_le_add_right
-    (Nat.add_le_add_right (lockSetExtendOpt_size_le _ _) 1) 1) ?_
-  refine Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.add_le_add_right (lockSetExtendOpt_size_le _ _) 1) 1) 1) ?_
-  refine Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.add_le_add_right
-    (size_le_19 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) 1) 1) 1) 1) ?_
+  refine Nat.le_trans (size_le_19 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
 /-- …so it is within the ceiling (the bound every footprint states). -/
 theorem lockSet_replyRecv_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (j : Option ThreadId) (k : Option SchedContextId)
+    (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
     (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
     (o : Option ReplyId) (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
-    (v : Option ReplyId) (w : Option ReplyId)
-    (y z aa : Option ThreadId) (bb : Option ObjId) :
-    (lockSet_replyRecv a b c d e f g h i j k l m n o p q r s t u v w y z aa bb).size ≤ maxLockSetSize :=
+    (v : Option ReplyId) (w : Option ReplyId) (bb : Option ObjId) :
+    (lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb).size ≤ maxLockSetSize :=
   Nat.le_trans (Nat.le_add_right _ 4)
-    (lockSet_replyRecv_size_add_four_le a b c d e f g h i j k l m n o p q r s t u v w y z aa bb)
+    (lockSet_replyRecv_size_add_four_le a b c d e f g h i k l m n o p q r s t u v w bb)
 
 -- WS-SM SM9.C.8: stated over **all six** arguments, including the SM6.B
 -- bound-delivery optionals.  Before this cut the theorem fixed those two at
@@ -1447,7 +1409,7 @@ Slack remains, which is the honest reading: this is the largest
 notification-side footprint the kernel declares, and it is *not* at the bound
 the way the widest IPC footprints are (`lockSet_replyRecv` reached the ceiling
 at WS-OD OD3.5; since WS-OD `v0.35.4` the footprint that defines the ceiling is
-the state-resolved suspend footprint, `lockSet_tcbSuspendOnCore_size_le_seventeen`
+the state-resolved suspend footprint, `lockSet_tcbSuspendOnCore_size_le_fourteen`
 in `ResolvedFootprintBounds.lean`). -/
 theorem lockSet_declassifySignal_size_le (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option ObjId) (f : Option ThreadId) :
@@ -1752,21 +1714,20 @@ theorem lockSetTransitions_within_bound :
     (∀ a b c d e f, (lockSet_endpointSend a b c d e f).size ≤ maxLockSetSize) ∧
     -- WS-OD (`v0.35.4`): at the old-head, head and pre-receive-return arities.
     -- WS-ZA ZA4.7: and at the dequeued sender's CSpace-root arity.
-    (∀ a b c d e f g h i j k l m n o p,
-      (lockSet_endpointReceive a b c d e f g h i j k l m n o p).size ≤ maxLockSetSize) ∧
-    (∀ a b c d e f g h i j, (lockSet_endpointCall a b c d e f g h i j).size ≤ maxLockSetSize) ∧
+    (∀ a b c d e f g h i j k l m n o,
+      (lockSet_endpointReceive a b c d e f g h i j k l m n o).size ≤ maxLockSetSize) ∧
+    (∀ a b c d e f g h i, (lockSet_endpointCall a b c d e f g h i).size ≤ maxLockSetSize) ∧
     -- WS-RM (`v0.35.6`): and at the frame-above arity.
     -- WS-HP HP3.1: and at the frame-below arity.
-    (∀ a b c d e f g h i j k m n,
-      (lockSet_endpointReply a b c d e f g h i j k m n).size ≤ maxLockSetSize) ∧
+    (∀ a b c d e f g h i j k,
+      (lockSet_endpointReply a b c d e f g h i j k).size ≤ maxLockSetSize) ∧
     -- WS-OD OD3.13: at the queue-structure-neighbour arity.
     -- PR #894 review: and at the invoker's pre-receive-return arity.
     -- WS-RM (`v0.35.6`): and at the frame-above arity.
     -- WS-HP HP3.1: and at the frame-below arity.
-    -- WS-ZA ZA4.6: and at the reply-waiter arity.
     -- WS-ZA ZA4.7: and at the dequeued sender's CSpace-root arity.
-    (∀ a b c d e f g h i j k l m n o p q r s t u v w y z aa bb,
-      (lockSet_replyRecv a b c d e f g h i j k l m n o p q r s t u v w y z aa bb).size
+    (∀ a b c d e f g h i k l m n o p q r s t u v w bb,
+      (lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb).size
         ≤ maxLockSetSize) ∧
     -- WS-OD OD3.10: at the splice-neighbour arity, not at its default.
     (∀ a b c d e f g, (lockSet_notificationSignal a b c d e f g).size ≤ maxLockSetSize) ∧
@@ -1870,10 +1831,8 @@ def KernelOperation.ofEndpointCall (a : ThreadId) (b c : ObjId)
     -- **WS-OD OD3.11**: the queue-structure neighbour, same discipline.
     (h : Option ThreadId := none)
     -- **WS-OD (`v0.35.4`)**: the old head the donation push rewrites.
-    (i : Option ReplyId := none)
-    -- **WS-ZA ZA4.6**: the receiver's old reply-waiter head.
-    (j : Option ThreadId := none) : KernelOperation :=
-  ⟨lockSet_endpointCall a b c d e f g h i j, lockSet_endpointCall_size_le a b c d e f g h i j⟩
+    (i : Option ReplyId := none) : KernelOperation :=
+  ⟨lockSet_endpointCall a b c d e f g h i, lockSet_endpointCall_size_le a b c d e f g h i⟩
 
 /-- WS-SM SM3.D.6: build the `KernelOperation` for a `replyRecv` — the deepest
 static footprint in the tree, and since WS-OD OD3.13 the arm that sets
@@ -1894,9 +1853,9 @@ caller *may now say what it means*. -/
 def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId := none) (i : Bool := false)
-    -- WS-OD OD3.5: the recorded server's TCB and the SchedContext the receive
-    -- leg re-donates -- the arm's second hand-off.
-    (j : Option ThreadId := none) (k : Option SchedContextId := none)
+    -- WS-OD OD3.5: the SchedContext the receive leg re-donates -- the arm's
+    -- second hand-off.
+    (k : Option SchedContextId := none)
     -- WS-OD OD3.7: the Reply below the stack head and the outer caller whose
     -- TCB the pop validates before handing it a scheduling context.
     (l : Option ReplyId := none) (m : Option ThreadId := none)
@@ -1917,14 +1876,11 @@ def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and the frame below it, which the splice re-links upward.
     (w : Option ReplyId)
-    -- **WS-ZA ZA4.6**: the reply-waiter neighbours and the receive leg's old
-    -- head.
-    (y z aa : Option ThreadId := none)
     -- **WS-ZA ZA4.7**: the dequeued sender's CSpace root.
     (bb : Option ObjId := none) :
     KernelOperation :=
-  ⟨lockSet_replyRecv a b c d e f g h i j k l m n o p q r s t u v w y z aa bb,
-   lockSet_replyRecv_size_le a b c d e f g h i j k l m n o p q r s t u v w y z aa bb⟩
+  ⟨lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb,
+   lockSet_replyRecv_size_le a b c d e f g h i k l m n o p q r s t u v w bb⟩
 
 -- WS-OD (`v0.35.4`): `KernelOperation.ofTcbSuspend` retired with the parametric
 -- suspend footprint; the operation the `.tcbSuspend` seam runs is

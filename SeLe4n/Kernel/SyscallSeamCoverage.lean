@@ -95,8 +95,8 @@ theorem scheduleLocalSuccessorFrom_coversWrites (S : LockSet) (e : CoreId)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
     footprintCoversWrites S post
-      (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+      (CoreDispatch.scheduleLocalSuccessorFrom caller? post e) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -120,8 +120,8 @@ theorem dropReturnedContextCaller_coversWrites (S : LockSet) (e : CoreId) (retur
 theorem dispatchVacatedCore_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.dispatchVacatedCore st e) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    footprintCoversWrites S st (CoreDispatch.dispatchVacatedCore st e) := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact footprintCoversWrites_refl S st
   · split
@@ -134,8 +134,8 @@ its idle thread, or preempts and vacates it — both on the executing core. -/
 theorem deferResidentElsewhere_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.deferResidentElsewhere st e) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    footprintCoversWrites S st (CoreDispatch.deferResidentElsewhere st e) := by
+  unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
     have hR : footprintCoversWrites S st (restoreIncomingContextOnCore st e tid) :=
@@ -169,15 +169,15 @@ the released thread's queue core writes only that core's reschedule flag. -/
 theorem settleResidencyOnCore_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.settleResidencyOnCore st e) := by
-  unfold PriorityInheritance.settleResidencyOnCore
+    footprintCoversWrites S st (CoreDispatch.settleResidencyOnCore st e) := by
+  unfold CoreDispatch.settleResidencyOnCore
   exact footprintCoversWrites_trans S
     (footprintCoversWrites_trans S (dispatchVacatedCore_coversWrites S e st hTable hRun)
       (deferResidentElsewhere_coversWrites S e _ hTable hRun))
     (footprintCoversWrites_trans S (footprintCoversWrites_of_objects_scheduler_eq S rfl rfl)
       (footprintCoversWrites_of_objects_reschedule_eq S
-        (PriorityInheritance.pokeReleasedResident_objects _ _ _ _)
-        (PriorityInheritance.pokeReleasedResident_scheduler _ _ _ _)))
+        (CoreDispatch.pokeReleasedResident_objects _ _ _ _)
+        (CoreDispatch.pokeReleasedResident_scheduler _ _ _ _)))
 
 /-- WS-ZA ZA6.7: **the activation is covered by every footprint naming the table
 write lock.**  It writes the executing core's current thread and the context its
@@ -204,8 +204,8 @@ theorem syscallCommitTail_coversWrites (S : LockSet) (e : CoreId) (returnable : 
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
     footprintCoversWrites S post
       (Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance
-        (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-          (PriorityInheritance.scheduleLocalSuccessorFrom caller?
+        (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+          (CoreDispatch.scheduleLocalSuccessorFrom caller?
             (dropReturnedContextCaller returnable caller?
               (Architecture.stageCallerReturnFor caller? post e o) e) e) e) e))) :=
   footprintCoversWrites_trans S
@@ -271,21 +271,21 @@ theorem schedLockSet_replyRecvArmOnCore_coversTransfer {receiveRefused : Bool} (
 -- (`replyRecvTransferWriteSet`, whose refusal arms name the nothing-received
 -- cores) and the replenish segment, then the arm's footprint over both.
 
-theorem replyRecvNothingReceived_confinedToCores (rs : SeLe4n.ThreadId) (core : CoreId)
+theorem replyRecvNothingReceived_confinedToCores (core : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState) :
-    observableSlotsConfinedToCores s (replyRecvNothingReceived rs core ret? s)
-      (replyRecvNothingReceivedWriteSet rs core ret? s) := by
+    observableSlotsConfinedToCores s (replyRecvNothingReceived core ret? s)
+      (replyRecvNothingReceivedWriteSet core ret? s) := by
   unfold replyRecvNothingReceived replyRecvNothingReceivedWriteSet
   cases ret? with
-  | none => exact propagatePipChainCrossCore_confinedToCores core s.objects.size s rs
+  | none => exact observableSlotsConfinedToCores_refl _ _
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
     by_cases hK : s.scheduler.currentOnCore core = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK, if_pos hK]
-      exact propagatePipChainCrossCore_confinedToCores core s.objects.size s rs
+      exact observableSlotsConfinedToCores_refl _ _
     rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK, if_neg hK]
-    exact replyRecvDescheduleAndWalk_confinedToCores holder rs core s
+    exact descheduleAtPlacement_confinedToCores s holder
 
 theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat)
@@ -304,7 +304,6 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
   revert hB
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hB
@@ -372,28 +371,28 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
     dsimp only
     exact observableSlotsConfinedToCores.append hConfR (observableSlotsConfinedToCores.append hPopAns
       (observableSlotsConfinedToCores.append hRetRecv
-        (replyRecvNothingReceived_confinedToCores rs core ret? st2)))
+        (replyRecvNothingReceived_confinedToCores core ret? st2)))
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at hB hRetRecv hInv2 ⊢
-  cases hDonR : replyRecvPostReceiveDonationR tid rs next core ret? st2 with
+  cases hDonR : replyRecvPostReceiveDonationR tid next ret? st2 with
   | ok r => obtain ⟨u, st3⟩ := r; rw [hDonR] at hB; cases hB
   | error es =>
   obtain ⟨e4, s4⟩ := es
   -- A refused donation refuses the whole receive: the nothing-received outcome
   -- on the state the receive was handed, which the tail names.
-  have hDonS : replyRecvPostReceiveDonation tid rs next core ret? st2 = .error e4 := by
+  have hDonS : replyRecvPostReceiveDonation tid next ret? st2 = .error e4 := by
     rw [← replyRecvPostReceiveDonationR_eq, hDonR]; rfl
   rw [hDonR] at hB
   cases hB
-  have hT : replyRecvPostDonationTailCores tid next rs core ret?
+  have hT : replyRecvPostDonationTailCores tid next core ret?
       (receiveReturnSchedContext true st1a tid) st2 =
-      replyRecvNothingReceivedWriteSet rs core ret? (receiveReturnSchedContext true st1a tid) := by
+      replyRecvNothingReceivedWriteSet core ret? (receiveReturnSchedContext true st1a tid) := by
     unfold replyRecvPostDonationTailCores; rw [hDonS]
   rw [hT]
   refine observableSlotsConfinedToCores.mono (observableSlotsConfinedToCores.append hConfR
     (observableSlotsConfinedToCores.append hPopAns (observableSlotsConfinedToCores.append hRetConf
-      (replyRecvNothingReceived_confinedToCores rs core ret? _)))) ?_
+      (replyRecvNothingReceived_confinedToCores core ret? _)))) ?_
   intro c hc
   simp only [List.mem_append, List.mem_cons, List.nil_append, List.not_mem_nil, or_false] at hc ⊢
   rcases hc with h | h | h
@@ -444,25 +443,20 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne_any (epId : Se
             hObjInv (receiveRendezvousSender?_of_blocked st epId ep hEp hHead) hne hClean
 
 /-- The nothing-received outcome writes no replenish queue. -/
-theorem replyRecvNothingReceived_replenishQueueOnCore (rs : SeLe4n.ThreadId) (core : CoreId)
+theorem replyRecvNothingReceived_replenishQueueOnCore (core : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
-    (hInv : s.objects.invExt) (c : CoreId) :
-    (replyRecvNothingReceived rs core ret? s).scheduler.replenishQueueOnCore c
+    (c : CoreId) :
+    (replyRecvNothingReceived core ret? s).scheduler.replenishQueueOnCore c
       = s.scheduler.replenishQueueOnCore c := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => exact (PriorityInheritance.propagatePipChainCrossCore_replenish_readings s rs core
-      s.objects.size hInv).1 c
+  | none => rfl
   | some p =>
     obtain ⟨_, holder⟩ := p
     try dsimp only
     by_cases hK : s.scheduler.currentOnCore core = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK]
-      exact (PriorityInheritance.propagatePipChainCrossCore_replenish_readings s rs core
-        s.objects.size hInv).1 c
     rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK,
-      (PriorityInheritance.propagatePipChainCrossCore_replenish_readings _ rs core _
-      (descheduleAtPlacement_preserves_objects_invExt s holder hInv)).1 c,
       descheduleAtPlacement_replenishQueueOnCore]
 
 /-- **A refused reply-receive writes no replenish queue outside the arm's
@@ -489,7 +483,6 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
   revert hB hne
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hB hne
@@ -554,17 +547,17 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
   cases r2 with
   | error e2 =>
     cases hB
-    rw [replyRecvNothingReceived_replenishQueueOnCore rs core ret? st2 hInv2 d, hPre2]
+    rw [replyRecvNothingReceived_replenishQueueOnCore core ret? st2 d, hPre2]
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at hB hInv2 hPre2
-  cases hDonR : replyRecvPostReceiveDonationR tid rs next core ret? st2 with
+  cases hDonR : replyRecvPostReceiveDonationR tid next ret? st2 with
   | ok r => obtain ⟨u, st3⟩ := r; rw [hDonR] at hB; cases hB
   | error es =>
   obtain ⟨e4, s4⟩ := es
   rw [hDonR] at hB
   cases hB
-  rw [replyRecvNothingReceived_replenishQueueOnCore rs core ret? _ hInv1r d, hRr, hRa, hRX, hRP,
+  rw [replyRecvNothingReceived_replenishQueueOnCore core ret? _ d, hRr, hRa, hRX, hRP,
     hR1]
 
 -- ----------------------------------------------------------------------------
@@ -600,7 +593,6 @@ theorem replyRecvTransferThenR_refused_confinedToCores
   simp only [replyRecvReplyTransfer_eq_receiveTransferCaps]
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   unfold endpointReplyRecvAnsweringBodyThenR
@@ -646,7 +638,7 @@ theorem replyRecvTransferThenR_refused_confinedToCores
   rw [hER]
   dsimp only
   exact observableSlotsConfinedToCores.append hConfR (observableSlotsConfinedToCores.append hPopAns
-    (replyRecvNothingReceived_confinedToCores rs core ret? _))
+    (replyRecvNothingReceived_confinedToCores core ret? _))
 
 /-- **A reply-receive whose receive is refused after its reply writes no
 replenish queue outside the pop's segment**: the reply leg writes none, the pop
@@ -675,7 +667,6 @@ theorem replyRecvTransferThenR_refused_replenishQueueOnCore_ne
   revert hne
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hne
@@ -721,7 +712,7 @@ theorem replyRecvTransferThenR_refused_replenishQueueOnCore_ne
   obtain ⟨eR, hER⟩ := hEp _ (replyRecvReplyStep_cnodeSlotsKept (answer := a) hInv hR hPop hXo)
   rw [hER]
   dsimp only
-  rw [replyRecvNothingReceived_replenishQueueOnCore rs core ret? _ hInv1a d, hRa, hRX, hRP, hR1]
+  rw [replyRecvNothingReceived_replenishQueueOnCore core ret? _ d, hRa, hRX, hRP, hR1]
 
 /-- **A refused reply-receive is covered by the arm's footprint** (WS-SX SX34):
 the state its refusal reports stays inside the transition's declared run and
@@ -849,12 +840,12 @@ theorem schedLockSet_replyRecvArmOnCore_coversAnsweringRefused (ctx : LabelingCo
 /-- ...and so is the notification the receive's lock operands name. -/
 theorem cancelRecvBusyReply_receiverBoundNotification? (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (ec : Concurrency.CoreId) (st : SystemState) (hInv : st.objects.invExt) :
-    Concurrency.receiverBoundNotification? (cancelRecvBusyReply ctx tid gate decoded ec st) tid =
+    (st : SystemState) (hInv : st.objects.invExt) :
+    Concurrency.receiverBoundNotification? (cancelRecvBusyReply ctx tid gate decoded st) tid =
       Concurrency.receiverBoundNotification? st tid := by
-  have e := cancelRecvBusyReply_boundNotificationCode ctx tid gate decoded ec st hInv
+  have e := cancelRecvBusyReply_boundNotificationCode ctx tid gate decoded st hInv
   unfold Concurrency.receiverBoundNotification?
-  cases h1 : (cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid <;>
+  cases h1 : (cancelRecvBusyReply ctx tid gate decoded st).getTcb? tid <;>
     cases h0 : st.getTcb? tid <;> rw [h1, h0] at e <;> simp only [Option.map] at e
   all_goals first
     | rfl
@@ -866,14 +857,14 @@ theorem cancelRecvBusyReply_receiverBoundNotification? (ctx : LabelingContext)
 notification its entry state names.** -/
 theorem receiveCompletion_receiverBoundNotification?_eq {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
-    {ec : Concurrency.CoreId} {st : SystemState} (hInv : st.objects.invExt)
-    (hSig : receiveCompletesSignal ctx (cancelRecvBusyReply ctx tid gate decoded ec st) tid = true) :
+    {st : SystemState} (hInv : st.objects.invExt)
+    (hSig : receiveCompletesSignal ctx (cancelRecvBusyReply ctx tid gate decoded st) tid = true) :
     Concurrency.receiverBoundNotification? st tid =
-      some (receiverBoundNotification (cancelRecvBusyReply ctx tid gate decoded ec st) tid) := by
-  rw [← cancelRecvBusyReply_receiverBoundNotification? ctx tid gate decoded ec st hInv]
+      some (receiverBoundNotification (cancelRecvBusyReply ctx tid gate decoded st) tid) := by
+  rw [← cancelRecvBusyReply_receiverBoundNotification? ctx tid gate decoded st hInv]
   unfold receiveCompletesSignal at hSig
   unfold Concurrency.receiverBoundNotification? receiverBoundNotification
-  cases hT : (cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid with
+  cases hT : (cancelRecvBusyReply ctx tid gate decoded st).getTcb? tid with
   | none => rw [hT] at hSig; cases hSig
   | some t =>
     rw [hT] at hSig
@@ -889,14 +880,14 @@ one the footprint names on the entry state
 theorem lockSetForSyscall_receive_covers_completedNotification
     (ops : Concurrency.SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : SeLe4n.ObjId) (S : LockSet) {ctx : LabelingContext} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {ec : CoreId} (hInv : st.objects.invExt)
+    {decoded : SyscallDecodeResult} (hInv : st.objects.invExt)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
-    (hSig : receiveCompletesSignal ctx (cancelRecvBusyReply ctx ops.caller gate decoded ec st)
+    (hSig : receiveCompletesSignal ctx (cancelRecvBusyReply ctx ops.caller gate decoded st)
       ops.caller = true)
     (hDecl : Concurrency.lockSetForSyscall .receive ops st = some S) :
     (Concurrency.notificationLock
-        (receiverBoundNotification (cancelRecvBusyReply ctx ops.caller gate decoded ec st) ops.caller),
+        (receiverBoundNotification (cancelRecvBusyReply ctx ops.caller gate decoded st) ops.caller),
       AccessMode.write) ∈ S.pairs :=
   Concurrency.lockSetForSyscall_receive_covers_boundNotification ops st caller endpointId S _ hTcb hEp
     (receiveCompletion_receiverBoundNotification?_eq hInv hSig) hDecl
@@ -1229,11 +1220,11 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
     (hOps : receiveLockOperands gate decoded tid epId st = some ops)
     (hSched : schedLockSetForSyscall .receive ops e st = some S)
     (hDisp : receiveResolvedArm ctx decoded gate tid epId e
-      (cancelRecvBusyReply ctx tid gate decoded e st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     footprintCoversWrites S st st' := by
   unfold receiveLockOperands at hOps
   unfold receiveResolvedArm at hDisp
-  generalize hC : cancelRecvBusyReply ctx tid gate decoded e st = stC at hDisp
+  generalize hC : cancelRecvBusyReply ctx tid gate decoded st = stC at hDisp
   have hCancel : footprintCoversWrites S st stC := by
       unfold cancelRecvBusyReply at hC
       generalize hCode : recvBusyReplyHolderCode ctx tid gate decoded st = k at hC
@@ -1256,7 +1247,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
           exact footprintCoversWrites_of_cores S _ _ st _ (LockSet.ofList?_pairs hSched)
             (fun d hd => absurd (List.mem_append_left _ (Concurrency.mem_allCores d)) hd)
-            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k⟩ e d)
+            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k⟩ d)
         · rename_i hR0
           exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
             (by rw [hCode]; exact hk)
@@ -1291,7 +1282,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
           (maybeDonateSchedContext_coversWrites S _ _ tid
             (completeSignalArm_donationPre_objects_invExt hObjInv hW') hTable fun d hd => ?_))
       rw [completeSignalArm_signalDonationCores_eq _ hObjInv hW'] at hd
-      have hD : d ∈ receiveDonationCores st tid r e := by
+      have hD : d ∈ receiveDonationCores st tid r := by
         simpa only [receiveDonationCores, busyReplyHolder?_of_resolveRecvReplyId_ok tid hRes]
           using hd
       rw [LockSet.ofList?_pairs hSched]
@@ -1301,7 +1292,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
     · simp only [h0, ↓reduceIte] at hC
       subst hC
       have hB := recvBusyReplyHolderCode_holder hCode h0
-      have hObjC := cancelReplyHolder_objects_invExt st ⟨k⟩ e hObjInv
+      have hObjC := cancelReplyHolder_objects_invExt st ⟨k⟩ hObjInv
       split at hOps
       · simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
@@ -1313,7 +1304,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             (maybeDonateSchedContext_coversWrites S _ _ tid
               (completeSignalArm_donationPre_objects_invExt hObjC hW') hTable fun d hd => ?_))
         rw [completeSignalArm_signalDonationCores_eq _ hObjC hW'] at hd
-        have hD : d ∈ receiveDonationCores st tid (recvReplyLookup? gate decoded st) e := by
+        have hD : d ∈ receiveDonationCores st tid (recvReplyLookup? gate decoded st) := by
           simpa only [receiveDonationCores, hB] using hd
         rw [LockSet.ofList?_pairs hSched]
         unfold schedLockSet_receiveCancellingHolderOnCore
@@ -1384,7 +1375,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
         simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
         have hReply := resolveRecvReplyId_eq_of_getCNode?
-          (cancelReplyHolder_getCNode? st ⟨k⟩ e hObjInv) hRid hR
+          (cancelReplyHolder_getCNode? st ⟨k⟩ hObjInv) hRid hR
         subst hReply
         rw [hRid] at hB
         simp only [schedLockSetForSyscall, Option.bind_some,
@@ -1558,8 +1549,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
           · rename_i st₁ sgi hStep
             simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hDisp
             subst hDisp
-            exact schedLockSet_setPriorityOnCore_coversWrites st st₁ vCaller vTarget _ e sgi S
-              hObjInv hStep hSched
+            exact schedLockSet_setPriorityOnCore_coversWrites st st₁ vCaller vTarget _ e sgi S hStep hSched
           · exact absurd hDisp (by simp)
   case tcbSetMCPriority =>
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
@@ -2337,12 +2327,12 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
   simp only [schedLockSetForSyscall, Option.bind_some,
     schedLockSet_receiveCancellingHolderOnCore, hB] at hSched
   exact footprintCoversWrites_of_allCores S _ stRegs _ (LockSet.ofList?_pairs hSched)
-    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k⟩ e d)
+    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k⟩ d)
 
 /-- **The live ABI syscall step is covered by the unified footprint it declares.**
 
 The seam's pre-state invariant is the object-store invariant with the
-queue-head consistency the receive arm's chain walk reads; both transport
+queue-head consistency the receive arm reads; both transport
 across the seam's register spill (a TCB rewrite that keeps every `ipcState`).
 On a successful dispatch the step is
 the covered dispatcher followed by the covered commit tail; on a refused one it
@@ -2487,8 +2477,8 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       · exact hNoFaultOf (by
           rw [h]
           exact ⟨finaliseWriteAny_callerCspaceRoot
-              (cancelReplyHolder_finaliseFrameAny _ holder e hRegsObjInv).write tid,
-            cancelReplyHolder_getCNode? _ holder e hRegsObjInv⟩)
+              (cancelReplyHolder_finaliseFrameAny _ holder hRegsObjInv).write tid,
+            cancelReplyHolder_getCNode? _ holder hRegsObjInv⟩)
       rcases hA with hA | hA
       · -- WS-SX SX34: a reply-receive that answered its caller faults only where
         -- its transition stopped where it started
@@ -2595,14 +2585,14 @@ theorem perCoreTimerTickEntryTail_coversWrites (st : SystemState) (coreId : UInt
     footprintCoversWrites
       ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
         timerTickOnCoreCompleteLockSet_keys_nodup _⟩
-      st (activateThreadAt (PriorityInheritance.settleResidencyAt
+      st (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run st).2 coreId) coreId) := by
   have hTable : (LockKey.objStore, AccessMode.write) ∈
       timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩ := List.mem_cons_self
   have hRun : (LockKey.runQueue ⟨coreId.toNat, h⟩, AccessMode.write) ∈
       timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩ :=
     List.mem_cons_of_mem _ (List.mem_append_left _ (mem_allCoreRunQueueLockSegment _))
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [Concurrency.coreIdOfUInt64?_eq_some coreId h]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (perCoreTimerTickStepWithClockAdvance_coversWrites st coreId h)
@@ -2616,14 +2606,14 @@ theorem perCoreRescheduleEntryTail_coversWrites (st : SystemState) (coreId : UIn
     footprintCoversWrites
       ⟨handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩,
         switchToThreadOnCoreLockSet_keys_nodup _⟩
-      st (activateThreadAt (PriorityInheritance.settleResidencyAt
+      st (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run st).2 coreId) coreId) := by
   have hTable : (LockKey.objStore, AccessMode.write) ∈
       handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩ := List.mem_cons_self
   have hRun : (LockKey.runQueue ⟨coreId.toNat, h⟩, AccessMode.write) ∈
       handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩ :=
     List.mem_cons_of_mem _ List.mem_cons_self
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [Concurrency.coreIdOfUInt64?_eq_some coreId h]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (perCoreRescheduleStep_coversWrites st coreId h)
@@ -2639,11 +2629,11 @@ theorem interruptEntryTail_coversWrites (st : SystemState)
     (coreId intId : UInt64)
     (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c) (S : LockSet)
     (hInv : st.objects.invExt) (hS : declaredLockSetForInterrupt coreId intId st = some S) :
-    footprintCoversWrites S st (activateThreadAt (PriorityInheritance.settleResidencyAt
+    footprintCoversWrites S st (activateThreadAt (CoreDispatch.settleResidencyAt
       ((interruptBracket coreId intId).run st).2 coreId) coreId) := by
   have hTable := declaredLockSetForInterrupt_objStore hS
   have hRun := declaredLockSetForInterrupt_runQueue hS c hc
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [hc]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (interruptEntryStep_coversWrites coreId intId st S hInv hS)

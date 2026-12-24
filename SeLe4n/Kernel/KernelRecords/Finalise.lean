@@ -215,37 +215,24 @@ theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : 
       (f := cancelledEndpointWaiterTcb)
       fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)).faults)
 
-/-- **One reply waiter orphaned**: its server forgotten, still reply-blocked, and
-off the server's queue. -/
-theorem orphanReplyWaiter (s : SystemState) (w x : SeLe4n.ThreadId) (hInv : s.objects.invExt) :
-    RecordsStep s (SeLe4n.Kernel.orphanReplyWaiter s w x) := by
-  have S1 := mapTcbInPlace s w (g := TCB.serverForgotten) hInv fun t _ =>
-    TcbStaysParked.of_ipc rfl rfl (.inr (.inr ⟨_, _, TCB.serverForgotten_ipcState t⟩))
-  exact S1.trans (unlinkReplyWaiter _ w x S1.invExt)
-
 end RecordsStep
 
 namespace RecordsStep
 
 /-- **A reply-blocked caller's cancel**, its lent context handed back and its
-holder descheduled, then its server's boost reverted. -/
+holder descheduled. -/
 theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : s.objects.invExt) :
-    RecordsStep s (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+    RecordsStep s (cancelIpcBlockingReclaimed c t s) := by
   have S1 : RecordsStep s (cancelIpcBlockingMigrated c t s) := by
     have S := cancelIpcBlocking s c t hInv
     rcases cancelIpcBlockingMigrated_cases c t s with h | ⟨_, _, _, _, h⟩ <;> rw [h]
     · exact S
     · exact S.trans (of_frame (RecordsFrame.settleReturnedContext _ _ _ S.invExt))
-  have S2 : RecordsStep s (cancelIpcBlockingReclaimed c t s) := by
-    unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
-    split
-    · exact S1
-    · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
-  unfold finaliseReplyRevert
+  unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
   split
-  · exact S2.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S2.invExt))
-  · exact S2
+  · exact S1
+  · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
 
 /-- **The finalisation keeps the address-space records and every fault record
 parked.** -/
@@ -274,7 +261,6 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
       exact h.trans (of_frame (RecordsFrame.updateTcb s tid h.invExt fun _ => rfl)))
     ⟨fun s t h => h.trans (of_frame (RecordsFrame.cancelYieldTo s t h.invExt)),
      fun s c h => h.trans (of_frame (RecordsFrame.completeYieldFrom s c h.invExt))⟩
-    (fun s w x _ h _ _ _ => h.trans (orphanReplyWaiter s w x h.invExt))
     (fun s _ r c _ h _ _ _ _ => h.trans (of_frame (RecordsFrame.finaliseReplyUnheldPop s r c h.invExt)))
     (fun s _ _ _ t h _ _ _ _ => h.trans (of_frame (RecordsFrame.cutCancelledCallerHead s t h.invExt)))
     (fun s c h => h.trans (of_frame (RecordsFrame.unbindSchedContextNotification s c h.invExt)))

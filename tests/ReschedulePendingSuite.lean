@@ -8,7 +8,12 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Invariant.ReschedulePendingCoverage
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
@@ -26,7 +31,7 @@ until PR C switches the seams.
 
 * **§1 Surface anchors** — the accumulator's names resolve at elaboration time.
 * **§2 The differential** — over the SMP scenarios the existing suites exercise
-  (cross-core PIP boost, wake and resume, remote queue removal and deschedule,
+  (cross-core wake and resume, remote queue removal and deschedule,
   suspend, priority raise and drop on a current thread, re-bucket of a queued
   thread, affinity migration, a reconfigure that moves a bound thread's
   domain), the set of REMOTE cores whose flag went
@@ -43,10 +48,10 @@ namespace SeLe4n.Testing.ReschedulePending
 
 open SeLe4n.Model
 open SeLe4n.Kernel
-open SeLe4n.Kernel.PriorityInheritance
+open SeLe4n.Kernel.CoreDispatch
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Testing
-open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyWithWake suspendThreadOnCore)
+open SeLe4n.Kernel.Lifecycle.Suspend (suspendThreadOnCore)
 open SeLe4n.Kernel.SchedContext.PriorityManagement (setPriorityOnCore)
 
 -- ============================================================================
@@ -99,16 +104,12 @@ private def core2 : CoreId := ⟨2, by decide⟩
 
 /-- A server bound to the remote core 1, queued there at priority 5. -/
 private def srv : SeLe4n.ThreadId := ThreadId.ofNat 200
-/-- An unbound (boot-core) waiter blocked on reply to `srv`, priority 10. -/
+/-- An unbound (boot-core) thread blocked on a reply, priority 10. -/
 private def cli : SeLe4n.ThreadId := ThreadId.ofNat 201
 /-- The thread CURRENT on core 1, priority 7. -/
 private def cur1 : SeLe4n.ThreadId := ThreadId.ofNat 210
 /-- An unbound caller with authority over priorities up to 200. -/
 private def boss : SeLe4n.ThreadId := ThreadId.ofNat 220
-/-- A high-base server (10) bound to core 1 with a low (5) waiter — the
-immaterial-boost fixture. -/
-private def srvHi : SeLe4n.ThreadId := ThreadId.ofNat 202
-private def cliLo : SeLe4n.ThreadId := ThreadId.ofNat 203
 
 private def vCur1 : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 210, by decide⟩
 private def vBoss : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 220, by decide⟩
@@ -117,24 +118,24 @@ private def vSrv : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 200, by decide⟩
 /-- An IPC-ready TCB with the given base priority, affinity and thread state. -/
 private def mkReadyTcb (tidN : Nat) (prio : Nat) (aff : Option CoreId)
     (state : ThreadState) (mcp : Nat := 0xFF) : TCB :=
-  { tid := ThreadId.ofNat tidN, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := ThreadId.ofNat tidN, priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := state,
-    cpuAffinity := aff, maxControlledPriority := ⟨mcp⟩ }
+    cpuAffinity := aff, maxControlledPriority := .ofNat mcp }
 
-/-- An unbound waiter blocked on reply to `server`. -/
-private def mkWaiterTcb (tidN : Nat) (prio : Nat) (server : Nat) : TCB :=
+/-- An unbound waiter blocked on reply. -/
+private def mkWaiterTcb (tidN : Nat) (prio : Nat) : TCB :=
   (TCB.setIpcState
-  { tid := ThreadId.ofNat tidN, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := ThreadId.ofNat tidN, priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .BlockedReply
-    } (.blockedOnReply (ObjId.ofNat 50) (some (ThreadId.ofNat server))))
+    } (.blockedOnReply (ObjId.ofNat 50)))
 
 /-- The objects every fixture shares; the scheduler slots differ per fixture. -/
 private def baseObjects : SystemState :=
   BootstrapBuilder.empty
     |>.withObject srv.toObjId (.tcb (mkReadyTcb 200 5 (some core1) .Ready))
-    |>.withObject cli.toObjId (.tcb (mkWaiterTcb 201 10 200))
+    |>.withObject cli.toObjId (.tcb (mkWaiterTcb 201 10))
     |>.withObject cur1.toObjId (.tcb (mkReadyTcb 210 7 (some core1) .Running))
     |>.withObject boss.toObjId (.tcb (mkReadyTcb 220 50 none .Ready 200))
     |>.build
@@ -147,14 +148,6 @@ private def stBase : SystemState :=
 /-- `srv` parked (no run queue anywhere); `cur1` current on core 1. -/
 private def stNoRq : SystemState :=
   { baseObjects with scheduler := baseObjects.scheduler.setCurrentOnCore core1 (some cur1) }
-
-/-- The immaterial-boost fixture: boosting `srvHi` by `cliLo`'s 5 leaves its
-effective priority at its base 10. -/
-private def stImmaterial : SystemState :=
-  let base := ((BootstrapBuilder.empty.withObject srvHi.toObjId
-      (.tcb (mkReadyTcb 202 10 (some core1) .Ready))).withObject
-    cliLo.toObjId (.tcb (mkWaiterTcb 203 5 202))).build
-  enqueueAllOnCore base core1 [(srvHi, ⟨10⟩)]
 
 private def assertBool (name : String) (b : Bool) : IO Unit := do
   if b then
@@ -207,29 +200,9 @@ private def ofExcept (name : String) (r : Except KernelError (SystemState × Opt
     IO.println s!"  FAIL: {name} returned {repr e}"
     throw (IO.userError s!"{name} failed")
 
-/-- §2.1 the cross-core PIP boost (`pipBoostWithWake`). -/
-private def runBoostChecks : IO Unit := do
-  IO.println "--- §2.1 pipBoostWithWake ---"
-  let (post, sgi) := pipBoostWithWake stBase srv core0
-  checkDiff "remote material boost of a queued server" stBase post core0 true
-  expectRaised "remote material boost" stBase post core0 [core1]
-  assertBool "remote material boost: the live SGI is (core1, .reschedule)"
-    (sgi == some (core1, .reschedule))
-  let (postLocal, _) := pipBoostWithWake stBase srv core1
-  checkDiff "local boost (executing on the home core)" stBase postLocal core1 true
-  expectRaised "local boost" stBase postLocal core1 []
-  let (postImm, sgiImm) := pipBoostWithWake stImmaterial srvHi core0
-  checkDiff "immaterial boost (effective priority unchanged)" stImmaterial postImm core0 true
-  expectRaised "immaterial boost" stImmaterial postImm core0 []
-  assertBool "immaterial boost: core 1's flag stays false (precision)" (!(flagOf postImm core1))
-  assertBool "immaterial boost: the live diff emits no SGI" (sgiImm == none)
-  let (postNoRq, _) := pipBoostWithWake stNoRq srv core0
-  checkDiff "boost of a non-runnable server" stNoRq postNoRq core0 true
-  expectRaised "boost of a non-runnable server" stNoRq postNoRq core0 []
-
-/-- §2.2 wakes: `wakeThread` and `restoreToReadyWithWake`. -/
+/-- §2.2 wakes: `wakeThread`. -/
 private def runWakeChecks : IO Unit := do
-  IO.println "--- §2.2 wakeThread / restoreToReadyWithWake ---"
+  IO.println "--- §2.2 wakeThread ---"
   let (post, sgi) := wakeThread stNoRq srv core0
   checkDiff "remote wake" stNoRq post core0 true
   expectRaised "remote wake" stNoRq post core0 [core1]
@@ -237,9 +210,6 @@ private def runWakeChecks : IO Unit := do
   let (postLocal, _) := wakeThread stNoRq srv core1
   checkDiff "local wake" stNoRq postLocal core1 true
   expectRaised "local wake" stNoRq postLocal core1 []
-  let (postRes, _) := restoreToReadyWithWake stNoRq srv core0
-  checkDiff "remote resume" stNoRq postRes core0 true
-  expectRaised "remote resume" stNoRq postRes core0 [core1]
   let (postAlready, _) := wakeThread stBase srv core0
   checkDiff "wake of an already-queued server" stBase postAlready core0 false
 
@@ -360,9 +330,9 @@ private def stBoundFunded : SystemState :=
     |>.build
   enqueueAllOnCore base core1 [(boundTid, ⟨6⟩)]
 
-/-- §2.8 the bound unbind (`cancelBoundDonationOnCore`): the thread's effective
-deadline stops being the context's, and the thread is queued on another core,
-so that core is flagged. -/
+/-- §2.8 the bound unbind (`cancelBoundDonationOnCore`): the thread stops
+running on the context's budget, and it is queued on another core, so that core
+is flagged. -/
 private def runBoundUnbindChecks : IO Unit := do
   IO.println "--- §2.8 cancelBoundDonationOnCore ---"
   match cancelBoundDonationOnCore stBound boundTid boundTcb with
@@ -491,7 +461,6 @@ private def stNoRqAllMarked : SystemState :=
 private def runMonotonicityChecks : IO Unit := do
   IO.println "--- §4 monotonicity ---"
   assertBool "fixture: every core flagged" (allFlagged stAllMarked)
-  assertBool "pipBoostWithWake keeps every flag" (allFlagged (pipBoostWithWake stAllMarked srv core0).1)
   assertBool "wakeThread keeps every flag" (allFlagged (wakeThread stNoRqAllMarked srv core0).1)
   assertBool "removeRunnableOnCore keeps every flag"
     (allFlagged (removeRunnableOnCore stAllMarked cur1 core1))
@@ -507,7 +476,6 @@ private def runMonotonicityChecks : IO Unit := do
 
 def runReschedulePendingChecks : IO Unit := do
   IO.println "=== Reschedule-pending accumulator differential suite ==="
-  runBoostChecks
   runWakeChecks
   runRemovalChecks
   runSuspendChecks

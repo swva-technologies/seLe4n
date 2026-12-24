@@ -24,9 +24,8 @@ the words the specification's message holds.
 
 Each shape the short fault answer runs in place has its long form here:
 
-* `.reply` waking its caller in its slots (`performFaultReplyAnswerLong`,
-  `faultReplyTransferChecked_inPlaceLong`); on every other reply-stack shape
-  the reply runs the written pop first (`LongReplyPopDelivered.lean`);
+* `.reply` on every reply-stack shape, after the written pop
+  (`performFaultReplyPopAnswerLong`, `LongReplyPopDelivered.lean`);
 * `.replyRecv` blocking on the endpoint after any reply arm
   (`performReplyRecvArmFaultAnswerLong`, `ReplyRecvBlockComposed.lean`).
 
@@ -188,81 +187,13 @@ theorem replyWordOr_longReplyRecvRegs (S X : SystemState) (s : SeLe4n.ThreadId)
   exact replyWordOr_longSendRegs S X s rf len 0 label hLen hW i fb
 
 /-- The fault reply's writes keep every buffer read. -/
-theorem ipcBufferReadsAgree_storeFaultReplyRendezvous (st : SystemState)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
-    ipcBufferReadsAgree (storeFaultReplyRendezvous st c server rid) st := by
-  rw [storeFaultReplyRendezvous_eq, storeReplyRendezvous_eq_hold _ _ _ _ _]
-  exact (ipcBufferReadsAgree_mapTcbInPlace _ c (holdMessage IpcMessage.empty)
-    (fun _ => ⟨rfl, rfl⟩)).trans (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
-
-/-- The fault reply leg's writes, to a caller recording no server, keep every
-buffer read. -/
-theorem ipcBufferReadsAgree_storeFaultReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) :
+theorem ipcBufferReadsAgree_storeFaultReplyLeg (st : SystemState)
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     ipcBufferReadsAgree (storeFaultReplyLeg st c rid) st := by
   rw [storeFaultReplyLeg_eq, storeReplyLeg_eq_hold _ _ _ _]
   exact (ipcBufferReadsAgree_mapTcbInPlace _ c (holdMessage IpcMessage.empty)
     (fun _ => ⟨rfl, rfl⟩)).trans (ipcBufferReadsAgree_storeReplyLegReady st c rid)
 
 /-! ## The long fault reply -/
-
-/-- **The `.reply` arm's long fault answer, in place**: the reply's writes with
-no message (`storeFaultReplyRendezvous`), the server's priority walk, then the
-fault answer (`performFaultAnswerLong`) from the replier's registers and IPC
-buffer. -/
-@[noinline] def performFaultReplyAnswerLong (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
-    (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (replier : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (len : Nat) : SystemState :=
-  performFaultAnswerLong (PriorityInheritance.propagatePipChainCrossCore
-      (storeFaultReplyRendezvous st c server rid) server core).1 c kind label
-    ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 replier rf len
-
-/-- **The long fault reply, in place**: a reply of `len` words, more than four,
-to a thread blocked on it carrying a fault, every write in its slot
-(`replyWakesInPlace`), is seL4's `handleFaultReply`: the specification's fault
-branch commits `performFaultReplyAnswerLong`'s state, the reply's words read
-from the replier's registers and IPC buffer. -/
-theorem faultReplyTransferChecked_inPlaceLong (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (len extraCaps label : Nat) (rf : SeLe4n.RegisterFile)
-    (msg : IpcMessage) (grant : Bool) (core : CoreId) (hLen : 4 ≤ len)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hSRes : server.isReserved = false)
-    (hG : replyWakesAnyInPlace st c rid = true)
-    (hF : ct.faultWords.isFault = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c
-        { length := len, extraCaps := extraCaps, label := label }
-        (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
-          (overflowRegsFrom st replier 0 (len - 4)).toArray) msg grant core
-        st keep =
-      .ok ((), performFaultReplyAnswerLong st c server rid core ct.faultKind label ct.faultIp
-        ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-        ct.faultX6 ct.faultX7 replier rf len) := by
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨tf, hPF⟩ : ∃ tf, ct.pendingFault = some tf :=
-    Option.isSome_iff_exists.mp (by rw [TCB.pendingFault_isSome]; exact hF)
-  have hHas : threadHasPendingFault st c = true := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
-  obtain ⟨sgi, hD⟩ := replyDispatch_inPlace st replier c server ct ep rid IpcMessage.empty core
-    (by simp [IpcMessage.empty]) hT hIpc hRO hSRes hG keep
-  have hW : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvous st c server rid IpcMessage.empty) server core).1 st :=
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore _ server core
-      ).trans
-      (ipcBufferReadsAgree_storeFaultReplyRendezvous st c server rid)).words
-  unfold replyTransferOnCoreChecked
-  rw [hHas]
-  simp only [↓reduceIte]
-  unfold faultReplyOnCore
-  rw [hTc]
-  simp only [hPF, hD]
-  unfold performFaultReplyAnswerLong
-  rw [faultReplyApplyOnCore_decode_eq_performFaultAnswerLong _ c ct tf hPF _ _ replier rf len
-    (replyWordOr_longSendRegs st _ replier rf len extraCaps label hLen hW)]
-  rfl
 
 end SeLe4n.Kernel

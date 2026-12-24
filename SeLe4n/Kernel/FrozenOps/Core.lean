@@ -201,11 +201,7 @@ identity arm is unreachable from every caller -- and it is the right arm to
 have, because a rewrite that silently created an object would be a write the
 live surface cannot perform.
 
-This exists so a total transition need not reach for the raw table: before it,
-`frozenUpdatePipBoost` spelled its write `st.objects.insert`, which is the same
-write in a spelling the census's `set`-only branch did not recognise, so it sat
-past an enforced zero as a *registered primitive* -- a transition wearing a
-primitive's exemption. -/
+This exists so a total transition need not reach for the raw table. -/
 def frozenRewriteObject (st : FrozenSystemState) (id : SeLe4n.ObjId)
     (obj : FrozenKernelObject) : FrozenSystemState :=
   match frozenWithObjectStored st id obj with
@@ -433,14 +429,9 @@ def frozenEnsureRunnable (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
   match frozenLookupTcb st tid with
   | none => .error .objectNotFound
   | some tcb =>
-      -- **`TCB.boostedPriority`, the live accessor, not a frozen copy of it.**
-      -- The frozen store holds the live `TCB` record, so "which bucket does this
-      -- thread belong in" has no frozen-specific content and must not have a
-      -- frozen-specific answer: the inline `match tcb.pipBoost` that stood here
-      -- was one of nine spellings of one expression, and the reversion below
-      -- would have needed a tenth.  All of them now read
-      -- `Priority.raisedBy` through `Model/Object/Types.lean`.
-      let prio : SeLe4n.Priority := tcb.boostedPriority
+      -- The frozen store holds the live `TCB` record, so the bucket is the live
+      -- key, `TCB.priority`.
+      let prio : SeLe4n.Priority := tcb.priority
       let bucket := (st.scheduler.byPriority.get? prio).getD []
       if bucket.contains tid then .ok st
       else
@@ -492,34 +483,15 @@ def frozenQueuedAnywhere (st : FrozenSystemState) (tid : SeLe4n.ThreadId) : Bool
 live `(rq.remove tid).insert tid newPrio`, and the frozen surface's **one**
 answer to "a thread's effective priority moved, so which bucket is it in now?".
 
-Three live writers change a run-queue key and every one of them re-buckets:
-`updatePipBoostOnCore` (the inherited boost), `migrateRunQueueBucketOnCore` (the
-base priority, which `applyPriorityChangeOnCore` composes) and
-`schedContextBind`'s Z5-G3 step (the base priority a bind propagates from the
-reservation).  The frozen surface had this spelled **once**, inline in
-`frozenUpdatePipBoost`, so only the boost half was answered -- and
-`TCB.boostedPriority` is `priority.raisedBy pipBoost`, so a *base* write moves
-the key exactly as a boost write does.  Reported on PR #897 against
-`frozenSchedContextBind` and `frozenWriteBasePriority`, both of which wrote a
-base priority and left the thread where it was: `frozenChooseThread` folds
-`byPriority`, so the frozen kernel went on selecting the thread at the band the
-write had just removed, and a later `frozenEnsureRunnable` -- which appends when
-the thread is absent from the bucket for its *new* priority -- would have left it
-in **two**.  That is this project's *one question answered in two places* shape
-with only one of the places ever answering, so the remedy is a shared definition
-rather than two per-site patches.
-
-**What this does not own is the guard.**  The live writers disagree there, and
-faithfully: `updatePipBoostOnCore` migrates only `if oldPrio != newPrio`, while
-`migrateRunQueueBucketOnCore` and the bind migrate whenever the thread is
-queued -- and the difference is observable, since `RunQueue.insert` appends, so
-a remove-and-reinsert at an unchanged priority moves the thread to its bucket's
-tail.  Each caller therefore keeps its own subject's guard and this owns the
-mechanics alone.  A caller must also check `frozenQueuedAnywhere` first: an
-unqualified call would *insert* a thread that is in no bucket.
+Two live writers change a run-queue key and both re-bucket:
+`migrateRunQueueBucketOnCore` (the priority, which `applyPriorityChangeOnCore`
+composes) and `schedContextBind`'s Z5-G3 step.  They migrate whenever the thread
+is queued, even at an unchanged priority, and the caller checks
+`frozenQueuedAnywhere` first: an unqualified call would *insert* a thread that is
+in no bucket.
 
 **And it does not own which FIELDS a write carries** (PR #897 review,
-`v0.35.105`).  Reach for this only where the write moves `boostedPriority`.  A
+`v0.35.105`).  Reach for this only where the write moves the priority.  A
 write of a field that is *not* a run-queue key -- a domain, a binding, an
 `ipcState` -- is the surface's ordinary `frozenWithObjectStored`, and a write
 that moves both is **two halves**, one through each.  This is the only *named*
@@ -550,14 +522,13 @@ def frozenRebucketRunnable (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
 the two base-priority writers share, and the one a new frozen priority writer
 reaches for.
 
-The bucket key is `after.boostedPriority` -- the live accessor, which
+The bucket key is `after.priority` -- the live accessor, which
 `frozenEnsureRunnable` and `frozenChooseThread` already read, so "which bucket
 does this thread belong in" keeps one answer on this surface.  It is read off the
 record being *written* rather than looked up afterwards, which is the stronger
 spelling: a lookup could read a record some later write had moved.
 
-The guard is `migrateRunQueueBucketOnCore`'s, not `updatePipBoostOnCore`'s:
-**queue membership alone, with no `oldPrio != newPrio` condition**, because that
+The guard is `migrateRunQueueBucketOnCore`'s: **queue membership alone, with no `oldPrio != newPrio` condition**, because that
 is what the live base-priority writers do -- and the difference is observable
 rather than cosmetic.  `RunQueue.insert` appends (`bucket ++ [tid]`), so the
 live remove-and-reinsert moves the thread to its bucket's *tail* even at an
@@ -566,16 +537,14 @@ at its old position, and `frozenRunAgrees` compares buckets as **lists**.  A
 `.tcbSetPriority` that writes a thread's current priority reaches exactly that
 case.
 
-The caller that needs the guarded form (`frozenUpdatePipBoost`, mirroring
-`updatePipBoostOnCore`) composes `frozenQueuedAnywhere` and
-`frozenRebucketRunnable` itself rather than reaching for this. -/
+ -/
 def frozenWriteTcbRebucketed (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
     (after : TCB) : Except KernelError FrozenSystemState :=
   match frozenWithObjectStored st tid.toObjId (.tcb after) with
   | .error e => .error e
   | .ok st' =>
       if frozenQueuedAnywhere st' tid then
-        .ok (frozenRebucketRunnable st' tid after.boostedPriority)
+        .ok (frozenRebucketRunnable st' tid after.priority)
       else .ok st'
 
 /-- **WS-RR RR8.12 Cut B2 (`v0.35.182`): the frozen mirror of the bind's
@@ -608,8 +577,8 @@ def frozenBindPlacesParkedThread (st : FrozenSystemState) (tid : SeLe4n.ThreadId
 The bind's writer, and deliberately not a widening of `frozenWriteTcbRebucketed`:
 the other callers of that one are priority writes, and a priority write must not
 make a parked thread schedulable — only a bind, which hands the thread a
-reservation, may.  A thread already queued is left where it is: the bind moves
-neither its priority nor its deadline (WS-SX SX6.4, seL4-MCS's
+reservation, may.  A thread already queued is left where it is: the bind does
+not move its priority (WS-SX SX6.4, seL4-MCS's
 `schedContext_bindTCB`), so its bucket and its place in it are unchanged, as the
 live bind leaves them.  The placement appends the thread to the bucket its
 effective priority names (`frozenRebucketRunnable`). -/
@@ -619,149 +588,8 @@ def frozenWriteTcbBoundPlaced (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
   | .error e => .error e
   | .ok st' =>
       if frozenBindPlacesParkedThread st' tid after sc then
-        .ok (frozenRebucketRunnable st' tid after.boostedPriority)
+        .ok (frozenRebucketRunnable st' tid after.priority)
       else .ok st'
-
--- ============================================================================
--- **Frozen priority inheritance** (PR #895 review round 15)
--- ============================================================================
-
-/-- **The threads directly blocked on `tid` via Reply IPC** -- `waitersOf`'s
-frozen counterpart (`Scheduler/PriorityInheritance/BlockingGraph.lean`).
-
-The live version folds `objectIndex`; this one folds the frozen object map,
-which is the same population by construction (`Model.freeze` copies every
-object).  A thread is a waiter of `tid` exactly when its `ipcState` records
-`tid` as the server it is blocked on. -/
-def frozenWaitersOf (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
-    : List SeLe4n.ThreadId :=
-  st.objects.fold (init := []) fun acc _id obj =>
-    match obj with
-    -- `TCB.blockingServer?` is the live reading of the blocking edge, shared
-    -- with `waitersOf` and `blockingServer`, so the frozen walk and the live one
-    -- provably follow the same edges rather than two matches that agree today.
-    | .tcb tcb => if tcb.blockingServer? == some tid then tcb.tid :: acc else acc
-    | _ => acc
-
-/-- **The highest effective priority among `tid`'s waiters**, or `none` when it
-has none -- `computeMaxWaiterPriority`'s frozen counterpart.
-
-"Effective" is `TCB.boostedPriority`, the same accessor the frozen run queue
-buckets by, so a boost computed here and the bucket it lands a thread in cannot
-disagree -- **and it is the live reading too**, not an approximation of it.  The
-live `computeMaxWaiterPriority` reads `effectiveSchedParams`, whose priority
-component is `TCB.boostedPriority` at every binding since `v0.35.133` gave a base
-priority one home, which is what lets a surface that resolves no scheduling
-parameters answer the same question by reading the same field.
-`FrozenOps.Agreement.frozenComputeMaxWaiterPriority_eq_live_reading` states that
-outright -- quantified over **every** live state, since the reading turns out to
-read none of it -- so a cut that sends either side back to consulting a
-SchedContext fails to elaborate.
-
-Until `v0.35.134` this paragraph said the live version "additionally consults the
-waiter's SchedContext" and presented the frozen reading as a deliberate
-simplification.  That was true of `v0.35.132` and PR #897's review reported the
-pair as a divergence against it; `v0.35.133` closed it and swept neither the
-prose nor the missing pin, which is this project's own *sweep the forward-looking
-prose* rule unrun at the cut that made it stale.
-
-**What is still not pinned** is the enumeration and the fold order: the live fold
-runs over `objectIndex.filterMap` and this one over a `FrozenMap.fold`, so the
-two visit the same waiters in different orders under `objectIndexSetComplete`.
-The result is order-insensitive (it is a maximum), but nothing here says so --
-that composite is the differential's, not a theorem's. -/
-def frozenComputeMaxWaiterPriority (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
-    : Option SeLe4n.Priority :=
-  (frozenWaitersOf st tid).foldl (fun acc waiterTid =>
-    match st.getTcb? waiterTid with
-    | some waiterTcb =>
-        let prio := waiterTcb.boostedPriority
-        match acc with
-        | none => some prio
-        | some curMax => some ⟨Nat.max curMax.val prio.val⟩
-    | none => acc) none
-
-/-- **The server `tid` is blocked on**, if any -- `blockingServer`'s frozen
-counterpart.  One step of the blocking graph, read off the thread's own
-`ipcState`. -/
-def frozenBlockingServer (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
-    : Option SeLe4n.ThreadId :=
-  (st.getTcb? tid).bind TCB.blockingServer?
-
-/-- **Recompute `tid`'s inherited boost from its current waiters, and re-bucket
-it** -- `updatePipBoost`'s frozen counterpart.
-
-Two halves, and the second is why this cannot be a bare field write.  The frozen
-run queue is keyed by `TCB.boostedPriority`, so a thread whose boost changes
-while it sits in a bucket is in the *wrong* bucket -- and a later
-`frozenEnsureRunnable` would not repair it: that function appends when the
-thread is absent from the bucket for its new priority, so the thread would end
-up in **two**.  The live `updatePipBoost` migrates for exactly this reason.
-
-The migration is conditional on the thread actually being in a bucket, mirroring
-the live `if tid ∈ runQueueOnCore` -- and it is deliberately not spelled as
-`frozenRemoveRunnable` followed by `frozenEnsureRunnable`, because the removal
-also clears `current`, which the live migration does not do.  A running thread's
-current slot is not a run-queue bucket and a priority change must not vacate
-it. -/
-def frozenUpdatePipBoost (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
-    : FrozenSystemState :=
-  match st.getTcb? tid with
-  | none => st
-  | some tcb =>
-      let newBoost := frozenComputeMaxWaiterPriority st tid
-      if tcb.pipBoost == newBoost then st
-      else
-        let tcb' := { tcb with pipBoostCode := SeLe4n.Priority.optCode newBoost }
-        let oldPrio := tcb.boostedPriority
-        let newPrio := tcb'.boostedPriority
-        let st' : FrozenSystemState :=
-          frozenRewriteObject st tid.toObjId (.tcb tcb')
-        -- **The mechanics are `frozenRebucketRunnable`; the guard is this
-        -- operation's own.**  Up to `v0.35.100` the fold and the membership scan
-        -- were spelled inline here, which made this the *only* frozen writer
-        -- that re-bucketed at all -- so `frozenSchedContextBind` and
-        -- `frozenWriteBasePriority`, which move the same key through
-        -- `TCB.priority` rather than through `pipBoost`, left the thread in the
-        -- band their own write had removed (PR #897 review).  The guard stays
-        -- here because the live writers disagree about it and faithfully:
-        -- `updatePipBoostOnCore` migrates only `if oldPrio != newPrio`, where
-        -- `migrateRunQueueBucketOnCore` and the bind migrate whenever the thread
-        -- is queued.
-        --
-        -- `frozenQueuedAnywhere` asks membership in **any** bucket, which is
-        -- what the live `tid ∈ runQueueOnCore` plus `RunQueue.remove` does:
-        -- looking only in the bucket `oldPrio` names assumes a thread's bucket
-        -- always equals its effective priority, and a state where the two have
-        -- drifted apart is exactly the one a reversion has to repair -- on such
-        -- a state the thread was left where it was while the live kernel moved
-        -- it, which the operation-level differential (FO-041) caught on its
-        -- first run.
-        if oldPrio == newPrio || !frozenQueuedAnywhere st' tid then st'
-        else frozenRebucketRunnable st' tid newPrio
-
-/-- **Revert priority inheritance for `tid` and the chain above it** --
-`revertPriorityInheritance`'s frozen counterpart, and the step the frozen reply
-was missing.
-
-Structurally identical to propagation, as the live pair is: `frozenUpdatePipBoost`
-always recomputes from the *current* waiters, so unblocking a caller and blocking
-a new one are the same operation on the server's boost.
-
-Fuel defaults to the object count, which bounds any acyclic chain, and running
-out returns the state reached so far -- the live function's own semantics. -/
-def frozenRevertPriorityInheritance (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
-    (fuel : Nat := st.objects.size) : FrozenSystemState :=
-  match fuel with
-  | 0 => st
-  | fuel' + 1 =>
-      let st' := frozenUpdatePipBoost st tid
-      -- The chain topology is read from the PRE-update state, as the live walk
-      -- does: `frozenUpdatePipBoost` writes `pipBoost` and a bucket, never an
-      -- `ipcState`, so the blocking graph is unchanged either way.
-      match frozenBlockingServer st tid with
-      | some nextServer => frozenRevertPriorityInheritance st' nextServer fuel'
-      | none => st'
 
 /-- **Link a dequeued caller to the server's reply object** (PR #873 round 17),
 mirroring `SystemState.linkCallerReply`.
@@ -1067,7 +895,7 @@ def frozenOuterCallerAcceptable (st : FrozenSystemState)
        | some outerTcb =>
          !outerTcb.schedContextBinding.isDonated &&
            (match outerTcb.ipcState with
-            | .blockedOnReply _ _ => true
+            | .blockedOnReply _ => true
             | _ => false))
 
 /-- **WS-HP HP4.7, frozen mirror**: may this pop hand the context to

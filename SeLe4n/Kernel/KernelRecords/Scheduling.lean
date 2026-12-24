@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.KernelRecords.Frame
 import SeLe4n.Kernel.Scheduler.Invariant.ReschedulePendingSchedulingPoints
-import SeLe4n.Kernel.IPC.Invariant.ReplyWaitersFrame
+import SeLe4n.Kernel.IPC.DualQueue.Core
 
 /-!
 # The scheduling points keep the records' reads
@@ -24,7 +24,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance (scheduleLocalSuccessorFrom dispatchVacatedCore
+open SeLe4n.Kernel.CoreDispatch (scheduleLocalSuccessorFrom dispatchVacatedCore
   deferResidentElsewhere settleResidencyOnCore pokeReleasedResident_objects)
 
 namespace RecordsFrame
@@ -39,26 +39,23 @@ theorem width_of_onlyObjectsScheduler {st st' : SystemState}
     st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
   rw [h.eq]
 
-/-- A step that writes run-queue links (and the scheduler) and keeps the reply
-views. -/
+/-- A step that writes run-queue links (and the scheduler). -/
 theorem of_runLinkStep {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
-    (hR : st'.replyViews = st.replyViews) (hD : SystemState.onlyObjectsSchedulerDiffer st' st)
+    (hD : SystemState.onlyObjectsSchedulerDiffer st' st)
     (hInv : st'.objects.invExt) : RecordsFrame st st' :=
-  of_agreeOffRunLinks h hR (asid_of_onlyObjectsScheduler hD) hInv
+  of_agreeOffRunLinks h (asid_of_onlyObjectsScheduler hD) hInv
     (width_of_onlyObjectsScheduler hD)
 
 theorem runEnqueueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runEnqueueOnCore c t p) :=
   of_runLinkStep (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks st c t p)
-    (SystemState.runEnqueueOnCore_replyViews_eq st c t p)
     (SystemState.runEnqueueOnCore_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runEnqueueOnCore_objects_invExt st c t p hInv)
 
 theorem runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : RecordsFrame st (st.runRemoveOnCore c t) :=
   of_runLinkStep (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st c t)
-    (SystemState.runRemoveOnCore_replyViews_eq st c t)
     (SystemState.runRemoveOnCore_onlyObjectsSchedulerDiffer st c t)
     (SystemState.runRemoveOnCore_objects_invExt st c t hInv)
 
@@ -124,6 +121,13 @@ theorem clearReschedulePendingOnCore (st : SystemState) (c : CoreId) (hInv : st.
 theorem markReschedulePendingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (st.markReschedulePendingOnCore c) := withScheduler _ _ hInv
 
+theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
+    RecordsFrame st (parkUnfundedHeadOnCore st c) :=
+  parkUnfundedHeadOnCore_ind (P := fun s => RecordsFrame st s)
+    (clearReschedulePendingOnCore st c hInv) fun t =>
+      have h := runRemoveOnCore st c t hInv
+      h.trans (markReschedulePendingOnCore _ c h.invExt)
+
 theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
     (hInv : st.objects.invExt) (h : handleRescheduleSgiOnCore st c = .ok st') :
     RecordsFrame st st' := by
@@ -133,8 +137,8 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
   · split at h
     · cases h
       have h1 := dropCurrentOnCore st c hInv
-      exact h1.trans (clearReschedulePendingOnCore _ c h1.invExt)
-    · cases h; exact clearReschedulePendingOnCore st c hInv
+      exact h1.trans (parkUnfundedHeadOnCore _ c h1.invExt)
+    · cases h; exact parkUnfundedHeadOnCore st c hInv
   · split at h
     · split at h
       · cases h
@@ -144,13 +148,13 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
       · split at h
         · cases h
           have h1 := dropCurrentOnCore st c hInv
-          exact h1.trans (clearReschedulePendingOnCore _ c h1.invExt)
-        · cases h; exact clearReschedulePendingOnCore st c hInv
+          exact h1.trans (parkUnfundedHeadOnCore _ c h1.invExt)
+        · cases h; exact parkUnfundedHeadOnCore st c hInv
     · cases h; exact clearReschedulePendingOnCore st c hInv
 
 theorem dispatchVacatedCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (dispatchVacatedCore st c) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact refl hInv
   · split
@@ -160,7 +164,7 @@ theorem dispatchVacatedCore (st : SystemState) (c : CoreId) (hInv : st.objects.i
 theorem scheduleLocalSuccessorFrom (caller? : Option SeLe4n.ThreadId) (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (scheduleLocalSuccessorFrom caller? st c) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h; exact handleRescheduleSgiOnCore hInv h
@@ -169,7 +173,7 @@ theorem scheduleLocalSuccessorFrom (caller? : Option SeLe4n.ThreadId) (st : Syst
 
 theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (deferResidentElsewhere st c) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+  unfold CoreDispatch.deferResidentElsewhere
   dsimp only
   split
   · split
@@ -183,14 +187,14 @@ theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.object
 
 theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64)
     (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.pokeReleasedResident st c o n) := by
-  rcases PriorityInheritance.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩
+    RecordsFrame st (CoreDispatch.pokeReleasedResident st c o n) := by
+  rcases CoreDispatch.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩
   · rw [h]; exact refl hInv
   · rw [h]; exact markReschedulePendingOnCore st q hInv
 
 theorem settleResidencyOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (settleResidencyOnCore st c) := by
-  unfold PriorityInheritance.settleResidencyOnCore
+  unfold CoreDispatch.settleResidencyOnCore
   have h1 := dispatchVacatedCore st c hInv
   have h2 := h1.trans (deferResidentElsewhere _ c h1.invExt)
   refine RecordsFrame.trans ?_ (pokeReleasedResident _ c _ _ ?_)
