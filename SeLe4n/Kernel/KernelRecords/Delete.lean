@@ -18,9 +18,7 @@ derivation tree), the teardown of the pages the destroyed capability recorded
 (VSpace roots alone), and the retire of what it destroyed: the finalisation,
 which is a `RecordsStep` (`RecordsStep.finaliseFinalObject`), and the erase,
 which only removes objects.  The address-space records are carried by the
-teardown's own theorem (`cspaceDeleteSlotFinalising_preserves_teardownWellFormed`),
-the reply-waiter queues by the reachable bundle the delete carries
-(`reachableDeleteBundle`), and no step writes a thread's fault fields but the
+teardown's own theorem (`cspaceDeleteSlotFinalising_preserves_teardownWellFormed`), and no step writes a thread's fault fields but the
 finalisation's, nor the machine's physical-address width.  The zombie delete
 and the finalising revocation are chains of finalising deletes and
 finalisations (`cspaceDeleteSlotZombie_closed`, `cspaceRevokeCdtFinalising_closed`).
@@ -113,8 +111,7 @@ theorem retireFinalisedObject_faults (ec : CoreId) (target finalWord : UInt64) (
     rw [(retireFinalObject_fields ec target finalWord _).2.2]
     exact S2.width
 
-/-- What a delete carries: the records, and the reachable bundle that carries
-the reply-waiter queues. -/
+/-- What a delete carries: the records and the reachable bundle. -/
 def deleteRecordsCarried (s : SystemState) : Prop :=
   s.kernelRecordsSound ∧ reachableDeleteBundle s
 
@@ -130,18 +127,17 @@ theorem cspaceDeleteSlotFinalising_deleteRecordsCarried {ec : CoreId} {addr : CS
   have hM2 := (finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2
   have R := retireFinalisedObject_faults ec (slotRetireTarget st addr.cnode addr.slot)
     (st.slotFinalObject addr.cnode addr.slot) st2 hI2
-  refine ⟨⟨hT, hB.1.2.2.2.2.2.2, ?_, ?_⟩, hB⟩
+  refine ⟨⟨hT, ?_, ?_⟩, hB⟩
   · exact ((FaultsStayParked.of_frame F1).trans
-      ((FaultsStayParked.of_vspaceObjectOnlyWrite hW2).trans R.1)).preserves hC.1.2.2.1
-  · exact hC.1.2.2.2.of_eq
+      ((FaultsStayParked.of_vspaceObjectOnlyWrite hW2).trans R.1)).preserves hC.1.2.1
+  · exact hC.1.2.2.of_eq
       (R.2.trans ((congrArg MachineState.physicalAddressWidth hM2).trans F1.width))
 
 /-- The finalisation alone keeps the records. -/
 theorem finaliseFinalObject_deleteRecordsCarried (target : UInt64) {s : SystemState}
     (hC : deleteRecordsCarried s) : deleteRecordsCarried (finaliseFinalObject target s) := by
   have hB := finaliseFinalObject_preserves_reachableDeleteBundle target s hC.2
-  exact ⟨(RecordsStep.finaliseFinalObject target s (KernelRecords.objects_invExt hC.1)).preserves
-    (fun _ => hB.1.2.2.2.2.2.2) hC.1, hB⟩
+  exact ⟨(RecordsStep.finaliseFinalObject target s (KernelRecords.objects_invExt hC.1)).preserves hC.1, hB⟩
 
 /-- An exchange of two slots keeps the records. -/
 theorem exchangeSlots_deleteRecordsCarried {s : SystemState} (hC : deleteRecordsCarried s)

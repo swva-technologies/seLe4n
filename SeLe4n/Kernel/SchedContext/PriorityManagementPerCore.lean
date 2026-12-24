@@ -26,7 +26,7 @@ two places**:
   migration was a silent no-op — the priority field changed while the run
   queue's cached band did not, leaving the scheduler dispatching the thread at
   its **old** priority indefinitely (a demotion that never takes effect; the
-  PIP-inversion case `migrateRunQueueBucket` exists to prevent, one core over);
+  inversion `migrateRunQueueBucket` exists to prevent, one core over);
 * the **preemption check** read `currentOnCore bootCoreId`, so demoting a thread
   running on a secondary core never rescheduled that core.
 
@@ -345,7 +345,7 @@ and each is written in its slot (`applyPriorityChangeState_eq`). -/
 @[inline] def applyPriorityChangeState (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (newPriority : SeLe4n.Priority) : SystemState :=
   let home := determineTargetCore st tid
-  let p0 := tcb.boostedPriority
+  let p0 := tcb.priority
   let d0 := tcb.deadline
   let dom0 := tcb.domain
   let st1 := updatePrioritySource st tid tcb newPriority

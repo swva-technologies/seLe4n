@@ -262,7 +262,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (h : replyRecvBlocksFast st epId tid c rid = true) :
     ∃ (ct : TCB) (ep0 : SeLe4n.ObjId) (rt : TCB) (ep : Endpoint) (rp : Reply),
       st.objects[c.toObjId]? = some (.tcb ct) ∧
-      ct.ipcState = .blockedOnReply ep0 (some tid) ∧ ct.replyObject = some rid ∧
+      ct.ipcState = .blockedOnReply ep0 ∧ ct.replyObject = some rid ∧
       replyWakesInPlace st c ct rid = true ∧ tid ≠ c ∧
       st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
@@ -281,18 +281,10 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
   dsimp only at hC
   simp -iota only [Bool.and_eq_true] at hC
   obtain ⟨⟨hIpc, hRO⟩, hW⟩ := hC
-  obtain ⟨ep0, hIpc'⟩ : ∃ ep0, ct.ipcState = .blockedOnReply ep0 (some tid) := by
+  obtain ⟨ep0, hIpc'⟩ : ∃ ep0, ct.ipcState = .blockedOnReply ep0 := by
     revert hIpc
     cases hS : ct.ipcState with
-    | blockedOnReply ep0 server =>
-      cases server with
-      | none => intro e; cases e
-      | some server =>
-        intro e
-        have : server = tid := by
-          cases server; cases tid; simp only [beq_iff_eq] at e; subst e; rfl
-        subst this
-        exact ⟨ep0, rfl⟩
+    | blockedOnReply ep0 => intro _; exact ⟨ep0, rfl⟩
     | _ => intro e; cases e
   cases hEp : st.getEndpoint? epId with
   | none => rw [hEp] at hE; cases hE
@@ -337,7 +329,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (h : replyRecvUnheldBlocks st epId tid c rid = true) :
     ∃ (ct : TCB) (ep0 : SeLe4n.ObjId) (rt : TCB) (ep : Endpoint) (rp : Reply),
       st.objects[c.toObjId]? = some (.tcb ct) ∧
-      ct.ipcState = .blockedOnReply ep0 none ∧ ct.replyObject = some rid ∧
+      ct.ipcState = .blockedOnReply ep0 ∧ ct.replyObject = some rid ∧
       replyUnheldPopsInPlace st c rid = true ∧ tid ≠ c ∧
       st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
@@ -356,74 +348,10 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
   dsimp only at hC
   simp -iota only [Bool.and_eq_true] at hC
   obtain ⟨hIpc, hRO⟩ := hC
-  obtain ⟨ep0, hIpc'⟩ : ∃ ep0, ct.ipcState = .blockedOnReply ep0 none := by
+  obtain ⟨ep0, hIpc'⟩ : ∃ ep0, ct.ipcState = .blockedOnReply ep0 := by
     revert hIpc
     cases hS : ct.ipcState with
-    | blockedOnReply ep0 server =>
-      cases server with
-      | none => intro _; exact ⟨ep0, rfl⟩
-      | some server => intro e; cases e
-    | _ => intro e; cases e
-  cases hEp : st.getEndpoint? epId with
-  | none => rw [hEp] at hE; cases hE
-  | some ep =>
-  rw [hEp] at hE
-  dsimp only at hE
-  simp -iota only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hE
-  obtain ⟨hS, hT⟩ := hE
-  cases hTt : st.getTcb? tid with
-  | none => rw [hTt] at hT; cases hT
-  | some rt =>
-  rw [hTt] at hT
-  dsimp only at hT
-  simp -iota only [Bool.and_eq_true] at hT
-  obtain ⟨hA, hEnq⟩ := hT
-  cases hR : st.getReply? rid with
-  | none => rw [hR] at hRp; cases hRp
-  | some rp =>
-  rw [hR] at hRp
-  dsimp only at hRp
-  simp -iota only [Bool.and_eq_true, Bool.not_eq_true'] at hRp
-  obtain ⟨hStash, hRecR⟩ := hRp
-  refine ⟨ct, ep0, rt, ep, rp, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc, hIpc', ?_, hU,
-    hNe', (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp, hS,
-    (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
-    (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
-  · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
-  · simp only [receiveQueueTailCode, hEp]
-
-theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
-    {tid c : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
-    (h : replyRecvUnlinkedBlocks st epId tid c rid = true) :
-    ∃ (ct : TCB) (ep0 : SeLe4n.ObjId) (rt : TCB) (ep : Endpoint) (rp : Reply),
-      st.objects[c.toObjId]? = some (.tcb ct) ∧
-      ct.ipcState = .blockedOnReply ep0 none ∧ ct.replyObject = some rid ∧
-      replyUnlinkedInPlace st c rid = true ∧ tid ≠ c ∧
-      st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
-      st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
-      enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
-      st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
-      receiveQueueTailCode st epId = ep.recvTailCode := by
-  unfold replyRecvUnlinkedBlocks at h
-  simp -iota only [Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨hNe, hC⟩, hU⟩, hE⟩, hRp⟩ := h
-  have hNe' : tid ≠ c := fun e => by subst e; simp at hNe
-  cases hTc : st.getTcb? c with
-  | none => rw [hTc] at hC; cases hC
-  | some ct =>
-  rw [hTc] at hC
-  dsimp only at hC
-  simp -iota only [Bool.and_eq_true] at hC
-  obtain ⟨hIpc, hRO⟩ := hC
-  obtain ⟨ep0, hIpc'⟩ : ∃ ep0, ct.ipcState = .blockedOnReply ep0 none := by
-    revert hIpc
-    cases hS : ct.ipcState with
-    | blockedOnReply ep0 server =>
-      cases server with
-      | none => intro _; exact ⟨ep0, rfl⟩
-      | some server => intro e; cases e
+    | blockedOnReply ep0 => intro _; exact ⟨ep0, rfl⟩
     | _ => intro e; cases e
   cases hEp : st.getEndpoint? epId with
   | none => rw [hEp] at hE; cases hE
@@ -501,14 +429,7 @@ theorem replyRecvBlockArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     simp only [h4, ↓reduceIte]
     exact ⟨ct, rt, ep, rp, ⟨⟨ep0, hIpc⟩, hU, hNe, hA, rfl, rfl⟩, hT, hRO, hE, hS, hR, hEnq, hRp,
       hStash, hRec, hTail⟩
-  simp only [h4, Bool.false_eq_true, ↓reduceIte] at h ⊢
-  by_cases h5 : replyRecvUnlinkedBlocks st epId tid c rid = true
-  · obtain ⟨ct, ep0, rt, ep, rp, hT, hIpc, hRO, hU, hNe, hE, hS, hR, hA, hEnq, hRp, hStash, hRec,
-      hTail⟩ := replyRecvUnlinkedBlocks_spec h5
-    simp only [h5, ↓reduceIte]
-    exact ⟨ct, rt, ep, rp, ⟨⟨ep0, hIpc⟩, hU, hNe, hA⟩, hT, hRO, hE, hS, hR, hEnq, hRp, hStash,
-      hRec, hTail⟩
-  simp only [h5, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
   exact absurd rfl h
 
 /-- On an unfaulted caller the capability-transferring arm is the
@@ -611,10 +532,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     simp only [h3, Bool.false_eq_true, ↓reduceIte] at h ⊢
     by_cases h4 : ReplyRecvArm.unheld.legGuard st tid c rid ct = true
     · simp only [h4, ↓reduceIte]; exact fin _ h4
-    simp only [h4, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    by_cases h5 : ReplyRecvArm.unlinked.legGuard st tid c rid ct = true
-    · simp only [h5, ↓reduceIte]; exact fin _ h5
-    simp only [h5, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
     exact absurd rfl h
   · simp only [hG, Bool.false_eq_true, ↓reduceIte] at h
     exact absurd rfl h
@@ -800,7 +718,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     dsimp only at hk
     rw [hTs] at hk
     dsimp only at hk
-    generalize hc : replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 6 = kA at hk
+    generalize hc : replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 = kA at hk
     by_cases hA0 : kA = 0
     case neg =>
       simp only [hA0, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte] at hk
@@ -836,19 +754,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     rw [hA0] at hk
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hk
     clear hc
-    generalize hc : replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 7 = kA at hk
-    by_cases hA0 : kA = 0
-    case neg =>
-      simp only [hA0, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte] at hk
-      subst hk
-      rcases replyRecvArmCallCode_spec (by rw [hc]; exact hA0) with ⟨e, hB⟩ | ⟨e, hB⟩ <;>
-        rw [hc] at e <;> subst e
-      · exact fin _ _ (lend _ hB).1 (lend _ hB).2
-      · exact fin _ _ (own _ rfl hB).1 (own _ rfl hB).2
-    rw [hA0] at hk
-    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hk
-    clear hc
-    generalize hc : replyRecvArmCallCode .unlinked st epId tid c rid ct s sTcb 5 8 = kA at hk
+    generalize hc : replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 6 = kA at hk
     by_cases hA0 : kA = 0
     case neg =>
       simp only [hA0, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte] at hk

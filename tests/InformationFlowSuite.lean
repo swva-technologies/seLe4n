@@ -1337,8 +1337,8 @@ def runEnforcementBridgeChecks : IO Unit := do
     (have _ := @SeLe4n.Kernel.SystemState.eq_of_fieldEq_all; true)
   -- AM4 audit remediation added `lifecycleObjectTypeLockstep_fields`; the
   -- service graph's removal took its two entries out.
-  expect "crossSubsystemFieldSets has 9 entries"
-    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 9)
+  expect "crossSubsystemFieldSets has 8 entries"
+    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 8)
   -- Verify disjointness witnesses compile and have expected values
   expect "registryInterfaceValid shares staleEndpoint (objects overlap: the registry is read off the endpoints)"
     (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.registryInterfaceValid_fields

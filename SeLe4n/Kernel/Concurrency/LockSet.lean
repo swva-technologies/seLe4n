@@ -13,7 +13,7 @@ import SeLe4n.Kernel.Concurrency.Locks.LockSetInventory
 import SeLe4n.Kernel.Concurrency.Locks.LockState
 import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
 import SeLe4n.Kernel.Concurrency.Locks.LockSet2PL
-import SeLe4n.Kernel.Concurrency.Locks.DynamicChainExtension
+import SeLe4n.Kernel.Concurrency.Locks.Kind
 import SeLe4n.Kernel.Concurrency.Locks.Deadlock
 import SeLe4n.Kernel.Concurrency.Locks.DeadlockInventory
 import SeLe4n.Kernel.Concurrency.Locks.Serializability
@@ -52,9 +52,6 @@ the underlying modules.
   `lockSet_atomic_under_2pl` (SM3.C.7),
   `withLockSet_invariant_preserved` (SM3.C.8) — the last two over the
   pair since LS2.1.
-* `DynamicChainExtension` — the PIP chain walker and `chainLockSeq`
-  (SM3.C.11), the chain's footprint under the SM0.I total-order
-  discipline.
 
 ## SM3.D modules (deadlock-freedom)
 

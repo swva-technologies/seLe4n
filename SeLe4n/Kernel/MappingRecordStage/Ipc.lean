@@ -164,9 +164,9 @@ theorem endpointReplyOnCore_objects_capacity_le
     st.objects.capacity ≤
       (endpointReplyOnCore replier target msg executingCore st).1.objects.capacity := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact Nat.le_refl _
-  · rw [hPost, SystemState.unlinkReplyWaiterOpt_objects_capacity]
+  · rw [hPost]
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hObj1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st' target .ready
@@ -478,7 +478,7 @@ theorem endpointReplyOnCore_mappingStage {replier target : SeLe4n.ThreadId} {msg
     MappingStage st (endpointReplyOnCore replier target msg executingCore st).1 :=
   fun hInv => by
     rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hInv
-      with h | ⟨expected, r1, hS, hA⟩
+      with h | ⟨r1, hS, hA⟩
     · rw [h]; exact ⟨hInv, id, id⟩
     · exact MappingStage.of_postAgrees
         (fun h => endpointReplyOnCore_preserves_objects_invExt _ _ _ _ _ h)

@@ -20,12 +20,11 @@ executing it, and its handler may be waiting anywhere in the system, so the
 delivery inherits both cross-core substitutions the SM6 IPC transitions use:
 
 * the delivery **is** the live `.call` chain
-  (`endpointCallCrossCoreDispatch`): the rendezvous, the SchedContext
-  donation and the priority-inheritance walk, in the order the `.call`
-  syscall arm runs them.  A remote handler is enqueued on **its own** core and
+  (`endpointCallCrossCoreDispatch`): the rendezvous and the SchedContext
+  donation, in the order the `.call` syscall arm runs them.  A remote handler is enqueued on **its own** core and
   the `.reschedule` SGI the runtime fires is surfaced;
 * the reply is the live `.reply` chain (`endpointReplyCrossCoreDispatch`),
-  which returns the donated SchedContext and reverts the boost;
+  which returns the donated SchedContext;
 * the faulting thread is descheduled on **its own** core
   (`removeRunnableOnCore … executingCore`), not on the boot core — the
   bootCore-pinned `faultSuspend` would leave a faulting secondary-core thread
@@ -40,8 +39,8 @@ thread neither queued nor current on the core it faulted on
 
 There is deliberately **no** single-core `faultDeliver` beside this.  A
 bootCore-pinned form would not be this transition's `bootCoreId` instance —
-it would be a *different* transition, since the Call chain's donation and
-priority-inheritance legs are per-core — and two fault deliveries that can
+it would be a *different* transition, since the Call chain's donation leg is
+per-core — and two fault deliveries that can
 diverge is the same defect RR4.25 removes from `trap.rs`'s classification.
 The core-independent pieces (handler resolution, the message, the
 dispositions, the reply decode) live in `IPC/Operations/Fault.lean`, and
@@ -55,7 +54,7 @@ context — that is how a passive fault handler runs at all.  Composing the
 rendezvous alone would have left such a handler with no budget: the fault
 message would arrive and nothing would execute, which is the RR4 livelock
 with an extra step.  Composing the chain the `.call` arm already runs gets
-the donation, the replenishment migration and the priority boost, and gets
+the donation and the replenishment migration, and gets
 their `ipcInvariantFull` preservation with them.
 
 ## Why the flow gate is here and not in the information-flow module (§5)
@@ -381,11 +380,10 @@ Three stages, in seL4's order (`doReplyTransfer`'s fault branch):
    `TCB.pendingFault` exists, since nothing else on this path knows which
    fault is being answered;
 2. **unblock** through the live `.reply` chain
-   (`endpointReplyCrossCoreDispatch`), which brings three things with it: the
-   replay barrier (only a thread still in `.blockedOnReply` with a recorded
-   target is delivered, so a consumed reply cannot be answered twice), the
+   (`endpointReplyCrossCoreDispatch`), which brings two things with it: the
+   replay barrier (only a thread still in `.blockedOnReply` is delivered, so a consumed reply cannot be answered twice) and the
    **return of the donated SchedContext** the delivery lent a passive
-   handler, and the reversion of the priority-inheritance boost;
+   handler;
 3. **apply** the outcome: install the restart frame, or leave the thread
    inactive.
 
@@ -612,7 +610,7 @@ that issues an ordinary Call, carries none
 def _root_.SeLe4n.Model.SystemState.faultRecordParked (st : SystemState) : Prop :=
   ∀ t tcb, st.getTcb? t = some tcb → tcb.pendingFault.isSome →
     tcb.threadState = .Inactive ∨ (∃ e, tcb.ipcState = .blockedOnCall e) ∨
-      (∃ e r, tcb.ipcState = .blockedOnReply e r)
+      (∃ e, tcb.ipcState = .blockedOnReply e)
 
 /-- WS-ZA ZA6.22 (**the fault-reply guard**): under `faultRecordParked`, a
 thread that is not `.Inactive` and is blocked on nothing carries no fault, so
@@ -628,7 +626,7 @@ theorem threadHasPendingFault_eq_false_of_faultRecordParked {st : SystemState}
   cases hF : tcb.pendingFault with
   | none => rfl
   | some _ =>
-    rcases h t tcb hT (by rw [hF]; rfl) with hI | ⟨_, hC⟩ | ⟨_, _, hR⟩
+    rcases h t tcb hT (by rw [hF]; rfl) with hI | ⟨_, hC⟩ | ⟨_, hR⟩
     · exact absurd hI hAct
     · rw [hReady] at hC; cases hC
     · rw [hReady] at hR; cases hR

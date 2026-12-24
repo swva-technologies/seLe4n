@@ -483,7 +483,7 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
     tid := replyTarget, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some cicReplyId)
-    } (.blockedOnReply demoEndpoint (some replierTid)))
+    } (.blockedOnReply demoEndpoint))
   let stReply : SystemState :=
     ((st1.runRemoveOnCore bootCoreId replyTarget).withObjectStored replyTarget.toObjId replyTcb)
       |>.withObjectStored cicReplyId.toObjId
@@ -661,7 +661,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
           -- WS-H1: Verify caller is blocked on reply with correct replyTarget
           let callerBlocked := match SeLe4n.Kernel.lookupTcb stCalled senderId with
             | some tcb => match tcb.ipcState with
-              | .blockedOnReply _ _ => true
+              | .blockedOnReply _ => true
               | _ => false
             | none => false
           IO.println s!"[IMT-012] call/reply caller blocked: {callerBlocked}"
@@ -708,7 +708,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
           -- Verify caller transitioned to blockedOnReply (not .ready)
           let isBlockedOnReply := match SeLe4n.Kernel.lookupTcb stDequeued callerId with
             | some tcb => match tcb.ipcState with
-              | .blockedOnReply _ _ => true
+              | .blockedOnReply _ => true
               | _ => false
             | none => false
           let callerNotReady := match SeLe4n.Kernel.lookupTcb stDequeued callerId with
@@ -1756,7 +1756,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
           -- Verify caller A is blockedOnReply
           let callerState := match SeLe4n.Kernel.lookupTcb stRecvd callerAId with
             | some tcb => match tcb.ipcState with
-              | .blockedOnReply _ _ => "blockedOnReply"
+              | .blockedOnReply _ => "blockedOnReply"
               | _ => "other"
             | none => "missing"
           IO.println s!"[RRC-001] replyRecv caller state after receive: {callerState}"
@@ -1789,7 +1789,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
                   -- (server received B's message via rendezvous, so B awaits reply)
                   let callerBState := match SeLe4n.Kernel.lookupTcb stReplyRecvd callerBId with
                     | some tcb => match tcb.ipcState with
-                      | .blockedOnReply _ _ => "blockedOnReply"
+                      | .blockedOnReply _ => "blockedOnReply"
                       | .blockedOnCall _ => "blockedOnCall"
                       | _ => "other"
                     | none => "missing"
@@ -2253,7 +2253,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := vTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rH),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epH (some hTid)))
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epH))
   let holderTcb : TCB := (TCB.setIpcState {
     tid := hTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
@@ -2620,7 +2620,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩ (some serverTid)))
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩))
   let serverTcb : KernelObject := .tcb {
     tid := serverTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
@@ -2661,7 +2661,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩ (some serverTid)))
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩))
   let serverDonated : KernelObject := .tcb {
     tid := serverTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
@@ -2804,12 +2804,12 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
     tid := outerTid, priority := ⟨120⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some outerReplyId),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7011⟩ (some callerTid)))
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7011⟩))
   let midTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId outerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId outerTid) } (.blockedOnReply ⟨7010⟩ (some serverTid)))
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId outerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId outerTid) } (.blockedOnReply ⟨7010⟩))
   let scDepth2 : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with
     budget := ⟨1000⟩, budgetRemaining := ⟨600⟩,

@@ -381,8 +381,8 @@ theorem cancelIpcKeepingContexts_scIdLinksAgree (st : SystemState) (tid : SeLe4n
     (tcb : TCB) (hInv : st.objects.invExt) :
     scIdLinksAgree st (Lifecycle.Suspend.cancelIpcKeepingContexts st tid tcb) := by
   cases hI : tcb.ipcState with
-  | blockedOnReply ep rt =>
-    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st tid tcb ep rt hI hInv]
+  | blockedOnReply ep =>
+    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st tid tcb ep hI hInv]
     have hC : Lifecycle.Suspend.cutCancelledCallerHead st tcb =
         Lifecycle.Suspend.cutThreadHeadFrameKeepingContext st tcb := by
       unfold Lifecycle.Suspend.cutCancelledCallerHead; rw [hI]
@@ -391,16 +391,16 @@ theorem cancelIpcKeepingContexts_scIdLinksAgree (st : SystemState) (tid : SeLe4n
     exact hA.trans (scIdLinksAgree.of_schedLinkFrame (SchedLinkFrame.replyCancelTail _ tid tcb hI1))
   | blockedOnNotification n =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     exact scIdLinksAgree.of_schedLinkFrame (SchedLinkFrame.notificationCancel st tid tcb n hInv hI)
   | ready =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     exact .refl st
   | blockedOnSend ep | blockedOnReceive ep | blockedOnCall ep =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     dsimp only
     have hR : scIdLinksAgree st (removeFromBlockingEndpoint st tid ep) :=
@@ -414,7 +414,7 @@ theorem cancelIpcKeepingContexts_scIdLinksAgree (st : SystemState) (tid : SeLe4n
     exact hR.trans (scIdLinksAgree.of_schedLinkFrame (SchedLinkFrame.updateTcb _ _ _ hRI))
 
 /-- **A receive's busy-reply cancel keeps both projections**: the holder's IPC
-cancel, the boost it lent reverted, and its `Inactive` write. -/
+cancel and its `Inactive` write. -/
 theorem cancelReplyHolder_scIdLinksAgree (st : SystemState) (holder : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     scIdLinksAgree st (cancelReplyHolder st holder) := by

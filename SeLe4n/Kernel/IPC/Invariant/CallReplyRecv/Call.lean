@@ -101,7 +101,7 @@ theorem endpointCall_preserves_ipcInvariant
             have hInv3 : ipcInvariant (ensureRunnable st2 pair.1) :=
               fun oid ntfn h => hInv2 oid ntfn ((ensureRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
             -- AK1-C (I-M01): storeTcbIpcStateAndMessage replaces storeTcbIpcState to atomically clear caller's pendingMessage
-            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId (some pair.1)) none with
+            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st4 =>
               simp only [hIpc] at hStep
@@ -117,7 +117,7 @@ theorem endpointCall_preserves_ipcInvariant
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
                 have hInv5 := linkServerStashedReply_preserves_ipcInvariant st4 st5 caller pair.1 hInv4 hObjInv4 hLink
                 exact fun oid ntfn h => hInv5 oid ntfn
-                  (((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).trans (removeRunnable_objectsAgreeOffRunLinks _ _)).get_notification_iff.mp h)
+                  ((removeRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
       | none =>
         -- Blocking: Enqueue → storeTcbIpcStateAndMessage → removeRunnable
         cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -245,12 +245,12 @@ theorem endpointCall_preserves_schedulerInvariantBundle
             have hObjInvMsg := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObjInvPop hMsg
             have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
             -- AK1-C (I-M01): storeTcbIpcStateAndMessage replaces storeTcbIpcState to atomically clear caller's pendingMessage
-            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId (some pair.1)) none with
+            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st4 =>
               simp only [hIpc] at hStep
-              have hObjInvIpc := storeTcbIpcStateAndMessage_preserves_objects_invExt (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId (some pair.1)) none hObjInvEns hIpc
-              have hSchedIpc := storeTcbIpcStateAndMessage_scheduler_eq (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId (some pair.1)) none hIpc
+              have hObjInvIpc := storeTcbIpcStateAndMessage_preserves_objects_invExt (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId) none hObjInvEns hIpc
+              have hSchedIpc := storeTcbIpcStateAndMessage_scheduler_eq (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId) none hIpc
               have hCurrEq : (st4.scheduler.currentOnCore bootCoreId) = (st.scheduler.currentOnCore bootCoreId) := by
                 rw [hSchedIpc, ensureRunnable_scheduler_current, hSchedMsg, hSchedPop]
               -- Forward the current thread's TCB through pop → message-store →
@@ -293,7 +293,6 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                   have hSchedSt5 : st5.scheduler = st4.scheduler :=
                     linkServerStashedReply_scheduler_eq st4 st5 caller pair.1 hLink
                   subst hEq
-                  apply schedulerInvariantBundle_of_objectsAgreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _) (SystemState.linkReplyWaiter_scheduler _ _ _)
                   refine hGoal st5 hSchedSt5 (fun x hEq' hCurr => ?_)
                   obtain ⟨tcb4, hTcb4⟩ := hTcbInSt4 x hEq' hCurr
                   exact linkServerStashedReply_tcb_forward st4 st5 caller pair.1 x.toObjId tcb4 hObjInvIpc hLink hTcb4
@@ -454,12 +453,12 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
             have hObjInvMsg := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObjInv1 hMsg
             have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
             -- AK1-C (I-M01): storeTcbIpcStateAndMessage replaces storeTcbIpcState to atomically clear caller's pendingMessage
-            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId (some pair.1)) none with
+            cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st4 =>
               simp only [hIpc] at hStep
-              have hObjInvIpc := storeTcbIpcStateAndMessage_preserves_objects_invExt (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId (some pair.1)) none hObjInvEns hIpc
-              have hSchedIpc := storeTcbIpcStateAndMessage_scheduler_eq (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId (some pair.1)) none hIpc
+              have hObjInvIpc := storeTcbIpcStateAndMessage_preserves_objects_invExt (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId) none hObjInvEns hIpc
+              have hSchedIpc := storeTcbIpcStateAndMessage_scheduler_eq (ensureRunnable st2 pair.1) st4 caller (.blockedOnReply endpointId) none hIpc
               -- WS-SM SM6.D (#7.3 fold): thread the server-first reply link.  The fold is
               -- scheduler-preserving and only rewrites TCB `replyObject` /
               -- `pendingReceiveReply` fields (never `ipcState`), so the contracts at the
@@ -475,7 +474,6 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                   obtain ⟨_, hEq⟩ := hStep; subst hEq
                   have hSched5 : st5.scheduler = st4.scheduler :=
                     linkServerStashedReply_scheduler_eq st4 st5 caller pair.1 hLink
-                  apply ipcSchedulerContractPredicates_of_objectsAgreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _) (SystemState.linkReplyWaiter_scheduler _ _ _)
                   refine contracts_of_runnable_eq_ipcState (removeRunnable st4 caller)
                     (removeRunnable st5 caller) ?_ ?_ hContract4
                   · -- the dequeue's queue reads only the scheduler, which the fold keeps.
@@ -567,7 +565,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                     · exact hBlockCall' tid tcb' eid hTcbPre hIpcState' (show tid ∈ pair.2.2.scheduler.runnable by rwa [← hSchedMsg])
                     · exact absurd hEq hNeTid
               · -- blockedOnReplyNotRunnable
-                intro tid tcb' eid rt hTcb' hIpcState'
+                intro tid tcb' eid hTcb' hIpcState'
                 run_links_back (removeRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
                 by_cases hNeCaller : tid = caller
                 · subst hNeCaller; exact removeRunnable_not_mem_self st4 _
@@ -583,7 +581,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                     have ⟨hRunSt4, _⟩ := (removeRunnable_runnable_mem st4 caller tid).mp hRun'
                     rw [congrArg SchedulerState.runnable hSchedIpc] at hRunSt4
                     rcases ensureRunnable_mem_reverse st2 pair.1 tid hRunSt4 with hOld | hEq
-                    · exact hBlockReply' tid tcb' eid rt hTcbPre hIpcState' (show tid ∈ pair.2.2.scheduler.runnable by rwa [← hSchedMsg])
+                    · exact hBlockReply' tid tcb' eid hTcbPre hIpcState' (show tid ∈ pair.2.2.scheduler.runnable by rwa [← hSchedMsg])
                     · exact absurd hEq hNeTid
               · -- blockedOnNotificationNotRunnable (WS-F6/D2)
                 intro tid tcb' nid hTcb' hIpcState'
@@ -659,7 +657,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                 intro hRun'
                 have ⟨hRunSt2, _⟩ := (removeRunnable_runnable_mem st2 caller tid).mp hRun'
                 exact hBlockCall' tid tcb' eid hTcbPre hIpcState' (show tid ∈ st1.scheduler.runnable by rwa [← hSchedMsg])
-            · intro tid tcb' eid rt hTcb' hIpcState'
+            · intro tid tcb' eid hTcb' hIpcState'
               run_links_back (removeRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
               by_cases hNe : tid = caller
               · subst hNe; exact removeRunnable_not_mem_self st2 _
@@ -667,7 +665,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                 have hTcbPre := (storeTcbIpcStateAndMessage_preserves_objects_ne st1 st2 caller _ none tid.toObjId hNeObjId hObjInvEnq hMsg).symm.trans hTcb'
                 intro hRun'
                 have ⟨hRunSt2, _⟩ := (removeRunnable_runnable_mem st2 caller tid).mp hRun'
-                exact hBlockReply' tid tcb' eid rt hTcbPre hIpcState' (show tid ∈ st1.scheduler.runnable by rwa [← hSchedMsg])
+                exact hBlockReply' tid tcb' eid hTcbPre hIpcState' (show tid ∈ st1.scheduler.runnable by rwa [← hSchedMsg])
             · -- blockedOnNotificationNotRunnable (WS-F6/D2)
               intro tid tcb' nid hTcb' hIpcState'
               run_links_back (removeRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
@@ -728,7 +726,7 @@ theorem endpointCall_blocked_stays_blocked
             simp only [hMsg] at hStep
             -- AK1-C (I-M01): storeTcbIpcStateAndMessage replaces storeTcbIpcState to atomically clear caller's pendingMessage
             cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st'' pair.1) caller
-                (.blockedOnReply endpointId (some pair.1)) none with
+                (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st4 =>
               simp only [hIpc] at hStep
@@ -741,7 +739,6 @@ theorem endpointCall_blocked_stays_blocked
                 obtain ⟨_, st5⟩ := pL
                 simp only [hLink, Except.ok.injEq, Prod.mk.injEq] at hStep
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
-                rw [SystemState.linkReplyWaiter_scheduler]
                 exact removeRunnable_not_mem_self st5 caller
       | none =>
         simp only [hHead] at hStep

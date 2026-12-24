@@ -10,7 +10,6 @@
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
-import SeLe4n.Kernel.Scheduler.ReplyWaitersOps
 
 /-! # AN3-E.5 (IPC-M09) — `cleanupPreReceiveDonation` co-location banner.
 
@@ -553,8 +552,8 @@ be reused by rewriting through this equality. -/
     removeRunnableValid st vtid = removeRunnable st vtid.val := rfl
 
 /-- WS-G4/F-P02: O(1) amortized insert via RunQueue.
-    AK1-E (I-M03): Priority is computed via `TCB.boostedPriority`
-    to honor PIP boost on wake paths (notification signal, endpoint
+    AK1-E (I-M03): Priority is computed via `TCB.priority`
+    on wake paths (notification signal, endpoint
     rendezvous, reply wake). Matches the yield/timer/switch convention
     established in AI3-A. -/
 def ensureRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
@@ -573,7 +572,7 @@ def ensureRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
         -- thread, seL4's `tcbQueued`), and the wake then changes nothing, as
         -- `enqueueRunnableOnCore` does.
         if st.runEnqueueAdmits bootCoreId tid then
-          let st' := st.runEnqueueAdmitted bootCoreId tid tcb.boostedPriority
+          let st' := st.runEnqueueAdmitted bootCoreId tid tcb.priority
           { st' with
               -- The reschedule-SGI accumulator (KSC-1): the boot-core instance
               -- of `enqueueRunnableOnCore`'s mark, so the wake paths' bridge
@@ -977,24 +976,22 @@ theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt64}
 noncomputable def storeTcbIpcState (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => (tcb.setIpcState ipcState))
 
-/-- `storeTcbIpcState` as compiled: the state's three words are read before the
+/-- `storeTcbIpcState` as compiled: the state's two words are read before the
 write, so the write is one record update for every state. -/
 def storeTcbIpcStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : ThreadIpcState) :
     Except KernelError SystemState :=
   let tag := ipcState.stateCode
   let object := ipcState.objectCode
-  let replier := ipcState.replierCode
   modifyTcb st tid (fun tcb =>
     { tcb with ipcObjectCode := if tag = 0 then tcb.ipcObjectCode else object
-               ipcStateCode := tag
-               ipcReplierCode := if tag = 6 then replier else tcb.ipcReplierCode })
+               ipcStateCode := tag })
 
 @[csimp] theorem storeTcbIpcState_eq_impl : @storeTcbIpcState = @storeTcbIpcStateImpl := by
   funext st tid ipcState
   unfold storeTcbIpcState storeTcbIpcStateImpl
   congr 1
   funext tcb
-  rcases ipcState with _ | _ | _ | _ | ⟨_, _ | _⟩ | _ <;> rfl
+  rcases ipcState with _ | _ | _ | _ | _ | _ <;> rfl
 
 /-- WS-L1/L1-C: Variant of `storeTcbIpcState` that accepts a pre-looked-up
 TCB, bypassing the internal `lookupTcb`. Use when the caller has already
@@ -2936,8 +2933,8 @@ def donateSchedContext
     -- WS-OD OD4.1: resolve the frame this donation pushes **before any store**,
     -- from the donor's own TCB, so a donation that cannot record its frame
     -- commits nothing.  The read is of the pre-state — the discipline
-    -- `donationHeadOf?` follows on the pop and `recordedReplyServer?` on the
-    -- reply leg; the donor's TCB is re-read below for the *value* the binding
+    -- `donationHeadOf?` follows on the pop;
+    -- the donor's TCB is re-read below for the *value* the binding
     -- clear updates, which is a different question from *which frame* the push
     -- records.
     match lookupTcb st clientTid with
@@ -3388,7 +3385,7 @@ which is what lets it travel through the reply path's `ipcState` rewrites on the
        | some outerTcb =>
          !outerTcb.schedContextBinding.isDonated &&
            (match outerTcb.ipcState with
-            | .blockedOnReply _ _ => true
+            | .blockedOnReply _ => true
             | _ => false))
 
 @[simp] theorem outerCallerAcceptable_none (st : SystemState)
@@ -3909,7 +3906,7 @@ theorem TCB.schedContextBinding_not_isDonated (t : TCB) :
 reply tags are those from `5` up. -/
 theorem TCB.blockedOnReply_test_eq (t : TCB) :
     (match t.ipcState with
-     | .blockedOnReply _ _ => true
+     | .blockedOnReply _ => true
      | _ => false) = decide (5 ≤ t.ipcStateCode) := by
   unfold TCB.ipcState ThreadIpcState.ofCodes
   by_cases h0 : t.ipcStateCode = 0
@@ -7888,8 +7885,8 @@ leg consumes the target's `replyObject` (`consumeCallerReply`) *before* the
 donation return runs, and `.replyRecv` has the same shape, so by the time this
 operation executes the link that would name the outer caller is gone.  It is
 therefore resolved from the **pre**-state by `replyStackOuterCaller?` and passed
-in — the discipline `recordedReplyServer?` and `replyDonationHolderHome`
-already follow in the same dispatch.
+in — the discipline `replyDonationHolderHome` already follows in the same
+dispatch.
 
 **This phase landed inert** (OD3, before OD4.1's push existed): with no context
 heading a stack, `donationHeadOf?` answers `none`, the head pop is the identity,
@@ -11153,10 +11150,6 @@ def notificationSignal (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) : 
     | some _ => .error (.invalidCapability 0)
     | none => .error .objectNotFound
 
--- AK1-E (I-M03): `notificationSignal_respects_pipBoost` correctness lemma
--- is defined in `IPC/Operations/SchedulerLemmas.lean` (downstream of this
--- file), where it can use `ensureRunnable_mem_self`.
-
 /-- Park a waiter on a notification: consume the pending badge or block the
 caller, recording it as the queue's new tail.  The queue links are
 `linkNtfnWaiter`'s; `notificationWait` runs the two.
@@ -11515,19 +11508,6 @@ theorem ensureRunnable_kindPreservingWrite (st : SystemState) (tid : SeLe4n.Thre
     kindPreservingWrite st (ensureRunnable st tid) :=
   (ensureRunnable_objectsAgreeOffRunLinks st tid).kindPreserving
     (ensureRunnable_onlyObjectsSchedulerDiffer st tid).ghostsKept
-
-/-- WS-ZA ZA4.6: `ensureRunnable` writes run-queue links alone, so it keeps every
-reply view. -/
-theorem ensureRunnable_replyViews_eq (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (ensureRunnable st tid).replyViews = st.replyViews := by
-  unfold ensureRunnable
-  split
-  · rfl
-  · split
-    · split
-      · exact SystemState.runEnqueueAdmitted_replyViews_eq _ _ _ _
-      · rfl
-    · rfl
 
 theorem ensureRunnable_objects_invExt (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : (ensureRunnable st tid).objects.invExt := by

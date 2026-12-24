@@ -1175,7 +1175,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([(srcSlot, payloadCap)])))
       |>.withObject serverCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
       |>.withObject server.toObjId (.tcb { tid := server, priority := ⟨40⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf serverCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
-      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
+      |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId)))
       |>.withObject nextSender.toObjId (.tcb { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel), ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) })
       |>.withRunnable [server, nextSender]
@@ -1286,7 +1286,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
       { tid := prevCaller, priority := ⟨39⟩,
         domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
         ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId)
     let sender : TCB :=
       { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩,
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel),
@@ -2923,7 +2923,7 @@ private def chain31SyscallReply : IO Unit := do
           ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
           replyObjectCode := SeLe4n.ReplyId.linkCode (some (SeLe4n.ReplyId.ofNat 505)),
           registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun _ => 0)
-      } (.blockedOnReply epId (some tid))))
+      } (.blockedOnReply epId)))
       -- WS-SM SM6.D: the Reply object the replier's reply cap resolves to — its
       -- caller is the blocked sender, so the live `.reply` dispatch resolves
       -- `getReply? rid → caller = 503`, unblocks that caller, and consumes the link.

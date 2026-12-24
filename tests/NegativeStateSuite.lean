@@ -1728,7 +1728,7 @@ private def runAuditCoverageChecks : IO Unit := do
   match (stCallSetup2.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
   | some (KernelObject.tcb callerTcb) =>
       -- WS-H1: blockedOnReply now carries replyTarget = some receiverId (ThreadId 8)
-      if callerTcb.ipcState = .blockedOnReply endpointId (some (SeLe4n.ThreadId.ofNat 8)) then
+      if callerTcb.ipcState = .blockedOnReply endpointId then
         IO.println "positive check passed [replyRecv setup: caller blockedOnReply]"
       else
         throw <| IO.userError s!"replyRecv setup: expected caller blockedOnReply, got {toString callerTcb.ipcState}"

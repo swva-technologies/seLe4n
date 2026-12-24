@@ -356,7 +356,7 @@ theorem cancelIpcBlocking_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact (removeFromBlockingEndpoint_mappingStage st tid e).trans
       (restoreToReadyCancelled_mappingStage _ tid)
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     exact MappingStage.of_finaliseFrameAny fun hI => FinaliseFrameAny.replyCancel st tid tcb hI hB
   | blockedOnNotification n =>
     exact MappingStage.of_finaliseFrame fun hI => FinaliseFrame.notificationCancel st tid tcb n hI hB
@@ -838,8 +838,7 @@ theorem abortPendingIpcOnEndpoint_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ
           (MappingStage.storeObject hS (lookupTcb_some_objects _ _ _ hT) rfl
             (by simp [KernelObject.objectType]))
 
-/-- A timeout: the abort, the wake, the reply-waiter unlink and the chain
-revert. -/
+/-- A timeout: the abort and the wake. -/
 theorem timeoutThread_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
@@ -849,13 +848,7 @@ theorem timeoutThread_mappingStage {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
   · cases h
   · rename_i st2 hA
     have hS := (abortPendingIpcOnEndpoint_mappingStage hA).trans (wakeThread_mappingStage st2 tid ec)
-    dsimp only at h
-    split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact hS.trans ((MappingStage.of_kindPreservingWrite
-        (fun hI => SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hI)
-        (fun _ => SystemState.unlinkReplyWaiter_kindPreservingWrite _ _ _)))
-    · rw [Except.ok.injEq] at h; subst h; exact hS
+    rw [Except.ok.injEq] at h; subst h; exact hS
 
 /-- The bound-context timeout pass: a fold of timeouts. -/
 theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.SchedContextId)

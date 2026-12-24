@@ -1259,7 +1259,7 @@ theorem sweptAndRestored_donationOwnerFrame
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLink : tcbQueueLinkIntegrity st)
     (hAcyc : tcbQueueChainAcyclic st) (hLookup : lookupTcb st v = some tcbV)
-    (hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt) :
+    (hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep) :
     donationOwnerFrame st (sweptAndRestored st v restart) := by
   have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) := lookupTcb_some_objects st v tcbV hLookup
   refine ⟨?_, ?_⟩
@@ -1271,9 +1271,9 @@ theorem sweptAndRestored_donationOwnerFrame
       intro hEq
       rw [hEq, hVObj] at hOwner
       have hx : ownerTcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hOwner)).symm
-      obtain ⟨ep, rt, hb⟩ := hBlocked
+      obtain ⟨ep, hb⟩ := hBlocked
       rw [hx] at hb
-      exact hNotReply ep rt hb
+      exact hNotReply ep hb
     obtain ⟨t1, h1, hr⟩ := sweptAndRestored_tcb_forward st v restart hInv
       owner.toObjId ownerTcb hne hOwner
     obtain ⟨qp, qpp, qn, np, nn, rfl⟩ := hr
@@ -1310,7 +1310,7 @@ theorem sweptAndRestored_replyLinkageFrame
     obtain ⟨t1, h1, hr⟩ := sweptAndRestored_tcb_forward st v restart hInv
       tid.toObjId tcb hne hTcb
     obtain ⟨qp, qpp, qn, np, nn, rfl⟩ := hr
-    exact ⟨_, h1, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩
+    exact ⟨_, h1, rfl, fun ep hb => ⟨ep, hb⟩⟩
 
 -- ============================================================================
 -- §9  The composite's endpoint reading
@@ -2010,7 +2010,7 @@ theorem sweptAndRestored_replyCallerLinkage
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLink : tcbQueueLinkIntegrity st)
     (hAcyc : tcbQueueChainAcyclic st) (hLookup : lookupTcb st v = some tcbV)
-    (hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt)
+    (hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep)
     (h : replyCallerLinkage st) :
     replyCallerLinkage (sweptAndRestored st v restart) := by
   have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) := lookupTcb_some_objects st v tcbV hLookup
@@ -2032,7 +2032,7 @@ theorem sweptAndRestored_replyCallerLinkage
     obtain ⟨r, hr, hrc⟩ := h.1.1 tid t0 rid h0 hROpre
     exact ⟨r, (hRep rid r).mpr hr, hrc⟩
   · intro rid r tid hr hrc
-    obtain ⟨t0, h0, hRO, ep, rt, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
+    obtain ⟨t0, h0, hRO, ep, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
     have hidv : tid ≠ v := by
       intro hEq
       rw [hEq, hVObj] at h0
@@ -2043,8 +2043,8 @@ theorem sweptAndRestored_replyCallerLinkage
       sweptAndRestored_tcb_forward st v restart hInv tid.toObjId t0
         (fun hEq => hidv (SeLe4n.ThreadId.toObjId_injective _ _ hEq)) h0
     obtain ⟨qp, qpp, qn, np, nn, rfl⟩ := hrw
-    exact ⟨_, h1, hRO, ep, rt, hBlk⟩
-  · intro tid tcb' ep rt hTcb' hBlk
+    exact ⟨_, h1, hRO, ep, hBlk⟩
+  · intro tid tcb' ep hTcb' hBlk
     by_cases hidv : tid = v
     · exfalso
       rw [hidv, sweptAndRestored_victim_tcb st v restart tcbV hInv hLink hAcyc hLookup] at hTcb'
@@ -2056,7 +2056,7 @@ theorem sweptAndRestored_replyCallerLinkage
           tid.toObjId tcb' hTcb'
       have hIp : tcb'.ipcState = t0.ipcState :=
         sweptAndRestored_tcb_ipcState st v restart tcbV hInv hLookup tid tcb' t0 hidv hTcb' h0
-      obtain ⟨rid, hrid⟩ := h.2 tid t0 ep rt h0 (by rw [← hIp]; exact hBlk)
+      obtain ⟨rid, hrid⟩ := h.2 tid t0 ep h0 (by rw [← hIp]; exact hBlk)
       refine ⟨rid, ?_⟩
       rcases hcase with ⟨_, qp, qpp, qn, np, nn, rfl⟩ | ⟨hEq, _⟩
       · exact hrid
@@ -2260,7 +2260,7 @@ theorem sweptAndRestored_preserves_ipcInvariantFull
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
     (hBundle : ipcInvariantFull st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt)
+    (hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep)
     (hCoh : sweptThreadQueueCoherent st v) :
     ipcInvariantFull (sweptAndRestored st v restart) := by
   obtain ⟨hIpc, hDual, hBnd, hBadge, hBlkMsg, hNoDup, hMem, hQNB, hQHB, hTimeout,
@@ -2367,7 +2367,7 @@ theorem cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull
       hBundle.queueHeadBlockedConsistent hBundle.endpointQueueTailBlockedConsistent)]
   refine sweptAndRestored_preserves_ipcInvariantFull st v _ tcbV hInv hLookup hBundle hAllBudgetsNone
     ?_ hCoh
-  intro ep rt hEq
+  intro ep hEq
   rcases hBlocked with h | h | h <;> rw [h] at hEq <;> cases hEq
 
 end SeLe4n.Kernel

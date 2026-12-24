@@ -468,7 +468,6 @@ enforced at the hardware level:
 
 **Always disabled** (entire kernel transition is atomic w.r.t. interrupts):
 - Scheduler transitions (`schedule`, `handleYield`, `timerTick`)
-- PIP propagation (`propagatePriorityInheritance`, `revertPriorityInheritance`)
 - Endpoint queue mutations (`endpointSendDual`, `endpointReceiveDual`)
 - Donation chain operations (`applyCallDonation`, `returnDonation`)
 - Notification signal/wait (`notificationSignal`, `notificationWait`)

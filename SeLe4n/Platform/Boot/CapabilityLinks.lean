@@ -821,10 +821,9 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     obtain ⟨root, hRoot, hAs⟩ := hA1 asid oid hT
     exact ⟨root, (hVs oid root).mpr hRoot, hAs⟩
   · rw [hSch'] at hMem ⊢
-    obtain ⟨t, hT, hPos, hB, hPrio⟩ := hQ tid hMem
+    obtain ⟨t, hT, hPos, hPrio⟩ := hQ tid hMem
     obtain ⟨t', hT', hw⟩ := (hA tid.toObjId).tcb_fwd hT
     exact ⟨t', hT', (TCB.proj_eq_of_withoutLinks_eq TCB.timeSlice hw).symm ▸ hPos,
-      (TCB.proj_eq_of_withoutLinks_eq TCB.pipBoost hw).trans hB,
       hPrio.trans (congrArg some (TCB.proj_eq_of_withoutLinks_eq TCB.priority hw).symm)⟩
   · have hc := hD ref ((hM ref).mp hRef)
     rw [← hA.slotCapAt ref] at hc

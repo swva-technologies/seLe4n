@@ -97,11 +97,7 @@ pop unbound.**
 The pop's result carries `replyFrameHeadHolder?`'s own second component -- the
 `boundThread` of the context the answered frame heads -- so the deschedule and the
 rebinding are two halves of one resolution rather than two readings that happen to
-agree.  That is the relation `recordedReplyServer?` was a proxy for, and the one
-HP6.8's splice falsifies: on an orphan head the context's bound thread is not the
-server the answered caller recorded, and descheduling the latter strands a
-bystander that still holds its own reservation while leaving the former runnable
-and unbudgeted. -/
+agree. -/
 theorem replyRecvPopDonation_holder_eq_frameHead (rid : SeLe4n.ReplyId)
     (target : SeLe4n.ThreadId) (st st' : SystemState)
     (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
@@ -345,7 +341,7 @@ theorem replyRecvPopDonation_preserves_objects_invExt (rid : SeLe4n.ReplyId)
 /-- **WS-RR RR2.20 / WS-RM (`v0.35.6`): the pop restores replenish-queue affinity
 consistency on every core.**
 
-The return rebinds the SchedContext from the recorded server to its original
+The return rebinds the SchedContext from its holder to its original
 owner, and the SM5.H invariant `replenishQueueAffinityConsistentOnCore` says a
 context's CBS replenishments sit on its bound thread's home core — so the return
 falsifies it from the instant it commits unless the replenishment follows the
@@ -436,8 +432,8 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
   -- ...and the same two facts for the step BOTH arms now run, proved once at
   -- the step itself rather than per core at each consumer (round 11).
   -- **Quantified over the thread** (PR #897 review): both arms deschedule the
-  -- HOLDER the pop returned, not `recordedServer`, so a helper fixed at the
-  -- latter would not apply to the step either arm runs.
+  -- HOLDER the pop returned, so a helper fixed at one thread
+  -- would not apply to the step either arm runs.
   have hDAInv : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       (descheduleAtPlacement s t).objects.invExt :=
     fun s t hInv => descheduleAtPlacement_preserves_objects_invExt s t hInv
@@ -507,8 +503,7 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
 
 /-- **WS-RR RR7.34**: the live SchedContext hand-offs, as one relation.
 
-WS-SM SM6 §4.3 and §10 and WS-SM SM5 §PIP
-all name an SM5 theorem `donation_perCore_consistent` — "if the receiver
+WS-SM SM6 §4.3 and §10 name an SM5 theorem `donation_perCore_consistent` — "if the receiver
 inherits the SC and is on a different core, the SC's CBS replenish queue
 migrates per SM5.H.4" — that existed nowhere.  The *content* did, once per
 donation path; what was missing is the statement the catalogue names, over all
@@ -580,7 +575,7 @@ inductive PerCoreDonationStep (st st' : SystemState) : Prop
       (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
       (hStep : replyRecvPopDonation rid target st = .ok (returned?, st'))
   /-- …and donates the next request's context after it. -/
-  | replyRecvPostReceive (tid recordedServer nextThread : SeLe4n.ThreadId)
+  | replyRecvPostReceive (tid nextThread : SeLe4n.ThreadId)
       (serverCore : Concurrency.CoreId) (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (u : Unit)
       (hStep : replyRecvPostReceiveDonation tid nextThread returned? st
           = .ok (u, st'))
@@ -626,7 +621,7 @@ theorem donation_perCore_consistent (st st' : SystemState)
   | replyRecvPop rid target returned? h =>
       exact replyRecvPopDonation_preserves_replenishQueueAffinityConsistent_smp
         rid target st st' returned? hObjInv hRef hCons h
-  | replyRecvPostReceive tid recordedServer nextThread serverCore returned? u h =>
+  | replyRecvPostReceive tid nextThread serverCore returned? u h =>
       exact replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_smp
         tid nextThread returned? st st' u hObjInv hCons h
   | preReceiveReturn receiver h =>
@@ -983,7 +978,7 @@ theorem endpointReceiveDualWithCapsOnCore_dequeuedNotOwner
         endpointId receiver replyId executingCore st ep sender hObjInv hEp hHead
       rw [hStep] at hBnd
       refine notDonationOwner_of_notBlockedOnReply hInv.donationOwnerValid hBnd ?_
-      intro tcb hT ep' rt hR
+      intro tcb hT ep' hR
       have hQ := (hInv.queueHeadBlockedConsistent endpointId ep sender tcb
         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).2 hHead
@@ -994,17 +989,15 @@ bundle.
 
 The second half of the split.  Three arms, each a result that already exists:
 
-* no context was returned -- the step is the recorded server's
-  priority-inheritance chain reversion alone, which
-  `propagatePipChainCrossCore_preserves_ipcInvariantFull` covers;
+* no context was returned -- the step is the rendezvous donation alone, or
+  nothing;
 * a context was returned and the receive leg dequeued a `Call` -- the shared
   rendezvous donation (WS-OD OD3.6) re-donates the new client's context, and its
   own bundle lemma discharges the donor-blocked obligation *from* the guard the
   arm branches on (`rendezvousDequeuedCall_blockedOnReply`), so the six-way
   `ipcState` case split collapses to the `Bool` the operation reads;
 * a context was returned and nothing rendezvoused -- the **holder** is
-  descheduled and then the recorded server is walked, and the deschedule writes
-  only run-queue links.
+  descheduled, which writes only run-queue links.
 
 `hReceiverNotOwner` is stated at *this* step's pre-state (the receive leg's
 committed state), not at the reply leg's: the pop no longer runs between them,
@@ -1460,7 +1453,7 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_preReturn
             hNoDon c
 
 /-- The post-receive half on a pop that handed nothing back and a receive leg that
-dequeued no `Call` is the chain walk from the recorded server, and nothing else. -/
+dequeued no `Call` is the identity. -/
 theorem replyRecvPostReceiveDonation_ok_none_eq (tid nextThread : SeLe4n.ThreadId)
     (st st' : SystemState) (u : Unit)
     (hNoCall : rendezvousDequeuedCall st nextThread = false)
@@ -1472,8 +1465,7 @@ theorem replyRecvPostReceiveDonation_ok_none_eq (tid nextThread : SeLe4n.ThreadI
   exact ((Prod.mk.inj (Except.ok.inj h)).2).symm
 
 /-- On a pop that handed nothing back and a receive leg that dequeued a `Call`, the
-post-receive half is the donation `.receive` makes (`applyRendezvousCallDonation`)
-followed by the chain walk from the recorded server. -/
+post-receive half is the donation `.receive` makes (`applyRendezvousCallDonation`). -/
 theorem replyRecvPostReceiveDonation_ok_none_call (tid nextThread : SeLe4n.ThreadId)
     (st st' : SystemState) (u : Unit)
     (hCall : rendezvousDequeuedCall st nextThread = true)
@@ -1639,9 +1631,7 @@ bracket consumer cites: the reply leg's wake is a run-queue insert
 (`endpointReplyOnCore_replenishQueueOnCore`), a pop that returns nothing is the
 identity (`replyRecvPopDonation_ok_none_eq`), the receive leg is a frame on both its
 paths (`endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_preReturn`), the
-post-receive half's never-donated arm is the chain walk, which is a frame
-(`propagatePipChainCrossCore_replenish_readings`), the receive leg's hand-off is the
-identity or another walk (`applyReceiveLegPipHandoff_cases`), and the two stagers
+post-receive half's never-donated arm writes nothing, and the two stagers
 write registers only.
 
 The post-receive half on a pop that returned nothing donates a dequeued `Call`
@@ -2082,7 +2072,7 @@ theorem endpointReplyRecvOnCore_observer_atomic
     (cnRoot : SeLe4n.ObjId) (newSender? : Option SeLe4n.ThreadId)
     (donatedSc? : Option SeLe4n.SchedContextId) (donatedOwner? : Option SeLe4n.ThreadId)
     (observed : SeLe4n.ThreadId) (installsCaps : Bool)
-    (donationServer? : Option SeLe4n.ThreadId) (redonatedSc? : Option SeLe4n.SchedContextId)
+    (redonatedSc? : Option SeLe4n.SchedContextId)
     (belowHeadReply? : Option SeLe4n.ReplyId) (outerCaller? : Option SeLe4n.ThreadId)
     (queueNeighbour? : Option SeLe4n.ThreadId)
     (redonationOldHead? donatedHead? : Option SeLe4n.ReplyId)
@@ -2090,16 +2080,15 @@ theorem endpointReplyRecvOnCore_observer_atomic
     (preReturnHead? preReturnBelowHead? : Option SeLe4n.ReplyId)
     (preReturnOuterCaller? : Option SeLe4n.ThreadId)
     (answeredFrameAbove? answeredFrameBelow? : Option SeLe4n.ReplyId)
-    -- **WS-ZA ZA4.6/ZA4.7**: and at the reply-waiter and sender-CSpace-root
-    -- arities, rather than at their defaults.
-    (rwPrev? rwNext? rwHead? : Option SeLe4n.ThreadId) (senderRoot? : Option SeLe4n.ObjId)
+    -- **WS-ZA ZA4.7**: and at the sender-CSpace-root arity, rather than at its
+    -- default.
+    (senderRoot? : Option SeLe4n.ObjId)
     (s : LockedSystemState) :
     let S := lockSet_replyRecv receiver cnRoot prevCaller endpointId newSender? donatedSc?
-      donatedOwner? (some replyId) installsCaps donationServer? redonatedSc?
+      donatedOwner? (some replyId) installsCaps redonatedSc?
       belowHeadReply? outerCaller? queueNeighbour? redonationOldHead? donatedHead?
       preReturnSc? preReturnOwner? preReturnHead? preReturnBelowHead?
-      preReturnOuterCaller? answeredFrameAbove? answeredFrameBelow?
-      rwPrev? rwNext? rwHead? senderRoot?
+      preReturnOuterCaller? answeredFrameAbove? answeredFrameBelow? senderRoot?
     let action : SystemState → SystemState × Except KernelError CapTransferSummary :=
       fun s' => match endpointReplyRecvOnCore endpointId receiver replyId prevCaller msg grant
           executingCore s' with
@@ -2592,18 +2581,6 @@ theorem storeObject_tcbOverTcb_getters {st st' : SystemState} {k : SeLe4n.ObjId}
     · rw [e, hEq, hK]
     · rw [storeObject_objects_ne st st' _ _ _ e hInv h]
 
-/-- Two stores agreeing off the reply-waiter links read every context and every
-reply alike. -/
-theorem objectsAgreeOffReplyLinks_getters {st st' : SystemState}
-    (h : SystemState.objectsAgreeOffReplyLinks st' st) :
-    (∀ s, st'.getSchedContext? s = st.getSchedContext? s) ∧
-      (∀ r, st'.getReply? r = st.getReply? r) := by
-  refine ⟨fun s => Option.ext fun sc => ?_, fun r => Option.ext fun rr => ?_⟩
-  · rw [SystemState.getSchedContext?_eq_some_iff, SystemState.getSchedContext?_eq_some_iff]
-    exact ⟨h.get_of_not_tcb' (by intro t e; cases e), h.get_of_not_tcb (by intro t e; cases e)⟩
-  · rw [SystemState.getReply?_eq_some_iff, SystemState.getReply?_eq_some_iff]
-    exact ⟨h.get_of_not_tcb' (by intro t e; cases e), h.get_of_not_tcb (by intro t e; cases e)⟩
-
 /-- The consume keeps every other reply. -/
 theorem consumeCallerReply_getReply?_ne {st st' : SystemState} {caller : SeLe4n.ThreadId}
     {rid r : SeLe4n.ReplyId} (hObjInv : st.objects.invExt) (hne : r ≠ rid)
@@ -2656,7 +2633,7 @@ theorem endpointReplyOnCore_popFrame {replier c : SeLe4n.ThreadId} {msg : IpcMes
       ((endpointReplyOnCore replier c msg core st).1.getReply? rid).map
           (fun y => (y.next, y.prev)) = (st.getReply? rid).map (fun y => (y.next, y.prev))) := by
   rcases endpointReplyOnCore_state_eq replier c msg core st with hEq |
-    ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]
     exact ⟨fun _ => rfl, fun r1 s h1 hN => ⟨r1, h1, hN⟩, fun _ _ => ⟨fun _ _ => rfl, rfl⟩⟩
   rw [hPost]
@@ -2680,15 +2657,12 @@ theorem endpointReplyOnCore_popFrame {replier c : SeLe4n.ThreadId} {msg : IpcMes
   have g2s := hW.getSchedContext?
   have g2r := hW.getReply?
   have hInvW := wakeThread_preserves_objects_invExt st' c core hInv1
-  -- the reply-waiter unlink
-  obtain ⟨g4s, g4r⟩ := objectsAgreeOffReplyLinks_getters
-    (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks pre c server)
   rcases hTail with ⟨_, hPre⟩ | ⟨rid', hRO, hRm⟩
   · subst hPre
-    have gs : ∀ s, ((wakeThread st' c core).1.unlinkReplyWaiterOpt c server).getSchedContext? s =
-        st.getSchedContext? s := fun s => by rw [g4s, g2s, g1s]
-    have gr : ∀ r, ((wakeThread st' c core).1.unlinkReplyWaiterOpt c server).getReply? r =
-        st.getReply? r := fun r => by rw [g4r, g2r, g1r]
+    have gs : ∀ s, ((wakeThread st' c core).1).getSchedContext? s =
+        st.getSchedContext? s := fun s => by rw [g2s, g1s]
+    have gr : ∀ r, ((wakeThread st' c core).1).getReply? r =
+        st.getReply? r := fun r => by rw [g2r, g1r]
     exact ⟨gs, fun r1 s h1 hN => ⟨r1, by rw [← gr]; exact h1, hN⟩,
       fun _ _ => ⟨fun r _ => gr r, by rw [gr]⟩⟩
   have hR' : rid' = rid := by
@@ -2697,9 +2671,8 @@ theorem endpointReplyOnCore_popFrame {replier c : SeLe4n.ThreadId} {msg : IpcMes
     · cases e; rfl
   subst hR'
   have g3s := removeCallerReplyFrame_getSchedContext?_eq _ _ c rid' hInvW hRm
-  refine ⟨fun s => by rw [g4s, g3s, g2s, g1s], fun r1 s h1 hN => ?_, fun s hH => ?_⟩
-  · rw [g4r] at h1
-    obtain ⟨r, hr, hrN⟩ := removeCallerReplyFrame_head_backward hInvW hRm h1 hN
+  refine ⟨fun s => by rw [g3s, g2s, g1s], fun r1 s h1 hN => ?_, fun s hH => ?_⟩
+  · obtain ⟨r, hr, hrN⟩ := removeCallerReplyFrame_head_backward hInvW hRm h1 hN
     exact ⟨r, by rw [← g1r, ← g2r]; exact hr, hrN⟩
   · have hHW : replyFrameHeadContext? (wakeThread st' c core).1 rid' = some s := by
       exact (replyFrameHeadContext?_congr (s1 := st) (s2 := (wakeThread st' c core).1) rid'
@@ -2708,9 +2681,9 @@ theorem endpointReplyOnCore_popFrame {replier c : SeLe4n.ThreadId} {msg : IpcMes
       (replyFrameAbove?_of_headContext _ rid' s hHW) (replyFrameBelow?_of_headContext _ rid' s hHW)
     have hRm' := hRm
     rw [removeCallerReplyFrame_eq, hCut] at hRm'
-    refine ⟨fun r hne => by rw [g4r, consumeCallerReply_getReply?_ne hInvW hne hRm', g2r, g1r], ?_⟩
+    refine ⟨fun r hne => by rw [consumeCallerReply_getReply?_ne hInvW hne hRm', g2r, g1r], ?_⟩
     obtain ⟨rr, _, hRr, hNr, _, _⟩ := replyFrameHeadContext?_eq_some hHW
-    rw [g4r, SystemState.consumeCallerReply_getReply?_caller_none _ c rid' rr hInvW hRr pre hRm',
+    rw [SystemState.consumeCallerReply_getReply?_caller_none _ c rid' rr hInvW hRr pre hRm',
       ← g1r, ← g2r, hRr]
     simp only [Option.map_some, Reply.consumed, hNr]
 

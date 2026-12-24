@@ -531,58 +531,6 @@ namespace Priority
 instance : ToString Priority where
   toString prio := toString prio.toNat
 
-/-- **A base priority raised by an inherited boost** — the one answer to the
-question priority inheritance asks of every scheduling decision.
-
-Priority inheritance records a raise as an `Option Priority`; a thread runs at
-the larger of its base and that raise, and an absent boost leaves the base
-alone.  The expression `⟨Nat.max base.val boost.val⟩` under a two-arm `match` was
-written out at **eight** sites — four in `effectiveSchedParams`, one each in
-`resolveEffectivePrioDeadline`'s callers, the endpoint wake, the scheduler
-invariant's bucket reading, and the frozen mirror of the run queue — which is
-this project's one-question-two-answers hazard at the size of an expression, and
-is how the frozen surface came to answer it a ninth time (`v0.35.28`).
-
-The **base is a parameter** rather than fixed at the thread's own priority,
-because it is not always the thread's: a `.bound` thread's base is its
-reservation's (`SchedContext.priority`), and a thread-owned base is its TCB's.
-Fixing it at the TCB would have covered seven of the eight sites and left the
-eighth spelling its own `match` — an abstraction that does not fit its subject
-is how a duplicate survives a de-duplication. -/
-@[inline] def raisedBy (base : Priority) : Option Priority → Priority
-  | none => base
-  | some boost => ⟨Nat.max base.val boost.val⟩
-
-/-- `raisedBy` is transparent to `simp`, so a proof that knows the boost reduces
-it exactly as it reduced the inline `match` it replaces. -/
-@[simp] theorem raisedBy_none (base : Priority) : base.raisedBy none = base := rfl
-
-@[simp] theorem raisedBy_some (base boost : Priority) :
-    base.raisedBy (some boost) = ⟨Nat.max base.val boost.val⟩ := rfl
-
-/-- WS-ZA ZA4.7: an optional priority as a scalar code, `0` for none and
-`p + 1` for `p`, so a field holding a priority boost stores no `some` cell
-(the same encoding as `ThreadId.optCode`). -/
-@[inline] def optCode : Option Priority → Nat
-  | none => 0
-  | some p => p.val + 1
-
-/-- The optional priority a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option Priority
-  | 0 => none
-  | k + 1 => some ⟨k⟩
-
-@[simp] theorem ofOptCode_optCode (o : Option Priority) : ofOptCode (optCode o) = o := by
-  cases o <;> rfl
-
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  cases n <;> rfl
-
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
-
-@[simp] theorem optCode_none : optCode none = 0 := rfl
-
-
 end Priority
 
 /-- M-03/WS-E6: Scheduling deadline for EDF (Earliest Deadline First) tie-breaking.

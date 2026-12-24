@@ -36,7 +36,7 @@ nineteen-conjunct bundle** and every core's per-core view of it, via the
 off-scheduler agreement dichotomy against their single-core counterparts (both
 spines run the same object-store sequence and diverge only in scheduler
 placement; `endpointReply`'s `replier == expected` gate is discharged by
-instantiating the single-core replier at the recorded server, since a delegated
+instantiating the single-core replier at the caller's server, since a delegated
 reply cap carries the same object-level effect).  The receive leg's pre-state
 facts are transported across the reply leg by the §9 effect characterisations
 (TCB backward transport, endpoint-slot invisibility, reply-free/one-object-reuse
@@ -67,10 +67,10 @@ theorem endpointReplyOnCore_state_eq
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState) :
     (endpointReplyOnCore replier target msg executingCore st).1 = st
-    ∨ ∃ tcb st' server pre, lookupTcb st target = some tcb
+    ∨ ∃ tcb st' pre, lookupTcb st target = some tcb
         ∧ storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st'
         ∧ (endpointReplyOnCore replier target msg executingCore st).1
-            = pre.unlinkReplyWaiterOpt target server
+            = pre
         ∧ ((tcb.replyObject = none ∧ pre = (wakeThread st' target executingCore).1)
            ∨ ∃ rid, tcb.replyObject = some rid ∧
               removeCallerReplyFrame target rid
@@ -82,10 +82,7 @@ theorem endpointReplyOnCore_state_eq
   · exact Or.inl rfl
   · next tcb hLk =>
     split
-    · next _ server? _ =>
-      -- PR #822 review 6J-lYm: the `replier == expected` gate was removed (authority
-      -- is the reply cap), and WS-ZA ZA6.34 answers a caller recording no server, so
-      -- the arm is directly the store match.
+    · -- The reply capability is the authority, so the arm is directly the store match.
       split
       · exact Or.inl rfl
       · next st' hStore =>
@@ -96,7 +93,7 @@ theorem endpointReplyOnCore_state_eq
           obtain ⟨stC, hCons⟩ := removeCallerReplyFrame_isOk
             (wakeThread st' target executingCore).1 target rid
           simp only [hCons]
-          exact Or.inr ⟨tcb, st', server?, stC, hLk, hStore, rfl, Or.inr ⟨rid, hRO, hCons⟩⟩
+          exact Or.inr ⟨tcb, st', stC, hLk, hStore, rfl, Or.inr ⟨rid, hRO, hCons⟩⟩
     · exact Or.inl rfl
 
 -- ============================================================================
@@ -110,9 +107,9 @@ theorem endpointReplyOnCore_preserves_objects_invExt
     (st : SystemState) (hObjInv : st.objects.invExt) :
     (endpointReplyOnCore replier target msg executingCore st).1.objects.invExt := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact hObjInv
-  · rw [hPost]; refine SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ ?_
+  · rw [hPost]; refine ?_
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hWake : (wakeThread st' target executingCore).1.objects.invExt :=
@@ -135,9 +132,9 @@ theorem endpointReplyOnCore_replenishQueueOnCore
     (endpointReplyOnCore replier target msg executingCore st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]
-  · rw [hPost, SystemState.unlinkReplyWaiterOpt_scheduler]
+  · rw [hPost]
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hSched : st'.scheduler = st.scheduler :=
@@ -163,9 +160,9 @@ theorem endpointReplyOnCore_preserves_ipcInvariant
     (st : SystemState) (hInv : ipcInvariant st) (hObjInv : st.objects.invExt) :
     ipcInvariant (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact hInv
-  · rw [hPost]; refine ipcInvariant_of_objectsAgreeOffRunLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server) ?_
+  · rw [hPost]; refine ?_
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hInv1 := storeTcbIpcStateAndMessage_preserves_ipcInvariant st st' target .ready (some msg)
@@ -192,16 +189,13 @@ theorem endpointReplyOnCore_preserves_ipcInvariant
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: agreement dichotomy for the cross-core reply.  Either the
 cross-core transition failed (post-state = pre-state), or the single-core
-`endpointReply` — instantiated at the **recorded server** `expected` (PR #822
-review 6J-lYm: the OnCore primitive accepts any reply-cap holder, but the
-delegated reply's *object-level effect* is that of the recorded server's reply,
-which is exactly what the single-core gate admits) — succeeds from the same
+`endpointReply` succeeds from the same
 pre-state and the two post-states agree off-scheduler. -/
 theorem endpointReplyOnCore_post_agrees
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     (endpointReplyOnCore replier target msg executingCore st).1 = st ∨
-    ∃ expected r1, endpointReply expected target msg st = .ok ((), r1) ∧
+    ∃ r1, endpointReply replier target msg st = .ok ((), r1) ∧
       OffSchedulerAgrees r1 (endpointReplyOnCore replier target msg executingCore st).1 := by
   unfold endpointReplyOnCore
   split
@@ -217,14 +211,8 @@ theorem endpointReplyOnCore_post_agrees
       | blockedOnReceive _ => left; rfl
       | blockedOnCall _ => left; rfl
       | blockedOnNotification _ => left; rfl
-      | blockedOnReply epId rt =>
+      | blockedOnReply epId =>
         simp only
-        -- WS-ZA ZA6.34: a caller recording no server is answered too; the
-        -- single-core spine admits any replier there, so the target names one.
-        obtain ⟨expected, hAuth⟩ : ∃ e, rt.all (e == ·) = true := by
-          cases rt with
-          | none => exact ⟨target, rfl⟩
-          | some e => exact ⟨e, by simp⟩
         cases hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
         | error e => left; rfl
         | ok st' =>
@@ -257,14 +245,11 @@ theorem endpointReplyOnCore_post_agrees
                 wakeThread_preserves_objects_invExt st' target executingCore hObjInv1
               obtain ⟨r1, hCons1⟩ :=
                 removeCallerReplyFrame_isOk (ensureRunnable st' target) target rid
-              refine ⟨expected, r1.unlinkReplyWaiterOpt target rt, ?_, ?_⟩
+              refine ⟨r1, ?_, ?_⟩
               · unfold endpointReply
-                simp only [if_neg hSize, hLk, hIpc,
-                  if_pos hAuth, hStore, hRO, hCons1]
-              · exact (unlinkReplyWaiterOpt_offSchedulerAgrees r1 target rt).symm.trans
-                  ((removeCallerReplyFrame_offSchedulerAgrees target rid hRel0
-                    hInvEns hInvWake hCons1 hConsOC).trans
-                    (unlinkReplyWaiterOpt_offSchedulerAgrees _ target rt))
+                simp only [if_neg hSize, hLk, hIpc, hStore, hRO, hCons1]
+              · exact removeCallerReplyFrame_offSchedulerAgrees target rid hRel0
+                  hInvEns hInvWake hCons1 hConsOC
 
 -- ============================================================================
 -- §6  SM6.D: whole-bundle + per-core bundle preservation (cross-core reply)
@@ -281,9 +266,9 @@ theorem endpointReplyOnCore_donationOwnerFrameExcept
     donationOwnerFrameExcept st
       (endpointReplyOnCore replier target msg executingCore st).1 target := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
-    hPre | ⟨expected, r1, hStep1, hAgree⟩
+    hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact donationOwnerFrameExcept.refl st target
-  · exact (endpointReply_donationOwnerFrameExcept st r1 expected target msg hObjInv
+  · exact (endpointReply_donationOwnerFrameExcept st r1 _ target msg hObjInv
       hStep1).trans (donationOwnerFrameExcept.of_objectsAgreeOffSchedulerLinks hAgree.objects)
 
 open SeLe4n.Model.SystemState in
@@ -295,9 +280,9 @@ theorem endpointReplyOnCore_sameSchedContextBindings
     sameSchedContextBindings st
       (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
-    hPre | ⟨expected, r1, hStep1, hAgree⟩
+    hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact sameSchedContextBindings.refl st
-  · refine (endpointReply_sameSchedContextBindings st r1 expected target msg hObjInv
+  · refine (endpointReply_sameSchedContextBindings st r1 _ target msg hObjInv
       hStep1).trans ?_
     exact sameSchedContextBindings.of_objectsAgreeOffSchedulerLinks hAgree.objects
 
@@ -316,10 +301,10 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner
     ipcInvariantFullExceptDonationOwner
       (endpointReplyOnCore replier target msg executingCore st).1 target := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
-    hPre | ⟨expected, r1, hStep1, hAgree⟩
+    hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact ipcInvariantFullExceptDonationOwner_of_full target hInv
   · exact ipcInvariantFullExceptDonationOwner_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointReply_preserves_ipcInvariantFullExceptDonationOwner st r1 expected target msg
+      (endpointReply_preserves_ipcInvariantFullExceptDonationOwner st r1 _ target msg
         hInv hObjInv hAllBudgetsNone hStep1)
 
 open SeLe4n.Model.SystemState in
@@ -342,10 +327,10 @@ theorem endpointReplyOnCore_preserves_ipcInvariantFull
     (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg executingCore st hObjInv with
-    hPre | ⟨expected, r1, hStep1, hAgree⟩
+    hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointReply_preserves_ipcInvariantFull st r1 expected target msg hInv hObjInv
+      (endpointReply_preserves_ipcInvariantFull st r1 _ target msg hInv hObjInv
         hAllBudgetsNone hNoDonationOwnedBy hStep1)
 
 open SeLe4n.Model.SystemState in
@@ -433,7 +418,7 @@ theorem endpointReceiveDualOnCore_post_agrees
             · rw [if_pos hAlias]; left; rfl
             rw [if_neg hAlias]
             cases hStore1 : storeTcbIpcStateAndMessage st1 sender
-                (.blockedOnReply endpointId (some receiver)) none with
+                (.blockedOnReply endpointId) none with
             | error e => left; rfl
             | ok st2 =>
               simp only
@@ -451,7 +436,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                   | error e => left; rfl
                   | ok st4 =>
                     right
-                    refine ⟨sender, st4.linkReplyWaiter sender receiver, ?_, OffSchedulerAgrees.refl _⟩
+                    refine ⟨sender, st4, ?_, OffSchedulerAgrees.refl _⟩
                     have hG : (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) = true := by
                       rw [hRid] at hLk; simpa using hLk
                     unfold endpointReceiveDual SystemState.getObject?
@@ -475,7 +460,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                 simp only [hEpRaw, hHead, hPop, hSIpc, hStore1, hStore2, hLk, Bool.false_eq_true,
                   ↓reduceIte]
         | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
-        | blockedOnReply _ _ =>
+        | blockedOnReply _ =>
           all_goals
             simp only
             cases hStore1 : storeTcbIpcStateAndMessage st1 sender .ready none with
@@ -813,15 +798,10 @@ theorem endpointReplyOnCore_tcb_backward
           (tcb'.ipcState = tcb.ipcState ∧ tcb'.pendingMessage = tcb.pendingMessage)) := by
   intro tid tcb' hTcb'
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq] at hTcb'
     exact ⟨tcb', hTcb', rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
   · rw [hPost] at hTcb'
-    obtain ⟨tcb', hTcb', hEp⟩ := SystemState.objectsAgreeOffRunLinks.getTcb?_some (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server).symm hTcb'
-    rw [← TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hEp,
-      ← TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget hEp,
-      ← TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hEp,
-      ← TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage hEp]
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st' target .ready
@@ -874,10 +854,9 @@ theorem endpointReplyOnCore_endpoint_backward
       st.objects[oid]? = some (.endpoint ep) := by
   intro oid ep hEp
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq] at hEp; exact hEp
   · rw [hPost] at hEp
-    replace hEp := (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server).get_of_not_tcb' (fun _ h => by cases h) hEp
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st' target .ready
@@ -908,18 +887,16 @@ theorem endpointReplyOnCore_preserves_replyIdEstablishFresh
     (hFresh : replyIdEstablishFresh st rid) :
     replyIdEstablishFresh (endpointReplyOnCore replier target msg executingCore st).1 rid := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact hFresh
   · rw [hPost]
     refine (fun hF => ?_) (?_ : replyIdEstablishFresh pre rid)
     · obtain ⟨⟨r, hr, hrc⟩, hUn⟩ := hF
       refine ⟨⟨r, ?_, hrc⟩, ?_⟩
-      · rw [getReply?_eq_some_iff] at hr ⊢; exact (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server).get_reply_iff.mpr hr
+      · rw [getReply?_eq_some_iff] at hr ⊢; exact hr
       · intro t tcb0 hT hS
         rw [getTcb?_eq_some_iff] at hT
-        obtain ⟨t0, h0, hE⟩ := (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server).get_tcb' hT
-        exact hUn t t0 ((getTcb?_eq_some_iff pre t t0).mpr h0)
-          (by rw [← TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply hE]; exact hS)
+        exact hUn t tcb0 ((getTcb?_eq_some_iff pre t tcb0).mpr hT) hS
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st' target .ready
@@ -993,7 +970,7 @@ theorem endpointReplyOnCore_reuse_freshens
     | blockedOnReceive _ => simp only [hIpc] at hStep; simp at hStep
     | blockedOnCall _ => simp only [hIpc] at hStep; simp at hStep
     | blockedOnNotification _ => simp only [hIpc] at hStep; simp at hStep
-    | blockedOnReply epId rt =>
+    | blockedOnReply epId =>
       simp only [hIpc] at hStep
       cases hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
       | error e => simp only [hStore] at hStep; simp at hStep
@@ -1029,7 +1006,7 @@ theorem endpointReplyOnCore_reuse_freshens
             removeCallerReplyFrame_getReply?_free _ target rid r hInvWake hRWake stC hCons
           refine ⟨r', ?_, h2, by rintro rfl; exact SeLe4n.ReplyId.ofLinkCode_ne_reserved _ hRO⟩
           rw [getReply?_eq_some_iff] at h1 ⊢
-          exact (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _).get_reply_iff.mpr h1
+          exact h1
 
 -- ============================================================================
 -- §10  WS-RR RR2 closure audit — the capability-carrying live `.receive` arm
@@ -1187,8 +1164,8 @@ theorem endpointReplyOnCore_observer_atomic
     (cnRoot : SeLe4n.ObjId) (donatedSc? : Option SeLe4n.SchedContextId)
     (donatedOwner? : Option SeLe4n.ThreadId) (observed : SeLe4n.ThreadId)
     -- WS-OD OD3.5: over **every** argument of the footprint this theorem names,
-    -- the resolved reply object included.  The three `.replyRecv`-only members
-    -- (`installsCaps`, the recorded server, the re-donated context) were
+    -- the resolved reply object included.  The `.replyRecv`-only members
+    -- (`installsCaps`, the re-donated context) were
     -- mistakenly declared here rather than on the companion below: they do not
     -- occur in `lockSet_endpointReply` at all, so the statement read as covering
     -- shapes it says nothing about while the compiler reported them unused.
@@ -1258,12 +1235,9 @@ theorem endpointReplyOnCore_preserves_schedulerInvariantBase_smp
     schedulerInvariantBase_smp
       (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact h
   · rw [hPost]
-    refine schedulerInvariantBase_smp_of_kindPreserving ?_
-      (SystemState.unlinkReplyWaiterOpt_scheduler _ _ _)
-      (SystemState.unlinkReplyWaiterOpt_kindPreservingWrite _ _ _)
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hSched : st'.scheduler = st.scheduler :=
@@ -1305,7 +1279,7 @@ theorem endpointReplyOnCore_preserves_capabilityInvariantBundle
     capabilityInvariantBundle
       (endpointReplyOnCore replier target msg executingCore st).1 := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · rw [hEq]; exact h
   · have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
@@ -1322,19 +1296,11 @@ theorem endpointReplyOnCore_preserves_capabilityInvariantBundle
     have h2 : capabilityInvariantBundle (wakeThread st' target executingCore).1 :=
       wakeThread_preserves_capabilityInvariantBundle st' target executingCore hObj' h1
     rw [hPost]
-    have hU : ∀ s, s.objects.invExt → capabilityInvariantBundle s →
-        capabilityInvariantBundle (s.unlinkReplyWaiterOpt target server) := fun s hI hB =>
-      capabilityInvariantBundle_of_kindPreserving hB
-        (SystemState.unlinkReplyWaiterOpt_cdt _ _ _)
-        (SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ hI)
-        (SystemState.unlinkReplyWaiterOpt_kindPreservingWrite _ _ _)
     rcases hTail with ⟨_, hEq⟩ | ⟨rid, _, hCons⟩
-    · rw [hEq]; exact hU _ hObjW h2
-    · exact hU _ (removeCallerReplyFrame_preserves_objects_invExt _ _ target rid hObjW hCons)
-        (capabilityInvariantBundle_of_kindPreserving h2
+    · rw [hEq]; exact h2
+    · exact capabilityInvariantBundle_of_kindPreserving h2
         (removeCallerReplyFrame_cdt_eq _ _ target rid hCons)
         (removeCallerReplyFrame_preserves_objects_invExt _ _ target rid hObjW hCons)
-        (removeCallerReplyFrame_kindPreservingWrite _ _ target rid hObjW hCons))
-
+        (removeCallerReplyFrame_kindPreservingWrite _ _ target rid hObjW hCons)
 
 end SeLe4n.Kernel

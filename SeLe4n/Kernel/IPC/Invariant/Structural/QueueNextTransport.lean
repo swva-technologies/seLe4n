@@ -1362,36 +1362,32 @@ theorem endpointReply_preserves_dualQueueSystemInvariant
       cases hIpc : tcb.ipcState with
       | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
         | blockedOnCall _ => simp [hIpc] at hStep
-      | blockedOnReply epId' rt =>
+      | blockedOnReply epId' =>
           simp only [hIpc] at hStep
-          -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
-          split at hStep
-          · -- authorized = true
-            cases hStore : storeTcbIpcStateAndMessage st target .ready (some msg) with
-            | error e => simp [hStore] at hStep
-            | ok st1 =>
-              simp only [hStore] at hStep
-              have hInv1 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                st st1 target .ready (some msg) hObjInv hStore hInv
-              have hInvER := ensureRunnable_preserves_dualQueueSystemInvariant st1 target hInv1
-              -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-              have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
-                apply ensureRunnable_objects_invExt
-                exact storeTcbIpcStateAndMessage_preserves_objects_invExt
-                  st st1 target .ready (some msg) hObjInv hStore
-              cases hRO : tcb.replyObject with
-              | none =>
-                simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-                rw [← hStep]
-                exact dualQueueSystemInvariant_of_objectsAgreeOffRunLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _)
-                  hInvER
-              | some rid =>
-                simp only [hRO] at hStep
-                obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-                exact dualQueueSystemInvariant_of_objectsAgreeOffRunLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) <|
-                  removeCallerReplyFrame_preserves_dualQueueSystemInvariant _ _ target rid
-                    hObjInvMid hInvER hRm
-          · simp at hStep
+          -- authorized = true
+          cases hStore : storeTcbIpcStateAndMessage st target .ready (some msg) with
+          | error e => simp [hStore] at hStep
+          | ok st1 =>
+            simp only [hStore] at hStep
+            have hInv1 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
+              st st1 target .ready (some msg) hObjInv hStore hInv
+            have hInvER := ensureRunnable_preserves_dualQueueSystemInvariant st1 target hInv1
+            -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
+            have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
+              apply ensureRunnable_objects_invExt
+              exact storeTcbIpcStateAndMessage_preserves_objects_invExt
+                st st1 target .ready (some msg) hObjInv hStore
+            cases hRO : tcb.replyObject with
+            | none =>
+              simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+              rw [← hStep]
+              exact 
+                hInvER
+            | some rid =>
+              simp only [hRO] at hStep
+              have hRm := hStep
+              exact removeCallerReplyFrame_preserves_dualQueueSystemInvariant _ _ target rid
+                  hObjInvMid hInvER hRm
 
 -- ---- WS-H5: storeTcbQueueLinks helper lemmas for queue invariant proofs ----
 

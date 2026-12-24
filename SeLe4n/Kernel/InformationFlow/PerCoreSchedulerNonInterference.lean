@@ -1754,8 +1754,8 @@ or left with none. -/
 theorem deferResidentElsewhere_lowEquivalent (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c)
     (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false) :
-    lowEquivalent_smp ctx observer (PriorityInheritance.deferResidentElsewhere st c) st := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    lowEquivalent_smp ctx observer (CoreDispatch.deferResidentElsewhere st c) st := by
+  unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
     split
@@ -1775,8 +1775,8 @@ theorem deferResidentElsewhere_lowEquivalent (st : SystemState) (c : CoreId)
 reads is hidden. -/
 theorem dispatchVacatedCore_lowEquivalent (st : SystemState) (c : CoreId)
     (h : schedulingPointHidden ctx observer st c) :
-    lowEquivalent_smp ctx observer (PriorityInheritance.dispatchVacatedCore st c) st := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    lowEquivalent_smp ctx observer (CoreDispatch.dispatchVacatedCore st c) st := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact lowEquivalent_smp_refl st
   · split
@@ -1789,17 +1789,17 @@ scheduling point is hidden: the vacated core's dispatch, the deferral, the
 resident record (no view's) and the released resident's poke (a flag). -/
 theorem settleResidencyOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (h : schedulingPointHidden ctx observer st c) :
-    lowEquivalent_smp ctx observer (PriorityInheritance.settleResidencyOnCore st c) st := by
+    lowEquivalent_smp ctx observer (CoreDispatch.settleResidencyOnCore st c) st := by
   have hL1 := dispatchVacatedCore_lowEquivalent st c h
   have hI1 := dispatchVacatedCore_preserves_objects_invExt c st h.objects
   have hL2 := lowEquivalent_smp_trans (deferResidentElsewhere_lowEquivalent _ c hI1
     (currentHiddenOn_of_lowEquivalent hL1 h.current) h.idle) hL1
-  unfold PriorityInheritance.settleResidencyOnCore
+  unfold CoreDispatch.settleResidencyOnCore
   dsimp only
-  generalize PriorityInheritance.deferResidentElsewhere (PriorityInheritance.dispatchVacatedCore st c) c
+  generalize CoreDispatch.deferResidentElsewhere (CoreDispatch.dispatchVacatedCore st c) c
     = st2 at hL2
   refine lowEquivalent_smp_trans ?_ hL2
-  rcases PriorityInheritance.pokeReleasedResident_cases
+  rcases CoreDispatch.pokeReleasedResident_cases
       { st2 with machine := st2.machine.setResidentOnCore c _ } c _ _ with e | ⟨q, -, e⟩ <;>
     rw [e] <;> exact fun _ => rfl
 
@@ -1810,7 +1810,7 @@ ledgers cleared. -/
 def perCoreRescheduleEntryState (st : SystemState) (c : CoreId) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) : SystemState :=
   Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-    (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+    (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c))
 
 /-- **What the reschedule entry reads, hidden**: core `c`'s current thread at
@@ -1824,7 +1824,7 @@ structure rescheduleEntryHidden (ctx : LabelingContext) (observer : IfObserver) 
     (Architecture.saveCapturedTrapFrame st c frame) ⟨coreId.toNat, hc⟩
   settle : schedulingPointHidden ctx observer
     ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c
-  activation : activationContextHidden ctx observer (PriorityInheritance.settleResidencyOnCore
+  activation : activationContextHidden ctx observer (CoreDispatch.settleResidencyOnCore
     ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c
 
 /-- **The reschedule entry's commit is invisible on every core** when what it
@@ -1857,7 +1857,7 @@ theorem perCoreRescheduleEntry_commits (coreId : UInt64) :
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c,
               Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -1884,7 +1884,7 @@ theorem secondaryKernelMain_commits (coreId : UInt64) :
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c,
               Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -2073,7 +2073,7 @@ def interruptEntryState (st : SystemState) (c : CoreId)
     (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) : SystemState :=
   Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-    (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+    (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c))
 
 /-- **What the interrupt entry reads, hidden**: core `c`'s current thread at
@@ -2086,7 +2086,7 @@ structure interruptEntryHidden (ctx : LabelingContext) (observer : IfObserver) (
   step : interruptStepHidden ctx observer (Architecture.saveCapturedTrapFrame st c frame) intId.toNat
   settle : schedulingPointHidden ctx observer
     ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c
-  activation : activationContextHidden ctx observer (PriorityInheritance.settleResidencyOnCore
+  activation : activationContextHidden ctx observer (CoreDispatch.settleResidencyOnCore
     ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c
 
 /-- **The interrupt entry's commit is invisible on every core** when what it
@@ -2121,7 +2121,7 @@ theorem interruptEntry_commits (coreId intId : UInt64) :
             let pending0 := reschedulePendingSnapshot st
             let mid := ((interruptBracket coreId intId).run st).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
               Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -2291,11 +2291,11 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
       (h : rescheduleEntryHidden ctx observer st c coreId frame) :
       PerCoreNonInterferenceStep ctx observer st (perCoreRescheduleEntryState st c coreId frame)
   | residencySettle {st : SystemState} (c : CoreId) (h : schedulingPointHidden ctx observer st c) :
-      PerCoreNonInterferenceStep ctx observer st (PriorityInheritance.settleResidencyOnCore st c)
+      PerCoreNonInterferenceStep ctx observer st (CoreDispatch.settleResidencyOnCore st c)
   | residencyDefer {st : SystemState} (c : CoreId) (hInv : st.objects.invExt)
       (hCur : currentHiddenOn ctx observer st c)
       (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false) :
-      PerCoreNonInterferenceStep ctx observer st (PriorityInheritance.deferResidentElsewhere st c)
+      PerCoreNonInterferenceStep ctx observer st (CoreDispatch.deferResidentElsewhere st c)
   | interruptEntry {st : SystemState} (c : CoreId) (coreId intId : UInt64)
       (frame : Option Architecture.InFlightContext)
       (h : interruptEntryHidden ctx observer st c coreId intId frame) :

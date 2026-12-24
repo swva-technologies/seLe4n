@@ -215,14 +215,6 @@ theorem storeEndpointBlockedCancelled (s : SystemState) (e : SeLe4n.ObjId) (q : 
       (f := cancelledEndpointWaiterTcb)
       fun _ _ => TcbStaysParked.of_noFault (TCB.pendingFault_setPendingFault _ none)).faults)
 
-/-- **One reply waiter orphaned**: its server forgotten, still reply-blocked, and
-off the server's queue. -/
-theorem orphanReplyWaiter (s : SystemState) (w x : SeLe4n.ThreadId) (hInv : s.objects.invExt) :
-    RecordsStep s (SeLe4n.Kernel.orphanReplyWaiter s w x) := by
-  have S1 := mapTcbInPlace s w (g := TCB.serverForgotten) hInv fun t _ =>
-    TcbStaysParked.of_ipc rfl rfl (.inr (.inr ⟨_, _, TCB.serverForgotten_ipcState t⟩))
-  exact S1.trans (unlinkReplyWaiter _ w x S1.invExt)
-
 end RecordsStep
 
 namespace RecordsStep
@@ -269,7 +261,6 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
       exact h.trans (of_frame (RecordsFrame.updateTcb s tid h.invExt fun _ => rfl)))
     ⟨fun s t h => h.trans (of_frame (RecordsFrame.cancelYieldTo s t h.invExt)),
      fun s c h => h.trans (of_frame (RecordsFrame.completeYieldFrom s c h.invExt))⟩
-    (fun s w x _ h _ _ _ => h.trans (orphanReplyWaiter s w x h.invExt))
     (fun s _ r c _ h _ _ _ _ => h.trans (of_frame (RecordsFrame.finaliseReplyUnheldPop s r c h.invExt)))
     (fun s _ _ _ t h _ _ _ _ => h.trans (of_frame (RecordsFrame.cutCancelledCallerHead s t h.invExt)))
     (fun s c h => h.trans (of_frame (RecordsFrame.unbindSchedContextNotification s c h.invExt)))

@@ -11,7 +11,8 @@ import SeLe4n.Kernel.SchedContext.AdmissionWord
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.ReplenishQueue
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Model.State
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
@@ -1471,12 +1472,12 @@ placement reads the written state only (`schedContextBindPerform_eq_impl`). -/
       let st2 := st1.updateTcb vThreadId.val fun t =>
         { t with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
       let bindHome := determineTargetCore st2 vThreadId.val
-      -- The insertion band, `resolveInsertPriority`'s, as the boosted priority
+      -- The insertion band, `resolveInsertPriority`'s, as the priority
       -- every arm of the resolver yields
-      -- (`resolveEffectivePrioDeadline_fst_eq_boostedPriority`): the resolver's
+      -- (`resolveEffectivePrioDeadline_fst_eq_priority`): the resolver's
       -- pair is never built.
       let insertPrio : SeLe4n.Priority := match st2.getTcb? vThreadId.val with
-        | some t => t.boostedPriority
+        | some t => t.priority
         | none => ⟨0⟩
       let st3 := if !isIdleThreadId vThreadId.val && (placedCoreOf? st2 vThreadId.val).isNone &&
           runnable && scFunded then
@@ -1499,7 +1500,7 @@ placement reads the written state only (`schedContextBindPerform_eq_impl`). -/
     | some tcb =>
       dsimp only
       rw [SystemState.updateSchedContext_eq_of_some hS]
-      simp only [resolveInsertPriority, resolveEffectivePrioDeadline_fst_eq_boostedPriority]
+      simp only [resolveInsertPriority, resolveEffectivePrioDeadline_fst_eq_priority]
       have hF : (if sc.releaseDue st.machine.timer then
             (sc.releaseReadyHead st.machine.timer).budgetRemaining.isPositive
           else sc.budgetRemaining.isPositive) =
@@ -1824,7 +1825,7 @@ def schedContextUnbind (vScId : ValidObjId) : Kernel Unit :=
           -- thread that was **queued** is removed and re-inserted at the legacy
           -- priority, which is the re-bucket the docstring always described.
           let updatedTcb := { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }
-          let legacyPrio := updatedTcb.boostedPriority
+          let legacyPrio := updatedTcb.priority
           -- The current-slot stage is a scheduler-only update of the pre-state
           -- (`v0.35.71`): its object table IS the pre-state's, definitionally,
           -- so the witness the SchedContext lookup above carries is the stage's
@@ -1898,7 +1899,7 @@ out over the same lookups. -/
               |>.markReschedulePendingOnCore runCore
           | none => st.scheduler
         let updatedTcb := { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }
-        let legacyPrio := updatedTcb.boostedPriority
+        let legacyPrio := updatedTcb.priority
         let st1 : SystemState := { st with scheduler := sched0 }
         let updatedSc := { sc with boundThreadCode := 0, isActive := false }
         let st2 := st1.rewriteObject vScId.val (KernelObject.schedContext updatedSc)
@@ -1980,8 +1981,8 @@ across a write and each is written in its slot
         let unbindHome := determineTargetCore st tid
         let runCore? := runningCoreOf? st tid
         let wasCurrent := runCore?.isSome
-        let legacyPrio := tcb.boostedPriority
-        let p0 := tcb.boostedPriority
+        let legacyPrio := tcb.priority
+        let p0 := tcb.priority
         let d0 := tcb.deadline
         let dom0 := tcb.domain
         let e0 := hasSufficientBudget st tcb
@@ -2563,7 +2564,7 @@ either the requeue and the consumed time returned now (`setConsumed`), when the
 target is homed off `c` or ranks below the caller, or the link
 (`yieldToLink`); an unschedulable target gets neither, and the consumed time is
 returned now.  The priorities compared and enqueued at are the run queues'
-(`TCB.boostedPriority`), read before any queue write. -/
+(`TCB.priority`), read before any queue write. -/
 def yieldToBound (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
     (caller t : SeLe4n.ThreadId) : SystemState :=
   let st1 := completeYieldFrom st s
@@ -2579,9 +2580,9 @@ def yieldToBound (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedCo
       | none => setConsumed st2 s caller (callOnly := true)
       | some sc =>
         if tT.isRunnable && !isIdleThreadId t && sc.budgetRemaining.isPositive then
-          if home.val != c.val || decide (tT.boostedPriority.val < cT.boostedPriority.val) then
-            setConsumed (yieldToRequeue st2 home t tT.boostedPriority) s caller (callOnly := true)
-          else yieldToLink st2 c s caller t cT.boostedPriority tT.boostedPriority
+          if home.val != c.val || decide (tT.priority.val < cT.priority.val) then
+            setConsumed (yieldToRequeue st2 home t tT.priority) s caller (callOnly := true)
+          else yieldToLink st2 c s caller t cT.priority tT.priority
         else setConsumed st2 s caller (callOnly := true)
 
 /-- The linked branch's scheduling point is core `c`'s reschedule, which never

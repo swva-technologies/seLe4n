@@ -216,10 +216,6 @@ theorem linkCallerReply_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemStat
       · exact storeObject_answerReadsKept c Za Z' _ _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (fun e => absurd e (ne_toObjId hc)) h
       · cases h
 
-theorem linkReplyWaiter_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (w s : SeLe4n.ThreadId) :
-    answerReadsKept c Z (Z.linkReplyWaiter w s) :=
-  answerReadsKept_of_agreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks Z w s)
-
 theorem removeRunnableOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState)
     (t : SeLe4n.ThreadId) (k : CoreId) : answerReadsKept c Z (removeRunnableOnCore Z t k) :=
   answerReadsKept_of_agreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks Z t k)
@@ -526,7 +522,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
       split
       · split
         · exact .refl _
-        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
+        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k) none with
         | error e => exact .refl _
         | ok Zb =>
           have hF2 := hF1.trans (storeTcbIpcStateAndMessage_answerReadsKept c Za Zb _ _ _ hs h2)
@@ -543,8 +539,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
               cases h4 : storeTcbIpcStateAndMessage Zc tid .ready _ with
               | error e => exact .refl _
               | ok Zd =>
-                exact (hF3.trans (storeTcbIpcStateAndMessage_answerReadsKept c Zc Zd _ _ _ ht h4)).trans
-                  (linkReplyWaiter_answerReadsKept c Zd sender tid)
+                exact (hF3.trans (storeTcbIpcStateAndMessage_answerReadsKept c Zc Zd _ _ _ ht h4))
       · cases h2 : storeTcbIpcStateAndMessage Za sender .ready none with
         | error e => exact .refl _
         | ok Zb =>

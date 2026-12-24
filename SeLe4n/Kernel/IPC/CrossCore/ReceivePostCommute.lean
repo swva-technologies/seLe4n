@@ -204,9 +204,9 @@ theorem applyRendezvousCallDonation_ok_ipcStateCarried {X Y : SystemState}
     exact (donateSchedContextInPlace_ipcStateCarried _ _ _ _).trans
       (ipcStateCarried_migrateSchedContextReplenishment _ _ _ _)
 
-/-- **The reply-receive's post-receive half and priority hand-off are the
+/-- **The reply-receive's post-receive half is the
 general hand-off** at the reply leg's words: whether the pop returned a
-context, its holder, and the recorded server. -/
+context, and its holder. -/
 theorem replyRecvPostReceiveDonationR_handoffG (tid d : SeLe4n.ThreadId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st S3 : SystemState) (u : Unit)
     (h : replyRecvPostReceiveDonationR tid d ret? st = .ok (u, S3)) :

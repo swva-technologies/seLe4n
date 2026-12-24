@@ -295,7 +295,7 @@ theorem lockAcquireSequence_perm (pairs : List (LockKey × AccessMode)) :
 /-- **LS1.2**: a declaration already in ascending order is its own sequence —
 what makes the sort transparent for every statically declared footprint, each
 of which carries a `_pairwise_le` theorem.  Only a footprint resolved out of
-ladder order (the PIP chain walk) is acquired in an order other than the one
+ladder order is acquired in an order other than the one
 it lists. -/
 theorem lockAcquireSequence_eq_of_pairwise_le (pairs : List (LockKey × AccessMode))
     (h : (pairs.map (·.fst)).Pairwise (· ≤ ·)) :

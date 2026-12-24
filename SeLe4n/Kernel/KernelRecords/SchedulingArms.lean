@@ -34,7 +34,6 @@ theorem runEnqueueAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runEnqueueAdmitted c t p) :=
   of_runLinkStep (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks st c t p)
-    (SystemState.runEnqueueAdmitted_replyViews_eq st c t p)
     (SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runEnqueueAdmitted_objects_invExt st c t p hInv)
 
@@ -42,7 +41,6 @@ theorem runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runRequeueOnCore c t p) :=
   of_runLinkStep (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks st c t p)
-    (_root_.SeLe4n.Kernel.runRequeueOnCore_replyViews_eq st c t p)
     (SystemState.runRequeueOnCore_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runRequeueOnCore_objects_invExt st c t p hInv)
 
@@ -183,30 +181,11 @@ theorem schedContextConsumedOnCore {s : SeLe4n.SchedContextId} {c : CoreId}
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed st s caller hInv
 
-theorem runPrependLinks_replyViews_eq (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : (st.runPrependLinks c t p).replyViews = st.replyViews := by
-  unfold SystemState.runPrependLinks; dsimp only
-  rw [SystemState.updateTcbAtCode_replyViews_eq _ _ ?h1,
-    SystemState.updateTcbAtCode_replyViews_eq _ _ ?h2,
-    SystemState.mapTcbInPlace_replyViews_eq _ _ ?h3]
-  all_goals intro x; rfl
-
-theorem runEnqueueHeadOnCore_replyViews_eq (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : (st.runEnqueueHeadOnCore c t p).replyViews = st.replyViews := by
-  unfold SystemState.runEnqueueHeadOnCore
-  split
-  · have h := SystemState.runEnqueueHeadAdmitted_objects st c t p
-    split at h
-    · exact SystemState.replyViews_congr h
-    · exact (SystemState.replyViews_congr h).trans (runPrependLinks_replyViews_eq st c t p)
-  · rfl
-
 /-- A head enqueue writes run-queue links alone. -/
 theorem runEnqueueHeadOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     RecordsFrame st (st.runEnqueueHeadOnCore c t p) :=
   of_runLinkStep (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks st c t p)
-    (runEnqueueHeadOnCore_replyViews_eq st c t p)
     (SystemState.runEnqueueHeadOnCore_onlyObjectsSchedulerDiffer st c t p)
     (SystemState.runEnqueueHeadOnCore_objects_invExt st c t p hInv)
 
@@ -488,8 +467,6 @@ theorem schedControlConfigure {core : CoreId} {vScId : SeLe4n.ValidObjId}
   rcases SchedContextOps.schedControlConfigure_ok_cases h with h | ⟨_, _, _, _, -, -, -, hM, h⟩
   · exact schedContextConfigure hInv h
   · exact (setThreadCpuAffinityWithMigration hInv hM).andThen fun h' => schedContextConfigure h' h
-
-/-! ### Priority inheritance -/
 
 end RecordsFrame
 

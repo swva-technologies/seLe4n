@@ -91,7 +91,7 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
                 have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
                 exact (of_coreFrame F1).trans (S2.trans ((of_frame F3).trans (S4.trans
-                  ((of_frame F5).trans ((of_frame F6).trans (linkReplyWaiter _ _ _ F6.invExt))))))
+                  ((of_frame F5).trans ((of_frame F6))))))
       · split
         · exact refl hInv
         · rename_i receiver _tcb st1 hPop

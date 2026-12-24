@@ -89,8 +89,7 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
           · exact refl hInv
           · split
             · rename_i st2 hR
-              exact (A2.andThen fun h => removeCallerReplyFrame h hR).andThen fun h =>
-                unlinkReplyWaiterOpt _ _ _ h
+              exact A2.andThen fun h => removeCallerReplyFrame h hR
             · exact refl hInv
     · exact refl hInv
 

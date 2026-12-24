@@ -18,10 +18,9 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallHandoff
 WS-ZA ZA6.31.  A thread that faults while its handler is not waiting is queued
 on the handler's endpoint as a caller holding its fault (`ipcFaultSend`), as
 seL4's `sendFaultIPC` queues it.  The handler's receive pops it, blocks it on
-the reply, links it to the handler's reply object, queues it on the handler's
-reply waiters, and hands the handler the fault's message
-(`endpointReceiveDualOnCore`'s call branch); the dispatch then runs the
-handler's priority walk and stages the message.  When every write stays in its
+the reply, links it to the handler's reply object, and hands the handler the fault's message
+(`endpointReceiveDualOnCore`'s call branch); the dispatch then
+stages the message.  When every write stays in its
 slot (`receiveCallTakesInPlace`), those writes are the in-place pop and four
 slot writes (`storeReceiveCallReady`), and the message is written straight
 from the queued thread's fault words into the handler's saved registers and
@@ -118,16 +117,15 @@ theorem receiveCallTakesInPlace_lendsNothing {st : SystemState}
 
 /-- The receive's writes taking a queued caller, each in its slot: the caller
 popped and blocked on the reply, the reply object linked to it, the caller
-linked to the reply object, the receiver made ready holding no message, and
-the caller queued on the receiver's reply waiters. -/
+linked to the reply object, and the receiver made ready holding no message. -/
 @[noinline] def storeReceiveCallReady (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
-    (callCallerTcb endpointId receiver)
+    (callCallerTcb endpointId)
   let s2 := (s1.modifyObject rid.toObjId (replyWithCaller s)).updateTcb s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
-  (s2.updateTcb receiver receiverReady).linkReplyWaiter s receiver
+  (s2.updateTcb receiver receiverReady)
 
 /-- **The take holds its message in one write**: the receiver made ready with
 the message is the receiver made ready without it, the message written in
@@ -144,14 +142,14 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
   generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
     = msg
   generalize (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
-      (callCallerTcb endpointId receiver)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
+      (callCallerTcb endpointId)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
       s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = X at ⊢
   have hHold : X.updateTcb receiver (callReceiverTcb msg) =
       (X.updateTcb receiver receiverReady).mapTcbInPlace receiver (holdMessage msg) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
       SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_mapTcbInPlace,
       holdMessage_receiverReady]
-  rw [hHold, linkReplyWaiter_msg]
+  rw [hHold]
 
 /-- **The receive's take of a queued fault, delivered**: the caller popped,
 blocked on the reply and linked, the receiver made ready holding no message,
@@ -188,7 +186,7 @@ theorem receiveCallMidW_ipcStateCarried (rr dn : Bool) (holder : SeLe4n.ThreadId
 
 /-- **The take leaves the receiver ready, from its TCB alone**: the
 receiver, untouched by the pop and the caller's block and link, is made ready
-in its slot and stays ready on the reply waiter queue, asking only that it has
+in its slot, asking only that it has
 a TCB on entry and is not the caller. -/
 theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (s : SeLe4n.ThreadId) (sTcb rt : TCB)
@@ -206,7 +204,7 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
   obtain ⟨x1, hx1, -⟩ := Option.map_eq_some_iff.mp hP
   generalize storePopHead st endpointId false s sTcb.queueNext = S1 at hx1
   have h1 : ipcStateHolds S1 receiver (fun _ => True) := ⟨x1, hx1, trivial⟩
-  have h2 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId receiver) hSR h1
+  have h2 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId) hSR h1
   have h3 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
     (replyWithCaller s) (fun _ => rfl)) h2
   have h4 := ipcStateHolds.updateTcb_ne
@@ -214,8 +212,7 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
   obtain ⟨x, hx, -⟩ := h4
   have h5 := ipcStateHolds_updateTcb_self (P := (· = .ready)) receiverReady hx
     (by simp only [receiverReady, TCB.ipcState_setIpcState])
-  exact ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ s receiver)) h5
+  exact h5
 
 /-- **The fault take that succeeds, delivered**: the
 caller popped, blocked on the reply and linked, the rendezvous handing off no

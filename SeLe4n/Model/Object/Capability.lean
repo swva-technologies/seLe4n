@@ -1411,14 +1411,14 @@ WS-E4/M-12: Added `blockedOnReply` for bidirectional IPC (sender waiting for rep
 WS-H1/C-01: Added `blockedOnCall` — a Call sender blocked on the send queue carries
   this state (distinct from `blockedOnSend`) so that upon dequeue the sender
   transitions to `blockedOnReply`, not `.ready`.
-WS-H1/M-02: `blockedOnReply` now carries an optional `replyTarget` recording which
-  server thread is authorized to reply, preventing confused-deputy attacks. -/
+`blockedOnReply` names no server, as seL4-MCS's `BlockedOnReply` names only the
+  reply object (`TCB.replyObject`): the reply capability alone authorizes the reply. -/
 inductive ThreadIpcState where
   | ready
   | blockedOnSend (endpoint : SeLe4n.ObjId)
   | blockedOnReceive (endpoint : SeLe4n.ObjId)
   | blockedOnNotification (notification : SeLe4n.ObjId)
-  | blockedOnReply (endpoint : SeLe4n.ObjId) (replyTarget : Option SeLe4n.ThreadId := none)
+  | blockedOnReply (endpoint : SeLe4n.ObjId)
   | blockedOnCall (endpoint : SeLe4n.ObjId)
   deriving Repr, DecidableEq
 
@@ -1432,7 +1432,7 @@ test of the stored words and builds no state view (`decEqInline`). -/
   | .blockedOnSend x, .blockedOnSend y => decide (x = y)
   | .blockedOnReceive x, .blockedOnReceive y => decide (x = y)
   | .blockedOnNotification x, .blockedOnNotification y => decide (x = y)
-  | .blockedOnReply x r, .blockedOnReply y s => decide (x = y) && decide (r = s)
+  | .blockedOnReply x, .blockedOnReply y => decide (x = y)
   | .blockedOnCall x, .blockedOnCall y => decide (x = y)
   | _, _ => false
 
@@ -1448,21 +1448,17 @@ theorem beqW_iff (a b : ThreadIpcState) : beqW a b = true ↔ a = b := by
     @instDecidableEqThreadIpcState = @decEqInline := by
   funext a b; exact Subsingleton.elim _ _
 
-/-! WS-ZA ZA4.7: a thread's IPC state as three scalar words, the form the TCB
-stores it in (`TCB.ipcObjectCode`, `TCB.ipcStateCode`, `TCB.ipcReplierCode`),
-as seL4's `thread_state` holds a state type, a blocking object and a reply
-target apart: a constructor with a payload is a heap cell, so a store of
-`.blockedOnReceive ep` or `.blockedOnReply ep (some r)` allocated on every IPC
-that blocks.  The state word is a tag (`0` ready, `1` receive, `2`
-notification, `3` call, `4` send, `5` reply with no target, `6` reply with a
-target, so a thread waits on a reply exactly when its tag is at least `5`); the
-object word is the object's id; the replier word is the reply target's id under
-tag `6`.  Marking a thread ready writes the tag alone, as seL4's
-`setThreadState` writes the state type alone.  Every state reads
-back from its words (`ofCodes_codesOr`), and a tag past `6` reads as a reply with
-a target, so every triple of words is some state.  Words a state does not read
-(the object word of `ready`, the replier word below tag `6`) are not
-compared: `codesAre` decides which state a triple stands for. -/
+/-! WS-ZA ZA4.7: a thread's IPC state as two scalar words, the form the TCB
+stores it in (`TCB.ipcObjectCode`, `TCB.ipcStateCode`), as seL4's
+`thread_state` holds a state type and a blocking object apart: a constructor
+with a payload is a heap cell, so a store of `.blockedOnReceive ep` allocated on
+every IPC that blocks.  The state word is a tag (`0` ready, `1` receive, `2`
+notification, `3` call, `4` send, `5` reply, so a thread waits on a reply exactly
+when its tag is at least `5`); the object word is the object's id.  Marking a
+thread ready writes the tag alone, as seL4's `setThreadState` writes the state
+type alone.  Every state reads back from its words (`ofCodes_codesOr`), and a tag
+past `5` reads as a reply, so every pair of words is some state.  The object word
+of `ready` is not compared: `codesAre` decides which state a pair stands for. -/
 
 /-- The object word of the state's code. -/
 @[inline] def objectCode : ThreadIpcState → UInt64
@@ -1470,7 +1466,7 @@ compared: `codesAre` decides which state a triple stands for. -/
   | .blockedOnSend e => e.word
   | .blockedOnReceive e => e.word
   | .blockedOnNotification n => n.word
-  | .blockedOnReply e _ => e.word
+  | .blockedOnReply e => e.word
   | .blockedOnCall e => e.word
 
 /-- The state word (tag) of the state's code. -/
@@ -1479,15 +1475,8 @@ compared: `codesAre` decides which state a triple stands for. -/
   | .blockedOnSend _ => 4
   | .blockedOnReceive _ => 1
   | .blockedOnNotification _ => 2
-  | .blockedOnReply _ none => 5
-  | .blockedOnReply _ (some _) => 6
+  | .blockedOnReply _ => 5
   | .blockedOnCall _ => 3
-
-/-- The replier word of the state's code: the reply target's id, and `0`
-for every other state. -/
-@[inline] def replierCode : ThreadIpcState → UInt64
-  | .blockedOnReply _ (some t) => t.word
-  | _ => 0
 
 /-- The object word `TCB.setIpcState` writes: the state's, except that `.ready`,
 whose tag reads no object word, keeps the word `k` already held (seL4's
@@ -1496,28 +1485,20 @@ whose tag reads no object word, keeps the word `k` already held (seL4's
   | .ready, k => k
   | s, _ => s.objectCode
 
-/-- The replier word `TCB.setIpcState` writes: the reply target's id for a
-reply with a target, and the word `k` already held otherwise (no other tag
-reads it). -/
-@[inline] def replierCodeOr : ThreadIpcState → UInt64 → UInt64
-  | .blockedOnReply _ (some t), _ => t.word
-  | _, k => k
-
-/-- The state three codes stand for. -/
-@[inline] def ofCodes (obj state replier : UInt64) : ThreadIpcState :=
+/-- The state two codes stand for. -/
+@[inline] def ofCodes (obj state : UInt64) : ThreadIpcState :=
   if state = 0 then .ready
   else if state = 1 then .blockedOnReceive ⟨obj⟩
   else if state = 2 then .blockedOnNotification ⟨obj⟩
   else if state = 3 then .blockedOnCall ⟨obj⟩
   else if state = 4 then .blockedOnSend ⟨obj⟩
-  else if state = 5 then .blockedOnReply ⟨obj⟩ none
-  else .blockedOnReply ⟨obj⟩ (some ⟨replier⟩)
+  else .blockedOnReply ⟨obj⟩
 
 /-- The words `TCB.setIpcState` writes stand for the state it sets, whatever
 words the record held. -/
-@[simp] theorem ofCodes_codesOr (s : ThreadIpcState) (k r : UInt64) :
-    ofCodes (s.objectCodeOr k) s.stateCode (s.replierCodeOr r) = s := by
-  rcases s with _ | _ | _ | _ | _ | _ | _ <;> first | rfl | (rename_i r; cases r <;> rfl)
+@[simp] theorem ofCodes_codesOr (s : ThreadIpcState) (k : UInt64) :
+    ofCodes (s.objectCodeOr k) s.stateCode = s := by
+  cases s <;> rfl
 
 /-- A tag that is none of `0` to `4` is a reply tag: at least `5`. -/
 theorem five_le_of_ne {c : UInt64} (h0 : ¬c = 0) (h1 : ¬c = 1) (h2 : ¬c = 2) (h3 : ¬c = 3)
@@ -1531,69 +1512,60 @@ theorem five_le_of_ne {c : UInt64} (h0 : ¬c = 0) (h1 : ¬c = 1) (h2 : ¬c = 2) 
 
 /-- A tag of at least `5` reads as reply-blocked: the tags below `5` are the
 other states. -/
-theorem ofCodes_of_five_le {obj c replier : UInt64} (h : 5 ≤ c) :
-    ∃ ep rt, ofCodes obj c replier = .blockedOnReply ep rt := by
+theorem ofCodes_of_five_le {obj c : UInt64} (h : 5 ≤ c) :
+    ∃ ep, ofCodes obj c = .blockedOnReply ep := by
   have hn := UInt64.le_iff_toNat_le.mp h
   simp only [UInt64.reduceToNat] at hn
   have ne : ∀ k : UInt64, k.toNat < 5 → c ≠ k := fun k hk e => by subst e; omega
   unfold ofCodes
   rw [if_neg (ne 0 (by decide)), if_neg (ne 1 (by decide)), if_neg (ne 2 (by decide)),
     if_neg (ne 3 (by decide)), if_neg (ne 4 (by decide))]
-  split
-  · exact ⟨_, _, rfl⟩
-  · exact ⟨_, _, rfl⟩
+  exact ⟨_, rfl⟩
 
-/-- A reply-blocked reading that names a replier has a tag of at least `6`,
-and the replier is the third word. -/
-theorem six_le_of_ofCodes_eq_some {obj c r : UInt64} {ep : SeLe4n.ObjId} {srv : SeLe4n.ThreadId}
-    (h : ofCodes obj c r = .blockedOnReply ep (some srv)) : 6 ≤ c ∧ r = srv.word := by
-  unfold ofCodes at h
-  by_cases h0 : c = 0; · simp [h0] at h
-  by_cases h1 : c = 1; · simp [h1] at h
-  by_cases h2 : c = 2; · simp [h2] at h
-  by_cases h3 : c = 3; · simp [h3] at h
-  by_cases h4 : c = 4; · simp [h4] at h
-  by_cases h5 : c = 5; · simp [h5] at h
-  rw [if_neg h0, if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5] at h
-  simp only [blockedOnReply.injEq, Option.some.injEq] at h
-  refine ⟨?_, by rw [← h.2]⟩
-  have n5 := UInt64.le_iff_toNat_le.mp (five_le_of_ne h0 h1 h2 h3 h4)
-  have e5 : c.toNat ≠ 5 := fun e => h5 (UInt64.toNat_inj.mp (by simp [e]))
-  simp only [UInt64.reduceToNat] at n5
-  exact UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.reduceToNat]; omega)
+@[simp] theorem ofCodes_zero (obj : UInt64) : ofCodes obj 0 = .ready := rfl
 
-@[simp] theorem ofCodes_zero (obj replier : UInt64) : ofCodes obj 0 replier = .ready := rfl
-
-/-- **Whether three codes stand for `s`**: the tag is `s`'s, and so is every
+/-- **Whether two codes stand for `s`**: the tag is `s`'s, and so is every
 word the tag reads. -/
-@[inline] def codesAre (obj state replier : UInt64) : ThreadIpcState → Bool
+@[inline] def codesAre (obj state : UInt64) : ThreadIpcState → Bool
   | .ready => state == 0
   | .blockedOnReceive e => state == 1 && obj == e.word
   | .blockedOnNotification e => state == 2 && obj == e.word
   | .blockedOnCall e => state == 3 && obj == e.word
-  | .blockedOnReply e none => state == 5 && obj == e.word
   | .blockedOnSend e => state == 4 && obj == e.word
-  | .blockedOnReply e (some t) =>
-      !(state == 0) && !(state == 1) && !(state == 2) && !(state == 3) && !(state == 4)
-        && !(state == 5) && obj == e.word && replier == t.word
+  | .blockedOnReply e => decide (5 ≤ state) && obj == e.word
 
-/-- Three codes stand for `s` exactly when `codesAre` says so. -/
-theorem ofCodes_eq_iff (obj state replier : UInt64) (s : ThreadIpcState) :
-    ofCodes obj state replier = s ↔ codesAre obj state replier s = true := by
+/-- Two codes stand for `s` exactly when `codesAre` says so. -/
+theorem ofCodes_eq_iff (obj state : UInt64) (s : ThreadIpcState) :
+    ofCodes obj state = s ↔ codesAre obj state s = true := by
+  have hb : ∀ k : UInt64, k.toNat < 5 → 5 ≤ state → state ≠ k := fun k hk h e => by
+    have := UInt64.le_iff_toNat_le.mp h
+    simp only [UInt64.reduceToNat] at this
+    subst e; omega
+  have e0 := hb 0 (by decide); have e1 := hb 1 (by decide); have e2 := hb 2 (by decide)
+  have e3 := hb 3 (by decide); have e4 := hb 4 (by decide)
   unfold ofCodes
-  rcases s with _ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩, _ | ⟨⟨t⟩⟩⟩ | ⟨⟨e⟩⟩
+  rcases s with _ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩ | ⟨⟨e⟩⟩
   all_goals
-    by_cases h0 : state = 0 <;> by_cases h1 : state = 1 <;> by_cases h2 : state = 2 <;>
-      by_cases h3 : state = 3 <;> by_cases h4 : state = 4 <;> by_cases h5 : state = 5 <;>
-      simp_all [codesAre]
+    by_cases h0 : state = 0
+    · simp_all [codesAre]
+    by_cases h1 : state = 1
+    · simp_all [codesAre]
+    by_cases h2 : state = 2
+    · simp_all [codesAre]
+    by_cases h3 : state = 3
+    · simp_all [codesAre]
+    by_cases h4 : state = 4
+    · simp_all [codesAre]
+    have h5 := five_le_of_ne h0 h1 h2 h3 h4
+    simp_all [codesAre]
 
-/-- Deciding which state three codes stand for compares the words its tag
+/-- Deciding which state two codes stand for compares the words its tag
 reads, so a test of a thread's state (`decide (tcb.ipcState = .ready)`) builds
 no constructor cell.  Inlined, so the state it is compared with is never built
 either: its words are read off the constructor where the test is written. -/
-@[inline] instance (priority := high) decEqOfCodes (obj state replier : UInt64)
-    (s : ThreadIpcState) : Decidable (ofCodes obj state replier = s) :=
-  decidable_of_iff (codesAre obj state replier s = true) (ofCodes_eq_iff obj state replier s).symm
+@[inline] instance (priority := high) decEqOfCodes (obj state : UInt64)
+    (s : ThreadIpcState) : Decidable (ofCodes obj state = s) :=
+  decidable_of_iff (codesAre obj state s = true) (ofCodes_eq_iff obj state s).symm
 
 end ThreadIpcState
 

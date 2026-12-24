@@ -38,28 +38,28 @@ state. -/
 theorem replyRecvAnsweringReplyLegR_written (answer : Option Architecture.FaultReplyOutcome)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (core : CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
-    (st : SystemState) (ct : TCB) (ep : SeLe4n.ObjId) (server? : Option SeLe4n.ThreadId)
+    (st : SystemState) (ct : TCB) (ep : SeLe4n.ObjId)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep server?)
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
     (hCRes : c.isReserved = false)
     (hK : replyPopRefusalCode st rid c = 0) :
     replyRecvAnsweringReplyLegR answer tid rid c msg core req target st =
       match receiveTransferCapsDone req none target
-          (replyRecvPopWritten ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c
-            (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) c)) with
+          (replyRecvPopWritten ((storeReplyLeg st c rid msg)) rid c
+            (determineTargetCore ((storeReplyLeg st c rid msg)) c)) with
       | (summary, s) =>
         .ok (replyRecvPopReturned? st rid c, replyRecvAnswerCaller answer s c summary.capInfo) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
   have hPre : replyPopRefusalPre? st rid c = none := by
     rw [← replyPopRefusalCode_eq, hK]; rfl
-  have hEq := replyOnCore_eq_storeLegAll st tid c server? ct ep rid msg core hSz hT hIpc hRO hCRes
+  have hEq := replyOnCore_eq_storeLegAll st tid c ct ep rid msg core hSz hT hIpc hRO hCRes
     hLC
-  have hPop := replyRecvPopDonation_leg_written (msg := msg) (server? := server?) hT hCRes hPre
+  have hPop := replyRecvPopDonation_leg_written (msg := msg) hT hCRes hPre
   have hPopR := replyRecvPopDonationR_eq rid c
-    ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?)
+    ((storeReplyLeg st c rid msg))
   rw [hPop] at hPopR
   unfold replyRecvAnsweringReplyLegR
   rw [hEq]
@@ -67,13 +67,13 @@ theorem replyRecvAnsweringReplyLegR_written (answer : Option Architecture.FaultR
   rw [replyRecvEntryPopRefusal?_of_code hK]
   dsimp only
   revert hPopR
-  cases replyRecvPopDonationR rid c ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) with
+  cases replyRecvPopDonationR rid c ((storeReplyLeg st c rid msg)) with
   | error es => intro h; cases h
   | ok v =>
     intro h
     cases h
     dsimp only
-    rw [replyRecvPopReturned?_leg st c ct rid msg server? hT]
+    rw [replyRecvPopReturned?_leg st c ct rid msg hT]
 
 /-! ## The step's tail on each shape -/
 
@@ -81,11 +81,9 @@ theorem replyRecvAnsweringReplyLegR_written (answer : Option Architecture.FaultR
 abbrev ReplyStepResult :=
   Except (KernelError × SystemState) (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) × SystemState)
 
-/-- **The tail of a reply-receive's reply that transfers nothing, to a caller
-whose server is recorded**: the transfer moves nothing and the caller's stage
-is the frame written over the written pop (`performReplyPopDelivered` with the
-reply-receive's pop). -/
-theorem replyRecvTail_inert (st : SystemState) (tid c server : SeLe4n.ThreadId)
+/-- As `replyRecvTail_inert`, to a caller recording no server
+(`performReplyPopDelivered`). -/
+theorem replyRecvTail_inert (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (grant : Bool) (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -98,11 +96,11 @@ theorem replyRecvTail_inert (st : SystemState) (tid c server : SeLe4n.ThreadId)
     (hI : replyTransferInert st tid ct grant = true) :
     (match receiveTransferCapsDone (replyCapRequest st tid grant) none (receiverCapTarget? st c)
         (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server)) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server))
+          ((storeReplyLeg st c rid msg)) rid c
+          (determineTargetCore ((storeReplyLeg st c rid msg))
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopDelivered st c server rid layout rf len badgeWord badged core false
+      .ok (r, performReplyPopDelivered st c rid layout rf len badgeWord badged core false
         true) := by
   have hDone : ∀ P, receiveTransferCapsDone (replyCapRequest st tid grant) none
       (receiverCapTarget? st c) P = ({ results := #[] }, P) := by
@@ -113,10 +111,8 @@ theorem replyRecvTail_inert (st : SystemState) (tid c server : SeLe4n.ThreadId)
     unfold replyTransferCaps at h2
     exact Except.ok.inj (h1.symm.trans h2)
   rw [hDone]
-  simp only [replyRecvAnswerCaller, CapTransferSummary.capInfo_empty, SystemState.unlinkReplyWaiterOpt]
-  rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
-      storeReplyRendezvous st c server rid msg from rfl,
-    storeReplyRendezvous_eq_hold _ _ _ _ _]
+  simp only [replyRecvAnswerCaller, CapTransferSummary.capInfo_empty]
+  rw [storeReplyLeg_eq_hold _ _ _ _]
   subst hMsg
   rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id,
     stageDeliveredMessage_holdMessage _ _ _
@@ -126,99 +122,9 @@ theorem replyRecvTail_inert (st : SystemState) (tid c server : SeLe4n.ThreadId)
   rw [Architecture.regMessageFrameW_eq]
   rfl
 
-/-- As `replyRecvTail_inert`, to a caller recording no server
-(`performReplyPopUnheldDelivered`). -/
-theorem replyRecvTail_inertUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (grant : Bool) (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
-    (msg : IpcMessage)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hTc : st.getTcb? c = some ct)
-    (hI : replyTransferInert st tid ct grant = true) :
-    (match receiveTransferCapsDone (replyCapRequest st tid grant) none (receiverCapTarget? st c)
-        (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none)
-            c)) with
-      | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core false
-        true) := by
-  have hDone : ∀ P, receiveTransferCapsDone (replyCapRequest st tid grant) none
-      (receiverCapTarget? st c) P = ({ results := #[] }, P) := by
-    intro P
-    have h1 := receiveTransferCaps_eq_done (replyCapRequest st tid grant) none
-      (receiverCapTarget? st c) P
-    have h2 := replyTransferCaps_of_inert st tid c grant ct hTc hI P
-    unfold replyTransferCaps at h2
-    exact Except.ok.inj (h1.symm.trans h2)
-  rw [hDone]
-  simp only [replyRecvAnswerCaller, CapTransferSummary.capInfo_empty, SystemState.unlinkReplyWaiterOpt]
-  rw [storeReplyLeg_eq_hold _ _ _ _]
-  subst hMsg
-  rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  unfold performReplyPopUnheldDelivered
-  rw [Architecture.regMessageFrameW_eq]
-  rfl
-
-/-- **The tail of a reply-receive's reply that transfers capabilities, to a
-caller whose server is recorded**: the transfer in place over the written pop,
-then the frame (`performReplyPopCapsDelivered` with the reply-receive's pop),
-from a replier whose frame asks for the count its message-info word names. -/
-theorem replyRecvTail_caps (st : SystemState) (tid c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct stcb : TCB) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
-    (msg : IpcMessage)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hTc : st.getTcb? c = some ct)
-    (hS : st.getTcb? tid = some stcb) (hRq : ReplyFrameCounted st tid) :
-    (match receiveTransferCapsDone (replyCapRequest st tid true) none (receiverCapTarget? st c)
-        (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server)) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server))
-            c)) with
-      | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
-        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
-        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
-        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
-          ct.rootNode ct.rootGuard ct.rootGuardSize
-        false true) := by
-  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
-    unfold receiverCapTarget? capTargetOf; rw [hTc]
-  have hAX := (ipcBufferReadsAgree_replyRecvPopWritten _ rid c
-      (determineTargetCore (storeReplyRendezvousReady st c server rid) c)).trans
-      (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
-  simp only [SystemState.unlinkReplyWaiterOpt]
-  rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
-      storeReplyRendezvous st c server rid msg from rfl,
-    storeReplyRendezvous_eq_hold _ _ _ _ _]
-  rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id]
-  rw [hRq stcb hS, hTgt]
-  subst hMsg
-  have hH := replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct
-    (routedExtraCaps stcb.registerContext) hAX hSz4
-  rw [receiveTransferCaps_eq_done] at hH
-  generalize receiveTransferCapsDone _ none _ _ = D at hH ⊢
-  obtain ⟨summary, s⟩ := D
-  simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hH
-  simp only [replyRecvAnswerCaller]
-  rw [hH]
-  rfl
-
 /-- As `replyRecvTail_caps`, to a caller recording no server
-(`performReplyPopUnheldCapsDelivered`). -/
-theorem replyRecvTail_capsUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
+(`performReplyPopCapsDelivered`). -/
+theorem replyRecvTail_caps (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct stcb : TCB) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -231,11 +137,11 @@ theorem replyRecvTail_capsUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
     (hS : st.getTcb? tid = some stcb) (hRq : ReplyFrameCounted st tid) :
     (match receiveTransferCapsDone (replyCapRequest st tid true) none (receiverCapTarget? st c)
         (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none)
+          ((storeReplyLeg st c rid msg)) rid c
+          (determineTargetCore ((storeReplyLeg st c rid msg))
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
+      .ok (r, performReplyPopCapsDelivered st c rid layout rf len badgeWord badged core
         stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
         stcb.rootNode stcb.rootGuard stcb.rootGuardSize
         (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
@@ -246,7 +152,6 @@ theorem replyRecvTail_capsUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
   have hAX := (ipcBufferReadsAgree_replyRecvPopWritten _ rid c
       (determineTargetCore (storeReplyLegReady st c rid) c)).trans
       (ipcBufferReadsAgree_storeReplyLegReady st c rid)
-  simp only [SystemState.unlinkReplyWaiterOpt]
   rw [storeReplyLeg_eq_hold _ _ _ _]
   rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id]
   rw [hRq stcb hS, hTgt]
@@ -285,34 +190,9 @@ theorem replyRecvFaultAnswer_eq (X : SystemState) (c : SeLe4n.ThreadId) (ct : TC
       rw [Nat.add_zero]
       exact wordAt_regMessageBody layout rf len i h)
 
-/-- **The tail of a reply-receive answering a faulted caller whose server is
-recorded**: no transfer, then the fault answered over the written pop
-(`performFaultReplyPopAnswer` with the reply-receive's pop). -/
-theorem replyRecvTail_fault (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
-    (label : Nat) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
-    (tgt : Option (TCB × Option CSpaceAddr)) (msg : IpcMessage)
-    (hMsg : msg.registers = Architecture.regMessageBody layout rf len) :
-    (match receiveTransferCapsDone none none tgt
-        (replyRecvPopWritten
-          ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c (some server)) rid c
-          (determineTargetCore
-            ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c (some server)) c)) with
-      | (summary, s) => (.ok (r, replyRecvAnswerCaller (some (Architecture.decodeFaultReply
-          tf.fault tf.context { length := msg.registers.size, extraCaps := 0, label := label }
-          msg.registers)) s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performFaultReplyPopAnswer st c server rid core ct.faultKind label ct.faultIp
-        ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-        ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) false true) := by
-  rw [receiveTransferCapsDone_none]
-  simp only [replyRecvAnswerCaller]
-  rw [replyRecvFaultAnswer_eq _ c ct tf hPF label layout rf len msg hMsg]
-  rfl
-
 /-- As `replyRecvTail_fault`, to a caller recording no server
-(`performFaultReplyPopUnheldAnswer`). -/
-theorem replyRecvTail_faultUnheld (st : SystemState) (c : SeLe4n.ThreadId)
+(`performFaultReplyPopAnswer`). -/
+theorem replyRecvTail_fault (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
     (label : Nat) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -320,13 +200,13 @@ theorem replyRecvTail_faultUnheld (st : SystemState) (c : SeLe4n.ThreadId)
     (hMsg : msg.registers = Architecture.regMessageBody layout rf len) :
     (match receiveTransferCapsDone none none tgt
         (replyRecvPopWritten
-          ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c none) rid c
+          ((storeReplyLeg st c rid IpcMessage.empty)) rid c
           (determineTargetCore
-            ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c none) c)) with
+            ((storeReplyLeg st c rid IpcMessage.empty)) c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller (some (Architecture.decodeFaultReply
           tf.fault tf.context { length := msg.registers.size, extraCaps := 0, label := label }
           msg.registers)) s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performFaultReplyPopUnheldAnswer st c rid core ct.faultKind label ct.faultIp
+      .ok (r, performFaultReplyPopAnswer st c rid core ct.faultKind label ct.faultIp
         ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
         ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) false true) := by
   rw [receiveTransferCapsDone_none]
@@ -354,26 +234,15 @@ caller's words read before the writes, so its TCB is not held across them. -/
   | some ct =>
     let inert := replyRecvCallTakeReplyInert st tid c grant
     match ct.ipcState with
-    | .blockedOnReply _ (some server) =>
+    | .blockedOnReply _ =>
       if ct.faultWords.isFault then
-        performFaultReplyPopAnswer st c server rid core ct.faultKind label ct.faultIp ct.faultSp
+        performFaultReplyPopAnswer st c rid core ct.faultKind label ct.faultIp ct.faultSp
           ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
           ct.faultX7 layout rf (Architecture.regMessageLength layout len) false true
       else if inert then
-        performReplyPopDelivered st c server rid layout rf len badgeWord badged core false true
+        performReplyPopDelivered st c rid layout rf len badgeWord badged core false true
       else
-        performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged core tid
-          ct.bufferFrame ct.bufferRights ct.ipcBuffer
-          ct.rootNode ct.rootGuard ct.rootGuardSize false true
-    | .blockedOnReply _ none =>
-      if ct.faultWords.isFault then
-        performFaultReplyPopUnheldAnswer st c rid core ct.faultKind label ct.faultIp ct.faultSp
-          ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
-          ct.faultX7 layout rf (Architecture.regMessageLength layout len) false true
-      else if inert then
-        performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core false true
-      else
-        performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged core tid
+        performReplyPopCapsOfReplier st c rid layout rf len badgeWord badged core tid
           ct.bufferFrame ct.bufferRights ct.ipcBuffer
           ct.rootNode ct.rootGuard ct.rootGuardSize false true
     | _ => st
@@ -397,7 +266,7 @@ code of what the pop hands back, read on the entry state
   | none => kErr .objectNotFound
   | some ct =>
     match ct.ipcState with
-    | .blockedOnReply _ _ =>
+    | .blockedOnReply _ =>
       match ct.replyObject with
       | none => kErr .illegalState
       | some _ =>
@@ -471,13 +340,13 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
   have hT' : st.objects[c.toObjId]? = some (.tcb ct) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   cases hI : ct.ipcState with
-  | blockedOnReply ep server? =>
+  | blockedOnReply ep =>
     dsimp only
     cases hRO : ct.replyObject with
     | none =>
       dsimp only
       unfold replyRecvAnsweringReplyLegR
-      rw [endpointReplyOnCore_noReplyObject_refused _ _ _ _ _ _ _ _ (hSzL _) (hLk _ hT) hI hRO]
+      rw [endpointReplyOnCore_noReplyObject_refused _ _ _ _ _ _ _ (hSzL _) (hLk _ hT) hI hRO]
     | some r =>
     dsimp only
     have hFr : replyRecvCallerFrameIs st c rid = true := by
@@ -499,18 +368,11 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
         rw [replyRecvCallerFaultAnswer?_of_fault st c ct tf label msg hT hPF]
         simp only [replyRecvLegMessage, Option.isSome_some, ↓reduceIte]
         rw [replyRecvAnsweringReplyLegR_written _ tid c r IpcMessage.empty core none _ st ct ep
-          server? hSzE hT' hI hRO hCRes hK]
-        cases server? with
-        | some server =>
-          rw [replyRecvTail_fault st c server r ct tf hPF label layout rf len core _ _ msg
-            (by rw [hMsg])]
-          unfold replyRecvReplyWritten
-          simp only [hT, hI, hF, ↓reduceIte]
-        | none =>
-          rw [replyRecvTail_faultUnheld st c r ct tf hPF label layout rf len core _ _ msg
-            (by rw [hMsg])]
-          unfold replyRecvReplyWritten
-          simp only [hT, hI, hF, ↓reduceIte]
+          hSzE hT' hI hRO hCRes hK]
+        rw [replyRecvTail_fault st c r ct tf hPF label layout rf len core _ _ msg
+          (by rw [hMsg])]
+        unfold replyRecvReplyWritten
+        simp only [hT, hI, hF, ↓reduceIte]
       | false =>
         have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hF
         have hNF : threadHasPendingFault st c = false := by
@@ -518,36 +380,21 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
         rw [replyRecvCallerFaultAnswer?_eq_none st c label msg hNF]
         simp only [replyRecvLegMessage, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
         rw [replyRecvAnsweringReplyLegR_written _ tid c r msg core _ _ st ct ep
-          server? hSzM hT' hI hRO hCRes hK]
+          hSzM hT' hI hRO hCRes hK]
         cases hIn : replyTransferInertW st tid ct grant with
         | true =>
-          cases server? with
-          | some server =>
-            rw [replyRecvTail_inert st tid c server r ct layout rf len badgeWord badged grant core
-              _ msg hMsg hSz4 hT (replyTransferInert_of_W hIn)]
-            unfold replyRecvReplyWritten
-            simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte]
-          | none =>
-            rw [replyRecvTail_inertUnheld st tid c r ct layout rf len badgeWord badged grant core
-              _ msg hMsg hSz4 hT (replyTransferInert_of_W hIn)]
-            unfold replyRecvReplyWritten
-            simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte]
+          rw [replyRecvTail_inert st tid c r ct layout rf len badgeWord badged grant core
+            _ msg hMsg hSz4 hT (replyTransferInert_of_W hIn)]
+          unfold replyRecvReplyWritten
+          simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte]
         | false =>
           obtain rfl := grant_of_replyTransferring hIn
           obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hIn
-          cases server? with
-          | some server =>
-            rw [replyRecvTail_caps st tid c server r ct stcb layout rf len badgeWord badged core
-              _ msg hMsg hSz4 hT hS hRq]
-            unfold replyRecvReplyWritten
-            simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte,
-              performReplyPopCapsOfReplier, hS]
-          | none =>
-            rw [replyRecvTail_capsUnheld st tid c r ct stcb layout rf len badgeWord badged core
-              _ msg hMsg hSz4 hT hS hRq]
-            unfold replyRecvReplyWritten
-            simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte,
-              performReplyPopUnheldCapsOfReplier, hS]
+          rw [replyRecvTail_caps st tid c r ct stcb layout rf len badgeWord badged core
+            _ msg hMsg hSz4 hT hS hRq]
+          unfold replyRecvReplyWritten
+          simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte,
+            performReplyPopCapsOfReplier, hS]
     · have hKb : (replyPopRefusalCode st r c != 0) = true := by simpa using hK
       rw [hKb, if_pos rfl]
       have hE : replyRecvEntryPopRefusal? st r c =
@@ -556,14 +403,14 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
         simp [hAns, hK]
       have hLC := storeLeavesIndexAndTypes_of_getTcb? hT
       unfold replyRecvAnsweringReplyLegR
-      rw [replyOnCore_eq_storeLegAll st tid c server? ct ep r _ core (hSzL _) hT' hI hRO hCRes hLC]
+      rw [replyOnCore_eq_storeLegAll st tid c ct ep r _ core (hSzL _) hT' hI hRO hCRes hLC]
       dsimp only
       rw [hE]
   | _ =>
     dsimp only
     unfold replyRecvAnsweringReplyLegR
     rw [endpointReplyOnCore_not_blocked_eq _ _ _ _ _ _ (hSzL _) (hLk _ hT)
-      (by intro ep s h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
 
 /-! ## The long reply step -/
 
@@ -584,58 +431,9 @@ theorem replyCapRequest_of_counted {st : SystemState} {tid : SeLe4n.ThreadId} {s
     simp only [senderFrameCapRequest, Bool.not_false, ↓reduceIte, Bool.false_eq_true,
       frameCapRequestOf_zero]
 
-/-- **The tail of a long reply-receive's reply, to a caller whose server is
-recorded**: the transfer in place over the written pop, then the long frame
-(`performReplyPopCapsDeliveredLong` with the reply-receive's pop); a count of
-none moves nothing. -/
-theorem replyRecvTail_capsLong (st : SystemState) (tid c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct stcb : TCB) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (grant : Bool) (core : CoreId)
-    (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (msg : IpcMessage)
-    (hMsg : msg =
-      { registers := longReplyRecvRegs rf st tid len,
-        badge := SeLe4n.Badge.opt badgeWord badged })
-    (hLen : 4 ≤ len) (hTc : st.getTcb? c = some ct)
-    (hS : st.getTcb? tid = some stcb)
-    (hReq : replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
-    (match receiveTransferCapsDone (replyCapRequest st tid grant) none (receiverCapTarget? st c)
-        (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server)) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c (some server))
-            c)) with
-      | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopCapsDeliveredLong st c server rid rf len tid badgeWord badged core
-        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
-        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
-        (if grant then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
-          ct.rootNode ct.rootGuard ct.rootGuardSize
-        false true) := by
-  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
-    unfold receiverCapTarget? capTargetOf; rw [hTc]
-  have hAX := (ipcBufferReadsAgree_replyRecvPopWritten _ rid c
-      (determineTargetCore (storeReplyRendezvousReady st c server rid) c)).trans
-      (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
-  simp only [SystemState.unlinkReplyWaiterOpt]
-  rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
-      storeReplyRendezvous st c server rid msg from rfl,
-    storeReplyRendezvous_eq_hold _ _ _ _ _]
-  rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id]
-  rw [replyCapRequest_of_counted hS hReq grant, hTgt]
-  subst hMsg
-  simp only [longReplyRecvMessage_eq]
-  have hH := replyHeldCapsLong_eq_delivered st _ c tid rf len badgeWord badged stcb ct
-    (if grant then routedExtraCaps rf else 0) hAX hLen
-  rw [receiveTransferCaps_eq_done] at hH
-  generalize receiveTransferCapsDone _ none _ _ = D at hH ⊢
-  obtain ⟨summary, s⟩ := D
-  simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hH
-  simp only [replyRecvAnswerCaller]
-  rw [hH]
-  rfl
-
 /-- As `replyRecvTail_capsLong`, to a caller recording no server
-(`performReplyPopUnheldCapsDeliveredLong`). -/
-theorem replyRecvTail_capsLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
+(`performReplyPopCapsDeliveredLong`). -/
+theorem replyRecvTail_capsLong (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct stcb : TCB) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (grant : Bool) (core : CoreId)
     (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (msg : IpcMessage)
@@ -647,11 +445,11 @@ theorem replyRecvTail_capsLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId
     (hReq : replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
     (match receiveTransferCapsDone (replyCapRequest st tid grant) none (receiverCapTarget? st c)
         (replyRecvPopWritten
-          ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c none)
+          ((storeReplyLeg st c rid msg)) rid c
+          (determineTargetCore ((storeReplyLeg st c rid msg))
             c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller none s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performReplyPopUnheldCapsDeliveredLong st c rid rf len tid badgeWord badged core
+      .ok (r, performReplyPopCapsDeliveredLong st c rid rf len tid badgeWord badged core
         stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
         stcb.rootNode stcb.rootGuard stcb.rootGuardSize
         (if grant then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
@@ -662,7 +460,6 @@ theorem replyRecvTail_capsLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId
   have hAX := (ipcBufferReadsAgree_replyRecvPopWritten _ rid c
       (determineTargetCore (storeReplyLegReady st c rid) c)).trans
       (ipcBufferReadsAgree_storeReplyLegReady st c rid)
-  simp only [SystemState.unlinkReplyWaiterOpt]
   rw [storeReplyLeg_eq_hold _ _ _ _]
   rw [determineTargetCore_msg c id _ id, replyRecvPopWritten_msg c id _ id]
   rw [replyCapRequest_of_counted hS hReq grant, hTgt]
@@ -678,40 +475,9 @@ theorem replyRecvTail_capsLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId
   rw [hH]
   rfl
 
-/-- **The tail of a long reply-receive answering a faulted caller whose server
-is recorded**: no transfer, then the fault answered over the written pop, its
-words past the fourth read from the replier's IPC buffer
-(`performFaultReplyPopAnswerLong` with the reply-receive's pop). -/
-theorem replyRecvTail_faultLong (st : SystemState) (tid c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
-    (label : Nat) (rf : SeLe4n.RegisterFile) (len : Nat) (hLen : 4 ≤ len)
-    (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
-    (tgt : Option (TCB × Option CSpaceAddr)) (msg : IpcMessage)
-    (hMsg : msg.registers = longReplyRecvRegs rf st tid len) :
-    (match receiveTransferCapsDone none none tgt
-        (replyRecvPopWritten
-          ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c (some server)) rid c
-          (determineTargetCore
-            ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c (some server)) c)) with
-      | (summary, s) => (.ok (r, replyRecvAnswerCaller (some (Architecture.decodeFaultReply
-          tf.fault tf.context { length := msg.registers.size, extraCaps := 0, label := label }
-          msg.registers)) s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performFaultReplyPopAnswerLong st c server rid core ct.faultKind label ct.faultIp
-        ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-        ct.faultX6 ct.faultX7 tid rf len false true) := by
-  rw [receiveTransferCapsDone_none]
-  simp only [replyRecvAnswerCaller]
-  have hW := ((ipcBufferReadsAgree_replyRecvPopWritten (storeFaultReplyRendezvous st c server rid)
-    rid c (determineTargetCore (storeFaultReplyRendezvous st c server rid) c)).trans
-    (ipcBufferReadsAgree_storeFaultReplyRendezvous st c server rid)).words
-  rw [hMsg]
-  exact congrArg (fun s => (Except.ok (r, s) : ReplyStepResult))
-    (faultReplyApplyOnCore_decode_eq_performFaultAnswerLong _ c ct tf hPF _ _ tid rf len
-      (replyWordOr_longReplyRecvRegs st _ tid rf len label hLen hW))
-
 /-- As `replyRecvTail_faultLong`, to a caller recording no server
-(`performFaultReplyPopUnheldAnswerLong`). -/
-theorem replyRecvTail_faultLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadId)
+(`performFaultReplyPopAnswerLong`). -/
+theorem replyRecvTail_faultLong (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
     (label : Nat) (rf : SeLe4n.RegisterFile) (len : Nat) (hLen : 4 ≤ len)
     (core : CoreId) (r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -719,13 +485,13 @@ theorem replyRecvTail_faultLongUnheld (st : SystemState) (tid c : SeLe4n.ThreadI
     (hMsg : msg.registers = longReplyRecvRegs rf st tid len) :
     (match receiveTransferCapsDone none none tgt
         (replyRecvPopWritten
-          ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c none) rid c
+          ((storeReplyLeg st c rid IpcMessage.empty)) rid c
           (determineTargetCore
-            ((storeReplyLeg st c rid IpcMessage.empty).unlinkReplyWaiterOpt c none) c)) with
+            ((storeReplyLeg st c rid IpcMessage.empty)) c)) with
       | (summary, s) => (.ok (r, replyRecvAnswerCaller (some (Architecture.decodeFaultReply
           tf.fault tf.context { length := msg.registers.size, extraCaps := 0, label := label }
           msg.registers)) s c summary.capInfo) : ReplyStepResult)) =
-      .ok (r, performFaultReplyPopUnheldAnswerLong st c rid core ct.faultKind label ct.faultIp
+      .ok (r, performFaultReplyPopAnswerLong st c rid core ct.faultKind label ct.faultIp
         ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
         ct.faultX6 ct.faultX7 tid rf len false true) := by
   rw [receiveTransferCapsDone_none]
@@ -750,22 +516,13 @@ reply-receive's written pop. -/
   match st.getTcb? c with
   | some ct =>
     match ct.ipcState with
-    | .blockedOnReply _ (some server) =>
+    | .blockedOnReply _ =>
       if ct.faultWords.isFault then
-        performFaultReplyPopAnswerLong st c server rid core ct.faultKind label ct.faultIp
+        performFaultReplyPopAnswerLong st c rid core ct.faultKind label ct.faultIp
           ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
           ct.faultX6 ct.faultX7 tid rf len false true
       else
-        performReplyPopCapsLongOfReplier st c server rid rf len tid badgeWord badged core
-          ct.bufferFrame ct.bufferRights ct.ipcBuffer
-          ct.rootNode ct.rootGuard ct.rootGuardSize grant false true
-    | .blockedOnReply _ none =>
-      if ct.faultWords.isFault then
-        performFaultReplyPopUnheldAnswerLong st c rid core ct.faultKind label ct.faultIp
-          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-          ct.faultX6 ct.faultX7 tid rf len false true
-      else
-        performReplyPopUnheldCapsLongOfReplier st c rid rf len tid badgeWord badged core
+        performReplyPopCapsLongOfReplier st c rid rf len tid badgeWord badged core
           ct.bufferFrame ct.bufferRights ct.ipcBuffer
           ct.rootNode ct.rootGuard ct.rootGuardSize grant false true
     | _ => st
@@ -827,13 +584,13 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
   have hT' : st.objects[c.toObjId]? = some (.tcb ct) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   cases hI : ct.ipcState with
-  | blockedOnReply ep server? =>
+  | blockedOnReply ep =>
     dsimp only
     cases hRO : ct.replyObject with
     | none =>
       dsimp only
       unfold replyRecvAnsweringReplyLegR
-      rw [endpointReplyOnCore_noReplyObject_refused _ _ _ _ _ _ _ _ (hSzL' _) (hLk _ hT) hI hRO]
+      rw [endpointReplyOnCore_noReplyObject_refused _ _ _ _ _ _ _ (hSzL' _) (hLk _ hT) hI hRO]
     | some r =>
     dsimp only
     have hFr : replyRecvCallerFrameIs st c rid = true := by
@@ -855,17 +612,11 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
         rw [replyRecvCallerFaultAnswer?_of_fault st c ct tf label msg hT hPF]
         simp only [replyRecvLegMessage, Option.isSome_some, ↓reduceIte]
         rw [replyRecvAnsweringReplyLegR_written _ tid c r IpcMessage.empty core none _ st ct ep
-          server? hSzE hT' hI hRO hCRes hK]
-        cases server? with
-        | some server =>
-          rw [replyRecvTail_faultLong st tid c server r ct tf hPF label rf len hLen core _ _ msg hMR]
-          unfold replyRecvReplyWrittenLong
-          simp only [hT, hI, hF, ↓reduceIte]
-        | none =>
-          rw [replyRecvTail_faultLongUnheld st tid c r ct tf hPF label rf len hLen core _ _ msg
-            hMR]
-          unfold replyRecvReplyWrittenLong
-          simp only [hT, hI, hF, ↓reduceIte]
+          hSzE hT' hI hRO hCRes hK]
+        rw [replyRecvTail_faultLong st tid c r ct tf hPF label rf len hLen core _ _ msg
+          hMR]
+        unfold replyRecvReplyWrittenLong
+        simp only [hT, hI, hF, ↓reduceIte]
       | false =>
         have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hF
         have hNF : threadHasPendingFault st c = false := by
@@ -873,20 +624,12 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
         rw [replyRecvCallerFaultAnswer?_eq_none st c label msg hNF]
         simp only [replyRecvLegMessage, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
         rw [replyRecvAnsweringReplyLegR_written _ tid c r msg core _ _ st ct ep
-          server? hSzM hT' hI hRO hCRes hK]
-        cases server? with
-        | some server =>
-          rw [replyRecvTail_capsLong st tid c server r ct stcb rf len badgeWord badged grant core
-            _ msg hMsg hLen hT hS hReq]
-          unfold replyRecvReplyWrittenLong
-          simp only [hT, hI, hF, Bool.false_eq_true, ↓reduceIte,
-            performReplyPopCapsLongOfReplier, hS]
-        | none =>
-          rw [replyRecvTail_capsLongUnheld st tid c r ct stcb rf len badgeWord badged grant core
-            _ msg hMsg hLen hT hS hReq]
-          unfold replyRecvReplyWrittenLong
-          simp only [hT, hI, hF, Bool.false_eq_true, ↓reduceIte,
-            performReplyPopUnheldCapsLongOfReplier, hS]
+          hSzM hT' hI hRO hCRes hK]
+        rw [replyRecvTail_capsLong st tid c r ct stcb rf len badgeWord badged grant core
+          _ msg hMsg hLen hT hS hReq]
+        unfold replyRecvReplyWrittenLong
+        simp only [hT, hI, hF, Bool.false_eq_true, ↓reduceIte,
+          performReplyPopCapsLongOfReplier, hS]
     · have hKb : (replyPopRefusalCode st r c != 0) = true := by simpa using hK
       rw [hKb, if_pos rfl]
       have hE : replyRecvEntryPopRefusal? st r c =
@@ -895,7 +638,7 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
         simp [hAns, hK]
       have hLC := storeLeavesIndexAndTypes_of_getTcb? hT
       unfold replyRecvAnsweringReplyLegR
-      rw [replyOnCore_eq_storeLegAll st tid c server? ct ep r _ core (hSzL' _) hT' hI hRO hCRes
+      rw [replyOnCore_eq_storeLegAll st tid c ct ep r _ core (hSzL' _) hT' hI hRO hCRes
         hLC]
       dsimp only
       rw [hE]
@@ -903,7 +646,7 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
     dsimp only
     unfold replyRecvAnsweringReplyLegR
     rw [endpointReplyOnCore_not_blocked_eq _ _ _ _ _ _ (hSzL' _) (hLk _ hT)
-      (by intro ep s h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
 
 /-! ## The receive leg, at the pop's code -/
 

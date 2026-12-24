@@ -14,7 +14,8 @@ import SeLe4n.Kernel.IPC.Invariant.FaultProgress
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.ActivateThread
@@ -206,13 +207,12 @@ reinstall it over the thread's live registers
 
 **The SGIs are read off the reschedule flags, not off the delivery.**  The
 Call chain surfaces at most one poke — the woken handler's home core — but the
-delivery can change more than one core's view: the priority-inheritance walk
-re-buckets a handler already queued elsewhere, and a passive handler's
+delivery can change more than one core's view: a passive handler's
 donation moves a replenishment queue.  Every such write raises the flag of the
 core it stales, and the entry pokes each remote core whose flag the step
 raised, exactly as `syscallDispatchCrossCoreEntry` does for the `.call` arm
 this delivery composes (KSC-1: `faultEntryDeliver_sgis_cover_diff` — the flags
-cover the whole-index diff `PriorityInheritance.computeCrossCoreSgis`, which
+cover the whole-index diff `CoreDispatch.computeCrossCoreSgis`, which
 stays as the specification); reading only the surfaced poke would leave a
 re-bucketed remote core running the wrong thread until something else woke it.
 
@@ -232,7 +232,7 @@ noncomputable def faultEntryDeliver (lctx : LabelingContext) (st : SystemState) 
       -- holder deschedule cleared the slot while the trapping thread still ran
       -- here).  There is no thread to deliver for, but the core must be handed
       -- something to resume, or the trap layer halts it.
-      let st' := PriorityInheritance.dispatchVacatedCore st c
+      let st' := CoreDispatch.dispatchVacatedCore st c
       (rescheduleSgisFromFlags pending0 st'.scheduler.reschedulePending, st')
   | some tid =>
       -- An idle thread runs the kernel's own loop at EL1 and takes no fault
@@ -240,7 +240,7 @@ noncomputable def faultEntryDeliver (lctx : LabelingContext) (st : SystemState) 
       -- attributes to one delivers nothing and the idle loop resumes.
       if isIdleThreadId tid then ([], st) else
       let st' := faultDeliveredState lctx st f ectx w c tid
-      let st'' := PriorityInheritance.scheduleLocalSuccessorFrom (some tid) st' c
+      let st'' := CoreDispatch.scheduleLocalSuccessorFrom (some tid) st' c
       (rescheduleSgisFromFlags pending0 st''.scheduler.reschedulePending, st'')
 
 /-- WS-RR RR4.23: the verified step the fault entry commits — classify, spill
@@ -327,10 +327,10 @@ state (`faultEntryDeliver_eq_state`). -/
 noncomputable def faultEntryDeliverState (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId) : SystemState :=
   match st.scheduler.currentOnCore c with
-  | none => PriorityInheritance.dispatchVacatedCore st c
+  | none => CoreDispatch.dispatchVacatedCore st c
   | some tid =>
       if isIdleThreadId tid then st else
-      PriorityInheritance.scheduleLocalSuccessorFrom (some tid)
+      CoreDispatch.scheduleLocalSuccessorFrom (some tid)
         (faultDeliveredState lctx st f ectx w c tid) c
 
 /-- A flag word raised against itself names no core. -/
@@ -410,10 +410,10 @@ theorem unknownSyscallEntryStep_eq_state (lctx : LabelingContext) (st : SystemSt
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64) (elr spsr : UInt64)
     (w : FaultRegisterWindow) (c : CoreId) : SystemState :=
   match st.scheduler.currentOnCore c with
-  | none => PriorityInheritance.dispatchVacatedCore st c
+  | none => CoreDispatch.dispatchVacatedCore st c
   | some tid =>
       if isIdleThreadId tid then st else
-      PriorityInheritance.scheduleLocalSuccessorFrom (some tid)
+      CoreDispatch.scheduleLocalSuccessorFrom (some tid)
         (faultDeliveredWords lctx st k flag w0 w1 lk elr spsr w c tid) c
 
 theorem faultEntryDeliverWords_eq (lctx : LabelingContext) (st : SystemState) (f : Fault)
@@ -499,7 +499,7 @@ theorem faultEntryDeliver_vacated (lctx : LabelingContext) (st st' : SystemState
     (faultEntryDeliver lctx st f ectx w c).2 = st' := by
   unfold faultEntryDeliver
   rw [hVac]
-  exact PriorityInheritance.dispatchVacatedCore_of_vacated st st' c hVac hR
+  exact CoreDispatch.dispatchVacatedCore_of_vacated st st' c hVac hR
 
 /-- WS-RR RR4.23: an out-of-range core id commits nothing — the FFI bound
 check, stated so a caller cannot mistake the inert arm for a delivery. -/
@@ -601,7 +601,7 @@ atomically commits `faultEntryStep` against the live kernel state, then fires
 the cross-core SGIs the diff surfaced and a `.reschedule` SGI at every core
 whose flag the residency settle raised (WS-ZA ZA6.10: a resident this entry
 released, queued on another core, wakes that core —
-`PriorityInheritance.pokeReleasedResident`) — the same read-context / read-frame /
+`CoreDispatch.pokeReleasedResident`) — the same read-context / read-frame /
 commit / fire-SGIs shape `syscallDispatchCrossCoreEntry` has, and for the
 same reason: the context read is a pure read of a boot-installed value, so it
 need not be inside the commit closure, while the delivery must be.  An entry
@@ -638,7 +638,7 @@ def faultEntry (coreId esr far : UInt64) : BaseIO Unit :=
           let pending0 := reschedulePendingSnapshot st
           let mid := faultEntryStepState lctx st ectx w coreId
           let pending := mid.scheduler.reschedulePending
-          let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+          let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
           (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
             Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
             Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -677,7 +677,7 @@ def unknownSyscallEntry (coreId esr far : UInt64) : BaseIO Unit :=
           let pending0 := reschedulePendingSnapshot st
           let mid := unknownSyscallEntryStepState lctx st ectx w coreId
           let pending := mid.scheduler.reschedulePending
-          let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+          let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
           (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
             Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
             Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -705,7 +705,7 @@ def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpCont
       -- `v0.36.40`: a core another core vacated has no thread to switch FP/SIMD
       -- state for, and dispatches a successor instead of resuming nothing.
       let res := Architecture.fpAccessOnCore st c live
-      (res.1, PriorityInheritance.dispatchVacatedCore res.2 c)
+      (res.1, CoreDispatch.dispatchVacatedCore res.2 c)
 
 /-- **WS-BP BP7.9**: what the HAL does with the switch's outcome — load the
 answered context and lift the trap, or nothing (the restore then leaves the trap
@@ -739,7 +739,7 @@ theorem fpAccessEntryStep_eq_tagged (st : SystemState) (coreId : UInt64) (c : Co
     fpAccessEntryStep st coreId live =
       (Architecture.FpAccessOutcome.ofTag (Architecture.fpAccessTagOnCore st c live)
           (Architecture.fpLoadedContext (Architecture.fpAccessStateOnCore st c live) c),
-        PriorityInheritance.dispatchVacatedCore (Architecture.fpAccessStateOnCore st c live) c) := by
+        CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore st c live) c) := by
   unfold fpAccessEntryStep
   rw [hc]
   dsimp only
@@ -760,10 +760,10 @@ core holding its live values has released them.  On a core that runs a thread
 the step schedules nothing (`fpAccessEntryStep_scheduler`); the only SGI the
 entry fires is the residency settle's (WS-ZA ZA6.10), at a core whose flag the
 settle raised because this entry released a resident queued there
-(`PriorityInheritance.pokeReleasedResident`).
+(`CoreDispatch.pokeReleasedResident`).
 
 **`v0.36.40`**: on a core another core has vacated, the step dispatches a
-successor (`PriorityInheritance.dispatchVacatedCore`), so the restore has
+successor (`CoreDispatch.dispatchVacatedCore`), so the restore has
 something to install; the entry then releases a switched-out FP owner and records
 the committed current thread on the HAL, as every entry that can change what a
 core runs does.  Both are inert on the ordinary path — the owner is the current
@@ -789,9 +789,9 @@ def fpAccessEntry (coreId : UInt64) : BaseIO Unit :=
         let tag := Architecture.fpAccessTagOnCore st c live
         let switched := Architecture.fpAccessStateOnCore st c live
         let ctx := Architecture.fpLoadedContext switched c
-        let mid := PriorityInheritance.dispatchVacatedCore switched c
+        let mid := CoreDispatch.dispatchVacatedCore switched c
         let pending := mid.scheduler.reschedulePending
-        let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+        let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
         ((tag, ctx, pending.raised post.scheduler.reschedulePending,
           Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
           Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -820,9 +820,9 @@ theorem fpAccessEntry_def (coreId : UInt64) :
               let tag := Architecture.fpAccessTagOnCore st c live
               let switched := Architecture.fpAccessStateOnCore st c live
               let ctx := Architecture.fpLoadedContext switched c
-              let mid := PriorityInheritance.dispatchVacatedCore switched c
+              let mid := CoreDispatch.dispatchVacatedCore switched c
               let pending := mid.scheduler.reschedulePending
-              let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+              let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
               ((tag, ctx, pending.raised post.scheduler.reschedulePending,
                 Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
                 Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -840,13 +840,13 @@ the per-core forms, which on the core the id names are the raw-id composition
 theorem fpAccessEntryCommitted_eq (st0 : SystemState) (coreId : UInt64) (c : CoreId)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
-    activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-      (PriorityInheritance.dispatchVacatedCore (Architecture.fpAccessStateOnCore
+    activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+      (CoreDispatch.dispatchVacatedCore (Architecture.fpAccessStateOnCore
         (Architecture.saveCapturedTrapFrame st0 c frame) c live) c) c) c =
-    activateThreadAt (PriorityInheritance.settleResidencyAt
+    activateThreadAt (CoreDispatch.settleResidencyAt
       (fpAccessEntryStep (Concurrency.saveCapturedTrapFrameAt st0 coreId frame) coreId live).2
         coreId) coreId := by
-  simp only [Concurrency.saveCapturedTrapFrameAt, PriorityInheritance.settleResidencyAt,
+  simp only [Concurrency.saveCapturedTrapFrameAt, CoreDispatch.settleResidencyAt,
     activateThreadAt, hc, fpAccessEntryStep_eq_tagged _ coreId c live hc]
 
 /-- **WS-BP BP7.9**: on a core that runs a thread, the FP/SIMD access schedules
@@ -862,7 +862,7 @@ theorem fpAccessEntryStep_scheduler (st : SystemState) (coreId : UInt64)
   rw [hC]
   dsimp only
   have hS := Architecture.fpAccessOnCore_scheduler st c live
-  rw [PriorityInheritance.dispatchVacatedCore_of_current _ c tid
+  rw [CoreDispatch.dispatchVacatedCore_of_current _ c tid
     (by rw [hS]; exact hCur)]
   exact hS
 
@@ -882,7 +882,7 @@ theorem fpAccessEntryStep_vacated (st st' : SystemState) (coreId : UInt64)
   have hInert : Architecture.fpAccessOnCore st c live = (.inert, st) := by
     simp [Architecture.fpAccessOnCore, hVac]
   rw [hInert]
-  exact PriorityInheritance.dispatchVacatedCore_of_vacated st st' c hVac hR
+  exact CoreDispatch.dispatchVacatedCore_of_vacated st st' c hVac hR
 
 /-- WS-RR RR4.23 structural marker: `faultEntry` unfolds to the atomic commit
 of the verified step followed by the SGI firing.
@@ -923,7 +923,7 @@ theorem faultEntry_def (coreId esr far : UInt64) :
                 let pending0 := reschedulePendingSnapshot st
                 let mid := faultEntryStepState lctx st ectx w coreId
                 let pending := mid.scheduler.reschedulePending
-                let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+                let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
                 (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
                   Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
                   Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -953,7 +953,7 @@ theorem unknownSyscallEntry_def (coreId esr far : UInt64) :
                 let pending0 := reschedulePendingSnapshot st
                 let mid := unknownSyscallEntryStepState lctx st ectx w coreId
                 let pending := mid.scheduler.reschedulePending
-                let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+                let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
                 (((pending0.raised pending).union (pending.raised post.scheduler.reschedulePending),
                   Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
                   Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
@@ -977,15 +977,15 @@ theorem faultEntryCommitted_eq (lctx : LabelingContext) (st0 : SystemState) (cor
     (c : CoreId) (frame : Architecture.InFlightContext) (ectx : ExceptionContext)
     (w : FaultRegisterWindow) (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (faultEntryStepState lctx (Architecture.saveCapturedTrapFrame st0 c (some frame))
           ectx w coreId) c) c)) =
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st0 coreId (some frame))
           ectx w coreId).2 coreId) coreId)) := by
   rw [faultEntryStep_eq_state]
-  simp only [Concurrency.saveCapturedTrapFrameAt, PriorityInheritance.settleResidencyAt,
+  simp only [Concurrency.saveCapturedTrapFrameAt, CoreDispatch.settleResidencyAt,
     activateThreadAt, hc]
 
 /-- …and the word of flags it fires from names the specification's SGIs: the
@@ -1005,15 +1005,15 @@ theorem unknownSyscallEntryCommitted_eq (lctx : LabelingContext) (st0 : SystemSt
     (ectx : ExceptionContext) (w : FaultRegisterWindow)
     (hc : Concurrency.coreIdOfUInt64? coreId = some c) :
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (unknownSyscallEntryStepState lctx (Architecture.saveCapturedSyscallFrame st0 c (some frame))
           ectx w coreId) c) c)) =
     Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx (Concurrency.saveCapturedSyscallFrameAt st0 coreId (some frame))
           ectx w coreId).2 coreId) coreId)) := by
   rw [unknownSyscallEntryStep_eq_state]
-  simp only [Concurrency.saveCapturedSyscallFrameAt, PriorityInheritance.settleResidencyAt,
+  simp only [Concurrency.saveCapturedSyscallFrameAt, CoreDispatch.settleResidencyAt,
     activateThreadAt, hc]
 
 theorem unknownSyscallEntry_sgis_eq_raised (lctx : LabelingContext) (st : SystemState)
@@ -1046,7 +1046,7 @@ theorem faultEntryDeliver_not_dispatchable (lctx : LabelingContext) (st : System
   simp only [hCur, hNI, Bool.false_eq_true, ↓reduceIte]
   have hD : ¬ dispatchableOnCore (faultDeliveredState lctx st f ectx w c tid) tid c :=
     faultDeliverOnCoreChecked_not_dispatchable lctx _ tid f _ c
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i stH hH

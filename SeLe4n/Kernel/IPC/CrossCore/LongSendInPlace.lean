@@ -359,8 +359,8 @@ theorem ipcBufferReadsAgree_enqueueRunnableOnCore (st : SystemState) (c : Concur
       generalize st.modifyObject t.toObjId
         (SystemState.mapTcbObject fun t => t.setIpcState .ready) = s1 at a1
       have a2 := ipcBufferReadsAgree_of_offRunLinks
-        (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks s1 c t tcb.boostedPriority)
-        (SystemState.runEnqueueAdmitted_machine s1 c t tcb.boostedPriority)
+        (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks s1 c t tcb.priority)
+        (SystemState.runEnqueueAdmitted_machine s1 c t tcb.priority)
       exact (ipcBufferReadsAgree.of_eq rfl rfl).trans (a2.trans a1)
   · exact .refl _
 

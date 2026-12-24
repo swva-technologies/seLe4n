@@ -65,7 +65,7 @@ theorem storeCallRendezvousReady_ready_of_tcb (st : SystemState) (endpointId : S
     ipcStateHolds.of_carried (ipcStateCarried_of_agree hA3) ⟨_, hT2, hR2⟩
   generalize enqueueRunnableOnCore (S1.updateTcb r receiverReady)
     (determineTargetCore (S1.updateTcb r receiverReady) r) r = S3 at h3
-  have h4 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId r) hCR h3
+  have h4 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId) hCR h3
   have h5 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
     (replyWithCaller caller) (fun _ => rfl)) h4
   have h6 := ipcStateHolds.updateTcb_ne
@@ -74,8 +74,7 @@ theorem storeCallRendezvousReady_ready_of_tcb (st : SystemState) (endpointId : S
     (fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)) h6
   have h8 := ipcStateHolds.of_carried
     (ipcStateCarried_of_agree (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core)) h7
-  exact ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ caller r)) h8
+  exact h8
 
 /-- **The fault's linking Call, delivered in place**: the donating rendezvous
 where the handler holds no context and the faulting thread runs on one, the

@@ -21,7 +21,7 @@ matching its current thread (`perCoreTimerTickEntryState_preserves_contextMatche
 namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance
+open SeLe4n.Kernel.CoreDispatch
 open SeLe4n.Model.SystemState (RunQueueStage)
 
 /-! ## The drain -/
@@ -90,8 +90,8 @@ theorem storeObject_written {st st' : SystemState} {w : SeLe4n.ThreadId} {obj : 
 end savedRegsKeptExcept
 
 /-- **A thread's timeout writes that thread alone**: the queue removal writes
-links, the abort stores the thread itself, the wake and the reply-waiter unlink
-write links, and the revert writes boost codes. -/
+links, the abort stores the thread itself, and the wake
+writes links. -/
 theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
@@ -109,15 +109,8 @@ theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
         (.storeObject_written (endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hR) rfl hS)
     have hW : savedRegsKeptExcept (· = tid) st2 (wakeThread st2 tid ec).1 :=
       (savedRegsUnwritten.of_wakeThread st2 tid ec hI2).kept
-    have hIW := wakeThread_preserves_objects_invExt st2 tid ec hI2
-    dsimp only at h
-    split at h
-    · rename_i serverId _
-      cases h
-      exact (hA.trans hW).trans
-        ((savedRegsUnwritten.of_unlinkReplyWaiter _ tid serverId hIW).kept)
-    · cases h
-      exact hA.trans hW
+    cases h
+    exact hA.trans hW
 
 /-- **The timeout pass writes the context's bound thread alone.** -/
 theorem timeoutBlockedThreads_savedRegsKeptExcept (st : SystemState)
@@ -439,7 +432,7 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreI
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (d : CoreId) (hd : d ≠ c) (h : contextMatchesCurrentOnCore st d) :
     contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) d := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
@@ -455,7 +448,7 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreI
   have hUf := currentsUnique_of_dequeuedUnique
     (StAll.2 E.objInv E.refined (StAll.1.links E.objInv E.refined).2 E.dequeued)
   rw [hAt] at hRef hBi hAff
-  simp only [activateThreadAt, PriorityInheritance.settleResidencyAt,
+  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc] at hUf ⊢
   generalize Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame = S
     at hSc ES hRef hBi hAff hUf

@@ -303,14 +303,8 @@ theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : B
     have hA := abortPendingIpcOnEndpoint_stepCovers e hInv hAbort
     have hI2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
     have hW := (wakeThread_stepCovers e st2 tid ec hI2).1
-    dsimp only at h
-    split at h
-    · rename_i serverId _
-      cases h
-      exact stepCovers_trans hA (stepCovers_trans hW
-        (unlinkReplyWaiter_stepCovers e _ tid serverId))
-    · cases h
-      exact stepCovers_trans hA hW
+    cases h
+    exact stepCovers_trans hA hW
 
 /-- **The timeout pass covers**: a fold of thread timeouts, each covering under
 the store invariant, which each keeps. -/
@@ -717,7 +711,7 @@ theorem perCoreTimerTickStep_sgis_cover_diff (st : SystemState) (coreId : UInt64
     (hId : ∀ oid (tcb : TCB), (perCoreTimerTickStep st coreId).1.getObject? oid = some (.tcb tcb) →
       tcb.tid.toObjId = oid)
     {d : CoreId} {k : SgiKind}
-    (hMem : (d, k) ∈ PriorityInheritance.computeCrossCoreSgis st (perCoreTimerTickStep st coreId).1
+    (hMem : (d, k) ∈ CoreDispatch.computeCrossCoreSgis st (perCoreTimerTickStep st coreId).1
       ⟨coreId.toNat, h⟩) :
     (perCoreTimerTickStep st coreId).2.get d = true ∨
       st.scheduler.reschedulePendingOnCore d = true := by

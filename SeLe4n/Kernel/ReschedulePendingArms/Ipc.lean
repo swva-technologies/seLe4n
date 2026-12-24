@@ -26,28 +26,6 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
 /-! ### The TCB and endpoint writes -/
 
-/-- WS-ZA ZA4.6: linking a thread onto, or unlinking it from, a server's
-reply-waiter queue writes reply links alone, which carry no scheduling key. -/
-theorem linkReplyWaiter_stepCovers (e : CoreId) (st : SystemState) (w s : SeLe4n.ThreadId) :
-    stepCovers e st (st.linkReplyWaiter w s) :=
-  stepCovers_of_keys_sched
-    (keyInputsEq_of_objectsAgreeOffReplyLinks (SystemState.linkReplyWaiter_objectsAgreeOffReplyLinks _ _ _))
-    (SystemState.linkReplyWaiter_scheduler _ _ _)
-
-theorem unlinkReplyWaiter_stepCovers (e : CoreId) (st : SystemState) (w s : SeLe4n.ThreadId) :
-    stepCovers e st (st.unlinkReplyWaiter w s) :=
-  stepCovers_of_keys_sched
-    (keyInputsEq_of_objectsAgreeOffReplyLinks
-      (SystemState.unlinkReplyWaiter_objectsAgreeOffReplyLinks _ _ _))
-    (SystemState.unlinkReplyWaiter_scheduler _ _ _)
-
-/-- WS-ZA ZA6.34: the unlink of a caller whose recorded server may be none. -/
-theorem unlinkReplyWaiterOpt_stepCovers (e : CoreId) (st : SystemState) (w : SeLe4n.ThreadId)
-    (s? : Option SeLe4n.ThreadId) : stepCovers e st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact stepCovers_refl e st
-  | some s => exact unlinkReplyWaiter_stepCovers e st w s
-
 /-- A TCB write that keeps the key fields moves no key input. -/
 theorem modifyTcb_keyFrame {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
     (hF : ∀ t, tcbKeyFields (f t) = tcbKeyFields t) (hInv : st.objects.invExt)
@@ -108,8 +86,6 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (enqueueRunnableOnCore_machineEq _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (removeRunnableOnCore_machine_eq _ _ _).trans ?_; machine_chain))
-macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine SystemState.linkReplyWaiter_machine.trans ?_; machine_chain))
 
 /-- A wake's state is an enqueue, which keeps the machine. -/
 theorem wakeThread_fst_machine (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId) :
@@ -587,8 +563,7 @@ theorem endpointReceiveDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.O
                   split
                   · rename_i st4 hRdy
                     have hF4 := hF3.trans (storeTcbIpcStateAndMessage_keyFrame hF3.2.2 hRdy)
-                    exact ⟨stepCovers_trans hF4.stepCovers (linkReplyWaiter_stepCovers e _ _ _),
-                      SystemState.linkReplyWaiter_objects_invExt _ _ _ hF4.2.2⟩
+                    exact ⟨hF4.stepCovers, hF4.2.2⟩
                   · exact hRefl
           · -- a Call that links no reply: the caller completed `Inactive`
             split
@@ -892,11 +867,10 @@ theorem endpointCallOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
               · exact hRefl
               · rename_i st5 hLink
                 have hF5 := hF4.trans (linkServerStashedReply_keyFrame hF4.2.2 hLink)
-                exact ⟨stepCovers_trans (stepCovers_trans (stepCovers_trans
+                exact ⟨stepCovers_trans (stepCovers_trans
                   (stepCovers_trans hF2.stepCovers hW) hF5.stepCovers)
-                  (removeRunnableOnCore_stepCovers e _ _ _)) (linkReplyWaiter_stepCovers e _ _ _),
-                  SystemState.linkReplyWaiter_objects_invExt _ _ _
-                    (removeRunnableOnCore_objects_invExt _ _ _ hF5.2.2)⟩
+                  (removeRunnableOnCore_stepCovers e _ _ _),
+                  removeRunnableOnCore_objects_invExt _ _ _ hF5.2.2⟩
       · split
         · exact hRefl
         · rename_i receiver _tcb st1 hPop
@@ -1060,9 +1034,7 @@ theorem endpointReplyOnCore_stepCovers (e : CoreId) {replier target : SeLe4n.Thr
         · split
           · rename_i st2 hR
             have hF2 := removeCallerReplyFrame_keyFrame hWInv hR
-            exact ⟨stepCovers_trans (stepCovers_trans hPre hF2.stepCovers)
-              (unlinkReplyWaiterOpt_stepCovers e _ _ _),
-              SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ hF2.2.2⟩
+            exact ⟨stepCovers_trans hPre hF2.stepCovers, hF2.2.2⟩
           · exact hRefl
     · exact hRefl
 
@@ -1159,8 +1131,8 @@ theorem applyReplyDonationOnCore_stepCovers (e : CoreId) {st st' : SystemState}
       · exact keepDonatedSchedContextResolved_stepCovers e hInv h
     · cases h
 
-/-- The live reply covers on every outcome: the reply leg, the donation
-return, and the chain walk from the recorded server. -/
+/-- The live reply covers on every outcome: the reply leg and the donation
+return. -/
 theorem endpointReplyCrossCoreDispatch_stepCovers (e : CoreId) {replier target : SeLe4n.ThreadId}
     {msg : IpcMessage} {executingCore : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (keep : Bool := false) :

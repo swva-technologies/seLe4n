@@ -120,15 +120,6 @@ structure TCB where
       Production recommendation: set explicit MCP values during system
       initialization to enforce least-privilege priority assignment. -/
   maxControlledPriority : SeLe4n.Priority := ⟨0xFF⟩
-  /-- D4-A: Priority Inheritance Protocol boost. When `some p`, the thread's
-      effective scheduling priority is boosted to at least `p` regardless of
-      its SchedContext binding. Set by `propagatePriorityInheritance` when
-      the thread holds a pending Reply on behalf of a higher-priority client.
-      Cleared by `revertPriorityInheritance` when the client is unblocked.
-      Default `none` = no PIP boost (existing effective priority behavior).
-      WS-ZA ZA4.7: stored as a code (`SeLe4n.Priority.optCode`) and read
-      through the `TCB.pipBoost` view, so a boost write builds no cell. -/
-  pipBoostCode : Nat := 0
   /-- AG8-A (H3-IPC-01/I-01): Explicit timeout flag replacing the fragile
       sentinel pattern (`gpr x0 = 0xFFFFFFFF ∧ ipcState = .ready`).
       Set to `true` by `timeoutThread` when a thread's IPC operation times
@@ -280,26 +271,6 @@ structure TCB where
   runBucketPrevCode : UInt64 := 0
   /-- The successor in its priority bucket, `0` at the bucket's tail. -/
   runBucketNextCode : UInt64 := 0
-  /-- WS-ZA ZA4.6: the predecessor among the threads reply-blocked on the same
-      server (`blockingServer?`), as a code, read through `TCB.replyWaiterPrev`.
-      The server's waiters are a queue linked through this pair, so priority
-      inheritance reaches them from the server (`replyWaitersHead`) without a
-      scan of the object store.  A pair of its own, as the notification links
-      are: a thread is reply-blocked or notification-blocked, never both, and
-      the separate pair leaves each queue's invariants blind to the other.
-      `0` at the head and off every reply-waiter queue. -/
-  replyWaiterPrevCode : UInt64 := 0
-  /-- The successor among the server's reply waiters, read through
-      `TCB.replyWaiterNext`; `0` at the tail and off every queue. -/
-  replyWaiterNextCode : UInt64 := 0
-  /-- The first of the threads reply-blocked on this thread, read through
-      `TCB.replyWaitersHead`; `0` when none is.  A caller joins at the head:
-      priority inheritance reads the waiters' maximum, which no order changes,
-      so the queue keeps no tail. -/
-  replyWaitersHeadCode : UInt64 := 0
-  /-- How many threads are reply-blocked on this thread: the length of the
-      queue from `replyWaitersHead`, and so the bound of every walk over it. -/
-  replyWaitersCount : Nat := 0
   /-- WS-ZA ZA4.7: the state word of the thread's IPC state
       (`ThreadIpcState.stateCode`); see `ipcObjectCode`. -/
   ipcStateCode : UInt64 := 0
@@ -357,10 +328,6 @@ structure TCB where
   /-- The thread a `tcbNext` back-pointer names (`queuePPrevTag`), as its id;
       read only when the tag is `tcbNext`. -/
   queuePPrevThread : UInt64 := 0
-  /-- The replier word of the thread's IPC state
-      (`ThreadIpcState.replierCode`): the reply target's id, read only under
-      state word `6` (seL4's `thread_state` reply object). -/
-  ipcReplierCode : UInt64 := 0
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
@@ -711,12 +678,6 @@ theorem TCB.map_cpuAffinity_of_placement {o o' : Option TCB}
     o.map (·.cpuAffinity) = o'.map (·.cpuAffinity) := by
   cases o <;> cases o' <;> simp_all [TCB.placement]
 
-/-- WS-ZA ZA4.7: the thread's priority-inheritance boost, read from its code.
-Reducible, so a record update that leaves the code alone reads the old boost
-by `rfl`.  Written as `pipBoostCode := SeLe4n.Priority.optCode p`. -/
-@[reducible, inline] def TCB.pipBoost (t : TCB) : Option SeLe4n.Priority :=
-  SeLe4n.Priority.ofOptCode t.pipBoostCode
-
 /-- WS-ZA ZA4.7: the reply object of this thread's outstanding call, read from
 its code.  Reducible, as `TCB.ipcState` is, so a record update that leaves the
 code alone reads the old value by `rfl`.  Written as
@@ -767,15 +728,14 @@ code.  Written as `pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode r`. -/
 so a record update that leaves both codes alone reads the old state by `rfl`
 at every transparency, as it did when the state was a field. -/
 @[reducible, inline] def TCB.ipcState (t : TCB) : ThreadIpcState :=
-  ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode
+  ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode
 
 /-- The record with its IPC state set to `s`: the one write of the two codes.
 Reducible, so `simp` and `rfl` read every other field of the result as the
 record's, as they did through a record update; `simp` leaves it folded, so a
 hypothesis naming a stored record stays in normal form as written. -/
 @[reducible, inline] def TCB.setIpcState (t : TCB) (s : ThreadIpcState) : TCB :=
-  { t with ipcObjectCode := s.objectCodeOr t.ipcObjectCode, ipcStateCode := s.stateCode,
-           ipcReplierCode := s.replierCodeOr t.ipcReplierCode }
+  { t with ipcObjectCode := s.objectCodeOr t.ipcObjectCode, ipcStateCode := s.stateCode }
 
 /-! The fields of a record with its state set: the two codes are the state's,
 every other field is the record's. -/
@@ -786,21 +746,18 @@ every other field is the record's. -/
 @[simp] theorem TCB.setIpcState_ipcStateCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).ipcStateCode = s.stateCode := rfl
 
-@[simp] theorem TCB.setIpcState_ipcReplierCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).ipcReplierCode = s.replierCodeOr t.ipcReplierCode := rfl
-
 @[simp] theorem TCB.ipcState_setIpcState (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).ipcState = s :=
-  ThreadIpcState.ofCodes_codesOr s _ _
+  ThreadIpcState.ofCodes_codesOr s _
 
 /-- Marking a `.ready` thread `.ready` writes nothing: the tag is already `0`,
 and `.ready` writes no other word. -/
 theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
     t.setIpcState .ready = t := by
   have h0 : t.ipcStateCode = 0 := by
-    simpa [ThreadIpcState.codesAre] using (ThreadIpcState.ofCodes_eq_iff _ _ _ .ready).mp h
+    simpa [ThreadIpcState.codesAre] using (ThreadIpcState.ofCodes_eq_iff _ _ .ready).mp h
   cases t
-  simp_all [TCB.setIpcState, ThreadIpcState.objectCodeOr, ThreadIpcState.replierCodeOr,
+  simp_all [TCB.setIpcState, ThreadIpcState.objectCodeOr,
     ThreadIpcState.stateCode]
 
 @[simp] theorem TCB.setIpcState_tid (t : TCB) (s : ThreadIpcState) :
@@ -872,9 +829,6 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 @[simp] theorem TCB.setIpcState_maxControlledPriority (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).maxControlledPriority = t.maxControlledPriority := rfl
 
-@[simp] theorem TCB.setIpcState_pipBoost (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).pipBoost = t.pipBoost := rfl
-
 @[simp] theorem TCB.setIpcState_timedOut (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).timedOut = t.timedOut := rfl
 
@@ -917,53 +871,41 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 @[simp] theorem TCB.setIpcState_runBucketNextCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).runBucketNextCode = t.runBucketNextCode := rfl
 
-@[simp] theorem TCB.setIpcState_replyWaiterPrevCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).replyWaiterPrevCode = t.replyWaiterPrevCode := rfl
-
-@[simp] theorem TCB.setIpcState_replyWaiterNextCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).replyWaiterNextCode = t.replyWaiterNextCode := rfl
-
-@[simp] theorem TCB.setIpcState_replyWaitersHeadCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).replyWaitersHeadCode = t.replyWaitersHeadCode := rfl
-
-@[simp] theorem TCB.setIpcState_replyWaitersCount (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).replyWaitersCount = t.replyWaitersCount := rfl
-
 
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).cspaceRoot =
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).cspaceRoot =
       TCB.spaceCellObject (f4.view[0]'(by simp)) := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).vspaceRoot =
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).vspaceRoot =
       TCB.spaceCellObject (f4.view[1]'(by simp)) := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ipcState = ThreadIpcState.ofCodes f7 f56 f74 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
-    ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode t.ipcReplierCode = t.ipcState := rfl
+    ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
 
 /-- A record's state is `s` exactly when its codes stand for `s`
 (`ThreadIpcState.codesAre`). -/
 theorem TCB.ipcState_eq_iff_codes (t : TCB) (s : ThreadIpcState) :
-    t.ipcState = s ↔ ThreadIpcState.codesAre t.ipcObjectCode t.ipcStateCode t.ipcReplierCode s = true :=
-  ThreadIpcState.ofCodes_eq_iff _ _ _ s
+    t.ipcState = s ↔ ThreadIpcState.codesAre t.ipcObjectCode t.ipcStateCode s = true :=
+  ThreadIpcState.ofCodes_eq_iff _ _ s
 
 /-- A record is ready exactly when its state word is `0`. -/
 theorem TCB.ipcState_eq_ready_iff (t : TCB) : t.ipcState = .ready ↔ t.ipcStateCode = 0 := by
@@ -997,14 +939,14 @@ set_option compiler.extract_closed false in
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
 
-@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
+@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
 
-@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePPrev = QueuePPrev.ofTag f12 f73 := rfl
+@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePPrev = QueuePPrev.ofTag f12 f73 := rfl
 
-@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
+@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -1014,11 +956,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.ntfnNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode
 
-@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 @[simp] theorem TCB.ofLinkCode_ntfnPrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode = t.ntfnPrev := rfl
@@ -1043,46 +985,6 @@ a written link as the value written and an untouched link as the old view. -/
 @[simp] theorem TCB.linkNorm_ntfnNext (t : TCB) :
     SeLe4n.ThreadId.linkNorm t.ntfnNext = t.ntfnNext :=
   SeLe4n.ThreadId.linkNorm_ofLinkCode _
-
-/-- WS-ZA ZA4.6: the reply-waiter-queue predecessor, read from its code
-(the thread id itself; `0` is none). -/
-@[inline] def TCB.replyWaiterPrev (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode t.replyWaiterPrevCode
-
-/-- The reply-waiter-queue successor, read from its code. -/
-@[inline] def TCB.replyWaiterNext (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode t.replyWaiterNextCode
-
-/-- The first thread reply-blocked on this one, read from its code. -/
-@[inline] def TCB.replyWaitersHead (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode t.replyWaitersHeadCode
-
-@[simp] theorem TCB.ofLinkCode_replyWaiterPrevCode (t : TCB) :
-    SeLe4n.ThreadId.ofLinkCode t.replyWaiterPrevCode = t.replyWaiterPrev := rfl
-
-@[simp] theorem TCB.linkCode_replyWaiterPrev (t : TCB) :
-    SeLe4n.ThreadId.linkCode t.replyWaiterPrev = t.replyWaiterPrevCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
-@[simp] theorem TCB.ofLinkCode_replyWaiterNextCode (t : TCB) :
-    SeLe4n.ThreadId.ofLinkCode t.replyWaiterNextCode = t.replyWaiterNext := rfl
-
-@[simp] theorem TCB.linkCode_replyWaiterNext (t : TCB) :
-    SeLe4n.ThreadId.linkCode t.replyWaiterNext = t.replyWaiterNextCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
-@[simp] theorem TCB.replyWaiterNext_ne_reserved (t : TCB) : t.replyWaiterNext ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-@[simp] theorem TCB.ofLinkCode_replyWaitersHeadCode (t : TCB) :
-    SeLe4n.ThreadId.ofLinkCode t.replyWaitersHeadCode = t.replyWaitersHead := rfl
-
-@[simp] theorem TCB.linkCode_replyWaitersHead (t : TCB) :
-    SeLe4n.ThreadId.linkCode t.replyWaitersHead = t.replyWaitersHeadCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
-@[simp] theorem TCB.replyWaitersHead_ne_reserved (t : TCB) : t.replyWaitersHead ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
 @[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl
@@ -1394,7 +1296,6 @@ instance : BEq TCB where
     a.schedContextBinding == b.schedContextBinding &&
     a.timeoutBudget == b.timeoutBudget &&
     a.maxControlledPriority == b.maxControlledPriority &&
-    a.pipBoostCode == b.pipBoostCode &&
     a.timedOut == b.timedOut &&
     -- WS-SM SM5.B.4: per-TCB CPU affinity participates in structural equality.
     -- `Option CoreId` (`CoreId = Fin numCores`) derives `DecidableEq`, so its
@@ -1418,11 +1319,6 @@ instance : BEq TCB where
     a.runCoreCode == b.runCoreCode && a.runPrio == b.runPrio &&
     a.runPrevCode == b.runPrevCode && a.runNextCode == b.runNextCode &&
     a.runBucketPrevCode == b.runBucketPrevCode && a.runBucketNextCode == b.runBucketNextCode &&
-    -- WS-ZA ZA4.6: and the reply-waiter links and ends.
-    a.replyWaiterPrevCode == b.replyWaiterPrevCode &&
-    a.replyWaiterNextCode == b.replyWaiterNextCode &&
-    a.replyWaitersHeadCode == b.replyWaitersHeadCode &&
-    a.replyWaitersCount == b.replyWaitersCount &&
     -- WS-ZA ZA4.7: and what a blocked sender's capability contributed.
     a.ipcBadge == b.ipcBadge && a.ipcBadged == b.ipcBadged &&
     a.ipcCanGrant == b.ipcCanGrant && a.ipcCanGrantReply == b.ipcCanGrantReply &&
@@ -1436,151 +1332,6 @@ just readied asks: the bind's parked-thread placement and the replenishment
 wake. -/
 @[inline] def TCB.isRunnable (tcb : TCB) : Bool :=
   decide (tcb.ipcState = .ready) && tcb.threadState != .Inactive
-
-/-- **The priority a thread is actually scheduled at** -- its own, raised to any
-priority it has inherited.
-
-Priority inheritance records the raise in `TCB.pipBoost`, and every consumer
-needs the merged value: the run-queue bucket a thread belongs in, the scheduler's
-effective-parameter resolution, and -- since `v0.35.28` -- the frozen mirror of
-both.  The expression `⟨Nat.max tcb.priority.val boost.val⟩` was spelled inline
-at **eight** sites across the live tree and the frozen surface, which is this
-project's own one-question-two-answers hazard at the level of an expression; it
-is one function now, and every site that asks the question calls it.
-
-It is `Priority.raisedBy` at the thread's **own** base, **at every binding**.
-Until `v0.35.133` a `.bound` thread was scheduled at its *reservation's*
-priority raised by the same boost, so `effectiveSchedParams` called
-`Priority.raisedBy` directly on `sc.priority` there and this paragraph said the
-boost was shared and the base was not.  With one home for a base priority there
-is no second base to raise: `effectiveSchedParams_fst_eq_boostedPriority` and
-`resolveEffectivePrioDeadline_fst_eq_boostedPriority`
-(`Scheduler/Operations/Selection.lean`) state that both resolvers' priority
-component **is** this accessor, unconditionally -- which is what lets the frozen
-surface, whose store holds the live `TCB` and which resolves no scheduling
-parameters at all, read the same priority by reading the same field. -/
-@[inline] def TCB.boostedPriority (tcb : TCB) : SeLe4n.Priority :=
-  tcb.priority.raisedBy tcb.pipBoost
-
-/-- **The server this thread is blocked on**, if any -- one step of the blocking
-graph, read off the thread's own `ipcState`.
-
-The store-level `blockingServer` (`Scheduler/PriorityInheritance/BlockingGraph.lean`)
-is this composed with a TCB lookup, and `waitersOf` is this asked of every thread
-in the store; the frozen mirror asks both of the frozen store.  Putting the
-discriminating match here means the three cannot disagree about what "blocked on
-a server" is -- which they could while each spelled its own `match`, and which
-matters because priority inheritance, its reversion and the frozen mirror of both
-all walk that edge. -/
-@[inline] def TCB.blockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
-  match tcb.ipcState with
-  | .blockedOnReply _ (some server) => some server
-  | _ => none
-
-/-- Both helpers are transparent to `simp`, so a proof that knows a thread's
-`ipcState` or `pipBoost` reduces them exactly as it reduced the inline `match`
-they replaced.  Without these, single-sourcing the two questions would have made
-every existing `simp [hIpc]` and `simp [hBoost]` a proof that no longer closes --
-which is a cost the refactor does not need to impose, and an `rfl` lemma is the
-whole of the remedy. -/
-@[simp] theorem TCB.blockingServer?_eq (tcb : TCB) :
-    tcb.blockingServer? =
-      match tcb.ipcState with
-      | .blockedOnReply _ (some server) => some server
-      | _ => none := rfl
-
-/-- `TCB.blockingServer?` as it is compiled: the server cell the thread's IPC
-state already holds is returned as it stands, so reading a reply-blocked
-thread's server builds no `some` cell (`TCB.blockingServer?_eq_impl`). -/
-@[inline] def TCB.blockingServerShared? (tcb : TCB) : Option SeLe4n.ThreadId :=
-  match tcb.ipcState with
-  | .blockedOnReply _ server => server
-  | _ => none
-
-@[csimp] theorem TCB.blockingServer?_eq_impl :
-    @TCB.blockingServer? = @TCB.blockingServerShared? := by
-  funext tcb
-  unfold TCB.blockingServer? TCB.blockingServerShared?
-  cases tcb.ipcState <;> try rfl
-  rename_i server
-  cases server <;> rfl
-
-@[simp] theorem TCB.boostedPriority_eq (tcb : TCB) :
-    tcb.boostedPriority = tcb.priority.raisedBy tcb.pipBoost := rfl
-
-/-- **Each accessor's frame, stated where the accessor is.**  `blockingServer?`
-reads `ipcState` and nothing else; `boostedPriority` reads `priority` and
-`pipBoost` and nothing else.  Every consumer that rewrites one TCB into another
-needs exactly this, and deriving it at the call site means unfolding the
-accessor -- which, inside a `filterMap` or a fold, also rewrites the *bound*
-occurrences in the tail and desynchronises the induction hypothesis.  Stated
-here, the rewrite touches only the terms named. -/
-theorem TCB.blockingServer?_congr {a b : TCB} (h : a.ipcState = b.ipcState) :
-    a.blockingServer? = b.blockingServer? := by
-  simp only [TCB.blockingServer?_eq, h]
-
-/-- **A state with its reply target forgotten**: a reply block on `e` with no
-server recorded (`.blockedOnReply e none`); every other state as it is.  The
-shape a caller is left in when its server is deleted: seL4-MCS keeps such a
-caller `BlockedOnReply`, its reply's `replyTCB` still naming it, and records no
-server for it, so a reply cap holder can still answer it or a reply delete end
-it. -/
-def ThreadIpcState.serverForgotten : ThreadIpcState → ThreadIpcState
-  | .blockedOnReply e _ => .blockedOnReply e none
-  | s => s
-
-/-- **Two states that agree once their reply targets are forgotten are equal, or
-both reply blocks on one object.** -/
-theorem ThreadIpcState.eq_or_replies_of_serverForgotten {a b : ThreadIpcState}
-    (h : a.serverForgotten = b.serverForgotten) :
-    a = b ∨ ∃ e r r', a = .blockedOnReply e r ∧ b = .blockedOnReply e r' := by
-  cases a with
-  | blockedOnReply e r =>
-    cases b with
-    | blockedOnReply e' r' =>
-      simp only [serverForgotten, ThreadIpcState.blockedOnReply.injEq, and_true] at h
-      exact Or.inr ⟨e, r, r', rfl, by rw [h]⟩
-    | _ => simp only [serverForgotten, reduceCtorEq] at h
-  | _ =>
-    cases b <;> simp only [serverForgotten, reduceCtorEq] at h <;>
-      first | exact Or.inl rfl | exact Or.inl (by rw [h])
-
-/-- **A thread with the server of its reply block forgotten** (seL4-MCS's
-deleted server: its callers stay `BlockedOnReply` with no server recorded): the
-state word set to `4`, the code of `.blockedOnReply` on the same object with no
-reply target (`TCB.serverForgotten_ipcState`).  One field write, which keeps
-the thread's reply object and every other field. -/
-@[inline] def TCB.serverForgotten (t : TCB) : TCB := { t with ipcStateCode := 5 }
-
-/-- A thread with its server forgotten waits on its reply block's object with no
-server. -/
-theorem TCB.serverForgotten_ipcState (t : TCB) :
-    t.serverForgotten.ipcState = .blockedOnReply ⟨t.ipcObjectCode⟩ none := rfl
-
-/-- A reply-blocked thread with its server forgotten is the same reply block with
-no server. -/
-theorem TCB.serverForgotten_ipcState_of {t : TCB} {e : SeLe4n.ObjId}
-    {r : Option SeLe4n.ThreadId} (h : t.ipcState = .blockedOnReply e r) :
-    t.serverForgotten.ipcState = .blockedOnReply e none := by
-  have ho : t.ipcObjectCode = e.word := by
-    have := (TCB.ipcState_eq_iff_codes t _).mp h
-    cases r <;> simp_all [ThreadIpcState.codesAre]
-  rw [TCB.serverForgotten_ipcState, ho]
-
-/-- ...so its state agrees with the thread's once their servers are forgotten. -/
-theorem TCB.serverForgotten_ipcState_forgotten {t : TCB} {e : SeLe4n.ObjId}
-    {r : Option SeLe4n.ThreadId} (h : t.ipcState = .blockedOnReply e r) :
-    t.serverForgotten.ipcState.serverForgotten = t.ipcState.serverForgotten := by
-  rw [TCB.serverForgotten_ipcState_of h, h]; rfl
-
-/-- A thread with its server forgotten blocks on no server. -/
-theorem TCB.serverForgotten_blockingServer (t : TCB) : t.serverForgotten.blockingServer? = none :=
-  rfl
-
-theorem TCB.boostedPriority_congr {a b : TCB}
-    (hp : a.priority = b.priority) (hb : a.pipBoost = b.pipBoost) :
-    a.boostedPriority = b.boostedPriority := by
-  simp only [TCB.boostedPriority_eq, hp, hb]
 
 /-- WS-ZA ZA4.4: `a` is `b` with (only) its two notification-queue links
 rewritten — every write the notification queue makes to a TCB beyond the
@@ -1614,10 +1365,9 @@ no receive pending, which is the very defect PR #822's review added the clear
 for.  Both surfaces call this now, so a field added to the restore reaches both
 by construction rather than by whoever remembers the other one.
 
-What it deliberately does **not** touch is `threadState`, `pipBoost` or
-`registerContext`.  The first two are the caller's, and the callers disagree: a
-resume writes `.Ready` and recomputes the boost from the blocking graph, a
-cancellation writes neither.  The third is what `restoreToReadyStaging`'s frame
+What it deliberately does **not** touch is `threadState` or
+`registerContext`.  The first is the caller's, and the callers disagree: a
+resume writes `.Ready`, a cancellation does not.  The second is what `restoreToReadyStaging`'s frame
 argument stages on top, which is why that helper takes one and this does not.
 
 WS-ZA ZA6.22: it also retires the thread's fault record (`pendingFault`), as
@@ -1640,8 +1390,8 @@ clear, so on its path the clear changes nothing. -/
           queuePPrevTag := .detached
           pendingReceiveReplyCode := 0 } none) .ready
 
-/-- Transparent to `simp`, for the reason `TCB.boostedPriority_eq` above is: a
-proof that unfolded the inline record update reduces this exactly as it reduced
+/-- Transparent to `simp`, as a proof
+that unfolded the inline record update reduces this exactly as it reduced
 that, so single-sourcing the clear costs no existing proof. -/
 @[simp] theorem TCB.restoredToReady_eq (tcb : TCB) :
     tcb.restoredToReady =
@@ -1749,7 +1499,6 @@ theorem TCB.ext {a b : TCB}
     (hCells : a.spaceCaps = b.spaceCaps) (hLinks : a.spaceLinks = b.spaceLinks)
     (hBuf : a.ipcBuffer = b.ipcBuffer)
     (hIpcO : a.ipcObjectCode = b.ipcObjectCode) (hIpcS : a.ipcStateCode = b.ipcStateCode)
-    (hIpcR : a.ipcReplierCode = b.ipcReplierCode)
     (hTs : a.threadState = b.threadState)
     (hSlice : a.timeSlice = b.timeSlice) (hDeadline : a.deadline = b.deadline)
     (hQPrev : a.queuePrev = b.queuePrev) (hQPPrev : a.queuePPrev = b.queuePPrev)
@@ -1760,7 +1509,6 @@ theorem TCB.ext {a b : TCB}
     (hScO : a.scBindingOwnerCode = b.scBindingOwnerCode)
     (hTb : a.timeoutBudget = b.timeoutBudget)
     (hMcp : a.maxControlledPriority = b.maxControlledPriority)
-    (hPip : a.pipBoost = b.pipBoost)
     (hTo : a.timedOut = b.timedOut)
     -- WS-SM SM5.B.4: extensionality covers the per-TCB CPU-affinity field.
     (hCpuAff : a.cpuAffinity = b.cpuAffinity)
@@ -1779,11 +1527,6 @@ theorem TCB.ext {a b : TCB}
     (hRPrev : a.runPrevCode = b.runPrevCode) (hRNext : a.runNextCode = b.runNextCode)
     (hRBPrev : a.runBucketPrevCode = b.runBucketPrevCode)
     (hRBNext : a.runBucketNextCode = b.runBucketNextCode)
-    -- WS-ZA ZA4.6: and the reply-waiter links and ends.
-    (hWPrev : a.replyWaiterPrevCode = b.replyWaiterPrevCode)
-    (hWNext : a.replyWaiterNextCode = b.replyWaiterNextCode)
-    (hWHead : a.replyWaitersHeadCode = b.replyWaitersHeadCode)
-    (hWCount : a.replyWaitersCount = b.replyWaitersCount)
     -- WS-ZA ZA4.7: and what a blocked sender's capability contributed.
     (hIBadge : a.ipcBadge = b.ipcBadge) (hIBadged : a.ipcBadged = b.ipcBadged)
     (hIGrant : a.ipcCanGrant = b.ipcCanGrant)
@@ -1818,11 +1561,7 @@ theorem TCB.ext {a b : TCB}
     exact congrArg _ hPendReply
   have hBnC : a.boundNotificationCode = b.boundNotificationCode :=
     SeLe4n.ObjId.ofLinkCode_inj hBn
-  have hPipC : a.pipBoostCode = b.pipBoostCode := by
-    rw [← SeLe4n.Priority.optCode_ofOptCode a.pipBoostCode,
-      ← SeLe4n.Priority.optCode_ofOptCode b.pipBoostCode]
-    exact congrArg _ hPip
-  clear hReply hPendReply hPip hBn
+  clear hReply hPendReply hBn
   simp only [TCB.taintWords, SeLe4n.Kernel.TaintWords.mk.injEq] at hTaint
   obtain ⟨hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS⟩ := hTaint
   simp only [TCB.faultWords, ThreadFaultWords.mk.injEq] at hPendFault
@@ -1831,11 +1570,11 @@ theorem TCB.ext {a b : TCB}
   cases a; cases b
   simp at *
   exact ⟨hTid, hPrio, hDom, hCells, hLinks, hBuf, hIpcO, hTs, hSlice, hDeadline,
-         hQPrevC, hQPPrevC, hQNextC, hPend, hRC, hBnC, hScC, hScO, hTb, hMcp, hPipC, hTo,
+         hQPrevC, hQPPrevC, hQNextC, hPend, hRC, hBnC, hScC, hScO, hTb, hMcp, hTo,
          hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hF5, hF6, hF7, hF8, hF9,
          hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
-         hRCore, hRPrio, hRPrev, hRNext, hRBPrev, hRBNext, hWPrev, hWNext, hWHead, hWCount,
-         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread, hIpcR⟩
+         hRCore, hRPrio, hRPrev, hRNext, hRBPrev, hRBNext,
+         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread⟩
 
 /-- Intrusive FIFO queue metadata for endpoint wait queues.
 

@@ -58,7 +58,7 @@ inductive PerCoreInvariantSuiteCategory where
   | registerBank
   /-- SM5.I.8 / SM5.F: the qcc-free `runQueueSafetyOnCore` sub-bundle preserved
   through `timerTickBudgetOnCore` (incl. the bound-budget-exhausted
-  `timeoutBlockedThreads` path — the former SM5.F per-core-PIP gap), and the
+  `timeoutBlockedThreads` path), and the
   FULLY CLOSED per-core timer-tick capstone that discharges the budget
   obligations internally (no `hBudget*`). -/
   | budgetClosure
@@ -182,8 +182,6 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
       currentOnCore_validThreadIfSome .suite,
     pcist! "crossSubsystemInvariant_perCore_to_schedContextRunQueueConsistent: SM5.I.3 SchedContext↔run-queue suite anchor"
       crossSubsystemInvariant_perCore_to_schedContextRunQueueConsistent .suite,
-    pcist! "priorityInheritance_perCore_iff: SM5.I.4 per-core PIP-acyclicity suite anchor"
-      priorityInheritance_perCore_iff .suite,
     pcist! "schedulerInvariantStructural_perCore_pairwise: SM5.I.6 structural cross-core independence"
       schedulerInvariantStructural_perCore_pairwise .suite,
     pcist! "schedulerInvariantStructural_perCore_pairwise_iff: SM5.I.6 cross-core independence (biconditional)"
@@ -299,8 +297,8 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
     pcist! "timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed: the FULLY CLOSED per-core capstone (no budget hyps)"
       timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed .budgetClosure]
 
-/-- WS-SM SM5.I: the inventory has 90 entries. -/
-theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 90 := by decide
+/-- WS-SM SM5.I: the inventory has 89 entries. -/
+theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 89 := by decide
 
 /-- WS-SM SM5.I: 13 entries in the `structural` category. -/
 theorem perCoreInvariantSuiteTheorems_structural_count :
@@ -310,9 +308,9 @@ theorem perCoreInvariantSuiteTheorems_structural_count :
 theorem perCoreInvariantSuiteTheorems_preservation_count :
     (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .preservation)).length = 18 := by decide
 
-/-- WS-SM SM5.I: 6 entries in the `suite` category (SM5.I.1–I.4/I.6/I.9). -/
+/-- WS-SM SM5.I: 5 entries in the `suite` category (SM5.I.1–I.4/I.6/I.9). -/
 theorem perCoreInvariantSuiteTheorems_suite_count :
-    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .suite)).length = 6 := by decide
+    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .suite)).length = 5 := by decide
 
 /-- WS-SM SM5.I: 39 entries in the `registerBank` category (SM4.B payoff). -/
 theorem perCoreInvariantSuiteTheorems_registerBank_count :

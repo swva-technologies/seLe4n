@@ -2294,13 +2294,13 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
                       _ st4 receiver .ready _ hObjInv3 hPend hInv3 trivial
                 | error _ => simp
             rw [if_pos hLk] at hStep
-            cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId (some receiver)) none with
+            cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
               simp only [hMsg] at hStep
               have hObjInvMsg := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 _ none hObjInvPop hMsg
               have hInvMsg := storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
-                pair.2.2 st2 pair.1 (.blockedOnReply endpointId (some receiver)) none hObjInvPop hMsg hInvPop trivial
+                pair.2.2 st2 pair.1 (.blockedOnReply endpointId) none hObjInvPop hMsg hInvPop trivial
               -- WS-SM SM6.D (#7.1 fold): atomic reply-link of the dequeued caller.
               cases hReplyId : replyId with
               | none => simp [hReplyId] at hStep
@@ -2320,12 +2320,11 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
                   cases hPend : storeTcbIpcStateAndMessage stLinked receiver .ready _ with
                   | ok st3 =>
                     exact fun h => (Prod.mk.inj (Except.ok.inj h)).2 ▸
-                      blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-                        (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _)
+                      
                         (storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
                           stLinked st3 receiver .ready _ hObjInvLink hPend hInvLink trivial)
                   | error _ => simp
-          | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _ | blockedOnReply _ _ =>
+          | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _ | blockedOnReply _ =>
             simp only [hSenderIpc] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
             | error e => simp [hMsg] at hStep
@@ -2498,12 +2497,12 @@ theorem endpointCall_preserves_blockedThreadsPendingMessageConsistent
               exact ensureRunnable_objects_invExt _ _ (by assumption)
             -- AK1-C (I-M01): storeTcbIpcStateAndMessage atomically clears caller's pendingMessage
             cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st1 pair.1) caller
-                (.blockedOnReply endpointId (some pair.1)) none with
+                (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st2 =>
               simp only [hIpc] at hStep
               have hInv2 := storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
-                _ st2 caller (.blockedOnReply endpointId (some pair.1)) none
+                _ st2 caller (.blockedOnReply endpointId) none
                 hObjInvEns hIpc hInvEns trivial
               have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt
                 _ st2 caller _ none hObjInvEns hIpc
@@ -2516,7 +2515,7 @@ theorem endpointCall_preserves_blockedThreadsPendingMessageConsistent
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
                 have hInv5 := linkServerStashedReply_preserves_blockedThreadsPendingMessageConsistent
                   st2 st5 caller pair.1 hObjInv2 hLink hInv2
-                exact blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _) <| removeRunnable_preserves_blockedThreadsPendingMessageConsistent _ _ hInv5
+                exact removeRunnable_preserves_blockedThreadsPendingMessageConsistent _ _ hInv5
       | none =>
         -- Block path: enqueue + storeTcbIpcStateAndMessage(.blockedOnCall) + removeRunnable
         cases hEnq : endpointQueueEnqueue endpointId false caller st with
@@ -2570,36 +2569,30 @@ theorem endpointReply_preserves_blockedThreadsPendingMessageConsistent
     | blockedOnReceive _ => simp [hIpc] at hStep
     | blockedOnNotification _ => simp [hIpc] at hStep
     | blockedOnCall _ => simp [hIpc] at hStep
-    | blockedOnReply epId replyTarget =>
+    | blockedOnReply epId =>
       simp only [hIpc] at hStep
       -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
       suffices ∀ st1, storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 →
           blockedThreadsPendingMessageConsistent (ensureRunnable st1 target) by
-        split at hStep
-        · -- authorized = true
-          cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
-          | error e => simp [hMsg] at hStep
-          | ok st1 =>
-            simp only [hMsg] at hStep
-            have hMid := this st1 hMsg
-            have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
-              apply ensureRunnable_objects_invExt
-              exact storeTcbIpcStateAndMessage_preserves_objects_invExt st st1 target .ready (some msg) hObjInv hMsg
-            -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-            cases hRO : tcb.replyObject with
-            | none =>
-              simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-              rw [← hStep]
-              exact blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) hMid
-            | some rid =>
-              simp only [hRO] at hStep
-              obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-              exact blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) <|
-                removeCallerReplyFrame_preserves_blockedThreadsPendingMessageConsistent _ _ target rid
-                  hObjInvMid hMid hRm
-        · simp_all
+        cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
+        | error e => simp [hMsg] at hStep
+        | ok st1 =>
+          simp only [hMsg] at hStep
+          have hMid := this st1 hMsg
+          have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
+            apply ensureRunnable_objects_invExt
+            exact storeTcbIpcStateAndMessage_preserves_objects_invExt st st1 target .ready (some msg) hObjInv hMsg
+          -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
+          cases hRO : tcb.replyObject with
+          | none =>
+            simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+            rw [← hStep]
+            exact hMid
+          | some rid =>
+            simp only [hRO] at hStep
+            have hRm := hStep
+            exact removeCallerReplyFrame_preserves_blockedThreadsPendingMessageConsistent _ _ target rid
+                hObjInvMid hMid hRm
       intro st1 hMsg
       exact ensureRunnable_preserves_blockedThreadsPendingMessageConsistent _ _
         (storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
@@ -2634,7 +2627,7 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
       cases hIpc : tcb.ipcState with
       | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
         | blockedOnCall _ => simp [hIpc] at hStep
-      | blockedOnReply _ expectedReplier =>
+      | blockedOnReply _ =>
         simp only [hIpc] at hStep
         -- Use suffices to factor out authorization check handling
         -- (PR #827 #3 fold: the receive leg's input is the post-consume state).
@@ -2643,58 +2636,54 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
         -- transport a receiver-holds-nothing fact through the reply phase.
         suffices ∀ st3, st3.objects.invExt → blockedThreadsPendingMessageConsistent st3 →
             (∀ stR, endpointReceiveDual endpointId receiver replyId
-              (st3.unlinkReplyWaiterOpt replyTarget expectedReplier) = .ok stR →
+              (st3) = .ok stR →
               blockedThreadsPendingMessageConsistent stR.2) by
-          -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
-          split at hStep
-          · revert hStep
-            cases hStore : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
-            | error e => simp
-            | ok st1 =>
+          revert hStep
+          cases hStore : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
+          | error e => simp
+          | ok st1 =>
+            simp only
+            have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt
+              st st1 replyTarget _ _ hObjInv hStore
+            have hInv1 := storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
+              st st1 replyTarget .ready (some msg) hObjInv hStore hInv trivial
+            have hInvEns := ensureRunnable_preserves_blockedThreadsPendingMessageConsistent
+              st1 replyTarget hInv1
+            have hObjInvEns : (ensureRunnable st1 replyTarget).objects.invExt := by
+              exact ensureRunnable_objects_invExt _ _ (by assumption)
+            -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
+            cases hRO : tcb.replyObject with
+            | none =>
               simp only
-              have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-                st st1 replyTarget _ _ hObjInv hStore
-              have hInv1 := storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
-                st st1 replyTarget .ready (some msg) hObjInv hStore hInv trivial
-              have hInvEns := ensureRunnable_preserves_blockedThreadsPendingMessageConsistent
-                st1 replyTarget hInv1
-              have hObjInvEns : (ensureRunnable st1 replyTarget).objects.invExt := by
-                exact ensureRunnable_objects_invExt _ _ (by assumption)
-              -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-              cases hRO : tcb.replyObject with
-              | none =>
-                simp only
+              cases hRecv : endpointReceiveDual endpointId receiver replyId
+                  ((ensureRunnable st1 replyTarget)) with
+              | error e => simp
+              | ok result =>
+                simp only [Except.ok.injEq, Prod.mk.injEq]
+                intro ⟨_, hEq⟩; subst hEq
+                exact this _ hObjInvEns hInvEns result hRecv
+            | some rid =>
+              cases hCons : removeCallerReplyFrame replyTarget rid (ensureRunnable st1 replyTarget) with
+              | error e => simp [hCons]
+              | ok p3 =>
+                obtain ⟨⟨⟩, st3⟩ := p3
+                simp only [hCons]
+                have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
+                have hInv3 := removeCallerReplyFrame_preserves_blockedThreadsPendingMessageConsistent _ _ replyTarget rid hObjInvEns hInvEns hCons
+                have hFwd := removeCallerReplyFrame_tcb_forward _ _ replyTarget rid hObjInvEns hCons
                 cases hRecv : endpointReceiveDual endpointId receiver replyId
-                    ((ensureRunnable st1 replyTarget).unlinkReplyWaiterOpt replyTarget expectedReplier) with
+                    (st3) with
                 | error e => simp
                 | ok result =>
                   simp only [Except.ok.injEq, Prod.mk.injEq]
                   intro ⟨_, hEq⟩; subst hEq
-                  exact this _ hObjInvEns hInvEns result hRecv
-              | some rid =>
-                cases hCons : removeCallerReplyFrame replyTarget rid (ensureRunnable st1 replyTarget) with
-                | error e => simp [hCons]
-                | ok p3 =>
-                  obtain ⟨⟨⟩, st3⟩ := p3
-                  simp only [hCons]
-                  have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
-                  have hInv3 := removeCallerReplyFrame_preserves_blockedThreadsPendingMessageConsistent _ _ replyTarget rid hObjInvEns hInvEns hCons
-                  have hFwd := removeCallerReplyFrame_tcb_forward _ _ replyTarget rid hObjInvEns hCons
-                  cases hRecv : endpointReceiveDual endpointId receiver replyId
-                      (st3.unlinkReplyWaiterOpt replyTarget expectedReplier) with
-                  | error e => simp
-                  | ok result =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    exact this st3 hObjInv3 hInv3 result hRecv
-          · simp_all
+                  exact this st3 hObjInv3 hInv3 result hRecv
         -- Prove the core invariant preservation
         intro st3 hObjInv3 hInv3 stR hRecv
         exact endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
           _ stR.2 endpointId receiver stR.1 replyId
-          (SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ hObjInv3)
-          (blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-            (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) hInv3)
+          (hObjInv3)
+          (hInv3)
           (by have : stR = (stR.1, stR.2) := Prod.ext rfl rfl; rw [this] at hRecv; exact hRecv)
 
 

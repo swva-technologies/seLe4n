@@ -254,11 +254,11 @@ nothing. -/
       match st.getTcb? holder with
       | none => st
       | some ht =>
-        let op := ot.boostedPriority
+        let op := ot.priority
         let od := ot.deadline
         let odom := ot.domain
         let oe := hasSufficientBudget st ot
-        let hp := ht.boostedPriority
+        let hp := ht.priority
         let hd := ht.deadline
         let hdom := ht.domain
         let he := hasSufficientBudget st ht

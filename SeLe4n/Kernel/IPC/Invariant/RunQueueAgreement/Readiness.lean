@@ -226,8 +226,7 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
                   · rename_i st4 hS4
                     exact .of_stage ((endpointQueuePopHead_then_blockedStore_runQueueStage hPop hS2
                       hB).trans ((linkCallerReply_runQueueStage hL).trans
-                        ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl).trans
-                          (SystemState.linkReplyWaiter_runQueueStage _ _ _))))
+                        ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl))))
                   · exact .refl _
           · -- A `Call` that links no reply: the caller's `Inactive` mark keeps its
             -- IPC state `.ready`.

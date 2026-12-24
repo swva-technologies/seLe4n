@@ -735,14 +735,9 @@ selected thread is the optimal (priority / EDF-deadline / FIFO best, via
 bucket** — no active-domain thread in that bucket beats the selection.
 
 **Why the maximum-priority bucket, not the whole run queue.**  The selector
-`chooseBestInBucket` is bucket-first: it buckets by *effective* priority
-(`threadPriority`, which under the scheduler invariant equals
-`TCB.boostedPriority`, i.e. `max(base, pipBoost)`) and, within the
-highest-effective-priority bucket, picks the `isBetterCandidate`-best by the
-thread's *base* priority + deadline.  Because `TCB.boostedPriority ≥
-base priority`, a thread in a *lower* effective bucket can have a *higher*
-base priority than the selection — so a global "highest base priority over
-the whole queue" claim would be **false**, and is deliberately not made here.
+`chooseBestInBucket` is bucket-first: it reads the bucket of the highest queued
+priority and picks the `isBetterCandidate`-best thread in it, so a queued thread
+of another domain in that bucket is passed over there, not in a lower bucket.
 The faithful optimality is therefore stated over the maximum-priority bucket,
 where the selection genuinely competes.  This is non-vacuous in the
 bucket-success path (the selection is the bucket's best) and vacuously true

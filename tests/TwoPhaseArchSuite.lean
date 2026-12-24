@@ -218,7 +218,7 @@ private def tph005c_callBlocksForReply : IO Unit := do
       | some cTcb =>
           expect "TPH-005f caller blocked on reply" (
             match cTcb.ipcState with
-            | .blockedOnReply _ _ => true
+            | .blockedOnReply _ => true
             | _ => false)
       | none => throw <| IO.userError "caller TCB missing"
   | .error e => throw <| IO.userError s!"call should succeed: {toString e}"

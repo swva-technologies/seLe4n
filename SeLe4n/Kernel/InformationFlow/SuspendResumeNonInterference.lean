@@ -61,14 +61,14 @@ theorem cancelIpcBlockingOfNoDonation (st : SystemState) (t : SeLe4n.ThreadId) (
   | blockedOnSend e | blockedOnReceive e | blockedOnCall e =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact (removeFromBlockingEndpoint st t e hInv).andThen fun h => restoreToReadyCancelled _ t h
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st t tcb hB]
     have hR : Lifecycle.Suspend.returnDonationToCancelledCaller st t tcb = st := by
       unfold Lifecycle.Suspend.returnDonationToCancelledCaller; rw [hD]
     rw [hR]
     exact ((cutThreadReplyFrameOut st tcb hInv).andThen fun h =>
       restoreToReadyCancelled _ t h).andThen fun h =>
-        (consumeReplyLink _ t tcb h).andThen fun h => unlinkReplyWaiterOpt _ t _ h
+        consumeReplyLink _ t tcb h
   | blockedOnNotification n =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact (removeFromNotificationWaitQueue st t hInv).andThen fun h => restoreToReadyCancelled _ t h
@@ -395,7 +395,7 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
     (cancelledDonationContextHigh_of_no_donation ctx observer _ t tcb
       (Lifecycle.Suspend.cancelledCallerDonation?_cutCancelledCallerHead st t tcb hInv))
     ?_).trans hC
-  intro ep rt hB rid hRo
+  intro ep hB rid hRo
   have e : Lifecycle.Suspend.cutCancelledCallerHead st tcb =
       Lifecycle.Suspend.cutHeadFrameKeepingContext st rid := by
     unfold Lifecycle.Suspend.cutCancelledCallerHead Lifecycle.Suspend.cutThreadHeadFrameKeepingContext
@@ -477,7 +477,7 @@ example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId
     hRh hQ hN hBind hSched hRefined hIdx hStep
 
 /-- **The resume's ready mark is invisible** for a hidden thread: the IPC clear,
-then the state and boost write, both in the thread's hidden slot. -/
+then the state write, both in the thread's hidden slot. -/
 theorem resumeReadyMidState_preserves_projection_of_hidden (st : SystemState)
     (t : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (hT : objectObservable ctx observer t.toObjId = false) :
@@ -553,8 +553,8 @@ theorem resumeThreadOnCore_preserves_projection {st st' : SystemState}
     have hKA : schedulingPointShrink executingCore st (markKeyChangeFrom st
         (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val) :=
       schedulingPointShrink.of_eq
-        (by rw [markKeyChangeFrom_runQueueOnCore, PriorityInheritance.resumeReadyMidState_scheduler_eq])
-        (by rw [markKeyChangeFrom_currentOnCore, PriorityInheritance.resumeReadyMidState_scheduler_eq])
+        (by rw [markKeyChangeFrom_runQueueOnCore, CoreDispatch.resumeReadyMidState_scheduler_eq])
+        (by rw [markKeyChangeFrom_currentOnCore, CoreDispatch.resumeReadyMidState_scheduler_eq])
     -- the context step
     have hPB := (resumeContext_preserves_projection_of_hidden (ctx := ctx) (observer := observer)
       _ vtid.val (determineTargetCore st vtid.val) hIA (fun t s hT' hs => by

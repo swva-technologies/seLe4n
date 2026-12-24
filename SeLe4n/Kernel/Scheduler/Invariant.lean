@@ -245,25 +245,6 @@ def currentTimeSlicePositive (st : SystemState) : Prop :=
     | some (.tcb tcb) => tcb.timeSlice > 0
     | _ => True
 
--- ============================================================================
--- AI3-A: Effective RunQueue priority computation (must precede EDF)
--- ============================================================================
-
--- **The reading itself lives in the model** (`TCB.boostedPriority`,
--- `Model/Object/Types.lean`).  This module used to define it, the IPC surface
--- carried a second body because importing this one would close an import cycle,
--- and a `rfl` theorem pinned the two together.  The shared answer belongs
--- upstream of both, where the cycle objection never applied -- so both bodies
--- and the pin are gone, and every site calls the accessor.  What stays here is
--- the specialisation the scheduler's proofs consume.
-
-/-- AI3-A: For threads without PIP boost, effective priority equals base
-TCB priority. -/
-theorem boostedPriority_no_pip (tcb : TCB)
-    (hNoPip : tcb.pipBoost = none) :
-    tcb.boostedPriority = tcb.priority := by
-  simp [TCB.boostedPriority, hNoPip]
-
 /-- AK2-B (S-H04) helper: the bucket a thread is keyed by.
 
 **WS-RR (`v0.35.133`): this was the THIRD copy of the priority resolver, and
@@ -275,19 +256,19 @@ this project spends its length retiring and which it kept only because the base
 had two homes to choose between.
 
 With `TCB.priority` the only home there is nothing to classify: the bucket is
-`TCB.boostedPriority` at every binding, the import-cycle objection has no
+`TCB.priority` at every binding, the import-cycle objection has no
 subject, and the pin against `resolveEffectivePrioDeadline` becomes the
 statement that both are that accessor.  The name is kept because the run-queue
 invariants are stated over it and it says *which* question is being asked; what
 is gone is the second answer. -/
 def effectiveBucketPriority (_st : SystemState) (tcb : TCB) : SeLe4n.Priority :=
-  tcb.boostedPriority
+  tcb.priority
 
-/-- The collapse, stated: the bucket is the thread's own boosted priority,
+/-- The collapse, stated: the bucket is the thread's own priority,
 whatever the binding and whatever the store holds.  Every arm-specific reading
 this helper used to need is this theorem. -/
 @[simp] theorem effectiveBucketPriority_eq (st : SystemState) (tcb : TCB) :
-    effectiveBucketPriority st tcb = tcb.boostedPriority := rfl
+    effectiveBucketPriority st tcb = tcb.priority := rfl
 
 /-- **The bucket is insensitive to the store, so the frame is a congruence.**
 
@@ -301,7 +282,7 @@ theorem effectiveBucketPriority_congr (st st' : SystemState) (tcb : TCB) :
 -- **Six theorems stood here and are DELETED at `v0.35.134`** -- the sweep
 -- `v0.35.133` owed its own sibling family and did not run.
 --
--- That cut collapsed this accessor's body to `TCB.boostedPriority` and deleted
+-- That cut collapsed this accessor's body to `TCB.priority` and deleted
 -- `resolveEffectivePrioDeadline`'s three arm-specific readings for the stated
 -- reason that *every arm-specific reading the resolver used to need is the
 -- unconditional theorem*.  The identical family over **this** accessor was left
@@ -343,7 +324,7 @@ regardless of domain, which was unprovable for a domain-aware scheduler that
 only selects among same-domain candidates. Adding the domain constraint
 aligns the invariant with `chooseBestRunnableInDomain` semantics.
 
-**AI3-A:** Added `TCB.boostedPriority` guard. The RunQueue buckets
+**AI3-A:** Added `TCB.priority` guard. The RunQueue buckets
 threads by effective priority, so deadline ordering is only meaningful among
 threads in the same effective priority bucket. Threads at a lower effective
 priority are not considered during bucket-based selection and thus fall
@@ -358,7 +339,7 @@ def edfCurrentHasEarliestDeadline (st : SystemState) : Prop :=
             match st.objects[tid.toObjId]? with
             | some (.tcb tcb) =>
                 tcb.domain = curTcb.domain →
-                tcb.boostedPriority = curTcb.boostedPriority →
+                tcb.priority = curTcb.priority →
                 tcb.priority = curTcb.priority →
                 curTcb.deadline.toNat = 0 ∨
                 (tcb.deadline.toNat = 0 ∨ curTcb.deadline.toNat ≤ tcb.deadline.toNat)
@@ -440,16 +421,9 @@ def runnableThreadsAreTCBs (st : SystemState) : Prop :=
 /-- WS-H6/AI3-A: The RunQueue's recorded priority (`priorityOf`) matches the
 effective priority for every run-queue member.
 
-AI3-A (M-04) → AK2-B (S-H04): Updated from `TCB.boostedPriority` (TCB
-base + PIP, SC-unaware) to `effectiveBucketPriority` — a fully SC-aware resolver
-that agrees with `resolveEffectivePrioDeadline` used by selection. This
-FUSES the prior pair `schedulerPriorityMatch` + `effectiveParamsMatchRunQueue`
-(audit S-H04 joint over-constraint). Selection and insertion now agree on the
-same priority across all thread states (unbound, bound, PIP-boosted, donated).
-
-The prior bifurcation was inconsistent for any SC-bound thread with
-`sc.priority ≠ tcb.priority` (impossible to jointly satisfy) and for any
-PIP-boosted bound thread (`effectiveParamsMatchRunQueue` ignored PIP boost).
+The bucket is `effectiveBucketPriority`, which agrees with
+`resolveEffectivePrioDeadline` used by selection, so selection and insertion
+agree on the same priority across all thread states.
 
 Together with the run queue's layout (`RunQueue.mem_atPriority`), this enables the bucket-first scheduling
 proof: if a thread has the same effective priority as the selected candidate,
@@ -458,7 +432,7 @@ def schedulerPriorityMatch (st : SystemState) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId) →
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) =>
-        (st.scheduler.runQueueOnCore bootCoreId).priorityOf tid = some (tcb.boostedPriority)
+        (st.scheduler.runQueueOnCore bootCoreId).priorityOf tid = some (tcb.priority)
     | _ => True
 
 /-- V5-H (M-HW-7): The scheduler's `domainTimeRemaining` is always positive (> 0).
@@ -518,18 +492,18 @@ theorem schedulerPriorityMatch_of_runQueue_objects_eq
 
 /-- R6-D/AI3-A: schedulerPriorityMatch after inserting the current thread at
 its effective priority. The inserted priority must equal
-`curTcb.boostedPriority` for the invariant to hold. -/
+`curTcb.priority` for the invariant to hold. -/
 theorem schedulerPriorityMatch_insert
     (st : SystemState) (curTid : ThreadId) (curTcb : TCB)
     (hPM : schedulerPriorityMatch st)
     (hQCC : queueCurrentConsistent st.scheduler)
     (hCur : (st.scheduler.currentOnCore bootCoreId) = some curTid)
     (hObj : st.objects[curTid.toObjId]? = some (.tcb curTcb)) :
-    ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.boostedPriority) →
+    ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority) →
       match st.objects[tid.toObjId]? with
       | some (.tcb tcb) =>
-        ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.boostedPriority)).priorityOf tid
-          = some (tcb.boostedPriority)
+        ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority)).priorityOf tid
+          = some (tcb.priority)
       | _ => True := by
   intro tid hMem
   by_cases h0 : curTid.val = 0
@@ -869,8 +843,7 @@ any bound thread whose mirror had drifted (`sc.priority ≠ tcb.priority`) — t
 S-H04 over-constraint the fusion docstring above records — so the collapse is
 what makes the pair satisfiable rather than merely tidier.
 
-It stays the PIP-unaware sibling of `schedulerPriorityMatch`, which reads
-`TCB.boostedPriority`; the two agree exactly on an unboosted thread. -/
+It says what `schedulerPriorityMatch` says, read off the field. -/
 def effectiveParamsMatchRunQueue (st : SystemState) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId) →
     match st.objects[tid.toObjId]? with

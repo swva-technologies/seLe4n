@@ -78,7 +78,7 @@ theorem replyRecvAfterReplyOutcome_eq_of {β : Type} (tid : SeLe4n.ThreadId)
 
 
 /-- **The reply arm whose reply leg the after-reply route writes in place**, as
-a code read on the pre-state: 1 to 5 for the arm whose reply-leg guard passes
+a code read on the pre-state: 1 to 4 for the arm whose reply-leg guard passes
 first (`ReplyRecvArm.legGuard`), where the caller `c` carries no fault, its
 reply object is the one named and present, and the reply transfers no
 capability (`replyRecvReplyInertW`); 0 otherwise.  Out of line, with the state
@@ -93,7 +93,6 @@ borrowed (`replyRecvAfterReplyLegCode_spec`). -/
         else if ReplyRecvArm.donated.legGuard st tid c rid ct then 2
         else if ReplyRecvArm.held.legGuard st tid c rid ct then 3
         else if ReplyRecvArm.unheld.legGuard st tid c rid ct then 4
-        else if ReplyRecvArm.unlinked.legGuard st tid c rid ct then 5
         else 0
       else 0
   | none => 0
@@ -142,10 +141,7 @@ theorem replyRecvAfterReplyLegCode_spec {st : SystemState} {tid c : SeLe4n.Threa
     simp only [h3, Bool.false_eq_true, ↓reduceIte] at h ⊢
     by_cases h4 : ReplyRecvArm.unheld.legGuard st tid c rid ct = true
     · simp only [h4, ↓reduceIte]; exact fin _ h4
-    simp only [h4, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    by_cases h5 : ReplyRecvArm.unlinked.legGuard st tid c rid ct = true
-    · simp only [h5, ↓reduceIte]; exact fin _ h5
-    simp only [h5, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
     exact absurd rfl h
   · simp only [hG, Bool.false_eq_true, ↓reduceIte] at h
     exact absurd rfl h
@@ -171,10 +167,10 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
         (replyCapRequest st tid grant) (receiverCapTarget? st c) st =
       .ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid,
         writeDeliveredFrameIfReady
-          (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid⟩
+          (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
             (determineTargetCore st c)) c (Architecture.regMessageFrame layout rf len badge)
           (fun _ => holdReplyRecvBody
-            (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid⟩
+            (arm.pop (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
               (determineTargetCore st c)) c layout rf len badge)) := by
   have hSz4' : (Architecture.regMessageBody layout rf len).size ≤ 4 := by
     rw [Architecture.regMessageBody_size]; exact hSz4
@@ -188,7 +184,7 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
   rw [hPop] at hPopR
   have hPopR' : replyRecvPopDonationR rid c S1 =
       .ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid,
-        arm.pop (arm.leg st c tid rid
+        arm.pop (storeReplyLeg st c rid
           { registers := Architecture.regMessageBody layout rf len, badge := badge }) c tid
           ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) := by
     revert hPopR
@@ -998,7 +994,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
     let arm := ReplyRecvArm.ofCode code
     let scId : SeLe4n.SchedContextId := ⟨scCode⟩
-    let X := arm.pop (arm.legReady st c tid rid) c tid scId home
+    let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
     let stA := writeDeliveredFrameIfReady X c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
       (fun _ => holdReplyRecvBody X c SeLe4n.arm64DefaultLayout rf len none)
@@ -1089,13 +1085,12 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     have hPop := hAd.popAdmits hT hRO
     generalize writeDeliveredFrameIfReady
       ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
-        ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).legReady st c tid rid)
+        (storeReplyLegReady st c rid)
         c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len none)
       (fun _ => holdReplyRecvBody
         ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
-          ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).legReady st c tid
-            rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
+          (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
         SeLe4n.arm64DefaultLayout rf len none) = stA at hLeg ⊢
     unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]

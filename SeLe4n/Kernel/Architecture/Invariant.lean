@@ -558,7 +558,7 @@ private theorem default_donationBudgetTransfer :
 private theorem default_replyCallerLinkage :
     replyCallerLinkage (default : SystemState) :=
   ⟨⟨fun _ _ _ h _ => default_objects_absurd h, fun _ _ _ h _ => default_objects_absurd h⟩,
-   fun _ _ _ _ h _ => default_objects_absurd h⟩
+   fun _ _ _ h _ => default_objects_absurd h⟩
 
 private theorem default_pendingReceiveReplyWellFormed :
     pendingReceiveReplyWellFormed (default : SystemState) := by
@@ -903,30 +903,18 @@ private theorem advanceTimerState_preserves_ipcInvariantFull
 -- ============================================================================
 
 /-! Fourteen of the fifteen `proofLayerInvariantBundle` conjuncts never read
-`perCoreTlb`, and twelve of them transport **definitionally**: a structure
+`perCoreTlb`, and thirteen of them transport **definitionally**: a structure
 update to a field a predicate does not project is invisible to that predicate.
 
-Two atomic predicates block the remaining two, for one structural reason —
-which is not term size or proof budget, so it is not fixable by raising
-`maxHeartbeats`:
+One atomic predicate blocks the last, `dualQueueSystemInvariant`: its
+queue-chain acyclicity recurses on a fuel that stays a symbolic `Nat`, so
+`isDefEq` never reaches the field projections inside the body and compares two
+unreduced applications whose state arguments differ.  It is bridged by the
+congruence the codebase already carries
+(`dualQueueSystemInvariant_of_readViewAgreement`), so the carriage below is
+composition rather than new proof.
 
-* **A `match` stuck on a symbolic `Nat`.** `PriorityInheritance.blockingChain`
-  recurses on a fuel argument that defaults to `st.objectIndex.length`.  With a
-  symbolic fuel the match never reduces, so `isDefEq` never reaches the field
-  projections inside the body and falls back to comparing the two *unreduced*
-  applications — whose state arguments differ.  (With a literal fuel the very
-  same `rfl` succeeds, which is how this was localised.)  The same shape
-  reaches the bundle a second time through `dualQueueSystemInvariant`, whose
-  queue-chain acyclicity is fuel-recursive in the same way.
-
-(A third, an `inductive` family parameterised by the state — the service
-graph's dependency paths — left with the graph in WS-ZA ZA5.4 part 32.)
-
-Each is bridged by a congruence lemma the codebase already carries
-(`dualQueueSystemInvariant_of_readViewAgreement`, `blockingAcyclic_frame`),
-so the carriage below is composition rather than new proof.
-
-The thirteenth conjunct, `tlbInvalidationConsistent_perCore`, genuinely reads
+The remaining conjunct, `tlbInvalidationConsistent_perCore`, genuinely reads
 the field, so it is supplied by the caller: this is a **carriage** lemma, not
 an `iff`.  A `perCoreTlb` write can of course break that conjunct — proving it
 still holds is the writer's obligation, and the point of this lemma is that it
@@ -943,16 +931,12 @@ private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
          c3, c4, c5, c6, c7, c8, c9, c10,
          c11, c12, c14, c15, c16, c17, c18, c19, c20⟩
 
-/-- The cross-subsystem bundle transports; only the service graph and the
-    blocking-chain acyclicity need their congruences. -/
+/-- The cross-subsystem bundle transports: no conjunct reads the field. -/
 private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with perCoreTlb := t } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7,
-         PriorityInheritance.blockingAcyclic_frame st _ d8
-           (fun tid => PriorityInheritance.blockingServer_congr_objects _ _ tid rfl) rfl,
-         d9, d10⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
 
 private theorem coreIpcInvariantBundle_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
@@ -968,10 +952,9 @@ private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemSt
 /-! ### WS-SM SM8.C.8 — `proofLayerInvariantBundle` carriage across an audit-trail write
 
 The same five-lemma shape as the `perCoreTlb` layer above, and for the same
-reason: twelve of the sixteen conjuncts transport definitionally, but two do
-not — `dualQueueSystemInvariant` recurses on a fuel that stays symbolic, and
-`blockingChain` has the same stuck-fuel shape.  None of those is about proof
-budget; each needs its own congruence, which the tree already has. -/
+reason: every conjunct but `dualQueueSystemInvariant`, which recurses on a fuel
+that stays symbolic, transports definitionally, and that one has its own
+congruence. -/
 
 private theorem ipcInvariantFull_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing} (h : ipcInvariantFull st) :
@@ -987,11 +970,8 @@ private theorem crossSubsystemInvariant_setDeclassificationAuditLog {st : System
     {trail : SeLe4n.Kernel.AuditRing}
     (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with declassificationAudit := trail } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7,
-         PriorityInheritance.blockingAcyclic_frame st _ d8
-           (fun tid => PriorityInheritance.blockingServer_congr_objects _ _ tid rfl) rfl,
-         d9, d10⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
 
 private theorem coreIpcInvariantBundle_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing}
@@ -1053,11 +1033,8 @@ private theorem ipcInvariantFull_setDeclassificationRefusals {st : SystemState}
 private theorem crossSubsystemInvariant_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with declassificationRefusals := L } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7,
-         PriorityInheritance.blockingAcyclic_frame st _ d8
-           (fun tid => PriorityInheritance.blockingServer_congr_objects _ _ tid rfl) rfl,
-         d9, d10⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
 
 private theorem coreIpcInvariantBundle_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : coreIpcInvariantBundle st) :
@@ -1142,8 +1119,8 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
   · exact hSvc
   -- vspaceInvariantBundle
   · exact advanceTimerState_preserves_vspaceInvariantBundle ticks st hVsp
-  -- crossSubsystemInvariant (T5-J + Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 10 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h9, h10, h11⟩ := hCross
+  -- crossSubsystemInvariant (T5-J + Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 9 conjuncts)
+  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
     have hObjEq : (advanceTimerState ticks st).objects = st.objects := by
       simp [advanceTimerState]
     have hTyEq : (advanceTimerState ticks st).lifecycle.objectTypes
@@ -1151,11 +1128,7 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
       simp [advanceTimerState]
     refine ⟨h1, h1i, h3, h4,
            h6, h7, h8,
-           PriorityInheritance.blockingAcyclic_frame st (advanceTimerState ticks st) h9
-             (fun _ => by
-               simp [PriorityInheritance.blockingServer,
-                 SystemState.getTcb?, advanceTimerState])
-             (by simp [advanceTimerState]), ?_, ?_⟩
+           ?_, ?_⟩
     · -- AM4-A: advanceTimerState preserves both `objects` and `lifecycle.objectTypes`,
       -- so the lockstep invariant transports unchanged.
       intro oid obj hObj'
@@ -1271,16 +1244,10 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
            by exact hCoh, hCtx, by exact hDeq⟩
   -- registryInvariant
   · exact hSvc
-  -- crossSubsystemInvariant: objects/scheduler unchanged (AM4-A + AK8-A: 10 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h9, h10, h11⟩ := hCross
+  -- crossSubsystemInvariant: objects/scheduler unchanged (AM4-A + AK8-A: 9 conjuncts)
+  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
     refine ⟨by exact h1, by exact h1i, by exact h3, by exact h4,
-           by exact h6, by exact h7, by exact h8, ?_, ?_, ?_⟩
-    -- blockingAcyclic
-    · exact PriorityInheritance.blockingAcyclic_frame st (writeRegisterState reg value st) h9
-        (fun _ => by
-               simp [PriorityInheritance.blockingServer,
-                 SystemState.getTcb?, writeRegisterState])
-        (by simp [writeRegisterState])
+           by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep — writeRegisterState leaves
     -- objects and lifecycle.objectTypes unchanged.
     · intro oid obj hObj'
@@ -1454,7 +1421,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     | none => trivial
     | some obj =>
       cases obj with
-      | tcb _ => intro _ _ _; left; exact hDeadline
+      | tcb _ => intro _ _; left; exact hDeadline
       | _ => trivial
   -- Compose the 12-tuple (WS-SM SM7.B: pendingBounded transports — the
   -- context switch frames `tlbShootdown` definitionally)
@@ -1490,16 +1457,10 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
            hCoh, hCtxPost, ⟨hIpcReadyPost, hNotEpHead, hNotNtfnWait⟩⟩
   -- 6. registryInvariant
   · exact hSvc
-  -- 8. crossSubsystemInvariant: objects unchanged (AM4-A + AK8-A: 10 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h9, h10, h11⟩ := hCross
+  -- 8. crossSubsystemInvariant: objects unchanged (AM4-A + AK8-A: 9 conjuncts)
+  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
     refine ⟨by exact h1, by exact h1i, by exact h3, by exact h4,
-           by exact h6, by exact h7, by exact h8, ?_, ?_, ?_⟩
-    -- blockingAcyclic
-    · exact PriorityInheritance.blockingAcyclic_frame st (contextSwitchState newTid newRegs st) h9
-        (fun _ => by
-               simp [PriorityInheritance.blockingServer,
-                 SystemState.getTcb?, contextSwitchState])
-        (by simp [contextSwitchState])
+           by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep
     · intro oid obj hObj'
       have hObjEq : (contextSwitchState newTid newRegs st).objects = st.objects := rfl

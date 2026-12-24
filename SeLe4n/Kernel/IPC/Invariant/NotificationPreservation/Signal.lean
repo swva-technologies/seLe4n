@@ -542,7 +542,7 @@ theorem notificationSignal_preserves_ipcSchedulerContractPredicates
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnReplyNotRunnable
-              intro tid tcb' eid rt hTcb' hIpcState'
+              intro tid tcb' eid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
               ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
@@ -558,7 +558,7 @@ theorem notificationSignal_preserves_ipcSchedulerContractPredicates
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
                 rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
-                · exact hBlockReply tid tcb' eid rt hTcbPre hIpcState'
+                · exact hBlockReply tid tcb' eid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnNotificationNotRunnable (WS-F6/D2)
@@ -696,7 +696,7 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
                 exact hBlockCall tid tcb' eid hTcbPre hIpcState'
                   (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq])
             · -- blockedOnReplyNotRunnable
-              intro tid tcb' eid rt hTcb' hIpcState'
+              intro tid tcb' eid hTcb' hIpcState'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbIpcState_ipcState_eq pair.2 st'' waiter .ready hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
@@ -709,7 +709,7 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
                 have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
                   _ hNeNotif hObjInv hStore).symm.trans hTcbMid
                 intro hRun'
-                exact hBlockReply tid tcb' eid rt hTcbPre hIpcState'
+                exact hBlockReply tid tcb' eid hTcbPre hIpcState'
                   (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq])
             · -- blockedOnNotificationNotRunnable (WS-F6/D2)
               intro tid tcb' nid hTcb' hIpcState'
@@ -833,7 +833,7 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
                     exact hBlockCall tid tcb' eid hTcbPre hIpcState'
                       (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq])
                 · -- blockedOnReplyNotRunnable
-                  intro tid tcb' eid rt hTcb' hIpcState'
+                  intro tid tcb' eid hTcb' hIpcState'
                   run_links_back (removeRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
                   by_cases hNe : tid.toObjId = waiter.toObjId
                   · have := storeTcbIpcStateAndMessage_ipcState_eq pair.2 st'' waiter
@@ -850,7 +850,7 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
                     intro hRun'
                     rw [removeRunnable_runnable_mem] at hRun'
                     have ⟨hMem, _⟩ := hRun'
-                    exact hBlockReply tid tcb' eid rt hTcbPre hIpcState'
+                    exact hBlockReply tid tcb' eid hTcbPre hIpcState'
                       (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq])
                 · -- blockedOnNotificationNotRunnable (WS-F6/D2)
                   intro tid tcb' nid hTcb' hIpcState'

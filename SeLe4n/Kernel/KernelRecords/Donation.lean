@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.KernelRecords.IpcPrimitives
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReply
 
 /-!
 # The donation writes keep the records' reads

@@ -54,21 +54,8 @@ respects the SM3.D static `maxLockSetSize` bound has lock-WCRT
 
 **WS-RR RR7.31: that bound is not automatically inside the 1 ms timer tick, and
 this header used to say it was.**  It is a product of three factors and only one
-of them is fixed: `maxLockSetSize` is **24** (RR7.11 raised it from 8 to 9; WS-OD
-OD3.5 from 9 to 11, for the two members `.replyRecv`'s second donation needs;
-OD3.7 from 11 to 13 for the two objects the pop reads below its reply-stack head;
-OD3.13 from 13 to 14 for the queue-structure neighbour its receive leg relinks;
-WS-OD `v0.35.4` from 14 to 16 for the old head a doubly-linked push rewrites and
-the stack head every pop clears, declared on their own account; PR #894's review
-from 16 to 21 for the five objects the *invoking* receiver's own pre-receive
-return touches on a delegated reply; WS-RM from 21 to 22 for the frame above the
-one the reply path's `reply_remove` takes out; and **WS-HP HP3.2** from 22 to 23 for the frame
-below the cut, which HP6 makes that removal re-link upward; and **WS-HP HP10.6**
-from 23 to 24 for the origin a bottom-of-stack pop redirects the reservation to;
-and **WS-ZA ZA4.6** from 24 to 27 for the three reply-waiter TCBs the
-`.replyRecv` legs relink),
-the
-core-count factor is 3, and `WCRT_per_lock` — `tCs` throughout this module — is
+of them is fixed: `maxLockSetSize` is **32**, the
+core-count factor is 3, andcore-count factor is 3, and `WCRT_per_lock` — `tCs` throughout this module — is
 **ungrounded**: nothing in this tree measures a per-object critical section on a
 Cortex-A76, which is why the whole surface below is parametric in it.  So the
 honest statement is the budget condition solved for the measurable factor:
@@ -292,51 +279,9 @@ rather than repeating a literal. -/
 def rpi5TickBudgetMicros : Nat := 1000
 
 /-- WS-RR RR7.31: **the corrected §7.2 figure.**  At the model's declared ceiling
-the RPi5 tick admits **12 µs** per lock, not the
-60 µs the plan assumed — `maxLockSetSize · (numCores − 1) = 81`, and `1000 / 81`
-is 12.
-
-**PR #894's review** moved this figure from 20 µs, by raising `maxLockSetSize`
-from 16 to 21 so a *delegated* `.replyRecv` can declare the five objects the
-**invoking** receiver's own pre-receive return touches; **WS-OD `v0.35.4`** had
-moved it from 23 µs (14 → 16, the old head its re-donation's push rewrites and
-the stack head its reply leg's pop clears), **WS-OD OD3.13** from 25 µs
-(13 → 14, the queue-structure TCB the receive leg writes),
-**WS-OD OD3.7** from 30 µs (11 → 13, the two objects the
-donation pop reads below its reply-stack head), and **WS-OD OD3.5** from 37 µs
-(9 → 11, the second SchedContext hand-off and the recorded server's TCB).  The figure is *derived*, so it moves
-whenever the ceiling does — which is the point of stating it as a theorem rather
-than a paragraph: a cut that widens a footprint pays here, visibly.
-
-**WS-RM (`v0.35.6`)** raised the ceiling 21 → 22 and this figure did **not**
-move: `1000 / (22 · 3)` floors to the same 15.  That is what a derived figure
-looks like when the derivation absorbs a raise, and it is why the number is read
-off this theorem rather than off a paragraph that would have had to guess.
-**WS-HP HP3.1** raised it 22 → 23 — the frame *below* the answered reply, which
-the removal's splice re-links upward beside the frame above it — and the
-derivation did **not** absorb that one: `1000 / (23 · 3)` floors to 14.
-**WS-HP HP10.6** raised it 23 → 24, for the origin a bottom-of-stack pop redirects
-the reservation to, and that one does not absorb either: `1000 / (24 · 3)` floors
-to 13.  **WS-ZA ZA4.6** raised it 24 → 27, for the reply-waiter predecessor and
-successor the reply leg unlinks past and the old head the receive leg relinks:
-`1000 / (27 · 3)` floors to 12.  **WS-ZA ZA4.7** raised it 27 → 28, for the
-CSpace root of the sender a receive dequeues, read when that sender's extra
-capabilities are looked up at the rendezvous: `1000 / (28 · 3)` floors to 11.
-The `v0.37.5` receive slot raised it 28 → 29, for the CNode a receive's install
-writes, which the receiver's IPC buffer names: `1000 / (29 · 3)` still floors to 11.
-The `v0.37.6` reply-receive reply transfer raised it 29 → 30, for the CNode the
-reply leg's capability transfer installs into, the answered caller's receive
-slot's: `1000 / (30 · 3)` still floors to 11.  The same release raised it
-30 → 31, for the CDT lock that install takes (`replyInstallCdtLock?`), and that
-one does not absorb: `1000 / (31 · 3)` floors to 10.  It then raised it 31 → 32,
-for the receive leg's install CNode as resolved after the reply leg's transfer
-(`receiveInstallCNodeAfterReply?`): `1000 / (32 · 3)` still floors to 10.
-
-How much of the ceiling no reachable state takes up is stated where the
-footprint is, not here: `lockSet_endpointReplyRecvOnCore_size_le_onEveryState` and
-`…_size_le_sharp` (twenty and eighteen before WS-ZA ZA4.6), **both unmoved by HP3.1** — the splice's
-member and the pop's three are mutually exclusive on any state.  (HP10.6's origin
-member, live only at the bottom of a stack, is gone since WS-SX SX12, D31.) -/
+the RPi5 tick admits **10 µs** per lock, not the 60 µs the plan assumed:
+`maxLockSetSize · (numCores − 1) = 96`, and `1000 / 96` floors to 10.  The figure
+is *derived*, so a cut that widens or narrows a footprint shows here. -/
 theorem admissibleCriticalSection_rpi5Tick :
     admissibleCriticalSection rpi5TickBudgetMicros = 10 := by decide
 

@@ -56,7 +56,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.windowWorkExactlyOthers",
     "SeLe4n.Kernel.Concurrency.fireRaisedOver",
     "SeLe4n.Kernel.Concurrency.stallChangedOver",
-    "SeLe4n.Kernel.PriorityInheritance.residentElsewhereAmong",
+    "SeLe4n.Kernel.CoreDispatch.residentElsewhereAmong",
     "SeLe4n.Kernel.affinityRunningElsewhere",
     "SeLe4n.Kernel.markKeyFlagsOver",
     "SeLe4n.Kernel.markQueuedOrCurrent",
@@ -181,9 +181,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Model.SystemState.releasePredBefore"]),
   -- the scheduler's selection, priority and release walks
   (.owed, [
-    "SeLe4n.Kernel.PriorityInheritance.maxWaiterCode",
     "SeLe4n.Kernel.chooseOnLinksCode",
-    "SeLe4n.Kernel.orphanReplyWaiters",
     "SeLe4n.Model.SystemState.releasePredOf",
     "SeLe4n.Model.SystemState.runMaxPrioWalk"]),
   -- the admission sum over the object store

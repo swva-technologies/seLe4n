@@ -112,7 +112,7 @@ theorem storeObject_non_ep_non_tcb_preserves_ipcStateQueueMembershipConsistent
     simp only [hIpc] at hPre; obtain ⟨ep, hEp, hReach⟩ := hPre
     exact transfer epId ep hEp hReach
   | .ready => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnNotification _ => trivial
 
 -- ============================================================================
@@ -145,7 +145,7 @@ theorem ipcStateQueueMembershipConsistent_of_objects_eq
       hReach.elim Or.inl (fun ⟨prev, prevTcb, hPrev, hNext⟩ =>
         Or.inr ⟨prev, prevTcb, by rw [hLk]; exact hPrev, hNext⟩)⟩
   | .ready => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnNotification _ => trivial
 
 /-- WS-ZA ZA4.5: a write that changes nothing but TCB run-queue links keeps
@@ -178,7 +178,7 @@ theorem ipcStateQueueMembershipConsistent_of_objectsAgreeOffRunLinks {st st' : S
     simp only [hIpc] at hPre; obtain ⟨ep, hEp, hReach⟩ := hPre
     exact ⟨ep, h.get_endpoint_iff.mpr hEp, reach hReach⟩
   | .ready => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnNotification _ => trivial
 
 /-- WS-ZA ZA4.4: a step that rewrites notification-queue links and nothing else
@@ -215,7 +215,7 @@ theorem ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten {st s : SystemSt
     simp only [hIpc] at hPre; obtain ⟨ep, hE, hReach⟩ := hPre
     exact ⟨ep, hEp _ _ hE, reach hReach⟩
   | .ready => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnNotification _ => trivial
 
 /-- ensureRunnable preserves ipcStateQueueMembershipConsistent. -/
@@ -284,7 +284,7 @@ theorem storeTcbIpcStateAndMessage_preserves_ipcStateQueueMembershipConsistent
         rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
         | .blockedOnSend epId => exact absurd rfl (hNotSend epId)
         | .blockedOnReceive epId => exact absurd rfl (hNotRecv epId)
@@ -318,7 +318,7 @@ theorem storeTcbIpcStateAndMessage_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 /-- `storeTcbIpcStateAndMessage_preserves_ipcStateQueueMembershipConsistent` for the store of a thread a signal wakes (`storeTcbSignalWoken`). -/
@@ -390,7 +390,7 @@ theorem storeTcbSignalWoken_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 /-- storeTcbIpcStateAndMessage_fromTcb preserves ipcStateQueueMembershipConsistent. -/
@@ -450,7 +450,7 @@ theorem storeTcbIpcState_preserves_ipcStateQueueMembershipConsistent
         rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
         | .blockedOnSend epId => exact absurd rfl (hNotSend epId)
         | .blockedOnReceive epId => exact absurd rfl (hNotRecv epId)
@@ -483,7 +483,7 @@ theorem storeTcbIpcState_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 /-- storeTcbIpcState general variant: preserves V3-J for blocking states
@@ -544,7 +544,7 @@ theorem storeTcbIpcState_general_preserves_ipcStateQueueMembershipConsistent
         simp only [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
         | .blockedOnSend epId => exact hSendReach epId rfl
         | .blockedOnReceive epId => exact hRecvReach epId rfl
@@ -577,7 +577,7 @@ theorem storeTcbIpcState_general_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 -- ============================================================================
@@ -742,7 +742,7 @@ theorem ipcStateQueueMembershipConsistent_of_agree (st st' : SystemState)
   cases hq : ty.ipcState with
   | ready => exact True.intro
   | blockedOnNotification _ => exact True.intro
-  | blockedOnReply _ _ => exact True.intro
+  | blockedOnReply _ => exact True.intro
   | blockedOnSend epId =>
       rw [hq] at hbase
       obtain ⟨ep, hEpSt, hcond⟩ := hbase
@@ -823,41 +823,35 @@ theorem endpointReply_preserves_ipcStateQueueMembershipConsistent
     | some tcb =>
       simp only [hLookup] at hStep
       cases hIpc : tcb.ipcState with
-      | blockedOnReply epId replyTarget =>
+      | blockedOnReply epId =>
         simp only [hIpc] at hStep
-        -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
-        split at hStep
-        · cases hMsg : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
-          | error e => simp [hMsg] at hStep
-          | ok st1 =>
-            simp only [hMsg] at hStep
-            have hMid : ipcStateQueueMembershipConsistent (ensureRunnable st1 target) :=
-              ensureRunnable_preserves_ipcStateQueueMembershipConsistent _ _ <|
-                storeTcbIpcStateAndMessage_fromTcb_preserves_ipcStateQueueMembershipConsistent
-                  st st1 target tcb .ready (some msg) hInv hObjInv hLookup
-                  (fun epId => by intro h; cases h) (fun epId => by intro h; cases h)
-                  (fun epId => by intro h; cases h) hMsg
-            -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-            have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
-              apply ensureRunnable_objects_invExt
-              have hMsg' := hMsg
-              rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hMsg'
-              exact storeTcbIpcStateAndMessage_preserves_objects_invExt
-                st st1 target .ready (some msg) hObjInv hMsg'
-            cases hRO : tcb.replyObject with
-            | none =>
-              simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-              rw [← hStep]
-              exact ipcStateQueueMembershipConsistent_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) hMid
-            | some rid =>
-              simp only [hRO] at hStep
-              obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-              exact ipcStateQueueMembershipConsistent_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _) <|
-                removeCallerReplyFrame_preserves_ipcStateQueueMembershipConsistent _ _ target rid
-                  hObjInvMid hMid hRm
-        · simp at hStep
+        cases hMsg : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) with
+        | error e => simp [hMsg] at hStep
+        | ok st1 =>
+          simp only [hMsg] at hStep
+          have hMid : ipcStateQueueMembershipConsistent (ensureRunnable st1 target) :=
+            ensureRunnable_preserves_ipcStateQueueMembershipConsistent _ _ <|
+              storeTcbIpcStateAndMessage_fromTcb_preserves_ipcStateQueueMembershipConsistent
+                st st1 target tcb .ready (some msg) hInv hObjInv hLookup
+                (fun epId => by intro h; cases h) (fun epId => by intro h; cases h)
+                (fun epId => by intro h; cases h) hMsg
+          -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
+          have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
+            apply ensureRunnable_objects_invExt
+            have hMsg' := hMsg
+            rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hMsg'
+            exact storeTcbIpcStateAndMessage_preserves_objects_invExt
+              st st1 target .ready (some msg) hObjInv hMsg'
+          cases hRO : tcb.replyObject with
+          | none =>
+            simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+            rw [← hStep]
+            exact hMid
+          | some rid =>
+            simp only [hRO] at hStep
+            have hRm := hStep
+            exact removeCallerReplyFrame_preserves_ipcStateQueueMembershipConsistent _ _ target rid
+                hObjInvMid hMid hRm
       | _ => simp [hIpc] at hStep
 
 -- ============================================================================
@@ -928,7 +922,7 @@ theorem storeTcbPendingMessage_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
       · rw [hFrame tid2.toObjId hEq] at hTcb2
         have hPre := hInv tid2 tcb2 hTcb2
@@ -958,7 +952,7 @@ theorem storeTcbPendingMessage_preserves_ipcStateQueueMembershipConsistent
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 -- ============================================================================
@@ -1029,7 +1023,7 @@ theorem storeTcbIpcStateAndMessage_general_preserves_ipcStateQueueMembershipCons
         simp only [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
         | .blockedOnSend epId => exact hSendReach epId rfl
         | .blockedOnReceive epId => exact hRecvReach epId rfl
@@ -1063,7 +1057,7 @@ theorem storeTcbIpcStateAndMessage_general_preserves_ipcStateQueueMembershipCons
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev prevTcb hP hN
               Or.inr ⟨prev, pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 -- ============================================================================
@@ -1091,7 +1085,7 @@ theorem storeObject_endpoint_preserves_ipcStateQueueMembershipConsistent
   rw [hFrame tid2.toObjId hNe] at hTcb2
   have hPre := hInv tid2 tcb2 hTcb2
   match hIpc : tcb2.ipcState with
-  | .ready | .blockedOnReply _ _ | .blockedOnNotification _ => trivial
+  | .ready | .blockedOnReply _ | .blockedOnNotification _ => trivial
   | .blockedOnSend epId =>
     simp only [hIpc] at hPre; obtain ⟨epObj, hEpObj, hReach⟩ := hPre
     have transferPred : ∀ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
@@ -1186,7 +1180,7 @@ theorem storeTcbQueueLinks_preserves_ipcStateQueueMembershipConsistent
   -- Match on tcb2.ipcState (what the goal matches on)
   match hIpc2 : tcb2.ipcState with
   | .ready => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnNotification _ => trivial
   | .blockedOnSend epId =>
     have hIpc : tcbPre.ipcState = .blockedOnSend epId := by rw [← hIpc2, ← hIpcEq]
@@ -1402,7 +1396,7 @@ theorem endpointQueueEnqueue_preserves_ipcStateQueueMembershipConsistent
                   have hNe1 : tid2.toObjId ≠ endpointId := by
                     intro h; rw [h] at hTcb2; rw [hEpPost] at hTcb2; cases hTcb2
                   match hIpc2 : tcb2.ipcState with
-                  | .ready | .blockedOnReply _ _ | .blockedOnNotification _ => trivial
+                  | .ready | .blockedOnReply _ | .blockedOnNotification _ => trivial
                   | .blockedOnSend epId =>
                     have hNe2 : tid2.toObjId ≠ enqueueTid.toObjId := by
                       intro h; rw [h] at hTcb2; exact absurd (hEnqReady tcb2 hTcb2) (by rw [hIpc2]; intro h; cases h)
@@ -1593,7 +1587,7 @@ theorem storeTcbIpcStateAndMessage_partial_preserves_ipcStateQueueMembershipCons
         rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
         | .blockedOnSend epId => exact absurd rfl (hNotSend epId)
         | .blockedOnReceive epId => exact absurd rfl (hNotRecv epId)
@@ -1627,7 +1621,7 @@ theorem storeTcbIpcStateAndMessage_partial_preserves_ipcStateQueueMembershipCons
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev' prevTcb hP hN
               Or.inr ⟨prev', pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 /-- Finding F-1: `storeTcbReceiveComplete` partial-preserves
@@ -1726,7 +1720,7 @@ theorem storeTcbReceiveComplete_partial_preserves_ipcStateQueueMembershipConsist
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev' prevTcb hP hN
               Or.inr ⟨prev', pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 /-- `storeTcbReceiveComplete_partial_preserves_ipcStateQueueMembershipConsistent` for the store of a thread a signal wakes (`storeTcbSignalBoundWoken`). -/
@@ -1821,7 +1815,7 @@ theorem storeTcbSignalBoundWoken_partial_preserves_ipcStateQueueMembershipConsis
               let ⟨pt, hPt, hNt⟩ := transferPrev tid2 prev' prevTcb hP hN
               Or.inr ⟨prev', pt, hPt, hNt⟩⟩
         | .ready => trivial
-        | .blockedOnReply _ _ => trivial
+        | .blockedOnReply _ => trivial
         | .blockedOnNotification _ => trivial
 
 -- ============================================================================
@@ -2314,7 +2308,7 @@ theorem endpointQueuePopHead_preserves_ipcStateQueueMembershipConsistent_except_
   match hIpcMatch : preTcb.ipcState with
   | .ready => trivial
   | .blockedOnNotification _ => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
   | .blockedOnSend epId =>
     simp only [hIpcMatch] at hVJ
     exact transferReach epId false hVJ (by

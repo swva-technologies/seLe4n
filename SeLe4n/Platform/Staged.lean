@@ -152,7 +152,7 @@ import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 -- primitives + `lockSetHeld` predicate + 2PL discipline theorems
 -- (`lockSet_acquired_in_order`, `lockSet_released_in_reverse`,
 -- `lockSet_atomic_under_2pl`, `withLockSet_invariant_preserved`) + SM3.C.11
--- dynamic PIP-chain-walk machinery + 51-theorem SM3.C inventory + SM3.D
+-- dynamic chain-walk machinery + 51-theorem SM3.C inventory + SM3.D
 -- deadlock-freedom (`deadlockFreedom_under_2pl_and_ordering`,
 -- `waitGraph_acyclic_under_2pl`, `boundedWait_under_2pl`) + 66-theorem
 -- SM3.D inventory + SM3.E serializability (`serializability_under_2pl`
@@ -255,7 +255,7 @@ import SeLe4n.Kernel.KernelRecords.Delete
 import SeLe4n.Kernel.KernelRecords.VSpace
 import SeLe4n.Kernel.KernelRecords.SetSpace
 import SeLe4n.Kernel.KernelRecords.Retype
-import SeLe4n.Kernel.KernelRecords.LifecycleWaiters
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
 import SeLe4n.Kernel.KernelRecords.IpcStages
 import SeLe4n.Kernel.KernelRecords.Dispatch
 import SeLe4n.Kernel.KernelRecords.Entry
@@ -444,25 +444,6 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreDispatch
 -- Nodup witnesses; mirrors `PerCoreTimerInventory`.  A renamed/removed SM5.E
 -- theorem fails this module's elaboration.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
--- WS-SM SM5.F: the per-core priority-inheritance theorem surface — SM5.F.1
--- `computeMaxWaiterPriorityOnCore` (per-core waiter slice) + the per-core ≤ global
--- decomposition, SM5.F.2 `updatePipBoostOnCore` (per-core bucket migration) +
--- `pipBoostWithWake` cross-core PIP wake (emits `.reschedule` iff remote + material),
--- SM5.F.3 `pipBoost_perCore_consistent`, SM5.F.4 `propagatePipChainCrossCore`
--- (donation chain across cores), SM5.F.5/.6 `restoreToReadyOnCore` /
--- `restoreToReadyWithWake` (per-core resume PIP recompute + cross-core resume wake),
--- SM5.F.7 `blockingGraphOnCore_consistent` + SM5.F.8 `blockingAcyclic_perCore`, and
--- SM5.F.9 `priorityInheritance_perCore_witness`.  The per-core PIP *transition* defs
--- (`computeMaxWaiterPriorityOnCore` / `updatePipBoostOnCore` / `pipBoostWithWake` /
--- `propagatePipChainCrossCore` in `Scheduler.PriorityInheritance.*`, `restoreToReadyOnCore`
--- / `restoreToReadyWithWake` in `Lifecycle.Suspend`) are production-reached; SM5.I's
--- runtime dispatch (wiring `pipBoostWithWake` / `restoreToReadyWithWake` into the live
--- donation / timeout / resume paths) is the first runtime exerciser.
--- WS-SM SM5.F: the per-core-PIP theorem inventory (categories compute / updateBoost /
--- consistent / wake / chain / resume / blockingGraph / witness) with the `ppit!`
--- compile-time identifier-validation macro + per-category count + partition-sum +
--- Nodup witnesses; mirrors `PerCoreIdleInventory`.  A renamed/removed SM5.F theorem
--- fails this module's elaboration.
 -- WS-SM SM5.G: the per-core domain-scheduling theorem surface — SM5.G.2
 -- `advanceDomainOnCore` (pure per-core domain rotation) + frame lemmas + single-step
 -- index/domain/time formulas + the `advanceDomainOnCoreN` iteration and cyclic
@@ -573,7 +554,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant
 -- WS-SM SM6.A: cross-core endpoint call — WithCaps + donation.
 -- `endpointCallWithCapsOnCore` (cross-core endpointCallWithCaps), the full
 -- `endpointCallCrossCoreDispatch` (.call semantics across cores: WithCaps +
--- applyCallDonation passive-server SchedContext donation + PIP propagation,
+-- applyCallDonation passive-server SchedContext donation,
 -- surfacing the SGI) and the info-flow-checked
 -- `endpointCallCrossCoreDispatchChecked`: the specification the live `.call` arm
 -- is proven equal to.  The live cross-core `.call` is the full-context
@@ -613,10 +594,8 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyNI
 import SeLe4n.Kernel.IPC.CrossCore.CancellationNI
 -- WS-RR RR2.6 / RR2.11: the two live cross-core dispatch chains preserve
 -- `ipcInvariantFull` — `endpointCallCrossCoreDispatch` (WithCaps → SchedContext
--- donation → priority-inheritance walk) and `endpointReplyCrossCoreDispatch`
--- (delivery → donation return → PIP reversion).  Also carries the chain walk's
--- own bundle theorem (`propagatePipChainCrossCore_preserves_ipcInvariantFull`),
--- which nothing had before, and the per-core donation return's.  Staged with the
+-- donation) and `endpointReplyCrossCoreDispatch`
+-- (delivery → donation return), with the per-core donation return's.  Staged with the
 -- cross-core call/reply invariant surfaces it composes.
 import SeLe4n.Kernel.IPC.CrossCore.DispatchInvariant
 import SeLe4n.Kernel.IPC.Invariant.DispatchPayoff
@@ -640,9 +619,7 @@ import SeLe4n.Kernel.IPC.Invariant.Reachability
 -- nor any thread waiting on it or bound to it.  Staged with `Reachability`.
 import SeLe4n.Kernel.IPC.Invariant.CancelAllReachability
 import SeLe4n.Kernel.InformationFlow.Invariant.FinaliseProjection
--- WS-ZA ZA5.4 part 25 (restated by ZA6.34): a finalised thread's reply-waiter
--- walk orphans every caller waiting on it (`finaliseThreadOrphanWaiters_endsAll`).
-import SeLe4n.Kernel.IPC.Invariant.FinaliseWaiterCompletion
+import SeLe4n.Kernel.IPC.Invariant.ReplyRevertCancelHead
 -- WS-ZA ZA5.4 part 34: the thread finalisation's pre-state admission carries to
 -- every state a later step runs on (`finaliseThreadCancel_carries`), so
 -- `finaliseThread_quiesces` reads it once, on the pre-state.

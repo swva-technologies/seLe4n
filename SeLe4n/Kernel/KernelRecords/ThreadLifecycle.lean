@@ -168,7 +168,7 @@ theorem resumeReadyMidState_readyNoFault (st : SystemState) (t : SeLe4n.ThreadId
 
 namespace RecordsStep
 
-/-- The resume's ready mark: the restore, then the thread state and boost. -/
+/-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     RecordsStep st (Lifecycle.Suspend.resumeReadyMidState st t) := by
   have S := restoreToReadyStaging st t false hInv

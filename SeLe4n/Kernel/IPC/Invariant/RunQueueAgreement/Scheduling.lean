@@ -6,7 +6,8 @@ import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Ipc
 import SeLe4n.Kernel.IPC.Invariant.CancellationBundle
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.SchedContext.Invariant.Preservation
@@ -788,9 +789,7 @@ theorem resumeReadyMidState_runQueueFrameStage (st : SystemState) (tid : SeLe4n.
     exact (hS1.toFrame _).trans
       ((SystemState.RunQueueFrameStage.updateTcb_heldBy _ tid
         (f := fun t => { t with
-          threadState := .Restart
-          pipBoostCode := SeLe4n.Priority.optCode
-            (PriorityInheritance.computeMaxWaiterPriority (restoreToReady st tid) tid) })
+          threadState := .Restart })
         (fun _ _ => rfl)).mono
         (P' := SystemState.HeldBy st tid) fun x (hx : SystemState.HeldBy (restoreToReady st tid) tid x) => by
           obtain ⟨sc, h1, h2⟩ := hx
@@ -955,18 +954,18 @@ theorem resumeThreadOnCore_runQueueEntryStage {st st' : SystemState}
           (fun x hx => ?_))).entry
         rotate_left 2
         · obtain ⟨tm, htm, ha⟩ :=
-            PriorityInheritance.resumeReadyMidState_getTcb?_affinity st _ tcb hT hInv
+            CoreDispatch.resumeReadyMidState_getTcb?_affinity st _ tcb hT hInv
           rw [hBT, htm] at hx; cases hx
           rw [ha]; exact homedOn_determineTargetCore st _ tcb hT
         · rw [resumeContext_currentOnCore, markKeyChangeFrom_currentOnCore] at hc
           have hc' : st.scheduler.currentOnCore c = some vtid.val := by
             unfold SchedulerState.currentOnCore at hc ⊢
-            rw [PriorityInheritance.resumeReadyMidState_scheduler_eq] at hc; exact hc
+            rw [CoreDispatch.resumeReadyMidState_scheduler_eq] at hc; exact hc
           obtain ⟨x, hx, ha⟩ := d.currentActive c _ hc'
           rw [hT] at hx; cases hx
           exact ha hIn'
         · obtain ⟨tm, htm, hr⟩ :=
-            PriorityInheritance.resumeReadyMidState_getTcb?_restart st _ tcb hT hInv
+            CoreDispatch.resumeReadyMidState_getTcb?_restart st _ tcb hT hInv
           refine ⟨tm, ?_, by unfold TCB.Active; rw [hr]; decide⟩
           rw [hBT]; exact htm
       split at h
@@ -1088,13 +1087,13 @@ theorem migrateRunQueueOnAffinityChange_runQueueLinkStage (st : SystemState)
       split
       · rename_i hC
         refine SystemState.RunQueueLinkStage.trans
-          (st' := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid tcb.boostedPriority)
+          (st' := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid tcb.priority)
           ?_ (RunQueueStage.of_frame
-            (st := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid tcb.boostedPriority)
+            (st := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid tcb.priority)
             (st' := { (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                tcb.boostedPriority with
+                tcb.priority with
               scheduler := ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                tcb.boostedPriority).scheduler.markReschedulePendingOnCore toCore })
+                tcb.priority).scheduler.markReschedulePendingOnCore toCore })
             rfl rfl rfl).1
         refine .of_frames (fun hInv hR => ?_)
           (fun _ => .of_agreeOffRunLinks
@@ -1580,11 +1579,7 @@ theorem timeoutThread_runQueueWindowStage {p : SchedPoint}
       (abortPendingIpcOnEndpoint_runQueueStage hA) ec (fun c' hc => by
         unfold SchedulerState.currentOnCore at hc ⊢
         rwa [abortPendingIpcOnEndpoint_scheduler_eq _ _ _ _ _ hA] at hc) hB
-    dsimp only at h
-    split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact hS.trans (((SystemState.unlinkReplyWaiter_runQueueStage _ _ _)).window p)
-    · rw [Except.ok.injEq] at h; subst h; exact hS
+    rw [Except.ok.injEq] at h; subst h; exact hS
 
 /-- The bound-context timeout pass: a fold of timeouts, each of a thread blocked
 in IPC. -/

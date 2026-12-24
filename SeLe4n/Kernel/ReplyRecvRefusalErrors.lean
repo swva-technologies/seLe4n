@@ -783,7 +783,6 @@ theorem replyRecvTransferThenR_refused_error
   revert h
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro h
@@ -1112,7 +1111,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
 /-! ### Where an after-reply report raises its capability fault (WS-SX SX36.1) -/
 
 /-- The nothing-received outcome keeps every CNode: the holder-only deschedule
-and the priority-inheritance walk write run links and priorities alone. -/
+writes run links alone. -/
 theorem replyRecvNothingReceived_cnodeSlotsKept (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
     : CNodeSlotsKept s (replyRecvNothingReceived c ret? s) := by

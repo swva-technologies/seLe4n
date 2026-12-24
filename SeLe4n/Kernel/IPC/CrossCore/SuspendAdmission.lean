@@ -160,7 +160,7 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
             simp [TCB.ipcState, ThreadIpcState.ofCodes, hc]
           have hHead := Notification.waitHeadCode_linkIs ntfn vtid.val
           simp only [hHead]
-          rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ _ h; cases h)]
+          rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ h; cases h)]
           exact ((cancelIpcBlocking_notification_inPlace hN hT hB).trans
             (storeNotificationBlockedCancelled_tcb _ _ _ _ _)).symm
       · simp only [hc, ↓reduceIte]

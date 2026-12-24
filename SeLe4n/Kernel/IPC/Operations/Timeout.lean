@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.IPC.DualQueue.Core
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Architecture.SyscallReturn
@@ -38,79 +38,11 @@ open SeLe4n.Model
 -- implements it.
 -- ============================================================================
 
-/-- WS-OD OD1.2: the server whose priority-inheritance boost must be recomputed
-once `tid` leaves the blocking graph — `some` exactly when `tid` was waiting on a
-reply from it.  Named rather than inlined so the timeout and its proofs read one
-spelling, since a second spelling is how the two drift.
-
-Reading it from the **pre**-state is sound: `endpointQueueRemove` writes queue
-links only, so the removed thread's `ipcState` is the same before and after. -/
-noncomputable def timeoutBlockingServer? (tcb : TCB) : Option SeLe4n.ThreadId :=
-  match tcb.ipcState with
-  | .blockedOnReply _ (some serverId) => some serverId
-  | _ => none
-
-/-- WS-OD OD1.2: the same question asked of a state — `none` when the thread is
-absent, which is the conservative answer (no revert).  Named so `timeoutThread`'s
-body has **one** match rather than a nested pair, which is what keeps its
-preservation proofs a single `split`. -/
-noncomputable def timeoutBlockingServerOf? (st : SystemState) (tid : SeLe4n.ThreadId) :
-    Option SeLe4n.ThreadId :=
-  match lookupTcb st tid with
-  | some tcb => timeoutBlockingServer? tcb
-  | none => none
-
-/-- Whether `tid` waits on a reply from a named server, read off its state tag
-(`timeoutBlockingServerOf?_eq_words`): a word, so the timeout reads it before
-its writes without holding an `Option` across them. -/
-@[inline] def timeoutServerNamed (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
-  match lookupTcb st tid with
-  | some tcb => decide (5 < tcb.ipcStateCode)
-  | none => false
-
-/-- The server `tid` waits on a reply from, as its word, read where
-`timeoutServerNamed` holds (`timeoutBlockingServerOf?_eq_words`). -/
-@[inline] def timeoutServerWord (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
-  match lookupTcb st tid with
-  | some tcb => tcb.ipcReplierCode
-  | none => 0
-
-/-- The blocking server read as its two words. -/
-theorem timeoutBlockingServerOf?_eq_words (st : SystemState) (tid : SeLe4n.ThreadId) :
-    timeoutBlockingServerOf? st tid =
-      if timeoutServerNamed st tid then some ⟨timeoutServerWord st tid⟩ else none := by
-  unfold timeoutBlockingServerOf? timeoutServerNamed timeoutServerWord
-  cases lookupTcb st tid with
-  | none => rfl
-  | some tcb =>
-    dsimp only
-    unfold timeoutBlockingServer? TCB.ipcState ThreadIpcState.ofCodes
-    generalize tcb.ipcStateCode = s
-    by_cases h0 : s = 0
-    · subst h0; rfl
-    by_cases h1 : s = 1
-    · subst h1; rfl
-    by_cases h2 : s = 2
-    · subst h2; rfl
-    by_cases h3 : s = 3
-    · subst h3; rfl
-    by_cases h4 : s = 4
-    · subst h4; rfl
-    by_cases h5 : s = 5
-    · subst h5; rfl
-    have h6 : 5 < s := by
-      have hle := UInt64.le_iff_toNat_le.mp (ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4)
-      have hn5 : s.toNat ≠ 5 := fun e => h5 (UInt64.toNat_inj.mp (by simp [e]))
-      exact UInt64.lt_iff_toNat_lt.mpr (by simp only [UInt64.reduceToNat] at hle ⊢; omega)
-    rw [if_neg h0, if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5,
-      decide_eq_true h6, if_pos rfl]
-
 /-- WS-OD OD1.2: the timeout's **object-only prefix** — take the thread out of
 its endpoint queue and rewrite its TCB to the timed-out shape, and stop there.
 
-`timeoutThread` is this followed by the wake and the priority-inheritance
-revert; both of those write the **scheduler**, and that is exactly what the
-cancellation reclaim cannot do.  `returnDonationToCancelledCaller` states in its
+`timeoutThread` is this followed by the wake, which writes the
+**scheduler**, and that is exactly what the cancellation reclaim cannot do.  `returnDonationToCancelledCaller` states in its
 own docstring that it writes `objects` and nothing else, which is what makes
 `cancelIpcBlocking_scheduler_eq` true — and four cross-core results consume that
 theorem.  So the reclaim calls this prefix, not `timeoutThread`.
@@ -196,7 +128,7 @@ theorem abortPendingIpcOnEndpoint_preserves_objects_invExt
 the cancellation reclaim is built on — `returnDonationToCancelledCaller` writes
 `objects` and nothing else, which is what makes `cancelIpcBlocking_scheduler_eq`
 true, and four cross-core results consume that theorem.  `timeoutThread` is the
-abort *plus* a wake and a PIP revert, and both of those do write the scheduler;
+abort *plus* a wake, which does write the scheduler;
 that is exactly why the reclaim calls this prefix rather than the timeout. -/
 theorem abortPendingIpcOnEndpoint_scheduler_eq
     (epId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
@@ -589,110 +521,28 @@ or `blockedOnReply`) on the endpoint identified by `endpointId`. The sole caller
 `none` for non-blocking states. Calling this on a non-blocked thread would
 incorrectly reset its state and write the timeout error code.
 
-**AK1-F (I-M04) — PIP revert call-state invariant:** The PIP revert path
-(`maybeBlockingServer` / `revertPriorityInheritance`) only handles the
-`.blockedOnReply _ (some serverId)` case. This is correct because:
-
-(i) `pipBoost.isSome` is established only by `propagatePipBoost` in
-    `Scheduler.PriorityInheritance.Propagate`, which is called exclusively
-    from the reply-blocking chain construction (when a client enters
-    `.blockedOnReply` via `endpointCall` / `endpointSendDualChecked`'s
-    handshake branch). No other IPC state produces a PIP boost.
-
-(ii) Under `ipcInvariantFull`, the implication `tcb.pipBoost.isSome →
-     ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt` holds. This is the
-     frame-lemma bundle `propagatePipBoost_*` in
-     `PriorityInheritance/Preservation.lean`.
-
-(iii) Therefore, clients with `.blockedOnSend` / `.blockedOnReceive` /
-      `.blockedOnNotification` / `.blockedOnCall` never have a PIP boost to
-      revert — the other arms of `timeoutThread`'s `match maybeBlockingServer`
-      discriminator's `none` branch are correct by invariant.
-
-This relationship is fragile in the sense that any future change that adds
-PIP boosting outside the reply-chain (e.g., dynamic priority inheritance
-for notification wait queues) would require extending the revert logic
-here. The invariant is pin-pointed by
-`blockingGraph_pipBoost_implies_blockedOnReply` (D4; see
-`Scheduler/PriorityInheritance/BlockingGraph.lean`).
-
 Returns the updated state paired with the optional cross-core `.reschedule`
 SGI the caller must emit after its state commit (`none` for a local or
 unbound wake), or an error if endpoint/thread lookup fails.  The
 `executingCore` parameter is the core running the timeout (the budget
 tick's core) — the SGI decision compares the wake target against it. -/
-noncomputable def timeoutThread
+def timeoutThread
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (st : SystemState) : Except KernelError (SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)) :=
-  -- WS-OD OD1.2: the object-only prefix, then the two scheduler writes.  The
+  -- WS-OD OD1.2: the object-only prefix, then the scheduler write.  The
   -- prefix is shared with the cancellation reclaim, which must not perform
-  -- those two — see `abortPendingIpcOnEndpoint`.
+  -- that one — see `abortPendingIpcOnEndpoint`.
   match abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
   | .error e => .error e
   | .ok st2 =>
-    -- D4-N: Capture the blocking server before the prefix clears `ipcState` —
-    -- if the thread was `.blockedOnReply`, the server's pipBoost must be
-    -- recomputed once this client leaves the blocking graph.  Read from the
-    -- **pre**-state, which agrees with the post-removal reading because
-    -- `endpointQueueRemove` writes queue links only.  The `none` arm is
-    -- unreachable (the prefix succeeded, so the TCB was there) and is the
-    -- conservative answer: no revert.
-    let maybeBlockingServer := timeoutBlockingServerOf? st tid
     -- Step 4: Re-enqueue in RunQueue at current priority
     -- PR #880 round 8: wake on the thread's HOME core (affinity target),
     -- not the boot queue — `wakeThread` places via `determineTargetCore`
     -- and returns the `.reschedule` SGI when the home core is remote.
-    let woken := wakeThread st2 tid executingCore
-    -- D4-N: Revert PIP for the server if the timed-out thread was a waiter.
-    -- Now that the client's ipcState is cleared, waitersOf won't include it,
-    -- so revertPriorityInheritance correctly recomputes the server's pipBoost
-    -- from remaining waiters only.
-    --
-    -- WS-ZA ZA4.6: the server's waiters are its reply-waiter queue, so the
-    -- timed-out client leaves that queue first and the revert recomputes over
-    -- the remaining waiters.
-    match maybeBlockingServer with
-    | some serverId =>
-      .ok ((woken.1.unlinkReplyWaiter tid serverId), woken.2)
-    | none => .ok woken
-
-/-- The revert a timed-out reply waiter's server takes, chosen by the flag
-`timeoutServerNamed` read rather than by a match after the wake: out of line, so
-the wake's code is not copied into two branches. -/
-@[noinline] def timeoutRevertIf (named : Bool) (server : UInt64) (tid : SeLe4n.ThreadId)
-    (st : SystemState) : SystemState :=
-  if named then
-    (st.unlinkReplyWaiter tid ⟨server⟩)
-  else st
-
-/-- `timeoutThread` as the compiler runs it: the blocking server read as its two
-words (`timeoutBlockingServerOf?_eq_words`) before the first write, so no
-`Option` of it is held across the writes, and the revert taken by a flag
-(`timeoutRevertIf`). -/
-def timeoutThreadImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState) :
-    Except KernelError (SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)) :=
-  let named := timeoutServerNamed st tid
-  let server := timeoutServerWord st tid
-  match abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
-  | .error e => .error e
-  | .ok st2 =>
-    let woken := wakeThread st2 tid executingCore
-    .ok (timeoutRevertIf named server tid woken.1, woken.2)
-
-@[csimp] theorem timeoutThread_eq_impl : @timeoutThread = @timeoutThreadImpl := by
-  funext endpointId isReceiveQ tid executingCore st
-  unfold timeoutThread timeoutThreadImpl timeoutRevertIf
-  cases abortPendingIpcOnEndpoint endpointId isReceiveQ tid st with
-  | error e => rfl
-  | ok st2 =>
-    simp only [timeoutBlockingServerOf?_eq_words]
-    by_cases h : timeoutServerNamed st tid = true
-    · simp only [h, if_true]
-    · simp only [h, Bool.false_eq_true, if_false]
+    .ok (wakeThread st2 tid executingCore)
 
 /-- AK1-H (I-M06): Composition — `timeoutThread` succeeds whenever the
     caller has witnessed that (i) an endpoint exists at `endpointId`, and
@@ -740,13 +590,7 @@ theorem timeoutThread_succeeds_under_preconditions
   -- Destructure the storeObject step (unconditional .ok).
   cases hStore : storeObject tid.toObjId (.tcb _) st1 with
   | ok pair =>
-    -- WS-OD OD1.2: the blocking-server capture reads the **pre**-state now, so
-    -- the split is on `tcb`'s state rather than the post-removal `tcb1`'s.  The
-    -- two agree — `endpointQueueRemove` writes queue links only — but the proof
-    -- follows the definition rather than the fact.
-    cases hBS : timeoutBlockingServerOf? st tid with
-    | none => exact ⟨_, rfl⟩
-    | some serverId => exact ⟨_, rfl⟩
+    exact ⟨_, rfl⟩
   | error e =>
     -- storeObject is unconditional .ok (Model/State.lean).
     exfalso; unfold storeObject at hStore; cases hStore

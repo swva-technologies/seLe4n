@@ -238,7 +238,7 @@ def blockedThreadTimeoutConsistent_perCore (st : SystemState) (c : CoreId) : Pro
     tcb.timeoutBudget = some scId →
     (∃ sc, st.getSchedContext? scId = some sc) ∧
     (match tcb.ipcState with
-     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ _ => True
+     | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ | .blockedOnReply _ => True
      | _ => False)
 
 /-- SM6.D: per-core form of `donationChainAcyclic` (Z7-F).  Restricted on
@@ -267,7 +267,7 @@ def donationOwnerValid_perCore (st : SystemState) (c : CoreId) : Prop :=
       sc.boundThread = some tid) ∧
     (∃ ownerTcb, st.getTcb? owner = some ownerTcb ∧
       ownerTcb.schedContextBinding.isDonated = false ∧
-      ∃ epId replyTarget, ownerTcb.ipcState = .blockedOnReply epId replyTarget)
+      ∃ epId, ownerTcb.ipcState = .blockedOnReply epId)
 
 /-- SM6.D: per-core form of `donationBudgetTransfer` (Z7-I).  Restricted on
 the first holder of the uniqueness pair. -/
@@ -296,15 +296,15 @@ def replyCallerLinkageReciprocal_perCore (st : SystemState) (c : CoreId) : Prop 
       st.getReply? rid = some r →
       r.caller = some tid →
       ∃ tcb, st.getTcb? tid = some tcb ∧ tcb.replyObject = some rid ∧
-        ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-          tcb.ipcState = .blockedOnReply ep rt)
+        ∃ (ep : SeLe4n.ObjId),
+          tcb.ipcState = .blockedOnReply ep)
 
 /-- SM6.D: per-core form of `blockedOnReplyHasReplyObject` (#7.4). -/
 def blockedOnReplyHasReplyObject_perCore (st : SystemState) (c : CoreId) : Prop :=
   ∀ (tid : SeLe4n.ThreadId) (tcb : TCB)
-      (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
+      (ep : SeLe4n.ObjId),
       st.getTcb? tid = some tcb → threadHomeCore tcb = c →
-      tcb.ipcState = .blockedOnReply ep rt →
+      tcb.ipcState = .blockedOnReply ep →
       ∃ rid, tcb.replyObject = some rid
 
 /-- SM6.D: per-core form of `replyCallerLinkage` (16th conjunct). -/
@@ -398,7 +398,7 @@ theorem ipcStateQueueMembershipConsistent_perCore_of_global {st : SystemState}
       · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPrev, hNext⟩
   | ready => trivial
   | blockedOnNotification nid => trivial
-  | blockedOnReply ep rt => trivial
+  | blockedOnReply ep => trivial
 
 theorem endpointQueueNoDup_perCore_of_global {st : SystemState}
     (h : endpointQueueNoDup st) (c : CoreId) :
@@ -492,7 +492,7 @@ theorem replyCallerLinkageReciprocal_perCore_of_global {st : SystemState}
 theorem blockedOnReplyHasReplyObject_perCore_of_global {st : SystemState}
     (h : blockedOnReplyHasReplyObject st) (c : CoreId) :
     blockedOnReplyHasReplyObject_perCore st c :=
-  fun tid tcb ep rt hTcb _ hIpc => h tid tcb ep rt ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb) hIpc
+  fun tid tcb ep hTcb _ hIpc => h tid tcb ep ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTcb) hIpc
 
 theorem replyCallerLinkage_perCore_of_global {st : SystemState}
     (h : replyCallerLinkage st) (c : CoreId) :
@@ -563,7 +563,7 @@ theorem ipcStateQueueMembershipConsistent_of_forall_perCore {st : SystemState}
       · exact Or.inr ⟨prev, prevTcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hPrev, hNext⟩
   | ready => trivial
   | blockedOnNotification nid => trivial
-  | blockedOnReply ep rt => trivial
+  | blockedOnReply ep => trivial
 
 theorem endpointQueueNoDup_of_forall_perCore {st : SystemState}
     (h : ∀ c, endpointQueueNoDup_perCore st c) :
@@ -669,8 +669,8 @@ theorem replyCallerLinkageReciprocal_of_forall_perCore {st : SystemState}
 theorem blockedOnReplyHasReplyObject_of_forall_perCore {st : SystemState}
     (h : ∀ c, blockedOnReplyHasReplyObject_perCore st c) :
     blockedOnReplyHasReplyObject st :=
-  fun tid tcb ep rt hRaw hIpc =>
-    h (threadHomeCore tcb) tid tcb ep rt ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl hIpc
+  fun tid tcb ep hRaw hIpc =>
+    h (threadHomeCore tcb) tid tcb ep ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRaw) rfl hIpc
 
 theorem replyCallerLinkage_of_forall_perCore {st : SystemState}
     (h : ∀ c, replyCallerLinkage_perCore st c) :
@@ -917,7 +917,7 @@ theorem default_ipcInvariantFull_perCore (c : CoreId) :
       fun rid r tid hRep _ => (by
         rw [SystemState.getReply?_eq_some_iff _ rid r, SystemState.default_objects_getElem?] at hRep
         cases hRep)⟩,
-     fun tid tcb ep rt hTcb _ _ => absurd hTcb default_no_tcb⟩
+     fun tid tcb ep hTcb _ _ => absurd hTcb default_no_tcb⟩
   pendingReceiveReplyWellFormed :=
     ⟨fun tid tcb rid hTcb _ _ => absurd hTcb default_no_tcb,
      fun tid₁ tid₂ tcb₁ tcb₂ rid h1 _ _ _ _ => absurd h1 default_no_tcb,

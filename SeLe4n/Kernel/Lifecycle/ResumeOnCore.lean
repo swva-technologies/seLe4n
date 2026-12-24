@@ -32,12 +32,12 @@ theorem resumeReadyMidState_objects_invExt
 
 end SeLe4n.Kernel
 
-namespace SeLe4n.Kernel.PriorityInheritance
+namespace SeLe4n.Kernel.CoreDispatch
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId CoreId SgiKind)
 open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReady restoreToReadyStaging
-  restoreToReadyOnCore restoreToReadyMidState restoreToReadyWithWake
+  restoreToReadyOnCore restoreToReadyWithWake
   resumeReadyMidState resumeThreadOnCore resumeContext resumeSchedulable)
 
 
@@ -46,24 +46,21 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReady restoreToReadyStaging
 -- ============================================================================
 
 /-- WS-SM SM5.F.5: `restoreToReadyOnCore` preserves the object-store invariant —
-each of the three steps (restore IPC clear, pipBoost recompute insert, per-core
-enqueue) is an `invExt`-preserving `ObjectStore.insert` (or identity). -/
+each of the two steps (restore IPC clear, per-core enqueue) is an `invExt`-preserving `ObjectStore.insert` (or identity). -/
 theorem restoreToReadyOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     (tid : ThreadId) (hInv : st.objects.invExt) :
     (restoreToReadyOnCore st c tid).objects.invExt := by
   unfold restoreToReadyOnCore
   apply enqueueRunnableOnCore_preserves_objects_invExt
-  unfold restoreToReadyMidState
-  exact SystemState.updateTcb_preserves_objects_invExt _ _ _
-    (Lifecycle.Suspend.restoreToReady_invExt st tid hInv)
+  exact Lifecycle.Suspend.restoreToReady_invExt st tid hInv
 
 /-- WS-SM SM5.F.5 (frame): `restoreToReadyOnCore` on core `c` never writes any
-core's `current` slot — the restore + pipBoost recompute touch only objects, the
+core's `current` slot — the restore touches only objects, the
 per-core enqueue touches only core `c`'s run queue. -/
 theorem restoreToReadyOnCore_currentOnCore (st : SystemState) (c c' : CoreId) (tid : ThreadId) :
     (restoreToReadyOnCore st c tid).scheduler.currentOnCore c' = st.scheduler.currentOnCore c' := by
-  simp only [restoreToReadyOnCore, restoreToReadyMidState, enqueueRunnableOnCore_currentOnCore,
-    SystemState.updateTcb_scheduler, Lifecycle.Suspend.restoreToReady_scheduler_eq]
+  simp only [restoreToReadyOnCore, enqueueRunnableOnCore_currentOnCore,
+    Lifecycle.Suspend.restoreToReady_scheduler_eq]
 
 /-- WS-SM SM5.F.5 (cross-core frame): `restoreToReadyOnCore` on core `c` leaves every
 *other* core `c' ≠ c`'s run-queue slot untouched. -/
@@ -71,41 +68,9 @@ theorem restoreToReadyOnCore_runQueueOnCore_ne (st : SystemState) (c c' : CoreId
     (tid : ThreadId) (h : c ≠ c') :
     (restoreToReadyOnCore st c tid).scheduler.runQueueOnCore c'
       = st.scheduler.runQueueOnCore c' := by
-  simp only [restoreToReadyOnCore, restoreToReadyMidState]
+  simp only [restoreToReadyOnCore]
   rw [enqueueRunnableOnCore_runQueueOnCore_ne _ c c' tid h]
-  simp only [SystemState.updateTcb_scheduler, Lifecycle.Suspend.restoreToReady_scheduler_eq]
-
-/-- WS-SM SM5.F.6 (PIP recomputation, plan §3.6 resume H3b): `restoreToReadyOnCore`
-recomputes the resumed thread's `pipBoost` from the GLOBAL blocking graph
-(`computeMaxWaiterPriority` of the restored state), and the per-core enqueue
-preserves that recomputed value.  This is the SMP analogue of `resumeThread`'s
-H3b PIP-readiness re-establishment — the boost is recomputed (cross-core correct)
-*before* the thread re-enters its home core's run queue. -/
-theorem restoreToReadyOnCore_pipBoost_recomputed (st : SystemState) (c : CoreId) (tid : ThreadId)
-    (t1 : TCB) (hTcb1 : (restoreToReady st tid).getTcb? tid = some t1)
-    (hInv : (restoreToReady st tid).objects.invExt) :
-    ∃ t', (restoreToReadyOnCore st c tid).getTcb? tid = some t' ∧
-      t'.pipBoost = computeMaxWaiterPriority (restoreToReady st tid) tid := by
-  have hInv2 : (restoreToReadyMidState st tid).objects.invExt := by
-    unfold restoreToReadyMidState
-    exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
-  have hSt2Tcb : (restoreToReadyMidState st tid).getTcb? tid
-      = some { t1 with pipBoostCode := SeLe4n.Priority.optCode (computeMaxWaiterPriority (restoreToReady st tid) tid) } := by
-    simp only [restoreToReadyMidState]
-    rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv, hTcb1]
-    rfl
-  unfold restoreToReadyOnCore
-  -- The enqueue preserves `tid`'s pipBoost: no-op keeps the mid-state; the fresh
-  -- branch sets only `ipcState` (`enqueueRunnableOnCore_makes_ready`).
-  by_cases hRun : wakeDeclines (restoreToReadyMidState st tid) c tid = true
-  · rw [enqueueRunnableOnCore_eq_self_of_declines _ _ _ hRun]
-    exact ⟨_, hSt2Tcb, SeLe4n.Priority.ofOptCode_optCode _⟩
-  · have hFresh : wakeDeclines (restoreToReadyMidState st tid) c tid = false := by
-      simpa using hRun
-    obtain ⟨t', h', ht⟩ := enqueueRunnableOnCore_makes_ready (restoreToReadyMidState st tid) c tid
-      { t1 with pipBoostCode := SeLe4n.Priority.optCode (computeMaxWaiterPriority (restoreToReady st tid) tid) } hSt2Tcb hInv2 hFresh
-    exact ⟨t', h', (TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost ht).trans
-      (SeLe4n.Priority.ofOptCode_optCode _)⟩
+  simp only [Lifecycle.Suspend.restoreToReady_scheduler_eq]
 
 -- §5b  SM5.F.6 — restoreToReadyWithWake (cross-core resume wake)
 
@@ -133,7 +98,7 @@ theorem restoreToReadyWithWake_no_sgi_if_local (st : SystemState) (tid : ThreadI
 
 /-- WS-SM SM5.F.6: a REMOTE resume of a real, schedulable thread emits a
 `.reschedule` SGI to its home core — the resumed thread newly enters that core's
-run queue, so the core must re-evaluate.  Unlike `pipBoostWithWake` there is no
+run queue, so the core must re-evaluate.  There is no
 materiality guard: a schedulable resume genuinely makes the thread runnable. -/
 theorem restoreToReadyWithWake_emits_sgi_if_remote (st : SystemState) (tid : ThreadId)
     (ec : CoreId) (tcb : TCB)
@@ -206,7 +171,7 @@ theorem restoreToReadyWithWake_preserves_objects_invExt (st : SystemState) (tid 
 -- shared `restoreToReady`); it deliberately does NOT set `threadState`.  The
 -- complete per-core resume `resumeThreadOnCore` (the per-core analogue of
 -- `resumeThread`) closes that gap: it validates the target is `.Inactive`, sets
--- `threadState := .Restart` (WS-SX SX4, seL4's `restart`), recomputes the GLOBAL `pipBoost`, enqueues on the home
+-- `threadState := .Restart` (WS-SX SX4, seL4's `restart`), enqueues on the home
 -- core, and returns the cross-core `.reschedule` SGI for a remote resume.
 
 /-- WS-SM SM5.F.6 (helper): the resume "ready mid-state" carries a TCB at `tid` whose
@@ -467,4 +432,4 @@ theorem restoreToReadyWithWake_sets_threadState (st : SystemState) (tid : Thread
   · exact ⟨tm, hmid, hmidReady⟩
 
 
-end SeLe4n.Kernel.PriorityInheritance
+end SeLe4n.Kernel.CoreDispatch

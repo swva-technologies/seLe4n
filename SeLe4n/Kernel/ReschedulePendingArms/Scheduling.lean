@@ -25,7 +25,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
-open SeLe4n.Kernel.PriorityInheritance (scheduleLocalSuccessor)
+open SeLe4n.Kernel.CoreDispatch (scheduleLocalSuccessor)
 
 /-- A scheduling-context update that keeps the budget's sign moves no key
 input. -/
@@ -200,10 +200,10 @@ theorem migrateRunQueueOnAffinityChange_stepCovers (e : CoreId) (st : SystemStat
             refine ⟨fun t ht => ?_, rfl⟩
             have hO := SystemState.RunCoresAgree.of_objects
               (st := (st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                tcb.boostedPriority) (st' := { ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted
-                  toCore tid tcb.boostedPriority) with
+                tcb.priority) (st' := { ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted
+                  toCore tid tcb.priority) with
                     scheduler := ((st.runRemoveOnCore fromCore tid).runEnqueueAdmitted toCore tid
-                      tcb.boostedPriority).scheduler.markReschedulePendingOnCore toCore }) rfl
+                      tcb.priority).scheduler.markReschedulePendingOnCore toCore }) rfl
             rw [hO.queuedOn, SystemState.runEnqueueAdmitted_queuedOn] at ht
             split at ht
             · simp [hTo] at ht
@@ -1409,7 +1409,7 @@ theorem schedContextUnbind_stepCovers (st st' : SystemState) (vScId : SeLe4n.Val
           exact SchedContextOps.purgeReplenishment_objects_invExt _ _ hInv1
   · contradiction
 
-/-! ### Priority inheritance and priority control -/
+/-! ### Priority control -/
 
 theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (p : SeLe4n.Priority) (e : CoreId) (b : Bool)

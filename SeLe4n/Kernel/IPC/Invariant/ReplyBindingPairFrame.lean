@@ -24,7 +24,7 @@ family lemmas ask the binding pair there (`schedContextBindingBidirectional`).
 The reply moves bindings on one arm only: a donated context returned to its
 caller (`returnDonatedSchedContext`), or an unheld one popped back to its owner
 (`returnUnheldSchedContext`).  Every other leg — the delivery store, the run
-and release links, the priority-inheritance revert, the capability transfer
+and release links, the capability transfer
 and the delivered message's frame — keeps the context every thread names and
 the thread every context names (`scIdLinksAgree`).  The return arms need the
 pair's other half too (`holdersNameTheirContexts`: a context's bound thread
@@ -259,10 +259,9 @@ theorem endpointReply_bindingLinksAgree
     | blockedOnReceive _ => simp [hIpc] at hStep
     | blockedOnNotification _ => simp [hIpc] at hStep
     | blockedOnCall _ => simp [hIpc] at hStep
-    | blockedOnReply epId replyTarget =>
+    | blockedOnReply epId =>
       simp only [hIpc] at hStep
-      split at hStep
-      · cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
+      cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
         | error e => simp [hMsg] at hStep
         | ok st'' =>
           simp only [hMsg] at hStep
@@ -277,15 +276,11 @@ theorem endpointReply_bindingLinksAgree
           | none =>
             simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
             rw [← hStep]
-            exact h2.trans (bindingLinksAgree.of_agreeOffRunLinks
-              (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _))
+            exact h2
           | some rid =>
             simp only [hRO] at hStep
-            obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-            exact (h2.trans (SchedLinkFrame.removeCallerReplyFrame hObjInvMid hRm).binding).trans
-              (bindingLinksAgree.of_agreeOffRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _))
-      · simp at hStep
+            have hRm := hStep
+            exact h2.trans (SchedLinkFrame.removeCallerReplyFrame hObjInvMid hRm).binding
 
 /-- The cross-core reply leg: the single-core reply, with objects agreeing off
 the scheduler links. -/
@@ -294,9 +289,9 @@ theorem endpointReplyOnCore_bindingLinksAgree
     (st : SystemState) (hObjInv : st.objects.invExt) :
     bindingLinksAgree st (endpointReplyOnCore replier target msg c st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg c st hObjInv with
-    hEq | ⟨expected, r1, hR, hA⟩
+    hEq | ⟨r1, hR, hA⟩
   · exact bindingLinksAgree.of_objects_eq (by rw [hEq])
-  · exact (endpointReply_bindingLinksAgree st r1 expected target msg hObjInv hR).trans
+  · exact (endpointReply_bindingLinksAgree st r1 _ target msg hObjInv hR).trans
       (bindingLinksAgree.of_offSchedulerLinks hA.objects)
 
 /-- **The donated context's return keeps the binding pair**, on each of its five
@@ -318,8 +313,8 @@ theorem applyReplyDonationOnCore_bindingPair (st st' : SystemState) (rid : SeLe4
   · exact hP.of_schedLinkFrame (SchedLinkFrame.severUnheldSchedContext hObjInv hSev)
   · exact hP.of_scIdLinksAgree (keepDonatedSchedContext_scIdLinksAgree hObjInv hK)
 
-/-- **The cross-core reply dispatch keeps the binding pair**: the reply leg, the
-donation return and the priority-inheritance revert. -/
+/-- **The cross-core reply dispatch keeps the binding pair**: the reply leg and the
+donation return. -/
 theorem endpointReplyCrossCoreDispatch_bindingPair
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) (hP : schedContextBindingPair st) (keep : Bool := false) :
@@ -336,24 +331,13 @@ theorem endpointReplyCrossCoreDispatch_bindingPair
       | ok replySgi? =>
           simp only
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep
-              · split
-                · exact hP
-                · split
-                  · exact hP
-                  · rename_i st2 hRet
-                    exact applyReplyDonationOnCore_bindingPair _ _ _ _ _ hInv1 hRep hRet
             · exact hP
-          · split
-            · exact hRep
             · split
               · exact hP
-              · split
-                · exact hP
-                · rename_i st2 hRet
-                  exact applyReplyDonationOnCore_bindingPair _ _ _ _ _ hInv1 hRep hRet
+              · rename_i st2 hRet
+                exact applyReplyDonationOnCore_bindingPair _ _ _ _ _ hInv1 hRep hRet
 
 theorem endpointReplyCrossCoreDispatchChecked_bindingPair (ctx : LabelingContext)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
@@ -554,10 +538,9 @@ theorem endpointReply_homeCoresKept
     | blockedOnReceive _ => simp [hIpc] at hStep
     | blockedOnNotification _ => simp [hIpc] at hStep
     | blockedOnCall _ => simp [hIpc] at hStep
-    | blockedOnReply epId replyTarget =>
+    | blockedOnReply epId =>
       simp only [hIpc] at hStep
-      split at hStep
-      · cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
+      cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with
         | error e => simp [hMsg] at hStep
         | ok st'' =>
           simp only [hMsg] at hStep
@@ -573,25 +556,21 @@ theorem endpointReply_homeCoresKept
           | none =>
             simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
             rw [← hStep]
-            exact h2.trans (homeCoresKept.of_offRunLinks
-              (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _))
+            exact h2
           | some rid =>
             simp only [hRO] at hStep
-            obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-            exact (h2.trans (homeCoresKept.of_schedLinkFrame
-              (SchedLinkFrame.removeCallerReplyFrame hObjInvMid hRm))).trans
-              (homeCoresKept.of_offRunLinks
-                (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _))
-      · simp at hStep
+            have hRm := hStep
+            exact h2.trans (homeCoresKept.of_schedLinkFrame
+              (SchedLinkFrame.removeCallerReplyFrame hObjInvMid hRm))
 
 theorem endpointReplyOnCore_homeCoresKept
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     homeCoresKept st (endpointReplyOnCore replier target msg c st).1 := by
   rcases endpointReplyOnCore_post_agrees replier target msg c st hObjInv with
-    hEq | ⟨expected, r1, hR, hA⟩
+    hEq | ⟨r1, hR, hA⟩
   · exact homeCoresKept.of_objects_eq (by rw [hEq])
-  · exact (endpointReply_homeCoresKept st r1 expected target msg hObjInv hR).trans
+  · exact (endpointReply_homeCoresKept st r1 _ target msg hObjInv hR).trans
       (homeCoresKept.of_offSchedulerLinks hA.objects)
 
 /-- **The donated context's return keeps every home core**, on each of its five
@@ -614,8 +593,8 @@ theorem applyReplyDonationOnCore_homeCoresKept (st st' : SystemState) (rid : SeL
   · exact homeCoresKept.of_schedLinkFrame (SchedLinkFrame.severUnheldSchedContext hObjInv hSev)
   · exact homeCoresKept.of_placement fun x => keepDonatedSchedContext_getTcb?_placement_eq hObjInv hK x
 
-/-- **The cross-core reply dispatch keeps every home core**: the reply leg, the
-donation return and the priority-inheritance revert. -/
+/-- **The cross-core reply dispatch keeps every home core**: the reply leg and the
+donation return. -/
 theorem endpointReplyCrossCoreDispatch_homeCoresKept
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) (keep : Bool := false) :
@@ -632,24 +611,13 @@ theorem endpointReplyCrossCoreDispatch_homeCoresKept
       | ok replySgi? =>
           simp only
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep
-              · split
-                · exact .refl st
-                · split
-                  · exact .refl st
-                  · rename_i st2 hRet
-                    exact hRep.trans (applyReplyDonationOnCore_homeCoresKept _ _ _ _ _ hInv1 hRet)
             · exact .refl st
-          · split
-            · exact hRep
             · split
               · exact .refl st
-              · split
-                · exact .refl st
-                · rename_i st2 hRet
-                  exact hRep.trans (applyReplyDonationOnCore_homeCoresKept _ _ _ _ _ hInv1 hRet)
+              · rename_i st2 hRet
+                exact hRep.trans (applyReplyDonationOnCore_homeCoresKept _ _ _ _ _ hInv1 hRet)
 
 theorem endpointReplyCrossCoreDispatchChecked_homeCoresKept (ctx : LabelingContext)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (c : CoreId)
@@ -843,7 +811,7 @@ theorem replyTransferOnCoreChecked_objects_invExt {ctx : LabelingContext}
 
 seL4-MCS `receiveIPC` cancels the busy reply's holder before it reads the bound
 notification; the cancel unlinks the holder from whatever it waits on and
-reverts the boost it lent, and writes no notification's context word.  So the
+writes no notification's context word.  So the
 donation guard read on the receive's entry state reads the same notification
 context as the guard read after the cancel. -/
 
@@ -983,11 +951,9 @@ theorem cutCancelledCallerHead_ntfnContextsAgree (st : SystemState) (tcb : TCB)
 splice, the restore, the consume and the unlink write replies and threads. -/
 theorem replyCancelTail_ntfnContextsAgree (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : st.objects.invExt) :
-    ntfnContextsAgree st (SystemState.unlinkReplyWaiterOpt
-        (Lifecycle.Suspend.consumeReplyLink
+    ntfnContextsAgree st ((Lifecycle.Suspend.consumeReplyLink
           (Lifecycle.Suspend.restoreToReadyCancelled (SeLe4n.Kernel.cutThreadReplyFrameOut st t)
-            c) c t)
-        c t.blockingServer?) := by
+            c) c t)) := by
   have g1 := cutThreadReplyFrameOut_preserves_objects_invExt st t hInv
   have f1 : ntfnContextsAgree st (SeLe4n.Kernel.cutThreadReplyFrameOut st t) := by
     unfold SeLe4n.Kernel.cutThreadReplyFrameOut
@@ -1019,16 +985,15 @@ theorem replyCancelTail_ntfnContextsAgree (st : SystemState) (c : SeLe4n.ThreadI
       exact ntfnContextsAgree.of_notification_iff fun oid n =>
         SystemState.consumeCallerReply_nonTcbNonReply_agree _ _ c rid g2 hC oid (.notification n)
           (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h)
-  exact f3.trans (ntfnContextsAgree.of_offRunLinks
-    (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ c _))
+  exact f3
 
 /-- **The suspend's IPC cancel keeps every context word**, on each of its arms. -/
 theorem cancelIpcKeepingContexts_ntfnContextsAgree (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (hInv : st.objects.invExt) :
     ntfnContextsAgree st (Lifecycle.Suspend.cancelIpcKeepingContexts st tid tcb) := by
   cases hI : tcb.ipcState with
-  | blockedOnReply ep rt =>
-    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st tid tcb ep rt hI hInv]
+  | blockedOnReply ep =>
+    rw [Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm st tid tcb ep hI hInv]
     have hC : Lifecycle.Suspend.cutCancelledCallerHead st tcb =
         Lifecycle.Suspend.cutThreadHeadFrameKeepingContext st tcb := by
       unfold Lifecycle.Suspend.cutCancelledCallerHead; rw [hI]
@@ -1037,7 +1002,7 @@ theorem cancelIpcKeepingContexts_ntfnContextsAgree (st : SystemState) (tid : SeL
     exact hA.trans (replyCancelTail_ntfnContextsAgree _ tid tcb hI1)
   | blockedOnNotification n =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     have hR := removeFromNotificationWaitQueue_reach st tid hInv
     have h1 : ntfnContextsAgree st (removeFromNotificationWaitQueue st tid) := fun oid => by
@@ -1049,12 +1014,12 @@ theorem cancelIpcKeepingContexts_ntfnContextsAgree (st : SystemState) (tid : SeL
     exact h1.trans (ntfnContextsAgree.updateTcb _ _ _ hR.1)
   | ready =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     exact .refl st
   | blockedOnSend ep | blockedOnReceive ep | blockedOnCall ep =>
     rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply st tid tcb
-      (by intro ep rt h; rw [hI] at h; cases h)]
+      (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     dsimp only
     have hS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
@@ -1069,7 +1034,7 @@ theorem cancelIpcKeepingContexts_ntfnContextsAgree (st : SystemState) (tid : SeL
     exact hR.trans (ntfnContextsAgree.updateTcb _ _ _ hRI)
 
 /-- **A receive's busy-reply cancel keeps every context word**: the holder's IPC
-cancel, the boost it lent reverted, and its `Inactive` write. -/
+cancel and its `Inactive` write. -/
 theorem cancelReplyHolder_ntfnContextsAgree (st : SystemState) (holder : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     ntfnContextsAgree st (cancelReplyHolder st holder) := by
@@ -1226,8 +1191,8 @@ theorem receiveCompletion_signalDonationContext?_eq {ctx : LabelingContext}
 /-! ### The notification a receive completes is the entry state's
 
 The busy-reply cancel writes no thread's bound-notification code: on every
-thread but the holder it writes queue, reply and run links, the binding's owner
-code and the boost (`cancelReplyHolder_tcbReadingKeptExcept`), and the holder is
+thread but the holder it writes queue, reply and run links, and the binding's owner
+code (`cancelReplyHolder_tcbReadingKeptExcept`), and the holder is
 never the receiver (`busyReplyHolder?_ne`).  So the notification the receive's
 completion reads after the cancel is the one its lock operands read on the
 entry state (`receiverBoundNotification?`). -/
@@ -1235,7 +1200,7 @@ entry state (`receiverBoundNotification?`). -/
 /-- The bound-notification code is a reading the cancel cannot move on another
 thread. -/
 theorem boundNotificationCode_cancelBlind : TcbReadingCancelBlind TCB.boundNotificationCode :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's bound-notification
 code.** -/
@@ -1256,7 +1221,7 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
 on another thread. -/
 theorem syscallWord_cancelBlind : TcbReadingCancelBlind
     (fun t : TCB => SeLe4n.readRegWord t.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg) :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's syscall word.** -/
 theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)

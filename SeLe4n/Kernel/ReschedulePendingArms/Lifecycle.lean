@@ -12,8 +12,8 @@ import SeLe4n.Kernel.ReschedulePendingArms.Cancellation
 /-!
 # The resume, suspend and retype arms cover
 
-The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Resume rewrites the
-resumed thread's boost and ends that write in the key hook before it enqueues;
+The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Resume ends its
+ready mark in the key hook before it enqueues;
 suspend cancels the thread's IPC and donation (each key write hooked) before it
 deschedules; retype's destroy path runs the same cancellations.
 -/
@@ -67,7 +67,7 @@ theorem resumeContext_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.T
         (banksKeptOffCore_of_eq (by rw [SystemState.updateSchedContext_machine])))
       (settleReturnedContext_stepCovers e _ _ _)
 
-/-- **Resume covers.**  The boost write ends in the key hook, the context's
+/-- **Resume covers.**  The ready mark ends in the key hook, the context's
 resume moves no key (`resumeContext_stepCovers`), the enqueue of a schedulable
 thread flags the core it inserts on, and the inline reschedule is a scheduling
 point. -/
@@ -84,7 +84,7 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
     have hMidInv := resumeReadyMidState_objects_invExt st vtid.val hInv
     have h1 : stepCovers e st (markKeyChangeFrom st
         (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val) := by
-      have hS := PriorityInheritance.resumeReadyMidState_scheduler_eq st vtid.val
+      have hS := CoreDispatch.resumeReadyMidState_scheduler_eq st vtid.val
       have hK := resumeReadyMidState_keyInputsEqExcept st vtid.val hInv (by rw [hT]; rfl)
       exact ⟨markKeyChangeFrom_covers (fun t ht => ⟨schedKeyView_eq_of_keyInputsEqExcept hK ht,
           budgetEligibleView_eq_of_keyInputsEqExcept hK ht⟩)
@@ -93,8 +93,8 @@ theorem resumeThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Vali
         fun c _ hF => markKeyChangeFrom_reschedulePendingOnCore_mono _ _ _ _ (by rw [hS]; exact hF),
         currentKeptOffCore_of_eq fun c _ => by rw [markKeyChangeFrom_currentOnCore, hS],
         residentKeptOffCore_of_eq (by
-          rw [markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]), banksKeptOffCore_of_eq (by
-          rw [markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]),
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]), banksKeptOffCore_of_eq (by
+          rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]),
         ((show tcbsKept st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) from
           (tcbsKept.updateTcb _ _ _ hInv).trans (tcbsKept.updateTcb _ _ _
             (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv))).trans
@@ -143,8 +143,6 @@ theorem retirePendingFaultForResume_keyFrame (st : SystemState) (tid : SeLe4n.Th
           SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
     · exact ⟨keyInputsEq_refl st, rfl, hInv⟩
   · exact ⟨keyInputsEq_refl st, rfl, hInv⟩
-
-/-! ### Priority-inheritance propagation -/
 
 /-- The suspend's writes set no core's resident thread (`resident_frame`). -/
 macro_rules | `(tactic| resident_frame) => `(tactic|

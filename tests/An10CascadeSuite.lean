@@ -619,7 +619,7 @@ def an10_e_returnDonatedSchedContextValid_reduces : IO Bool := do
   -- arm must be a *waiting donor* — `.unbound` and `.blockedOnReply`.  A plain
   -- TCB here is a state the kernel refuses, which would make the two arms differ
   -- for the wrong reason and say nothing about the wrapper.
-  let outerTcb : TCB := ((mkTcb 3).setIpcState (.blockedOnReply (ObjId.ofNat 200) (some originalOwnerTid)))
+  let outerTcb : TCB := ((mkTcb 3).setIpcState (.blockedOnReply (ObjId.ofNat 200)))
   let stPop : SystemState := { (default : SystemState) with
     objects := ((default : SystemState).objects
       |>.insert scId.toObjId (.schedContext sc)

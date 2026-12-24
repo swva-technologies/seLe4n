@@ -12,7 +12,8 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Platform.FFI
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.ActivateThread
@@ -148,7 +149,7 @@ from the model on any arm; PR #880 follow-up closing the invocation-coupled
 residual), then fires a `.reschedule` SGI at every core whose flag the step
 raised, or the residency settle raised (WS-ZA ZA6.10: a resident this core's
 entry released, queued on another core, wakes that core —
-`PriorityInheritance.pokeReleasedResident`).  See the module docstring. -/
+`CoreDispatch.pokeReleasedResident`).  See the module docstring. -/
 @[export lean_per_core_timer_tick]
 def perCoreTimerTickEntry (coreId : UInt64) : BaseIO Unit :=
   -- **WS-ZA ZA6.1**: the raw id is decoded once, here; an id naming no core
@@ -165,7 +166,7 @@ def perCoreTimerTickEntry (coreId : UInt64) : BaseIO Unit :=
         let (raisedAndFlag, post) := (timerTickBracket coreId).run
           (Architecture.saveCapturedTrapFrame st c frame)
         let pending := post.scheduler.reschedulePending
-        let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore post c) c
+        let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore post c) c
         ((raisedAndFlag.1.union (pending.raised post.scheduler.reschedulePending),
           raisedAndFlag.2,
           Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
@@ -212,7 +213,7 @@ theorem perCoreTimerTickEntry_def (coreId : UInt64) :
             let (raisedAndFlag, post) := (timerTickBracket coreId).run
               (Architecture.saveCapturedTrapFrame st c frame)
             let pending := post.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore post c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore post c) c
             ((raisedAndFlag.1.union (pending.raised post.scheduler.reschedulePending),
               raisedAndFlag.2,
               Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,

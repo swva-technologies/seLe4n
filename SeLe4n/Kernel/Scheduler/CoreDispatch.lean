@@ -23,7 +23,7 @@ import SeLe4n.Kernel.Concurrency.Runtime
 * `contextSwitchSites`: the sites that install a thread on a core.
 -/
 
-namespace SeLe4n.Kernel.PriorityInheritance
+namespace SeLe4n.Kernel.CoreDispatch
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId CoreId SgiKind)
@@ -32,9 +32,7 @@ open SeLe4n.Kernel.Concurrency (bootCoreId CoreId SgiKind)
 -- §12  SM5.F.4 — cross-core wake dispatch (the SM6 runtime firing layer)
 -- ============================================================================
 --
--- The per-core PIP transitions (§3/§4/§5) return the set of cross-core
--- `.reschedule` SGIs a boost warrants; SM5.I's runtime fires them.  This section is
--- the **dispatch** that pulls that firing forward: `computeCrossCoreSgis` derives the
+-- `computeCrossCoreSgis` derives the
 -- SGIs from a transition's *state diff*.  Since KSC-1 PR C the commit seams fire the
 -- reschedule flags instead (`rescheduleSgisFromFlags`), and the diff is the
 -- specification the flags are proven to cover (`stepCovers`); the `BaseIO` combinator
@@ -56,7 +54,7 @@ core's run queue *changed* across `pre → post`.  Two material cases:
   all three components — audit closure: within-bucket selection is EDF, so a
   deadline-only change re-ranks the candidate without moving its bucket; and
   the selector admits only threads of the core's active domain, so a domain
-  move can make a queued thread eligible) changed: a PIP boost (PR #811 P2-2)
+  move can make a queued thread eligible) changed: a priority change
   or a `schedContextConfigure` deadline or domain rewrite.  An *immaterial*
   rewrite (every component unchanged on an already-runnable thread) fires
   nothing.
@@ -68,8 +66,7 @@ core's run queue *changed* across `pre → post`.  Two material cases:
   suspended thread until its next timer tick.)
 * a **weakened current** (WS-SM SM6.E, PR #831 review 2 + audit closure) — the
   thread is still current on the same core in both `pre` and `post` but its
-  claim to the CPU weakened: its effective priority *dropped* (a PIP-revert
-  disinheritance), its effective deadline moved *later* (EDF re-ranking —
+  claim to the CPU weakened: its effective priority *dropped*, its effective deadline moved *later* (EDF re-ranking —
   `schedContextConfigure`) or its domain moved (`schedContextConfigure`; the
   running thread may have left the core's active domain): a ready thread on
   that core may now outrank the running choice, or the running one may no
@@ -93,7 +90,7 @@ holds the tid; completeness rests on `currentThreadUniqueAcrossCores`
 at most one core, so there is no second core to miss.
 
 Factored out so the dispatch theorems reference it by name (the single object-store
-read site, mirroring `waitersOf`'s raw iteration). -/
+read site). -/
 def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
     : Option (CoreId × SgiKind) :=
   match post.getObject? oid with
@@ -122,7 +119,7 @@ def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
         -- unbound thread can be current on a NON-home core (unbinding a
         -- running secondary-core thread is admitted, and its home reverts to
         -- boot — see `runningCoreOf?`), so keying these rules on `home` made
-        -- a deschedule/deboost of such a thread invisible to the diff.
+        -- a deschedule/lowering of such a thread invisible to the diff.
         match SeLe4n.Kernel.Concurrency.allCores.find? (fun c =>
             pre.scheduler.currentOnCore c == some tpost.tid) with
         | some preCur =>
@@ -158,7 +155,7 @@ left executing a thread whose storage had already been reused, with no poke.
 
 Deriving the poke from the **slot** rather than from the object closes the whole
 class: a remote core whose current thread changed must re-run its scheduler, and
-that is true whether the outgoing thread was descheduled, deboosted, or
+that is true whether the outgoing thread was descheduled, lowered, or
 destroyed.  The executing core is excluded by construction, so a single-core
 build (where it is the only core) emits nothing — the same inertness the object
 rules maintain. -/
@@ -199,7 +196,7 @@ transition `pre → post` warrants, derived from the state diff — one per *rem
 (home ≠ `execCore`) thread whose *effective* run-queue bucket
 (`resolveEffectivePrioDeadline`) changed,
 coalesced by target core.  This is the dispatch for the generic syscall path, which
-returns only a post-state (the per-core boost transitions return their SGIs directly). -/
+returns only a post-state. -/
 def computeCrossCoreSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
   SeLe4n.Kernel.Concurrency.dedupCrossCoreSgis
     (objectRuleSgis pre post execCore ++ currentSlotChangeSgis pre post execCore)
@@ -931,7 +928,7 @@ theorem currentScan_boot_of_single_core (pre : SystemState) (tid : SeLe4n.Thread
 
 /-- WS-SM SM5.F.4: under all-boot homes AND empty secondary current slots
 (single-core deployment — PR #831 review 4 added the current-slot premise when
-the descheduled/deboosted rules were re-keyed from the home to the pre-state
+the descheduled/lowered rules were re-keyed from the home to the pre-state
 running core) the dispatch body is `none`. -/
 theorem crossCoreSgiBody_none_single_core (pre post : SystemState) (oid : ObjId)
     (hAllBoot : ∀ t, SeLe4n.Kernel.determineTargetCore post t = bootCoreId)
@@ -1001,12 +998,12 @@ theorem crossCoreSgiBody_remote_deschedule (pre post : SystemState) (execCore : 
   rw [if_neg (by simp [hPostNotRq]), if_neg (by simpa using hRemote),
       if_pos (by simp [hPostNotCur])]
 
-/-- WS-SM SM6.E (the deboosted-current rule, positive direction — PR #831
+/-- WS-SM SM6.E (the lowered-current rule, positive direction — PR #831
 review 2, re-keyed by review 4 on the pre-state running core): a thread that is
 **still current** on the same *remote* core across `pre → post` but whose
-effective priority *dropped* (a PIP-revert disinheritance) makes the dispatch
+effective priority *dropped* makes the dispatch
 body emit a `.reschedule` SGI to that core, so a ready thread that now outranks
-the deboosted current is dispatched instead of waiting for the next timer tick.
+the lowered current is dispatched instead of waiting for the next timer tick.
 The still-current companion of `crossCoreSgiBody_remote_deschedule`. -/
 theorem crossCoreSgiBody_remote_deboost_current (pre post : SystemState)
     (execCore : CoreId) (oid : ObjId) (tpost tpre : TCB) (preCur : CoreId)
@@ -1068,16 +1065,6 @@ theorem computeCrossCoreSgis_nil_single_core (pre post : SystemState)
     intro hne
     rw [hNoRemoteCur c (by simpa using hne), hNoRemoteCurPost c (by simpa using hne)]
 
-/-- WS-SM SM5.F.4 (SM6 dispatch, single-boost / resume paths): fire the optional SGI a
-`pipBoostWithWake` / `restoreToReadyWithWake` / `resumeThreadOnCore` returned — the
-single-SGI dispatch (lifts SM5.C `emitWakeSgi`).  Used by the live timeout / resume
-paths so a remote boost or resume fires its `.reschedule` SGI. -/
-def emitBoostWakeSgi (sgi : Option (CoreId × SgiKind)) : BaseIO Unit :=
-  SeLe4n.Kernel.Concurrency.emitWakeSgi sgi
-
-/-- WS-SM SM5.F.4: a local boost/resume (`none`) fires nothing. -/
-@[simp] theorem emitBoostWakeSgi_none : (emitBoostWakeSgi none : BaseIO Unit) = pure () := rfl
-
 -- ============================================================================
 -- WS-SM SM8.B — the context-restore obligation, as a tripwire
 -- ============================================================================
@@ -1126,4 +1113,4 @@ theorem contextSwitchSites_complete (s : ContextSwitchSite) : s ∈ contextSwitc
 -- the same restore.
 
 
-end SeLe4n.Kernel.PriorityInheritance
+end SeLe4n.Kernel.CoreDispatch

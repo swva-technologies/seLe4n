@@ -1015,9 +1015,9 @@ theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4
     capability. -/
 theorem rootServerThread_bootTcbShape {r : RootServerReservation} {t : TCB} (h : bootTcbShape t) :
     bootTcbShape (rootServerThread r t) := by
-  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, ⟨c1, c2, c3⟩, t17,
+  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, ⟨c1, c2, c3⟩, t17,
     t18⟩ := h
-  refine ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15,
+  refine ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11,
     ⟨fun s cap b hc hb => ?_, fun s cap rid hc ht => ?_, fun s cap hc => ?_⟩, t17, t18⟩
   · rw [rootServerThread_spaceSlotCap] at hc
     split at hc
@@ -1996,11 +1996,8 @@ private theorem ipcInvariantFull_clearPhysicalWrites {st : SystemState}
 
 private theorem crossSubsystemInvariant_clearPhysicalWrites {st : SystemState}
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant (clearPhysicalWrites st) := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7,
-         PriorityInheritance.blockingAcyclic_frame st _ d8
-           (fun tid => PriorityInheritance.blockingServer_congr_objects _ _ tid rfl) rfl,
-         d9, d10⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
 
 /-- **The drain keeps the proof-layer bundle**: it sets the ledger's drained
     flag, which no conjunct reads — the carriage the refusal ledger's writer has

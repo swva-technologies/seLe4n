@@ -22,7 +22,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
-open SeLe4n.Kernel.PriorityInheritance
 
 /-- **WS-RR RR2.5**: `applyReplyDonation` preserves the whole nineteen-conjunct IPC
 bundle — the return (`returnDonatedSchedContext_preserves_ipcInvariantFull`)

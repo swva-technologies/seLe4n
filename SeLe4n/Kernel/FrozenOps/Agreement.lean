@@ -211,50 +211,10 @@ sharing is a theorem here.
 `frozenRunAgrees` above is the behavioural half; this is the definitional one,
 and unlike that half it needs no fixture to be decisive. -/
 
-/-- **The frozen waiter fold reads a waiter's priority exactly as the live one
-does** -- and it reads no live state at all doing it, which is why a surface with
-no scheduling-parameter resolution can reproduce the live answer.
-
-The live `computeMaxWaiterPriority` reads `effectiveSchedParams`, whose priority
-component is `TCB.boostedPriority` at every binding since `v0.35.133` gave a base
-priority one home (`effectiveSchedParams_fst_eq_boostedPriority`); the frozen
-fold reads that accessor directly.  Quantifying over **every** `ls` is the
-content: the live reading is a function of the waiter's record alone, so
-substituting it into the frozen fold changes nothing.
-
-PR #897's review reported the two as diverging, correctly against `v0.35.132`,
-where the live reading took a `.bound` waiter's priority from its reservation and
-this one did not.  `v0.35.133` closed that and left nothing in the tree saying
-so, so the next cut to touch either reading had no way to find out it was
-breaking the other.  Stated at the level of the **fold**, not of the accessor, so
-a change to either side fails to elaborate: naming only the accessor equality
-would be a fact about two functions neither of which this theorem is about.
-
-What it deliberately does not say is that the two folds *agree on a state*.  They
-enumerate their waiters differently -- `waitersOf` over `objectIndex.filterMap`,
-`frozenWaitersOf` over a `FrozenMap.fold` -- so the visit orders differ, and the
-result is order-insensitive only because it is a maximum.  That composite is the
-differential's to check; this is the reading. -/
-theorem frozenComputeMaxWaiterPriority_eq_live_reading
-    (fs : FrozenSystemState) (ls : SystemState) (tid : SeLe4n.ThreadId) :
-    frozenComputeMaxWaiterPriority fs tid
-      = (frozenWaitersOf fs tid).foldl (fun acc waiterTid =>
-          match fs.getTcb? waiterTid with
-          | some waiterTcb =>
-              let prio := (effectiveSchedParams ls waiterTcb).1
-              match acc with
-              | none => some prio
-              | some curMax => some ⟨Nat.max curMax.val prio.val⟩
-          | none => acc) none := by
-  simp only [frozenComputeMaxWaiterPriority, effectiveSchedParams_fst_eq_boostedPriority]
-  rfl
-
 /-- **And the frozen resume compares the same priority the live resume compares**
 (`v0.35.134`).  `resumeThread`'s preemption test is
-`(resolveEffectivePrioDeadline st tcb).1`, which is `TCB.boostedPriority`
-unconditionally; `frozenResumeThread` compared `TCB.priority` -- the **base** --
-until this cut, so the two surfaces disagreed in both directions whenever either
-thread carried an inherited boost.
+`(resolveEffectivePrioDeadline st tcb).1`, which is `TCB.priority`
+unconditionally, and `frozenResumeThread` compares the same field.
 
 Stated over the accessor rather than over the transition because the two
 transitions differ in more than the comparison (the live one re-enqueues the
@@ -263,8 +223,8 @@ outgoing thread and calls `schedule`; the frozen spelling of that is clearing
 *readings* is the whole of what was wrong. -/
 theorem frozenResumePreemptionReading_eq_live
     (ls : SystemState) (tcb : TCB) :
-    tcb.boostedPriority = (resolveEffectivePrioDeadline ls tcb).1 :=
-  (resolveEffectivePrioDeadline_fst_eq_boostedPriority ls tcb).symm
+    tcb.priority = (resolveEffectivePrioDeadline ls tcb).1 :=
+  (resolveEffectivePrioDeadline_fst_eq_priority ls tcb).symm
 
 /-! ## The obligation: claiming coverage means running both
 
@@ -444,7 +404,7 @@ def frozenBranchUncheckedReason : FrozenOpBranch → String
 15).  The rows above say a branch's frozen transition is run beside a live
 counterpart; they do not say *which* live counterpart, and for `.reply` the
 answer is the **bare** `endpointReply` — a leg.  The live `.reply` *operation*
-is that leg followed by the donation return and a priority-inheritance revert
+is that leg followed by the donation return
 (`endpointReplyWithDonation`), and nothing compared the frozen composite against
 it.  So the table read "reply: checked" through three consecutive review rounds
 in which the composite was found to be missing the donation pop, then the

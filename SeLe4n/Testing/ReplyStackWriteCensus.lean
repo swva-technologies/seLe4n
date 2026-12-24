@@ -846,10 +846,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
                `SeLe4n.Kernel.removeCallerReplyFrameState_head_preserves_donationChainWellFormedExcept]
         [`SeLe4n.Kernel.removeCallerReplyFrameState_preserves_lendingLabelsEqual])
     -- WS-ZA ZA4.7: the in-place reply.  `replyConsumedObject` is the consume
-    -- as an object rewrite; the leg that runs it (WS-ZA ZA6.34: factored out
-    -- of `storeReplyRendezvous`, which adds only the reply-waiter unlink, so
-    -- that a caller recording no server runs it alone) answers a caller whose
-    -- reply heads no frame, so it keeps the chain whole.
+    -- as an object rewrite; the leg that runs it answers a caller whose reply
+    -- heads no frame, so it keeps the chain whole.
   , (`SeLe4n.Kernel.replyConsumedObject, .halfStep `SeLe4n.Kernel.storeReplyLeg)
   , (`SeLe4n.Kernel.storeReplyLeg,
       .states [`SeLe4n.Kernel.storeReplyLeg_preserves_donationChainWellFormed]
@@ -857,12 +855,8 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.storeReplyLegReady,
       .states [`SeLe4n.Kernel.storeReplyLegReady_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.storeReplyLegReady_preserves_lendingLabelsEqual])
-    -- WS-ZA ZA6.31: the fault reply's store is the reply's with no message
-    -- (`storeFaultReplyRendezvous_eq`, `rfl`).
-  , (`SeLe4n.Kernel.storeFaultReplyRendezvous,
-      .mirrors `SeLe4n.Kernel.storeReplyLeg)
-    -- The fault reply's leg on the donated and unheld shapes: the reply leg
-    -- at the empty message (`storeFaultReplyLeg_eq`, `rfl`).
+    -- WS-ZA ZA6.31: the fault reply's leg is the reply's at the empty message
+    -- (`storeFaultReplyLeg_eq`, `rfl`).
   , (`SeLe4n.Kernel.storeFaultReplyLeg,
       .states [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_lendingLabelsEqual])

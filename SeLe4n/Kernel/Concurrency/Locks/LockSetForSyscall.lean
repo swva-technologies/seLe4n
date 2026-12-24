@@ -407,9 +407,7 @@ noncomputable def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands
   -- walks the source slot's CDT descendants across arbitrary CNodes — a set the
   -- state discovers and nothing bounds — while a `LockSet` is capped at
   -- `maxLockSetSize`, so a footprint that enumerated them would be *false* on
-  -- a deep derivation tree.  The unbounded-walk treatment this tree already
-  -- uses is the PIP chain's (`pipChainStart_<τ>` markers plus
-  -- `pipChainSchedFootprint`, declared per walked member), and giving
+  -- a deep derivation tree.  Giving
   -- revocation one is a cut of its own.
   | .cspaceRevoke
   | .mintReplyCap
@@ -585,76 +583,10 @@ and, since **WS-OD OD3.5**, for a delegated reply too. -/
                   ((boundSignalDonationContext? st ops.caller true).map fun s =>
                     (schedContextLock s, .write)) := rfl
 
-/-- **WS-OD OD3.5**: and the delegated case's distinguishing member is really
-there — the recorded server's own TCB write lock, which is what the refusal
-existed to avoid omitting. -/
-theorem lockSetForSyscall_replyRecv_delegated_covers_server
-    (st : SystemState) (replier : SeLe4n.ThreadId) (cnRoot : SeLe4n.ObjId)
-    (prevCaller server : SeLe4n.ThreadId) (endpointId : SeLe4n.ObjId)
-    (hServer : recordedReplyServer? st prevCaller = some server) :
-    (tcbLock server, AccessMode.write)
-      ∈ (lockSet_endpointReplyRecvOnCore st replier cnRoot prevCaller endpointId).pairs := by
-  unfold lockSet_endpointReplyRecvOnCore
-  rw [hServer]
-  exact mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_replyRecv_donation_server_tcb_write_mem ..))))
-
-/-- **WS-OD OD3.5**: a **delegated** `.replyRecv` — one whose reply capability
-answers a caller whose recorded server is some *other* thread — now declares a
-footprint, and it is the one that names that server's TCB.
-
-PR #892 review round 6 made this case refuse, because the server's TCB write
-lock had nowhere to go under a ceiling of nine.  OD3.5 raised the ceiling to
-eleven and declared both members the arm was missing, so the case is covered
-rather than excused; the theorem it replaces (`_delegated`, which concluded
-`none`) would now be false.  Stated as a positive so the delegated case is
-pinned to *declaring*, in the direction a later cut would have to confront.
-
-**Both hypotheses are load-bearing**, and the conclusion is a conjunction so that
-they are.  Stating only the first clause would leave `hServer` and `hDelegated`
-inert — a theorem whose name promises something about *delegation* while its
-proof never consults what makes the case delegated, which is a presence check
-wearing a relation's name.  What delegation costs is the third clause: the
-recorded server's lock is a **distinct key** from the caller's, so it is a member
-the non-delegated shape gets for free by `insertOrMerge`'s key merge and this one
-does not. -/
-theorem lockSetForSyscall_replyRecv_delegated_declares
-    (ops : SyscallLockOperands) (st : SystemState) (rid : SeLe4n.ReplyId)
-    (prevCaller server : SeLe4n.ThreadId) (caller : TCB) (endpointId : SeLe4n.ObjId)
-    (hTcb : st.getTcb? ops.caller = some caller)
-    (hEp : ops.targetObject = some endpointId)
-    (hRid : ops.targetReply = some rid)
-    (hAns : replyAnsweredCaller? st rid = some prevCaller)
-    (hServer : recordedReplyServer? st prevCaller = some server)
-    (hDelegated : server ≠ ops.caller) :
-    lockSetForSyscall .replyRecv ops st
-        = some (lockSetExtendOpt (lockSetExtendOpt
-            (lockSet_endpointReplyRecvOnCore st ops.caller caller.cspaceRoot prevCaller
-              endpointId)
-            ((receiverBoundNotification? st ops.caller).map fun n =>
-              (notificationLock n, .write)))
-            ((boundSignalDonationContext? st ops.caller true).map fun s =>
-              (schedContextLock s, .write)))
-      ∧ (tcbLock server, AccessMode.write)
-          ∈ (lockSet_endpointReplyRecvOnCore st ops.caller caller.cspaceRoot prevCaller
-               endpointId).pairs
-      ∧ tcbLock server ≠ tcbLock ops.caller := by
-  refine ⟨?_, ?_, ?_⟩
-  · unfold lockSetForSyscall
-    simp only [hTcb, hEp, hRid, hAns, Option.bind_some, Option.map_some]
-  · exact lockSetForSyscall_replyRecv_delegated_covers_server st ops.caller
-      caller.cspaceRoot prevCaller server endpointId hServer
-  · intro hEq
-    refine hDelegated (SeLe4n.ThreadId.toObjId_injective _ _ ?_)
-    simpa [tcbLock] using congrArg LockKey.objId? hEq
-
 /-- **WS-RR RR7.11**: and it declares when both of its operands resolve — the
 endpoint it will receive on next and the reply object it answers first.  A
 syscall that names two objects needs both, which is the reason
-`SyscallLockOperands` carries them in separate fields.
-
-**WS-OD OD3.5**: the delegation conjunct PR #892 review round 6 added is gone,
-because the arm no longer refuses a delegated reply — see
-`lockSetForSyscall_replyRecv_delegated_declares`. -/
+`SyscallLockOperands` carries them in separate fields. -/
 theorem lockSetForSyscall_replyRecv_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
     (lockSetForSyscall .replyRecv ops st).isSome
@@ -1512,9 +1444,7 @@ def declaredFootprintSyscall : SyscallId → Bool
   -- walks the source slot's CDT descendants across arbitrary CNodes — a set the
   -- state discovers and nothing bounds — while a `LockSet` is capped at
   -- `maxLockSetSize`, so a footprint that enumerated them would be *false* on
-  -- a deep derivation tree.  The unbounded-walk treatment this tree already
-  -- uses is the PIP chain's (`pipChainStart_<τ>` markers plus
-  -- `pipChainSchedFootprint`, declared per walked member), and giving
+  -- a deep derivation tree.  Giving
   -- revocation one is a cut of its own.
   | .cspaceRevoke
   | .mintReplyCap

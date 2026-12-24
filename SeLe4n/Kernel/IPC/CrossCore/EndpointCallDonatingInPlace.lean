@@ -110,7 +110,7 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
               cases st.getTcb? server <;> (try simp only [Option.map_none]) <;>
               try (with_reducible rfl)
             all_goals
-              try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
+              try simp only [Option.map_some, TCB.withMessageSlots_priority,
                 TCB.withMessageSlots_domain, deadline_withMessageSlots,
                 hasSufficientBudget_withMessageSlots]
               try dsimp only
@@ -127,7 +127,7 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
               cases st.getTcb? server <;> (try simp only [Option.map_none]) <;>
               try (with_reducible rfl)
             all_goals
-              try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
+              try simp only [Option.map_some, TCB.withMessageSlots_priority,
                 TCB.withMessageSlots_domain, deadline_withMessageSlots,
                 hasSufficientBudget_withMessageSlots]
               try dsimp only

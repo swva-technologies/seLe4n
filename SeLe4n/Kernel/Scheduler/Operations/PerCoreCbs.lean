@@ -1248,7 +1248,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_perCoreCbsInvariant_smp
 -- the *same* insert; this section proves they coincide, making the abstract
 -- primitives the verified characterisation of the live CBS engine.  The bridge
 -- rests on a small replenish-queue frame chain: the budget-exhausted branch's
--- only post-insert step (`timeoutBlockedThreads`) re-enqueues / reverts PIP for
+-- only post-insert step (`timeoutBlockedThreads`) re-enqueues
 -- IPC-blocked threads, touching only run-queue + object-store slots — never the
 -- replenish queue.
 -- ============================================================================
@@ -1280,8 +1280,8 @@ theorem ensureRunnable_replenishQueueOnCore (st : SystemState) (tid : SeLe4n.Thr
 
 /-- WS-SM SM5.H (frame): timing out one IPC-blocked thread never touches any
 replenish queue.  Its steps are an endpoint-queue removal (scheduler-invariant),
-a TCB store (scheduler-invariant), a target-aware wake (run-queue insert — the
-round-8 home-core re-enqueue), and a PIP reversion — all
+a TCB store (scheduler-invariant) and a target-aware wake (run-queue insert — the
+round-8 home-core re-enqueue) — all
 replenish-queue-preserving. -/
 theorem timeoutThread_replenishQueueOnCore (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (execCore : CoreId)
@@ -1296,14 +1296,11 @@ theorem timeoutThread_replenishQueueOnCore (epId : SeLe4n.ObjId) (isReceiveQ : B
   · simp at h
   · rename_i st2 hAbort
     have hSched2 := abortPendingIpcOnEndpoint_scheduler_eq epId isReceiveQ tid st st2 hAbort
-    simp only at h
-    split at h <;>
-      · simp only [Except.ok.injEq] at h
-        subst h
-        try rw [SystemState.unlinkReplyWaiter_scheduler]
-        rw [wakeThread_replenishQueueOnCore]
-        show st2.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c
-        rw [hSched2]
+    simp only [Except.ok.injEq] at h
+    subst h
+    rw [wakeThread_replenishQueueOnCore]
+    show st2.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c
+    rw [hSched2]
 
 /-- WS-SM SM5.H (frame): timing out **all** of a SchedContext's IPC-blocked threads
 never touches any replenish queue (each step is a `timeoutThread`). -/
@@ -1523,8 +1520,8 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
 -- and emits the `.reschedule` SGI, the executing core's release-store of the
 -- migrated thread's new run-queue / replenish-queue slots must be visible on the
 -- new home core before that core takes the SGI and re-runs its scheduler.  This
--- is the *same* BKL release→acquire ordering the wake (SM5.C.4) and the PIP boost
--- (SM5.F.4) establish — the `dsb ish`-before-`GICD_SGIR` discipline (SM1.F.8) —
+-- is the *same* BKL release→acquire ordering the wake (SM5.C.4)
+-- establishes — the `dsb ish`-before-`GICD_SGIR` discipline (SM1.F.8) —
 -- so we lift the verified `wakeOrdering_*` memory-model results; the events differ
 -- only in *meaning* (the published location carries the migrated thread's new home
 -- placement rather than a wake's run-queue insertion).

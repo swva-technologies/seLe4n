@@ -310,8 +310,8 @@ macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
 
 /-- A thread blocked on a reply is blocked. -/
 theorem blockedAt_of_blockedOnReply {st : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
-    {e : SeLe4n.ObjId} {r : Option SeLe4n.ThreadId} (hT : lookupTcb st t = some tcb)
-    (hS : tcb.ipcState = .blockedOnReply e r) : blockedAt st t :=
+    {e : SeLe4n.ObjId} (hT : lookupTcb st t = some tcb)
+    (hS : tcb.ipcState = .blockedOnReply e) : blockedAt st t :=
   ⟨tcb, getTcb?_of_lookupTcb st t tcb hT, by rw [hS]; exact fun h => by cases h⟩
 
 /-- The reply: the thread it wakes is blocked on the reply, which `hBlk` says is
@@ -323,8 +323,7 @@ theorem endpointReplyOnCore_runQueueStage (replier target : SeLe4n.ThreadId) (ms
   repeat' (first | split | dsimp only)
   all_goals first
     | exact RunQueueStage.refl _
-    | (refine RunQueueStage.trans ?_ (SystemState.unlinkReplyWaiterOpt_runQueueStage _ _ _)
-       first
+    | (first
         | (refine (storeTcbIpcStateAndMessage_fromTcb_runQueueStage (by assumption)
               (by assumption) rfl).then_wake _ ?_
               (blockedAt_of_blockedOnReply (by assumption) (by assumption))
@@ -435,7 +434,7 @@ theorem faultReplyOnCore_runQueueEntryStage (replier faulted : SeLe4n.ThreadId) 
   · rename_i stR sgi hR
     rw [hR] at hE
     obtain ⟨s, hOk⟩ := endpointReplyCrossCoreDispatch_ok_reply (by rw [hR])
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     exact hE.entry.trans (faultReplyApplyOnCore_runQueueEntryStage stR faulted _
       (fun x hx => endpointReplyCrossCoreDispatch_ok_target_ready replier faulted _ c st hInv
         (by rw [hR]) (by rw [hR]; exact hx))
@@ -580,7 +579,7 @@ theorem replyRecvHolderDeschedule_runQueueStage (tid holder : SeLe4n.ThreadId)
   · exact descheduleAt_runQueueStage _ _ _
 
 /-- The nothing-received outcome is a run-queue stage: a placement deschedule
-where the pop handed a context back, then the priority-inheritance walk. -/
+where the pop handed a context back. -/
 theorem replyRecvNothingReceived_runQueueStage (c : Concurrency.CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState) :
     RunQueueStage s (replyRecvNothingReceived c ret? s) := by
@@ -619,10 +618,9 @@ theorem endpointReplyOnCore_currentOnCore (replier target : SeLe4n.ThreadId) (ms
     (endpointReplyOnCore replier target msg c st).1.scheduler.currentOnCore c' =
       st.scheduler.currentOnCore c' := by
   rcases endpointReplyOnCore_state_eq replier target msg c st with
-    hEq | ⟨tcb, st1, server, pre, -, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st1, pre, -, hStore, hPost, hTail⟩
   · rw [hEq]
-  · rw [hPost, SchedulerState.currentOnCore, SystemState.unlinkReplyWaiterOpt_scheduler,
-      ← SchedulerState.currentOnCore]
+  · rw [hPost]
     have hS1 := storeTcbIpcStateAndMessage_fromTcb_scheduler_eq hStore
     rcases hTail with ⟨-, hEq⟩ | ⟨rid, -, hR⟩
     · rw [hEq, wakeThread_state_eq_enqueue, enqueueRunnableOnCore_currentOnCore, hS1]
@@ -636,13 +634,11 @@ theorem endpointReplyOnCore_preserves_queueHeadBlockedConsistent (replier target
     (hQ : queueHeadBlockedConsistent st) {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (hOk : (endpointReplyOnCore replier target msg c st).2 = .ok sgi?) :
     queueHeadBlockedConsistent (endpointReplyOnCore replier target msg c st).1 := by
-  obtain ⟨-, tcb0, e, ex, -, hL0, hS0, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+  obtain ⟨-, tcb0, e, ex, hL0, hS0, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
   rcases endpointReplyOnCore_state_eq replier target msg c st with
-    hEq | ⟨tcb, st1, server, pre, hL, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st1, pre, hL, hStore, hPost, hTail⟩
   · rw [hEq]; exact hQ
   · rw [hPost]
-    refine queueHeadBlockedConsistent_of_readViewAgreement (.of_objectsAgreeOffRunLinks
-      (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _)) ?_
     obtain rfl : tcb0 = tcb := Option.some.inj (hL0.symm.trans hL)
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hL]; exact hStore

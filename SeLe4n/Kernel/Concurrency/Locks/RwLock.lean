@@ -4858,8 +4858,7 @@ Concretely, the admission window for a queued writer `c` is bounded by:
 * but the sum `idxOf + readers + writer_bit ≤ numCores - 1` is the tight
   composite bound (D-2.3).
 
-This theorem packages the writer-specific perspective for SM3 consumers
-in priority-inheritance reasoning. -/
+This theorem packages the writer-specific perspective for SM3 consumers. -/
 theorem writerWaitDepth_componentBounded
     (s : RwLockState) (h_wf : s.wf)
     (c : CoreId) (h_queued : (c, AccessMode.write) ∈ s.waiters) :

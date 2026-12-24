@@ -12,7 +12,8 @@ import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.SchedFootprint
@@ -100,7 +101,7 @@ theorem resumeThreadOnCore_replenishQueueOnCore (st st' : SystemState)
       (by rw [markKeyChangeFrom_objects]
           exact resumeReadyMidState_objects_invExt st vtid.val hInv)
       (by rw [resumeThreadOnCoreReplenishCores_mid st vtid hInv]; exact hc),
-      markKeyChangeFrom_replenishQueueOnCore, PriorityInheritance.resumeReadyMidState_scheduler_eq]
+      markKeyChangeFrom_replenishQueueOnCore, CoreDispatch.resumeReadyMidState_scheduler_eq]
   unfold Lifecycle.Suspend.resumeThreadOnCore at h
   dsimp only at h
   split at h

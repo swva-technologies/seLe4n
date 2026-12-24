@@ -25,7 +25,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5j The live memory-subsystem arms
@@ -724,8 +723,8 @@ theorem lifecyclePreRetypeCleanup_confinedToCores
     | ok stArm =>
       rw [hArm] at hOk
       simp only [] at hOk
-      have hRO : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) = false := by
-        cases hr : (tcb.replyObject.isSome || tcb.replyWaitersHeadCode != 0) with
+      have hRO : tcb.replyObject.isSome = false := by
+        cases hr : tcb.replyObject.isSome with
         | false => rfl
         | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
       rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk

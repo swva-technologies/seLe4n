@@ -98,7 +98,7 @@ object.  A `blockedOnReply` caller with NO `replyObject` link is rejected
 `reply.caller` and consumes it.  (The success path with a linked Reply object is
 FO-004b.) -/
 private def fo004_endpointReply : IO Unit := do
-  let callerTcb : TCB := ((mkTcb 2).setIpcState (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+  let callerTcb : TCB := ((mkTcb 2).setIpcState (.blockedOnReply ⟨10⟩))
   let fst := mkFrozenState [(⟨2⟩, .tcb callerTcb)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
   match frozenEndpointReply ⟨3⟩ ⟨2⟩ (⟨505⟩ : SeLe4n.ReplyId) msg fst with
@@ -112,7 +112,7 @@ single-use semantics. -/
 private def fo004b_endpointReplyConsumesLink : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   -- The replier is a live TCB: the reply's provenance is read from the thread
   -- that composed it, so an unresolvable one is refused (SM9.D audit).
@@ -147,7 +147,7 @@ private def fo004c_replyToStackHeadPopsDonation : IO Unit := do
   let rid  : SeLe4n.ReplyId := ⟨505⟩
   let scId : SeLe4n.SchedContextId := ⟨77⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   -- The passive server holds the caller's context by donation, and the context
   -- heads the reply stack at `rid` — the live depth-1 `Call` shape.
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
@@ -199,7 +199,7 @@ private def fo004e_replyDeschedulesTheServer : IO Unit := do
   let rid  : SeLe4n.ReplyId := ⟨505⟩
   let scId : SeLe4n.SchedContextId := ⟨77⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
   let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReplyCode := rid.word }
   let replyObj : SeLe4n.Kernel.Reply :=
@@ -227,101 +227,6 @@ private def fo004e_replyDeschedulesTheServer : IO Unit := do
           -- is about the deschedule rather than about an empty queue.
           expect "the answered caller is runnable" (queued st' ⟨2⟩)
 
-/-- FO-004f (PR #895 review round 15): **priority inheritance is reverted when
-the reply unblocks a waiter.**
-
-A server blocked-on by a high-priority client carries that client's priority in
-`TCB.pipBoost`, and `frozenEnsureRunnable` buckets by `frozenEffectivePriority`,
-which reads it.  The reply makes the client `.ready`, so it stops being a waiter
-— and this surface left the boost untouched, so the server stayed bucketed at a
-priority inherited from a client it had already answered.  Both live reply
-compositions recompute (`revertPriorityInheritance` /
-`propagatePipChainCrossCore`).
-
-The witness keeps a **second** waiter, so the assertion is about recomputing
-from whoever is left rather than about clearing: a step that cleared the boost
-unconditionally, one that left it at the answered client's priority, and one
-that did nothing at all each fail it differently.  The no-donation arm is
-deliberate — that is the arm the finding names, and it is also the only one on
-which the bucket move is observable, since a donation return deschedules the
-server outright (FO-004e). -/
-private def fo004f_replyRevertsPriorityInheritance : IO Unit := do
-  let rid : SeLe4n.ReplyId := ⟨505⟩
-  -- ⟨2⟩ is the client being answered, ⟨4⟩ a second client still waiting.
-  let answered : TCB := (TCB.setIpcState { mkTcb 2 200 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let stillWaiting : TCB := ((mkTcb 4 150).setIpcState (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  -- The server's own priority is 10; it has inherited 200 from ⟨2⟩.
-  let serverTcb : TCB := { mkTcb 3 10 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
-  let st0 := mkFrozenState
-    [(⟨2⟩, .tcb answered), (⟨3⟩, .tcb serverTcb), (⟨4⟩, .tcb stillWaiting),
-     (rid.toObjId, .reply replyObj)]
-  let inBucket (s : FrozenSystemState) (p : Nat) (t : SeLe4n.ThreadId) : Bool :=
-    ((s.scheduler.byPriority.get? ⟨p⟩).getD []).contains t
-  match frozenEnsureRunnable st0 ⟨3⟩ with
-  | .error _ => throw <| IO.userError "could not queue the server"
-  | .ok st =>
-      expect "the server starts bucketed at the INHERITED priority" (inBucket st 200 ⟨3⟩)
-      let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
-      match frozenEndpointReplyWithDonationReturn ⟨3⟩ ⟨2⟩ rid msg st with
-      | .error _ => throw <| IO.userError "reply should succeed"
-      | .ok ((), st') =>
-          match st'.getTcb? ⟨3⟩ with
-          | some t =>
-              expect "boost recomputed from the REMAINING waiter"
-                (t.pipBoost == some ⟨150⟩)
-          | none => throw <| IO.userError "server TCB missing"
-          expect "and it left the bucket it inherited" (!inBucket st' 200 ⟨3⟩)
-          expect "...for the one its new boost names" (inBucket st' 150 ⟨3⟩)
-          -- The server holds no donation here, so the deschedule of FO-004e
-          -- must NOT have fired: this is a re-bucket, not a removal.
-          expect "a server with no donation stays runnable"
-            (inBucket st' 150 ⟨3⟩)
-
-/-- FO-004g (PR #895 review round 15; WS-ZA ZA6.34): **a caller with no recorded
-server is answered.**
-
-A server's finalisation forgets the callers blocked on it, so `.blockedOnReply _
-none` is a reachable state, and both live spellings answer it — the bare
-`endpointReply` and `endpointReplyOnCore` — as seL4-MCS's `doReplyTransfer` does:
-the presented reply capability is the authority.  Until ZA6.34 both refused it
-(AK1-B / I-H02), fail-closed under an assumption the server finalisation
-retires, and this scenario pinned the refusal.
-
-The control replies to the SAME state with a server recorded, so the delivery is
-known to be the same one either way. -/
-private def frozenReplyAnswersAnUnrecordedCaller : IO Unit := do
-  let rid : SeLe4n.ReplyId := ⟨505⟩
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
-  let mkState (server? : Option SeLe4n.ThreadId) : FrozenSystemState :=
-    mkFrozenState
-      [(⟨2⟩, .tcb (TCB.setIpcState { mkTcb 2 with
-                    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ server?))),
-       (⟨3⟩, .tcb (mkTcb 3)), (rid.toObjId, .reply replyObj)]
-  let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
-  match frozenEndpointReply ⟨3⟩ ⟨2⟩ rid msg (mkState none) with
-  | .ok ((), st) =>
-      match st.getTcb? ⟨2⟩ with
-      | some t => expect "a caller with no recorded server is answered" (t.ipcState == .ready)
-      | none => throw <| IO.userError "target TCB missing"
-  | .error _ => throw <| IO.userError "a reply with no recorded server must be delivered"
-  -- ...and the composite answers it too: the pop at the answered frame (here it
-  -- heads nothing) and no reversion, since no server is recorded.
-  match frozenEndpointReplyWithDonationReturn ⟨3⟩ ⟨2⟩ rid msg (mkState none) with
-  | .ok ((), st) =>
-      match st.getTcb? ⟨2⟩ with
-      | some t => expect "the composite answers it too" (t.ipcState == .ready)
-      | none => throw <| IO.userError "target TCB missing"
-  | .error _ => throw <| IO.userError "the composite must deliver it too"
-  -- The control: the same fixture with a server recorded goes through as well.
-  match frozenEndpointReply ⟨3⟩ ⟨2⟩ rid msg (mkState (some ⟨3⟩)) with
-  | .ok ((), st) =>
-      match st.getTcb? ⟨2⟩ with
-      | some t => expect "control: a recorded server still replies" (t.ipcState == .ready)
-      | none => throw <| IO.userError "target TCB missing"
-  | .error _ => throw <| IO.userError "control should succeed"
-
 /-- FO-004d: ...and the reply leg ALONE still agrees with the bare
 `endpointReply`, which is what `FO-031` compares.  A Reply on no stack is
 consumed outright, so the pop is the identity there and the composite and the
@@ -330,7 +235,7 @@ the pop belongs. -/
 private def fo004d_replyOffStackNeedsNoPop : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fst := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb (mkTcb 3)), (rid.toObjId, .reply replyObj)]
@@ -349,22 +254,22 @@ private def fo004d_replyOffStackNeedsNoPop : IO Unit := do
   | _, _ => throw <| IO.userError "both spellings should succeed off a stack"
 
 /-- FO-005 (PR #822 review, frozen mirror of E.2 / 6J-lYm): a DELEGATED replier —
-NOT the recorded `replyTarget` server (⟨3⟩), but the reply is authorized by the
+NOT the caller's server (⟨3⟩), but the reply is authorized by the
 linked Reply object whose `caller` names the target — now SUCCEEDS.  Authority is
-the Reply object, not the recorded replier (a copied/minted reply cap is
+the Reply object, not the replier (a copied/minted reply cap is
 delegatable), exactly like the live `.reply` path. -/
 private def fo005_replyDelegatedReplier : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
-    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
-  -- ⟨99⟩ is a live thread that is simply *not* the recorded server — which is
+  -- ⟨99⟩ is a live thread that is simply *not* the caller's server — which is
   -- what delegation means.  It was absent from the map before, which made the
   -- reply's provenance read the empty default rather than the composer's.
   let fst := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨99⟩, .tcb (mkTcb 99)), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
-  -- replier ⟨99⟩ ≠ the recorded server ⟨3⟩, but presents the linked Reply cap (rid).
+  -- replier ⟨99⟩ is not the caller's server ⟨3⟩, but presents the linked Reply cap (rid).
   match frozenEndpointReply ⟨99⟩ ⟨2⟩ rid msg fst with
   | .ok ((), fst') =>
       match frozenLookupTcb fst' ⟨2⟩ with
@@ -380,7 +285,7 @@ thread without the reply cap cannot deliver/consume the reply. -/
 private def fo005b_replyWrongPresentedCap : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
-    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fst := mkFrozenState [(⟨2⟩, .tcb callerTcb), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
@@ -904,7 +809,7 @@ private def frozenDeliveryIsHonest : IO Unit := do
   -- than reading the total table's empty default and silently under-tagging.
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
-    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
+    (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply ⟨10⟩))
   let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fstRep := mkFrozenState [(⟨2⟩, .tcb callerTcb), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
@@ -1271,9 +1176,8 @@ it through the kernel's arm (`ipcSendKernel`), which makes the sender current on
 the boot core and writes its syscall registers first; the frozen surface models
 neither, so the live post-state is read with the boot core's current thread and
 the sender's frame put back as they were handed.  A delivery is recorded where
-the frozen side records it (the receiver's `pendingMessage`), and a call's
-priority-inheritance raise on the receiver, which the bare call the frozen
-surface mirrors does not make, is left out.  Nothing else is adjusted. -/
+the frozen side records it (the receiver's `pendingMessage`).  Nothing else is
+adjusted. -/
 private def liveSendSpine (sid : SyscallId) (ep : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SeLe4n.Kernel.SendPayload) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
@@ -1303,11 +1207,6 @@ private def liveSendSpine (sid : SyscallId) (ep : SeLe4n.ObjId) (sender : SeLe4n
           if t.ipcState == .ready && t.pendingMessage.isNone then
             .ok ((), post2.withObjectStored r.toObjId
               (.tcb { t with registerContext := pre.registerContext,
-                             -- The call arm also raises the server's inherited
-                             -- priority (`propagatePipChainCrossCore`); the frozen
-                             -- call mirrors the bare `endpointCall`, which does not,
-                             -- as the frozen reply composite says of the revert.
-                             pipBoostCode := if sid == .call then pre.pipBoostCode else t.pipBoostCode,
                              pendingMessage := (SeLe4n.Testing.receivedMessage? post r).map
                                fun m => { m with badge := if m.badge.isNone then payloadBadge else m.badge } }))
           else .ok ((), post2)
@@ -1549,7 +1448,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
   expect "FO-067 control: the live linked call completes"
     (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA grantReply linked.state).toOption.isSome
   expect "FO-067: the linked caller is parked for its reply, the stash cleared"
-    (callerIs (fun t => t.ipcState == .blockedOnReply diffEpId (some diffB)
+    (callerIs (fun t => t.ipcState == .blockedOnReply diffEpId
         && t.replyObject == some rid)
       (frozenEndpointCall diffEpId diffA grantReply (freeze linked))
      && receiverStash (frozenEndpointCall diffEpId diffA grantReply (freeze linked)) == 0)
@@ -1575,10 +1474,8 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
 /-- FO-031: the reply LEG, against `endpointReplyOnCore` — the leg the live
 `.reply` arm dispatches — delivering to a caller parked in `.blockedOnReply`.
 
-Repointed from the bare single-core `endpointReply` at PR #895 review round 22:
-that one keeps the `replier == expected` gate the cross-core spelling dropped, so
-naming it made this claim false on a delegated reply-cap holder, which the frozen
-leg accepts.  The delegated half below is the shape that separates them. -/
+The second half replies through a **delegated** capability: a replier other than
+the caller's server, which both legs accept. -/
 private def differentialEndpointReplyAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨13⟩], badge := none }
   -- The reply's authority is the presented reply capability, so the fixture has
@@ -1587,7 +1484,7 @@ private def differentialEndpointReplyAgrees : IO Unit := do
   -- both sides refuse with `.replyCapInvalid` and the comparison passes without
   -- ever running a reply — a check that agrees because nothing happened.
   let rid : SeLe4n.ReplyId := ⟨505⟩
-  let caller : TCB := (TCB.setIpcState { diffTcb 62 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId (some diffB)))
+  let caller : TCB := (TCB.setIpcState { diffTcb 62 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId))
   let ist := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
     rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
@@ -1602,18 +1499,13 @@ private def differentialEndpointReplyAgrees : IO Unit := do
       (frozenEndpointReply diffB diffA rid msg (freeze ist))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
         (liveReplyLeg diffB diffA msg) ist.state))
-  -- **The delegated half, at the leg** (PR #895 review round 22's sweep).  The
-  -- frozen leg accepts a replier who is not the recorded server, and so does the
-  -- live leg the kernel dispatches; the BARE `endpointReply` refuses it, which is
-  -- why naming that one as the counterpart overstated agreement here too.
+  -- **The delegated half, at the leg**: a replier who is not the caller's
+  -- server, holding its reply capability.
   let delegatedLeg := diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
     (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-031 control: the live leg accepts a DELEGATED replier"
     (liveReplyLeg diffDelegate diffA msg delegatedLeg.state).toOption.isSome
-  -- ...and the BARE single-core reply refuses it: `endpointReply` is proof-only
-  -- now, so its refusal is the theorem the composite's refusal is proved from.
-  let _ := @SeLe4n.Kernel.endpointReplyWithDonation_refuses_delegated_replier
   expect "FO-031: the frozen leg agrees with the live leg when DELEGATED"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReply diffDelegate diffA rid msg (freeze delegatedLeg))
@@ -1623,52 +1515,22 @@ private def differentialEndpointReplyAgrees : IO Unit := do
 /-- FO-041 (PR #895 review round 15): **the whole `.reply` OPERATION, against
 `endpointReplyWithDonation`.**
 
-FO-031 above compares the frozen reply against the bare `endpointReply` — a
-**leg**.  The live `.reply` operation is that leg followed by the donation
-return and a priority-inheritance revert, and nothing compared the frozen
-composite against it, so the coverage table read "reply: checked" through three
-consecutive review rounds in which the composite was found to be missing the
-donation pop, then the server's deschedule, then the inheritance revert.  A
-leg-level agreement is not an operation-level one, and
-`frozenBranchOperationChecked` now states the difference; this scenario is what
-makes its one `true` row honest.
+FO-031 above compares the frozen reply **leg**.  The live `.reply` operation is
+that leg followed by the donation return, so a leg-level agreement is not an
+operation-level one, and `frozenBranchOperationChecked` states the difference;
+this scenario is what makes its one `true` row honest.
 
-Two halves, because the two divergences this round found fail differently.  The
-first gives the recorded server an inherited boost, so a composite that skips
-the revert leaves a `pipBoost` the live one clears — a TCB-field disagreement
-`frozenStateAgrees` sees.  The second drops the recorded server from the
-caller's `ipcState` — the shape a server's finalisation leaves (WS-ZA ZA6.34) —
-which both sides now answer as seL4-MCS's `doReplyTransfer` does: the reply
-delivered, no reversion run, since no server is recorded to revert.  Until
-ZA6.34 both sides refused it, and the half compared two refusals; it compares
-two deliveries now, with a control that the live side really delivers.
-
-**...and against WHICH live operation** (PR #895 review round 22).  This compared
-the frozen composite against `endpointReplyWithDonation` — the *single-core*
-donation-aware reply, which has no production caller and whose bare reply leg
-refuses a delegated reply-cap holder.  The live `.reply` arm routes through
-`endpointReplyCrossCoreDispatch`, which accepts one (PR #822 review 6J-lYm), and
-so does `frozenEndpointReply`.  The two counterparts coincide only when the
-replier **is** the recorded server, which every fixture here was — so the claim
-read as agreement with the kernel while being agreement with a superseded sibling.
-
-The comparison is `liveReplySpine` now, and the third half is the delegated shape
-that separates them: a replier holding the caller's reply capability while the
-`ipcState` records someone else.  Its control asserts the superseded composite
-**refuses** exactly that input, so the choice of counterpart is measured here and
-not merely named — the Lean pair
-`endpointReplyCrossCoreDispatch_independent_of_replier` /
-`endpointReplyWithDonation_refuses_delegated_replier` is the general form. -/
+The comparison is `liveReplySpine`, the operation the live `.reply` arm routes
+through (`endpointReplyCrossCoreDispatch`).  The second half is the delegated
+shape: a replier holding the reply capability of a caller it never served
+(`endpointReplyCrossCoreDispatch_independent_of_replier` is the general form). -/
 private def differentialEndpointReplyOperationAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨13⟩], badge := none }
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let caller : TCB := (TCB.setIpcState { diffTcb 62 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId (some diffB)))
-  -- The server has inherited the caller's priority; answering the caller is
-  -- what makes that boost stale.
-  let server : TCB := { diffTcb 63 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId))
   let ist := diffAddReply (diffAddTcb (diffAddTcb
-    (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
+    (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
     rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   -- Control: the operation really runs on both sides, so the agreement below is
   -- about a delivered reply rather than a shared refusal.
@@ -1676,54 +1538,21 @@ private def differentialEndpointReplyOperationAgrees : IO Unit := do
     (liveReplySpine diffB diffA msg ist.state).toOption.isSome
   expect "FO-041 control: and so does the frozen composite"
     (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze ist)).toOption.isSome
-  -- ...and the boost really is there to begin with, so the comparison is about
-  -- a reversion that happened rather than a field that was already `none`.
-  expect "FO-041 control: the server starts with an inherited boost"
-    (match (freeze ist).getTcb? diffB with
-     | some t => t.pipBoost == some ⟨200⟩
-     | none   => false)
   expect "FO-041: the frozen reply OPERATION agrees with the live one"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze ist))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
         (liveReplySpine diffB diffA msg) ist.state))
-  -- The no-server half: a caller whose `ipcState` records no server at all —
-  -- its server's finalisation forgot it (WS-ZA ZA6.34).  Both sides answer it:
-  -- the presented reply capability is the authority, as in seL4-MCS's
-  -- `doReplyTransfer`.  AK1-B (I-H02) had both refuse it, fail-closed under an
-  -- assumption the server finalisation retires; the authority gates it rated
-  -- the confused-deputy path on (the cap names the caller) still run.
-  let unrecorded : TCB := (TCB.setIpcState { diffTcb 62 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId none))
-  let ist' := diffAddReply (diffAddTcb (diffAddTcb
-    (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) unrecorded) (diffTcb 63))
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
-  expect "FO-041: both answer a caller with no recorded server"
-    (frozenRunAgrees unitResultAgrees
-      (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze ist'))
-      (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
-        (liveReplySpine diffB diffA msg) ist'.state))
-  expect "FO-041 control: and the live side really answers (not a shared refusal)"
-    (liveReplySpine diffB diffA msg ist'.state).toOption.isSome
   -- **The delegated half** (PR #895 review round 22): the replier holds the
-  -- caller's reply capability without being the recorded server.  `diffDelegate`
-  -- is a third thread, so `replier ≠ expected` and the two candidate live
-  -- counterparts part company here.
-  let boosted : TCB := { diffTcb 63 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
+  -- caller's reply capability without being its server.
   let delegated := diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
-    (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) boosted)
+    (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
     (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-041 control: the live spine accepts a DELEGATED replier"
     (liveReplySpine diffDelegate diffA msg delegated.state).toOption.isSome
   expect "FO-041 control: and so does the frozen composite"
     (frozenEndpointReplyWithDonationReturn diffDelegate diffA rid msg
       (freeze delegated)).toOption.isSome
-  -- ...and the superseded single-core composite REFUSES it, which is what makes
-  -- the choice of counterpart a measurement rather than a name.  Were the claim
-  -- still stated against it, the row would be false on exactly this shape.
-  -- The superseded single-core composite refuses it: a proof-only function,
-  -- so the refusal is the theorem, elaborated because a run cannot exercise it.
-  let _ := @SeLe4n.Kernel.endpointReplyWithDonation_refuses_delegated_replier
   expect "FO-041: the frozen composite agrees with the live spine when DELEGATED"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReplyWithDonationReturn diffDelegate diffA rid msg (freeze delegated))
@@ -1738,7 +1567,7 @@ rounds not one of its halves gave the recorded server a `.donated` binding — s
 the donation pop the round-13 finding *added to this surface* has never been
 executed by a differential, on either side.  A leg that is never taken is not
 compared; that is this project's own *a witness drawn from a finding tests the
-finding*, one level in: the fixtures grew to exhibit delegation, a stale boost and
+finding*, one level in: the fixtures grew to exhibit delegation and
 a missing guard, and nobody went back and made the pop fire.
 
 The two halves here are the pop and its trigger.
@@ -1765,11 +1594,10 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
   -- because it donated its context away at the `Call`.
   let caller : TCB := (TCB.setIpcState { diffTcb 62 with
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rid),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
-  -- The recorded server: holds the donation, runnable, and carrying the boost the
-  -- reversion must clear, so the two live steps are both observable.
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId))
+  -- The server: holds the donation, runnable.
   let server : TCB := { diffTcb 63 with
-    pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩), scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated diffScId diffA), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated diffScId diffA) }
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated diffScId diffA), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated diffScId diffA) }
   -- ### Half one: the frame HEADS the context, so both sides pop.
   let heading := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
@@ -1839,7 +1667,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
   -- caller's reservation, disagrees on exactly this state.
   let ownCaller : TCB := (TCB.setIpcState { diffTcb 62 with
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rid),
-    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound diffOwnScId), scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound diffOwnScId), scBindingOwnerCode := 0 } (.blockedOnReply diffEpId))
   let bound := diffAddSchedContext (diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) ownCaller) server)
     rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), nextFrameCode := 0, headOfCode := diffScId.word })
@@ -1939,7 +1767,7 @@ private def differentialEndpointReplyMiddleFrameSevers : IO Unit := do
   -- The answered caller holds the MIDDLE frame.
   let caller : TCB := (TCB.setIpcState { diffTcb 62 with
     replyObjectCode := SeLe4n.ReplyId.linkCode (some midRid),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId))
   -- The recorded server, holding the donation the TOP frame heads.
   let server : TCB := { diffTcb 63 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated diffScId diffA), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated diffScId diffA) }
@@ -2079,7 +1907,7 @@ private def differentialEndpointReplyGivesAnsweredCaller : IO Unit := do
   -- The answered caller: reply-blocked on the recorded server, holding nothing.
   let caller : TCB := (TCB.setIpcState { diffTcb 62 with
     replyObjectCode := SeLe4n.ReplyId.linkCode (some rid),
-    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
+    scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply diffEpId))
   -- The recorded server, holding the donation.
   let server : TCB := { diffTcb 63 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated diffScId diffA), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated diffScId diffA) }
@@ -2762,7 +2590,7 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
       scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode
         (SeLe4n.Kernel.SchedContextBinding.donated diffScId diffB) }
   let lender : TCB := TCB.setIpcState { diffTcb 63 with
-    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId (some diffA))
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply diffEpId)
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffB),
       nextFrameCode := 0, headOfCode := diffScId.word }
@@ -2787,7 +2615,7 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
      | .ok (_, fs') =>
        match fs'.getObject? diffB.toObjId, fs'.getObject? rid.toObjId with
        | some (.tcb t), some (.reply r) =>
-         t.ipcState == .blockedOnReply diffEpId (some diffA) && r.caller == some diffB
+         t.ipcState == .blockedOnReply diffEpId && r.caller == some diffB
        | _, _ => false
      | .error _ => false)
 
@@ -3055,7 +2883,7 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   let owedTcb : TCB :=
     (TCB.setIpcState { diffTcb 62 with
       replyObjectCode := SeLe4n.ReplyId.linkCode (some ownRid)
-      } (.blockedOnReply diffEpId diffB))
+      } (.blockedOnReply diffEpId))
   let istOwed := diffAddSchedContext (diffAddReply (diffAddReply
     (diffAddTcb (diffAddTcb (mkEmptyIntermediateState ()) owedTcb) (diffTcb 63))
     ownRid ownReply) aboveRid aboveReply) diffScId scDomainZero
@@ -3533,15 +3361,14 @@ private def frozenResumeOfNotificationWaiterLeavesQueue : IO Unit := do
 private def cancelReplyId : SeLe4n.ReplyId := ⟨70⟩
 
 /-- A caller (`diffA`) blocked on its reply from `diffB`, linked to the reply
-`cancelReplyId` and the only waiter in `diffB`'s reply-waiter queue. -/
+`cancelReplyId`. -/
 private def cancelReplyBlockedCaller : IntermediateState :=
   let caller := TCB.setIpcState { diffTcb 62 with
     threadState := .BlockedReply
     replyObjectCode := SeLe4n.ReplyId.linkCode (some cancelReplyId) }
-    (.blockedOnReply diffEpId (some diffB))
+    (.blockedOnReply diffEpId)
   let server := { diffTcb 63 with
-    threadState := .Ready
-    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
+    threadState := .Ready }
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   diffAddTcb (diffAddTcb
@@ -3549,7 +3376,7 @@ private def cancelReplyBlockedCaller : IntermediateState :=
 
 /-- FO-063 (WS-SX SX4): **a frozen suspend and a frozen resume of a
 reply-blocked caller**: each agrees with the live one, the reply names no caller,
-the caller holds no reply object, and the server's reply-waiter queue is empty. -/
+and the caller holds no reply object. -/
 private def frozenCancelOfReplyBlockedCallerConsumesLink : IO Unit := do
   let ist := cancelReplyBlockedCaller
   let vtid : SeLe4n.ValidThreadId := ⟨diffA, by decide⟩
@@ -3566,29 +3393,24 @@ private def frozenCancelOfReplyBlockedCallerConsumesLink : IO Unit := do
         ((fs.getReply? cancelReplyId).any (·.caller == none))
       expect s!"FO-063 {label}: the caller holds no reply object"
         ((fs.getTcb? diffA).any (·.replyObject == none))
-      expect s!"FO-063 {label}: the server's reply-waiter queue is empty"
-        ((fs.getTcb? diffB).any (fun t => t.replyWaitersHead == none && t.replyWaitersCount == 0))
 
 
 private def cancelDonatedScId : SeLe4n.SchedContextId := ⟨71⟩
 
 /-- The reply-blocked caller of `cancelReplyBlockedCaller`, at priority 50,
 having donated its context `cancelDonatedScId` to the passive server, whose
-frame heads that context's reply stack (the live depth-1 `Call` shape) and whose
-boost is the caller's priority. -/
+frame heads that context's reply stack (the live depth-1 `Call` shape). -/
 private def cancelDonatingCaller : IntermediateState :=
   let caller := TCB.setIpcState { diffTcb 62 with
     priority := ⟨50⟩
     threadState := .BlockedReply
     replyObjectCode := SeLe4n.ReplyId.linkCode (some cancelReplyId) }
-    (.blockedOnReply diffEpId (some diffB))
+    (.blockedOnReply diffEpId)
   let donated := SeLe4n.Kernel.SchedContextBinding.donated cancelDonatedScId diffA
   let server := { diffTcb 63 with
     threadState := .Ready
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode donated
-    scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode donated
-    pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩)
-    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
+    scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode donated }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := cancelDonatedScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
       boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReplyCode := cancelReplyId.word }
@@ -3603,9 +3425,8 @@ private def cancelDonatingCaller : IntermediateState :=
 
 /-- FO-064 (WS-SX SX4): **a frozen cancel of a caller whose frame heads a
 donated context** (seL4-MCS `reply_remove_tcb`'s head branch): each of the frozen
-suspend and resume agrees with the live one; the frame is cut off the context,
-which stays with the server and is now its own; and the server's inherited
-boost is reverted. -/
+suspend and resume agrees with the live one; and the frame is cut off the context,
+which stays with the server and is now its own. -/
 private def frozenCancelOfDonatingCallerKeepsContext : IO Unit := do
   let ist := cancelDonatingCaller
   let vtid : SeLe4n.ValidThreadId := ⟨diffA, by decide⟩
@@ -3623,8 +3444,6 @@ private def frozenCancelOfDonatingCallerKeepsContext : IO Unit := do
           c.scReply == none && c.boundThread == some diffB))
       expect s!"FO-064 {label}: and the server holds it as its own"
         ((fs.getTcb? diffB).any (·.schedContextBinding == .bound cancelDonatedScId))
-      expect s!"FO-064 {label}: the server's inherited boost is reverted"
-        ((fs.getTcb? diffB).any (·.pipBoost == none))
 
 /-- FO-066 (WS-SX SX4): **a cancel does not refuse**: a sender blocked on an
 endpoint the store does not hold is suspended on both surfaces, and the two
@@ -3715,7 +3534,7 @@ private def differentialScenarios :
 on both surfaces.**
 
 The answered caller's server was finalised: the caller records no server
-(`.blockedOnReply _ none`) and the context its Call lent heads the caller's
+(`.blockedOnReply _`) and the context its Call lent heads the caller's
 frame, bound to nobody.  seL4-MCS's `reply_pop` hands it back only when the
 caller holds none (`if (tcb->tcbSchedContext == NULL) schedContext_donate(sc,
 tcb)`); otherwise it pops the head off the context alone.  Both halves run the
@@ -3736,7 +3555,7 @@ private def differentialEndpointReplyPopsUnheldHead : IO Unit := do
         | none => 0),
       scBindingOwnerCode := (match own? with
         | some s => SeLe4n.Kernel.SchedContextBinding.ownerCode (.bound s)
-        | none => 0) } (.blockedOnReply diffEpId none))
+        | none => 0) } (.blockedOnReply diffEpId))
   let mkState (own? : Option SeLe4n.SchedContextId) : IntermediateState :=
     let base := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
       (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) (mkCaller own?)) (diffTcb 65))
@@ -3912,8 +3731,6 @@ def main : IO Unit := do
   fo004c_replyToStackHeadPopsDonation
   fo004d_replyOffStackNeedsNoPop
   fo004e_replyDeschedulesTheServer
-  fo004f_replyRevertsPriorityInheritance
-  frozenReplyAnswersAnUnrecordedCaller
   fo005_replyDelegatedReplier
   fo005b_replyWrongPresentedCap
   IO.println "--- TPH-006: Frozen Scheduler Tick ---"

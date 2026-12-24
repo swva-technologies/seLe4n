@@ -117,28 +117,6 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
     obtain ⟨q0, h0, hm0, -⟩ := hMapBack o q h
     exact c7 o q0 v p pm h0 (hm0 ▸ hm)
 
-/-- A write of VSpace roots and (WS-SX SX53.2 part 8) ASID pools alone keeps
-every thread's reply view. -/
-theorem replyViews_of_addressSpaceOnlyWrite {st st' : SystemState}
-    (h : addressSpaceOnlyWrite st st') : st'.replyViews = st.replyViews := by
-  funext k
-  unfold SystemState.replyViews SystemState.getObject?
-  rcases h k with e | ⟨⟨r, hr⟩, ⟨r', hr'⟩⟩ | ⟨⟨p, hp⟩, ⟨p', hp'⟩⟩
-  · rw [e]
-  · rw [hr, hr']; rfl
-  · rw [hp, hp']; rfl
-
-/-- A write of VSpace roots and page-table entries alone keeps every thread's
-reply view. -/
-theorem replyViews_of_vspaceObjectOnlyWrite {st st' : SystemState}
-    (h : vspaceObjectOnlyWrite st st') : st'.replyViews = st.replyViews := by
-  funext k
-  unfold SystemState.replyViews SystemState.getObject?
-  rcases h k with e | ⟨⟨r, hr⟩, ⟨r', hr'⟩⟩ | ⟨t, t', ht, ht', -⟩
-  · rw [e]
-  · rw [hr, hr']; rfl
-  · rw [ht, ht']; rfl
-
 namespace RecordsStage
 
 /-- **A write of VSpace roots and ASID pools alone carries the records** once it
@@ -147,9 +125,8 @@ theorem of_addressSpaceOnlyWrite {st st' : SystemState} (hR : addressSpaceOnlyWr
     (hT : st.kernelRecordsSound → teardownWellFormed st')
     (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth) :
     RecordsStage st st' := fun h =>
-  ⟨hT h, SystemState.replyWaitersConsistent.of_views (replyViews_of_addressSpaceOnlyWrite hR)
-      h.2.1,
-    (FaultsStayParked.of_addressSpaceOnlyWrite hR).preserves h.2.2.1, h.2.2.2.of_eq hW⟩
+  ⟨hT h,
+    (FaultsStayParked.of_addressSpaceOnlyWrite hR).preserves h.2.1, h.2.2.of_eq hW⟩
 
 /-- **A write of VSpace roots and page-table entries alone carries the records**
 on the same terms. -/
@@ -157,9 +134,8 @@ theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (hR : vspaceObjectOnlyWr
     (hT : st.kernelRecordsSound → teardownWellFormed st')
     (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth) :
     RecordsStage st st' := fun h =>
-  ⟨hT h, SystemState.replyWaitersConsistent.of_views (replyViews_of_vspaceObjectOnlyWrite hR)
-      h.2.1,
-    (FaultsStayParked.of_vspaceObjectOnlyWrite hR).preserves h.2.2.1, h.2.2.2.of_eq hW⟩
+  ⟨hT h,
+    (FaultsStayParked.of_vspaceObjectOnlyWrite hR).preserves h.2.1, h.2.2.of_eq hW⟩
 
 /-- **A root stored over a root**, its ASID kept and no translation added. -/
 theorem storeRoot {st st' : SystemState} {rid : SeLe4n.ObjId} {r r' : VSpaceRoot}
@@ -430,7 +406,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore {ec : Concurrency.Core
       obtain ⟨hC, hB, stB, hM, hO, hA⟩ :=
         vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_tables ec asid vaddr paddr perms st st' h
       exact teardownWellFormed_of_tables_eq hO hA
-        (teardownWellFormed_vspaceMapPage hK.1 (hK.2.2.2.lt_bound hB) hC hM))
+        (teardownWellFormed_vspaceMapPage hK.1 (hK.2.2.lt_bound hB) hC hM))
     (by rw [(vspaceMapPageCheckedWithShootdownFromStatePerCore_framed ec asid vaddr paddr perms st st'
       h).2]) hK
 

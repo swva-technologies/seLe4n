@@ -399,9 +399,9 @@ theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
   dsimp only
   generalize hP : storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) = P
   have a0 : ipcBufferReadsAgree P st := hP ▸ ipcBufferReadsAgree_storePopHead st endpointId false s _
-  generalize hQ1 : P.updateTcb s (callCallerTcb endpointId receiver) = Q1
+  generalize hQ1 : P.updateTcb s (callCallerTcb endpointId) = Q1
   have a1 : ipcBufferReadsAgree Q1 P := hQ1 ▸
-    ipcBufferReadsAgree_updateTcb P s (callCallerTcb endpointId receiver) (fun _ => ⟨rfl, rfl⟩)
+    ipcBufferReadsAgree_updateTcb P s (callCallerTcb endpointId) (fun _ => ⟨rfl, rfl⟩)
   generalize hQ2 : Q1.modifyObject rid.toObjId (replyWithCaller s) = Q2
   have a2 : ipcBufferReadsAgree Q2 Q1 := hQ2 ▸
     ipcBufferReadsAgree_modifyObject Q1 rid.toObjId (replyWithCaller s)
@@ -412,8 +412,7 @@ theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
     ipcBufferReadsAgree_updateTcb Q2 s _ (fun _ => ⟨rfl, rfl⟩)
   have a4 : ipcBufferReadsAgree (Q3.updateTcb receiver receiverReady) Q3 :=
     ipcBufferReadsAgree_updateTcb Q3 receiver receiverReady (fun _ => ⟨rfl, rfl⟩)
-  exact (ipcBufferReadsAgree_linkReplyWaiter _ s receiver).trans
-    (a4.trans (a3.trans (a2.trans (a1.trans a0))))
+  exact (a4.trans (a3.trans (a2.trans (a1.trans a0))))
 
 /-- **The receive's take of a blocked long caller, delivered**: the caller
 popped, blocked on the reply and linked, the receiver made ready holding no

@@ -274,12 +274,12 @@ theorem enqueueRunnableOnCore_mem_runQueueOnCore (st : SystemState) (c : CoreId)
 
 /-- WS-ZA ZA4.5: on a thread that resolves to a TCB and is not yet runnable, core
 `c`'s run queue after the enqueue is the old one with the thread inserted at its
-boosted priority. -/
+priority. -/
 theorem enqueueRunnableOnCore_runQueueOnCore_of_fresh (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (hFresh : wakeDeclines st c tid = false) :
     (enqueueRunnableOnCore st c tid).scheduler.runQueueOnCore c =
-      (st.scheduler.runQueueOnCore c).insert tid tcb.boostedPriority := by
+      (st.scheduler.runQueueOnCore c).insert tid tcb.priority := by
   obtain ⟨E, hE⟩ := enqueueRunnableOnCore_scheduler_of_fresh st c tid tcb hTcb hFresh
   rw [hE, SchedulerState.markReschedulePendingOnCore_runQueueOnCore,
     SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
@@ -311,7 +311,7 @@ theorem enqueueRunnableOnCore_makes_ready (st : SystemState) (c : CoreId)
 /-- WS-SM SM5.C.1 (audit-pass-2, woken-thread field frame): `enqueueRunnableOnCore`
 changes **only** the `ipcState` field of the woken thread — every other field
 (`priority`, `domain`, `cpuAffinity`, `threadState`, `registerContext`,
-`schedContextBinding`, `pipBoost`, …) is preserved.  The post-state TCB is
+`schedContextBinding`, …) is preserved.  The post-state TCB is
 `{ tcb with ipcState := .ready }`, which differs from the pre-state TCB
 in `ipcState` alone off its run-queue fields (WS-ZA ZA4.5: the enqueue also
 writes the thread's run-queue links).
@@ -1868,18 +1868,17 @@ theorem enqueueRunnableOnCore_preserves_blockedOnCallNotRunnable (st : SystemSta
     (fun t' tc' hTc' ⟨e', he'⟩ => hpre t' tc' e' hTc' he')
     t tcb hTcb ⟨ep, hBlocked⟩
 
-/-- WS-SM SM5.C.1: `blockedOnReplyNotRunnable_perCore` preservation.  The reply
-state carries an extra `replyTarget` field, so the existential packs both. -/
+/-- WS-SM SM5.C.1: `blockedOnReplyNotRunnable_perCore` preservation. -/
 theorem enqueueRunnableOnCore_preserves_blockedOnReplyNotRunnable (st : SystemState)
     (c : CoreId) (wtid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (hpre : blockedOnReplyNotRunnable_perCore st c) :
     blockedOnReplyNotRunnable_perCore (enqueueRunnableOnCore st c wtid) c := by
-  intro t tcb ep rt hTcb hBlocked
+  intro t tcb ep hTcb hBlocked
   exact enqueueRunnableOnCore_preserves_blockedNotRunnable_aux st c wtid hInv
-    (fun s => ∃ e r, s = .blockedOnReply e r)
-    (fun s ⟨e, r, he⟩ => by rw [he]; simp)
-    (fun t' tc' hTc' ⟨e', r', he'⟩ => hpre t' tc' e' r' hTc' he')
-    t tcb hTcb ⟨ep, rt, hBlocked⟩
+    (fun s => ∃ e, s = .blockedOnReply e)
+    (fun s ⟨e, he⟩ => by rw [he]; simp)
+    (fun t' tc' hTc' ⟨e', he'⟩ => hpre t' tc' e' hTc' he')
+    t tcb hTcb ⟨ep, hBlocked⟩
 
 /-- WS-SM SM5.C.1: `blockedOnNotificationNotRunnable_perCore` preservation. -/
 theorem enqueueRunnableOnCore_preserves_blockedOnNotificationNotRunnable (st : SystemState)

@@ -250,7 +250,7 @@ theorem wcrt_band_component_le
   simp [wcrtBound, bandExhaustionBound]
 
 -- ============================================================================
--- D5-M: PIP-enhanced WCRT
+-- D5-M: WCRT by priority threshold
 -- ============================================================================
 
 /-- Helper: If c₁ → c₂ and a ≤ b, then (if c₁ then a+1 else a) ≤ (if c₂ then b+1 else b). -/
@@ -260,9 +260,7 @@ private theorem boolIfMonoLe (c₁ c₂ : Bool) {a b : Nat} (hab : a ≤ b)
   cases c₁ <;> cases c₂ <;> simp_all <;> omega
 
 /-- D5-M: Counting with a higher priority threshold yields fewer or equal matches.
-This is the formal basis for PIP tightening the WCRT bound: a PIP-boosted
-thread has higher effective priority, so `countHigherOrEqualEffectivePriority`
-with the boosted priority returns a smaller-or-equal count.
+A thread of higher effective priority waits behind no more threads.
 
 Proved by induction on the thread list with accumulator generalization. -/
 theorem countHigherOrEqual_mono_threshold

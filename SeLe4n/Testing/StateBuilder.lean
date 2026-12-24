@@ -233,19 +233,6 @@ private def buildUnqueued (builder : BootstrapBuilder) : SystemState :=
     asidPools := builderAsidPools builder.objects
   }
 
-/-- Link every supplied reply-blocked thread onto its server's reply-waiter
-queue through the kernel's own link (`SystemState.linkReplyWaiter`), in object
-order, so priority inheritance reads the waiters the TCBs name (WS-ZA ZA4.6). -/
-private def linkReplyWaiters (objects : List (SeLe4n.ObjId × KernelObject))
-    (st : SystemState) : SystemState :=
-  objects.foldl (fun st (oid, obj) =>
-    match obj with
-    | .tcb t =>
-      match t.blockingServer? with
-      | some server => st.linkReplyWaiter (⟨oid.word⟩ : SeLe4n.ThreadId) server
-      | none => st
-    | _ => st) st
-
 /-- **seL4's root-capability convention for a fixture**: a thread whose CSpace
 root capability carries no guard (`cnodeGuardSize = 0`, what
 `TCB.spaceCellsOf` writes) and names a CNode the builder holds gets that
@@ -275,14 +262,14 @@ def withRootGuards (objects : List (SeLe4n.ObjId × KernelObject)) :
 /-- Materialize a full `SystemState` from the builder tables.  The boot core's
 run queue is filled by the kernel's own enqueue (`runEnqueueOnCore`), so each
 runnable thread's TCB carries the run-queue links the selector walks (WS-ZA
-ZA4.5), and each reply-blocked thread is linked under its server (ZA4.6). -/
+ZA4.5). -/
 def build (builder0 : BootstrapBuilder) : SystemState :=
   let builder := { builder0 with
     objects := withRootGuards builder0.objects ++ builderAsidPoolObjects builder0.objects }
   builder.runnable.foldl (fun st tid =>
       st.runEnqueueOnCore SeLe4n.Kernel.Concurrency.bootCoreId tid
         (lookupThreadPriority builder.objects tid))
-    (linkReplyWaiters builder.objects builder.buildUnqueued)
+    builder.buildUnqueued
 
 /-- S2-F: Build a `SystemState` with post-construction invariant validation.
     Returns the state or throws if structural invariants are violated.
@@ -330,19 +317,6 @@ def buildValidated (builder : BootstrapBuilder) : Except String SystemState :=
     let bad := builder.objects.filterMap (fun (oid, obj) =>
       match obj with | .tcb t => if t.runCoreCode != SeLe4n.Kernel.Concurrency.numCores then some oid else none | _ => none)
     .error s!"BuilderTestState check 8 failed: supplied TCB(s) carry run-queue placement (runCoreCode ≠ SeLe4n.Kernel.Concurrency.numCores): {bad}"
-  -- Check 9 (WS-ZA ZA4.6): no supplied TCB already carries reply-waiter links;
-  -- `build` links each reply-blocked thread under the server it names.
-  else if builder.objects.any (fun (_, obj) =>
-    match obj with
-    | .tcb t => t.replyWaiterPrevCode != 0 || t.replyWaiterNextCode != 0 ||
-        t.replyWaitersHeadCode != 0 || t.replyWaitersCount != 0
-    | _ => false) then
-    let bad := builder.objects.filterMap (fun (oid, obj) =>
-      match obj with
-      | .tcb t => if t.replyWaiterPrevCode != 0 || t.replyWaiterNextCode != 0 ||
-          t.replyWaitersHeadCode != 0 || t.replyWaitersCount != 0 then some oid else none
-      | _ => none)
-    .error s!"BuilderTestState check 9 failed: supplied TCB(s) carry reply-waiter links: {bad}"
   -- Check 5: every signalled line's interrupt node exists
   else if builder.irqSignalLines.any (fun l => !oids.contains (irqNodeId l.toNat)) then
     .error "BuilderTestState check 5 failed: a signalled line has no interrupt node"
@@ -1080,7 +1054,7 @@ def faultDeliverCompiled (ctx : SeLe4n.Kernel.LabelingContext) (st : SystemState
       match t.ipcState with
       | .blockedOnSend e => .delivered e
       | .blockedOnCall e => .delivered e
-      | .blockedOnReply e _ => .delivered e
+      | .blockedOnReply e => .delivered e
       | _ => .suspended
     | none => .suspended
   (s, { disposition := disposition, sgi := raisedRemoteSgi (fun s0 => some (run s0)) core st })

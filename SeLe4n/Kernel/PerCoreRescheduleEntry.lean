@@ -19,7 +19,8 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Platform.FFI
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.ActivateThread
@@ -146,7 +147,7 @@ the object-store table write lock and this core's run-queue write lock, with
 `perCoreRescheduleStep_coversWrites` as the record's proof field), fires a
 `.reschedule` SGI at every core whose flag the residency settle raised
 (**WS-ZA ZA6.10**: a resident this entry released, queued on another core,
-wakes that core — `PriorityInheritance.pokeReleasedResident`), then records
+wakes that core — `CoreDispatch.pokeReleasedResident`), then records
 the thread that step left running on this core in the HAL's per-core mirror
 (**WS-RR RR7.26**).  Both reads of the post-state happen inside the one atomic
 step, so the value recorded is the value committed.
@@ -171,7 +172,7 @@ def perCoreRescheduleEntry (coreId : UInt64) : BaseIO Unit :=
       Platform.FFI.modifyGetKernelState (fun st =>
         let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
         let pending := mid.scheduler.reschedulePending
-        let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+        let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
         ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
           Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
           post.scheduler.currentCode.get c, post.drainedPhysicalWrites,
@@ -214,7 +215,7 @@ theorem perCoreRescheduleEntry_def (coreId : UInt64) :
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
             let pending := mid.scheduler.reschedulePending
-            let post := activateThreadOnCore (PriorityInheritance.settleResidencyOnCore mid c) c
+            let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,
               post.scheduler.currentCode.get c, post.drainedPhysicalWrites,

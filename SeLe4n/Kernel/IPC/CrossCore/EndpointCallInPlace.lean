@@ -9,8 +9,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
 # The call rendezvous, written in place
 
 WS-ZA ZA4.7: a call that finds a receiver waiting writes the endpoint, the
-receiver, its queue successor, the caller, the reply object, the run queues
-and the reply-waiter links.  The specification (`endpointCallOnCore` inside
+receiver, its queue successor, the caller, the reply object and the run queues.  The specification (`endpointCallOnCore` inside
 `endpointCallCrossCoreDispatch`) reaches each write through a step that may
 refuse, so its compiled form keeps the pre-state alive for the refusal and
 copies every table it writes.  Here every refusal is ruled out before the first
@@ -127,15 +126,6 @@ theorem removeRunnableOnCore_keepsFinds (st : SystemState) (tid : SeLe4n.ThreadI
   · exact runUnlinkLinks_keepsFinds st tid _ _ _ _ k
   · rfl
 
-/-- Joining a reply-waiter queue maps three slots' values, so it moves no key. -/
-theorem linkReplyWaiter_keepsFinds (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (st.linkReplyWaiter w s).objectsKeepFinds st := by
-  unfold SystemState.linkReplyWaiter
-  simp only [SystemState.updateTcbAtLink_eq_code]
-  exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
-    ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans
-    (SystemState.mapTcbInPlace_keepsFinds _ _ _))
-
 /-- The SchedContext a call donates, read off the two bindings alone. -/
 def donationOfBindings : Option SchedContextBinding → Option SchedContextBinding →
     Option SeLe4n.SchedContextId
@@ -187,8 +177,8 @@ receiver from a caller holding a SchedContext. -/
   (TCB.setIpcState { t with pendingMessage := some msg } .ready)
 
 /-- The caller a call blocks: waiting on the receiver's reply. -/
-@[inline] def callCallerTcb (endpointId : SeLe4n.ObjId) (r : SeLe4n.ThreadId) (t : TCB) : TCB :=
-  (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReply endpointId (some r)))
+@[inline] def callCallerTcb (endpointId : SeLe4n.ObjId) (t : TCB) : TCB :=
+  (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReply endpointId))
 
 /-- **The call rendezvous writes only its slots**: the send rendezvous's slots
 (`sendWakesInPlace`), the caller and the reply object each rewritten where they
@@ -237,18 +227,18 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
 
 /-- The call rendezvous's writes up to the priority walk, each in its slot: the
 receiver popped and handed the message, woken on its home core; the caller
-blocked on its reply, linked to the reply object the receiver stashed, taken off
-its core and queued on the receiver's reply waiters. -/
+blocked on its reply, linked to the reply object the receiver stashed and taken off
+its core. -/
 noncomputable def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   let s2 := (storePopHead st endpointId true r next).updateTcb r (callReceiverTcb msg)
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
-  let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+  let s5 := (s3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
     (replyWithCaller caller)
   let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
-  (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
+  (removeRunnableOnCore s7 caller core)
 
 /-- `storeCallRendezvous` behind the successor's link word, so a caller holding
 the word builds no `some` cell for it (`storeCallRendezvousCode_eq`). -/
@@ -257,11 +247,11 @@ the word builds no `some` cell for it (`storeCallRendezvousCode_eq`). -/
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   let s2 := (storePopHeadCode st endpointId true r nextCode).updateTcb r (callReceiverTcb msg)
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
-  let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+  let s5 := (s3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
     (replyWithCaller caller)
   let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
-  (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
+  (removeRunnableOnCore s7 caller core)
 
 theorem storeCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)

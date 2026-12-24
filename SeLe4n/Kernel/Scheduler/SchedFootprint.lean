@@ -43,8 +43,8 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId LockKey)
 -- (run queues, replenish queues) must emit them duplicate-free and in
 -- `CoreId`-ascending order, so the declared list is itself the SM3.D acquisition
 -- sequence.  The shape is shared by the `.tcbSuspend` cancellation footprint
--- (SM6.E), the `.call` / `.reply` donation footprints (RR2.4 / RR2.10), the PIP
--- chain walk's footprint (RR7.40) and the per-arm syscall-seam footprints
+-- (SM6.E), the `.call` / `.reply` donation footprints (RR2.4 / RR2.10)
+-- and the per-arm syscall-seam footprints
 -- (RR8.12), so it lives here, with the `LockKey` order it is about, rather
 -- than in any one of them.
 --
@@ -69,7 +69,7 @@ footprint segment exists because the transition moves those cores' slots.
 
 The length bound is `numCores` rather than the supplied list's length
 (`schedCoreSegment_length_le`), which is what makes a segment resolved from a
-*walk* — a PIP chain, a reply stack — bounded without a separate argument. -/
+*walk* — a reply stack — bounded without a separate argument. -/
 def schedCoreSegment (f : CoreId → LockKey) (cs : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (Concurrency.canonicalCores cs).map (fun c => (f c, .write))
@@ -394,7 +394,7 @@ core per kind, plus the object store — `1 + 2 * numCores`, however many cores
 the resolvers supplied.
 
 The bound is in `numCores` rather than in the supplied lists' lengths, which is
-what makes a footprint resolved from a *walk* — a PIP chain, a reply stack —
+what makes a footprint resolved from a *walk* — a reply stack —
 bounded without a separate argument. -/
 theorem schedFootprintOfCores_length_le (runCores replenishCores : List CoreId) :
     (schedFootprintOfCores runCores replenishCores).length

@@ -454,7 +454,7 @@ theorem purgedAndRestored_donationOwnerFrame
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt) :
+    (hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep) :
     donationOwnerFrame st (purgedAndRestored st v restart) := by
   have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) := lookupTcb_some_objects st v tcbV hLookup
   refine ⟨?_, ?_⟩
@@ -466,9 +466,9 @@ theorem purgedAndRestored_donationOwnerFrame
       intro hEq
       rw [hEq, hVObj] at hOwner
       have hx : ownerTcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hOwner)).symm
-      obtain ⟨ep, rt, hb⟩ := hBlocked
+      obtain ⟨ep, hb⟩ := hBlocked
       rw [hx] at hb
-      exact hNotReply ep rt hb
+      exact hNotReply ep hb
     obtain ⟨tA, hA, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv owner.toObjId ownerTcb hne hOwner
     exact ⟨_, hA, hUnbound, hBlocked⟩
@@ -497,7 +497,7 @@ theorem purgedAndRestored_replyLinkageFrame
       cases hRO
     obtain ⟨tA, hA, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv tid.toObjId tcb hne hTcb
-    exact ⟨_, hA, rfl, fun ep rt hb => ⟨ep, rt, hb⟩⟩
+    exact ⟨_, hA, rfl, fun ep hb => ⟨ep, hb⟩⟩
 
 -- ============================================================================
 -- §6  The conjuncts of `ipcInvariantFull`, one at a time
@@ -629,7 +629,7 @@ theorem purgedAndRestored_replyCallerLinkage
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt)
+    (hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep)
     (h : replyCallerLinkage st) :
     replyCallerLinkage (purgedAndRestored st v restart) := by
   have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) := lookupTcb_some_objects st v tcbV hLookup
@@ -654,7 +654,7 @@ theorem purgedAndRestored_replyCallerLinkage
     obtain ⟨r, hr, hrc⟩ := h.1.1 tid t0 rid hPre hRO
     exact ⟨r, (hRep rid r).mpr hr, hrc⟩
   · intro rid r tid hr hrc
-    obtain ⟨t0, h0, hRO, ep, rt, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
+    obtain ⟨t0, h0, hRO, ep, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
     have hidv : tid.toObjId ≠ v.toObjId := by
       intro hEq
       rw [hEq, hVObj] at h0
@@ -663,11 +663,11 @@ theorem purgedAndRestored_replyCallerLinkage
       cases hRO
     obtain ⟨tA, hA, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv tid.toObjId t0 hidv h0
-    exact ⟨_, hA, hRO, ep, rt, hBlk⟩
-  · intro tid tcb' ep rt hTcb' hBlk
+    exact ⟨_, hA, hRO, ep, hBlk⟩
+  · intro tid tcb' ep hTcb' hBlk
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
       ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, rfl⟩, rfl⟩
-    · exact h.2 tid t0 ep rt h0 hBlk
+    · exact h.2 tid t0 ep h0 hBlk
     · rw [restoredTcb_ipcState] at hBlk
       cases hBlk
 
@@ -939,8 +939,8 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
     hDonAcyc, hDonOwner, hDonBudget, hReplyLink, hStash,
     hDonUnique, hTailBlk, hTgt, hNBR, hLinks⟩ := hBundle
   have hLink : tcbQueueLinkIntegrity st := hDual.2.1
-  have hNotReply : ∀ ep rt, tcbV.ipcState ≠ .blockedOnReply ep rt := by
-    intro ep rt hEq
+  have hNotReply : ∀ ep, tcbV.ipcState ≠ .blockedOnReply ep := by
+    intro ep hEq
     rw [hBlocked] at hEq
     cases hEq
   have hBind := purgedAndRestored_sameSchedContextBindings st v restart tcbV hInv hLookup

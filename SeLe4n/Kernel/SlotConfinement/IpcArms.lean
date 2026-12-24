@@ -26,7 +26,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5b The live `.call` arm itself
@@ -165,9 +164,8 @@ theorem endpointCallCrossCoreDispatch_confinedToCores (endpointId : SeLe4n.ObjId
 --
 -- `API.dispatchWithCapChecked`'s `.reply` arm does not call `endpointReplyOnCore`; it
 -- calls `endpointReplyCrossCoreDispatch`, which runs the reply, then returns the
--- **recorded server's** donated SchedContext — descheduling that server on *its
--- own* core — then reverts the priority-inheritance chain from that server.
--- Legs two and three can each name a core the reply's own write set does not, so
+-- **server's** donated SchedContext — descheduling that server on *its
+-- own* core.  The second leg can name a core the reply's own write set does not, so
 -- §4's theorem never bounded the live arm (PR #861 review round 4).
 
 -- **WS-RR RR8.12 Cut C3a (`v0.35.163`)**: `replyDonationDescheduleCores` moved to
@@ -367,80 +365,36 @@ theorem endpointReplyCrossCoreDispatch_keep_faultAbandonCore (replier target : S
     | error e => simp only [] at hk; exact absurd hk (by simp)
     | ok sgi =>
       simp only [] at hk hf ⊢
-      cases hSrv : recordedReplyServer? st target with
+      cases hRid : answeredReplyObject? st target with
       | none =>
-        rw [hSrv] at hk hf
+        rw [hRid] at hk hf
+        simp only [] at hk hf
+        simp only [Prod.mk.injEq] at hk hf
+        obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf; exact Or.inl rfl
+      | some rid =>
+        rw [hRid] at hk hf
         simp only [] at hk hf ⊢
-        cases hRid : answeredReplyObject? st target with
-        | none =>
-          rw [hRid] at hk hf
-          simp only [] at hk hf
-          simp only [Prod.mk.injEq] at hk hf
-          obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf; exact Or.inl rfl
-        | some rid =>
-          rw [hRid] at hk hf
+        cases hTV : SeLe4n.ThreadId.toValid? target with
+        | none => rw [hTV] at hk; simp only [] at hk; exact absurd hk (by simp)
+        | some targetV =>
+          rw [hTV] at hk hf
           simp only [] at hk hf ⊢
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => rw [hTV] at hk; simp only [] at hk; exact absurd hk (by simp)
-          | some targetV =>
-            rw [hTV] at hk hf
-            simp only [] at hk hf ⊢
-            cases hDk : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
-                keep ec with
-            | error e => rw [hDk] at hk; simp only [] at hk; exact absurd hk (by simp)
-            | ok sk =>
-              rw [applyReplyDonationOnCore_flag_false] at hf
-              cases hDf : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
-                with
-              | error e => rw [hDf] at hf; simp only [] at hf; exact absurd hf (by simp)
-              | ok sf =>
-                rw [hDk] at hk; rw [hDf] at hf
-                simp only [] at hk hf ⊢
-                simp only [Prod.mk.injEq] at hk hf
-                obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf
-                rcases applyReplyDonationOnCore_keep_faultAbandonCore hInv1 hDk hDf t with h | h
-                · exact Or.inl h
-                · exact Or.inr (List.mem_append_right _ h)
-      | some expected =>
-        rw [hSrv] at hk hf
-        simp only [] at hk hf ⊢
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
-        | none => rw [hEV] at hk; simp only [] at hk; exact absurd hk (by simp)
-        | some _expectedV =>
-          rw [hEV] at hk hf
-          simp only [] at hk hf ⊢
-          cases hRid : answeredReplyObject? st target with
-          | none =>
-            rw [hRid] at hk hf
-            simp only [] at hk hf
-            simp only [Prod.mk.injEq] at hk hf
-            obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf; exact Or.inl rfl
-          | some rid =>
-            rw [hRid] at hk hf
-            simp only [] at hk hf ⊢
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => rw [hTV] at hk; simp only [] at hk; exact absurd hk (by simp)
-            | some targetV =>
-              rw [hTV] at hk hf
+          cases hDk : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
+              keep ec with
+          | error e => rw [hDk] at hk; simp only [] at hk; exact absurd hk (by simp)
+          | ok sk =>
+            rw [applyReplyDonationOnCore_flag_false] at hf
+            cases hDf : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
+              with
+            | error e => rw [hDf] at hf; simp only [] at hf; exact absurd hf (by simp)
+            | ok sf =>
+              rw [hDk] at hk; rw [hDf] at hf
               simp only [] at hk hf ⊢
-              cases hDk : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep ec with
-              | error e => rw [hDk] at hk; simp only [] at hk; exact absurd hk (by simp)
-              | ok sk =>
-                rw [applyReplyDonationOnCore_flag_false] at hf
-                cases hDf : applyReplyDonationOnCore st1 rid targetV
-                    (determineTargetCore st1 target) with
-                | error e => rw [hDf] at hf; simp only [] at hf; exact absurd hf (by simp)
-                | ok sf =>
-                  rw [hDk] at hk; rw [hDf] at hf
-                  simp only [] at hk hf ⊢
-                  have hInvK := applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hDk
-                  have hInvF := applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hDf
-                  simp only [Prod.mk.injEq] at hk hf
-                  obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf
-                  rcases applyReplyDonationOnCore_keep_faultAbandonCore hInv1 hDk hDf t with h | h
-                  · exact Or.inl h
-                  · exact Or.inr (List.mem_append_right _ h)
+              simp only [Prod.mk.injEq] at hk hf
+              obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf
+              rcases applyReplyDonationOnCore_keep_faultAbandonCore hInv1 hDk hDf t with h | h
+              · exact Or.inl h
+              · exact Or.inr (List.mem_append_right _ h)
 
 -- **WS-RR RR8.12 Cut C3a (`v0.35.163`)**: `endpointReplyDispatchWriteSet` moved to
 -- `IPC/CrossCore/EndpointReplyDispatch.lean` §6, beside the dispatch it mirrors, so
@@ -473,67 +427,30 @@ theorem endpointReplyCrossCoreDispatch_confinedToCores (replier target : SeLe4n.
     | error e => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
     | ok replySgi? =>
       simp only []
-      cases hSrv : recordedReplyServer? st target with
-      | none =>
+      cases hRid : answeredReplyObject? st target with
+      | none => simp only []; exact hReply
+      | some rid =>
         simp only []
-        cases hRid : answeredReplyObject? st target with
-        | none => simp only []; exact hReply
-        | some rid =>
-          simp only []
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
-          | some targetV =>
-            simp only []
-            cases hDon : applyReplyDonationOnCore st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore with
-            | error e => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
-            | ok st2 =>
-              have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore
-              cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
-              · rw [hDon, hR0] at hB; cases hB
-              simp only []
-              exact observableSlotsConfinedToCores.append hReply
-                (applyReplyDonationOnCore_confinedToCores st1 st2 rid targetV
-                  (determineTargetCore st1 target)
-                  (by
-                    have h1 := endpointReplyOnCore_preserves_objects_invExt replier target msg
-                      executingCore st hObjInv
-                    rwa [hRep] at h1) hDon)
-      | some expected =>
-        simp only []
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
+        cases hTV : SeLe4n.ThreadId.toValid? target with
         | none => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
-        | some _expectedV =>
+        | some targetV =>
           simp only []
-          cases hRid : answeredReplyObject? st target with
-          | none =>
+          cases hDon : applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore with
+          | error e => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
+          | ok st2 =>
+            have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore
+            cases hR0 : applyReplyDonationOnCore st1 rid targetV (determineTargetCore st1 target)
+            · rw [hDon, hR0] at hB; cases hB
             simp only []
-            exact hReply
-          | some rid =>
-            simp only []
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
-            | some targetV =>
-              simp only []
-              cases hDon : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore with
-              | error e => simp only []; exact observableSlotsConfinedToCores_of_eq _ rfl
-              | ok st2 =>
-                have hB := applyReplyDonationOnCore_toBool_keep st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore
-                have hInv1 : st1.objects.invExt := by
+            exact observableSlotsConfinedToCores.append hReply
+              (applyReplyDonationOnCore_confinedToCores st1 st2 rid targetV
+                (determineTargetCore st1 target)
+                (by
                   have h1 := endpointReplyOnCore_preserves_objects_invExt replier target msg
                     executingCore st hObjInv
-                  rwa [hRep] at h1
-                cases hR0 : applyReplyDonationOnCore st1 rid targetV
-                    (determineTargetCore st1 target) with
-                | error _ => rw [hDon, hR0] at hB; cases hB
-                | ok st2f =>
-                simp only []
-                exact observableSlotsConfinedToCores.append hReply
-                  (applyReplyDonationOnCore_confinedToCores st1 st2 rid targetV
-                    (determineTargetCore st1 target) hInv1 hDon)
+                  rwa [hRep] at h1) hDon)
 
 -- ============================================================================
 -- §5c-bis  WS-RR RR8.12 Cut C6d — the live `.reply` ARM's confinement
@@ -739,8 +656,7 @@ theorem replyTransferOnCore_confinedToCores (replier callerTid : SeLe4n.ThreadId
 -- `API.dispatchWithCapChecked`'s `.replyRecv` arm routes to `endpointReplyRecvOnCore`, which is
 -- the reply leg, `replyRecvPopDonation`, the receive leg **and**
 -- `replyRecvPostReceiveDonation` — the last of which may donate the new client's
--- SchedContext, may deschedule the now-passive recorded server on its own core,
--- and always reverts the recorded server's priority-inheritance chain.  Until
+-- SchedContext and may deschedule the now-passive server on its own core.  Until
 -- `v0.36.49` that name denoted a two-leg composite (reply, then the bare receive
 -- leg of §4a) no arm called, so the theorems below were about code that never
 -- ran; the live body carries the name now and they bound the arm itself.
@@ -1022,8 +938,7 @@ theorem replyRecvAnswerCaller_confinedToCores (answer : Option Architecture.Faul
 -- ============================================================================
 --
 -- `API.dispatchCapabilityOnly`'s `.tcbSuspend` arm routes to `suspendThreadOnCore`,
--- which is `cancelIpcBlockingOnCore`'s teardown *plus* the priority-inheritance
--- chain reversion, the donation-cancellation arms, the home-core removal, the
+-- which is `cancelIpcBlockingOnCore`'s teardown *plus* the donation-cancellation arms, the home-core removal, the
 -- running-core removal when the victim diverged from its home, and a scheduling
 -- point on the executing core. §5's `cancelIpcBlockingOnCore_confinedToCores`
 -- covers the first two of those, so it never bounded the live arm (PR #861
@@ -1535,13 +1450,13 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
 -- theorems below stay here.
 
 /-- SM8.B.2: the per-core resume's ready-restore leg is per-core silent — it
-rewrites the victim's TCB (IPC fields, `threadState`, `pipBoost`) and touches
+rewrites the victim's TCB (IPC fields, `threadState`) and touches
 neither the scheduler nor any register bank. -/
 theorem resumeReadyMidState_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId) :
     observableSlotsConfinedToCores st (resumeReadyMidState st tid) [] :=
   observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-    (resumeReadyMidState_scheduler_eq st tid)
-    (resumeReadyMidState_machine_eq st tid)
+    (CoreDispatch.resumeReadyMidState_scheduler_eq st tid)
+    (CoreDispatch.resumeReadyMidState_machine_eq st tid)
 
 /-- WS-ZA ZA6.33: the context's resume (`refill_unblock_check` and `postpone`)
 is per-core silent: it writes a context and the release queues, which the

@@ -1069,7 +1069,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Concurrency.updateObjectAt
   , `SeLe4n.Kernel.Concurrency.withLockSet
   , `SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyMidState
   , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyOnCore
   , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyWithWake
   , `SeLe4n.Kernel.Lifecycle.Suspend.resumeThread
@@ -1081,17 +1080,17 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Liveness.traceStateAt
   -- WS-ZA ZA6.33: the state the cross-core resume wake hands its
   -- schedulability gate, named for the wake's proofs.
-  , `SeLe4n.Kernel.PriorityInheritance.resumeWakeMidState
+  , `SeLe4n.Kernel.CoreDispatch.resumeWakeMidState
   -- KSC-1 PR C (`v0.36.55`): the two-state form, kept as the statement the
   -- seam theorems are written against.  The seams run its body,
   -- `scheduleLocalSuccessorFrom`, over the caller they captured before the
   -- transition, so the pre-state is not kept alive to read it.
-  , `SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor
+  , `SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor
   -- WS-ZA ZA6.31: the raw-id form of a per-core step, which no entry runs
   -- since every entry decodes its core id once and runs the per-core form; the
   -- entries' carries are stated over it, and `faultEntryCommitted_eq` and its
   -- siblings equate it with what the entries commit.
-  , `SeLe4n.Kernel.PriorityInheritance.settleResidencyAt
+  , `SeLe4n.Kernel.CoreDispatch.settleResidencyAt
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.migrateRunQueueBucket
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOp
   , `SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOp
@@ -1281,7 +1280,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.declassifySignalGeneralR
   -- The reply dispatch's written state, which the checked reply transfer is
   -- proven to commit (`endpointReplyCrossCoreDispatch_written`); the compiled
-  -- arms run `performReplyPopDelivered` / `performReplyPopUnheldDelivered`.
+  -- arms run `performReplyPopDelivered` / `performReplyPopDelivered`.
   , `SeLe4n.Kernel.replyDispatchWritten
   -- The reply-receive's general arm and its register-read instance, the forms
   -- the compiled checked arm is proven equal to
@@ -1380,12 +1379,11 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.replyRecvReceiveLegState
   , `SeLe4n.Kernel.replyRecvReplyStepState
   , `SeLe4n.Kernel.replyRecvStageLast
-  -- WS-SX SX25: the composed blocking reply-receive's reply leg and receive
-  -- tail as the specification runs them, which the arm-generic performers
+  -- WS-SX SX25: the composed blocking reply-receive's receive
+  -- tail as the specification runs it, which the arm-generic performers
   -- are proven equal to (`replyRecvAnsweringOnCore_arm_inPlace`,
-  -- `ReplyRecvArm.tailFast_eq`); the performers run `legReady` and `tailFast`.
+  -- `ReplyRecvArm.tailFast_eq`); the performers run `tailFast`.
   , `SeLe4n.Kernel.ReplyRecvArm.blocked
-  , `SeLe4n.Kernel.ReplyRecvArm.leg
   , `SeLe4n.Kernel.ReplyRecvArm.tail
   -- WS-SX SX27: the Call take's legs over the replier's register file, as the
   -- specification reads them, which the word forms the performers run are
@@ -1459,6 +1457,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.syncThreadStates
   , `SeLe4n.Kernel.syscallEntryUnderDeclaredLockSet
   , `SeLe4n.Kernel.syscallEntryUnderLockSet
+  , `SeLe4n.Kernel.storeReplyLeg
   , `SeLe4n.Kernel.timeoutAwareReceive
   , `SeLe4n.Kernel.timerTick
   , `SeLe4n.Kernel.timerTickBudget

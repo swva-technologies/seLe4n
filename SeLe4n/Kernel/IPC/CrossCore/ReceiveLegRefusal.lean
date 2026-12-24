@@ -10,8 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveHandoffRefusal
 
 WS-SX SX53.3 (checks-first): the receive's endpoint leg is the per-core receive,
 its capability transfer and the rendezvous hand-off.  The transfer never
-refuses (`receiveTransferCaps_ok`) and keeps what the hand-off reads, and the
-hand-off's boost never refuses, so the leg refuses exactly as the receive
+refuses (`receiveTransferCaps_ok`) and keeps what the hand-off reads, so the leg refuses exactly as the receive
 (`dualReceiveRefusal?`) and then the donation (`handoffRefusal?`) read the
 state the leg is handed.
 -/

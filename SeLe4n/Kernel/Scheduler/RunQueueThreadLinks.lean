@@ -528,15 +528,6 @@ code `0`, which names no thread. -/
 @[inline] def updateTcbAtCode (st : SystemState) (k : UInt64) (g : TCB → TCB) : SystemState :=
   if k = 0 then st else st.mapTcbInPlace (decode k) g
 
-/-- Rewrite the TCB a sentinel link names: the code is the thread id itself, and
-`0` names no thread, so nothing is written for it. -/
-@[inline] def updateTcbAtLink (st : SystemState) (k : UInt64) (g : TCB → TCB) : SystemState :=
-  if k = 0 then st else st.mapTcbInPlace ⟨k⟩ g
-
-/-- A reply-waiter link write is the run-queue link write of the same thread. -/
-theorem updateTcbAtLink_eq_code (st : SystemState) (k : UInt64) (g : TCB → TCB) :
-    st.updateTcbAtLink k g = st.updateTcbAtCode k g := rfl
-
 /-- WS-UC UC3: a thread write by code keeps the store's capacity. -/
 @[simp] theorem updateTcbAtCode_objects_capacity (st : SystemState) (k : UInt64) (g : TCB → TCB) :
     (st.updateTcbAtCode k g).objects.capacity = st.objects.capacity := by

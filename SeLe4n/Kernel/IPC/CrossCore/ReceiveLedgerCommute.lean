@@ -466,7 +466,7 @@ theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId
                   dsimp only [Except.map]; rw [storeTcbIpcStateAndMessage_ledger]
                   cases storeTcbIpcStateAndMessage s3 r .ready _ with
                   | error x => rfl
-                  | ok s4 => dsimp only [Except.map]; rw [linkReplyWaiter_ledger]
+                  | ok s4 => rfl
           · rw [storeTcbIpcStateAndMessage_ledger]
             cases storeTcbIpcStateAndMessage s1 sender .ready none with
             | error x => rfl

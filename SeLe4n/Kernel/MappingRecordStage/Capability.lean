@@ -104,7 +104,7 @@ started boot installs and every entry keeps), and the bookkeeping's agreement is
 the bundle's `bookkeepingAgrees` conjunct. -/
 theorem of_kernelRecordsSound (hB : Architecture.proofLayerInvariantBundle st)
     (hR : st.kernelRecordsSound) : MappingArmPremises st :=
-  ⟨hB.2.1, hR.1, hB.bookkeepingAgrees, hR.2.2.2⟩
+  ⟨hB.2.1, hR.1, hB.bookkeepingAgrees, hR.2.2⟩
 
 end MappingArmPremises
 

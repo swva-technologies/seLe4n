@@ -776,17 +776,15 @@ theorem schedControlConfigure_of_refused (st : SystemState) (core : Concurrency.
         simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         rw [setThreadCpuAffinityWithMigration_of_refused st t (some core) core h]
 
-/-- WS-ZA ZA6.4: **the affinity change moves one home core and no blocking
-edge**: it rewrites the thread's affinity and the scheduler links, so every other
-thread keeps its home, the moved thread's home is its new affinity, and every
-thread keeps its IPC state. -/
-theorem setThreadCpuAffinityWithMigration_chainShape {st stM : SystemState}
+/-- WS-ZA ZA6.4: **the affinity change moves one home core**: it rewrites
+the thread's affinity and the scheduler links, so every other thread keeps its
+home and the moved thread's home is its new affinity. -/
+theorem setThreadCpuAffinityWithMigration_homeCores {st stM : SystemState}
     {tid : SeLe4n.ThreadId} {affinity : Option Concurrency.CoreId} {ec : Concurrency.CoreId}
     {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (h : setThreadCpuAffinityWithMigration st tid affinity ec = .ok (stM, sgi)) :
     (∀ t, t ≠ tid → determineTargetCore stM t = determineTargetCore st t) ∧
-    determineTargetCore stM tid = affinity.getD bootCoreId ∧
-    (∀ t, PriorityInheritance.blockingServer stM t = PriorityInheritance.blockingServer st t) := by
+    determineTargetCore stM tid = affinity.getD bootCoreId := by
   obtain ⟨tcb, stSet, hT, -, -, -, hSet, rfl, -⟩ := setThreadCpuAffinityWithMigration_ok_shape h
   have hInvV : (vacateForAffinityChange st tid (determineTargetCore st tid)
       (affinity.getD bootCoreId)).objects.invExt := by
@@ -809,15 +807,13 @@ theorem setThreadCpuAffinityWithMigration_chainShape {st stM : SystemState}
   have key : ∀ sM : SystemState, SystemState.objectsAgreeOffSchedulerLinks sM
       (sv.updateTcb tid (fun t => { t with cpuAffinity := affinity })) →
       (∀ t, t ≠ tid → determineTargetCore sM t = determineTargetCore st t) ∧
-      determineTargetCore sM tid = affinity.getD bootCoreId ∧
-      (∀ t, PriorityInheritance.blockingServer sM t =
-        PriorityInheritance.blockingServer st t) := by
+      determineTargetCore sM tid = affinity.getD bootCoreId := by
     intro sM hAg
     have hField : ∀ {α : Type} (f : TCB → α), (∀ u : TCB, f u.withoutRunLinks = f u) → ∀ t,
         (sM.getTcb? t).map f =
           ((sv.updateTcb tid (fun t => { t with cpuAffinity := affinity })).getTcb? t).map f :=
       fun f hf t => TCB.map_proj_eq_of_map_withoutRunLinks_eq f (hAg.getTcb? t) hf
-    refine ⟨fun t hne => ?_, ?_, fun t => ?_⟩
+    refine ⟨fun t hne => ?_, ?_⟩
     · refine determineTargetCore_congr _ _ t ((hField (·.cpuAffinity) (fun _ => rfl) t).trans ?_)
       rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInvV t
         (fun h => hne (SeLe4n.ThreadId.toObjId_injective _ _ h).symm), hGetV]
@@ -830,17 +826,6 @@ theorem setThreadCpuAffinityWithMigration_chainShape {st stM : SystemState}
         rw [hM] at h1
         simp only [Option.map_some, Option.some.injEq] at h1
         simp only [h1]; cases affinity <;> rfl
-    · unfold PriorityInheritance.blockingServer
-      have h1 := hField TCB.blockingServer? (fun _ => rfl) t
-      have h2 : ((sv.updateTcb tid (fun t => { t with cpuAffinity := affinity })).getTcb? t).map
-          TCB.blockingServer? = (st.getTcb? t).map TCB.blockingServer? := by
-        by_cases hEq : tid.toObjId = t.toObjId
-        · cases SeLe4n.ThreadId.toObjId_injective _ _ hEq
-          rw [SystemState.updateTcb_getTcb?_self _ _ _ hInvV, hGetV]
-          cases st.getTcb? tid <;> rfl
-        · rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInvV t hEq, hGetV]
-      have h3 := h1.trans h2
-      cases hA : sM.getTcb? t <;> cases hB : st.getTcb? t <;> simp_all
   apply key
   refine (SystemState.objectsAgreeOffSchedulerLinks.of_runLinks
     (requeueVacatedOnNewHome_objectsAgreeOffRunLinks _ _ _ _)).trans
@@ -1000,8 +985,7 @@ theorem setThreadCpuAffinityWithMigration_releaseCoresMoveOnlyTo {st stM : Syste
 
 /-- WS-ZA ZA6.4: **the affinity change keeps every context off its release
 fields and the object count**: it writes one thread's affinity, the scheduler
-and the scheduler links (WS-UC UC2: the count `objects.size` is the PIP-chain
-fuel the write set reads). -/
+and the scheduler links. -/
 theorem setThreadCpuAffinityWithMigration_scView {st stM : SystemState}
     {tid : SeLe4n.ThreadId} {affinity : Option Concurrency.CoreId} {ec : Concurrency.CoreId}
     {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)

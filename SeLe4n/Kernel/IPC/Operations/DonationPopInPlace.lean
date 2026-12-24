@@ -69,11 +69,11 @@ the specification's). -/
             let nf := r.nextFrameCode
             let ho := r.headOfCode
             let outer := popOuterCode st r
-            let op := ot.boostedPriority
+            let op := ot.priority
             let od := ot.deadline
             let odom := ot.domain
             let oe := hasSufficientBudget st ot
-            let hp := ht.boostedPriority
+            let hp := ht.priority
             let hd := ht.deadline
             let hdom := ht.domain
             let he := hasSufficientBudget st ht
@@ -355,6 +355,14 @@ never admits it. -/
     | _ => 0
   | none => 0
 
+/-- **The thread bound to the context the reply `rid` heads**, as its code
+(`0` for none): seL4's `sc->scTcb` of the head reply's context, read before the
+first write. -/
+@[inline] def replyHeadHolderCode (st : SystemState) (rid : SeLe4n.ReplyId) : UInt64 :=
+  match st.getSchedContext? ⟨replyHeadContextCode st rid⟩ with
+  | some sc => sc.boundThreadCode
+  | none => 0
+
 /-- **A reply whose pop may write in place**, read on the pre-state: the
 answered caller `c` (an unreserved thread, unbound) and the server distinct, the
 caller's, its reply object's and the server's slots local, the reply object
@@ -594,8 +602,8 @@ def donatedReturnCommitsImpl (st : SystemState) (server : SeLe4n.ThreadId)
 
 /-- **Whether the cancel of a caller `c` (its TCB `t`) blocked on a reply that
 heads a context's stack may write in place**, read on the pre-state as codes:
-`c` is blocked on a reply its reply code names, its recorded server is no
-reserved thread, and the pop of that reply's context from the server back to
+`c` is blocked on a reply its reply code names, the thread bound to the context
+that reply heads (`replyHeadHolderCode`, the server) is no reserved thread, and the pop of that reply's context from the server back to
 `c` passes every check of `replyPopsInPlace`, read with `c`'s own binding code
 off the store; and the reply records `c` as its caller, the cancel's own guard
 (`Lifecycle.Suspend.replyRecordsCaller`, WS-SX SX14.1). -/
@@ -603,28 +611,25 @@ off the store; and the reply records `c` as its caller, the cancel's own guard
     Bool :=
   decide (5 ≤ t.ipcStateCode) && t.replyObjectCode != 0 &&
     Lifecycle.Suspend.replyRecordsCaller st ⟨t.replyObjectCode⟩ c &&
-    match replyCallerServerCode t with
-    | 0 => false
-    | s + 1 =>
-      !(SeLe4n.ThreadId.ofNat s).isReserved &&
-        match st.getTcb? c with
-        | some ct => replyPopsInPlace st c ct.scBindingScCode (SeLe4n.ThreadId.ofNat s) ⟨t.replyObjectCode⟩
-        | none => false
+    !(⟨replyHeadHolderCode st ⟨t.replyObjectCode⟩⟩ : SeLe4n.ThreadId).isReserved &&
+    match st.getTcb? c with
+    | some ct => replyPopsInPlace st c ct.scBindingScCode
+        ⟨replyHeadHolderCode st ⟨t.replyObjectCode⟩⟩ ⟨t.replyObjectCode⟩
+    | none => false
 
 /-- **A head reply's caller cancelled, each object written in its slot**
 (seL4-MCS's `reply_remove` head branch): the context handed back to the caller
 `c` by the pop (`returnDonatedSchedContextInPlace`, `reply_pop`), the caller
-restored and set to restart, its reply link consumed and it taken off
-its server's reply-waiter queue (`cancelReplyArmInPlace`, from the caller's
-reply code `code` and its server's `serverCode`), the context settled on the
+restored and set to restart and its reply link consumed
+(`cancelReplyArmInPlace`, from the caller's reply code `code`), the context settled on the
 home of the thread it is now bound to (`settleReturnedContext`, the tail of
 `schedContext_donate`), and the server, unbound by the pop, taken off the
 scheduler (`schedContext_donate`'s `tcbSchedDequeue` of the thread it leaves).
 `fromCore` is the server's home, read before the first write. -/
 @[noinline] def cancelHeadReplyCallerInPlace (st : SystemState) (c server : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (code : UInt64) (serverCode : Nat) (fromCore : CoreId) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (code : UInt64) (fromCore : CoreId) : SystemState :=
   let torn := Lifecycle.Suspend.cancelReplyArmInPlace
-    (returnDonatedSchedContextInPlace st server c scId) c code serverCode
+    (returnDonatedSchedContextInPlace st server c scId) c code
   let post := SchedContextOps.settleReturnedContext torn
     (replenishHomeOfSchedContext torn scId fromCore) scId
   match post.getTcb? server, post.getTcb? c with
@@ -638,64 +643,57 @@ writes** on every state `headReplyCancelInPlace` admits. -/
 theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (h : headReplyCancelInPlace st c t = true) :
     cancelIpcBlockingReclaimed c t st =
-      cancelHeadReplyCallerInPlace st c (SeLe4n.ThreadId.ofNat (replyCallerServerCode t - 1))
+      cancelHeadReplyCallerInPlace st c ⟨replyHeadHolderCode st ⟨t.replyObjectCode⟩⟩
         ⟨replyHeadContextCode st ⟨t.replyObjectCode⟩⟩ t.replyObjectCode
-        (replyCallerServerCode t) (determineTargetCore st (SeLe4n.ThreadId.ofNat (replyCallerServerCode t - 1))) := by
+        (determineTargetCore st ⟨replyHeadHolderCode st ⟨t.replyObjectCode⟩⟩) := by
   unfold headReplyCancelInPlace at h
-  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨⟨h4, hRc⟩, hRec⟩, hM⟩ := h
-  cases hS : replyCallerServerCode t with
-  | zero => rw [hS] at hM; cases hM
-  | succ s =>
-  rw [hS] at hM
-  dsimp only at hM
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hM
-  obtain ⟨hSRes, hM⟩ := hM
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨h4, hRc⟩, hRec⟩, hSRes⟩, hM⟩ := h
+  generalize hServer : (⟨replyHeadHolderCode st ⟨t.replyObjectCode⟩⟩ : SeLe4n.ThreadId) = server at hSRes hM ⊢
   cases hTg : st.getTcb? c with
   | none => rw [hTg] at hM; cases hM
   | some ct =>
   rw [hTg] at hM
   dsimp only at hM
-  obtain ⟨scId, hCode, hHolder, hCommits, hPop⟩ := replyPopsInPlace_pop st c (SeLe4n.ThreadId.ofNat s) _ ct hTg hSRes hM
+  obtain ⟨scId, hCode, hHolder, hCommits, hPop⟩ := replyPopsInPlace_pop st c server _ ct hTg hSRes hM
   have hA := donatedReturnCommits_recipientAcceptable hCommits
   have hSc : (⟨replyHeadContextCode st ⟨t.replyObjectCode⟩⟩ : SeLe4n.SchedContextId) =
       scId := by rw [hCode]
   rw [hSc]
   have hBl := TCB.blockedOnReply_test_eq t
-  have hIpc : ∃ ep rt, t.ipcState = .blockedOnReply ep rt := by
+  have hIpc : ∃ ep, t.ipcState = .blockedOnReply ep := by
     revert hBl
     cases t.ipcState with
-    | blockedOnReply ep rt => intro _; exact ⟨ep, rt, rfl⟩
+    | blockedOnReply ep => intro _; exact ⟨ep, rfl⟩
     | _ => intro e; rw [h4] at e; cases e
-  obtain ⟨ep, rt, hIpc⟩ := hIpc
+  obtain ⟨ep, hIpc⟩ := hIpc
   have hRO : t.replyObject = some ⟨t.replyObjectCode⟩ := by
     unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode; rw [if_neg hRc]
-  have hDon : Lifecycle.Suspend.cancelledCallerDonation? st c t = some (scId, (SeLe4n.ThreadId.ofNat s)) := by
+  have hDon : Lifecycle.Suspend.cancelledCallerDonation? st c t = some (scId, server) := by
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hIpc]
     simp only [hRO, hRec, hHolder, if_true]
   have hRet : Lifecycle.Suspend.returnDonationToCancelledCaller st c t =
-      returnDonatedSchedContextInPlace st (SeLe4n.ThreadId.ofNat s) c scId := by
+      returnDonatedSchedContextInPlace st server c scId := by
     unfold Lifecycle.Suspend.returnDonationToCancelledCaller
     rw [hDon, hTg]
     simp only [hPop]
   have hTorn : Lifecycle.Suspend.cancelIpcBlocking st c t =
-      Lifecycle.Suspend.cancelReplyArmInPlace (returnDonatedSchedContextInPlace st (SeLe4n.ThreadId.ofNat s) c scId) c
-        t.replyObjectCode (s + 1) := by
+      Lifecycle.Suspend.cancelReplyArmInPlace (returnDonatedSchedContextInPlace st server c scId) c
+        t.replyObjectCode := by
     rw [Lifecycle.Suspend.cancelIpcBlocking_eq_impl]
     unfold Lifecycle.Suspend.cancelIpcBlockingOfWords Lifecycle.Suspend.cancelIpcBlockingImpl
-    rw [show (Lifecycle.Suspend.waitWords t.ipcStateCode t.ipcObjectCode t.ipcReplierCode
+    rw [show (Lifecycle.Suspend.waitWords t.ipcStateCode t.ipcObjectCode
       t.replyObjectCode).ipcState = t.ipcState from rfl, hIpc]
     change Lifecycle.Suspend.cancelReplyArmInPlace
-      (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) c t.replyObjectCode
-      (replyCallerServerCode t) = _
-    simp only [hRet, hS]
+      (Lifecycle.Suspend.returnDonationToCancelledCaller st c t) c t.replyObjectCode = _
+    simp only [hRet]
   unfold cancelIpcBlockingReclaimed descheduleUnboundHolder cancelIpcBlockingMigrated
     cancelUnboundHolder? cancelHeadReplyCallerInPlace
   rw [hDon]
-  simp only [hTorn, hA, if_true, Nat.add_sub_cancel]
+  simp only [hTorn, hA, if_true]
   generalize SchedContextOps.settleReturnedContext _ _ scId = post
-  cases post.getTcb? (SeLe4n.ThreadId.ofNat s) with
+  cases post.getTcb? server with
   | none => rfl
   | some hT =>
     cases post.getTcb? c with
@@ -712,10 +710,9 @@ every code read before the first write; the specification's cancel otherwise. -/
     SystemState :=
   if headReplyCancelInPlace st c t then
     let code := t.replyObjectCode
-    let serverCode := replyCallerServerCode t
-    let server : SeLe4n.ThreadId := SeLe4n.ThreadId.ofNat (serverCode - 1)
+    let server : SeLe4n.ThreadId := ⟨replyHeadHolderCode st ⟨code⟩⟩
     cancelHeadReplyCallerInPlace st c server ⟨replyHeadContextCode st ⟨code⟩⟩ code
-      serverCode (determineTargetCore st server)
+      (determineTargetCore st server)
   else cancelIpcBlockingReclaimed c t st
 
 theorem cancelHeadReplyCaller_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :

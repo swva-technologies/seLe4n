@@ -235,10 +235,8 @@ theorem bucketFirst_fullScan_equivalence
 --
 -- WS-RC R5.C.1 (DEEP-SCH-02) full deprecation: The pre-R5 partial
 -- `effectivePriority` helper (returning `Option (Priority × Deadline ×
--- DomainId)` and its three helper theorems
--- (`effectivePriority_unbound`, `effectivePriority_ge_pipBoost`,
--- `effectivePriority_noPip`) plus the bridge theorem
--- (`effectivePriority_some_eq_effectiveSchedParams`) are RETIRED.  All
+-- DomainId)`, its helper theorems and the bridge theorem to
+-- `effectiveSchedParams` are RETIRED.  All
 -- callers now route through the total `effectiveSchedParams` helper
 -- (defined below in the R5.C section), which falls back to TCB fields on
 -- SC-lookup failure (matching `resolveEffectivePrioDeadline`'s
@@ -280,8 +278,7 @@ theorem hasSufficientBudget_unbound (st : SystemState) (tcb : TCB)
 /-- Z4-D/E: Resolve effective priority and deadline for a TCB.
 
 Returns the priority/deadline pair to use for scheduling comparison: the
-thread's own priority, raised by any inherited boost, and its own deadline, at
-every binding.  **WS-SX SX6.4**: a scheduling context carries no priority,
+thread's own priority and its own deadline, at every binding.  **WS-SX SX6.4**: a scheduling context carries no priority,
 deadline or domain (seL4-MCS's `sched_context_t` holds budget, period and
 refills; priority and domain are `tcb->tcbPriority` and `tcb->tcbDomain`), so
 nothing here reads the store; the state argument is the resolver's historical
@@ -292,51 +289,24 @@ reservation, and a reservation carries budget and period — not the right to be
 scheduled at the donor's band. -/
 @[inline] def resolveEffectivePrioDeadline (_st : SystemState) (tcb : TCB)
     : SeLe4n.Priority × SeLe4n.Deadline :=
-  -- D4-B: Apply PIP boost -- `Priority.raisedBy` (`Prelude.lean`), the one
-  -- reading of "a base raised by an inherited boost", shared with
-  -- `effectiveSchedParams` below and with the frozen run queue's mirror.
-  (tcb.priority.raisedBy tcb.pipBoost, tcb.deadline)
+  (tcb.priority, tcb.deadline)
 
 /-- WS-RR (`v0.35.133`): the base-priority half of the selector's resolution
-**is** `TCB.boostedPriority` — the bucket key `schedulerPriorityMatch` records —
+**is** `TCB.priority` — the bucket key `schedulerPriorityMatch` records —
 at every binding and with **no hypothesis**.
 
 This is the bridge that lets the run-queue inserts (`resolveInsertPriority`,
-used by `updatePipBoostOnCore` and the bound budget re-enqueue) preserve
+used by the bound budget re-enqueue) preserve
 `schedulerPriorityMatchOnCore`, and it is what makes a TCB-field comparison of
 *priorities* sound wherever the selector's own ordering is the subject.
-
-**It replaces three theorems whose hypotheses this cut killed**, and the
-hypotheses are the point rather than the count.  `boostedPriority_eq_resolve_unbound`
-(AI3-A) held at `.unbound`; `resolveEffectivePrioDeadline_fst_eq_boostedPriority_of_agree`
-(SM5.I) extended it to `.bound` **under the `boundThreadPriorityConsistent`
-agreement specialised to the thread**; `resolveEffectivePrioDeadline_fst_of_donated`
-(WS-OD) was the `.donated` payoff.  With `TCB.priority` the base's one home the
-`.bound` arm reads that field like the other two, so the agreement hypothesis is
-discharged by nothing at all — and a reader who kept the `_of_agree` name would go
-on believing that the selector's priority ordering rests on a bind/configure
-propagation.  It does not, and since WS-SX SX6.4 there is none: a scheduling
-context carries no priority, so neither the bind nor the configure writes one.
 
 **Deadlines have no counterpart and must not be read as having one** — see the
 `chooseThreadEffectiveOnCore` gate below: bind copies only the priority, so a
 TCB-*deadline* comparison still diverges from the selector for exactly the bound
 threads CBS exists for. -/
-theorem resolveEffectivePrioDeadline_fst_eq_boostedPriority
+theorem resolveEffectivePrioDeadline_fst_eq_priority
     (st : SystemState) (tcb : TCB) :
-    (resolveEffectivePrioDeadline st tcb).1 = tcb.boostedPriority := by
-  cases hb : tcb.schedContextBinding with
-  | unbound =>
-    cases hboost : tcb.pipBoost <;>
-      simp [resolveEffectivePrioDeadline, TCB.boostedPriority, hboost]
-  | bound scId =>
-    cases hsc : st.getSchedContext? scId <;>
-      cases hboost : tcb.pipBoost <;>
-        simp [resolveEffectivePrioDeadline, TCB.boostedPriority, hboost]
-  | donated scId owner =>
-    cases hsc : st.getSchedContext? scId <;>
-      cases hboost : tcb.pipBoost <;>
-        simp [resolveEffectivePrioDeadline, TCB.boostedPriority, hboost]
+    (resolveEffectivePrioDeadline st tcb).1 = tcb.priority := rfl
 
 /-- WS-OD (v0.35.3): the base-priority half of `resolveEffectivePrioDeadline`
 **is** `SystemState.threadBasePriority`, unconditionally.  This is the pin that
@@ -346,24 +316,12 @@ priority does this thread run at" cannot diverge: a site that classified
 theorem resolveEffectivePrioDeadline_fst_eq_threadBasePriority
     (st : SystemState) (tcb : TCB) :
     (resolveEffectivePrioDeadline st tcb).1 =
-      (match tcb.pipBoost with
-       | none => st.threadBasePriority tcb
-       | some boostPrio => ⟨Nat.max (st.threadBasePriority tcb).val boostPrio.val⟩) := by
-  cases hb : tcb.schedContextBinding with
-  | unbound =>
-    cases hboost : tcb.pipBoost <;>
-      simp [resolveEffectivePrioDeadline, SystemState.threadBasePriority, hboost]
-  | bound scId =>
-    cases hsc : st.getSchedContext? scId <;>
-      cases hboost : tcb.pipBoost <;>
-        simp [resolveEffectivePrioDeadline, SystemState.threadBasePriority, hboost]
-  | donated scId owner =>
-    cases hsc : st.getSchedContext? scId <;>
-      cases hboost : tcb.pipBoost <;>
-        simp [resolveEffectivePrioDeadline, SystemState.threadBasePriority, hboost]
+      st.threadBasePriority tcb := by
+  cases hb : tcb.schedContextBinding <;>
+    simp [resolveEffectivePrioDeadline, SystemState.threadBasePriority]
 
 -- WS-RR (`v0.35.133`) tombstone: `resolveEffectivePrioDeadline_fst_of_donated`
--- lived here.  Its conclusion is now `resolveEffectivePrioDeadline_fst_eq_boostedPriority`
+-- lived here.  Its conclusion is now `resolveEffectivePrioDeadline_fst_eq_priority`
 -- at every binding, so a `.donated`-specific restatement would assert nothing its
 -- unconditional form does not; the WS-OD payoff it carried — that the donee runs at
 -- its OWN band — is what that theorem says everywhere.  Tier 3 refuses the name.
@@ -394,7 +352,7 @@ theorem resolveEffectivePrioDeadline_fst_eq_threadBasePriority
 
 /-- R5.C (DEEP-SCH-02): Total effective-scheduling-parameter resolution.
 
-Returns `(priority, deadline, domain)` unconditionally: the thread's boosted
+Returns `(priority, deadline, domain)` unconditionally: the thread's
 priority, its deadline and its domain, at every binding.  **WS-SX SX6.4**: all
 three are thread-owned, as in seL4-MCS, where a scheduling context carries
 budget, period and refills alone; a donee keeps its own band, deadline and
@@ -405,7 +363,7 @@ This is the canonical call-side API for any consumer that wants to read
 "the thread's effective scheduling parameters". -/
 @[inline] def effectiveSchedParams (_st : SystemState) (tcb : TCB)
     : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId :=
-  (tcb.boostedPriority, tcb.deadline, tcb.domain)
+  (tcb.priority, tcb.deadline, tcb.domain)
 
 /-- WS-ZA ZA4.5: the effective parameters read no run-queue link. -/
 theorem effectiveSchedParams_of_objectsAgreeOffRunLinks
@@ -422,8 +380,7 @@ theorem effectiveSchedParams_priority_deadline_eq_resolve
     (st : SystemState) (tcb : TCB) :
     ((effectiveSchedParams st tcb).1, (effectiveSchedParams st tcb).2.1)
       = resolveEffectivePrioDeadline st tcb := by
-  -- Both sides read the thread's own fields (WS-SX SX6.4); the boost is
-  -- `Priority.raisedBy` on each.
+  -- Both sides read the thread's own fields (WS-SX SX6.4).
   rfl
 
 /-- The priority component, as the two-component resolver reports it. -/
@@ -441,31 +398,20 @@ theorem effectiveSchedParams_total (st : SystemState) (tcb : TCB) :
     ∃ triple, effectiveSchedParams st tcb = triple :=
   ⟨_, rfl⟩
 
-/-- **The resolver's priority component IS `TCB.boostedPriority`**, at every
-binding and whatever the store holds -- `resolveEffectivePrioDeadline_fst_eq_boostedPriority`'s
+/-- **The resolver's priority component IS `TCB.priority`**, at every
+binding and whatever the store holds -- `resolveEffectivePrioDeadline_fst_eq_priority`'s
 sibling for the triple-valued resolver, and the fact that makes the frozen
 surface able to answer the same question.
 
-`v0.35.133` gave a base priority one home, so all five of this helper's arms
-compose the boost against `tcb.priority`; the deadline and the domain still come
-from a SchedContext on some of them, which is why this is stated on the first
-component alone.  **Derived** from the pair bridge above rather than re-split
-over the arms, so the two resolvers cannot come to disagree about the priority
-without this failing to elaborate.
-
-Its consumer is `FrozenOps.Agreement`'s
-`frozenComputeMaxWaiterPriority_eq_live_reading`: the frozen waiter fold reads
-`TCB.boostedPriority` directly because that surface resolves no scheduling
-parameters, and that is the *same* reading only while this holds.  PR #897's
-review reported the pair as a divergence, correctly against `v0.35.132` and no
-longer against `v0.35.133` -- with nothing in the tree saying so, which is what
-this closes. -/
-theorem effectiveSchedParams_fst_eq_boostedPriority (st : SystemState) (tcb : TCB) :
-    (effectiveSchedParams st tcb).1 = tcb.boostedPriority := by
+**Derived** from the pair bridge above rather than re-split over the arms, so
+the two resolvers cannot come to disagree about the priority without this
+failing to elaborate. -/
+theorem effectiveSchedParams_fst_eq_priority (st : SystemState) (tcb : TCB) :
+    (effectiveSchedParams st tcb).1 = tcb.priority := by
   have hPair := effectiveSchedParams_priority_deadline_eq_resolve st tcb
   have hFst : (effectiveSchedParams st tcb).1 = (resolveEffectivePrioDeadline st tcb).1 :=
     congrArg Prod.fst hPair
-  rw [hFst, resolveEffectivePrioDeadline_fst_eq_boostedPriority]
+  rw [hFst, resolveEffectivePrioDeadline_fst_eq_priority]
 
 /-- **The reported domain is the THREAD's, at every binding**: a scheduling
 context carries no domain (WS-SX SX6.4), and every live domain filter reads
@@ -477,9 +423,8 @@ theorem effectiveSchedParams_domain_eq (st : SystemState) (tcb : TCB) :
 /-- AG1-A: Resolve the effective insertion priority for RunQueue re-enqueue.
 
 When a thread is re-inserted into the RunQueue (budget refill, yield, bind),
-the insertion priority must account for PIP boost — not just the base
-SchedContext priority. This helper looks up the thread's TCB and calls
-`resolveEffectivePrioDeadline` to get the correct effective priority.
+the insertion priority is the thread's own.  This helper looks up the thread's
+TCB and reads it through `resolveEffectivePrioDeadline`.
 
 If the TCB lookup fails (invariant violation — unreachable under
 `crossSubsystemInvariant`), falls back to the lowest priority (seL4's
@@ -499,13 +444,13 @@ selection reads.
 **WS-RR (`v0.35.133`): this pin held two resolvers together and now holds one.**
 `effectiveBucketPriority` mirrored `resolveEffectivePrioDeadline`'s
 classification because `Invariant.lean` sits below this module and could not
-call it; with `TCB.priority` the only home both are `TCB.boostedPriority`, so
+call it; with `TCB.priority` the only home both are `TCB.priority`, so
 what remains to split is the shape of `resolveEffectivePrioDeadline`'s own
 `match`, whose every arm now yields the same base. -/
 theorem effectiveBucketPriority_eq_resolveEffective
     (st : SystemState) (tcb : TCB) :
     effectiveBucketPriority st tcb = (resolveEffectivePrioDeadline st tcb).1 := by
-  unfold effectiveBucketPriority resolveEffectivePrioDeadline TCB.boostedPriority
+  unfold effectiveBucketPriority resolveEffectivePrioDeadline TCB.priority
   rfl
 
 
@@ -895,7 +840,7 @@ theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
 without building the pair. -/
 theorem resolveEffectivePrioDeadline_eq (st : SystemState) (tcb : TCB) :
     resolveEffectivePrioDeadline st tcb =
-      (tcb.priority.raisedBy tcb.pipBoost, tcb.deadline) := rfl
+      (tcb.priority, tcb.deadline) := rfl
 
 /-- WS-ZA ZA4.5: **the code scan walking the threads' run-queue links.**  The
 scan `chooseBestRunnableEffectiveCode` runs over the threads in the domain
@@ -913,7 +858,7 @@ def chooseOnLinksCode (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId) (b
       | some tcb =>
           let nx := tcb.runNextOn c bucket
           if (tcb.domain == dom) && hasSufficientBudget st tcb then
-            let pp := tcb.priority.raisedBy tcb.pipBoost
+            let pp := tcb.priority
             let pdl := tcb.deadline
             if !found || isBetterCandidate bp bd pp pdl then
               chooseOnLinksCode st dom c bucket n nx true tid pp pdl
@@ -1344,7 +1289,7 @@ theorem chooseBestRunnableEffective_unbound_equiv
     (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
     (hAllUnbound : ∀ tid ∈ runnable, ∀ tcb : TCB,
       st.getTcb? tid = some tcb →
-      tcb.schedContextBinding = .unbound ∧ tcb.pipBoost = none) :
+      tcb.schedContextBinding = .unbound) :
     chooseBestRunnableEffective st eligible runnable best =
     chooseBestRunnableBy st.getObject? eligible runnable best := by
   induction runnable generalizing best with
@@ -1353,7 +1298,7 @@ theorem chooseBestRunnableEffective_unbound_equiv
     simp only [chooseBestRunnableEffective, chooseBestRunnableBy]
     have hRest : ∀ t ∈ rest, ∀ tcb : TCB,
         st.getTcb? t = some tcb →
-        tcb.schedContextBinding = .unbound ∧ tcb.pipBoost = none :=
+        tcb.schedContextBinding = .unbound :=
       fun t hMemRest => hAllUnbound t (List.mem_cons_of_mem _ hMemRest)
     -- The two sides scrutinise different accessors — `getTcb?` on the left,
     -- `getObject?` on the right — so the split is taken on the kind-agnostic
@@ -1372,10 +1317,10 @@ theorem chooseBestRunnableEffective_unbound_equiv
         have hT : st.getTcb? tid = some tcb :=
           (SeLe4n.Model.SystemState.getTcb?_eq_some_iff st tid tcb).mpr hObj
         have hMem : tid ∈ tid :: rest := List.mem_cons_self ..
-        have ⟨hUnb, hNoPip⟩ := hAllUnbound tid hMem tcb hT
+        have hUnb := hAllUnbound tid hMem tcb hT
         rw [hT]
         simp [hasSufficientBudget_unbound st tcb hUnb, Bool.and_true,
-              resolveEffectivePrioDeadline, hNoPip]
+              resolveEffectivePrioDeadline]
         apply ih
         intro t hMemRest
         exact hAllUnbound t (List.mem_cons_of_mem _ hMemRest)
@@ -1438,8 +1383,8 @@ thread in favour of an `incoming` thread.
 
 Saves the outgoing thread's machine registers into its TCB `registerContext`
 (so the preempted thread resumes exactly where it left off) and re-enqueues it
-into core `c`'s run queue at its effective priority (`TCB.boostedPriority`,
-i.e. `max(base, pipBoost)` — the priority every other re-enqueue site uses).
+into core `c`'s run queue at its effective priority (`TCB.priority`,
+i.e. the thread's own priority, the one every other re-enqueue site uses).
 This is the "preempted thread goes back to the run queue" discipline.
 
 No-op in three cases:
@@ -1467,7 +1412,7 @@ noncomputable def preemptCurrentOnCore (st : SystemState) (c : SeLe4n.Kernel.Con
         (st.rewriteObject prevTid.toObjId
             (.tcb { prevTcb with registerContext := st.machine.regsOnCore c })
             (SystemState.rewriteAdmissible_tcb h _)).runEnqueueOnCore c prevTid
-          prevTcb.boostedPriority
+          prevTcb.priority
       | none => st
 
 /-- WS-ZA ZA5.2: **the compiled preemption.**  The core's words are written
@@ -1487,7 +1432,7 @@ def preemptCurrentOnCoreImpl (st : SystemState) (c : SeLe4n.Kernel.Concurrency.C
       match st.getTcb? prevTid with
       | some prevTcb =>
         let regs := st.machine.regsOnCore c
-        let prio := prevTcb.boostedPriority
+        let prio := prevTcb.priority
         (st.updateTcb prevTid fun t =>
             { t with registerContext := SeLe4n.RegisterFile.overwriteWith regs t.registerContext }
           ).runEnqueueOnCore c prevTid prio
@@ -1826,8 +1771,8 @@ exact field the per-core IPC↔scheduler invariants
 (`runnableThreadIpcReady_perCore`, `blockedOn*NotRunnable_perCore`) gate
 run-queue membership on (`threadState` is *not* gated by any run-queue
 invariant, so it is left unchanged); and (b) inserts `tid` into core `c`'s run
-queue at its effective priority (`TCB.boostedPriority`, i.e.
-`max(base, pipBoost)` — the priority every other re-enqueue site uses).
+queue at its effective priority (`TCB.priority`, i.e.
+the thread's own priority, the one every other re-enqueue site uses).
 
 **Single-placement guard (SM5.C.1 audit-pass-3 / Codex-P2).**  Before inserting,
 the wake checks `runnableOnSomeCore`: if `tid` is ALREADY runnable on *some*
@@ -1861,7 +1806,7 @@ noncomputable def enqueueRunnableOnCore (st : SystemState) (c : CoreId)
         -- WS-ZA ZA4.5: the insert writes the thread's run-queue links
         -- (`runEnqueueAdmitted`), after the `.ready` mark.
         let st' := (st.rewriteObject tid.toObjId (.tcb (tcb.setIpcState .ready))
-            (SystemState.rewriteAdmissible_tcb h _)).runEnqueueAdmitted c tid tcb.boostedPriority
+            (SystemState.rewriteAdmissible_tcb h _)).runEnqueueAdmitted c tid tcb.priority
         -- The reschedule-SGI accumulator (KSC-1): a run-queue insert on `c`
         -- stales `c`'s decision (the diff's wake rule).
         { st' with scheduler := st'.scheduler.markReschedulePendingOnCore c }
@@ -1875,7 +1820,7 @@ def enqueueRunnableOnCoreImpl (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
-      let prio := tcb.boostedPriority
+      let prio := tcb.priority
       if wakeDeclines st c tid then st
       else
         let st' := (st.modifyObject tid.toObjId
@@ -2020,13 +1965,13 @@ theorem enqueueRunnableOnCore_queuedOn (st : SystemState) (c : CoreId) (tid : Se
     · rw [if_pos rfl, if_neg (fun h => Bool.noConfusion h.2)]
 
 /-- WS-ZA ZA4.5: on a thread that resolves to a TCB and is not yet runnable, the
-enqueue inserts it into core `c`'s run queue at its boosted priority. -/
+enqueue inserts it into core `c`'s run queue at its priority. -/
 theorem enqueueRunnableOnCore_scheduler_of_fresh (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
     (hFresh : wakeDeclines st c tid = false) :
     ∃ E : RunQueueEnds, (enqueueRunnableOnCore st c tid).scheduler =
       ((st.scheduler.setRunQueueEndsOnCore c E).setRunQueueOnCore c
-        ((st.scheduler.runQueueOnCore c).insert tid tcb.boostedPriority)).markReschedulePendingOnCore c := by
+        ((st.scheduler.runQueueOnCore c).insert tid tcb.priority)).markReschedulePendingOnCore c := by
   simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hTcb, hFresh,
     Bool.false_eq_true, if_false]
   exact ⟨_, by simp only [SystemState.runEnqueueAdmitted_scheduler]; rfl⟩
@@ -2296,8 +2241,8 @@ at most one core.
 preemption guard was keyed on `determineTargetCore` while the wrapper's
 reschedule was keyed on this, and those diverge for exactly the case the
 paragraph above describes — and so does `markKeyChangeFor`
-(`Scheduler/Operations/ReschedulePending.lean`), which the priority-inheritance
-writers call and which `Core.lean`'s import chain sits above; the two homes of a
+(`Scheduler/Operations/ReschedulePending.lean`), which `Core.lean`'s import
+chain sits above; the two homes of a
 thread's placement are answered side by side.  `Lifecycle.Suspend.runningCoreOf?`
 remains a working name via an `export`, so every existing qualified reference
 is unchanged. -/
@@ -2534,8 +2479,7 @@ form is defined by.  `suspendThreadOnCore` is that transition: its scheduler
 footprint (`suspendThreadOnCoreLockSet`) is declared over `placedCoreOf?`
 of the syscall's pre-state, and nothing between the resolution and this removal
 moves a thread between scheduler slots — the IPC teardown and both donation
-arms write no run queue and no current slot, and the priority-inheritance
-revert re-buckets a chain member inside the queue it already sits in — so the
+arms write no run queue and no current slot — so the
 pre-resolved placement is the placement the removal finds.
 
 A removal at `none` is the identity: a thread the state places nowhere is on no
@@ -3123,11 +3067,11 @@ the budget-eligible candidate `tid` outrank core `c`'s current thread — in the
 **Why resolved parameters (PR #880 round 7).**  The selector this gate
 predicts (`chooseThreadEffectiveOnCore` → `chooseBestRunnableEffective`)
 orders candidates by `resolveEffectivePrioDeadline` — for a bound or donated
-thread the SchedContext's *deadline*, with the PIP boost composed on top.  For
+thread the SchedContext's *deadline*.  For
 *priorities* a TCB-field comparison is sound, and since WS-RR (`v0.35.133`)
 **unconditionally**: with `TCB.priority` the base's one home the resolver's
-first component *is* `tcb.boostedPriority` at every binding, which
-`resolveEffectivePrioDeadline_fst_eq_boostedPriority` (above) states with no
+first component *is* `tcb.priority` at every binding, which
+`resolveEffectivePrioDeadline_fst_eq_priority` (above) states with no
 hypothesis.  Until that cut it read `sc.priority` at `.bound`, so the bridge
 needed an agreement the bind and configure propagations established; since
 WS-SX SX6.4 a scheduling context carries no priority or deadline at all.
@@ -3187,11 +3131,6 @@ theorem candidateOutranksCurrentOnCore_eq_isBetterCandidate (st : SystemState)
   unfold candidateOutranksCurrentOnCore
   simp only [hCur, hCurTcb, hTidTcb]
 
-theorem resolveEffectivePrioDeadline_fst_raisedBy (st : SystemState) (tcb : TCB) :
-    (resolveEffectivePrioDeadline st tcb).1 = tcb.priority.raisedBy tcb.pipBoost := by
-  unfold resolveEffectivePrioDeadline
-  cases tcb.schedContextBinding <;> simp only <;> split <;> rfl
-
 /-- WS-ZA ZA5.2: `isBetterCandidate` over the words its arguments wrap. -/
 @[inline] def isBetterCandidateCode (incPrio incDeadline chalPrio chalDeadline : Nat) : Bool :=
   if chalPrio > incPrio then true
@@ -3215,9 +3154,9 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
       match st.getTcb? tid with
       | none => true
       | some tidTcb =>
-        isBetterCandidateCode (curTcb.priority.raisedBy curTcb.pipBoost).val
+        isBetterCandidateCode (curTcb.priority).val
           (curTcb.deadline.val)
-          (tidTcb.priority.raisedBy tidTcb.pipBoost).val (tidTcb.deadline.val)
+          (tidTcb.priority).val (tidTcb.deadline.val)
 
 @[csimp] theorem candidateOutranksCurrentOnCore_eq_impl :
     @candidateOutranksCurrentOnCore = @candidateOutranksCurrentOnCoreImpl := by
@@ -3317,7 +3256,7 @@ Since the gate *is* `isBetterCandidate` on `resolveEffectivePrioDeadline`
 (`candidateOutranksCurrentOnCore_eq_isBetterCandidate`), this handler is
 exactly "switch iff the selector's best strictly beats the incumbent".
 Consumed by the `.reschedule` SGI receiver (`PerCoreRescheduleEntry`), by
-`resumeThread` / the PIP deboost path for their **local** wake arms (PR #811
+`resumeThread` for its **local** wake arm (PR #811
 P2-5 — no SGI can poke the core that is already executing), and — PR #880
 round 7 — by `timerTickOnCore` after a local CBS-replenishment wake, the
 tick's own local counterpart of the same receiver decision.

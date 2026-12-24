@@ -93,14 +93,14 @@ arm shape, which is all the exclusivity arguments need. -/
 theorem cancelledCallerDonation?_some (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
     (h : Lifecycle.Suspend.cancelledCallerDonation? st tid tcb = some (scId, holder)) :
-    (∃ ep rt, tcb.ipcState = .blockedOnReply ep rt) ∧
+    (∃ ep, tcb.ipcState = .blockedOnReply ep) ∧
     ∃ (rid : SeLe4n.ReplyId) (r : Reply) (sc : SeLe4n.Kernel.SchedContext),
       tcb.replyObject = some rid ∧ st.getReply? rid = some r ∧
       r.next = some (.head scId) ∧ st.getSchedContext? scId = some sc ∧
       sc.scReply = some rid ∧ sc.boundThread = some holder := by
   unfold Lifecycle.Suspend.cancelledCallerDonation? at h
   cases hIp : tcb.ipcState with
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [hIp] at h
     cases hRO : tcb.replyObject with
     | none => rw [hRO] at h; cases h
@@ -112,7 +112,7 @@ theorem cancelledCallerDonation?_some (st : SystemState) (tid : SeLe4n.ThreadId)
         · cases h
       obtain ⟨hHead, hBt⟩ := replyFrameHeadHolder?_eq_some h
       obtain ⟨r, sc, hR, hN, hSc, hRec⟩ := replyFrameHeadContext?_eq_some hHead
-      refine ⟨⟨ep, rt, rfl⟩, rid, r, sc, rfl, hR, hN, hSc, hRec, ?_⟩
+      refine ⟨⟨ep, rfl⟩, rid, r, sc, rfl, hR, hN, hSc, hRec, ?_⟩
       rw [hSc] at hBt
       simpa using hBt
   | _ => rw [hIp] at h; cases h
@@ -147,7 +147,7 @@ theorem donatedContextIsOwnerFrameHead_cancelledCallerDonation? (st : SystemStat
     Lifecycle.Suspend.cancelledCallerDonation? st owner ownerTcb = some (scId, holder) ∧
       lookupTcb st holder = some holderTcb := by
   obtain ⟨hHead, hLkHolder⟩ := hHolder ownerTcb hLk holder holderTcb scId hAt hBind
-  obtain ⟨_, ownerTcb0, hOwnerObj, _, ep, rt, hIp0⟩ :=
+  obtain ⟨_, ownerTcb0, hOwnerObj, _, ep, hIp0⟩ :=
     hOwnerValid holder holderTcb scId owner hAt hBind
   have hOwnerSame : ownerTcb0 = ownerTcb :=
     KernelObject.tcb.inj (Option.some.inj
@@ -155,7 +155,7 @@ theorem donatedContextIsOwnerFrameHead_cancelledCallerDonation? (st : SystemStat
   rw [hOwnerSame] at hIp0
   refine ⟨?_, hLkHolder⟩
   rw [Lifecycle.Suspend.cancelledCallerDonation?_eq_answeredFrameHeadContext? st owner ownerTcb
-    hLk ep rt hIp0
+    hLk ep hIp0
     fun _ hRO => Lifecycle.Suspend.replyRecordsCaller_of_linkage hLink (lookupTcb_some_objects st owner ownerTcb hLk) hRO]
   exact hHead
 
@@ -479,9 +479,9 @@ leaving it dangling, so the conjunct's premise no longer has a witness at all �
 which is why the fix is a *return* and not a weakening of the invariant. -/
 theorem cancelIpcBlocking_reply_no_donation_to_victim
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB) (ep : SeLe4n.ObjId)
-    (rt : Option SeLe4n.ThreadId)
+    
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply ep rt)
+    (hBlocked : tcbV.ipcState = .blockedOnReply ep)
     (hOwner : donationOwnerValid st) (hLink : replyCallerLinkageReciprocal st)
     (hResolves : cancelDonationResolves st v tcbV)
     (hHolder : donatedContextIsOwnerFrameHead st v)
@@ -496,13 +496,10 @@ theorem cancelIpcBlocking_reply_no_donation_to_victim
         (Lifecycle.Suspend.restoreToReadyCancelled
           (cutThreadReplyFrameOut
             (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV
-        ).unlinkReplyWaiterOpt v tcbV.blockingServer? := by
+        ) := by
     unfold Lifecycle.Suspend.cancelIpcBlocking
     rw [hBlocked]
   rw [hArm] at hTcb
-  obtain ⟨tcbU, hTcbU, hEU⟩ :=
-    (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ v _).get_tcb' hTcb
-  rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding hEU]
   have hInvR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt st v tcbV hInv
   have hInvD := cutThreadReplyFrameOut_preserves_objects_invExt _ tcbV hInvR
   have hInvS := Lifecycle.Suspend.restoreToReadyCancelled_invExt _ v hInvD
@@ -515,7 +512,7 @@ theorem cancelIpcBlocking_reply_no_donation_to_victim
     ((cutThreadReplyFrameOut_sameSchedContextBindings _ tcbV hInvR).trans
       (restoreToReadyStaging_sameSchedContextBindings _ v _ hInvD)).trans
       (consumeReplyLink_sameSchedContextBindings _ v tcbV hInvS)
-  obtain ⟨t0, h0, hEqB⟩ := hSame tid tcbU hTcbU
+  obtain ⟨t0, h0, hEqB⟩ := hSame tid tcb hTcb
   intro hBind
   exact returnDonationToCancelledCaller_no_donation_to_victim st v tcbV hInv hLookup hOwner
     hLink hResolves hHolder hStack tid t0 scId h0 (by rw [hEqB]; exact hBind)
@@ -545,37 +542,6 @@ theorem consumeReplyLink_other_tcb_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     exact SystemState.consumeCallerReply_tcb_other st _ tid rid hInv
       (SystemState.consumeCallerReply_eq_link st tid rid) k t0 hNe hPre
 
-/-- **WS-ZA ZA4.6: the reply arm's last write.**  The victim leaves its server's
-reply-waiter queue; that writes the victim, the server and the two neighbours the
-victim's links name — read at the pre-state, since nothing before the unlink
-moves a reply-waiter link (`cancelReplyPrefix_linkFrame`) — and no other key. -/
-theorem cancelReplyUnlink_objects_ne (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
-    (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId)
-    (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId) :
-    ((Lifecycle.Suspend.consumeReplyLink
-        (Lifecycle.Suspend.restoreToReadyCancelled
-          (cutThreadReplyFrameOut
-            (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV
-        ).unlinkReplyWaiterOpt v tcbV.blockingServer?).objects[k]?
-      = (Lifecycle.Suspend.consumeReplyLink
-          (Lifecycle.Suspend.restoreToReadyCancelled
-            (cutThreadReplyFrameOut
-              (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV
-        ).objects[k]? := by
-  cases hS : tcbV.blockingServer? with
-  | none => rfl
-  | some s =>
-    obtain ⟨hP, hN⟩ := SystemState.replyNeighbourCodes_of_linkFrame
-      (a := Lifecycle.Suspend.consumeReplyLink
-        (Lifecycle.Suspend.restoreToReadyCancelled
-          (cutThreadReplyFrameOut
-            (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV)
-      (cancelReplyPrefix_linkFrame st v tcbV true hInv v)
-    exact SystemState.unlinkReplyWaiter_objects_ne _ v s k hNe (hkServer s hS)
-      (by rw [hP]; exact hkPrev) (by rw [hN]; exact hkNext)
-
 /-- **WS-OD OD3.5: the reply arm writes no queue neighbour** — on the shape where
 the reclaim is inert.
 
@@ -591,22 +557,14 @@ Confined to `cancelledCallerDonation? = none`, and the general form is
 additionally runs `returnDonationToCancelledCaller`, whose writes land on the
 holder and the cancelled caller — each a declared member of its own.  The two
 are kept apart because the inert shape needs no holder hypotheses at all, and a caller that has established
-`cancelledCallerDonation? = none` should not have to supply them.
-
-WS-ZA ZA4.6: the arm's last step takes the victim off its server's reply-waiter
-queue, which writes the server and the victim's two reply-waiter neighbours (as
-the pre-state links name them); those three are declared members of the reply
-arm's footprint and are excluded here by hypothesis. -/
+`cancelledCallerDonation? = none` should not have to supply them. -/
 theorem cancelIpcBlocking_replyArm_noDonation_tcb_frame (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (ep : SeLe4n.ObjId)
-    (rt : Option SeLe4n.ThreadId)
+    
     (hInv : st.objects.invExt)
-    (hBlocked : tcbV.ipcState = .blockedOnReply ep rt)
+    (hBlocked : tcbV.ipcState = .blockedOnReply ep)
     (hNoDonation : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = none)
     (k : SeLe4n.ObjId) (t0 : TCB) (hNe : k ≠ v.toObjId)
-    (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
@@ -614,11 +572,10 @@ theorem cancelIpcBlocking_replyArm_noDonation_tcb_frame (st : SystemState)
         (Lifecycle.Suspend.restoreToReadyCancelled
           (cutThreadReplyFrameOut
             (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV
-        ).unlinkReplyWaiterOpt v tcbV.blockingServer? := by
+        ) := by
     unfold Lifecycle.Suspend.cancelIpcBlocking
     rw [hBlocked]
-  rw [hArm, cancelReplyUnlink_objects_ne st v tcbV hInv k hNe hkServer hkPrev hkNext,
-    Lifecycle.Suspend.returnDonationToCancelledCaller_none st v tcbV hNoDonation]
+  rw [hArm, Lifecycle.Suspend.returnDonationToCancelledCaller_none st v tcbV hNoDonation]
   -- `v0.35.4`: the frame cut writes only Reply objects, so every TCB is untouched.
   have hInvD := cutThreadReplyFrameOut_preserves_objects_invExt st tcbV hInv
   refine consumeReplyLink_other_tcb_eq _ v tcbV
@@ -695,16 +652,13 @@ neighbour on this arm: the victim's own `queuePrev` / `queueNext` are stale link
 to threads this arm never touches. -/
 theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (ep : SeLe4n.ObjId)
-    (rt : Option SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+    (scId : SeLe4n.SchedContextId)
     (holder : SeLe4n.ThreadId)
     (hInv : st.objects.invExt)
-    (hBlocked : tcbV.ipcState = .blockedOnReply ep rt)
+    (hBlocked : tcbV.ipcState = .blockedOnReply ep)
     (hDon : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = some (scId, holder))
     (k : SeLe4n.ObjId) (t0 : TCB)
     (hkV : k ≠ v.toObjId) (hkHolder : k ≠ holder.toObjId)
-    (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkReplyPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkReplyNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
@@ -712,10 +666,10 @@ theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
         (Lifecycle.Suspend.restoreToReadyCancelled
           (cutThreadReplyFrameOut
             (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV) tcbV) v) v tcbV
-        ).unlinkReplyWaiterOpt v tcbV.blockingServer? := by
+        ) := by
     unfold Lifecycle.Suspend.cancelIpcBlocking
     rw [hBlocked]
-  rw [hArm, cancelReplyUnlink_objects_ne st v tcbV hInv k hkV hkServer hkReplyPrev hkReplyNext]
+  rw [hArm]
   -- Stage 1: the reclaim — the pop's two rebinds.
   have hReclaim :
       (Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV).objects[k]?
@@ -774,10 +728,10 @@ below: `severAtCut` is not "a cancelled caller never gets its context back", it
 is "a cancelled caller gets back exactly the donation it made". -/
 theorem cancelledCallerDonation?_some_of_frame_head
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (sc : SeLe4n.Kernel.SchedContext)
-    (hIpc : tcb.ipcState = .blockedOnReply ep rt)
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hRO : tcb.replyObject = some rid)
     (hHead : replyFrameHeadContext? st rid = some scId)
     (hSc : st.getSchedContext? scId = some sc)
@@ -813,8 +767,8 @@ This is `severAtCut` seen from the cancellation end, seL4-MCS's `reply_remove`:
 `SchedContext.boundThread` and rewrite a binding this theorem says is untouched. -/
 theorem cancelledCallerDonation?_none_below_the_cut
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId) (rid above : SeLe4n.ReplyId)
-    (hIpc : tcb.ipcState = .blockedOnReply ep rt)
+    (ep : SeLe4n.ObjId) (rid above : SeLe4n.ReplyId)
+    (hIpc : tcb.ipcState = .blockedOnReply ep)
     (hRO : tcb.replyObject = some rid)
     (hDonatedOnward : replyFrameAbove? st rid = some above) :
     cancelledMiddleCallerPolicy = CancelledMiddleCallerPolicy.severAtCut ∧
@@ -840,17 +794,16 @@ the consume both write stack links
 (`consumeReplyLink_preserves_donationChainWellFormed`). -/
 theorem cancelIpcBlocking_reply_arm_below_the_cut
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
-    (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId) (rid above : SeLe4n.ReplyId)
-    (hIpc : tcbV.ipcState = .blockedOnReply ep rt)
+    (ep : SeLe4n.ObjId) (rid above : SeLe4n.ReplyId)
+    (hIpc : tcbV.ipcState = .blockedOnReply ep)
     (hRO : tcbV.replyObject = some rid)
     (hDonatedOnward : replyFrameAbove? st rid = some above) :
     Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
       (Lifecycle.Suspend.consumeReplyLink
         (Lifecycle.Suspend.restoreToReadyCancelled
-          (cutThreadReplyFrameOut st tcbV) v) v tcbV).unlinkReplyWaiterOpt
-        v tcbV.blockingServer? := by
+          (cutThreadReplyFrameOut st tcbV) v) v tcbV) := by
   obtain ⟨_, _, hIdent⟩ :=
-    cancelledCallerDonation?_none_below_the_cut st v tcbV ep rt rid above hIpc hRO
+    cancelledCallerDonation?_none_below_the_cut st v tcbV ep rid above hIpc hRO
       hDonatedOnward
   unfold Lifecycle.Suspend.cancelIpcBlocking
   rw [hIpc, hIdent]
@@ -2778,9 +2731,9 @@ theorem restoreToReadyStaging_ipcStateQueueMembershipConsistent (st : SystemStat
 
 theorem restoreToReadyStaging_queueHeadBlockedConsistent (st : SystemState)
     (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
+    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hHead : queueHeadBlockedConsistent st)
     (hTail : endpointQueueTailBlockedConsistent st) :
     queueHeadBlockedConsistent (Lifecycle.Suspend.restoreToReadyStaging st v restart) := by
@@ -2810,9 +2763,9 @@ theorem restoreToReadyStaging_queueHeadBlockedConsistent (st : SystemState)
 
 theorem restoreToReadyStaging_endpointQueueTailBlockedConsistent (st : SystemState)
     (v : SeLe4n.ThreadId) (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
+    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hHead : queueHeadBlockedConsistent st)
     (hTail : endpointQueueTailBlockedConsistent st) :
     endpointQueueTailBlockedConsistent
@@ -2899,7 +2852,7 @@ theorem restoreToReadyStaging_replyCallerLinkageExcept (st : SystemState)
       obtain ⟨r, hr, hrc⟩ := h.1.1 tid tcbV rid hVObj hRO
       exact ⟨r, (hRep rid r).mpr hr, hrc⟩
   · intro rid r tid hr hrc
-    obtain ⟨t0, h0, hRO, ep, rt, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
+    obtain ⟨t0, h0, hRO, ep, hBlk⟩ := h.1.2 rid r tid ((hRep rid r).mp hr) hrc
     by_cases hidv : tid = v
     · subst hidv
       refine ⟨restoredTcb tcbV restart, ?_, ?_, Or.inl rfl⟩
@@ -2912,11 +2865,11 @@ theorem restoreToReadyStaging_replyCallerLinkageExcept (st : SystemState)
     · have hne : tid.toObjId ≠ v.toObjId := fun hEq =>
         hidv (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
       exact ⟨t0, restoreToReadyStaging_tcb_forward st v restart hInv tid.toObjId t0 hne h0,
-        hRO, Or.inr ⟨ep, rt, hBlk⟩⟩
-  · intro tid tcb' ep rt hTcb' hBlk
+        hRO, Or.inr ⟨ep, hBlk⟩⟩
+  · intro tid tcb' ep hTcb' hBlk
     rcases restoreToReadyStaging_tcb_pullback st v restart tcbV hInv hLookup
       tid.toObjId tcb' hTcb' with ⟨_, h0⟩ | ⟨_, rfl⟩
-    · exact h.2 tid tcb' ep rt h0 hBlk
+    · exact h.2 tid tcb' ep h0 hBlk
     · rw [restoredTcb_ipcState] at hBlk
       cases hBlk
 
@@ -2964,9 +2917,9 @@ the relaxed bundle: see `ipcInvariantFullExceptReplyLinkage`. -/
 theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) (tcbV : TCB)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
+    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hVBudget : tcbV.timeoutBudget = none)
     (hOff : sweptThreadOffQueueChains st v)
@@ -2997,7 +2950,7 @@ theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
       hOff hMem,
     restoreToReadyStaging_queueNextBlockingConsistent st v restart tcbV hInv hLookup hLink
       hOff hQNB,
-    restoreToReadyStaging_queueHeadBlockedConsistent st v restart tcbV epV rtV hInv hLookup
+    restoreToReadyStaging_queueHeadBlockedConsistent st v restart tcbV epV hInv hLookup
       hBlocked hQHB hTailBlk,
     restoreToReadyStaging_blockedThreadTimeoutConsistent st v restart tcbV hInv hLookup hVBudget
       hTimeout,
@@ -3007,7 +2960,7 @@ theorem restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage
     restoreToReadyStaging_replyCallerLinkageExcept st v restart tcbV hInv hLookup hReplyLink,
     restoreToReadyStaging_pendingReceiveReplyWellFormed st v restart tcbV hInv hLookup hStash,
     donationOwnerUnique_of_sameSchedContextBindings hBind hDonUnique,
-    restoreToReadyStaging_endpointQueueTailBlockedConsistent st v restart tcbV epV rtV hInv
+    restoreToReadyStaging_endpointQueueTailBlockedConsistent st v restart tcbV epV hInv
       hLookup hBlocked hQHB hTailBlk,
     restoreToReadyStaging_queueNextTargetBlocked st v restart tcbV hInv hLookup hLink hOff hTgt,
     notificationBindingReciprocal.of_codes
@@ -3032,8 +2985,8 @@ theorem consumeReplyLink_closes_exceptReplyLinkage (st : SystemState)
     (hInv : st.objects.invExt)
     (hStore : st.objects[v.toObjId]? = some (.tcb tcbSt))
     (hAgree : tcbSt.replyObject = tcb.replyObject)
-    (hWoken : ∀ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId),
-      tcbSt.ipcState ≠ .blockedOnReply ep rt)
+    (hWoken : ∀ (ep : SeLe4n.ObjId),
+      tcbSt.ipcState ≠ .blockedOnReply ep)
     (hExcept : ipcInvariantFullExceptReplyLinkage st v) :
     ipcInvariantFull (Lifecycle.Suspend.consumeReplyLink st v tcb) := by
   have hRecip := hExcept.replyCallerLinkageExcept
@@ -3061,10 +3014,10 @@ theorem consumeReplyLink_closes_exceptReplyLinkage (st : SystemState)
     obtain ⟨r0, hr0, hc0⟩ := hRecip.1.1 v tcbSt rid hStore hStRid
     exact consumeCallerReply_establishes_ipcInvariantFull_of_exceptReplyLinkage st _ v rid r0
       hExcept hInv ((SystemState.getReply?_eq_some_iff st rid r0).mpr hr0) hc0
-      (fun t ht ep rt => by
+      (fun t ht ep => by
         rw [hStore] at ht
         rw [(KernelObject.tcb.inj (Option.some.inj ht)).symm]
-        exact hWoken ep rt)
+        exact hWoken ep)
       (SystemState.consumeCallerReply_eq_link st v rid)
 
 /-- **WS-RR RR8.7 — the reply arm's teardown pair.**
@@ -3078,15 +3031,11 @@ alone leaves a woken caller whose Reply still names it, which
 `replyCallerLinkageReciprocal` forbids, and the teardown alone would clear a
 still-blocked caller's reply object, which the third clause forbids.  Run in this
 order they are each other's repair, so the pair carries all nineteen conjuncts while
-the two halves carry eighteen and a relaxation between them.
-
-WS-ZA ZA4.6: the victim then leaves its server's reply-waiter queue, last; that
-writes reply-waiter links alone, which no conjunct reads. -/
+the two halves carry eighteen and a relaxation between them. -/
 noncomputable def restoredAndConsumed (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (restart : Bool) : SystemState :=
   (Lifecycle.Suspend.consumeReplyLink
-    (Lifecycle.Suspend.restoreToReadyStaging st v restart) v tcbV).unlinkReplyWaiterOpt
-      v tcbV.blockingServer?
+    (Lifecycle.Suspend.restoreToReadyStaging st v restart) v tcbV)
 
 /-- **WS-RR RR8.7 — the teardown pair's keystone**: it preserves `ipcInvariantFull`.
 
@@ -3096,9 +3045,9 @@ fact the reclaim establishes.  The teardown needs nothing further — everything
 asks of its own pre-state is read off `restoredTcb`. -/
 theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (restart : Bool)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
+    (epV : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hVBudget : tcbV.timeoutBudget = none)
     (hOff : sweptThreadOffQueueChains st v)
@@ -3108,17 +3057,13 @@ theorem restoredAndConsumed_preserves_ipcInvariantFull (st : SystemState)
   have hGet : st.getTcb? v = some tcbV := by
     rw [SystemState.getTcb?_eq_some_iff]; exact lookupTcb_some_objects st v tcbV hLookup
   unfold restoredAndConsumed
-  have hL := SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks
-    (Lifecycle.Suspend.consumeReplyLink (Lifecycle.Suspend.restoreToReadyStaging st v restart) v tcbV)
-    v tcbV.blockingServer?
-  refine ipcInvariantFull_of_objectsAgreeOffRunLinks hL ?_
   exact consumeReplyLink_closes_exceptReplyLinkage _ v tcbV (restoredTcb tcbV restart)
     (Lifecycle.Suspend.restoreToReadyStaging_invExt st v restart hInv)
     (restoreToReadyStaging_objects_self st v restart tcbV hInv hGet)
     (restoredTcb_replyObject tcbV restart)
-    (fun ep rt => by rw [restoredTcb_ipcState]; intro hc; cases hc)
+    (fun ep => by rw [restoredTcb_ipcState]; intro hc; cases hc)
     (restoreToReadyStaging_establishes_ipcInvariantFullExceptReplyLinkage st v restart tcbV
-      epV rtV hInv hLookup hBlocked hBundle hVBudget hOff hNotOwner)
+      epV hInv hLookup hBlocked hBundle hVBudget hOff hNotOwner)
 
 
 -- ============================================================================
@@ -3258,17 +3203,14 @@ theorem returnDonationToCancelledCaller_victim_tcb_rewrite (st : SystemState)
 /-- **WS-RR RR8.7: the teardown pair is a function of the TCB's reply object.**
 
 `consumeReplyLink` reads `tcb.replyObject` and nothing else of the record it is
-handed, and the closing unlink reads its blocking server (WS-ZA ZA4.6), so two
-TCBs agreeing there drive the pair to the same state.  The reply
+handed, so two TCBs agreeing there drive the pair to the same state.  The reply
 arm needs exactly this: it passes the **pre-cancellation** TCB to the teardown
 while the state the teardown runs on holds that TCB with its `schedContextBinding`
 rewritten by the reclaim, and those differ. -/
 theorem restoredAndConsumed_congr (st : SystemState) (v : SeLe4n.ThreadId) (t1 t2 : TCB)
-    (restart : Bool) (h : t1.replyObject = t2.replyObject)
-    (hB : t1.blockingServer? = t2.blockingServer?) :
+    (restart : Bool) (h : t1.replyObject = t2.replyObject) :
     restoredAndConsumed st v t1 restart = restoredAndConsumed st v t2 restart := by
   unfold restoredAndConsumed
-  rw [hB]
   cases hR : t1.replyObject with
   | none =>
     rw [Lifecycle.Suspend.consumeReplyLink_none _ v t1 hR,
@@ -3285,8 +3227,8 @@ teardown pair** — `rfl`, so the two cannot drift, exactly as
 sets here, `restoreToReadyCancelled` being that instance of the staging restore
 by definition. -/
 theorem cancelIpcBlocking_reply_arm_eq (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV) :
+    (epV : SeLe4n.ObjId)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV) :
     Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
       restoredAndConsumed
         (cutThreadReplyFrameOut
@@ -3329,9 +3271,9 @@ the restore clears the victim's links with nothing to repair a neighbour, and th
 bundle carries no connectivity. -/
 theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
-    (epV : SeLe4n.ObjId) (rtV : Option SeLe4n.ThreadId)
+    (epV : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt) (hLookup : lookupTcb st v = some tcbV)
-    (hBlocked : tcbV.ipcState = .blockedOnReply epV rtV)
+    (hBlocked : tcbV.ipcState = .blockedOnReply epV)
     (hBundle : ipcInvariantFull st)
     (hResolves : cancelDonationResolves st v tcbV)
     (hBud : tcbV.timeoutBudget = none)
@@ -3375,9 +3317,9 @@ theorem cancelIpcBlocking_replyArm_preserves_ipcInvariantFull
     rw [hEqR]
     exact hOff tcbV hLookup
   -- Steps 3 and 4: the teardown pair, at the TCB the state actually holds.
-  rw [cancelIpcBlocking_reply_arm_eq st v tcbV epV rtV hBlocked,
-    restoredAndConsumed_congr _ v tcbV tcbR _ (by rw [hEqR]) (by rw [hEqR] <;> rfl)]
-  exact restoredAndConsumed_preserves_ipcInvariantFull _ v tcbR _ epV rtV hInvS hLkS
+  rw [cancelIpcBlocking_reply_arm_eq st v tcbV epV hBlocked,
+    restoredAndConsumed_congr _ v tcbV tcbR _ (by rw [hEqR])]
+  exact restoredAndConsumed_preserves_ipcInvariantFull _ v tcbR _ epV hInvS hLkS
     (by rw [hEqR]; exact hBlocked) hBundleS
     (by rw [hEqR]; exact hBud) hOffS hNotOwnerS
 

@@ -16,8 +16,7 @@ import SeLe4n.Kernel.MappingRecordStage.Retype
 WS-ZA ZA6.37.  A carve writes its untyped's watermark, stores its child at an
 id no object held, sets the authority capability's free index, scrubs the
 child's memory, inserts the child's capability and records the derivation
-edge.  Only the child's store adds an object: a carved thread is unlinked from
-every reply-waiter queue and carries no fault (`ReplyViews.consistent_of_added`),
+edge.  Only the child's store adds an object: a carved thread carries no fault,
 and a carved address space holds no ASID until an `ASIDPool_Assign` names it,
 and no translation (`teardownWellFormed_storeFreshRoot`).
 -/
@@ -25,50 +24,6 @@ and no translation (`teardownWellFormed_storeFreshRoot`).
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-
-/-- **The queues stay consistent when an unlinked view is added** at a slot that
-held none: no queue reaches it and no waiter names it, since its server would
-have needed a view. -/
-theorem ReplyViews.consistent_of_added {V V' : ReplyViews}
-    (h : ∀ k, V' k = V k ∨ (V k = none ∧ V' k = some ReplyView.idle))
-    (hc : V.consistent) : V'.consistent := by
-  have hBack : ∀ k v, V k = some v → V' k = some v := fun k v hv => by
-    rcases h k with e | ⟨hn, -⟩
-    · rw [e]; exact hv
-    · rw [hn] at hv; cases hv
-  have hWait : ∀ w s, V'.waiterOf w s ↔ V.waiterOf w s := fun w s => by
-    refine ⟨fun ⟨v, hv, hs⟩ => ?_, fun ⟨v, hv, hs⟩ => ⟨v, hBack _ _ hv, hs⟩⟩
-    rcases h w.toObjId with e | ⟨-, hi⟩
-    · exact ⟨v, e ▸ hv, hs⟩
-    · rw [hi] at hv; cases hv; cases hs
-  have hChain : ∀ (l : List ThreadId) (p c : Option ThreadId), V.chain p c l → V'.chain p c l := by
-    intro l
-    induction l with
-    | nil => intro p c hc'; exact hc'
-    | cons w l ih =>
-      intro p c hc'
-      obtain ⟨hcur, v, hv, hp, hrest⟩ := hc'
-      exact ⟨hcur, v, hBack _ _ hv, hp, ih _ _ hrest⟩
-  refine ⟨fun s vs hs => ?_, fun w vw s hw hs => ?_, fun w vw hw hn => ?_, fun w vw hw => ?_⟩
-  · rcases h s.toObjId with e | ⟨hn, hi⟩
-    · obtain ⟨l, hCh, hLen, hNd, hMem⟩ := hc.1 s vs (e ▸ hs)
-      exact ⟨l, hChain l _ _ hCh, hLen, hNd, fun w => (hMem w).trans (hWait w s).symm⟩
-    · rw [hi] at hs; cases hs
-      refine ⟨[], rfl, rfl, List.nodup_nil, fun w => ⟨fun hm => absurd hm List.not_mem_nil, ?_⟩⟩
-      intro hW
-      obtain ⟨v, hv, hsv⟩ := (hWait w s).mp hW
-      obtain ⟨vs, hvs⟩ := hc.2.1 w v s hv hsv
-      rw [hn] at hvs; cases hvs
-  · rcases h w.toObjId with e | ⟨-, hi⟩
-    · obtain ⟨vs, hvs⟩ := hc.2.1 w vw s (e ▸ hw) hs
-      exact ⟨vs, hBack _ _ hvs⟩
-    · rw [hi] at hw; cases hw; cases hs
-  · rcases h w.toObjId with e | ⟨-, hi⟩
-    · exact hc.2.2.1 w vw (e ▸ hw) hn
-    · rw [hi] at hw; cases hw; exact ⟨rfl, rfl⟩
-  · rcases h w.toObjId with e | ⟨-, hi⟩
-    · exact hc.2.2.2 w vw (e ▸ hw)
-    · rw [hi] at hw; cases hw; intro hs; cases hs
 
 /-- **A new unassigned address space stored at an id no object held, with no
 translation, keeps the state well formed.**  A carved root holds no ASID
@@ -155,12 +110,12 @@ theorem SystemState.asidLookup_of_emptyPoolStored {st st' : SystemState} {k : Se
 
 namespace RecordsStage
 
-/-- **An object stored at an id no object held**: a thread unlinked and
+/-- **An object stored at an id no object held**: a thread
 carrying no fault, an unassigned address space with no translation, a pool
 that binds no ASID, or an object no record reads. -/
 theorem storeFresh {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
     (hNone : st.objects[k]? = none)
-    (hTcb : ∀ t, o = .tcb t → t.replyView = ReplyView.idle ∧ t.pendingFault = none)
+    (hTcb : ∀ t, o = .tcb t → t.pendingFault = none)
     (hRoot : ∀ r, o = .vspaceRoot r → r.asid = SeLe4n.ASID.invalid ∧
       (∀ v : SeLe4n.VAddr, r.mappings[v]? = none) ∧ (∀ v : SeLe4n.VAddr, r.mappingEpochs[v]? = none) ∧
       ∀ j, r.topEntries.entryIs j 0 0)
@@ -192,26 +147,14 @@ theorem storeFresh {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
           rw [hEq, hNone]
           exact ⟨fun e => absurd (Option.some.inj e) (hNR r), fun e => by cases e⟩
         · rw [hNe oid hk]
-  have hRV : ∀ x, st'.replyViews x = st.replyViews x ∨
-      (st.replyViews x = none ∧ st'.replyViews x = some ReplyView.idle) := fun x => by
-    by_cases hk : x = k
-    · subst hk
-      unfold SystemState.replyViews SystemState.getObject?
-      rw [hEq, hNone]
-      cases o with
-      | tcb t => exact .inr ⟨rfl, by rw [objReplyView_tcb, (hTcb t rfl).1]⟩
-      | _ => exact .inl rfl
-    · left
-      unfold SystemState.replyViews SystemState.getObject?
-      rw [hNe x hk]
-  refine ⟨hT', ReplyViews.consistent_of_added hRV hK.2.1, ?_,
-    hK.2.2.2.of_eq (by rw [storeObject_machine_eq st st' _ _ hS])⟩
-  refine FaultsStayParked.preserves (fun t tcb' hT hF H => ?_) hK.2.2.1
+  refine ⟨hT', ?_,
+    hK.2.2.of_eq (by rw [storeObject_machine_eq st st' _ _ hS])⟩
+  refine FaultsStayParked.preserves (fun t tcb' hT hF H => ?_) hK.2.1
   have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   by_cases hk : t.toObjId = k
   · rw [hk, hEq] at hO
     cases hO
-    rw [(hTcb tcb' rfl).2] at hF; cases hF
+    rw [hTcb tcb' rfl] at hF; cases hF
   · rw [hNe _ hk] at hO
     exact H tcb' ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hO) hF
 
@@ -242,7 +185,7 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
   have k2 := storeFresh (hS := hStCh) hChildNone
     (fun t ht => by
       cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
-      subst ht; exact ⟨rfl, rfl⟩)
+      subst ht; exact rfl)
     (fun r hr => by
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr
@@ -300,7 +243,7 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
       (fun _ hF hC => untypedRetypeObject hF hC)
       (fun {s} _ _ => RecordsStage.refl s) trivial) fun hK =>
     ⟨teardownWellFormed_of_rootViews_lookup hK.1.1 hLk (fun _ => rfl) hK.1,
-      hK.2.1, hK.2.2.1, hK.2.2.2⟩
+      hK.2.1, hK.2.2⟩
 
 end RecordsStage
 

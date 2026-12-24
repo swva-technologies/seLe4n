@@ -29,8 +29,7 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 /-- A TCB's key fields and its run-queue core: what its slot contributes to the
 key inputs (WS-ZA ZA4.5). -/
 def tcbKeyCore (t : TCB) :
-    (SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding × Option SeLe4n.Priority ×
-      SeLe4n.DomainId) × Nat :=
+    (SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding × SeLe4n.DomainId) × Nat :=
   (tcbKeyFields t, t.runCoreCode)
 
 /-- **Equal key fields at every TCB and equal budget signs at every scheduling
@@ -495,14 +494,14 @@ macro_rules | `(tactic| resident_frame) => `(tactic|
   (simp only [Lifecycle.Suspend.restoreToReadyCancelled_machine_eq,
     Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromAllEndpointQueues_machine_eq,
     removeFromBlockingEndpoint_machine_eq, removeFromNotificationWaitQueue_machine_eq, cutThreadReplyFrameOut_machine_eq,
-    Lifecycle.Suspend.consumeReplyLink_machine_eq, SystemState.unlinkReplyWaiterOpt_machine]; done))
+    Lifecycle.Suspend.consumeReplyLink_machine_eq]; done))
 
 /-- ...and they write no core's bank (`bank_frame`). -/
 macro_rules | `(tactic| bank_frame) => `(tactic|
   (simp only [Lifecycle.Suspend.restoreToReadyCancelled_machine_eq,
     Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromAllEndpointQueues_machine_eq,
     removeFromBlockingEndpoint_machine_eq, removeFromNotificationWaitQueue_machine_eq, cutThreadReplyFrameOut_machine_eq,
-    Lifecycle.Suspend.consumeReplyLink_machine_eq, SystemState.unlinkReplyWaiterOpt_machine]; done))
+    Lifecycle.Suspend.consumeReplyLink_machine_eq]; done))
 
 /-- An object-only step that moves no key input covers. -/
 theorem stepCovers_of_keys_sched {e : CoreId} {pre post : SystemState}
@@ -548,7 +547,7 @@ theorem cancelIpcBlocking_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe
       (stepCovers_of_keys_sched (removeFromNotificationWaitQueue_keyInputsEq st tid hInv)
         (removeFromNotificationWaitQueue_scheduler_eq st tid))
       (hRestore _ (removeFromNotificationWaitQueue_preserves_objects_invExt st tid hInv))
-  | blockedOnReply _ _ =>
+  | blockedOnReply _ =>
     have h1 := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st tid tcb hInv
     have h2 := cutThreadReplyFrameOut_preserves_objects_invExt _ tcb h1
@@ -557,13 +556,8 @@ theorem cancelIpcBlocking_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe
       (stepCovers_trans (stepCovers_of_keys_sched (cutThreadReplyFrameOut_keyInputsEq _ tcb h1)
         (cutThreadReplyFrameOut_scheduler_eq _ tcb))
       (stepCovers_trans (hRestore _ h2)
-        (stepCovers_trans
-          (stepCovers_of_keys_sched (consumeReplyLink_keyInputsEq _ tid tcb h3)
-            (Lifecycle.Suspend.consumeReplyLink_scheduler_eq _ tid tcb))
-          (stepCovers_of_keys_sched
-            (keyInputsEq_of_objectsAgreeOffReplyLinks
-              (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ tid _))
-            (SystemState.unlinkReplyWaiterOpt_scheduler _ tid _)))))
+        (stepCovers_of_keys_sched (consumeReplyLink_keyInputsEq _ tid tcb h3)
+          (Lifecycle.Suspend.consumeReplyLink_scheduler_eq _ tid tcb))))
 
 /-! ### The donation cancellations -/
 

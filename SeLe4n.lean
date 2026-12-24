@@ -27,7 +27,13 @@ import SeLe4n.Kernel.IPC.Invariant.CancellationBundle
 -- WS-ZA ZA4.6: the reply-waiter queues are kept consistent by every transition
 -- that links or unlinks a waiter and by each live IPC arm around it.  No kernel
 -- module consumes these theorems, so the root is what keeps them built.
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersDispatch
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
+import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 -- WS-SX SX30: the caller's answer commutes with the receive side's writes, the
 -- toolkit the `.replyRecv` composite's answer-first equality is proved with.
 -- No kernel module consumes it yet, so the root is what keeps it built.
@@ -336,7 +342,9 @@ import SeLe4n.Kernel.RadixTree
 -- was already here) is promoted with it.  The other two --
 -- `Architecture/VSpaceARMv8` and `Capability/CSpaceWalkFootprint` -- are staged
 -- instead; `Platform/Staged.lean` says why each cannot be here.
-import SeLe4n.Kernel.Scheduler.PriorityInheritance
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.FrozenOps
 -- **Every live mapping is recorded** (WS-ZA ZA5.4 part 37): the address-space
 -- arms' and the reset's preservation of `SystemState.liveMappingsRecorded`, over

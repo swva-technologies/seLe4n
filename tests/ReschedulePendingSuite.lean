@@ -10,7 +10,8 @@
 import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Invariant.ReschedulePendingCoverage
@@ -30,7 +31,7 @@ until PR C switches the seams.
 
 * **§1 Surface anchors** — the accumulator's names resolve at elaboration time.
 * **§2 The differential** — over the SMP scenarios the existing suites exercise
-  (cross-core PIP boost, wake and resume, remote queue removal and deschedule,
+  (cross-core wake and resume, remote queue removal and deschedule,
   suspend, priority raise and drop on a current thread, re-bucket of a queued
   thread, affinity migration, a reconfigure that moves a bound thread's
   domain), the set of REMOTE cores whose flag went
@@ -47,7 +48,7 @@ namespace SeLe4n.Testing.ReschedulePending
 
 open SeLe4n.Model
 open SeLe4n.Kernel
-open SeLe4n.Kernel.PriorityInheritance
+open SeLe4n.Kernel.CoreDispatch
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Testing
 open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyWithWake suspendThreadOnCore)
@@ -103,14 +104,12 @@ private def core2 : CoreId := ⟨2, by decide⟩
 
 /-- A server bound to the remote core 1, queued there at priority 5. -/
 private def srv : SeLe4n.ThreadId := ThreadId.ofNat 200
-/-- An unbound (boot-core) waiter blocked on reply to `srv`, priority 10. -/
+/-- An unbound (boot-core) thread blocked on a reply, priority 10. -/
 private def cli : SeLe4n.ThreadId := ThreadId.ofNat 201
 /-- The thread CURRENT on core 1, priority 7. -/
 private def cur1 : SeLe4n.ThreadId := ThreadId.ofNat 210
 /-- An unbound caller with authority over priorities up to 200. -/
 private def boss : SeLe4n.ThreadId := ThreadId.ofNat 220
-/-- A high-base server (10) bound to core 1 with a low (5) waiter — the
-immaterial-boost fixture. -/
 
 private def vCur1 : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 210, by decide⟩
 private def vBoss : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 220, by decide⟩
@@ -124,19 +123,19 @@ private def mkReadyTcb (tidN : Nat) (prio : Nat) (aff : Option CoreId)
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := state,
     cpuAffinity := aff, maxControlledPriority := ⟨mcp⟩ }
 
-/-- An unbound waiter blocked on reply to `server`. -/
-private def mkWaiterTcb (tidN : Nat) (prio : Nat) (server : Nat) : TCB :=
+/-- An unbound waiter blocked on reply. -/
+private def mkWaiterTcb (tidN : Nat) (prio : Nat) : TCB :=
   (TCB.setIpcState
   { tid := ThreadId.ofNat tidN, priority := ⟨prio⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .BlockedReply
-    } (.blockedOnReply (ObjId.ofNat 50) (some (ThreadId.ofNat server))))
+    } (.blockedOnReply (ObjId.ofNat 50)))
 
 /-- The objects every fixture shares; the scheduler slots differ per fixture. -/
 private def baseObjects : SystemState :=
   BootstrapBuilder.empty
     |>.withObject srv.toObjId (.tcb (mkReadyTcb 200 5 (some core1) .Ready))
-    |>.withObject cli.toObjId (.tcb (mkWaiterTcb 201 10 200))
+    |>.withObject cli.toObjId (.tcb (mkWaiterTcb 201 10))
     |>.withObject cur1.toObjId (.tcb (mkReadyTcb 210 7 (some core1) .Running))
     |>.withObject boss.toObjId (.tcb (mkReadyTcb 220 50 none .Ready 200))
     |>.build

@@ -59,7 +59,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5 The live arms
@@ -67,9 +66,8 @@ open SeLe4n.Kernel.PriorityInheritance
 
 /-- SM8.B.2 (**the live `.call` non-interference**): the syscall arm the kernel
 really runs on a cross-core `Call` is invisible to any core outside its write
-set — receiver's home core, caller's own core, and the priority-inheritance
-chain's home cores — with no hypothesis on the clearance of the caller, the
-receiver, or any boosted server. -/
+set — receiver's home core and caller's own core — with no hypothesis on the
+clearance of the caller or the receiver. -/
 theorem endpointCallCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload)
@@ -90,9 +88,8 @@ theorem endpointCallCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingCo
 
 /-- SM8.B.2 (**the live `.reply` non-interference**): the syscall arm the kernel
 really runs on a cross-core `Reply` is invisible to any core outside its write
-set — the answered caller's home core, the recorded server's own core, and the
-reverted priority-inheritance chain's home cores — with no hypothesis on the
-clearance of the replier, the caller, or any chain member. -/
+set — the answered caller's home core and the donated context's holder's core —
+with no hypothesis on the clearance of the replier or the caller. -/
 theorem endpointReplyCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) (c : CoreId)
@@ -111,7 +108,7 @@ theorem endpointReplyCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingC
 /-- SM8.B.2 (**the live `.replyRecv` non-interference**): the syscall arm the
 kernel really runs on a cross-core `ReplyRecv` is invisible to any core outside
 its write set, with no hypothesis on the clearance of the answered caller, the
-rendezvousing sender, the recorded server or any chain member. -/
+rendezvousing sender or the returned context's holder. -/
 theorem endpointReplyRecvOnCore_crossCoreNonInterference (ctx : LabelingContext)
     {answer : Option Architecture.FaultReplyOutcome}
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
@@ -145,8 +142,7 @@ theorem replyRecvTransferOnCore_crossCoreNonInterference (ctx : LabelingContext)
 
 /-- SM8.B.2 (**the live `.tcbSuspend` non-interference**): the syscall arm the
 kernel really runs on a cross-core `TCBSuspend` is invisible to any core outside
-its write set, with no hypothesis on the clearance of the victim or of any
-priority-inheritance chain member. -/
+its write set, with no hypothesis on the clearance of the victim. -/
 theorem suspendThreadOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (st st' : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind)) (c : CoreId)
@@ -1443,8 +1439,7 @@ inductive CrossCoreTransition where
   | wake
   /-- SM6.A — the endpoint call; the first **two-core** write set. -/
   | endpointCall
-  /-- SM6.A — the **live** `.call` arm: the call, the donation, and the
-  priority-inheritance chain walk on each boosted server's home core. -/
+  /-- SM6.A — the **live** `.call` arm: the call and the donation. -/
   | endpointCallDispatch
   /-- SM6 — the **live** `.send` arm: the WithCaps cross-core send. Added in
   PR #861 review round 10, which found the arm still routed to the boot-pinned
@@ -1486,7 +1481,7 @@ inductive CrossCoreTransition where
   | waitDispatch
   /-- SM6.C — the reply. -/
   | endpointReply
-  /-- SM6.C — the **live** `.reply` arm: reply, donation return, PIP reversion. -/
+  /-- SM6.C — the **live** `.reply` arm: reply and donation return. -/
   | endpointReplyDispatch
   /-- SM6.C — the bare cross-core receive, below both live receive-shaped arms. -/
   | endpointReceiveDual
@@ -1719,7 +1714,7 @@ reporting coverage it did not have.
 **A live entry must name the function the dispatch calls, not one it is built
 from** (PR #861 review round 5). Three entries failed that test and now have
 wrapper entries of their own: `.reply` routes to `endpointReplyCrossCoreDispatch`
-(which adds the donation return and the PIP reversion), `.replyRecv` to
+(which adds the donation return), `.replyRecv` to
 `endpointReplyRecvOnCore` (which adds the donation pop and the post-receive donation),
 and `.tcbSuspend` to
 `suspendThreadOnCore` (which adds the chain reversion, the running-core dequeue

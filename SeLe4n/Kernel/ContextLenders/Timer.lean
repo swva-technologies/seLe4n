@@ -19,8 +19,7 @@ placement edit a context's budget, refills and release links alone
 (`SchedContext.fields_of_refillsErased`).  So each step is a
 `LendersFrame`: its writes only shrink the stack views (here they keep them),
 and it keeps the store's invariant, which the next step reads.  The tick's
-timeouts abort IPC blocks, wake, unlink reply waiters and revert priority
-inheritance, all on threads and endpoints.  The entry therefore needs no
+timeouts abort IPC blocks and wake, all on threads and endpoints.  The entry therefore needs no
 premise but the store's invariant at the state it runs from.
 -/
 
@@ -431,12 +430,6 @@ theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
           rw [abortPendingIpcOnEndpoint_schedContext_backward epId isReceiveQ tid st st' hInv h x sc hx])
       | _ => exact .of_free rfl⟩
 
-theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    LendersFrame st (st.unlinkReplyWaiter w s) :=
-  ⟨(chainObjectsKept.of_objectsAgreeOffRunLinks
-    (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks st w s)).linksShrink,
-   SystemState.unlinkReplyWaiter_objects_invExt st w s hInv⟩
-
 theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -449,12 +442,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
     obtain ⟨S, hRdy⟩ := RecordsStep.abortPendingIpcOnEndpoint hInv hA
     have L0 : LendersFrame st st2 := ⟨(abortPendingIpcOnEndpoint hInv hA).linksShrink, S.invExt⟩
     have L1 := L0.andThen fun h => wakeThread st2 tid ec h hRdy
-    dsimp only at h
-    split at h
-    · rename_i server _
-      rw [Except.ok.injEq] at h; subst h
-      exact L1.andThen fun h => unlinkReplyWaiter _ tid server h
-    · rw [Except.ok.injEq] at h; subst h; exact L1
+    rw [Except.ok.injEq] at h; subst h; exact L1
 
 end LendersFrame
 
@@ -607,7 +595,7 @@ The only premise is the store's invariant at the state the entry runs from. -/
 theorem perCoreTimerTickEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv

@@ -84,7 +84,7 @@ theorem fpAccessOnCore_invExt (st : SystemState) (c : CoreId) (live : Option FpC
 theorem perCoreRescheduleEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
@@ -104,7 +104,7 @@ theorem perCoreRescheduleEntryState_lendersStage (ctx : LabelingContext) (coreId
 theorem fpAccessEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) :
-    LendersStage ctx st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    LendersStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
   refine (LendersStage.of_kept (chainObjectsKept.saveCapturedTrapFrameAt st coreId frame hInv)).trans ?_

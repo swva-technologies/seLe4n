@@ -1200,7 +1200,7 @@ theorem replyRecvReplyStep_runQueueEntryStage {answer : Option Architecture.Faul
     (hPop : replyRecvPopDonation rid prevCaller st1 = .ok (r, st1q)) :
     SystemState.RunQueueEntryStage st (replyRecvReplyStepState answer st tid grant rid prevCaller st1) := by
   have hOk : (endpointReplyOnCore tid prevCaller msg c st).2 = .ok sgi := by rw [hR]
-  obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+  obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
   have hNIp : isIdleThreadId prevCaller = false :=
     notIdle_of_blocked hD (getTcb?_of_lookupTcb _ _ _ hL) (by rw [hS]; exact fun h => by cases h)
   have hRdy1 : st1.readyOrAbsent prevCaller := fun x hx =>
@@ -1236,7 +1236,7 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
       (endpointReplyOnCore tid prevCaller msg c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩

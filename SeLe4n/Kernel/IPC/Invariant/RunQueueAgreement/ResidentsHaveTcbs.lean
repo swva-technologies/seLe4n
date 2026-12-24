@@ -98,13 +98,13 @@ theorem tcbsKept_of_objectsAgreeOffYield {st st' : SystemState}
 /-- **The settle and the activation keep every remote resident's TCB.** -/
 theorem settleThenActivateOnCore_residentTcbKept (e : CoreId) (M : SystemState)
     (hInvM : M.objects.invExt) :
-    residentKeptOffCore e M (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore M e) e) ∧
+    residentKeptOffCore e M (activateThreadOnCore (CoreDispatch.settleResidencyOnCore M e) e) ∧
       residentTcbKeptOffCore e M
-        (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore M e) e) := by
+        (activateThreadOnCore (CoreDispatch.settleResidencyOnCore M e) e) := by
   have hCovS := settleResidencyOnCore_stepCovers e M hInvM
   have hInvS := settleResidencyOnCore_preserves_objects_invExt e M hInvM
-  have hA : residentKeptOffCore e (PriorityInheritance.settleResidencyOnCore M e)
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore M e) e) :=
+  have hA : residentKeptOffCore e (CoreDispatch.settleResidencyOnCore M e)
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore M e) e) :=
     fun d _ tid hR => by rw [activateThreadOnCore_residentOnCore] at hR; exact hR
   exact ⟨residentKeptOffCore_trans hCovS.residentKept hA,
     residentTcbKeptOffCore_trans hCovS.residentTcbKept
@@ -117,9 +117,9 @@ remote resident's TCB, into a state between scheduling points. -/
 theorem settleThenActivateOnCore_residentsHaveTcbs {e : CoreId} {pre M : SystemState}
     (h : pre.residentsHaveTcbs) (hInvM : M.objects.invExt)
     (hRK : residentKeptOffCore e pre M) (hTK : residentTcbKeptOffCore e pre M)
-    (hD : (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore M e) e
+    (hD : (activateThreadOnCore (CoreDispatch.settleResidencyOnCore M e) e
       ).currentDequeuedUnique) :
-    (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore M e) e).residentsHaveTcbs :=
+    (activateThreadOnCore (CoreDispatch.settleResidencyOnCore M e) e).residentsHaveTcbs :=
   have S := settleThenActivateOnCore_residentTcbKept e M hInvM
   ResidentsHaveTcbs.of_tail h (residentKeptOffCore_trans hRK S.1)
     (residentTcbKeptOffCore_trans hTK S.2 S.1) (settleThenActivateOnCore_residentCurrent M e) hD
@@ -132,10 +132,10 @@ theorem settleThenActivateAt_residentsHaveTcbs {pre M : SystemState} {coreId : U
       residentKeptOffCore c pre M ∧ residentTcbKeptOffCore c pre M)
     (hN : Concurrency.coreIdOfUInt64? coreId = none →
       M.machine.residentCode = pre.machine.residentCode ∧ tcbsKept pre M)
-    (hD : (activateThreadAt (PriorityInheritance.settleResidencyAt M coreId) coreId
+    (hD : (activateThreadAt (CoreDispatch.settleResidencyAt M coreId) coreId
       ).currentDequeuedUnique) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt M coreId) coreId).residentsHaveTcbs := by
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt at hD ⊢
+    (activateThreadAt (CoreDispatch.settleResidencyAt M coreId) coreId).residentsHaveTcbs := by
+  unfold activateThreadAt CoreDispatch.settleResidencyAt at hD ⊢
   cases hc : Concurrency.coreIdOfUInt64? coreId with
   | none => exact ResidentsHaveTcbs.of_kept h (hN hc).1 (hN hc).2
   | some c =>
@@ -222,7 +222,7 @@ theorem perCoreTimerTickEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (hT : st.residentsHaveTcbs) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))
       ).residentsHaveTcbs := by
@@ -253,7 +253,7 @@ theorem perCoreRescheduleEntryState_preserves_residentsHaveTcbs (coreId : UInt64
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))
       ).residentsHaveTcbs := by
@@ -290,7 +290,7 @@ theorem interruptEntryState_preserves_residentsHaveTcbs (coreId intId : UInt64)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))).residentsHaveTcbs := by
   have S := interruptEntryState_runQueueEntryStage coreId intId frame st E
@@ -318,7 +318,7 @@ theorem faultEntryState_preserves_residentsHaveTcbs (lctx : LabelingContext)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx
         (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).residentsHaveTcbs := by
@@ -355,7 +355,7 @@ theorem unknownSyscallEntryState_preserves_residentsHaveTcbs (lctx : LabelingCon
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
     (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))).residentsHaveTcbs := by
@@ -393,7 +393,7 @@ theorem fpAccessEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext) (st : SystemState)
     (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
     (hT : st.residentsHaveTcbs) :
-    (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId)
         coreId).residentsHaveTcbs := by
   have St := fpAccessEntryState_runQueueEntryStage coreId frame live st

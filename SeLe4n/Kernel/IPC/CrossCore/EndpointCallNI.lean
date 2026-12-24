@@ -174,7 +174,7 @@ theorem endpointCallOnCore_call_path_NI
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     -- WS-SM SM6.D (#7.3b fold): the server-first reply link folds into the rendezvous.
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
@@ -207,20 +207,19 @@ theorem endpointCallOnCore_call_path_NI
   obtain ⟨recvTcb'', hRecvGet, hRecvReady⟩ :=
     storeTcbIpcStateAndMessage_getTcb?_ipcState st' st'' receiver .ready (some (sendPayloadMessage st caller payload)) hInv' hStore
   have hObjInv4 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-    (wakeThread st'' receiver executingCore).1 st4 caller (.blockedOnReply endpointId (some receiver))
+    (wakeThread st'' receiver executingCore).1 st4 caller (.blockedOnReply endpointId)
     none hInvW hCallerStore
   rw [endpointCallOnCore_rendezvous_eq endpointId caller payload executingCore st ep receiver
         recvTcb0 st' st'' st4 st5 hObj hHead hPop hStore hCallerStore hLink hLinks]
   show projectState ctx observer
-      ((removeRunnableOnCore st5 caller executingCore).linkReplyWaiter caller receiver)
+      ((removeRunnableOnCore st5 caller executingCore))
     = projectState ctx observer st
-  rw [linkReplyWaiter_preserves_projection,
-      removeRunnableOnCore_preserves_projection ctx observer st5 caller executingCore hCallerHigh,
+  rw [removeRunnableOnCore_preserves_projection ctx observer st5 caller executingCore hCallerHigh,
       linkServerStashedReply_preserves_projection ctx observer st4 st5 caller receiver
         hCallerObjHigh hReceiverObjHigh hObjInv4 hLink,
       storeTcbIpcStateAndMessage_preserves_projection ctx observer
         (wakeThread st'' receiver executingCore).1 st4 caller
-        (.blockedOnReply endpointId (some receiver)) none hCallerObjHigh hInvW hCallerStore,
+        (.blockedOnReply endpointId) none hCallerObjHigh hInvW hCallerStore,
       wakeThread_preserves_projection ctx observer st'' receiver executingCore
         hReceiverHigh hReceiverObjHigh hInv'',
       storeTcbIpcStateAndMessage_preserves_projection ctx observer st' st'' receiver .ready

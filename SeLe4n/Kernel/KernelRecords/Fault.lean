@@ -34,7 +34,7 @@ theorem coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') {t : SeLe
     (h : FaultParkedAt st t) : FaultParkedAt st' t := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
   have := h y hy
-  obtain ⟨-, hi, hs, -⟩ := TcbRecordView.core_eq hv
+  obtain ⟨hi, hs, -⟩ := TcbRecordView.core_eq hv
   unfold TCB.faultParked at this ⊢
   rw [← hi, ← hs]; exact this
 
@@ -42,7 +42,7 @@ theorem coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') {t : SeLe
 theorem frame {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4n.ThreadId}
     (h : FaultParkedAt st t) : FaultParkedAt st' t := coreFrame F.core h
 
-/-- A write of run or reply-waiter links alone keeps a thread parked. -/
+/-- A write of run links alone keeps a thread parked. -/
 theorem runLinks {st st' : SystemState} (h : SystemState.objectsAgreeOffRunLinks st' st)
     {t : SeLe4n.ThreadId} (hP : FaultParkedAt st t) : FaultParkedAt st' t := fun x hx => by
   have hi := TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState (h.getTcb? t)
@@ -138,8 +138,7 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
                 have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
                 intro _ _
-                exact ((P4.frame F5).frame F6).runLinks
-                  (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _)
+                exact (P4.frame F5).frame F6
       · -- A call that links no reply: the caller ends `.Inactive`, as the suspend.
         split
         · intro _ h; cases h

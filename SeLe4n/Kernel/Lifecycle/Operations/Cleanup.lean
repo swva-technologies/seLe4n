@@ -750,7 +750,7 @@ spelling (`cancelBoundDonationOnCore_of_bound`). -/
     (scId : SeLe4n.SchedContextId) : SystemState :=
   match st.getTcb? tid with
   | some t0 =>
-    let p0 := t0.boostedPriority
+    let p0 := t0.priority
     let d0 := t0.deadline
     let dom0 := t0.domain
     let e0 := hasSufficientBudget st t0

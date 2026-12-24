@@ -20,7 +20,8 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreScheduleFrames
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsPreservation
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsAffinity
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 
@@ -72,9 +73,7 @@ deferral — neither is a soundness gap):
    re-establishes EDF.
 
 2. **`schedulerPriorityMatchOnCore`** is register-bank-independent but coupled to
-   dispatch via the **PIP-boost run-queue bucket migration**: a `pipBoost` change
-   alters a thread's `TCB.boostedPriority`, and the matching run-queue index
-   is re-bucketed only on the thread's home core (`updatePipBoostOnCore`), so the
+   the run queue's buckets: a priority change re-buckets the thread, so the
    conjunct is not frame-stable across an arbitrary objects mutation.
    (**`runQueueUniqueOnCore`** — run-queue `Nodup` — *is* both register-bank-
    independent and transition-stable, and is included in the further-extended
@@ -134,7 +133,7 @@ transition makes — the outgoing-thread save — is `==`-idempotent on a thread
 pre-state `contextMatchesCurrent` and the `RegisterFile` partial equivalence
 (`RegisterFile.beq_symm` / `beq_trans`).  The remaining six full-aggregate
 conjuncts (EDF / two time-slice / domain-time — dispatch/tick-established;
-`schedulerPriorityMatch` — PIP-bucket-coupled) are excluded for reasons
+`schedulerPriorityMatch` — bucket-coupled) are excluded for reasons
 *unrelated* to register banks.
 -/
 
@@ -152,7 +151,7 @@ the three register-bank-independent safety conjuncts of the full SM4.C
 `schedulerInvariant_perCore` aggregate that are proved preserved by every SM5
 per-core transition (see the module header for the accounting of the other
 seven: register-bank-gated `contextMatchesCurrent`; dispatch/tick-established
-EDF / time-slice / domain-time; PIP-dispatch-coupled `schedulerPriorityMatch`;
+EDF / time-slice / domain-time; bucket-coupled `schedulerPriorityMatch`;
 and the clean-extension `runQueueUnique` deferred to bound this cut). -/
 def schedulerInvariantStructural_perCore (st : SystemState) (c : CoreId) : Prop :=
   queueCurrentConsistentOnCore st.scheduler c ∧
@@ -396,7 +395,7 @@ the four register-bank-independent safety conjuncts plus
 register banks).  This is the maximal *register-bank-sound* per-core scheduler
 invariant (the remaining six conjuncts — EDF / the two time-slice conjuncts /
 domain-time, which are dispatch/tick-established; `schedulerPriorityMatch`, which
-is PIP-bucket-coupled; and `runQueueUnique` — are excluded for reasons unrelated
+is bucket-coupled; and `runQueueUnique` — are excluded for reasons unrelated
 to register banks). -/
 def schedulerInvariantStructuralReg_perCore (st : SystemState) (c : CoreId) : Prop :=
   schedulerInvariantStructural_perCore st c ∧ contextMatchesCurrentOnCore st c
@@ -536,7 +535,7 @@ theorem enqueueRunnableOnCore_preserves_runnableThreadsAreTCBsOnCore
           · exact ⟨tcb, by rw [hxtid]; exact hTcb⟩
           · -- `x ≠ tid`, so `x` was already in core `c`'s run queue pre-wake.
             have hx' : x ∈ ((st.scheduler.runQueueOnCore c).insert tid
-                (tcb.boostedPriority)).toList := by
+                (tcb.priority)).toList := by
               have h2 := hx
               rw [enqueueRunnableOnCore_runQueueOnCore_of_fresh st c tid tcb hTcb hFresh] at h2
               exact h2
@@ -2159,7 +2158,7 @@ theorem ensureRunnable_scheduler_cases (st : SystemState) (tid : SeLe4n.ThreadId
       ∃ (tcb : TCB) (E : RunQueueEnds), st.getTcb? tid = some tcb ∧
         (ensureRunnable st tid).scheduler =
           ((st.scheduler.setRunQueueEndsOnCore bootCoreId E).setRunQueueOnCore bootCoreId
-            ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.boostedPriority)
+            ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.priority)
             ).markReschedulePendingOnCore bootCoreId := by
   unfold ensureRunnable
   split
@@ -2167,7 +2166,7 @@ theorem ensureRunnable_scheduler_cases (st : SystemState) (tid : SeLe4n.ThreadId
   · split
     · rename_i tcb htcb
       split
-      · exact Or.inr ⟨tcb, SystemState.runEnqueueEnds st bootCoreId tid tcb.boostedPriority, htcb,
+      · exact Or.inr ⟨tcb, SystemState.runEnqueueEnds st bootCoreId tid tcb.priority, htcb,
           by simp only [SystemState.runEnqueueAdmitted_scheduler]⟩
       · exact Or.inl rfl
     · exact Or.inl rfl
@@ -2235,12 +2234,12 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
       exact RunQueue.insert_preserves_toList_nodup _ _ _ hNod
   · -- sibling c' ≠ boot: run queue + current framed, objects unchanged
     have hCur : (((st.scheduler.setRunQueueEndsOnCore bootCoreId E).setRunQueueOnCore bootCoreId
-        ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.boostedPriority)
+        ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.priority)
         ).markReschedulePendingOnCore bootCoreId).currentOnCore c' = st.scheduler.currentOnCore c' := by
       simp only [SchedulerState.markReschedulePendingOnCore_currentOnCore,
         SchedulerState.setRunQueueOnCore_currentOnCore, SchedulerState.setRunQueueEndsOnCore_currentOnCore]
     have hRq : (((st.scheduler.setRunQueueEndsOnCore bootCoreId E).setRunQueueOnCore bootCoreId
-        ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.boostedPriority)
+        ((st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.priority)
         ).markReschedulePendingOnCore bootCoreId).runQueueOnCore c' = st.scheduler.runQueueOnCore c' := by
       simp only [SchedulerState.markReschedulePendingOnCore_runQueueOnCore,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm hc),
@@ -2255,8 +2254,7 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
 equals the displaced TCB's at the same key preserves the base safety invariant.
 The scheduler and register banks are untouched (objects-only write); `getTcb?`
 stays resolvable everywhere and the current thread's saved context is unchanged,
-so `contextMatchesCurrent` survives.  Used by `updatePipBoost` (pipBoost write)
-and `timeoutThread` (`storeObject` of the unblocked TCB). -/
+so `contextMatchesCurrent` survives.  Used by `timeoutThread` (`storeObject` of the unblocked TCB). -/
 theorem objects_insert_tcb_sameReg_preserves_schedulerInvariantStructuralRegNodup_smp
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb tcb' : TCB) (hInv : st.objects.invExt)
     (hOld : st.getTcb? tid = some tcb)
@@ -2297,8 +2295,7 @@ theorem objects_insert_tcb_sameReg_preserves_schedulerInvariantStructuralRegNodu
 
 /-- WS-SM SM5.I.8 (reusable run-queue atom): replacing core `c₀`'s run queue with
 a duplicate-free, all-TCB queue that excludes `c₀`'s current thread
-preserves the base safety invariant.  Objects/registers untouched; siblings frame.
-Used by `updatePipBoost`'s priority-bucket migration. -/
+preserves the base safety invariant.  Objects/registers untouched; siblings frame. -/
 theorem setRunQueueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
     (st : SystemState) (c₀ : CoreId) (newRq : SeLe4n.Kernel.RunQueue)
     (hNod : newRq.toList.Nodup)
@@ -2339,10 +2336,6 @@ theorem setRunQueueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
     · exact (runQueueUniqueOnCore_frame
         (by simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hc])).mpr
         (hPre c).2
-
-open SeLe4n.Kernel.PriorityInheritance in
-
-open SeLe4n.Kernel.PriorityInheritance in
 
 /-- WS-SM SM5.I.8 (general object atom): any objects-only change that leaves the
 scheduler and register banks fixed, keeps every `getTcb?` resolvable, and
@@ -2524,7 +2517,6 @@ theorem endpointQueueRemove_preserves_schedulerInvariantStructuralRegNodup_smp
   · intro _c x txcb _hcur htcb
     exact endpointQueueRemove_getTcb?_upToReg endpointId isReceiveQ tid st st' hInv hStep x txcb htcb
 
-open SeLe4n.Kernel.PriorityInheritance in
 /-- WS-OD OD1.2: the timeout's object-only prefix preserves the register-nodup
 scheduler bundle.  `hNotCur` is what pays for the TCB store: the staged
 `.ipcTimeout` frame *moves* `registerContext`, so the equality disjunct is
@@ -2565,8 +2557,7 @@ invariant.  It composes `endpointQueueRemove` (preserves — atom above), the
 `storeObject` of the unblocked TCB (same `registerContext`; `ipcState` / state
 fields change, which the base invariant never reads), the target-aware `wakeThread`
 (re-enqueue of the timed-out thread onto its home core, which is not any core's
-current thread — `hNotCur`, every-core since PR #880 round 8), and the optional
-`revertPriorityInheritance` (PIP chain).  `hNotCur` propagates unchanged across
+current thread — `hNotCur`, every-core since PR #880 round 8).  `hNotCur` propagates unchanged across
 the object writes (neither `endpointQueueRemove` nor `storeObject` touches the
 scheduler); the wake's guard instantiates it at the wake target core. -/
 theorem timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
@@ -2578,7 +2569,7 @@ theorem timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
     (hPre : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp r.1 := by
   -- WS-OD OD1.2: the two object writes are the abort's; what is left here is
-  -- the wake (whose guard needs the target core) and the optional PIP revert.
+  -- the wake (whose guard needs the target core).
   unfold timeoutThread at hStep
   split at hStep
   · simp at hStep
@@ -2592,32 +2583,13 @@ theorem timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
       rw [hSch2]; exact hNotCur _
     have hPre3 := wakeThread_preserves_schedulerInvariantStructuralRegNodup_smp
       st2 tid execCore hInv2 hNotCur2 hPre2
-    have hInv3 : (wakeThread st2 tid execCore).1.objects.invExt :=
-      wakeThread_preserves_objects_invExt _ _ execCore hInv2
-    have hInv3U : ∀ s, ((wakeThread st2 tid execCore).1.unlinkReplyWaiter tid s).objects.invExt :=
-      fun s => SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInv3
-    -- WS-ZA ZA4.6: the unlink from the server's reply-waiter queue writes
-    -- reply links alone.
-    have hPre3U : ∀ s, schedulerInvariantStructuralRegNodup_smp ((wakeThread st2 tid execCore).1.unlinkReplyWaiter tid s) :=
-      fun s c => schedulerInvariantStructuralRegNodup_perCore_of_flagOnlyWrite
-        (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _)
-        (SystemState.unlinkReplyWaiter_machine _ _ _)
-        (fun _ => by rw [SystemState.unlinkReplyWaiter_scheduler])
-        (fun _ => by rw [SystemState.unlinkReplyWaiter_scheduler])
-        (hPre3 c)
-    simp only [] at hStep
-    split at hStep <;>
-      · simp only [Except.ok.injEq] at hStep
-        subst hStep
-        first
-          | exact (hPre3U _)
-          | exact hPre3
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    exact hPre3
 
-open SeLe4n.Kernel.PriorityInheritance in
 /-- WS-SM SM5.I.8 (timeout atom; every-core since PR #880 round 8): `timeoutThread`
 preserves **every** core's current thread — `endpointQueueRemove` / `storeObject`
-never touch the scheduler, the target-aware wake only enqueues, and the PIP
-reversion only rebuckets a run queue.  This is the invariant the
+never touch the scheduler, and the target-aware wake only enqueues.  This is the invariant the
 `timeoutBlockedThreads` fold maintains so each step's timed-out thread stays
 distinct from every (unchanging) core's current. -/
 theorem timeoutThread_currentOnCore_eq
@@ -2637,15 +2609,9 @@ theorem timeoutThread_currentOnCore_eq
         = st2.scheduler.currentOnCore c' := by
       rw [wakeThread_state_eq_enqueue]
       exact enqueueRunnableOnCore_currentOnCore st2 _ tid c'
-    simp only [] at hStep
-    split at hStep <;>
-      · simp only [Except.ok.injEq] at hStep
-        subst hStep
-        first
-          | rw [SchedulerState.currentOnCore,
-              SystemState.unlinkReplyWaiter_scheduler, ← SchedulerState.currentOnCore, hWake,
-              hAbortSched]
-          | rw [hWake, hAbortSched]
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    rw [hWake, hAbortSched]
 
 /-- WS-SM SM5.I.8 (timeout atom): `timeoutBlockedThreads` preserves the base
 safety invariant.  It folds `timeoutThread` over the SchedContext's blocked
@@ -2853,7 +2819,7 @@ theorem ensureRunnable_preserves_runQueueSafetyOnCore (st : SystemState)
     rcases ensureRunnable_scheduler_cases st tid with hS | ⟨tcb, E, htcb, hS⟩
     · exact runQueue_frame_preserves_runQueueSafetyOnCore st _ bootCoreId (by rw [hS]) hSome h
     · refine runQueue_insert_preserves_runQueueSafetyOnCore st _ bootCoreId tid
-        tcb.boostedPriority ?_ hSome (hSome tid (by rw [htcb]; rfl)) h
+        tcb.priority ?_ hSome (hSome tid (by rw [htcb]; rfl)) h
       rw [hS, SchedulerState.markReschedulePendingOnCore_runQueueOnCore,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
   · exact runQueue_frame_preserves_runQueueSafetyOnCore st _ c
@@ -2882,7 +2848,7 @@ theorem enqueueRunnableOnCore_preserves_runQueueSafetyOnCore (st : SystemState)
         rw [ht']; rfl
       by_cases hc : c = tc
       · subst hc
-        exact runQueue_insert_preserves_runQueueSafetyOnCore st _ c tid tcb.boostedPriority
+        exact runQueue_insert_preserves_runQueueSafetyOnCore st _ c tid tcb.priority
           (enqueueRunnableOnCore_runQueueOnCore_of_fresh st c tid tcb hTcb hFresh) hSome
           (hSome tid (by rw [hTcb]; rfl)) h
       · exact runQueue_frame_preserves_runQueueSafetyOnCore st _ c
@@ -2906,14 +2872,6 @@ theorem runQueueSafetyOnCore_of_markKeyChangeFor (st : SystemState) (tid : SeLe4
     runQueueSafetyOnCore (markKeyChangeFor st tid k) c :=
   runQueue_frame_preserves_runQueueSafetyOnCore st _ c (markKeyChangeFor_runQueueOnCore st tid k c)
     (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h
-
-open SeLe4n.Kernel.PriorityInheritance in
-
-open SeLe4n.Kernel.PriorityInheritance in
-
-open SeLe4n.Kernel.PriorityInheritance in
-
-open SeLe4n.Kernel.PriorityInheritance in
 
 /-- WS-SM SM5.I.8 (objects frame, storeObject): storing a `.tcb v` keeps every
 `getTcb?` resolvable (`tid` ↦ the stored TCB; every other key unchanged). -/
@@ -2966,12 +2924,10 @@ theorem abortPendingIpcOnEndpoint_preserves_runQueueSafetyOnCore
           (storeObject_scheduler_eq st1 st2 _ _ heq)
           (fun x hx => storeObject_tcb_getTcb?_isSome st1 st2 tid _ hInv1 heq x hx) h1
 
-open SeLe4n.Kernel.PriorityInheritance in
 /-- WS-SM SM5.I.8 (timeout atom): `timeoutThread` preserves the qcc-free run-queue
 safety bundle on core `c`, UNCONDITIONALLY (no `hNotCur` — the three conjuncts
 never read `current`).  Composes the `endpointQueueRemove` / `storeObject`
-objects-frames with the target-aware `wakeThread` re-enqueue and the optional
-PIP-chain `revertPriorityInheritance`, each of which preserves run-queue safety. -/
+objects-frames with the target-aware `wakeThread` re-enqueue, each of which preserves run-queue safety. -/
 theorem timeoutThread_preserves_runQueueSafetyOnCore
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (execCore : CoreId) (st : SystemState)
@@ -2980,7 +2936,7 @@ theorem timeoutThread_preserves_runQueueSafetyOnCore
     (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r)
     (h : runQueueSafetyOnCore st c) : runQueueSafetyOnCore r.1 c := by
   -- WS-OD OD1.2: the two object writes are the abort's; what is left here is
-  -- the wake and the optional PIP revert.
+  -- the wake.
   unfold timeoutThread at hStep
   split at hStep
   · simp at hStep
@@ -2989,24 +2945,9 @@ theorem timeoutThread_preserves_runQueueSafetyOnCore
     have h2 : runQueueSafetyOnCore st2 c :=
       abortPendingIpcOnEndpoint_preserves_runQueueSafetyOnCore _ _ _ _ _ c hInv hAbort h
     have h3 := wakeThread_preserves_runQueueSafetyOnCore st2 tid execCore c hInv2 h2
-    have hInv3 : (wakeThread st2 tid execCore).1.objects.invExt :=
-      wakeThread_preserves_objects_invExt _ _ execCore hInv2
-    have hInv3U : ∀ s, ((wakeThread st2 tid execCore).1.unlinkReplyWaiter tid s).objects.invExt :=
-      fun s => SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInv3
-    have h3U : ∀ s, runQueueSafetyOnCore ((wakeThread st2 tid execCore).1.unlinkReplyWaiter tid s) c := fun s =>
-      objects_frame_preserves_runQueueSafetyOnCore _ _ c
-        (SystemState.unlinkReplyWaiter_scheduler _ _ _)
-        (fun x hx => by
-          rw [(SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb?_isSome x]
-          exact hx) h3
-    simp only [] at hStep
-    split at hStep
-    · simp only [Except.ok.injEq] at hStep
-      subst hStep
-      exact (h3U _)
-    · simp only [Except.ok.injEq] at hStep
-      subst hStep
-      exact h3
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    exact h3
 
 /-- WS-SM SM5.I.8 (timeout fold): `timeoutBlockedThreads` preserves the qcc-free
 run-queue safety bundle on core `c` UNCONDITIONALLY.  Folds the `timeoutThread`
@@ -3056,10 +2997,8 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
     · exact ih _ hP hI
 
 -- ----------------------------------------------------------------------------
--- WS-SM SM5.I global strengthening (step 2c): allThreadsTimeSlicePositive through
--- the PIP-revert path (updatePipBoost / revertPriorityInheritance), needed for the
--- budget-tick timeout chain.  Both write TCBs only via `{tcb with pipBoost := …}`,
--- which preserves `timeSlice`.
+-- WS-SM SM5.I global strengthening: allThreadsTimeSlicePositive through the
+-- budget-tick timeout chain.
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------
@@ -3292,8 +3231,8 @@ theorem abortPendingIpcOnEndpoint_preserves_allThreadsTimeSlicePositive
 /-- WS-SM SM5.I global strengthening: `timeoutThread` preserves
 `allThreadsTimeSlicePositive`.  Composes the four sub-ops: endpointQueueRemove
 (step 2d), the TCB `storeObject` (`{tcb with ipcState/threadState/… := …}`,
-timeSlice-preserving), the target-aware wake (ready-save is timeSlice-preserving),
-and `revertPriorityInheritance` (step 2c).  Mirrors
+timeSlice-preserving) and the target-aware wake (ready-save is
+timeSlice-preserving).  Mirrors
 `timeoutThread_preserves_runQueueSafetyOnCore`. -/
 theorem timeoutThread_preserves_allThreadsTimeSlicePositive
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
@@ -3302,8 +3241,7 @@ theorem timeoutThread_preserves_allThreadsTimeSlicePositive
     (hStep : timeoutThread endpointId isReceiveQ tid execCore st = .ok r)
     (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive r.1 := by
   -- WS-OD OD1.2: the two object writes are the abort's, so the carriage across
-  -- them is stated at that level; what is left here is the wake and the
-  -- optional PIP revert.
+  -- them is stated at that level; what is left here is the wake.
   unfold timeoutThread at hStep
   split at hStep
   · simp at hStep
@@ -3311,18 +3249,9 @@ theorem timeoutThread_preserves_allThreadsTimeSlicePositive
     have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
     have h2 : allThreadsTimeSlicePositive st2 :=
       abortPendingIpcOnEndpoint_preserves_allThreadsTimeSlicePositive _ _ _ _ _ hInv hAbort h
-    have h3 : allThreadsTimeSlicePositive (wakeThread st2 tid execCore).1 :=
-      wakeThread_preserves_allThreadsTimeSlicePositive st2 tid execCore hInv2 h2
-    have hInv3 : (wakeThread st2 tid execCore).1.objects.invExt :=
-      wakeThread_preserves_objects_invExt _ _ execCore hInv2
-    simp only [] at hStep
-    split at hStep <;>
-      · simp only [Except.ok.injEq] at hStep
-        subst hStep
-        first
-          | exact (allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
-                (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _) h3)
-          | exact h3
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    exact wakeThread_preserves_allThreadsTimeSlicePositive st2 tid execCore hInv2 h2
 
 /-- WS-SM SM5.I global strengthening: `timeoutBlockedThreads` preserves
 `allThreadsTimeSlicePositive` (folds the `timeoutThread` atom).  Mirrors
@@ -3896,7 +3825,7 @@ unconditional; the other four are supplied their `prepared`-state conjunct
 cross-core follow-on — and `runnableTCBs` / `Nodup` additionally
 take their budget-tick preservation (`hBudget*`), discharged for ALL four budget
 outcomes — including the budget-exhausted `timeoutBlockedThreads` path, whose
-target-aware wake and PIP reversion preserve the qcc-free safety bundle — by
+target-aware wake preserves the qcc-free safety bundle — by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` (see the `_closed` capstone). -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore
     (st : SystemState) (c : CoreId)
@@ -3935,8 +3864,7 @@ automatically via the prepared-discharge cascade (qcc / Nodup / rat / ctx —
 
 The two `hBudget*` budget-tick hypotheses remain parameterized — discharged for
 ALL four budget outcomes (including the budget-exhausted `timeoutBlockedThreads`
-path, whose target-aware `wakeThread` re-enqueue and `revertPriorityInheritance`
-walk preserve the qcc-free safety bundle) by
+path, whose target-aware `wakeThread` re-enqueue preserves the qcc-free safety bundle) by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore` in the `_closed` capstone. -/
 theorem timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_of_pre
     (st : SystemState) (c : CoreId)
@@ -3981,7 +3909,7 @@ st c` (and `hInv`) — **no budget hypotheses**.
 The two budget-tick obligations (`hBudget*` of `…_of_pre`) are discharged by
 `timerTickBudgetOnCore_preserves_runQueueSafetyOnCore`, which covers ALL four
 `timerTickBudgetOnCore` outcomes — including the bound-budget-exhausted
-`timeoutBlockedThreads` path that was the SM5.F per-core-PIP tracked gap.  The
+`timeoutBlockedThreads` path.  The
 qcc-free `runQueueSafetyOnCore` sub-bundle is what makes this work: the budget
 tick's preempt paths re-enqueue the current thread (breaking `qcc`), but the two
 run-queue conjuncts (rat / Nodup) never read `current`, so they survive —

@@ -12,7 +12,8 @@ import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.SlotConfinement.Predicate
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 
@@ -147,7 +148,7 @@ back, building nothing. -/
 
 /-- `activateThreadOnCore` for a per-core entry's raw core id: nothing when the
 id names no core, as the verified steps commit nothing for such an id
-(`PriorityInheritance.settleResidencyAt`'s guard).  Out of line, as
+(`CoreDispatch.settleResidencyAt`'s guard).  Out of line, as
 `activateThreadOnCoreImpl` is, so its branch makes no join point in an entry. -/
 @[noinline] def activateThreadAt (st : SystemState) (coreId : UInt64) : SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
@@ -568,19 +569,19 @@ the residency settle and the activation on core `c`, neither the core's current
 thread nor its resident thread has a yield link — the resident thread is the
 current one, or none (`settleResidencyOnCore_resident`). -/
 theorem activateThreadOnCore_settle_unlinkedOnCore (st : SystemState) (c : CoreId)
-    (hInv : (PriorityInheritance.settleResidencyOnCore st c).objects.invExt)
+    (hInv : (CoreDispatch.settleResidencyOnCore st c).objects.invExt)
     (tid : SeLe4n.ThreadId) (t : TCB)
-    (hR : (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore st c) c
+    (hR : (activateThreadOnCore (CoreDispatch.settleResidencyOnCore st c) c
         ).scheduler.currentOnCore c = some tid ∨
-      (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore st c) c
+      (activateThreadOnCore (CoreDispatch.settleResidencyOnCore st c) c
         ).machine.residentOnCore c = some tid)
-    (hT : (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore st c) c
+    (hT : (activateThreadOnCore (CoreDispatch.settleResidencyOnCore st c) c
         ).getTcb? tid = some t) : t.yieldToCode = 0 := by
   refine activateThreadOnCore_current_unlinked _ c hInv tid t ?_ hT
   rcases hR with h | h
   · exact h
-  · rw [activateThreadOnCore_residentOnCore, PriorityInheritance.settleResidencyOnCore_resident] at h
-    rw [activateThreadOnCore_scheduler, PriorityInheritance.settleResidencyOnCore_currentOnCore]
+  · rw [activateThreadOnCore_residentOnCore, CoreDispatch.settleResidencyOnCore_resident] at h
+    rw [activateThreadOnCore_scheduler, CoreDispatch.settleResidencyOnCore_currentOnCore]
     split at h
     · exact ThreadId.of_linkNorm_eq_some h
     · cases h

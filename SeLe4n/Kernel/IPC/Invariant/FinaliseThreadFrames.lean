@@ -2,7 +2,7 @@
 Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
-import SeLe4n.Kernel.IPC.Invariant.FinaliseWaiterCompletion
+import SeLe4n.Kernel.IPC.Invariant.ReplyRevertCancelHead
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Capability
 
 /-!
@@ -222,15 +222,6 @@ theorem of_agreeOffReleaseLinks {s s' : SystemState}
     (h : SystemState.objectsAgreeOffReleaseLinks s' s) : tcbProjKept g s' s :=
   fun y => by rw [h.getTcb? y]
 
-/-- ...and one agreeing off the reply-waiter links. -/
-theorem of_agreeOffReplyLinks {s s' : SystemState}
-    (h : SystemState.objectsAgreeOffReplyLinks s' s) (hg : ∀ u, g u.withoutReplyLinks = g u) :
-    tcbProjKept g s' s :=
-  of_fwd_bwd (fun _ _ hk => by
-      obtain ⟨t', h', e⟩ := h.get_tcb hk
-      exact ⟨t', h', by rw [← hg t', e, hg]⟩)
-    (fun _ _ hk => by obtain ⟨t0, h0, -⟩ := h.get_tcb' hk; exact ⟨t0, h0⟩)
-
 /-- ...and an in-place write of one thread that keeps the projection. -/
 theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) {f : TCB → TCB}
     (hg : ∀ u, g (f u) = g u) : tcbProjKept g (s.mapTcbInPlace w f) s := fun y => by
@@ -241,29 +232,6 @@ theorem mapTcbInPlace (s : SystemState) (w : SeLe4n.ThreadId) {f : TCB → TCB}
     | none => rfl
     | some u => exact congrArg some (hg u)
   · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hy]
-
-/-- ...and so does one waiter's orphaning, for a projection off the IPC state
-word and the reply-waiter links. -/
-theorem orphanReplyWaiter (s : SystemState) (w x : SeLe4n.ThreadId)
-    (hg : ∀ u, g u.serverForgotten = g u) (hg' : ∀ u, g u.withoutReplyLinks = g u) :
-    tcbProjKept g (SeLe4n.Kernel.orphanReplyWaiter s w x) s :=
-  (of_agreeOffReplyLinks (SystemState.unlinkReplyWaiter_objectsAgreeOffReplyLinks _ w x) hg').trans
-    (mapTcbInPlace s w hg)
-
-/-- A frame excluding no thread keeps whatever its key determines. -/
-theorem of_waiterFrame {s s' : SystemState} (h : WaiterFrame s s' (fun _ => False))
-    (hg : ∀ u v, TCB.waiterKeyEq u v → g u = g v) : tcbProjKept g s' s := by
-  intro y
-  cases hs : s.getTcb? y with
-  | some t =>
-    obtain ⟨t', h', k, -⟩ := h.fwd y t id hs
-    rw [h']; simp only [Option.map_some, hg _ _ k]
-  | none =>
-    cases hs' : s'.getTcb? y with
-    | none => rfl
-    | some t' =>
-      obtain ⟨t0, h0, -⟩ := h.bwd y t' id hs'
-      rw [h0] at hs; cases hs
 
 /-- **The cancelled caller's donation return keeps every thread but its binding
 codes.** -/
@@ -512,16 +480,6 @@ theorem yieldStep : FinaliseYieldStep (finaliseCarried st y) :=
       runCodeBounded.of_runCoresAgree
         (SystemState.completeYieldFrom_objectsAgreeOffYield s c hI.2.1).runCoresAgree hB⟩⟩
 
-/-- WS-ZA ZA6.34: one waiter's orphaning carries it: it keeps the invariant
-(`finaliseStepInvariant.orphan`), is a run-queue stage, a finalisation frame, and
-keeps every run-core code. -/
-theorem orphanStep : FinaliseOrphanStep (finaliseCarried st y) :=
-  fun s w x _ ⟨hI, hR, hF, hB⟩ hT _ hS =>
-    ⟨(hI.orphan hT hS).1, hR.trans (orphanReplyWaiter_runQueueStage hT hS).entry,
-      hF.trans (FinaliseFrame.orphanReplyWaiter s w x hF.invExt).any,
-      runCodeBounded.of_runCoresAgree
-        (tcbProjKept.orphanReplyWaiter s w x (fun _ => rfl) (fun _ => rfl)) hB⟩
-
 theorem replyStep : FinaliseReplyStep (finaliseCarried st y) := by
   intro s x r c t ⟨hI, hR, hF, hB⟩ hX hC hT hG
   refine ⟨(hI.reply hX hC hT hG).1, finaliseReplyStep_runQueueEntryStage st s x r c t hR hX hC hT hG,
@@ -700,8 +658,7 @@ theorem cancelIpcBlocking_notification_quiets {s : SystemState} {n : SeLe4n.ObjI
 
 /-- **A reply's removal quiets its caller**: on a state where the caller is
 finalisable (`replyCallerFinalisable`), the reply removal (the donation return, the
-splice, the restore, the consume and the unlink, a head reply's reclaim, and the
-boost revert) leaves it ready and off every endpoint queue, with its
+splice, the restore and the consume, and a head reply's reclaim) leaves it ready and off every endpoint queue, with its
 bound-notification code and id. -/
 theorem finaliseReplyRevertCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t1 : TCB}
     {y : SeLe4n.ObjId} {r : Reply}
@@ -709,7 +666,7 @@ theorem finaliseReplyRevertCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
     (hG : replyCallerFinalisable s y r x t1 = true) :
     ∃ t2, (finaliseReplyCancel s r x t1).getTcb? x =
         some t2 ∧ t2.cancelKey = TCB.quietKey t1.bindKey := by
-  · obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, -⟩ := replyCallerFinalisable_parts hG
+  · obtain ⟨-, -, -, -, ⟨ep, hB⟩, -⟩ := replyCallerFinalisable_parts hG
     have hCI := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s x t1 hInv
     have hC : ∃ t2, (Lifecycle.Suspend.cancelIpcBlocking s x t1).getTcb? x = some t2 ∧
         t2.cancelKey = TCB.quietKey t1.bindKey := by
@@ -732,10 +689,7 @@ theorem finaliseReplyRevertCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
         rfl
       generalize Lifecycle.Suspend.restoreToReadyCancelled S2 x = S3 at i3 hx3
       have k4 := tcbProjKept.consumeReplyLink (g := TCB.cancelKey) S3 x t1 i3 (fun _ => rfl)
-      have k5 := tcbProjKept.of_agreeOffReplyLinks (g := TCB.cancelKey)
-        (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks
-          (Lifecycle.Suspend.consumeReplyLink S3 x t1) x t1.blockingServer?) (fun _ => rfl)
-      obtain ⟨w, hw, kw⟩ := (k5.trans k4).get hx3
+      obtain ⟨w, hw, kw⟩ := k4.get hx3
       exact ⟨w, hw, by rw [kw, e3, ku]⟩
     obtain ⟨t2, h2, k2⟩ := hC
     have hF : tcbProjKept TCB.cancelKey (finaliseReplyCancel s r x t1)
@@ -795,7 +749,7 @@ theorem finaliseThreadCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t1 
   rw [hX]
   dsimp only
   have hI : t1.ipcState =
-      ThreadIpcState.ofCodes t1.ipcObjectCode t1.ipcStateCode t1.ipcReplierCode := rfl
+      ThreadIpcState.ofCodes t1.ipcObjectCode t1.ipcStateCode := rfl
   by_cases h0 : t1.ipcStateCode = 0
   · simp only [h0, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hA
     have hR : t1.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr h0
@@ -839,8 +793,8 @@ theorem finaliseThreadCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t1 
     simp only [h4, ↓reduceIte] at hA
     exact cancelEndpointBlocked_quiets hInv hX hA
   simp only [h4, ↓reduceIte] at hA
-  obtain ⟨ep, rt, hR⟩ := ThreadIpcState.ofCodes_of_five_le
-    (obj := t1.ipcObjectCode) (replier := t1.ipcReplierCode)
+  obtain ⟨ep, hR⟩ := ThreadIpcState.ofCodes_of_five_le
+    (obj := t1.ipcObjectCode)
     (ThreadIpcState.five_le_of_ne h0 h1 h2 h3 h4)
   rw [← hI] at hR
   rw [hR]
@@ -922,37 +876,24 @@ theorem finaliseThreadSuspend_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t4
 
 /-- **A ready thread nothing waits on holds no link the invariant ties to a
 blocked state**: linked into no notification queue
-(`notificationWaiterConsistent`), into no reply-waiter queue and heading none
-(`replyWaitersConsistent`), holding no reply link (`replyCallerLinkage`), no
+(`notificationWaiterConsistent`), holding no reply link (`replyCallerLinkage`), no
 stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
 (`blockedThreadTimeoutConsistent`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
-    (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0)
-    (hW : ∀ v, ¬ ReplyViews.waiterOf s.replyViews v x) :
-    t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.replyWaiterNextCode = 0 ∧
-      t.replyWaiterPrevCode = 0 ∧ t.replyWaitersHeadCode = 0 ∧ t.replyObjectCode = 0 ∧
+    (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0) :
+    t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
       t.pendingReceiveReplyCode = 0 ∧ t.timeoutBudget = none := by
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX
-  obtain ⟨hFull, -, hNtfn, hRw, -, -⟩ := h
+  obtain ⟨hFull, -, hNtfn, -, -⟩ := h
   obtain ⟨-, -, -, -, -, -, -, -, -, hTB, -, -, -, hLink, hPend, -, -, -⟩ := hFull
   have hN := hNtfn.2.2.2.2 x t hTo (fun oid e => by rw [hR] at e; cases e)
-  have hSrv : t.blockingServer? = none := by unfold TCB.blockingServer?; rw [hR]
-  have hV := SystemState.replyViews_of_tcb hTo
-  have hPN := hRw.2.2.1 x t.replyView hV hSrv
-  obtain ⟨l, hCh, -, -, hMem⟩ := hRw.1 x t.replyView hV
-  have hl : l = [] := by
-    cases l with
-    | nil => rfl
-    | cons w _ => exact absurd ((hMem w).mp (List.mem_cons_self ..)) (hW w)
-  subst hl
-  have hHd : t.replyWaitersHeadCode = 0 := (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hCh
   have hRO : t.replyObjectCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
     have hr : t.replyObject = some ⟨t.replyObjectCode⟩ := by
       unfold TCB.replyObject; simp [SeLe4n.ReplyId.ofLinkCode, hc]
     obtain ⟨r, hr', hcl⟩ := hLink.1.1 x t _ hTo hr
-    obtain ⟨t', ht', -, ep, rt, hB⟩ := hLink.1.2 _ r x hr' hcl
+    obtain ⟨t', ht', -, ep, hB⟩ := hLink.1.2 _ r x hr' hcl
     rw [hTo] at ht'; cases ht'; rw [hR] at hB; cases hB
   have hPR : t.pendingReceiveReplyCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
@@ -967,7 +908,7 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
       have := (hTB x t sc hTo hb).2
       rw [hR] at this; exact this.elim
   exact ⟨(SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.2,
-    (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.1, hPN.2, hPN.1, hHd, hRO, hPR, hT⟩
+    (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.1, hRO, hPR, hT⟩
 
 -- ============================================================================
 -- The context unbind clears the binding
@@ -1014,35 +955,5 @@ theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.Thre
     refine ⟨by rw [g1, hX]; rfl, g2,
       fun c => (cancelBoundDonationOnCore_runQueue_current_eq s _ x _ c hOk).2,
       cancelBoundDonationOnCore_machine_eq s _ x _ hOk⟩
-
-/-- **The suspend keeps every thread's blocking server**: the deschedule writes
-run-queue links, the mark the thread's run state and message. -/
-theorem finaliseThreadSuspend_servers (s : SystemState) (x : SeLe4n.ThreadId)
-    (hInv : s.objects.invExt) : tcbProjKept TCB.blockingServer? (finaliseThreadSuspend s x) s := by
-  unfold finaliseThreadSuspend
-  split
-  · split
-    · exact (tcbProjKept.updateTcb (f := finalisedSuspendMark) _ x
-        (descheduleAtPlacement_preserves_objects_invExt s x hInv)
-        (fun _ => rfl)).trans (tcbProjKept.of_agreeOffRunLinks (g := TCB.blockingServer?)
-          (descheduleAtPlacement_objectsAgreeOffRunLinks s x) (fun _ => rfl))
-    · exact tcbProjKept.refl s
-  · exact tcbProjKept.refl s
-
-/-- A step keeping every thread's blocking server keeps a server waited on by
-nothing. -/
-theorem noWaiter_of_servers {s s' : SystemState} {x : SeLe4n.ThreadId}
-    (h : tcbProjKept TCB.blockingServer? s' s) (hW : ∀ v, ¬ ReplyViews.waiterOf s.replyViews v x) :
-    ∀ v, ¬ ReplyViews.waiterOf s'.replyViews v x := by
-  intro v hv
-  obtain ⟨tv, htv, hsv⟩ := waiterOf_iff.mp hv
-  have e := h v
-  rw [htv] at e
-  cases hs : s.getTcb? v with
-  | none => rw [hs] at e; cases e
-  | some t0 =>
-    rw [hs] at e
-    simp only [Option.map_some, Option.some.injEq] at e
-    exact hW v (waiterOf_iff.mpr ⟨t0, hs, e ▸ hsv⟩)
 
 end SeLe4n.Kernel

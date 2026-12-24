@@ -36,13 +36,8 @@ both are proved here:
 ## What the first half costs
 
 The delivery composes the live `.call` chain, which after the rendezvous runs
-the SchedContext donation and the cross-core priority-inheritance walk.  So
-"the caller is still not runnable at the end" is not immediate from the
-rendezvous: §1 establishes that neither leg can *add* a thread to a run queue
-or make one current.  Both are true by inspection — `updatePipBoostOnCore`
-migrates a bucket only for a thread already in the queue, and touches no
-`current` slot at all — and §1 is that inspection, machine-checked, including
-the induction over the chain walk's fuel.
+the SchedContext donation.  The donation writes no scheduler slot, so the caller
+comes out of the chain as the rendezvous left it.
 -/
 
 namespace SeLe4n.Kernel
@@ -53,33 +48,12 @@ open SeLe4n.Kernel.Architecture
 open SeLe4n.Kernel.Concurrency
 
 -- ============================================================================
--- §1  The priority-inheritance walk cannot make a thread runnable
--- ============================================================================
---
--- **WS-RR RR8.12 (Cut 4)**: this section's two frames moved to
--- `SeLe4n/Kernel/Scheduler/PriorityInheritance/Propagate.lean`, beside the walk
--- they are about, and its three `_not_mem_of_not_mem` forms were retired with
--- them: `propagatePipChainCrossCore_mem_runQueueOnCore` is the biconditional,
--- and `updatePipBoostOnCore_mem_runQueueOnCore` (which `Propagate.lean` has
--- carried since WS-RR RR2.6) was already the step-level answer this section had
--- restated one direction of.
---
--- The relocation is this project's *a shared answer must be reachable from
--- every asker* rule rather than tidying.  The cancellation's placement
--- facts (`descheduleUnboundHolder_holder_unplaced`, in
--- `Lifecycle/Suspend.lean`) need the walk's run-queue and `current`
--- frames, and this module imports `IPC.CrossCore.Fault`, which imports that one
--- — so the second asker could not have reached the answer and would have grown
--- its own.  §2 and §3 below consume the relocated names through the
--- `PriorityInheritance` namespace.
--- ============================================================================
 -- §2  The Call chain leaves its caller descheduled
 -- ============================================================================
 
 /-- Both of `endpointCallOnCore`'s success paths leave the scheduler as
 `removeRunnableOnCore … caller executingCore` does: the rendezvous arm blocks
-the caller `.blockedOnReply` and then links it onto the server's reply-waiter
-queue (a write to TCB links alone), the queued arm blocks it `.blockedOnCall`,
+the caller `.blockedOnReply`, the queued arm blocks it `.blockedOnCall`,
 and each deschedules it. -/
 theorem endpointCallOnCore_deschedules_caller
     (epId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -96,7 +70,7 @@ theorem endpointCallOnCore_deschedules_caller
     | simp_all
   all_goals (obtain ⟨h1, -⟩ := hStep; subst h1
              first
-               | exact ⟨_, SystemState.linkReplyWaiter_scheduler _ _ _⟩
+               | exact ⟨_, rfl⟩
                | exact ⟨_, recordSendCap_scheduler _ _ _ _ _⟩
                | exact ⟨_, SystemState.updateTcb_scheduler _ _ _⟩)
 
@@ -147,9 +121,7 @@ theorem endpointCallWithCapsOnCore_caller_not_runnable
 whatever capabilities it transfers.
 
 The rendezvous deschedules the caller; the donation leg writes no scheduler
-slot at all (`applyCallDonationOnCore_runQueue_current_eq`); and the
-priority-inheritance walk migrates buckets of threads already queued and
-touches no `current` slot (§1).  So the caller comes out of the chain exactly
+slot at all (`applyCallDonationOnCore_runQueue_current_eq`).  So the caller comes out of the chain exactly
 as the rendezvous left it. -/
 theorem endpointCallCrossCoreDispatch_caller_not_runnable
     (epId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -172,9 +144,9 @@ theorem endpointCallCrossCoreDispatch_caller_not_runnable
           have hW := endpointCallWithCapsOnCore_caller_not_runnable epId caller payload
             executingCore st stW summaryW sgiW hWc
           simp only at hStep
-          -- The donation / PIP tail either returns `stW` unchanged or extends it.
+          -- The donation tail either returns `stW` unchanged or extends it.
           split at hStep
-          · -- a receiver was waiting: the donation + PIP legs run
+          · -- a receiver was waiting: the donation leg runs
             rename_i receiverTid _
             split at hStep
             · split at hStep

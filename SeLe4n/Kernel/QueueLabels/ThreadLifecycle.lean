@@ -62,7 +62,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
       exact S7.trans (of_frame (RecordsStep.suspendRescheduleOnCore S7.invExt hStep))
 
-/-- The resume's ready mark: the restore, then the thread state and boost. -/
+/-- The resume's ready mark: the restore, then the thread state. -/
 theorem resumeReadyMidState (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (Lifecycle.Suspend.resumeReadyMidState st t) := by
   have S := restoreToReadyStaging st t false hInv

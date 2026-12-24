@@ -95,8 +95,8 @@ theorem scheduleLocalSuccessorFrom_coversWrites (S : LockSet) (e : CoreId)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
     footprintCoversWrites S post
-      (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+      (CoreDispatch.scheduleLocalSuccessorFrom caller? post e) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -120,8 +120,8 @@ theorem dropReturnedContextCaller_coversWrites (S : LockSet) (e : CoreId) (retur
 theorem dispatchVacatedCore_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.dispatchVacatedCore st e) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    footprintCoversWrites S st (CoreDispatch.dispatchVacatedCore st e) := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact footprintCoversWrites_refl S st
   · split
@@ -134,8 +134,8 @@ its idle thread, or preempts and vacates it — both on the executing core. -/
 theorem deferResidentElsewhere_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.deferResidentElsewhere st e) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    footprintCoversWrites S st (CoreDispatch.deferResidentElsewhere st e) := by
+  unfold CoreDispatch.deferResidentElsewhere
   split
   · rename_i tid _
     have hR : footprintCoversWrites S st (restoreIncomingContextOnCore st e tid) :=
@@ -169,15 +169,15 @@ the released thread's queue core writes only that core's reschedule flag. -/
 theorem settleResidencyOnCore_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
-    footprintCoversWrites S st (PriorityInheritance.settleResidencyOnCore st e) := by
-  unfold PriorityInheritance.settleResidencyOnCore
+    footprintCoversWrites S st (CoreDispatch.settleResidencyOnCore st e) := by
+  unfold CoreDispatch.settleResidencyOnCore
   exact footprintCoversWrites_trans S
     (footprintCoversWrites_trans S (dispatchVacatedCore_coversWrites S e st hTable hRun)
       (deferResidentElsewhere_coversWrites S e _ hTable hRun))
     (footprintCoversWrites_trans S (footprintCoversWrites_of_objects_scheduler_eq S rfl rfl)
       (footprintCoversWrites_of_objects_reschedule_eq S
-        (PriorityInheritance.pokeReleasedResident_objects _ _ _ _)
-        (PriorityInheritance.pokeReleasedResident_scheduler _ _ _ _)))
+        (CoreDispatch.pokeReleasedResident_objects _ _ _ _)
+        (CoreDispatch.pokeReleasedResident_scheduler _ _ _ _)))
 
 /-- WS-ZA ZA6.7: **the activation is covered by every footprint naming the table
 write lock.**  It writes the executing core's current thread and the context its
@@ -204,8 +204,8 @@ theorem syscallCommitTail_coversWrites (S : LockSet) (e : CoreId) (returnable : 
     (hRun : (LockKey.runQueue e, AccessMode.write) ∈ S.pairs) :
     footprintCoversWrites S post
       (Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance
-        (activateThreadOnCore (PriorityInheritance.settleResidencyOnCore
-          (PriorityInheritance.scheduleLocalSuccessorFrom caller?
+        (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
+          (CoreDispatch.scheduleLocalSuccessorFrom caller?
             (dropReturnedContextCaller returnable caller?
               (Architecture.stageCallerReturnFor caller? post e o) e) e) e) e))) :=
   footprintCoversWrites_trans S
@@ -304,7 +304,6 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
   revert hB
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hB
@@ -484,7 +483,6 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
   revert hB hne
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hB hne
@@ -595,7 +593,6 @@ theorem replyRecvTransferThenR_refused_confinedToCores
   simp only [replyRecvReplyTransfer_eq_receiveTransferCaps]
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   unfold endpointReplyRecvAnsweringBodyThenR
@@ -670,7 +667,6 @@ theorem replyRecvTransferThenR_refused_replenishQueueOnCore_ne
   revert hne
   generalize replyRecvCallerFaultAnswer? st prevCaller label msg = a
   generalize replyRecvLegMessage a msg = m
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   generalize (if a.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
   intro hne
@@ -2589,14 +2585,14 @@ theorem perCoreTimerTickEntryTail_coversWrites (st : SystemState) (coreId : UInt
     footprintCoversWrites
       ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
         timerTickOnCoreCompleteLockSet_keys_nodup _⟩
-      st (activateThreadAt (PriorityInheritance.settleResidencyAt
+      st (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run st).2 coreId) coreId) := by
   have hTable : (LockKey.objStore, AccessMode.write) ∈
       timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩ := List.mem_cons_self
   have hRun : (LockKey.runQueue ⟨coreId.toNat, h⟩, AccessMode.write) ∈
       timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩ :=
     List.mem_cons_of_mem _ (List.mem_append_left _ (mem_allCoreRunQueueLockSegment _))
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [Concurrency.coreIdOfUInt64?_eq_some coreId h]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (perCoreTimerTickStepWithClockAdvance_coversWrites st coreId h)
@@ -2610,14 +2606,14 @@ theorem perCoreRescheduleEntryTail_coversWrites (st : SystemState) (coreId : UIn
     footprintCoversWrites
       ⟨handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩,
         switchToThreadOnCoreLockSet_keys_nodup _⟩
-      st (activateThreadAt (PriorityInheritance.settleResidencyAt
+      st (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run st).2 coreId) coreId) := by
   have hTable : (LockKey.objStore, AccessMode.write) ∈
       handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩ := List.mem_cons_self
   have hRun : (LockKey.runQueue ⟨coreId.toNat, h⟩, AccessMode.write) ∈
       handleRescheduleSgiOnCoreLockSet ⟨coreId.toNat, h⟩ :=
     List.mem_cons_of_mem _ List.mem_cons_self
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [Concurrency.coreIdOfUInt64?_eq_some coreId h]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (perCoreRescheduleStep_coversWrites st coreId h)
@@ -2633,11 +2629,11 @@ theorem interruptEntryTail_coversWrites (st : SystemState)
     (coreId intId : UInt64)
     (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c) (S : LockSet)
     (hInv : st.objects.invExt) (hS : declaredLockSetForInterrupt coreId intId st = some S) :
-    footprintCoversWrites S st (activateThreadAt (PriorityInheritance.settleResidencyAt
+    footprintCoversWrites S st (activateThreadAt (CoreDispatch.settleResidencyAt
       ((interruptBracket coreId intId).run st).2 coreId) coreId) := by
   have hTable := declaredLockSetForInterrupt_objStore hS
   have hRun := declaredLockSetForInterrupt_runQueue hS c hc
-  unfold activateThreadAt PriorityInheritance.settleResidencyAt
+  unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [hc]
   exact footprintCoversWrites_trans _
     (footprintCoversWrites_trans _ (interruptEntryStep_coversWrites coreId intId st S hInv hS)

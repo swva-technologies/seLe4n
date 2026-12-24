@@ -22,7 +22,7 @@ FP/SIMD access and the syscall) is a records stage: the trap-frame save, the ste
 itself, the local scheduling point, the residency settlement and the ledger
 drains, each a stage.  The timer, reschedule and FP/SIMD entries read no
 premise.  The interrupt's bound signal and the fault deliveries read the
-reply-waiter queues' own premises, the reachable state and the running thread,
+reachable state and the running thread,
 off the state the step runs from, as the delete's coverage reads its bundle
 there (`syscallDispatchEntryState_preserves_residentsHaveTcbs`).
 -/
@@ -133,7 +133,7 @@ end RecordsStage
 ends with. -/
 theorem RecordsStage.entryTail (st : SystemState) (coreId : UInt64) :
     RecordsStage st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt st coreId) coreId))) :=
+      (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.settleResidencyAt st coreId h).trans
     (RecordsStage.of_frameK fun h => RecordsFrame.activateThreadAt _ coreId h)).trans
     (RecordsStage.of_frameK fun h => RecordsFrame.clearLedgers _ h)
@@ -145,7 +145,7 @@ save, the tick, the residency settlement, the activation and the ledger drains. 
 theorem perCoreTimerTickEntryState_recordsStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     RecordsStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans
@@ -156,7 +156,7 @@ core's first entry is this one). -/
 theorem perCoreRescheduleEntryState_recordsStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     RecordsStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans
@@ -167,7 +167,7 @@ theorem perCoreRescheduleEntryState_recordsStage (coreId : UInt64)
 theorem fpAccessEntryState_recordsStage (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) :
-    RecordsStage st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    RecordsStage st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   refine (RecordsStage.of_frameK fun h =>
     RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans ?_
@@ -201,7 +201,7 @@ theorem interruptEntryState_recordsStage (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hR : ipcReachable (Concurrency.saveCapturedTrapFrameAt st coreId frame)) :
     RecordsStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans
@@ -226,66 +226,35 @@ theorem CallerReady.updateTcb {st : SystemState} {t u : SeLe4n.ThreadId} {f : TC
     exact ⟨f tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp this, by rw [hf]; exact hR⟩
   · exact ⟨tcb, by rw [SystemState.updateTcb_objects_ne st u f t.toObjId hEq hInv]; exact hT, hR⟩
 
-/-- **The fault delivery keeps the reply-waiter queues**, for a faulting thread
-`.ready` in IPC: it waits on no server, and no receive queue it meets has it at
-the head. -/
-theorem faultDeliverOnCore_preserves_replyWaitersConsistent_of_ready {st : SystemState}
-    {tid : SeLe4n.ThreadId} {f : Fault} {fctx : FaultContext} {c : CoreId}
-    (hI : st.objects.invExt) (hC : st.replyWaitersConsistent) (hQ : queueHeadBlockedConsistent st)
-    (hRd : CallerReady st tid) : (faultDeliverOnCore st tid f fctx c).1.replyWaitersConsistent :=
-  faultDeliverOnCore_preserves_replyWaitersConsistent st tid f fctx c hI hC
-    hRd.serverFree
-    (fun eid ep r hE hH => ⟨(fun hEq => by
-        subst hEq
-        obtain ⟨tcb, hT, hR⟩ := hRd
-        have := (hQ eid ep r tcb hE hT).1 hH
-        rw [hR] at this; cases this),
-      receiveHead_serverFree hQ hE hH⟩)
-
 /-- **The register spill, then the flow-checked delivery, keep the records**, for
-a faulting thread `.ready` in IPC and any fault context: the spill writes its
+any faulting thread and any fault context: the spill writes its
 registers alone.  The fault entries and the syscall's capability fault each
 deliver this way. -/
 theorem RecordsStage.faultDeliverAfterSpill (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (w : FaultRegisterWindow) (fctx : FaultContext) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (hQ : queueHeadBlockedConsistent st) (hRd : CallerReady st tid) :
+    (tid : SeLe4n.ThreadId) (hQ : queueHeadBlockedConsistent st) :
     RecordsStage st (faultDeliverOnCoreChecked lctx (writeFaultRegistersToTcb st tid w) tid f
       fctx c).1 := fun hK => by
   have hI := KernelRecords.objects_invExt hK
   have S1 := RecordsStep.writeFaultRegistersToTcb st tid w hI
   have hQ1 : queueHeadBlockedConsistent (writeFaultRegistersToTcb st tid w) :=
     queueHeadBlockedConsistent_updateTcb_of_ipcState_eq _ _ _ hI (fun _ => rfl) hQ
-  have hRd1 : CallerReady (writeFaultRegistersToTcb st tid w) tid :=
-    hRd.updateTcb hI (fun _ => rfl)
-  have hC1 : (writeFaultRegistersToTcb st tid w).replyWaitersConsistent :=
-    hK.2.1.of_views (replyViews_updateTcb_eq _ _ hI fun _ => rfl)
-  refine RecordsStage.of_step (S1.trans (RecordsStep.faultDeliverOnCoreChecked (ctx := lctx)
-    (t := tid) (f := f) (c := c) S1.invExt hQ1)) (fun _ => ?_) hK
-  have hSus : ∀ tf, (recordPendingFault (faultSuspendOnCore (writeFaultRegistersToTcb st tid w)
-      tid c) tid tf).replyWaitersConsistent := fun tf =>
-    hC1.of_views ((recordPendingFault_replyViews_eq _ _ _
-      (faultSuspendOnCore_preserves_objects_invExt _ _ _ S1.invExt)).trans
-      (faultSuspendOnCore_replyViews_eq _ _ _ S1.invExt))
-  unfold faultDeliverOnCoreChecked
-  split
-  · exact hSus _
-  · split
-    · exact faultDeliverOnCore_preserves_replyWaitersConsistent_of_ready S1.invExt hC1 hQ1 hRd1
-    · exact hSus _
+  exact RecordsStage.of_step (S1.trans (RecordsStep.faultDeliverOnCoreChecked (ctx := lctx)
+    (t := tid) (f := f) (c := c) S1.invExt hQ1)) hK
 
 /-- The fault entries' delivery: the spill, then the delivery with the context
 read off the spilled registers. -/
 theorem RecordsStage.faultDeliveredState (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (hQ : queueHeadBlockedConsistent st) (hRd : CallerReady st tid) :
+    (tid : SeLe4n.ThreadId) (hQ : queueHeadBlockedConsistent st) :
     RecordsStage st (_root_.SeLe4n.Kernel.faultDeliveredState lctx st f ectx w c tid) :=
-  faultDeliverAfterSpill lctx st f w _ c tid hQ hRd
+  faultDeliverAfterSpill lctx st f w _ c tid hQ
 
 /-- The fault delivery both fault entries share: a vacated core's dispatch, or
 the delivery and the core's own scheduling point. -/
 theorem RecordsStage.faultEntryDeliver (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
-    (hQ : queueHeadBlockedConsistent st) (hCR : CurrentReady st) :
+    (hQ : queueHeadBlockedConsistent st) :
     RecordsStage st (_root_.SeLe4n.Kernel.faultEntryDeliver lctx st f ectx w c).2 := by
   unfold _root_.SeLe4n.Kernel.faultEntryDeliver
   split
@@ -294,62 +263,60 @@ theorem RecordsStage.faultEntryDeliver (lctx : LabelingContext) (st : SystemStat
     dsimp only
     split
     · exact refl _
-    · exact (faultDeliveredState lctx st f ectx w c tid hQ (hCR c tid hTid)).trans
+    · exact (faultDeliveredState lctx st f ectx w c tid hQ).trans
         (of_frameK fun h => RecordsFrame.scheduleLocalSuccessorFrom _ _ c h)
 
 theorem RecordsStage.faultEntryStep (lctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64)
-    (hQ : queueHeadBlockedConsistent st) (hCR : CurrentReady st) :
+    (hQ : queueHeadBlockedConsistent st) :
     RecordsStage st (_root_.SeLe4n.Kernel.faultEntryStep lctx st ectx w coreId).2 := by
   unfold _root_.SeLe4n.Kernel.faultEntryStep
   split
   · split
     · split
       · exact refl _
-      · exact faultEntryDeliver lctx st _ ectx w _ hQ hCR
+      · exact faultEntryDeliver lctx st _ ectx w _ hQ
     · exact refl _
   · exact refl _
 
 theorem RecordsStage.unknownSyscallEntryStep (lctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64)
-    (hQ : queueHeadBlockedConsistent st) (hCR : CurrentReady st) :
+    (hQ : queueHeadBlockedConsistent st) :
     RecordsStage st (_root_.SeLe4n.Kernel.unknownSyscallEntryStep lctx st ectx w coreId).2 := by
   unfold _root_.SeLe4n.Kernel.unknownSyscallEntryStep
   split
   · split
-    · exact faultEntryDeliver lctx st _ (unknownSyscallContext ectx) w _ hQ hCR
+    · exact faultEntryDeliver lctx st _ (unknownSyscallContext ectx) w _ hQ
     · exact refl _
   · exact refl _
 
 /-- **The fault entry's committed state keeps the records**, from the queue
-heads and the running threads of the state the step runs from. -/
+heads of the state the step runs from. -/
 theorem faultEntryState_recordsStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState)
-    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)))
-    (hCR : CurrentReady (Concurrency.saveCapturedTrapFrameAt st coreId (some frame))) :
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId (some frame))) :
     RecordsStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep lctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h =>
     RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) h).trans
-    (RecordsStage.faultEntryStep lctx _ ectx w coreId hQ hCR)).trans (RecordsStage.entryTail _ coreId)
+    (RecordsStage.faultEntryStep lctx _ ectx w coreId hQ)).trans (RecordsStage.entryTail _ coreId)
 
 /-- **The unknown-syscall entry's committed state keeps the records.** -/
 theorem unknownSyscallEntryState_recordsStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState)
-    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)))
-    (hCR : CurrentReady (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))) :
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))) :
     RecordsStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep lctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h =>
     RecordsFrame.saveCapturedSyscallFrameAt st coreId (some frame) h).trans
-    (RecordsStage.unknownSyscallEntryStep lctx _ ectx w coreId hQ hCR)).trans
+    (RecordsStage.unknownSyscallEntryStep lctx _ ectx w coreId hQ)).trans
     (RecordsStage.entryTail _ coreId)
 
 end SeLe4n.Kernel

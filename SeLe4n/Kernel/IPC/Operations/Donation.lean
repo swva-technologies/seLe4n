@@ -8,7 +8,8 @@
 -/
 
 import SeLe4n.Kernel.IPC.DualQueue.Transport
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.IPC.Operations.Donation.Primitives
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
@@ -71,27 +72,8 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 -- Z7: Donation-aware IPC operation wrappers (transport-dependent subset)
 -- ============================================================================
 
--- **WS-RR RR8.12 follow-on (`v0.35.192`): `endpointCallWithDonation` is DELETED.**
---
--- Z7's single-core donation-aware Call — `endpointCall`, then
--- `applyCallDonation` on the handshake branch, then
--- `propagatePriorityInheritance` — superseded by `endpointCallCrossCoreDispatch`
--- (`IPC/CrossCore/EndpointCallDispatch.lean`), which is the same three steps in
--- the same order at their per-core forms (`endpointCallWithCapsOnCore`,
--- `applyCallDonationOnCore` with WS-RR RR2.7's replenishment migration, and
--- `propagatePipChainCrossCore`) and which is what the live `.call` arm
--- dispatches.
---
--- Unlike the single-core reference transitions this tree deliberately keeps, it
--- was pinned to its successor by **no** equivalence theorem — no
--- `_eq_single_on_bootCore` names it — and consumed by nothing: no live path, no
--- theorem, no suite, no gate.  A single-core form kept as a reference earns its
--- place by being tied to the cross-core one; this one was an orphan.
---
--- `endpointReplyWithDonation` below is **not** in that position and is kept: it
--- is the composite PR #895 review round 22 measured against the cross-core
--- dispatch, with `endpointReplyWithDonation_refuses_delegated_replier` pinning
--- the divergence in delegated authority that makes the two non-interchangeable.
+-- `endpointReplyWithDonation` is the single-core composite the cross-core
+-- dispatch (`endpointReplyCrossCoreDispatch`) is read beside.
 
 /-- Z7: Donation-aware endpointReply. Composes the standard `endpointReply`
 with post-reply SchedContext return from the server. -/
@@ -119,29 +101,15 @@ noncomputable def endpointReplyWithDonation
           match applyReplyDonation st' rid targetVtid with
           | .error e => .error e
           | .ok st'' =>
-            -- D4-M: Revert PIP — the client (target) is unblocked, so the replier's
-            -- pipBoost must be recomputed from remaining waiters. Propagate reversion
-            -- upward through the chain.
             .ok ((), st'')
       | none => .error (.invalidArgument 0)
-
--- **Audit IPC-2 (`v0.36.49`): `endpointReplyRecvWithDonation` is DELETED.**
---
--- The single-core donation-aware ReplyRecv (`endpointReplyRecv`, then
--- `applyReplyDonation`, then `revertPriorityInheritance`) had no caller: the live
--- `.replyRecv` arm runs `endpointReplyRecvOnCore` (`IPC/CrossCore/EndpointReplyRecv.lean`),
--- which pops the donation between the legs, installs the receive leg's
--- capabilities, re-donates on a new `Call` and hands off priority inheritance.
--- Like `endpointCallWithDonation` above it was tied to that live form by no
--- equivalence theorem and consumed by nothing but its own `_unfold` lemma, so it
--- was an orphan under this file's rule.
 
 -- ============================================================================
 -- AJ1-D (M-01): Decomposition lemmas for donation-aware wrappers
 -- ============================================================================
 
-/-- AJ1-D (M-01): `endpointReplyWithDonation` decomposes into the three-step
-sequence: `endpointReply` → `applyReplyDonation` → `revertPriorityInheritance`,
+/-- AJ1-D (M-01): `endpointReplyWithDonation` decomposes into the two-step
+sequence: `endpointReply` → `applyReplyDonation`,
 gated by a `replier.toValid?` shim that AN10-residual-1 deep-audit added to
 satisfy the `applyReplyDonation` typed signature.  The `none` arm is
 structurally unreachable under the AL7 dispatch-gate validators on
@@ -163,43 +131,6 @@ theorem endpointReplyWithDonation_unfold
              .ok ((), st'')
        | none => .error (.invalidArgument 0)) := by
   rfl
-
-/-- **WS-OD / PR #895 review round 22: this composite REFUSES a delegated
-reply-cap holder, and the live `.reply` operation does not.**
-
-`endpointReplyWithDonation` is the *single-core* donation-aware reply and has no
-production caller: the live `.reply` arm routes through
-`replyTransferOnCoreChecked` → `endpointReplyCrossCoreDispatch`, whose leg
-`endpointReplyOnCore` dropped the `replier == expected` gate for a stated reason
-(PR #822 review 6J-lYm — authority flows from *holding* the reply capability, and
-seL4-MCS reply caps are delegatable, so a copied or minted cap held by a
-different server is legitimate).  This composite still carries that gate, through
-the **bare** `endpointReply` it opens with.
-
-So the two live composites answer one question two ways, and this theorem is the
-half that has content — `endpointReplyCrossCoreDispatch_independent_of_replier`
-(`IPC/CrossCore/EndpointReplyDispatch.lean`) is the other.  Stated together they
-say the two are **not interchangeable**, which is what stops a coverage claim
-naming one from being read as a claim about the other: the frozen `.reply`
-mirror accepts a delegated replier, as the live spine does, and named this
-composite as its counterpart for three review rounds.
-
-The refusal is fail-*closed* (legitimate authority declined, never illegitimate
-authority admitted), so this is a divergence to record rather than a hole to
-plug; giving the question one answer is registered debt. -/
-theorem endpointReplyWithDonation_refuses_delegated_replier
-    (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (st : SystemState)
-    (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
-    (hRegs : msg.registers.size ≤ maxMessageRegisters)
-    (hTcb : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
-    (hDelegated : (replier == expected) = false) :
-    endpointReplyWithDonation replier target msg st = .error .replyCapInvalid := by
-  have hReply : endpointReply replier target msg st = .error .replyCapInvalid := by
-    unfold endpointReply
-    simp only [Nat.not_lt.mpr hRegs, if_false, hTcb, hIpc, Option.all_some,
-      hDelegated, Bool.false_eq_true, if_false]
-  simp only [endpointReplyWithDonation, hReply]
 
 -- ============================================================================
 -- WS-RR RR2.1 / RR2.2 — the cross-core call donation
@@ -697,7 +628,7 @@ theorem applyCallDonationOnCore_preserves_replenishQueueAffinityConsistent_smp
       hConsTo hConsFrom hHome
 
 -- ============================================================================
--- WS-RR RR2.20 — the PIP chain walk preserves the SM5.H affinity invariant
+-- WS-OD OD3.6 — the receive rendezvous' donation
 -- ============================================================================
 
 /-- **WS-OD OD3.6: seL4-MCS's `maybeDonateSchedContext`, asked once.**
@@ -803,7 +734,7 @@ Reads through `lookupTcb`, not `getTcb?`, because `lookupTcb` refuses a reserved
   match lookupTcb st dequeued with
   | some tcb =>
       match tcb.ipcState with
-      | .blockedOnReply _ _ => true
+      | .blockedOnReply _ => true
       | _                   => false
   | none => false
 
@@ -1117,7 +1048,7 @@ Stated over `getTcb?` because that is what the invariant surface reads;
 theorem rendezvousDequeuedCall_blockedOnReply (st : SystemState)
     (dequeued : SeLe4n.ThreadId) (h : rendezvousDequeuedCall st dequeued = true) :
     ∀ tcb, st.getTcb? dequeued = some tcb →
-      ∃ ep rt, tcb.ipcState = .blockedOnReply ep rt := by
+      ∃ ep, tcb.ipcState = .blockedOnReply ep := by
   unfold rendezvousDequeuedCall at h
   intro tcb hG
   cases hL : lookupTcb st dequeued with

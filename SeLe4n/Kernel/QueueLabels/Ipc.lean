@@ -119,10 +119,9 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
               · rename_i st5 hLink
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
                 have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
-                have W7 := QueueLabelsFrame.linkReplyWaiter _ caller receiver F6.invExt
                 exact ((((F1.trans S2).trans (.of_frame F3)).trans
-                  S4).trans ((QueueLabelsFrame.of_frame F5).trans ((QueueLabelsFrame.of_frame F6).trans
-                  W7))).growAt _ _
+                  S4).trans ((QueueLabelsFrame.of_frame F5).trans
+                  (QueueLabelsFrame.of_frame F6))).growAt _ _
       · split
         · exact refl hInv
         · rename_i receiver _tcb st1 hPop
@@ -233,7 +232,7 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
                   split
                   · rename_i st4 hRdy
                     have S4 := F3.trans (QueueLabelsFrame.storeTcbIpcStateAndMessage F3.invExt hRdy)
-                    exact (S4.trans (QueueLabelsFrame.linkReplyWaiter _ _ _ S4.invExt)).growAt _ _
+                    exact (S4).growAt _ _
                   · exact refl hInv
           · split
             · exact refl hInv

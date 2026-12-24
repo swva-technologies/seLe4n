@@ -10,7 +10,7 @@ import SeLe4n.Kernel.IPC.Invariant.ReplyHolderCancelHeads
 
 WS-SX SX4.  A receive that names a busy reply object first cancels the reply's
 holder as seL4-MCS `cancelIPC` and the suspend do (`cancelReplyHolder`): the IPC
-teardown and boost revert, which are run-queue stages, then the `Inactive`
+teardown, which is a run-queue stage, then the `Inactive`
 write.  The holder is blocked, so no core runs it and no run queue holds it;
 the write touches no placement.  The endpoint heads stay wakeable after it, and
 every other thread stays active.

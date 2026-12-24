@@ -65,27 +65,13 @@ theorem replyRecvCallerFaultAnswer?_of_fault (st : SystemState) (c : SeLe4n.Thre
   rw [hT]
   simp only [hPF]
 
-/-- The reply leg's writes with no message to a caller recording no server
-(`storeReplyLeg` at `IpcMessage.empty`), written out as
-`storeFaultReplyRendezvous` is, so the empty message the woken thread holds is
-the one constant cell (`storeFaultReplyLeg_eq`). -/
-@[noinline] def storeFaultReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : SystemState :=
-  let s1 := st.updateTcb c faultReplyReceiverTcb
-  let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
-    (fun t => { t with replyObjectCode := 0 })
-
-theorem storeFaultReplyLeg_eq (st : SystemState) (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
-    storeFaultReplyLeg st c rid = storeReplyLeg st c rid IpcMessage.empty := rfl
-
 /-- The fault reply's leg keeps the donation chain: it is `storeReplyLeg` at
 the empty message (`storeFaultReplyLeg_eq`), whose chain theorem it inherits. -/
 theorem storeFaultReplyLeg_preserves_donationChainWellFormed (st : SystemState)
     (c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (core : Concurrency.CoreId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
+    (hIpc : ct.ipcState = .blockedOnReply ep)
     (hRO : ct.replyObject = some rid)
     (hG : replyWakesInPlace st c ct rid = true)
     (hObjInv : st.objects.invExt) (hChain : donationChainWellFormed st) :

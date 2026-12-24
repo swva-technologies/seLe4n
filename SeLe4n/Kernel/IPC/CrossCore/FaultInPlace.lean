@@ -975,23 +975,21 @@ that applies it holds the empty message as a constant rather than taking it as
 an argument and building its `some` cell. -/
 def faultReplyReceiverTcb (t : TCB) : TCB := callReceiverTcb IpcMessage.empty t
 
-/-- The reply's writes with no message (`storeReplyRendezvous` at
+/-- The reply's writes with no message (`storeReplyLeg` at
 `IpcMessage.empty`), written out so the empty message the woken thread holds is
 the one constant cell, never a `some` built per reply
-(`storeFaultReplyRendezvous_eq`). -/
-@[noinline] def storeFaultReplyRendezvous (st : SystemState) (c server : SeLe4n.ThreadId)
+(`storeFaultReplyLeg_eq`). -/
+@[noinline] def storeFaultReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := st.updateTcb c faultReplyReceiverTcb
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  let s3 := ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId
-      replyConsumedObject).updateTcb c
+  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
-  s3.unlinkReplyWaiter c server
 
-theorem storeFaultReplyRendezvous_eq (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeFaultReplyLeg_eq (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) :
-    storeFaultReplyRendezvous st c server rid =
-      storeReplyRendezvous st c server rid IpcMessage.empty := rfl
+    storeFaultReplyLeg st c rid =
+      storeReplyLeg st c rid IpcMessage.empty := rfl
 
 /-- Reply word `i` of a fault reply, or the faulted thread's own `fallback` past
 the `n` words the reply supplied (`replyWordOr`): word `i + off` of the layout's
@@ -1098,56 +1096,5 @@ theorem wordAt_regMessageRegs (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe
   rw [← Architecture.regMessageRegs_word]
   unfold wordAt wordOf
   cases (Architecture.regMessageRegs layout rf)[i]? <;> rfl
-
-/-- **The `.reply` arm's fault answer, in place**: the reply's writes with no
-message (`storeFaultReplyRendezvous`), the server's priority walk, then the
-fault answer (`performFaultAnswer`) from the reply's own registers. -/
-@[noinline] def performFaultReplyAnswer (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (kind label : Nat)
-    (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (n : Nat) : SystemState :=
-  performFaultAnswer (storeFaultReplyRendezvous st c server rid) c kind label
-    ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
-
-/-- **The fault reply, in place**: a reply to a thread blocked on it carrying a
-fault, every write in its slot (`replyWakesInPlace`), is seL4's
-`handleFaultReply`: the specification's fault branch (`faultReplyOnCore`)
-commits `performFaultReplyAnswer`'s state, the reply's words read from the
-layout's message registers. -/
-theorem faultReplyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
-    (msg : IpcMessage) (grant : Bool) (core : CoreId)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hSRes : server.isReserved = false)
-    (hG : replyWakesAnyInPlace st c rid = true)
-    (hF : ct.faultWords.isFault = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
-        st keep =
-      .ok ((), performFaultReplyAnswer st c server rid ct.faultKind mi.label ct.faultIp
-        ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-        ct.faultX6 ct.faultX7 layout rf (min mi.length layout.msgRegs.size)) := by
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨tf, hPF⟩ : ∃ tf, ct.pendingFault = some tf :=
-    Option.isSome_iff_exists.mp (by rw [TCB.pendingFault_isSome]; exact hF)
-  have hHas : threadHasPendingFault st c = true := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
-  obtain ⟨sgi, hD⟩ := replyDispatch_inPlace st replier c server ct ep rid IpcMessage.empty core
-    (by simp [IpcMessage.empty]) hT hIpc hRO hSRes hG keep
-  unfold replyTransferOnCoreChecked
-  rw [hHas]
-  simp only [↓reduceIte]
-  unfold faultReplyOnCore
-  rw [hTc]
-  simp only [hPF, hD]
-  unfold performFaultReplyAnswer
-  rw [faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF mi _ layout rf
-    (min mi.length layout.msgRegs.size) 0
-    (by simp only [Architecture.regMessageRegs, Array.size_map])
-    (fun i _ => wordAt_regMessageRegs layout rf i)]
-  rfl
 
 end SeLe4n.Kernel

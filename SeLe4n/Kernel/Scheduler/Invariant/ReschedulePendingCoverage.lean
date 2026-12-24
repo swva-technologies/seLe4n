@@ -10,7 +10,8 @@
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
@@ -39,7 +40,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId SgiKind allCores numCores)
-open SeLe4n.Kernel.PriorityInheritance (crossCoreSgiBody currentSlotChangeSgis
+open SeLe4n.Kernel.CoreDispatch (crossCoreSgiBody currentSlotChangeSgis
   computeCrossCoreSgis)
 
 /-- A thread's effective scheduling key as the diff compares it: the effective
@@ -541,7 +542,7 @@ theorem currentSlotChangeSgis_staled {pre post : SystemState} {e c : CoreId} {k 
     (h : (c, k) ∈ currentSlotChangeSgis pre post e) :
     c ≠ e ∧ ¬ coreDecisionUnstaled pre post c := by
   obtain ⟨hne, hChanged⟩ :=
-    PriorityInheritance.currentSlotChangeSgis_not_execCore pre post e c k h
+    CoreDispatch.currentSlotChangeSgis_not_execCore pre post e c k h
   exact ⟨hne, fun hU => hChanged hU.2.1⟩
 
 /-- **The diff's cores are flagged.**  On a covering step, every core the
@@ -556,7 +557,7 @@ theorem computeCrossCoreSgis_core_flagged_of_covers {e : CoreId} {pre post : Sys
   have hSub := Concurrency.dedupCrossCoreSgis_subset _ (c, k) hMem
   have hStaled : c ≠ e ∧ ¬ coreDecisionUnstaled pre post c := by
     rcases List.mem_append.mp hSub with hObj | hSlot
-    · obtain ⟨oid, hBody⟩ := PriorityInheritance.exists_of_mem_objectRuleSgis hObj
+    · obtain ⟨oid, hBody⟩ := CoreDispatch.exists_of_mem_objectRuleSgis hObj
       exact crossCoreSgiBody_some_staled (hId oid) hBody
     · exact currentSlotChangeSgis_staled hSlot
   rcases hCov c hStaled.1 with hFlag | hU
@@ -583,24 +584,24 @@ theorem computeCrossCoreSgis_mem_flags_of_covers {e : CoreId} {pre post : System
 
 /-! ### Key frames -/
 
-/-- A TCB rewrite that keeps the four fields the effective key reads and the
+/-- A TCB rewrite that keeps the three fields the effective key reads and the
 binding budget eligibility reads. -/
 def schedKeyFieldsEq (a b : TCB) : Prop :=
   b.priority = a.priority ∧ b.deadline = a.deadline ∧
-    b.schedContextBinding = a.schedContextBinding ∧ b.pipBoost = a.pipBoost ∧
+    b.schedContextBinding = a.schedContextBinding ∧
     b.domain = a.domain
 
 theorem schedKeyFieldsEq_ipcState (a : TCB) (s : ThreadIpcState) :
-    schedKeyFieldsEq a (a.setIpcState s) := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    schedKeyFieldsEq a (a.setIpcState s) := ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The effective key reads only the thread's own key fields (WS-SX SX6.4: a
 scheduling context carries no part of it). -/
 theorem resolveEffectivePrioDeadline_congr {st st' : SystemState} {a b : TCB}
     (hK : schedKeyFieldsEq a b) :
     resolveEffectivePrioDeadline st' b = resolveEffectivePrioDeadline st a := by
-  obtain ⟨hP, hD, -, hPip, -⟩ := hK
+  obtain ⟨hP, hD, -, -⟩ := hK
   unfold resolveEffectivePrioDeadline
-  rw [hP, hD, hPip]
+  rw [hP, hD]
 
 /-- The full key agrees when the two-component key and the domain do. -/
 theorem effectiveSchedParams_eq_of {st st' : SystemState} {a b : TCB}
@@ -626,7 +627,7 @@ theorem effectiveSchedParams_eq_of {st st' : SystemState} {a b : TCB}
 theorem effectiveSchedParams_congr {st st' : SystemState} {a b : TCB}
     (hK : schedKeyFieldsEq a b) :
     effectiveSchedParams st' b = effectiveSchedParams st a :=
-  effectiveSchedParams_eq_of (resolveEffectivePrioDeadline_congr hK) hK.2.2.2.2
+  effectiveSchedParams_eq_of (resolveEffectivePrioDeadline_congr hK) hK.2.2.2
 
 /-- Budget eligibility reads the binding and the contexts' budget signs alone. -/
 theorem hasSufficientBudget_congr {st st' : SystemState} {a b : TCB}
@@ -725,7 +726,7 @@ theorem schedKeyView_rewriteObject_tcb {st : SystemState} {tid : SeLe4n.ThreadId
     cases st.getTcb? t with
     | none => rfl
     | some x => simp only [Option.map_some, effectiveSchedParams_congr (st := st)
-                  (⟨rfl, rfl, rfl, rfl, rfl⟩ : schedKeyFieldsEq x x)]
+                  (⟨rfl, rfl, rfl, rfl⟩ : schedKeyFieldsEq x x)]
 
 /-! ### Coverage from frames -/
 
@@ -1222,9 +1223,9 @@ input too).  A scheduling context contributes whether budget is left
 (`hasSufficientBudget`); WS-SX SX6.4: no part of the key. -/
 def keyInputsOf : Option KernelObject →
     Option ((SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding ×
-      Option SeLe4n.Priority × SeLe4n.DomainId × Nat) ⊕ Bool)
+      SeLe4n.DomainId × Nat) ⊕ Bool)
   | some (.tcb t) =>
-      some (.inl (t.priority, t.deadline, t.schedContextBinding, t.pipBoost, t.domain,
+      some (.inl (t.priority, t.deadline, t.schedContextBinding, t.domain,
         t.runCoreCode))
   | some (.schedContext sc) => some (.inr sc.budgetRemaining.isPositive)
   | _ => none
@@ -1277,7 +1278,6 @@ theorem keyInputsOf_eq_of_offRunLinks {a b : Option KernelObject}
         simp only [keyInputsOf, hc, TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e,
           TCB.proj_eq_of_withoutRunLinks_eq TCB.deadline e,
           TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding e,
-          TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost e,
           TCB.proj_eq_of_withoutRunLinks_eq TCB.domain e]
       · have hNot : ∀ t', o' ≠ .tcb t' := fun t' h => ht ⟨t', h⟩
         rw [KernelObject.withoutRunLinks_eq_self_of_not_tcb hNot] at hw
@@ -1301,16 +1301,6 @@ theorem keyInputsEq_of_objectsAgreeOffRunLinks {pre post : SystemState}
     (h : post.objectsAgreeOffRunLinks pre) (hRun : SystemState.RunCoresAgree post pre) :
     keyInputsEq pre post := fun oid =>
   keyInputsOf_eq_of_offRunLinks (h oid) (runCoreCode_eq_of_slot (hRun _))
-
-/-- WS-ZA ZA4.6: the reply-waiter links are no key input either. -/
-theorem keyInputsEq_of_objectsAgreeOffReplyLinks {pre post : SystemState}
-    (h : post.objectsAgreeOffReplyLinks pre) : keyInputsEq pre post := fun oid => by
-  have hv : ∀ x : Option KernelObject,
-      keyInputsOf (x.map KernelObject.withoutReplyLinks) = keyInputsOf x := by
-    intro x; rcases x with _ | o
-    · rfl
-    · cases o <;> rfl
-  rw [← hv post.objects[oid]?, h oid, hv]
 
 /-- WS-ZA ZA6.3: the release-queue links are no key input either. -/
 theorem keyInputsEq_of_objectsAgreeOffReleaseLinks {pre post : SystemState}
@@ -1349,11 +1339,11 @@ theorem keyInputsEq.runCoresAgree {pre post : SystemState} (h : keyInputsEq pre 
     | none => cases o <;> simp_all [keyInputsOf]
     | some o' => cases o <;> cases o' <;> simp_all [keyInputsOf]
 
-/-- A TCB's five key fields. -/
+/-- A TCB's four key fields. -/
 def tcbKeyFields (t : TCB) :
-    SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding × Option SeLe4n.Priority ×
+    SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding ×
       SeLe4n.DomainId :=
-  (t.priority, t.deadline, t.schedContextBinding, t.pipBoost, t.domain)
+  (t.priority, t.deadline, t.schedContextBinding, t.domain)
 
 /-- One slot's key inputs fix a TCB's key fields there. -/
 theorem getTcb?_keyFields_of_keyInputsOf {pre post : SystemState} {t : SeLe4n.ThreadId}
@@ -1428,8 +1418,7 @@ theorem effectiveSchedParams_congr_keyFields {st st' : SystemState} {a b : TCB}
     (hK : tcbKeyFields b = tcbKeyFields a) :
     effectiveSchedParams st' b = effectiveSchedParams st a := by
   simp only [tcbKeyFields, Prod.mk.injEq] at hK
-  obtain ⟨hP, hD, hB, hPip, hDom⟩ := hK
-  exact effectiveSchedParams_congr ⟨hP, hD, hB, hPip, hDom⟩
+  exact effectiveSchedParams_congr hK
 
 /-- Equal key inputs give equal keys for every thread. -/
 theorem schedKeyView_eq_of_keyInputsEq {pre post : SystemState} (h : keyInputsEq pre post)

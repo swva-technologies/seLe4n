@@ -20,7 +20,17 @@
 import SeLe4n.Kernel.IPC.Invariant.Structural
 import SeLe4n.Kernel.Architecture.Invariant
 import SeLe4n.Kernel.InformationFlow.Invariant.Composition
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersDispatch
+import SeLe4n.Kernel.Lifecycle.Invariant.CancellationQueueShape
+import SeLe4n.Kernel.IPC.CrossCore.Cancellation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
+import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
+import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 import SeLe4n.Kernel.SchedContext.Invariant.ContextLenders
 
 /-!
@@ -105,21 +115,14 @@ an invariant rather than a hypothesis wearing an invariant's name.
 **WS-ZA ZA4.5**: `runQueueRefined` joins them on the same terms.  Every core's
 run queue agrees with the run-queue links its threads carry, and every kernel
 entry keeps it: each one is a `RunQueueStage` (`IPC.Invariant.RunQueueAgreement`),
-so the agreement the dispatch reads is carried, not assumed.
-
-**WS-ZA ZA4.6**: `replyWaitersConsistent` joins them.  Every server's reply-waiter
-queue, linked through its waiters' TCBs, is exactly the threads reply-blocked on
-it, so priority inheritance reads its waiters off the links.  Each transition that
-links or unlinks a waiter, and each live IPC arm around it, keeps it
-(`IPC.CrossCore.ReplyWaitersPreservation`, `…Cancellation`, `…Dispatch`). -/
+so the agreement the dispatch reads is carried, not assumed. -/
 def ipcReachable (st : SystemState) : Prop :=
   ipcInvariantFull st ∧
   st.objects.invExt ∧
   allTimeoutBudgetsNone st ∧
   notificationWaiterConsistent st ∧
   donationChainWellFormed st ∧
-  st.runQueueRefined ∧
-  st.replyWaitersConsistent
+  st.runQueueRefined
 
 namespace ipcReachable
 
@@ -136,11 +139,7 @@ theorem donationChainWellFormed {st : SystemState} (h : ipcReachable st) :
     _root_.SeLe4n.Kernel.donationChainWellFormed st := h.2.2.2.2.1
 /-- WS-ZA ZA4.5: every core's run queue agrees with the threads' run-queue links. -/
 theorem runQueueRefined {st : SystemState} (h : ipcReachable st) : st.runQueueRefined :=
-  h.2.2.2.2.2.1
-/-- WS-ZA ZA4.6: every server's reply-waiter queue is consistent with its waiters. -/
-theorem replyWaitersConsistent {st : SystemState} (h : ipcReachable st) :
-    st.replyWaitersConsistent :=
-  h.2.2.2.2.2.2
+  h.2.2.2.2.2
 
 end ipcReachable
 
@@ -234,8 +233,8 @@ theorem readyThread_notBlockedOnReceive
 `hSenderNotReply` / `hCallerNotReply` hypothesis. -/
 theorem readyThread_notBlockedOnReply
     (tcb : TCB) (hReady : tcb.ipcState = .ready) :
-    ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt := by
-  intro ep rt h; rw [hReady] at h; cases h
+    ∀ ep, tcb.ipcState ≠ .blockedOnReply ep := by
+  intro ep h; rw [hReady] at h; cases h
 
 /-- WS-RR RR3.13: **nothing is donated by a `.ready` thread** — the
 `hNoDonationOwnedBy` hypothesis the reply bundles carry.
@@ -252,7 +251,7 @@ theorem readyThread_ownsNoDonation
       st.objects[tid.toObjId]? = some (.tcb tcb) →
       tcb.schedContextBinding ≠ .donated scId woken := by
   intro tid tcb scId hT hBind
-  obtain ⟨_, ownerTcb, hOwner, _, ep, rt, hBlk⟩ := hDOV tid tcb scId woken hT hBind
+  obtain ⟨_, ownerTcb, hOwner, _, ep, hBlk⟩ := hDOV tid tcb scId woken hT hBind
   rw [hTcb] at hOwner
   obtain rfl := KernelObject.tcb.inj (Option.some.inj hOwner)
   rw [hReady] at hBlk
@@ -359,8 +358,7 @@ Every conjunct is discharged from the empty boot object store, the IPC bundle
 through the architecture layer's `default_ipcInvariantFull`. -/
 theorem ipcReachable_default : ipcReachable (default : SystemState) := by
   refine ⟨Architecture.default_ipcInvariantFull, ?_, ?_,
-    default_notificationWaiterConsistent, ?_, SystemState.default_runQueueRefined,
-    SystemState.replyWaitersConsistent_of_idle fun k v hv => ?_⟩
+    default_notificationWaiterConsistent, ?_, SystemState.default_runQueueRefined⟩
   · exact default_allTablesInvExtK.1
   · intro tid tcb hTcb
     rw [SystemState.default_objects_getElem?] at hTcb
@@ -374,10 +372,6 @@ theorem ipcReachable_default : ipcReachable (default : SystemState) := by
     · intro scId sc hSc
       rw [SystemState.default_objects_getElem?] at hSc
       cases hSc
-  · -- WS-ZA ZA4.6: the empty boot store holds no thread, so no view.
-    unfold SystemState.replyViews SystemState.getObject? at hv
-    rw [SystemState.default_objects_getElem?] at hv
-    cases hv
 
 /-- **WS-RR RR8.16 (`v0.35.196`)**: and the labelled pack is inhabited too, under
 **every** labelling.
@@ -710,98 +704,6 @@ theorem donationChainWitness_wellFormed :
         · cases hR
 
 -- ============================================================================
--- §6  WS-ZA ZA4.6 — the live arms carry the reply-waiter queues
--- ============================================================================
-
-section ReplyWaiters
-
-open SeLe4n.Model.SystemState
-open SeLe4n.Kernel.Concurrency (CoreId)
-
-/-- A thread whose block names no server waits on no reply. -/
-theorem serverFree_of_tcb {st : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : st.objects[t.toObjId]? = some (.tcb tcb)) (hS : tcb.blockingServer? = none) :
-    ReplyViews.serverFree st.replyViews t := by
-  intro v hv
-  rw [replyViews_of_tcb hT] at hv
-  cases hv; exact hS
-
-/-- The head of a receive queue is blocked on the receive, so it waits on no
-server. -/
-theorem receiveHead_serverFree {st : SystemState} (hQ : queueHeadBlockedConsistent st)
-    {eid : SeLe4n.ObjId} {ep : Endpoint} {r : SeLe4n.ThreadId}
-    (hE : st.objects[eid]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r) :
-    ReplyViews.serverFree st.replyViews r := by
-  intro v hv
-  obtain ⟨t, hT, rfl⟩ := tcb_of_replyViews hv
-  have hR := (hQ eid ep r t hE hT).1 hH
-  simp only [TCB.replyView, TCB.blockingServer?, hR]
-
-/-- The head of a send queue is blocked on the send or the call, so it waits
-on no server. -/
-theorem sendHead_serverFree {st : SystemState} (hQ : queueHeadBlockedConsistent st)
-    {eid : SeLe4n.ObjId} {ep : Endpoint} {s : SeLe4n.ThreadId}
-    (hE : st.objects[eid]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s) :
-    ReplyViews.serverFree st.replyViews s := by
-  intro v hv
-  obtain ⟨t, hT, rfl⟩ := tcb_of_replyViews hv
-  rcases (hQ eid ep s t hE hT).2 hH with hS | hS <;>
-    simp only [TCB.replyView, TCB.blockingServer?, hS]
-
-/-- The head of a notification's wait queue is blocked on it, so it waits on
-no server. -/
-theorem notificationHead_serverFree {st : SystemState} (hN : notificationWaiterConsistent st)
-    {nid : SeLe4n.ObjId} {n : Notification} {w : SeLe4n.ThreadId}
-    (hG : st.getNotification? nid = some n) (hH : n.waitHead = some w) :
-    ReplyViews.serverFree st.replyViews w := by
-  obtain ⟨t, hT, hB⟩ := (hN.1 nid n ((getNotification?_eq_some_iff st nid n).1 hG)).2.1 w hH
-  exact serverFree_of_tcb hT (by simp only [TCB.blockingServer?, hB])
-
-/-- **The live call carries the reply-waiter queues**, its side conditions read
-off the reachable-state pack and the running caller. -/
-theorem endpointCallCrossCoreDispatch_preserves_replyWaitersConsistent_of_reachable
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (c : CoreId) (st : SystemState)
-    (hReach : ipcReachable st) (tcb : TCB) (hT : st.objects[caller.toObjId]? = some (.tcb tcb))
-    (hReady : tcb.ipcState = .ready) :
-    (endpointCallCrossCoreDispatch endpointId caller payload c
-      st).1.replyWaitersConsistent :=
-  have hI := hReach.ipcInvariantFull
-  endpointCallCrossCoreDispatch_preserves_replyWaitersConsistent endpointId caller payload
-    c st hReach.objects_invExt hReach.replyWaitersConsistent
-    (serverFree_of_tcb hT (by simp only [TCB.blockingServer?, hReady]))
-    (fun ep r hE hH => ⟨fun h => by
-        subst h
-        exact (readyThread_endpointQueueFresh st _ tcb hI.queueHeadBlockedConsistent
-          hI.endpointQueueTailBlockedConsistent hT hReady endpointId ep hE).2.2.1 hH,
-      receiveHead_serverFree hI.queueHeadBlockedConsistent hE hH⟩)
-
-/-- **The live send carries the reply-waiter queues**, likewise. -/
-theorem endpointSendDualWithCapsOnCore_preserves_replyWaitersConsistent_of_reachable
-    (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
-    (c : CoreId) (st : SystemState)
-    (hReach : ipcReachable st) (tcb : TCB) (hT : st.objects[sender.toObjId]? = some (.tcb tcb))
-    (hReady : tcb.ipcState = .ready) :
-    (endpointSendDualWithCapsOnCore endpointId sender payload c
-      st).1.replyWaitersConsistent :=
-  endpointSendDualWithCapsOnCore_preserves_replyWaitersConsistent endpointId sender payload
-    c st hReach.objects_invExt hReach.replyWaitersConsistent
-    (serverFree_of_tcb hT (by simp only [TCB.blockingServer?, hReady]))
-    (fun _ _ hE hH => receiveHead_serverFree hReach.ipcInvariantFull.queueHeadBlockedConsistent hE hH)
-
-/-- **Signal carries the reply-waiter queues**, its waiter read off the
-notification queue invariant. -/
-theorem notificationSignalOnCore_preserves_replyWaitersConsistent_of_reachable (nid : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) (hReach : ipcReachable st) :
-    (notificationSignalOnCore nid badge c st).1.replyWaitersConsistent :=
-  notificationSignalOnCore_preserves_replyWaitersConsistent nid badge c st hReach.objects_invExt
-    hReach.replyWaitersConsistent
-    (fun _ _ hG hH => notificationHead_serverFree hReach.notificationWaiterConsistent hG hH)
-
-end ReplyWaiters
-
-
--- ============================================================================
 -- §  The final-delete retire keeps the reachable state
 -- ============================================================================
 
@@ -894,46 +796,10 @@ theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.Co
     obtain ⟨a, hA, hAP⟩ := h.nextLinkReciprocal rid r above (back hR (fun _ e => by cases e)) hN
     exact ⟨a, keepReply hA (.inl (by rw [hAP]; rfl)), hAP⟩
 
-/-- **The retire keeps every thread's reply view but a quiescent thread's**:
-a key keeps its view, or loses an idle one — the retired thread's, which waits on
-no server and heads no queue. -/
-theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target finalWord : UInt64)
-    {st : SystemState} (hObjInv : st.objects.invExt) (k : SeLe4n.ObjId) :
-    (retireFinalObject ec target finalWord st).replyViews k = st.replyViews k ∨
-      ((retireFinalObject ec target finalWord st).replyViews k = none ∧
-        ∃ v, st.replyViews k = some v ∧ v.server = none ∧ v.headCode = 0) := by
-  unfold SystemState.replyViews SystemState.getObject?
-  rcases retireFinalObject_key ec target finalWord st hObjInv k with
-    e | ⟨-, hNT, hn | ⟨p, hp⟩⟩
-  · rw [e]; exact .inl rfl
-  · cases hk : st.objects[k]? with
-    | none => rw [hn]; exact .inl rfl
-    | some o => cases o with
-      | tcb t =>
-        obtain ⟨t', hT', -, -, hQ, -⟩ := threadRetirable_parts (hNT t hk)
-        rw [hk] at hT'; cases hT'
-        refine .inr ⟨by rw [hn]; rfl, t.replyView, rfl, threadQuiescent_blockingServer hQ, ?_⟩
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes hQ
-        exact h0
-      | _ => rw [hn]; exact .inl rfl
-  · rw [hp]
-    cases hk : st.objects[k]? with
-    | none => exact .inl rfl
-    | some o => cases o with
-      | tcb t =>
-        exfalso
-        rcases (retireFinalObject_frame ec target finalWord st hObjInv).2.2.2.2 k with
-          e | ⟨-, -, hn'⟩ | ⟨_, _, _, _, _, _, hP0, _, _⟩
-        · rw [e, hk] at hp; cases hp
-        · rw [hn'] at hp; cases hp
-        · rw [hk] at hP0; cases hP0
-      | _ => exact .inl rfl
-
 /-- **The final-delete retire keeps the reachable state** (`ipcReachable`): the
 IPC bundle (`retireFinalObject_preserves_ipcInvariantFull`), the store's
 invariant, the timeout budgets and run-queue links (it keeps every thread and
-the scheduler), the notification queues, the donation chains and the
-reply-waiter queues. -/
+the scheduler), the notification queues and the donation chains. -/
 theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
     (target finalWord : UInt64) {st : SystemState} (h : ipcReachable st) :
     ipcReachable (retireFinalObject ec target finalWord st) := by
@@ -949,9 +815,7 @@ theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
       h.donationChainWellFormed,
     SystemState.runQueueRefined_of_frame
       (fun c t => retireFinalObject_runLinkOn ec target finalWord hObjInv c t)
-      (by rw [hS]) (by rw [hS]) h.runQueueRefined,
-    SystemState.replyWaitersConsistent.of_views_erased
-      (retireFinalObject_replyViews ec target finalWord hObjInv) h.replyWaitersConsistent⟩
+      (by rw [hS]) (by rw [hS]) h.runQueueRefined⟩
 
 -- ============================================================================
 -- §  What the retire's own-link guards answer: an admitted object is named by none
@@ -1131,8 +995,7 @@ its own link (`tcbQueueLinkIntegrity`, `queuePPrevAgreesWithPrev`); a queue end,
 a notification waiter or a donation owner by its state, which is ready
 (`queueHeadBlockedConsistent`, `endpointQueueTailBlockedConsistent`,
 `notificationWaiterConsistent`, `donationOwnerValid`); a run-queue neighbour by
-its core code (`runQueueRefined.neighbour_queued`); a reply-waiter neighbour, a
-waiter or a server's queue head by its reply view (`replyWaitersConsistent`); a
+its core code (`runQueueRefined.neighbour_queued`); a
 notification's binding by its own (`notificationBindingReciprocal`); a reply's
 caller by its state (`replyCallerLinkage`); a context bound to it by its own
 binding (`schedContextBindingConsistent`). -/
@@ -1142,10 +1005,9 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     {k : SeLe4n.ObjId} {o : KernelObject}
     (hK : st.objects[k]? = some o) : objectNamesThread o x.word = false := by
   have hI := h.ipcInvariantFull
-  obtain ⟨-, -, -, hQN, hQP, -, -, -, hRC, -, -, hRWH, hSC, hSO, hBN, -⟩ :=
+  obtain ⟨-, -, -, hQN, hQP, -, -, -, hRC, hSC, hSO, hBN, -⟩ :=
     threadLinksQuiescent_codes hQ
   have hReady := threadLinksQuiescent_ipcState hQ
-  have hServ := threadLinksQuiescent_blockingServer hQ
   have hX : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb t) := hTx
   have isT : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb tt) →
       tt = t := fun e => by rw [hX] at e; cases e; rfl
@@ -1155,19 +1017,9 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
   have notBlocked : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? =
       some (.tcb tt) → ∀ s : ThreadIpcState, s ≠ .ready → tt.ipcState ≠ s := by
     intro tt e s hs hE; rw [isT e, hReady] at hE; exact hs hE.symm
-  have V := h.replyWaitersConsistent
-  have hVX : st.replyViews (SeLe4n.ThreadId.ofObjId x).toObjId = some t.replyView := by
-    unfold SystemState.replyViews; rw [SystemState.getObject?_eq_getElem, hX]; rfl
-  have serverOf : ∀ {s : SeLe4n.ThreadId}, ReplyViews.waiterOf st.replyViews (SeLe4n.ThreadId.ofObjId x) s →
-      False := by
-    intro s ⟨v, hv, hs⟩
-    rw [hVX] at hv; cases hv
-    simp only [TCB.replyView, hServ] at hs; cases hs
   cases o with
   | tcb u =>
     have hU : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb u) := hK
-    have hVK : st.replyViews (SeLe4n.ThreadId.ofObjId k).toObjId = some u.replyView := by
-      unfold SystemState.replyViews; rw [SystemState.getObject?_eq_getElem, hU]; rfl
     have f1 : SeLe4n.ThreadId.linkIs u.queueNextCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hP⟩ := hI.dualQueueSystemInvariant.linkIntegrity.1 _ u hU _ (decL e)
       rw [isT hB] at hP; unfold TCB.queuePrev at hP; rw [hQP] at hP; cases hP
@@ -1235,50 +1087,6 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
           rw [isT ((SystemState.getTcb?_eq_some_iff st _ tz).mp hTz), hRC] at hTzc
           simp only at hTzc
           omega
-    have waiterNe : ∀ {s : SeLe4n.ThreadId}, u.blockingServer? = some s →
-        ∃ vs l, ReplyViews.queue st.replyViews s vs l ∧ SeLe4n.ThreadId.ofObjId k ∈ l := by
-      intro s hs
-      obtain ⟨vs, hvs⟩ := V.2.1 _ u.replyView s hVK (by simpa [TCB.replyView])
-      obtain ⟨l, hq⟩ := V.1 s _ hvs
-      exact ⟨vs, l, hq, (hq.2.2.2 _).mpr ⟨_, hVK, by simpa [TCB.replyView]⟩⟩
-    have f6 : SeLe4n.ThreadId.linkIs u.replyWaiterNextCode ⟨x.word⟩ = false :=
-        Bool.eq_false_iff.mpr fun e => by
-      cases hs : u.blockingServer? with
-      | none =>
-        have := (V.2.2.1 _ u.replyView hVK (by simpa [TCB.replyView])).2
-        simp only [TCB.replyView] at this; simp [SeLe4n.ThreadId.linkIs, this] at e
-      | some s =>
-        obtain ⟨_, l, hq, hKl⟩ := waiterNe hs
-        have hXl := ReplyViews.chain_next_mem hq.1 hKl hVK (n := SeLe4n.ThreadId.ofObjId x)
-          (by simp only [TCB.replyView]; exact decL e)
-        exact serverOf ((hq.2.2.2 _).mp hXl)
-    have f7 : SeLe4n.ThreadId.linkIs u.replyWaiterPrevCode ⟨x.word⟩ = false :=
-        Bool.eq_false_iff.mpr fun e => by
-      cases hs : u.blockingServer? with
-      | none =>
-        have := (V.2.2.1 _ u.replyView hVK (by simpa [TCB.replyView])).1
-        simp only [TCB.replyView] at this; simp [SeLe4n.ThreadId.linkIs, this] at e
-      | some s =>
-        obtain ⟨vs, l, hq, hKl⟩ := waiterNe hs
-        by_cases hh : SeLe4n.ThreadId.ofLinkCode vs.headCode = some (SeLe4n.ThreadId.ofObjId k)
-        · have hCh := hq.1
-          rw [hh] at hCh
-          cases l with
-          | nil => cases hKl
-          | cons w l' =>
-            obtain ⟨hw, v, hv, hp, -⟩ := hCh
-            cases hw
-            rw [hVK] at hv; cases hv
-            simp only [TCB.replyView, decL e] at hp; cases hp
-        · obtain ⟨z, hz, hzP⟩ := ReplyViews.chain_prev_mem hq.1 hKl hVK hh
-          simp only [TCB.replyView, decL e] at hzP; cases hzP
-          exact serverOf ((hq.2.2.2 _).mp hz)
-    have f8 : SeLe4n.ThreadId.linkIs u.replyWaitersHeadCode ⟨x.word⟩ = false :=
-        Bool.eq_false_iff.mpr fun e => by
-      obtain ⟨l, hq⟩ := V.1 _ u.replyView hVK
-      have hCh := hq.1
-      simp only [TCB.replyView, decL e] at hCh
-      exact serverOf ((hq.2.2.2 _).mp (ReplyViews.chain_head_mem hCh))
     have f9 : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) =
         false := by
       cases g : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) with
@@ -1292,27 +1100,9 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
           unfold TCB.schedContextBinding
           simp only [SchedContextBinding.ofCodes, hScNz, hOwnNz, ↓reduceIte]
           rw [hOwnEq]; rfl
-        obtain ⟨-, ot, hO, -, ep, rt, hBl⟩ := hI.donationOwnerValid _ u _ _ hU hb
+        obtain ⟨-, ot, hO, -, ep, hBl⟩ := hI.donationOwnerValid _ u _ _ hU hb
         exact notBlocked hO _ (by intro e'; cases e') hBl
-    have f10 : (decide (6 ≤ u.ipcStateCode) && u.ipcReplierCode == x.word) = false :=
-        Bool.eq_false_iff.mpr fun e => by
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at e
-      have hn := UInt64.le_iff_toNat_le.mp e.1
-      simp only [UInt64.reduceToNat] at hn
-      have ne : ∀ k : UInt64, k.toNat < 6 → u.ipcStateCode ≠ k := fun k hk e' => by
-        rw [e'] at hn; omega
-      have hs : u.blockingServer? = some (SeLe4n.ThreadId.ofObjId x) := by
-        simp only [TCB.blockingServer?, TCB.ipcState, ThreadIpcState.ofCodes, ne 0 (by decide),
-          ne 1 (by decide), ne 2 (by decide), ne 3 (by decide), ne 4 (by decide), ne 5 (by decide),
-          ↓reduceIte, e.2]
-        rfl
-      obtain ⟨l, hq⟩ := V.1 _ t.replyView hVX
-      have hCh := hq.1
-      simp only [TCB.replyView, hRWH] at hCh
-      have hl := ReplyViews.chain_none hCh
-      have hKl := (hq.2.2.2 (SeLe4n.ThreadId.ofObjId k)).mpr ⟨_, hVK, by simpa [TCB.replyView]⟩
-      rw [hl] at hKl; cases hKl
-    simp only [objectNamesThread, f1, f2, f3, f4, f5, fRun, f6, f7, f8, f9, f10, Bool.or_false]
+    simp only [objectNamesThread, f1, f2, f3, f4, f5, fRun, f9, Bool.or_false]
   | endpoint ep =>
     have hHB := hI.queueHeadBlockedConsistent k ep _ t hK hX
     have hTB := hI.endpointQueueTailBlockedConsistent k ep _ t hK hX
@@ -1343,7 +1133,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     simp only [objectNamesThread, g1, g2, g3, Bool.or_false]
   | reply r =>
     have g : SeLe4n.ThreadId.linkIs r.callerCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
-      obtain ⟨tb, hB, -, ep, rt, hBl⟩ :=
+      obtain ⟨tb, hB, -, ep, hBl⟩ :=
         hI.replyCallerLinkage.1.2 (SeLe4n.ReplyId.ofObjId k) r _ hK (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
     simp only [objectNamesThread, g]

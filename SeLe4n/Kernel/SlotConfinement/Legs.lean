@@ -15,7 +15,8 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.API
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
@@ -39,9 +40,7 @@ to the empty set on the fail-closed arms.
 * §4 — the reply; §4a — the receive leg.
 * §5 — the cancellation: `descheduleThread` and the composed
   `cancelIpcBlockingOnCore`.
-* §5a — the priority-inheritance chain walk, and the union that bounds the
-  live `.call` arm: the walk re-buckets on each boosted server's *home*
-  core, so the below-API write sets do not bound the arm on their own.
+* §5a — the reschedule-pending flags, confined to no core.
 
 The `*_determineTargetCore_eq` facts a write set needs to name a core at
 the pre-state live beside their primitives in
@@ -54,7 +53,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- §1 The per-core scheduler primitives
 -- ============================================================================
@@ -291,37 +289,6 @@ theorem linkCallerReply_confinedToCores (caller : SeLe4n.ThreadId) (rid : SeLe4n
   observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
     (linkCallerReply_scheduler_eq st st' caller rid hStep)
     (linkCallerReply_machine_eq st st' caller rid hStep)
-
-/-- WS-ZA ZA4.6: a step that ends by linking a thread onto, or unlinking it from,
-a server's reply-waiter queue is confined where the step before it was: the link
-writes TCB reply links alone, no scheduler or machine slot. -/
-theorem observableSlotsConfinedToCores_then_linkReplyWaiter {st st' : SystemState}
-    {cs : List CoreId} (w s : SeLe4n.ThreadId) (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.linkReplyWaiter w s) cs :=
-  observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc)
-    (observableSlotsConfinedToCores.append h
-      (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-        (SystemState.linkReplyWaiter_scheduler st' w s)
-        (SystemState.linkReplyWaiter_machine st' w s)))
-
-theorem observableSlotsConfinedToCores_then_unlinkReplyWaiter {st st' : SystemState}
-    {cs : List CoreId} (w s : SeLe4n.ThreadId) (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.unlinkReplyWaiter w s) cs :=
-  observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc)
-    (observableSlotsConfinedToCores.append h
-      (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-        (SystemState.unlinkReplyWaiter_scheduler st' w s)
-        (SystemState.unlinkReplyWaiter_machine st' w s)))
-
-/-- WS-ZA ZA6.34: the same, for the unlink of a caller whose recorded server
-may be none (it is then on no queue, and nothing moves). -/
-theorem observableSlotsConfinedToCores_then_unlinkReplyWaiterOpt {st st' : SystemState}
-    {cs : List CoreId} (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (h : observableSlotsConfinedToCores st st' cs) :
-    observableSlotsConfinedToCores st (st'.unlinkReplyWaiterOpt w s?) cs := by
-  cases s? with
-  | none => exact h
-  | some s => exact observableSlotsConfinedToCores_then_unlinkReplyWaiter w s h
 
 theorem endpointQueueRemoveDual_confinedToCores (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
@@ -768,8 +735,7 @@ theorem endpointCallOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                       (linkServerStashedReply_confinedToCores caller recvTid st4 st5 hLink))
                     (removeRunnableOnCore_confinedToCores st5 caller executingCore))
                 rw [hT2, hT1, hRecv] at hChain
-                exact observableSlotsConfinedToCores_then_linkReplyWaiter caller recvTid
-                  (observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc) hChain)
+                exact observableSlotsConfinedToCores_mono (by intro c hc; simpa using hc) hChain
       · -- No-reply rendezvous: pop, deliver as a send's, wake the receiver on its
         -- home core, take the caller off its own core and write it `Inactive`.
         split
@@ -859,9 +825,8 @@ theorem endpointReplyOnCore_confinedToCores (replier target : SeLe4n.ThreadId)
           · next rid hReply =>
             split
             · next unit st2 hConsume =>
-              exact observableSlotsConfinedToCores_then_unlinkReplyWaiterOpt _ _
-                (observableSlotsConfinedToCores.append hPre
-                  (removeCallerReplyFrame_confinedToCores _ st2 target rid hConsume))
+              exact observableSlotsConfinedToCores.append hPre
+                (removeCallerReplyFrame_confinedToCores _ st2 target rid hConsume)
             · exact observableSlotsConfinedToCores_of_eq _ rfl
       · exact observableSlotsConfinedToCores_of_eq _ rfl
 
@@ -982,8 +947,7 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                   split
                   · next st4 hMsg =>
                     exact observableSlotsConfinedToCores_widen
-                      (observableSlotsConfinedToCores_then_linkReplyWaiter sender receiver
-                      (observableSlotsConfinedToCores.append
+                      ((observableSlotsConfinedToCores.append
                         (observableSlotsConfinedToCores.append hPopConf
                           (storeTcbIpcStateAndMessage_confinedToCores st1 st2 sender _ _ hIpc))
                         (observableSlotsConfinedToCores.append
@@ -1047,18 +1011,8 @@ theorem cancelIpcBlocking_confinedToCores (st : SystemState) (tid : SeLe4n.Threa
     (cancelIpcBlocking_scheduler_eq st tid tcb) (cancelIpcBlocking_machine_eq st tid tcb)
 
 -- ============================================================================
--- §5a SM5.F — the priority-inheritance chain walk
+-- §5a KSC-1 — the reschedule-pending flags
 -- ============================================================================
---
--- The below-API transitions above are *not* the whole live picture. The live
--- `.call` arm is `endpointCallCrossCoreDispatch`, which runs the transition and
--- then `applyCallDonation` + `propagatePipChainCrossCore`; the chain walk
--- re-buckets each boosted server's run queue **on that server's home core**, so
--- it can write cores the endpoint call's own write set does not name.
---
--- Leaving that out would make any claim about the live dispatch's write set
--- false, so the chain walk gets a write set of its own, by the same discipline:
--- computed from the pre-state, mirroring the transition's own recursion.
 
 /-- KSC-1 (the reschedule-SGI accumulator): the reschedule-pending flags are not
 observable slots, so clearing one is confined to no core. -/
@@ -1094,15 +1048,6 @@ theorem observableSlotsConfinedToCores_then_flagOnly {st stMid st' : SystemState
     (h₂ : observableSlotsConfinedToCores stMid st' []) :
     observableSlotsConfinedToCores st st' cs :=
   List.append_nil cs ▸ observableSlotsConfinedToCores.append h₁ h₂
-
--- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `pipChainWriteSet` moved to
--- `Scheduler/PriorityInheritance/Propagate.lean`, beside the walk it mirrors.
--- It was declared here, in a STAGED module, and the `.replyRecv` write sets that
--- compose it have to reach production so the arm can declare a scheduler-domain
--- footprint -- *when a question has one owner and an asker that cannot see it,
--- the owner is in the wrong layer*, for the fifth time in this row (Cuts 5 and 7
--- moved four others for the same reason).  It keeps the `SeLe4n.Kernel`
--- namespace it was declared in, so the move renames nothing.
 
 /-- **WS-RR RR7.22 (residual, remediation)**: the migrated teardown writes no
 observable slot beyond the plain teardown's — a replenish queue is not one. -/

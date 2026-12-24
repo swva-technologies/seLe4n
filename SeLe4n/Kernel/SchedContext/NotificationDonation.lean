@@ -684,7 +684,7 @@ the slot), so a kernel entry running the return builds no object. -/
     match st.getTcb? tid with
     | none => st
     | some tcb =>
-      let p := tcb.boostedPriority
+      let p := tcb.priority
       let d := tcb.deadline
       let dom := tcb.domain
       let e := hasSufficientBudget st tcb

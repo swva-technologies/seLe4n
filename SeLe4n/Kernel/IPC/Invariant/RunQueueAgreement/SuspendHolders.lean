@@ -337,7 +337,7 @@ theorem cancelIpcBlocking_holdersNameTheirContexts (st : SystemState) (tid : SeL
   | blockedOnNotification n =>
     exact holdersNameTheirContexts.of_binding
       (SchedLinkFrame.notificationCancel st tid tcb n hInv hIp).binding hH
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st tid tcb hIp]
     have h1 := returnDonationToCancelledCaller_holdersNameTheirContexts st tid tcb hInv hH
     have hI1 := (FinaliseFrameAny.returnDonationToCancelledCaller st tid tcb hInv).invExt

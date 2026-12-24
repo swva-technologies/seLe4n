@@ -24,8 +24,7 @@ state its step stopped in (WS-SX SX34, D60, D61):
   (`replyRecvPopDonationR`);
 * the reply's capability transfer never refuses (`receiveTransferCaps_ok`);
 * a refused receive, and a refused post-receive donation, report the
-  nothing-received outcome (`replyRecvNothingReceived`: the recorded server's
-  priority-inheritance reversion, after the holder's deschedule where the pop
+  nothing-received outcome (`replyRecvNothingReceived`: the holder's deschedule where the pop
   handed a context back, D53) on the state the refusing step returned, D60's
   option (b).
 

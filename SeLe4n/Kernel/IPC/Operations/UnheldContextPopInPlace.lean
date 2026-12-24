@@ -49,7 +49,7 @@ states the states on which it is the specification's). -/
           let nf := r.nextFrameCode
           let ho := r.headOfCode
           let outer := popOuterCode st r
-          let op := ot.boostedPriority
+          let op := ot.priority
           let od := ot.deadline
           let odom := ot.domain
           let oe := hasSufficientBudget st ot

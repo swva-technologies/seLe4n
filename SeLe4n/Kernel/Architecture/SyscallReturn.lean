@@ -1799,7 +1799,7 @@ def ipcStateBlocksReturn : ThreadIpcState → Bool
   | .blockedOnSend _         => true
   | .blockedOnReceive _      => true
   | .blockedOnNotification _ => true
-  | .blockedOnReply _ _      => true
+  | .blockedOnReply _      => true
   | .blockedOnCall _         => true
 
 @[simp] theorem ipcStateBlocksReturn_ready :

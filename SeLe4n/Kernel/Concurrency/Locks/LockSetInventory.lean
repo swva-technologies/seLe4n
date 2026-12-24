@@ -22,7 +22,7 @@ Aggregates the SM3.B substantive theorems into a single typed
 inventory with size and per-category witnesses.  Mirrors the
 SM2.D `LockPrimitives.lean` pattern.
 
-The inventory has five categories matching the plan §5.2 sub-tasks
+The inventory has four categories matching the plan §5.2 sub-tasks
 (the SM3.B.1 / SM3.B.2 projection layer — `KernelObject.lockKind`,
 `LockId.fromObject`, `LockId.lookup` — went with the lock words at WS-LS
 LS3.1; a lock is a key of the ghost lock table, not a field to project):
@@ -37,18 +37,6 @@ LS3.1; a lock is a key of the ghost lock table, not a field to project):
   idempotence/commutativity/associativity, AccessMode.conflicts
   symmetry, LockSet.insertOrMerge_mem, lockSetOfList_mem_inv,
   LockSet.fst_inj_at_pairs, LockSet.union_mem_inv).
-* `.chainStart` — SM3.B.3 audit-pass-5 PIP-chain-walk start
-  markers (`pipChainStart_endpointCall`, `pipChainStart_endpointReply`,
-  `pipChainStart_replyRecv`, SM6.E's `pipChainStart_tcbSuspend`, and
-  WS-OD OD3.14's `pipChainStart_replyRecvReceiveLeg` /
-  `pipChainStart_endpointReceive` — the second walk a `.replyRecv` performs
-  on a delegated reply, and the walk `.receive` gained when the
-  priority-inversion defect on its rendezvous path was closed).
-  Structural signal to SM3.C that a
-  transition invokes a dynamic priority-inheritance chain walk
-  whose length is state-discovered.  See SM3.C.11 in
-  WS-SM SM3 §5.3 for the chain-walk locking
-  design.
 
 ## Identifier validation
 
@@ -72,8 +60,6 @@ inductive LockSetCategory where
   | acquireSort
   /-- AccessMode algebra + LockSet structural helpers. -/
   | algebra
-  /-- PIP-chain-walk start markers (SM3.B.3 audit-pass-5). -/
-  | chainStart
   deriving Repr, DecidableEq, Inhabited
 
 /-- WS-SM SM3.B: a theorem entry in the LockSet inventory.
@@ -347,72 +333,12 @@ def lockSetTheorems : List LockSetTheorem :=
     lkst! "LockSet.union_mem_inv: union membership trace-back"
       LockSet.union_mem_inv .algebra,
     lkst! "LockSet.containsKey_iff: key membership iff exists mode"
-      LockSet.containsKey_iff .algebra,
-    -- §6 chainStart — PIP-chain-walk start markers (6 entries — SM3.B.3
-    -- audit-pass-5; SM6.E added the suspend marker; WS-OD OD3.14 added the
-    -- replyRecv receive leg and the receive arm)
-    lkst! "pipChainStart for endpointCall (handshake path only when receiverTid = some _)"
-      pipChainStart_endpointCall .chainStart,
-    lkst! "pipChainStart for endpointReply (always emits revertPIP at caller)"
-      pipChainStart_endpointReply .chainStart,
-    lkst! "pipChainStart for replyRecv's reply leg (revertPIP at the recorded server)"
-      pipChainStart_replyRecv .chainStart,
-    lkst! "pipChainStart for replyRecv's receive leg (the receiver, on a delegated reply only)"
-      pipChainStart_replyRecvReceiveLeg .chainStart,
-    lkst! "pipChainStart for endpointReceive (the receiver, when the rendezvous dequeued a Call)"
-      pipChainStart_endpointReceive .chainStart,
-    lkst! "pipChainStart for tcbSuspend (revert from the captured blocking server when reply-blocked)"
-      pipChainStart_tcbSuspend .chainStart]
+      LockSet.containsKey_iff .algebra]
 
-/-- WS-SM SM3.B: the inventory has exactly 109 entries (WS-SX SX7.1 retired the
-`untypedReset` lockSet + consistency pair with its syscall, from the 111
-before it; earlier: WS-ZA ZA5.4's
-`untypedReset` lockSet + consistency pair — seL4's reset, whose footprint is
-the caller's TCB and CNode root read, the invoked capability's CNode written and
-the untyped and the derivation links read — on top of the 97 before it; the
-figures that follow are the history of earlier cuts: WS-BP BP7.1's
-`pageTableMap` and `pageTableUnmap` lockSet + consistency pairs — the page-table
-syscalls, whose footprint is the caller's TCB and CNode root read and the table
-and its address space written — on top of the 117 before them, which were its
-`tcbSetSpace` lockSet + consistency pair — the thread-space configuration
-syscall, whose footprint is the caller's and target's TCBs, the caller's CNode
-root, and the new CSpace and VSpace roots in *read* mode — on top of the
-115 before it, which were WS-OD OD3.14's two
-new chain-start markers — the second walk a `.replyRecv` performs on a
-delegated reply and the walk `.receive` gained when its rendezvous-path
-priority inversion was closed — on top of the PR #887 review
-round's `tcbSetFaultHandler` lockSet + consistency pair — the fault-handler
-configuration syscall, whose footprint is the caller's and target's TCBs plus
-the target's CNode root in *read* mode, because set-time validation resolves
-the candidate CPtr through the target's CSpace and writes one TCB field — on
-top of WS-SM SM9.C.8's `declassifySignal` lockSet + consistency pair — the *data-carrying*
-declassification, whose footprint is the ordinary `notificationSignal`'s object
-set plus the state-level write its trail append needs, and so the only
-trail-writing footprint dominated by per-object members — on top of WS-SM
-SM9.A.12's
-`auditRead` and `auditDrain` lockSet + consistency pairs — two more of the
-smallest declared footprint, two *read* locks each, because a trail read writes
-nothing at all and a drain writes only `SystemState` fields — on top of WS-SM SM8.C.9's
-`declassify` lockSet + consistency pair — the smallest declared footprint in the
-inventory, two *read* locks, because the transition's only write is a
-`SystemState` field rather than an object — on top of WS-SM SM7.D's
-`vspaceUnifyInstruction` lockSet + consistency pair — the one VSpace syscall
-whose footprint takes the VSpaceRoot in *read* mode, since it modifies no page
-table — on top of SM6.E's `pipChainStart_tcbSuspend` chain-start marker, SM6.D /
-PR #822 Phase H's `mintReplyCap` pair, and SM6.B's `tcbBindNotification` /
-`tcbUnbindNotification` pairs).
-A regression that adds a new SM3.B theorem without updating the
-inventory fails this count witness at the Tier-3 surface check.  WS-ZA ZA6.9
-added the `schedContextConsumed` lockSet + consistency pair, and WS-ZA ZA6.29
-the `schedContextYieldTo` pair, and WS-ZA ZA6.32 the `irqHandlerAck`,
-`irqControlGet`, `irqHandlerSetNotification` and `irqHandlerClear` pairs, and
-WS-SX SX8.3 the `schedContextUnbindObject` pair, and WS-SX SX53.2 part 3 the
-`asidPoolAssign` pair, and part 6 the `asidControlMakePool` pair.
-WS-SX SX6.5 removed the `tcbSetFaultHandler` pair with the syscall: seL4-MCS
-sets the fault endpoint in `TCB_SetSpace`, whose footprint gained the
-endpoint's read. -/
+/-- WS-SM SM3.B: the inventory has exactly 107 entries.  A cut that adds or
+removes a theorem without updating the inventory fails this count. -/
 theorem lockSetTheorems_count :
-    lockSetTheorems.length = 113 := by decide
+    lockSetTheorems.length = 107 := by decide
 
 /-- WS-SM SM3.B: 46 entries in the `lockSet` category (one per statically
 declared SyscallId variant). -/
@@ -437,27 +363,12 @@ theorem lockSetTheorems_algebra_count :
     (lockSetTheorems.filter (fun t => t.category == .algebra)).length = 9 := by
   decide
 
-/-- WS-SM SM3.B: 6 entries in the `chainStart` category — **five** PIP-invoking
-transitions, one of which declares two walks.
-
-SM3.B.3 audit-pass-5 registered three; SM6.E added `pipChainStart_tcbSuspend`;
-WS-OD OD3.14 added `pipChainStart_endpointReceive` (the walk `.receive` gained
-when the priority inversion on its rendezvous path was closed) and
-`pipChainStart_replyRecvReceiveLeg` (the second walk `.replyRecv` performs when
-its reply is delegated, which the reply leg's walk from the recorded server does
-not reach).  The count is per *marker*, not per syscall, because it is the
-SM3.C walker's obligation list. -/
-theorem lockSetTheorems_chainStart_count :
-    (lockSetTheorems.filter (fun t => t.category == .chainStart)).length = 6 := by
-  decide
-
 /-- WS-SM SM3.B: per-category counts sum to the total. -/
 theorem lockSetTheorems_partition_sum :
     (lockSetTheorems.filter (fun t => t.category == .lockSet)).length +
     (lockSetTheorems.filter (fun t => t.category == .consistency)).length +
     (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length +
-    (lockSetTheorems.filter (fun t => t.category == .algebra)).length +
-    (lockSetTheorems.filter (fun t => t.category == .chainStart)).length =
+    (lockSetTheorems.filter (fun t => t.category == .algebra)).length =
     lockSetTheorems.length := by decide
 
 /-- WS-SM SM3.B: every inventory identifier is unique.  Kernel-checked, never

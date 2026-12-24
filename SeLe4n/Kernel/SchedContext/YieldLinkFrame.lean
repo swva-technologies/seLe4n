@@ -5,7 +5,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n.Kernel.Scheduler.ReplyWaitersOps
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 
 /-! # The yield link's writes as frames
 

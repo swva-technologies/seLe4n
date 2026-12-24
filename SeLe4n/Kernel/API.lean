@@ -7748,13 +7748,6 @@ noncomputable def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallD
             -- call's context is lent as seL4-MCS lends it, with no label check
             -- of its own (WS-SX SX19, D28 retired), since the caller carries
             -- its context's label (`bindingLabelsEqual`).
-            --
-            -- **WS-OD OD3.14**: the priority half runs on every `Call`
-            -- rendezvous, lent or not -- `projectKernelObject` strips
-            -- `pipBoost` (AJ2-B), and the run-queue re-bucketing the walk
-            -- performs is bounded by `receiveRendezvousHandoffWriteSet`,
-            -- exactly as the flow-checked `.call` arm's own walk is bounded
-            -- by `endpointCallLiveWriteSet`.
             match applyReceiveRendezvousDonation st' tid dequeued
                 with
             | .error e => .error e
@@ -7830,8 +7823,7 @@ theorem receiveResolvedArm_error_of_replyFlowDenied {ctx : LabelingContext}
 `receiveIPC` finds the receiver's bound notification active and runs
 `completeSignal` instead of touching the endpoint.  So the answer is the
 `.reply` arm's own transition (`replyTransferOnCoreChecked`: the caller woken
-with the reply or its fault answered, the donated context returned, the
-priority-inheritance boost reverted), and the receive is the wait's
+with the reply or its fault answered, the donated context returned), and the receive is the wait's
 consumption with the badge register written (`completeSignalArm`).
 
 The receive tests the notification on the state the reply left, as seL4's
@@ -8049,7 +8041,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- is the cross-core analogue of `endpointCallChecked` + inline donation:
         -- the same SM-IF flow guard, then the cross-core WithCaps call (the
         -- receiver is woken on its *home* core via `wakeThread`, surfacing a
-        -- `.reschedule` SGI the FFI seam fires), then `applyCallDonation` + PIP.
+        -- `.reschedule` SGI the FFI seam fires), then `applyCallDonation`.
         -- The caller is descheduled from `executingCore` (the core running this
         -- syscall, `currentOnCore executingCore`); the cross-core syscall seam
         -- recovers the SGI from the `(pre, post)` diff.
@@ -8080,7 +8072,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- `ReplyId` to its recorded caller (`reply.caller`), then route through
         -- the info-flow-checked cross-core dispatch (same SM-IF flow guard
         -- `securityFlowsTo replierLabel callerLabel`, caller woken on its *home*
-        -- core, donated-SC return, cross-core PIP reversion).  The single-use
+        -- core, donated-SC return).  The single-use
         -- linkage consume is **folded into `endpointReplyOnCore`** (PR #827
         -- review #3) — atomic with the delivery, no separate dispatch step.
         -- Fails closed (`.replyCapInvalid`) on a dangling reply or an unlinked
@@ -8842,8 +8834,7 @@ carrying the state its step stopped in**: a refusal of the `.reply` arm's
 transition carries the state handed in, as the entry order's report does; a
 refusal after it (the receive's endpoint, or the completion of the bound
 notification) carries the state the reply left, which is already the
-nothing-received outcome (the transition's pop deschedules the holder and its
-tail reverts the recorded server's priority inheritance). -/
+nothing-received outcome (the transition's pop deschedules the holder). -/
 noncomputable def replyRecvCompletesSignalArmThenR (ctx : LabelingContext)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) (grant : Bool) (executingCore : Concurrency.CoreId) :
@@ -11265,8 +11256,7 @@ cap's `ReplyId` is resolved to its recorded caller (`reply.caller`) and the repl
 routed through the reply seam `replyTransferOnCore` (WS-RR RR4.14) at
 `executingCore` — the core the replier trapped on.  On an unfaulted caller
 that seam is the **cross-core** dispatch (`endpointReplyCrossCoreDispatch` — the
-caller woken on its home core, the donated SchedContext returned, and
-priority-inheritance reverted cross-core) plus the RA.B.5b delivered-message
+caller woken on its home core and the donated SchedContext returned) plus the RA.B.5b delivered-message
 staging; on a faulted one it is the fault reply, decoding the handler's message
 against the fault the thread carries.  The single-use linkage consume is folded into
 `endpointReplyOnCore` (PR #827 review #3) — atomic with the delivery.  Fails
@@ -11500,10 +11490,6 @@ theorem dispatchArm_receive_matches_returnShape
     -- It writes only `schedContextBinding` and `SchedContext.boundThread` and so
     -- cannot disturb a return frame; naming it here rather than assuming it away
     -- is what keeps this theorem a statement about the arm the kernel runs.
-    -- WS-OD OD3.14: and the priority half runs with it, under one guard, so the
-    -- hypothesis names the hand-off rather than the donation alone -- the chain
-    -- walk writes `pipBoost` and run-queue buckets, neither of which is a
-    -- register context, so the frame conclusion is unchanged.
     (hDon : applyReceiveRendezvousDonation st' tid next
         = .ok stDon)
     (hTcb : stDon.getTcb? tid = some tcb)

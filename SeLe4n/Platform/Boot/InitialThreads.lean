@@ -34,8 +34,7 @@ that run.
 Three things it establishes, each over the stage rather than one config:
 
 * **it refuses rather than skips** — a named thread the boot cannot start
-  (absent, not `.Inactive`, already queued, a zero time slice, an inherited
-  boost) refuses the boot, and a thread named twice is refused at its second
+  (absent, not `.Inactive`, already queued, a zero time slice) refuses the boot, and a thread named twice is refused at its second
   occurrence;
 * **the bundle** — the started state is of boot shape
   (`bootStartShape`), so the proof-layer bundle and the frozen bundle hold of
@@ -81,7 +80,7 @@ theorem startInitialThread_state (ist : IntermediateState) (tid : SeLe4n.ThreadI
 /-- **WS-BP BP7.11**: the boot error for a named thread the boot cannot start. -/
 def unstartableInitialThreadBootError : String :=
   "boot: a designated initial thread is not a stored, inactive, unqueued thread " ++
-  "with a positive time slice and no inherited boost (WS-BP BP7.11)"
+  "with a positive time slice (WS-BP BP7.11)"
 
 /-- **WS-BP BP7.11**: start each named thread in order, refusing the boot at the
 first that `initialThreadStartable` does not admit. -/
@@ -234,56 +233,6 @@ theorem bootFromPlatformCheckedStartedFor_irqNodesFresh
 -- §3  The bundle
 -- ============================================================================
 
-/-- WS-ZA ZA4.6: a slot's reply-waiter link codes — the four TCB fields the
-start never writes (its flag, its `.ready` mark and its run-queue links leave
-them). -/
-def replyLinkCodes : Option ReplyView → Option (UInt64 × UInt64 × UInt64 × Nat) :=
-  Option.map fun v => (v.prevCode, v.nextCode, v.headCode, v.count)
-
-/-- WS-ZA ZA4.6: overwriting a TCB with one of the same link codes keeps every
-slot's link codes. -/
-theorem replyLinkCodes_insert_tcb (st : SystemState) (hInv : st.objects.invExt)
-    {k : SeLe4n.ObjId} {t t' : TCB} (hOld : st.objects[k]? = some (.tcb t))
-    (hc : replyLinkCodes (some t'.replyView) = replyLinkCodes (some t.replyView))
-    (j : SeLe4n.ObjId) :
-    replyLinkCodes (objReplyView (st.objects.insert k (.tcb t'))[j]?) =
-      replyLinkCodes (st.replyViews j) := by
-  unfold SystemState.replyViews SystemState.getObject?
-  by_cases h : k = j
-  · subst h
-    change replyLinkCodes (objReplyView (st.objects.insert k _)[k]?) = _
-    rw [ObjectStore.getElem?_insert_self _ _ _ hInv, hOld]; exact hc
-  · change replyLinkCodes (objReplyView (st.objects.insert k _)[j]?) = _
-    rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm h) hInv]
-
-/-- WS-ZA ZA4.6: the start keeps every slot's reply-waiter link codes. -/
-theorem startInitialThreadOnCore_replyLinkCodes (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (j : SeLe4n.ObjId) :
-    replyLinkCodes ((startInitialThreadOnCore st tid).replyViews j) =
-      replyLinkCodes (st.replyViews j) := by
-  have hU : ∀ j, replyLinkCodes ((st.updateTcb tid fun t =>
-      { t with threadState := .Ready }).replyViews j) = replyLinkCodes (st.replyViews j) := by
-    intro j
-    cases hT : st.getTcb? tid with
-    | none => rw [SystemState.updateTcb_eq_self_of_none hT]
-    | some t =>
-      rw [SystemState.updateTcb_eq_of_some hT]
-      exact replyLinkCodes_insert_tcb st hInv (t' := { t with threadState := .Ready })
-        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) rfl j
-  have hInv1 := SystemState.updateTcb_preserves_objects_invExt st tid
-    (fun t => { t with threadState := .Ready }) hInv
-  unfold startInitialThreadOnCore enqueueRunnableOnCore
-  generalize st.updateTcb tid (fun t => { t with threadState := .Ready }) = s1 at hU hInv1
-  split
-  · rename_i tcb h _
-    split
-    · exact hU j
-    · show replyLinkCodes ((SystemState.runEnqueueAdmitted _ _ tid _).replyViews j) = _
-      rw [SystemState.runEnqueueAdmitted_replyViews_eq, ← hU j]
-      exact replyLinkCodes_insert_tcb s1 hInv1 (t' := (tcb.setIpcState .ready))
-        ((SystemState.getTcb?_eq_some_iff _ _ _).mp h) rfl j
-  · exact hU j
-
 /-- WS-ZA ZA5.4 part 27: overwriting a TCB with one of the same
 bound-notification code keeps every slot's binding codes. -/
 theorem sameNotificationBindings_insert_tcb (st : SystemState) (hInv : st.objects.invExt)
@@ -379,22 +328,9 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rotate_left
       · rcases he with he | he | he <;>
         exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinksClear he).trans (hC t rfl)
-      obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15⟩ := h4 t rfl
+      obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12⟩ := h4 t rfl
       -- The start writes the thread's state, its IPC state (to `.ready`) and
-      -- its run-queue links; every shape field reads past all three, and the
-      -- reply-waiter link codes are untouched (`startInitialThreadOnCore_replyLinkCodes`).
-      have hc := startInitialThreadOnCore_replyLinkCodes ist.state tid hInv oid
-      rw [SystemState.replyViews, SystemState.replyViews, SystemState.getObject?, SystemState.getObject?, show (startInitialThreadOnCore ist.state tid).objects[oid]? = _ from hObj, hT] at hc
-      simp only [objReplyView_tcb, replyLinkCodes, Option.map_some, Option.some.injEq,
-        Prod.mk.injEq, TCB.replyView] at hc
-      obtain ⟨c1, c2, c3, c4⟩ := hc
-      have r1 : t'.replyWaiterPrev = none := by
-        simp only [TCB.replyWaiterPrev, c1]; exact t12
-      have r2 : t'.replyWaiterNext = none := by
-        simp only [TCB.replyWaiterNext, c2]; exact t13
-      have r3 : t'.replyWaitersHead = none := by
-        simp only [TCB.replyWaitersHead, c3]; exact t14
-      have r4 : t'.replyWaitersCount = 0 := c4.trans t15.1
+      -- its run-queue links; every shape field reads past all three.
       rcases he with he | he | he <;>
       exact ⟨(TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage he).trans t1,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState he).trans (by first | exact t2 | rfl),
@@ -406,10 +342,10 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrev he).trans t10,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnNext he).trans t11, r1, r2, r3, r4,
+        (TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnNext he).trans t11,
         bootSpaceSlotCapsSafe_of_cells_eq (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceCells he)
-          t15.2.1, (TCB.proj_eq_of_withoutRunLinks_eq TCB.yieldToCode he).trans t15.2.2.1,
-          (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingFault he).trans t15.2.2.2⟩
+          t12.1, (TCB.proj_eq_of_withoutRunLinks_eq TCB.yieldToCode he).trans t12.2.1,
+          (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingFault he).trans t12.2.2⟩
   · show bootQuiescentFields (startInitialThreadOnCore ist.state tid)
     rw [hFrame]; exact hFields
   · show Architecture.asidBindingsConsistent (startInitialThreadOnCore ist.state tid)
@@ -1456,7 +1392,7 @@ theorem startInitialThreadOnCore_runQueueStage (st : SystemState) (tid : SeLe4n.
     SystemState.RunQueueFrameStage (SystemState.HeldBy st tid) st
       (startInitialThreadOnCore st tid) :=
   SystemState.RunQueueFrameStage.of_invExt fun hInv => by
-    obtain ⟨tcb, hT, -, -, -, -, hRun⟩ := initialThreadStartable_spec hs
+    obtain ⟨tcb, hT, -, -, -, hRun⟩ := initialThreadStartable_spec hs
     unfold startInitialThreadOnCore
     refine (SystemState.RunQueueFrameStage.updateTcb_heldBy st tid
       (f := fun t => { t with threadState := .Ready }) (fun _ _ => rfl)).trans
@@ -1582,8 +1518,8 @@ theorem startInitialThreads_eq_foldl :
       (hAll tid' (List.mem_cons_of_mem _ hMem))
 
 /-- **WS-BP BP7.11**: **on the all-cores idle boot, a configured thread is
-startable** exactly when its own record allows it — a positive time slice and no
-inherited boost.  Everything else is the boot's: the thread resolves, it is on no
+startable** exactly when its own record allows it — a positive time
+slice.  Everything else is the boot's: the thread resolves, it is on no
 queue (the idle boot queues nothing) and on no current slot, and the idle boot's classification makes it
 `.Inactive` because it is unplaced and `.ready`. -/
 theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
@@ -1591,7 +1527,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hT : ist.state.getTcb? tid = some tcb)
     (hNotIdle : ∀ c, tid ≠ idleThreadId c) (h0 : tid.val ≠ 0)
-    (hSlice : 0 < tcb.timeSlice) (hBoost : tcb.pipBoost = none) :
+    (hSlice : 0 < tcb.timeSlice) :
     initialThreadStartable ist.state tid = true := by
   have hRun : runningOnSomeCore ist.state tid = false := by
     unfold runningOnSomeCore
@@ -1623,6 +1559,6 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     rfl
   unfold initialThreadStartable
   rw [hT, hRun, hQ, hI]
-  simp [hInactive, hBoost, hSlice, (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp h0]
+  simp [hInactive, hSlice, (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp h0]
 
 end SeLe4n.Platform.Boot

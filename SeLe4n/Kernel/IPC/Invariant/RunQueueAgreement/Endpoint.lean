@@ -296,8 +296,7 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
                   · rename_i st4 hS4
                     exact ((endpointQueuePopHead_then_blockedStore_runQueueStage hPop hS2 hB).trans
                       ((linkCallerReply_runQueueStage hL).trans
-                        ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl).trans
-                          (SystemState.linkReplyWaiter_runQueueStage _ _ _)))).entry
+                        ((storeTcbIpcStateAndMessage_runQueueStage hS4 rfl)))).entry
                   · exact (RunQueueStage.refl _).entry
           · split
             · exact (RunQueueStage.refl _).entry

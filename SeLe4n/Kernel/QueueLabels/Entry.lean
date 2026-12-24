@@ -35,7 +35,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 ends with. -/
 theorem QueueLabelsFrame.entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
-      (activateThreadAt (PriorityInheritance.settleResidencyAt st coreId) coreId))) :=
+      (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
   .of_frame (RecordsFrame.chain (fun h => RecordsFrame.settleResidencyAt st coreId h)
     (fun h => (RecordsFrame.activateThreadAt _ coreId h).trans
       (RecordsFrame.clearLedgers _ (RecordsFrame.activateThreadAt _ coreId h).invExt)) hInv)
@@ -59,7 +59,7 @@ theorem QueueLabelsFrame.perCoreTimerTickStep (st : SystemState) (coreId : UInt6
 theorem perCoreTimerTickEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((timerTickBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -71,7 +71,7 @@ labels**: every step is a records' frame. -/
 theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -82,7 +82,7 @@ theorem perCoreRescheduleEntryState_queueLabelsStage (ctx : LabelingContext) (co
 theorem fpAccessEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (live : Option FpContext)
     (st : SystemState) (hInv : st.objects.invExt) :
-    QueueLabelsStage ctx st (activateThreadAt (PriorityInheritance.settleResidencyAt (fpAccessEntryStep
+    QueueLabelsStage ctx st (activateThreadAt (CoreDispatch.settleResidencyAt (fpAccessEntryStep
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId live).2 coreId) coreId) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
   have hStep : RecordsFrame (Concurrency.saveCapturedTrapFrameAt st coreId frame)
@@ -110,7 +110,7 @@ labels.** -/
 theorem interruptEntryState_queueLabelsStage (lctx : LabelingContext) (coreId intId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage lctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (interruptEntryStep (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId intId)
         coreId) coreId))) :=
   ((QueueLabelsFrame.of_frame (RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv)).andThen
@@ -184,7 +184,7 @@ theorem faultEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt6
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (faultEntryStep ctx (Concurrency.saveCapturedTrapFrameAt st coreId (some frame)) ectx w
           coreId).2 coreId) coreId))) := by
   have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId (some frame) hInv
@@ -198,7 +198,7 @@ theorem unknownSyscallEntryState_queueLabelsStage (ctx : LabelingContext) (coreI
     (frame : Architecture.InFlightContext) (ectx : Architecture.ExceptionContext)
     (w : FaultRegisterWindow) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (PriorityInheritance.settleResidencyAt
+      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
         (unknownSyscallEntryStep ctx
         (Concurrency.saveCapturedSyscallFrameAt st coreId (some frame)) ectx w coreId).2
         coreId) coreId))) := by
@@ -313,7 +313,6 @@ theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContex
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyThenR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, -, hPop1, -, hTail⟩

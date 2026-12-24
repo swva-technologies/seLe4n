@@ -207,7 +207,7 @@ theorem returnUnheldSchedContext_preserves_ipcInvariantFull (hObjInv : st.object
               fun e => hNR (by rw [show tid = ⟨0⟩ from Option.some.inj e]; rfl)
           · revert hR
             cases oT.ipcState with
-            | blockedOnReply e r => intro _; exact ⟨e, r, rfl⟩
+            | blockedOnReply e => intro _; exact ⟨e, rfl⟩
             | _ => intro hR; cases hR
     · obtain ⟨⟨x, hx, hxB⟩, oT, hoT, hoU, hoR⟩ :=
         hInv.donationOwnerValid tid tcb s o hT0 hBdT

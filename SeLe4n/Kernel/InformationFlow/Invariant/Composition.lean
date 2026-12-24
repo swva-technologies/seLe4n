@@ -326,17 +326,17 @@ inductive NonInterferenceStep
       (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
       (hStep : serviceQueryStaged ctx caller epId st = .ok ((), st'))
     : NonInterferenceStep ctx observer st st'
-  /-- AE1-F5 (U-04): Full call path with donation and PIP — covers the
-      post-IPC mutations `applyCallDonation` and `propagatePriorityInheritance`
-      that occur after `endpointCall`. The projection proof is discharged by
+  /-- AE1-F5 (U-04): Full call path with donation — covers the
+      post-IPC mutation `applyCallDonation`
+      that occurs after `endpointCall`. The projection proof is discharged by
       `endpointCallWithDonation_preserves_lowEquivalent`. -/
   | endpointCallWithDonationHigh
       (hCurrentHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →
           threadObservable ctx observer t = false)
       (hProj : projectState ctx observer st' = projectState ctx observer st)
     : NonInterferenceStep ctx observer st st'
-  /-- AE1-F6 (U-04): Full reply path with donation return and PIP reversion.
-      Covers `applyReplyDonation` and `revertPriorityInheritance` after
+  /-- AE1-F6 (U-04): Full reply path with donation return.
+      Covers `applyReplyDonation` after
       `endpointReply`. -/
   | endpointReplyWithReversionHigh
       (hCurrentHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →

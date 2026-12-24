@@ -554,8 +554,8 @@ through the splice and the restore. -/
 theorem cancelIpcBlocking_blockedOnReply_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (victim : SeLe4n.ThreadId) (tcb : TCB) (ep : SeLe4n.ObjId)
-    (rt : Option SeLe4n.ThreadId)
-    (hBlocked : tcb.ipcState = .blockedOnReply ep rt)
+    
+    (hBlocked : tcb.ipcState = .blockedOnReply ep)
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer victim = false)
     (hObjInv : st.objects.invExt)
@@ -597,9 +597,6 @@ theorem cancelIpcBlocking_blockedOnReply_preserves_projection
             (Lifecycle.Suspend.returnDonationToCancelledCaller st victim tcb) tcb) victim) :=
     consumeReplyLink_preserves_projection_high ctx observer _ victim tcb hObjHigh
       (restoreToReadyCancelled_invExt _ victim hInvD)
-  -- WS-ZA ZA4.6: the arm's last write unlinks the victim from its server's
-  -- reply-waiter queue, which the projection erases.
-  refine (unlinkReplyWaiterOpt_preserves_projection ctx observer _ victim _).trans ?_
   exact h1.trans
     ((restoreToReadyCancelled_preserves_projection_high ctx observer _ victim hObjHigh
       hInvD).trans
@@ -766,7 +763,7 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
-    (hOwed : ∀ ep rt, tcb.ipcState = .blockedOnReply ep rt →
+    (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
       ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim) :
     projectState ctx observer (Lifecycle.Suspend.cancelIpcBlocking st victim tcb)
       = projectState ctx observer st := by
@@ -779,9 +776,9 @@ theorem cancelIpcBlocking_preserves_projection_high (ctx : LabelingContext)
       (removeFromBlockingEndpoint_preserves_objects_invExt st victim e hObjInv)).trans
       (removeFromBlockingEndpoint_preserves_projection_high ctx observer st victim e hValid
         hVictimHigh hQ hObjInv)
-  | blockedOnReply ep rt =>
-    exact cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st victim tcb ep rt
-      hB hValid hVictimHigh hObjInv hIdxComplete hCtxHigh (hOwed ep rt hB)
+  | blockedOnReply ep =>
+    exact cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st victim tcb ep
+      hB hValid hVictimHigh hObjInv hIdxComplete hCtxHigh (hOwed ep hB)
   | blockedOnNotification n =>
     have hEq : Lifecycle.Suspend.cancelIpcBlocking st victim tcb =
         Lifecycle.Suspend.restoreToReadyCancelled
@@ -804,7 +801,7 @@ theorem cancelIpcBlocking_preserves_projectionOnCore_high (ctx : LabelingContext
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
-    (hOwed : ∀ ep rt, tcb.ipcState = .blockedOnReply ep rt →
+    (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
       ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim)
     (c : CoreId) :
     projectStateOnCore ctx observer (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) c
@@ -844,7 +841,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
-    (hOwed : ∀ ep rt, tcb.ipcState = .blockedOnReply ep rt →
+    (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
       ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim) :
     projectState ctx observer
         (cancelIpcBlockingOnCore victim tcb executingCore st).1
@@ -871,7 +868,7 @@ theorem cancelIpcBlockingOnCore_cancellation_NI_smp
     (hIdxComplete : SeLe4n.Model.objectIndexSetComplete st)
     (hHolderHigh : descheduledHolderHigh ctx observer st victim tcb)
     (hCtxHigh : cancelledDonationContextHigh ctx observer st victim tcb)
-    (hOwed : ∀ ep rt, tcb.ipcState = .blockedOnReply ep rt →
+    (hOwed : ∀ ep, tcb.ipcState = .blockedOnReply ep →
       ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim) :
     lowEquivalent_smp ctx observer
       (cancelIpcBlockingOnCore victim tcb executingCore st).1 st := by

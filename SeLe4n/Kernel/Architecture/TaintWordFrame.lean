@@ -537,9 +537,9 @@ theorem ipcSchedulerCoherenceComponent_of_objectsAgreeOffTaint
     fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
       (P := fun tid t => ∀ e, t.ipcState = .blockedOnCall e → tid ∉ st.scheduler.runnable)
       (fun _ _ _ x => x) (fun tid t hT e => h4 tid t e hT) tid t hT e,
-    fun tid t e r hT => forall_tcb_of_objectsAgreeOffTaint hA
-      (P := fun tid t => ∀ e r, t.ipcState = .blockedOnReply e r → tid ∉ st.scheduler.runnable)
-      (fun _ _ _ x => x) (fun tid t hT e r => h5 tid t e r hT) tid t hT e r,
+    fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
+      (P := fun tid t => ∀ e, t.ipcState = .blockedOnReply e → tid ∉ st.scheduler.runnable)
+      (fun _ _ _ x => x) (fun tid t hT e => h5 tid t e hT) tid t hT e,
     fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
       (P := fun tid t => ∀ e, t.ipcState = .blockedOnNotification e →
         tid ∉ st.scheduler.runnable)
@@ -709,21 +709,10 @@ theorem icacheCoherent_perCore_of_objectsAgreeOffTaint
 
 /-! ### The cross-subsystem conjuncts -/
 
-theorem blockingServer_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.blockingServer { st with objects := O } tid =
-      PriorityInheritance.blockingServer st tid := by
-  unfold PriorityInheritance.blockingServer
-  cases h1 : st.getTcb? tid with
-  | none => rw [(objectsAgreeOffTaint.getTcb?_none_iff hA tid).mpr h1]
-  | some t =>
-    obtain ⟨w, h2⟩ := objectsAgreeOffTaint.getTcb?_fwd hA h1
-    rw [h2]; rfl
-
 theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (hS : O.size = st.objects.size)
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant { st with objects := O } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10⟩ := h
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d9, d10⟩ := h
   have hR := registryInvariant_of_objectsAgreeOffTaint hA ⟨d1, d2⟩
   have hP := objectsAgreeOffTaint.present_iff hA
   have hQ := collectQueueMembers_congr_queueNext st.objects O
@@ -731,8 +720,6 @@ theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
   refine ⟨hR.1, hR.2, fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
     fun tid t hT scId hb => ?_, fun t1 t2 a b scId h1 h2 hb1 hb2 => ?_,
     fun tid hr t hT scId hb => ?_,
-    PriorityInheritance.blockingAcyclic_frame st _ d8
-      (blockingServer_of_objectsAgreeOffTaint hA) hS,
     fun oid o hO => ?_, fun o1 o2 u1 u2 a b => d10 o1 o2 u1 u2
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp a)
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp b)⟩

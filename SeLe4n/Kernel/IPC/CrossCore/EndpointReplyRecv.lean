@@ -99,9 +99,8 @@ endpoints are read from this hop's **pre**-state, which is sound because
 
 **WS-HP HP4.5: this pop is head-driven too, and it has to be.**  The `.reply`
 arm's pop reads the answered frame (`replyFrameHeadHolder?`); leaving this one
-reading the recorded server's `.donated` binding would be one question answered
-two ways on the two arms that ask it, and the two answers diverge on exactly the
-state HP6 creates.  Here the frame needs no resolving: `rid` **is** the reply
+reading a server's `.donated` binding would be one question answered two ways on
+the two arms that ask it.  Here the frame needs no resolving: `rid` **is** the reply
 capability the arm was invoked with, and `target` is the caller it answers, so
 this arm is cleaner than `.reply`'s — which has to recover the frame from
 `answeredReplyObject?` because its dispatch does not carry the capability.
@@ -109,24 +108,12 @@ this arm is cleaner than `.reply`'s — which has to recover the frame from
 Two arms rather than four, and what they mean changed: a frame heading no
 scheduling context is the identity (where the binding reading said "this server
 holds no donation"), and a holder or caller that will not promote to a
-`ValidThreadId` is `.invalidArgument`.  The pre-HP4.5 `.objectNotFound` arm — an
-unresolvable recorded server — is gone with the lookup it guarded; it was
-unreachable, since the recorded server defaults to the invoking receiver, whose
-TCB exists by the time the reply leg has succeeded.
+`ValidThreadId` is `.invalidArgument`.
 
-**The result carries the HOLDER, and that is the whole of PR #897's second
-finding.**  What this pop makes `.unbound` is the answered frame's head context's
-own `boundThread`; what the post-receive half descheduled was
-`recordedReplyServer?`, the server the answered caller recorded when it *Called*.
-HP4.5 above repointed the **trigger** onto the frame and left the **deschedule**
-on the binding-era proxy, and HP6.8's splice is what makes the two disagree: a
-spliced middle caller leaves an orphan head, so the context's bound thread is no
-longer the thread the caller recorded.  Measured on the live body — the holder
-ended `.unbound` and still queued (`hasSufficientBudget` is unconditionally `true`
-for an unbound thread, so it runs at its legacy TCB band charged to no
-reservation), while an unrelated thread that still held its own reservation was
-taken off its run queue and left `.ready`, which OD1.7 enumerates as
-unrecoverable.  So the pair travels with the arm selector rather than beside it:
+**The result carries the HOLDER.**  What this pop makes `.unbound` is the
+answered frame's head context's own `boundThread`, and that is the thread the
+post-receive half deschedules: a spliced middle caller leaves an orphan head,
+whose context's bound thread is not a thread the caller called.  So the pair travels with the arm selector rather than beside it:
 one `Option`, so a consumer cannot hold the context and the holder apart and pass
 a different thread to the deschedule than the one this pop unbound.
 
@@ -337,35 +324,19 @@ unless the receive leg hands it a new one — and the new one goes to the
 where the holder would stay queued while `.unbound` and run at its legacy TCB
 priority charged to no reservation (PR #895 review round 8).
 
-**The argument is the HOLDER, not `recordedReplyServer?`** (PR #897 review).  Both
-were `recordedServer` until then, which is the thread the answered caller recorded
-when it *Called* — a proxy for the thread the pop unbounds, and one HP6.8's splice
-falsifies: an orphan head leaves the context bound to a thread the caller never
-recorded.  Measured on the live body, that descheduled a bystander still holding
-its own reservation (stranding it `.ready` off every queue) while leaving the
-actual holder runnable and unbudgeted.  The holder now arrives inside the arm
+**The argument is the HOLDER** (PR #897 review): it arrives inside the arm
 selector `replyRecvPopDonation` returns, so no caller can supply a different
-thread.  The two coincide on every non-delegated reply, which is why this is the
-identity there (`replyRecvHolderDeschedule_eq_of_holder_eq_recordedServer`).
+thread.
 
 Named rather than inlined so the relation has one spelling and its own frames:
 the two facts its consumers need are stated directly below each of them.
 
-**It resolves its own core** (PR #895 review round 10).  The first cut took the
-`serverCore` the caller had already computed, which is
-`determineExecutingCore st recordedServer` — a core the server is *current* on,
-falling back to `bootCoreId`.  A server that is queued rather than running
-matches that nowhere, so the deschedule edited the boot core's queue while the
-server sat on another, and the temporal-isolation defect this step exists to
-close survived untouched on exactly the preempted case.  `determineTargetCore`
-is no better: `affinityAdmitsCore` is `true` on every core for an unpinned
-thread, so an unpinned server may legitimately sit on any queue while that
-resolver answers `bootCoreId`.
+**It resolves its own core** (PR #895 review round 10).  A server that is queued
+rather than running is on no core it is current on, and `determineTargetCore`
+answers `bootCoreId` for an unpinned thread that may sit on any queue.
 
 Both are *proxies*; the fact a removal is about is where the thread is placed,
-and `placedCoreOf?` is that witness.  Taking it as a parameter is what let a
-core computed for the priority-inheritance walk decide a run-queue removal, so
-the parameter is gone — a caller cannot pass the wrong core to a function that
+and `placedCoreOf?` is that witness.  It is no parameter: a caller cannot pass the wrong core to a function that
 does not accept one. -/
 noncomputable def replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId)
     (st : SystemState) : SystemState :=
@@ -397,18 +368,10 @@ exactly as `.receive` does (`applyRendezvousCallDonation`; seL4-MCS
 `receiveIPC` → `reply_push` with `canDonate`): a receiver holding no context is
 handed the client's, and a receiver already bound, or a client holding none, is
 left as it was.  Nothing is descheduled there, since the pop made no thread
-passive.  Every arm reverts the reply leg's priority-inheritance boost through
-the cross-core chain walk from `recordedServer`.
+passive.
 
-**Two threads, two questions** (PR #897 review).  `recordedServer` is
-`recordedReplyServer?` of the answered caller — the thread it recorded when it
-*Called* — and it is the right start for the **chain walk**, which keys on
-waiters rather than on donations (WS-HP HP7 kept that resolver for exactly this).
-It is the **wrong** thread to deschedule: what the pop unbounds is the answered
-frame's head context's `boundThread`, and HP6.8's splice makes the two differ on
-reachable states.  Both deschedule arms therefore name the holder the pop
-returned and both walks keep `recordedServer`; the two coincide on every
-non-delegated reply, so this is the pre-fix body verbatim there. -/
+Both deschedule arms name the holder the pop returned: what the pop unbounds is
+the answered frame's head context's `boundThread`. -/
 noncomputable def replyRecvPostReceiveDonation (tid : SeLe4n.ThreadId)
     (nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) : Except KernelError (Unit × SystemState) :=
@@ -429,8 +392,7 @@ noncomputable def replyRecvPostReceiveDonation (tid : SeLe4n.ThreadId)
             .ok ((), st)
     | some (_, holder) =>
         if rendezvousDequeuedCall st nextThread then
-            -- New Call: donate to the RECEIVER `tid`, not the (possibly delegated)
-            -- recorded server.  WS-RR RR2.20: via the cross-core form, so the new
+            -- New Call: donate to the RECEIVER `tid`.  WS-RR RR2.20: via the cross-core form, so the new
             -- client's replenishments migrate to the receiver's home core as well.
             --
             -- **...and `tid` IS the HOLDER only when the pop unbound the receiver
@@ -451,22 +413,8 @@ noncomputable def replyRecvPostReceiveDonation (tid : SeLe4n.ThreadId)
             | .ok st2 =>
                 .ok ((), st2)
         else
-            -- **The same deschedule, resolved the same way** (PR #895 review
-            -- round 11).  This arm passed `serverCore` — which `endpointReplyRecvOnCore`
-            -- then computed as a core the server is *current* on, else the
-            -- boot core (a resolver since deleted) — so a server preempted
-            -- on a non-boot queue was removed from a queue it was not on and
-            -- stayed runnable while `.unbound`.  Round 10 removed that proxy
-            -- from the sibling arm above and left this one, because the fix
-            -- protected a named wrapper while `removeRunnableOnCore` still
-            -- accepted a core from anyone.  Both arms call one step now.
-            --
-            -- **...and on the HOLDER** (PR #897 review): the thread this arm
-            -- makes passive is the one the pop unbound, and `recordedServer` is
-            -- a *different* thread on an orphan head.  Descheduling it stranded a
-            -- bystander that still held its own reservation while the real holder
-            -- stayed runnable and unbudgeted.  The walk below still starts at
-            -- `recordedServer`, because that one keys on waiters.
+            -- **The same deschedule, on the holder** (PR #897 review): the thread
+            -- this arm makes passive is the one the pop unbound.
             .ok ((), (descheduleAtPlacement st holder))
 
 /-- **The post-receive donation, each refusal carrying the state it stopped
@@ -511,8 +459,7 @@ theorem replyRecvPostReceiveDonationR_eq (tid nextThread : SeLe4n.ThreadId)
       refusalCarrying_mapError_ok]))))
 
 /-- **The reply step's outcome where nothing was received** (D53): the
-recorded server's priority-inheritance reversion, after the holder's deschedule
-where the pop handed a context back, and the state a refused receive reports
+holder's deschedule where the pop handed a context back, and the state a refused receive reports
 (WS-SX SX33), on the state the receive returned.
 
 **The holder keeps the core** (WS-SX SX36.2, the owner ruling "seL4 order",
@@ -773,7 +720,7 @@ exactly this).  Steps reusing the verified cross-core transitions:
    caller) and, **atomically with the delivery** (PR #827 review #3 fold), tears
    the answered frame off its reply stack and down the reply link
    (`removeCallerReplyFrame`, keyed on the caller's own `replyObject` — the
-   single-use barrier).  The PIP reversion and the *deschedule* are deferred to
+   single-use barrier).  The *deschedule* is deferred to
    step 4 — descheduling the server *before* the receive leg would leave a server
    that immediately rendezvouses with a queued `Call` stuck `.ready` but absent
    from the run queues (PR #822 review, 6J90-w);
@@ -793,8 +740,7 @@ exactly this).  Steps reusing the verified cross-core transitions:
 4. **post-receive donation** — `replyRecvPostReceiveDonation` donates the new
    client's SC when a new `Call` rendezvoused, so the passive server keeps running
    on the new request's budget (seL4-MCS SC-follows-message), deschedules the
-   server when nothing rendezvoused and it gave its context back, and always
-   reverts the recorded server's priority-inheritance chain.
+   server when nothing rendezvoused and it gave its context back.
 
 **The receive leg installs, and why it must** (PR #873 round 7).  It ran the
 *bare* per-core receive until this cut, so a capability-bearing sender that parked
@@ -826,10 +772,6 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
     Except KernelError (CapTransferSummary × SystemState) :=
-    -- WS-SM SM6.D (PR #822 review): capture the recorded server (the passive server
-    -- `prevCaller` donated its SC to) and its home core BEFORE the reply leg consumes
-    -- `prevCaller.blockedOnReply` — on a delegated reply cap this differs from the
-    -- receiver `tid`, and the OLD donation return must key on it (not on `tid`).
     match endpointReplyOnCore tid prevCaller msg executingCore st with
     | (_, .error e) => .error e
     | (st1, .ok _replySgi) =>
@@ -879,35 +821,17 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
               (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
         | (_, .error e) => .error e
         | (st2, .ok (nextThread, summary, _)) =>
-            -- The return donation's chain walk is told the core THIS syscall
-            -- runs on, which is what its SGI decision is relative to ("is the
-            -- boosted holder's home core remote?").  It used to be told
-            -- `determineExecutingCore st recordedServer`, a core the server is
-            -- *current* on or else the boot core: a wrong reference for that
-            -- question, and the boot-core fallback this cut retired.  The walk's
-            -- state is independent of the core
-            -- (`propagatePipChainCrossCore_state_core_independent`).
             match replyRecvPostReceiveDonation tid nextThread
                 returnedSc? st2 with
             | .error e => .error e
             | .ok ((), st3) =>
                 -- The receive leg's completed plain sender is staged by the arm
                 -- (unit frame); its count is the returned `summary`.
-                -- **WS-OD OD3.14: the receive leg's priority hand-off.**  The
-                -- return donation's walk starts at `recordedServer`, which is the
-                -- receiver `tid` on every NON-delegated reply and covers both
-                -- legs there; on a *delegated* one they differ and the receiver
-                -- has just completed a rendezvous, so `blockingServer` does not
-                -- relate them and the reply leg's walk never reaches `tid`.  The
-                -- newly dequeued caller's priority would be lost exactly as it
-                -- was on `.receive` before OD3.14 -- the same defect at a sibling
-                -- site.  Gated on the equality that makes the earlier walk BE
-                -- this one, so the non-delegated arm is unchanged.
                 .ok (summary, st3)
 
 /-- **The composite after its entry-state reads** (WS-SX SX33, checks first): the
-reply-receive composite with the three values it reads off its entry state
-handed in -- the recorded server, the reply's capability request and the
+reply-receive composite with the two values it reads off its entry state
+handed in -- the reply's capability request and the
 answered caller's receive target -- so that nothing reads the entry state once
 the reply leg has written.  Out of line, so its arguments are computed before
 the leg runs and the entry state is handed to the leg alone. -/
@@ -1257,20 +1181,6 @@ noncomputable def replyRecvTransferWriteSet (endpointId : SeLe4n.ObjId) (receive
 -- this footprint has no such asymmetry, because its resolution and the
 -- transition's are the same computation.
 --
--- The two chain walks -- the reversion from the recorded server inside
--- `replyRecvPostReceiveDonation` and the receive leg's hand-off
--- (`applyReceiveLegPipHandoff`, WS-OD OD3.14) -- are in the RUN segment, not left
--- to the dynamic extension: `endpointReplyRecvWriteSet` re-runs the spine to the state
--- each walk starts from and appends `pipChainWriteSet` there, so every run queue
--- either walk re-buckets is a static member, bounded by the object count rather
--- than by a constant (a `LockSet` carries no cardinality bound).  What the
--- `pipChainStart_replyRecv*` obligations still add, through
--- `PriorityInheritance.pipChainSchedFootprint`, is the object domain's per-member
--- TCB write lock, which no scheduler footprint can name.  (`v0.35.162` recorded
--- the walks as "declared dynamically"; Cut C3a corrects that here and in the prose
--- that repeated it -- the `.call` and `.reply` write sets carry their walks the
--- same way.)
-
 -- **WS-RR RR8.12 Cut C3a (`v0.35.163`)**: `replyRecvPopReplenishCores` -- the pop's
 -- pair keyed on the `returned?` the pop answers -- is retired for the frame-keyed
 -- `replyDonationReturnReplenishCores` (`IPC/CrossCore/EndpointReplyDispatch.lean`

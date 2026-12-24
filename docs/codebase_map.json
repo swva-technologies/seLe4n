@@ -75500,8 +75500,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_endpointReceive_size_le_sixteen",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_endpointReceive_size_le_sixteen",
+          "name": "lockSet_endpointReceive_size_le_fifteen",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_endpointReceive_size_le_fifteen",
           "line": 1065,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
@@ -75579,8 +75579,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_twentytwo_of_no_preReturn",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_preReturn",
+          "name": "lockSet_replyRecv_size_le_eighteen_of_no_preReturn",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_eighteen_of_no_preReturn",
           "line": 1202,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -75594,8 +75594,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_frameAbove",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_frameAbove",
+          "name": "lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove",
           "line": 1232,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -75609,8 +75609,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_belowHead",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_belowHead",
+          "name": "lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead",
           "line": 1255,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -75624,8 +75624,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_twentytwo_of_no_sender",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_sender",
+          "name": "lockSet_replyRecv_size_le_nineteen_of_no_sender",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_nineteen_of_no_sender",
           "line": 1281,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -75639,8 +75639,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove",
+          "name": "lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove",
           "line": 1310,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -75654,8 +75654,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head",
-          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head",
+          "name": "lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head",
+          "full_name": "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head",
           "line": 1339,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_none",
@@ -88374,8 +88374,8 @@
           "line": 219,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_preReturn",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_sender",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_eighteen_of_no_preReturn",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_nineteen_of_no_sender",
             "SeLe4n.Kernel.answeredFrameHeadContextId?",
             "SeLe4n.Kernel.lockSet_endpointReplyRecvOnCore",
             "SeLe4n.Kernel.receiveCapRequest_of_no_queued_sender",
@@ -88396,10 +88396,10 @@
           "line": 309,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_belowHead",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_preReturn_of_no_frameAbove",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove",
             "SeLe4n.Kernel.answeredFrameHeadContextId?",
             "SeLe4n.Kernel.answeredReplyFrameAbove?_none_of_headContext",
             "SeLe4n.Kernel.answeredReplyFrameBelow?_none_of_headContext",
@@ -88433,12 +88433,12 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_endpointReceiveOnCore_size_le_seventeen",
-          "full_name": "SeLe4n.Kernel.lockSet_endpointReceiveOnCore_size_le_seventeen",
+          "name": "lockSet_endpointReceiveOnCore_size_le_sixteen",
+          "full_name": "SeLe4n.Kernel.lockSet_endpointReceiveOnCore_size_le_sixteen",
           "line": 414,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
-            "SeLe4n.Kernel.Concurrency.lockSet_endpointReceive_size_le_sixteen",
+            "SeLe4n.Kernel.Concurrency.lockSet_endpointReceive_size_le_fifteen",
             "SeLe4n.Kernel.lockSet_endpointReceiveOnCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
@@ -88577,8 +88577,8 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_cancelIpcBlockingOnCore_size_le_thirteen",
-          "full_name": "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_thirteen",
+          "name": "lockSet_cancelIpcBlockingOnCore_size_le_ten",
+          "full_name": "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_ten",
           "line": 628,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -88599,7 +88599,7 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
             "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore",
-            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_thirteen",
+            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_ten",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ThreadId"
           ]
@@ -88614,8 +88614,8 @@
             "SeLe4n.Kernel.Concurrency.lockSet_receiveCancellingHolder",
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
             "SeLe4n.Kernel.Concurrency.union_size_le",
-            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_thirteen",
-            "SeLe4n.Kernel.lockSet_endpointReceiveOnCore_size_le_seventeen",
+            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_ten",
+            "SeLe4n.Kernel.lockSet_endpointReceiveOnCore_size_le_sixteen",
             "SeLe4n.Kernel.receiveLegState",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
@@ -88625,12 +88625,12 @@
         },
         {
           "kind": "theorem",
-          "name": "lockSet_tcbSuspendOnCore_size_le_seventeen",
-          "full_name": "SeLe4n.Kernel.lockSet_tcbSuspendOnCore_size_le_seventeen",
+          "name": "lockSet_tcbSuspendOnCore_size_le_fourteen",
+          "full_name": "SeLe4n.Kernel.lockSet_tcbSuspendOnCore_size_le_fourteen",
           "line": 695,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSetExtendOpt_size_le",
-            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_thirteen",
+            "SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_size_le_ten",
             "SeLe4n.Kernel.lockSet_tcbSuspendOnCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
@@ -88645,7 +88645,7 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.maxLockSetSize",
             "SeLe4n.Kernel.lockSet_tcbSuspendOnCore",
-            "SeLe4n.Kernel.lockSet_tcbSuspendOnCore_size_le_seventeen",
+            "SeLe4n.Kernel.lockSet_tcbSuspendOnCore_size_le_fourteen",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
@@ -644536,8 +644536,8 @@
             "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_redonationOldHead_write_mem",
             "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_redonation_stateLevel_write_mem",
             "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_senderRoot_mem",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_preReturn",
-            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_twentytwo_of_no_sender",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_eighteen_of_no_preReturn",
+            "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_size_le_nineteen_of_no_sender",
             "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_stateLevel_write_mem",
             "SeLe4n.Kernel.Concurrency.lockSet_replyRecv_target_tcb_write_mem",
             "SeLe4n.Kernel.Concurrency.lockSet_vspaceMap_frameCnode_write_mem",

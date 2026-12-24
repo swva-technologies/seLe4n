@@ -417,8 +417,7 @@ theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceive
             ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hPre))] at hPost
         cases hPost
 
-/-- The timeout of one IPC-blocked thread: the abort, the wake on its home core,
-the reply-waiter unlink and the revert. -/
+/-- The timeout of one IPC-blocked thread: the abort, the wake on its home core. -/
 theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
@@ -431,14 +430,7 @@ theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     have hW : homeBindFrame st (wakeThread st2 tid ec).1 :=
       (abortPendingIpcOnEndpoint_homeBindFrame hInv hA).trans
         (enqueueRunnableOnCore_homeBindFrame st2 _ tid hInv2)
-    have hInvW : (wakeThread st2 tid ec).1.objects.invExt :=
-      enqueueRunnableOnCore_preserves_objects_invExt st2 _ tid hInv2
-    dsimp only at h
-    split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact hW.trans ((homeBindFrame.of_agreeOffRunLinks
-        (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _)))
-    · rw [Except.ok.injEq] at h; subst h; exact hW
+    rw [Except.ok.injEq] at h; subst h; exact hW
 
 /-- The exhausted context's timeout pass: its bound thread is timed out when it
 is blocked in IPC, and nothing is written otherwise. -/
@@ -557,7 +549,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
           (SystemState.rewriteAdmissible_tcb hTcb
             { tcb with timeSlice := st.scheduler.configDefaultTimeSlice }) hInv rfl).trans
           (.of_agreeOffRunLinks (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
-            tcb.boostedPriority))).affinityConsistent
+            tcb.priority))).affinityConsistent
           (SystemState.runEnqueueOnCore_replenishQueueOnCore _ _ _ _ _) hCons
       · simp only [timerTickBudgetOnCore, hB, if_neg hS, Prod.mk.injEq] at hStep
         obtain ⟨rfl, -⟩ := hStep

@@ -1114,7 +1114,7 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
                     hStore2
             rw [if_pos hLk] at hStep
             cases hStore : storeTcbIpcStateAndMessage st1 sender
-                (.blockedOnReply endpointId (some receiver)) none with
+                (.blockedOnReply endpointId) none with
             | error e => simp [hStore] at hStep
             | ok st2 =>
               simp only [hStore] at hStep
@@ -1139,11 +1139,10 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
                         hStore) ?_
                     refine observableSlotsConfinedToCore_trans
                       (linkCallerReply_confinedToCore st2 pairL.2 sender rid bootCoreId hLink) ?_
-                    refine observableSlotsConfinedToCore_trans ?_ (observableSlotsConfinedToCore_of_scheduler_machine_eq _ (SystemState.linkReplyWaiter_scheduler _ _ _) (SystemState.linkReplyWaiter_machine _ _ _))
                     exact storeTcbIpcStateAndMessage_confinedToCore pairL.2 st3 receiver _ _
                       bootCoreId hStore2
           | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
-          | blockedOnReply _ _ =>
+          | blockedOnReply _ =>
             -- Send rendezvous: wake the sender `.ready`, then complete the receiver.
             all_goals (
               simp only [hIpc] at hStep
@@ -1265,7 +1264,6 @@ theorem endpointCall_confinedToBootCore (st st' : SystemState)
                   refine observableSlotsConfinedToCore_trans
                     (linkServerStashedReply_confinedToCore st4 st5 caller receiver bootCoreId
                       hLink) ?_
-                  refine observableSlotsConfinedToCore_trans ?_ (observableSlotsConfinedToCore_of_scheduler_machine_eq _ (SystemState.linkReplyWaiter_scheduler _ _ _) (SystemState.linkReplyWaiter_machine _ _ _))
                   exact removeRunnable_confinedToBootCore st5 caller
         · -- seL4 `sendIPC`: a call that links no reply delivers as a send's and
           -- leaves the caller `Inactive` (`callRendezvousLinks`).
@@ -1325,28 +1323,23 @@ theorem endpointReply_confinedToBootCore (st st' : SystemState)
   | some tcb =>
     simp only [hTcb] at hStep
     split at hStep
-    · next _ replyTarget =>
-      split at hStep
-      · split at hStep
-        · simp at hStep
-        · next st1 hStore =>
-          have hStoreC := storeTcbIpcStateAndMessage_fromTcb_confinedToCore st st1 target tcb
-            .ready (some msg) bootCoreId hStore
-          split at hStep
-          · next rid _ =>
-            obtain ⟨st2, hRm, rfl⟩ := removeCallerReplyFrame_unlink_ok hStep
-            refine observableSlotsConfinedToCore_trans ?_ (observableSlotsConfinedToCore_of_scheduler_machine_eq _ (SystemState.unlinkReplyWaiterOpt_scheduler _ _ _) (SystemState.unlinkReplyWaiterOpt_machine _ _ _))
-            refine observableSlotsConfinedToCore_trans hStoreC ?_
-            refine observableSlotsConfinedToCore_trans
-              (ensureRunnable_confinedToBootCore st1 target) ?_
-            exact removeCallerReplyFrame_confinedToCore _ st2 target rid bootCoreId hRm
-          · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-            obtain ⟨_, hEq⟩ := hStep
-            subst hEq
-            refine observableSlotsConfinedToCore_trans ?_ (observableSlotsConfinedToCore_of_scheduler_machine_eq _ (SystemState.unlinkReplyWaiterOpt_scheduler _ _ _) (SystemState.unlinkReplyWaiterOpt_machine _ _ _))
-            exact observableSlotsConfinedToCore_trans hStoreC
-              (ensureRunnable_confinedToBootCore st1 target)
+    · split at hStep
       · simp at hStep
+      · next st1 hStore =>
+        have hStoreC := storeTcbIpcStateAndMessage_fromTcb_confinedToCore st st1 target tcb
+          .ready (some msg) bootCoreId hStore
+        split at hStep
+        · next rid _ =>
+          have hRm := hStep
+          refine observableSlotsConfinedToCore_trans hStoreC ?_
+          refine observableSlotsConfinedToCore_trans
+            (ensureRunnable_confinedToBootCore st1 target) ?_
+          exact removeCallerReplyFrame_confinedToCore _ st' target rid bootCoreId hRm
+        · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
+          obtain ⟨_, hEq⟩ := hStep
+          subst hEq
+          exact observableSlotsConfinedToCore_trans hStoreC
+            (ensureRunnable_confinedToBootCore st1 target)
     · simp at hStep
 
 /-- SM8.B.3: `endpointReplyRecv` writes only the boot core — both legs. -/
@@ -1363,39 +1356,32 @@ theorem endpointReplyRecv_confinedToBootCore (st st' : SystemState)
   | some tcb =>
     simp only [hTcb] at hStep
     split at hStep
-    · next _ expectedReplier =>
-      split at hStep
-      · split at hStep
+    · split at hStep
+      · simp at hStep
+      · next st1 hStore =>
+        have hStoreC := storeTcbIpcStateAndMessage_fromTcb_confinedToCore st st1 replyTarget
+          tcb .ready (some msg) bootCoreId hStore
+        have hRunC := ensureRunnable_confinedToBootCore st1 replyTarget
+        split at hStep
         · simp at hStep
-        · next st1 hStore =>
-          have hStoreC := storeTcbIpcStateAndMessage_fromTcb_confinedToCore st st1 replyTarget
-            tcb .ready (some msg) bootCoreId hStore
-          have hRunC := ensureRunnable_confinedToBootCore st1 replyTarget
+        · next st3 hConsume =>
+          have hConsumeC : observableSlotsConfinedToCore (ensureRunnable st1 replyTarget) st3
+              bootCoreId := by
+            split at hConsume
+            · next rid _ =>
+              exact removeCallerReplyFrame_confinedToCore _ st3 replyTarget rid bootCoreId hConsume
+            · simp only [Except.ok.injEq, Prod.mk.injEq] at hConsume
+              exact observableSlotsConfinedToCore_of_eq bootCoreId hConsume.2.symm
           split at hStep
           · simp at hStep
-          · next st3 hConsume =>
-            have hConsumeC : observableSlotsConfinedToCore (ensureRunnable st1 replyTarget) st3
-                bootCoreId := by
-              split at hConsume
-              · next rid _ =>
-                exact removeCallerReplyFrame_confinedToCore _ st3 replyTarget rid bootCoreId hConsume
-              · simp only [Except.ok.injEq, Prod.mk.injEq] at hConsume
-                exact observableSlotsConfinedToCore_of_eq bootCoreId hConsume.2.symm
-            split at hStep
-            · simp at hStep
-            · next pair hRecv =>
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨_, hEq⟩ := hStep
-              subst hEq
-              refine observableSlotsConfinedToCore_trans hStoreC ?_
-              refine observableSlotsConfinedToCore_trans hRunC ?_
-              refine observableSlotsConfinedToCore_trans hConsumeC ?_
-              exact observableSlotsConfinedToCore_trans
-                (observableSlotsConfinedToCore_of_scheduler_machine_eq _
-                  (SystemState.unlinkReplyWaiterOpt_scheduler _ _ _)
-                  (SystemState.unlinkReplyWaiterOpt_machine _ _ _))
-                (endpointReceiveDual_confinedToBootCore _ _ endpointId receiver _ replyId hRecv)
-      · simp at hStep
+          · next pair hRecv =>
+            simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
+            obtain ⟨_, hEq⟩ := hStep
+            subst hEq
+            refine observableSlotsConfinedToCore_trans hStoreC ?_
+            refine observableSlotsConfinedToCore_trans hRunC ?_
+            refine observableSlotsConfinedToCore_trans hConsumeC ?_
+            exact endpointReceiveDual_confinedToBootCore _ _ endpointId receiver _ replyId hRecv
     · simp at hStep
 
 

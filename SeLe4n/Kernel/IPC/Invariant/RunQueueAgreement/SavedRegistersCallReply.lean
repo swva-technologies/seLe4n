@@ -16,9 +16,9 @@ WS-ZA ZA6.26.  The `.call`, `.receive`, `.reply` and `.replyRecv` arms of
   its program counter at its restart PC, so the call writes its caller
   (`callWritten`, for a system call alone) and the receive the send queue's head
   (`sendQueueHead`).  The call blocks its caller and hands its receiver the
-  message as a pending message; the reply links, the scheduling-context lend and its return, the
-  priority-inheritance walks and the deschedules write reply objects, binding
-  words, boosts and run-queue links; the reply's delivery and the receive's
+  message as a pending message; the reply links, the scheduling-context lend and its return
+  and the deschedules write reply objects, binding
+  words and run-queue links; the reply's delivery and the receive's
   completion are pending messages and IPC states.
 * **The woken receiver's delivery names the receive queue's head** at the
   entry's start, blocked there (`offCoreFree_of_receiveHead`); **the send's
@@ -98,23 +98,6 @@ theorem of_linkServerStashedReply {caller server : SeLe4n.ThreadId} {st st' : Sy
         refine hF1.trans (of_storeObject_tcb_after
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) ?_ (.refl hF1.2) h)
         rfl
-
-theorem of_linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (st.linkReplyWaiter w s) :=
-  ⟨.of_replyLinks (SystemState.linkReplyWaiter_objectsAgreeOffReplyLinks _ _ _),
-    SystemState.linkReplyWaiter_objects_invExt _ _ _ hInv⟩
-
-theorem of_unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : savedRegsUnwritten st (st.unlinkReplyWaiter w s) :=
-  ⟨.of_replyLinks (SystemState.unlinkReplyWaiter_objectsAgreeOffReplyLinks _ _ _),
-    SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInv⟩
-
-/-- WS-ZA ZA6.34: the unlink of a caller whose recorded server may be none. -/
-theorem of_unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId)
-    (s? : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (st.unlinkReplyWaiterOpt w s?) :=
-  ⟨.of_replyLinks (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ _ _),
-    SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ hInv⟩
 
 theorem of_migrate (st : SystemState) (scId : SeLe4n.SchedContextId) (a b : CoreId)
     (hInv : st.objects.invExt) :
@@ -197,8 +180,8 @@ def callWritten (caller : SeLe4n.ThreadId) (payload : SendPayload) (t : SeLe4n.T
 
 /-- WS-SX SX45: **the per-core call writes only its caller's saved registers**:
 the rendezvous hands the receiver the message as a pending message, wakes it,
-blocks the caller on its reply, links the reply objects, deschedules the caller
-and queues it on the server's reply waiters, none a saved register; a call that
+blocks the caller on its reply, links the reply objects and deschedules the caller,
+none a saved register; a call that
 links no reply hands the message over, wakes the receiver, deschedules the
 caller and writes it `Inactive`, its program counter at its restart PC
 (`TCB.inactiveAfterCall`) -- the caller's saved registers, for a system call
@@ -237,7 +220,7 @@ theorem endpointCallOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
               · rename_i st5 hLink
                 have h5 := h4.trans (savedRegsUnwritten.of_linkServerStashedReply h4.2 hLink)
                 have h6 := h5.trans (savedRegsUnwritten.of_removeRunnableOnCore st5 caller c h5.2)
-                exact U (h6.trans (savedRegsUnwritten.of_linkReplyWaiter _ _ _ h6.2))
+                exact U (h6)
       · -- A call that links no reply: the receiver's delivery and wake and the
         -- caller's deschedule write no saved register; its `Inactive` write
         -- moves its program counter to its restart PC, the caller's alone.
@@ -527,8 +510,7 @@ theorem sendQueueHead_of_backward {a b : SystemState} {endpointId : SeLe4n.ObjId
 
 /-- WS-SX SX45: **the per-core receive writes only the send queue's head's saved
 registers**: a call rendezvous blocks the caller on its reply, links the reply
-objects, hands the receiver the message as a pending message and queues the
-caller on its reply waiters; a call that links no reply writes the dequeued
+objects, and hands the receiver the message as a pending message; a call that links no reply writes the dequeued
 caller `Inactive` at its restart PC (`TCB.inactiveAfterCall`), the send
 queue's head; a send rendezvous readies and wakes the sender and hands the
 receiver the message; the block runs the pre-receive cleanup, appends the
@@ -573,7 +555,7 @@ theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
                   split
                   · rename_i st4 hRdy
                     have h4 := h3.trans (savedRegsUnwritten.of_storeTcbIpcStateAndMessage h3.2 hRdy)
-                    exact U (h4.trans (savedRegsUnwritten.of_linkReplyWaiter _ _ _ h4.2))
+                    exact U (h4)
                   · exact U (.refl hInv)
           · -- a `Call` that links no reply: the dequeued caller's `Inactive`
             -- write moves its program counter to its restart PC
@@ -663,8 +645,7 @@ theorem applyReceiveRendezvousDonation_savedRegsUnwritten {st st' : SystemState}
 /-! ### Reply -/
 
 /-- The per-core reply writes no saved register: the caller is readied with the
-reply as a pending message and woken, its reply frame is removed and it leaves
-the server's reply waiters. -/
+reply as a pending message and woken, and its reply frame is removed. -/
 theorem endpointReplyOnCore_savedRegsUnwritten (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (c : CoreId) {st : SystemState} (hInv : st.objects.invExt) :
     savedRegsUnwritten st (endpointReplyOnCore replier target msg c st).1 := by
@@ -685,7 +666,7 @@ theorem endpointReplyOnCore_savedRegsUnwritten (replier target : SeLe4n.ThreadId
         · split
           · rename_i st2 hR
             have h2 := hW.trans (savedRegsUnwritten.of_removeCallerReplyFrame hW.2 hR)
-            exact h2.trans (savedRegsUnwritten.of_unlinkReplyWaiterOpt _ _ _ h2.2)
+            exact h2
           · exact .refl hInv
     · exact .refl hInv
 
@@ -823,7 +804,7 @@ theorem endpointReplyOnCore_ok_target_notReady {replier target : SeLe4n.ThreadId
     {msg : IpcMessage} {c : CoreId} {st : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
     (h : (endpointReplyOnCore replier target msg c st).2 = .ok sgi) :
     ∀ x, st.getTcb? target = some x → x.ipcState ≠ .ready := by
-  obtain ⟨-, tcb, ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ h
+  obtain ⟨-, tcb, ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ h
   intro x hx
   rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects _ _ _ hL)] at hx
   cases hx; rw [hS]; intro h; cases h
@@ -1197,7 +1178,6 @@ theorem replyRecvTransferStoppedState_savedRegsWrittenFree {epId : SeLe4n.ObjId}
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩
@@ -1254,7 +1234,6 @@ theorem replyRecvTransferThenStoppedState_savedRegsWrittenFree
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyThenR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩

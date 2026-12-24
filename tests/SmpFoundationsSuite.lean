@@ -381,7 +381,7 @@ example (coreId : UInt64) :
                 (SeLe4n.Kernel.Architecture.saveCapturedTrapFrame st c frame)).2
               let pending := mid.scheduler.reschedulePending
               let post := SeLe4n.Kernel.activateThreadOnCore
-                (SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCore mid c) c
+                (SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore mid c) c
               ((pending.raised post.scheduler.reschedulePending,
                 SeLe4n.Kernel.Architecture.restoreCommitKindOnCore post c,
                 SeLe4n.Kernel.Architecture.restoreContextOnCore post c,

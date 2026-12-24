@@ -3270,82 +3270,75 @@ private def replyAt (st : SystemState) (oid : Nat) : Option SeLe4n.Kernel.Reply 
   st.getReply? (.ofNat oid)
 
 /-- Stage the carved thread at `960` as a caller blocked, after a call on the
-endpoint at `ep`, on the carved reply at `rid`, whose server is `server?`: no
+endpoint at `ep`, on the carved reply at `rid`: no
 syscall blocks a thread whose space slots are empty (their finalising delete is
 a later row), so the call's two writes are the kernel's own — the caller's
 `.blockedOnReply` state, then `linkCallerReply`'s two links. -/
-private def stageCallerOn (st : SystemState) (caller ep rid : Nat)
-    (server? : Option SeLe4n.ThreadId) : Option SystemState :=
+private def stageCallerOn (st : SystemState) (caller ep rid : Nat) :
+    Option SystemState :=
   let st1 := st.updateTcb (.ofNat caller) fun t =>
-    { (t.setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat ep) server?)) with
+    { (t.setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat ep))) with
         threadState := .BlockedCall }
   match SystemState.linkCallerReply (.ofNat caller) (.ofNat rid) st1 with
   | .ok ((), st2) => some st2
   | .error _ => none
 
 /-- `stageCallerOn` for the carved caller at `960`. -/
-private def stageReplyCallerOn (st : SystemState) (ep rid : Nat)
-    (server? : Option SeLe4n.ThreadId) : Option SystemState :=
-  stageCallerOn st 960 ep rid server?
+private def stageReplyCallerOn (st : SystemState) (ep rid : Nat) : Option SystemState :=
+  stageCallerOn st 960 ep rid
 
-/-- The callers `(caller, reply)` each staged on its reply with the server
-`sv`, each joining `sv`'s reply-waiter queue as its call makes it. -/
-private def stageWaitersOn (st : SystemState) (sv : SeLe4n.ThreadId) :
-    List (Nat × Nat) → Option SystemState
+/-- The callers `(caller, reply)` each staged on its reply. -/
+private def stageWaitersOn (st : SystemState) : List (Nat × Nat) → Option SystemState
   | [] => some st
   | (c, r) :: rest =>
-    match stageCallerOn st c 0 r (some sv) with
-    | some st1 => stageWaitersOn (SystemState.linkReplyWaiter st1 (.ofNat c) sv) sv rest
+    match stageCallerOn st c 0 r with
+    | some st1 => stageWaitersOn st1 rest
     | none => none
 
 /-- The caller at `oid` ended as `reply_remove` ends it: `.Inactive`, holding
-no reply, and on no server's queue. -/
+no reply. -/
 private def waiterEnded (st : SystemState) (oid : Nat) : Bool :=
   (st.getTcb? (.ofNat oid)).map (fun t => t.threadState == .Inactive && t.replyObjectCode == 0 &&
-    t.ipcStateCode == 0 && t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true
+    t.ipcStateCode == 0) == some true
 
 /-- The caller at `oid` orphaned as seL4 MCS leaves a caller whose server is
-finalised: still blocked on its reply `rid` (`replyTCB` intact), recording no
-server, and on no server's queue. -/
+finalised: still blocked on its reply `rid` (`replyTCB` intact). -/
 private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
   (st.getTcb? (.ofNat oid)).map (fun t => (match t.ipcState with
-      | .blockedOnReply _ none => true
-      | _ => false) && t.replyObjectCode.toNat == rid &&
-    t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
+      | .blockedOnReply _ => true
+      | _ => false) && t.replyObjectCode.toNat == rid) == some true &&
   (replyAt st rid).map (·.callerCode.toNat) == some oid
 
 /-- The caller at `960` staged on the reply at `961`, after a call on no
 endpoint the scenario carves. -/
-private def stageReplyCaller (st : SystemState) (server? : Option SeLe4n.ThreadId) :
-    Option SystemState :=
-  stageReplyCallerOn st 0 961 server?
+private def stageReplyCaller (st : SystemState) : Option SystemState :=
+  stageReplyCallerOn st 0 961
 
 private def runReplyFinaliseChecks : IO Unit := do
   IO.println "-- §5o the final capability's delete finalises a busy reply or a scheduling context's reply stack (WS-ZA ZA5.4 part 25)"
   -- A reply whose caller still waits on it: its delete cancels the caller's
   -- blocked call (seL4's `reply_remove` / `reply_unlink`), makes the caller
   -- inactive and retires the reply.
-  for server? in [none, some (⟨962⟩ : SeLe4n.ThreadId)] do
-    match runAll carveScenario
-        [decodeCarve slotUtRetype tcbTag 960 12,
-         decodeCarve slotUtRetype replyTag 961 13,
-         decodeCarve slotUtRetype tcbTag 962 14] with
-    | .error e => assertBool s!"carving a caller, a reply and a server succeeds (got {repr e})" false
-    | .ok st0 =>
-      match stageReplyCaller st0 server? with
-      | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
-      | some st => do
-        assertBool s!"setup: the carved reply's caller is the carved thread (server {repr server?})"
-          ((replyAt st 961).map (·.callerCode) == some 960 &&
-            (st.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 961)
-        match runAll st [decodeDelete 13] with
-        | .error e => assertBool s!"deleting the busy reply's last capability succeeds (got {repr e})" false
-        | .ok st1 =>
-          assertBool s!"deleting a busy reply's last capability cancels its caller's call, makes the caller inactive and retires the reply (server {repr server?})"
-            (!storedAt st1 961 && !recordsChildAt st1 carveUt 961 && storedAt st1 960 &&
-              (st1.getTcb? ⟨960⟩).map (fun t =>
-                t.replyObjectCode == 0 && t.ipcStateCode == 0 && t.threadState == .Inactive) ==
-                some true)
+  match runAll carveScenario
+      [decodeCarve slotUtRetype tcbTag 960 12,
+       decodeCarve slotUtRetype replyTag 961 13,
+       decodeCarve slotUtRetype tcbTag 962 14] with
+  | .error e => assertBool s!"carving a caller, a reply and a server succeeds (got {repr e})" false
+  | .ok st0 =>
+    match stageReplyCaller st0 with
+    | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
+    | some st => do
+      assertBool s!"setup: the carved reply's caller is the carved thread"
+        ((replyAt st 961).map (·.callerCode) == some 960 &&
+          (st.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 961)
+      match runAll st [decodeDelete 13] with
+      | .error e => assertBool s!"deleting the busy reply's last capability succeeds (got {repr e})" false
+      | .ok st1 =>
+        assertBool s!"deleting a busy reply's last capability cancels its caller's call, makes the caller inactive and retires the reply"
+          (!storedAt st1 961 && !recordsChildAt st1 carveUt 961 && storedAt st1 960 &&
+            (st1.getTcb? ⟨960⟩).map (fun t =>
+              t.replyObjectCode == 0 && t.ipcStateCode == 0 && t.threadState == .Inactive) ==
+              some true)
   -- A busy reply whose caller a core still holds as its FP/SIMD owner: the
   -- delete finalises it all the same (seL4 keeps a lazily saved context across
   -- `setThreadState Inactive`), and the hold stays.
@@ -3355,7 +3348,7 @@ private def runReplyFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"carving a caller and a reply succeeds (got {repr e})" false
   | .ok st0 =>
     let c1 : Concurrency.CoreId := ⟨1, by decide⟩
-    match stageReplyCaller st0 none with
+    match stageReplyCaller st0 with
     | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
     | some st =>
       let held : SystemState :=
@@ -3402,7 +3395,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype schedContextTag 963 15] with
   | .error e => assertBool s!"carving a caller, a reply, a server and a context succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageReplyCaller st0 (some ⟨962⟩) with
+    match stageReplyCaller st0 with
     | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
     | some st =>
       match replyAt st 961 with
@@ -3435,33 +3428,24 @@ private def runReplyFinaliseChecks : IO Unit := do
   -- removes the reply as seL4's `reply_remove_tcb` does — the call cancelled,
   -- the reply unlinked from it — then suspends and retires it; the reply stays,
   -- linked to no caller.
-  for server? in [none, some (⟨962⟩ : SeLe4n.ThreadId)] do
-    match runAll carveScenario
-        [decodeCarve slotUtRetype tcbTag 960 12,
-         decodeCarve slotUtRetype replyTag 961 13,
-         decodeCarve slotUtRetype tcbTag 962 14] with
-    | .error e => assertBool s!"carving a caller, a reply and a server succeeds (got {repr e})" false
-    | .ok st0 =>
-      -- With a server, the caller joins its reply-waiter queue as the call
-      -- makes it (`linkReplyWaiter`).
-      match (stageReplyCaller st0 server?).map fun s =>
-          match server? with
-          | some sv => SystemState.linkReplyWaiter s ⟨960⟩ sv
-          | none => s with
-      | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
-      | some st => do
-        assertBool s!"setup: the carved caller is blocked on the carved reply and holds its link (server {repr server?})"
-          ((st.getTcb? ⟨960⟩).map (fun t => t.replyObjectCode == 961 && decide (4 ≤ t.ipcStateCode)) ==
-            some true &&
-            (server?.isNone || (st.getTcb? ⟨962⟩).map (·.replyWaitersHeadCode) == some 960))
-        match runAll st [decodeDelete 12] with
-        | .error e => assertBool s!"deleting the reply-blocked caller's last capability succeeds (got {repr e})" false
-        | .ok st1 =>
-          assertBool s!"deleting a reply-blocked caller's last capability removes its reply and retires it, the reply linked to no caller (server {repr server?})"
-            (!storedAt st1 960 && !recordsChildAt st1 carveUt 960 && storedAt st1 961 &&
-              (replyAt st1 961).map (·.callerCode) == some 0 && storedAt st1 962 &&
-              (st1.getTcb? ⟨962⟩).map (fun t => t.replyWaitersHeadCode == 0 && t.replyWaitersCount == 0) ==
-                some true)
+  match runAll carveScenario
+      [decodeCarve slotUtRetype tcbTag 960 12,
+       decodeCarve slotUtRetype replyTag 961 13,
+       decodeCarve slotUtRetype tcbTag 962 14] with
+  | .error e => assertBool s!"carving a caller, a reply and a server succeeds (got {repr e})" false
+  | .ok st0 =>
+    match stageReplyCaller st0 with
+    | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
+    | some st => do
+      assertBool s!"setup: the carved caller is blocked on the carved reply and holds its link"
+        ((st.getTcb? ⟨960⟩).map (fun t => t.replyObjectCode == 961 && decide (4 ≤ t.ipcStateCode)) ==
+          some true)
+      match runAll st [decodeDelete 12] with
+      | .error e => assertBool s!"deleting the reply-blocked caller's last capability succeeds (got {repr e})" false
+      | .ok st1 =>
+        assertBool s!"deleting a reply-blocked caller's last capability removes its reply and retires it, the reply linked to no caller"
+          (!storedAt st1 960 && !recordsChildAt st1 carveUt 960 && storedAt st1 961 &&
+            (replyAt st1 961).map (·.callerCode) == some 0 && storedAt st1 962)
   -- A reply-blocked caller lending its context to its server, its reply heading
   -- the context's stack: its delete cuts the reply off the context as seL4's
   -- `reply_remove_tcb` does (`sc->scReply = NULL`) — the server keeps the
@@ -3474,7 +3458,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype schedContextTag 963 15] with
   | .error e => assertBool s!"carving a caller, a reply, a server and a context succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageReplyCaller st0 (some ⟨962⟩) with
+    match stageReplyCaller st0 with
     | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
     | some st =>
       match replyAt st 961 with
@@ -3532,7 +3516,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype schedContextTag 963 14] with
   | .error e => assertBool s!"carving a caller, a reply and a context succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageReplyCaller st0 none with
+    match stageReplyCaller st0 with
     | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
     | some st =>
       match replyAt st 961 with
@@ -3556,7 +3540,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype schedContextTag 963 14] with
   | .error e => assertBool s!"carving a caller, a reply and a context succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageReplyCaller st0 none with
+    match stageReplyCaller st0 with
     | some st =>
       match replyAt st 961 with
       | none => assertBool "setup: the carved reply is stored" false
@@ -3584,7 +3568,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype endpointTag 962 14] with
   | .error e => assertBool s!"carving a caller, a reply and an endpoint succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageReplyCallerOn st0 962 961 none with
+    match stageReplyCallerOn st0 962 961 with
     | none => assertBool "staging the carved caller's call through the carved endpoint succeeds" false
     | some st =>
       match runAll st [decodeDelete 14] with
@@ -3595,7 +3579,7 @@ private def runReplyFinaliseChecks : IO Unit := do
             (replyAt st1 961).map (·.callerCode) == some 960)
 
 /-- A server's delete leaves every caller waiting on it blocked on its reply
-with no server recorded, as seL4 MCS's `finaliseCap` leaves it: the server's
+as seL4 MCS's `finaliseCap` leaves it: the server's
 context, bound or borrowed, is unbound and not returned to its lender
 (`schedContext_unbindTCB`); the callers wait until their reply objects go. -/
 private def runReplyWaiterFinaliseChecks : IO Unit := do
@@ -3613,7 +3597,7 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype replyTag 965 15] with
   | .error e => assertBool s!"carving a lender, a server, a context and a second waiter succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageWaitersOn st0 ⟨962⟩ [(960, 961), (964, 965)] with
+    match stageWaitersOn st0 [(960, 961), (964, 965)] with
     | none => assertBool "staging both callers on the carved server succeeds" false
     | some st =>
       match replyAt st 961 with
@@ -3627,8 +3611,7 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
               { sc with scReplyCode := 961, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
             { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server borrows the lender's context and has two waiters"
-            ((stL.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .donated ⟨963⟩ ⟨960⟩ &&
-              t.replyWaitersCount == 2) == some true)
+            ((stL.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .donated ⟨963⟩ ⟨960⟩) == some true)
           match runAll stL [decodeDelete 12] with
           | .error e => assertBool s!"deleting the borrowing server's last capability succeeds (got {repr e})" false
           | .ok st1 => do
@@ -3662,12 +3645,11 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype replyTag 964 15] with
   | .error e => assertBool s!"carving two callers, their replies and a server succeeds (got {repr e})" false
   | .ok st0 =>
-    match stageWaitersOn st0 ⟨962⟩ [(960, 961), (963, 964)] with
+    match stageWaitersOn st0 [(960, 961), (963, 964)] with
     | none => assertBool "staging both callers on the carved server succeeds" false
     | some st => do
       assertBool "setup: the server holds no loan and has two waiters"
-        ((st.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .unbound &&
-          t.replyWaitersCount == 2) == some true)
+        ((st.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .unbound) == some true)
       match runAll st [decodeDelete 13] with
       | .error e => assertBool s!"deleting the server's last capability succeeds (got {repr e})" false
       | .ok st1 =>
@@ -3700,8 +3682,8 @@ private def runContextlessStackChecks : IO Unit := do
   | .error e => assertBool s!"carving two callers, two replies and a context succeeds (got {repr e})" false
   | .ok st0 =>
     let staged : Option SystemState := do
-      let s1 ← stageCallerOn st0 960 0 961 none
-      let s2 ← stageCallerOn s1 964 0 965 none
+      let s1 ← stageCallerOn st0 960 0 961
+      let s2 ← stageCallerOn s1 964 0 965
       let s3 ← restageReply s2 961 fun r => { r with nextFrameCode := 965, headOfCode := 0 }
       let s4 ← restageReply s3 965 fun r => { r with prevCode := 961, nextFrameCode := 0, headOfCode := 963 }
       pure (s4.updateSchedContext ⟨963⟩ fun sc => { sc with scReplyCode := 965 })
@@ -3743,9 +3725,9 @@ private def runMiddleReplyFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"carving three callers, three replies and a context succeeds (got {repr e})" false
   | .ok st0 =>
     let staged : Option SystemState := do
-      let s1 ← stageCallerOn st0 960 0 961 none
-      let s2 ← stageCallerOn s1 964 0 965 none
-      let s3 ← stageCallerOn s2 966 0 967 none
+      let s1 ← stageCallerOn st0 960 0 961
+      let s2 ← stageCallerOn s1 964 0 965
+      let s3 ← stageCallerOn s2 966 0 967
       let s4 ← restageReply s3 961 fun r => { r with nextFrameCode := 965, headOfCode := 0 }
       let s5 ← restageReply s4 965 fun r =>
         { r with prevCode := 961, nextFrameCode := 967, headOfCode := 0 }

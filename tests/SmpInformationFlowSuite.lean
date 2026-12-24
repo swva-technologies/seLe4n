@@ -439,10 +439,7 @@ set_option maxRecDepth 8192
 #check @CrossCoreTransition.all
 #check @crossCoreNiTheorem
 #check @crossCoreNiTheorem_count
--- §1.8 (cont.) WS-SM SM8.B v0.33.7 — the live-dispatch legs: the PIP chain
--- walk's write set (proved by fuel induction) and the union that bounds the
--- live `.call` arm.  Without these the cross-core write sets bound only the
--- below-API transitions, and a claim about the live dispatch would be false.
+-- §1.8 (cont.) WS-SM SM8.B v0.33.7 — the live-dispatch legs.
 #check @applyCallDonation_confinedToCores
 #check @cancelIpcBlocking_confinedToCores
 #check @cancelIpcBlockingOnCore_confinedToCores
@@ -716,24 +713,24 @@ set_option maxRecDepth 8192
 #check @vspaceMapPageCheckedWithShootdownFromStatePerCore_crossCoreNonInterference
 -- Round 16: the slot-indexed SGI rule — the diff seam's fix for a change whose
 -- subject the post-state no longer contains.
-#check @SeLe4n.Kernel.PriorityInheritance.currentSlotChangeSgis
-#check @SeLe4n.Kernel.PriorityInheritance.currentSlotChangeSgis_not_execCore
-#check @SeLe4n.Kernel.PriorityInheritance.currentSlotChangeSgis_reschedule
-#check @SeLe4n.Kernel.PriorityInheritance.currentSlotChangeSgis_fires_on_change
+#check @SeLe4n.Kernel.CoreDispatch.currentSlotChangeSgis
+#check @SeLe4n.Kernel.CoreDispatch.currentSlotChangeSgis_not_execCore
+#check @SeLe4n.Kernel.CoreDispatch.currentSlotChangeSgis_reschedule
+#check @SeLe4n.Kernel.CoreDispatch.currentSlotChangeSgis_fires_on_change
 #check @SeLe4n.Kernel.removeRunnableFromAllCores_currentOnCore
 #check @SeLe4n.Kernel.foldl_removeRunnableStepOnCore_currentOnCore
 -- Round 17: the LOCAL half of that rule — a core does not interrupt itself, it
 -- runs the handler inline, and the inline half did not exist.
-#check @SeLe4n.Kernel.PriorityInheritance.localSuccessorNeeded
-#check @SeLe4n.Kernel.PriorityInheritance.localSuccessorNeeded_post_none
-#check @SeLe4n.Kernel.PriorityInheritance.localSuccessorNeeded_pre_some
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor_of_not_needed
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor_of_pre_idle
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor_of_post_running
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor_dispatches
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor_idle_of_no_candidate
-#check @SeLe4n.Kernel.PriorityInheritance.candidateOutranksCurrentOnCore_of_vacated
+#check @SeLe4n.Kernel.CoreDispatch.localSuccessorNeeded
+#check @SeLe4n.Kernel.CoreDispatch.localSuccessorNeeded_post_none
+#check @SeLe4n.Kernel.CoreDispatch.localSuccessorNeeded_pre_some
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor_of_not_needed
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor_of_pre_idle
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor_of_post_running
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor_dispatches
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor_idle_of_no_candidate
+#check @SeLe4n.Kernel.CoreDispatch.candidateOutranksCurrentOnCore_of_vacated
 -- Round 17: and the fact that makes the gap a defect rather than a latency
 -- question — the periodic tick provably cannot cover for it.
 #check @SeLe4n.Kernel.processOneReplenishmentOnCore_currentOnCore_eq
@@ -745,10 +742,10 @@ set_option maxRecDepth 8192
 -- Round 18: the sites that switch a core's thread.  WS-BP BP7.6: every one now
 -- restores the switched-in context; the enumeration is the tripwire a new site
 -- trips.
-#check @SeLe4n.Kernel.PriorityInheritance.ContextSwitchSite
-#check @SeLe4n.Kernel.PriorityInheritance.contextSwitchSites
-#check @SeLe4n.Kernel.PriorityInheritance.contextSwitchSites_complete
-#check @SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor
+#check @SeLe4n.Kernel.CoreDispatch.ContextSwitchSite
+#check @SeLe4n.Kernel.CoreDispatch.contextSwitchSites
+#check @SeLe4n.Kernel.CoreDispatch.contextSwitchSites_complete
+#check @SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor
 -- WS-BP BP7.6: the three gating wrappers are retired with the seam flag; the
 -- live arms run the transitions themselves.
 #check @SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore
@@ -4285,9 +4282,8 @@ priority code — plus the derived thread order and maximum priority.
 
 Comparing `RunQueue.toList` alone was **not** sufficient, which is what the
 fifth review round caught: a re-bucketing write — for instance
-`updatePipBoostOnCore` moving a thread between priority buckets, which is
-exactly what the PIP-chain leg of the live `.call`, `.reply` and
-`.tcbSuspend` arms does on a *remote* core — can leave the thread order
+`migrateRunQueueBucket` moving a thread between priority buckets, which a
+priority change does on a *remote* core — can leave the thread order
 untouched while the thread's recorded priority, its bucket and the maximum
 priority all move.  Every assertion built on that comparison would have
 reported confinement on a core the transition had genuinely written.
@@ -4619,7 +4615,7 @@ private def replyRecvState : SystemState :=
       objects := (blockedSenderState.objects.insert replyBlockedCaller.toObjId
         (.tcb (TCB.setIpcState { mkTcb 1024 40 (some c3) with
                   replyObjectCode := SeLe4n.ReplyId.linkCode (some replyRecvReplyId) }
-                (.blockedOnReply crossCoreEndpoint (some remoteHomedThread))))).insert
+                (.blockedOnReply crossCoreEndpoint)))).insert
         replyRecvReplyId.toObjId
         (.reply { replyId := replyRecvReplyId,
                   callerCode := SeLe4n.ThreadId.linkCode (some replyBlockedCaller) }) }
@@ -4706,8 +4702,8 @@ private def reBucketedOnCore2 : SystemState :=
 The fifth review round found `confinedCheck` deciding the run-queue clause on
 `RunQueue.toList`.  A re-bucketing write can leave the thread order alone, so
 every confinement assertion in this file would have passed on a core the
-transition had genuinely written — exactly the remote PIP-chain writes the live
-`.call`, `.reply` and `.tcbSuspend` arms perform. -/
+transition had genuinely written — exactly the remote write a priority change
+performs. -/
 private def runRunQueueComparisonChecks : IO Unit := do
   IO.println "--- §5.3b the run-queue comparison ---"
   -- Read through the run-queue links (`runQueueWalk` is the queue's order,
@@ -5001,7 +4997,7 @@ private def vacatedPost : SystemState :=
 
 /-- The same state after the entry seam's local reschedule. -/
 private def vacatedRescheduled : SystemState :=
-  SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor niState vacatedPost c0
+  SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor niState vacatedPost c0
 
 /-- §5.5  The vacated core (review round 17).
 
@@ -5032,7 +5028,7 @@ private def runVacatedCoreChecks : IO Unit := do
      decide ((vacatedPost.runQueueWalk c0) ≠ []))
   -- …and the SGI diff does not cover for it.
   assertBool "NEGATIVE: the SGI diff does not poke the executing core"
-    (SeLe4n.Kernel.PriorityInheritance.computeCrossCoreSgis niState vacatedPost c0
+    (SeLe4n.Kernel.CoreDispatch.computeCrossCoreSgis niState vacatedPost c0
       |>.all (fun p => decide (p.1 ≠ c0)))
   -- The vacate raises the core's own flag: a point is owed, and the core's
   -- next tick reads it (WS-ZA ZA6.2), so the stranding lasts at most one tick.
@@ -5048,27 +5044,27 @@ private def runVacatedCoreChecks : IO Unit := do
     (decide ((vacatedRescheduled.runQueueWalk c0) = []))
   -- The guard is a guard: the rule is inert where the core still runs something.
   assertBool "NEGATIVE: the rule is inert when the transition left a thread running"
-    (decide (SeLe4n.Kernel.PriorityInheritance.localSuccessorNeeded niState niState c0 = false))
+    (decide (SeLe4n.Kernel.CoreDispatch.localSuccessorNeeded niState niState c0 = false))
   -- …and on a core that was already idle the guard is false, so an idle core is
   -- never mistaken for a vacated one.  Stated on the guard rather than on the
   -- resulting slot: core 3 has an empty run queue, so "still idle afterwards"
   -- would hold whether the rule fired or not.
   assertBool "NEGATIVE: and inert on a core that was already idle before the send"
-    (decide (SeLe4n.Kernel.PriorityInheritance.localSuccessorNeeded niState vacatedPost c3
+    (decide (SeLe4n.Kernel.CoreDispatch.localSuccessorNeeded niState vacatedPost c3
       = false))
   -- WS-BP BP7.6: the live entries run this transition itself — the restore
   -- installs the successor it dispatches, so the vacated core runs it.
   assertBool "the LIVE successor dispatch runs the queued thread on the vacated core"
-    (decide ((SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor
+    (decide ((SeLe4n.Kernel.CoreDispatch.scheduleLocalSuccessor
        niState vacatedPost c0).scheduler.currentOnCore c0 = some lowQueued))
   -- The enumeration of switch sites is the tripwire a new site trips.
   assertBool "the context-switch sites are enumerated, all four"
-    (decide (SeLe4n.Kernel.PriorityInheritance.contextSwitchSites.length = 4))
+    (decide (SeLe4n.Kernel.CoreDispatch.contextSwitchSites.length = 4))
   -- The round-17 successor is IN the enumeration, so the tripwire covers the
   -- site that cut added rather than only pre-existing ones.
   assertBool "the vacated-core successor is itself an enumerated site"
-    (decide (SeLe4n.Kernel.PriorityInheritance.ContextSwitchSite.vacatedCoreSuccessor
-      ∈ SeLe4n.Kernel.PriorityInheritance.contextSwitchSites))
+    (decide (SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.vacatedCoreSuccessor
+      ∈ SeLe4n.Kernel.CoreDispatch.contextSwitchSites))
 
 -- ---------------------------------------------------------------------------
 -- §5.6 fixtures — the replenish queue, the third per-core scheduler slot.  A
@@ -7907,7 +7903,7 @@ private def runDeclaredFootprintChecks : IO Unit := do
      decide ((SeLe4n.Kernel.Concurrency.QueueOwner.notification ⟨9⟩).lock.kind
         = SeLe4n.Kernel.Concurrency.LockKind.notification))
   -- The bracket covers the OBJECT domain only; the scheduler domain, the
-  -- dynamic PIP chain, the queue-ownership protocol, (SM9.D audit) the taint
+  -- queue-ownership protocol, (SM9.D audit) the taint
   -- table's per-key realisation and (PR #887 review round 3) the interior
   -- CNodes of a multi-level CSpace walk are named as data with owners rather
   -- than left implicit.
@@ -7924,11 +7920,8 @@ private def runDeclaredFootprintChecks : IO Unit := do
   -- whose `LockId` cannot name a run-queue lock.  A narrowing kept the count at
   -- four and is the honest record: deleting would have claimed the syscall half.
   --
-  -- WS-RR RR7.40: **three**, from four.  The dynamic PIP chain's entry is
-  -- deleted — `pipChainSchedFootprint` names every visited thread's TCB lock and
-  -- its home core's run-queue lock over the domain RR7.39 built, and
-  -- `propagatePipChainCrossCore_coversWrites` proves the walk writes nothing
-  -- outside it.
+  -- WS-RR RR7.40: **three**, from four: the dynamic chain walk's entry deleted
+  -- (the walk itself has since gone).
   --
   -- WS-RR RR7.41: **two**, from three.  The CSpace walk's interior is deleted —
   -- `cspaceWalkPath` derives the CNodes a resolution reads from
@@ -10471,7 +10464,7 @@ answers it (`replyRecvCallerAwaitsReply`). -/
 private def replyLegAwaitingBusyState : SystemState :=
   { replyLegSkipBusyState with
       objects := replyLegSkipBusyState.objects.insert lowCurrent.toObjId
-        (.tcb (TCB.setIpcState (mkTcb 1010 40 none) (.blockedOnReply crossCoreEndpoint none))) }
+        (.tcb (TCB.setIpcState (mkTcb 1010 40 none) (.blockedOnReply crossCoreEndpoint))) }
 
 /-- The reply-receive whose extra capability does not look up: no reply leg,
 the receive's footprint, and the receive runs. -/

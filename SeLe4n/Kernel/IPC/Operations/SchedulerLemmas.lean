@@ -81,7 +81,7 @@ theorem ensureRunnable_mem_self
   split
   · assumption
   · simp only [hTcbTyped]
-    show (st.runEnqueueAdmitted bootCoreId tid tcb.boostedPriority).queuedOn bootCoreId tid = true
+    show (st.runEnqueueAdmitted bootCoreId tid tcb.priority).queuedOn bootCoreId tid = true
     rw [SystemState.runEnqueueAdmitted_queuedOn, if_pos rfl, hTcbTyped]
     simp
 
@@ -134,47 +134,20 @@ theorem ensureRunnable_nodup
       · exact hNodup
     · exact hNodup
 
-/-- AK1-E (I-M03): `ensureRunnable` inserts `tid` at its PIP-effective
-    priority — i.e., `tcb.boostedPriority`, which is
-    `max tcb.priority (tcb.pipBoost.getD 0)`. For threads without a PIP
-    boost this equals `tcb.priority`; for PIP-boosted threads it uses
-    the boosted priority. This is the operational witness that wake
-    paths (notification signal, endpoint rendezvous, reply wake) honor
-    priority inheritance — matching the AI3-A pattern for
-    yield/timer/switch. -/
+/-- AK1-E (I-M03): `ensureRunnable` inserts `tid` at its own priority. -/
 theorem ensureRunnable_inserts_at_effective_priority
     (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hNotQ : st.queuedOn bootCoreId tid = false)
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hAdm : st.runEnqueueAdmits bootCoreId tid = true) :
     ((ensureRunnable st tid).scheduler.runQueueOnCore bootCoreId) =
-      (st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.boostedPriority := by
+      (st.scheduler.runQueueOnCore bootCoreId).insert tid tcb.priority := by
   -- AN10-B: post-migration `ensureRunnable` reads via `getTcb?`.
   have hTcbTyped : st.getTcb? tid = some tcb :=
     (SystemState.getTcb?_eq_some_iff st tid tcb).mpr hTcb
   unfold ensureRunnable
   rw [if_neg (by simp [hNotQ])]
   simp only [hTcbTyped, hAdm, if_true, SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-
-/-- AK1-E (I-M03): PIP-boosted threads are inserted at their boosted
-    priority (not their base priority) when awakened via `ensureRunnable`.
-    This is the corollary of `ensureRunnable_inserts_at_effective_priority`
-    specialised to the case where `tcb.pipBoost = some boost ∧ tcb.priority < boost`. -/
-theorem ensureRunnable_honors_pipBoost
-    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hNotQ : st.queuedOn bootCoreId tid = false)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hAdm : st.runEnqueueAdmits bootCoreId tid = true)
-    (boost : SeLe4n.Priority)
-    (hBoost : tcb.pipBoost = some boost) :
-    ((ensureRunnable st tid).scheduler.runQueueOnCore bootCoreId) =
-      (st.scheduler.runQueueOnCore bootCoreId).insert tid ⟨Nat.max tcb.priority.val boost.val⟩ := by
-  rw [ensureRunnable_inserts_at_effective_priority st tid tcb hNotQ hTcb hAdm]
-  congr 1
-  -- Since `v0.35.28` the reading goes through `TCB.boostedPriority` and
-  -- `Priority.raisedBy`, both transparent to `simp`, so the boost hypothesis
-  -- reduces it exactly as `rw [hBoost]` reduced the inline `match`.
-  simp [hBoost]
 
 /-- WS-E3/H-09: If `storeTcbIpcState st tid ipc` succeeds and the post-state has a TCB
     at `tid.toObjId`, then that TCB has `ipcState = ipc`. Covers both the case where
@@ -817,19 +790,15 @@ theorem donateSchedContext_ok_server_donated
   exact storeObject_objects_eq s3 s4 serverTid.toObjId _ hInv3 hS4
 
 -- ============================================================================
--- AK1-E (I-M03): notificationSignal respects PIP boost
+-- AK1-E (I-M03): notificationSignal queues the waiter it wakes
 -- ============================================================================
 
 /-- AK1-E (I-M03 / MEDIUM): When `notificationSignal` successfully wakes a
     queued waiter, that waiter is queued on the boot core in the post-state:
     its own run-queue links place it there (WS-ZA ZA4.5).
-    Combined with `ensureRunnable_inserts_at_effective_priority`, this
-    ensures the waiter is inserted at its PIP-effective priority — i.e.,
-    `tcb.boostedPriority`. This is the correctness witness
-    that the notification wake path does not regress a PIP-boosted
-    server to its base priority bucket until the next scheduler tick,
-    matching the AI3-A fix pattern for yield/timer/switch. -/
-theorem notificationSignal_respects_pipBoost
+    Combined with `ensureRunnable_inserts_at_effective_priority`, the waiter
+    is inserted at its own priority. -/
+theorem notificationSignal_queues_waiter
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (st st' : SystemState)
     (waiter : SeLe4n.ThreadId)

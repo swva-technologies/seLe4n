@@ -274,9 +274,9 @@ the reschedule handler or nothing. -/
 theorem scheduleLocalSuccessorFrom_preserves_contextMatchesCurrentOnCore {e : CoreId}
     (caller? : Option SeLe4n.ThreadId) (post : SystemState) (hInv : post.objects.invExt)
     (h : contextMatchesCurrentOnCore post e) :
-    contextMatchesCurrentOnCore (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e) e
+    contextMatchesCurrentOnCore (CoreDispatch.scheduleLocalSuccessorFrom caller? post e) e
     := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i s hR

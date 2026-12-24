@@ -555,12 +555,12 @@ theorem storeObject_tcb_preserveReplyLinkFields_preserves_replyCallerLinkage
     obtain ⟨tcb0, hTcb0, hRO0, hBlk0⟩ := hInv.1.2 rid r tid ((hReplyFrame rid r).mp hr') hrc
     obtain ⟨tcb', hTcb', hROeq, hIpcEq⟩ :=
       hFwd tid tcb0 ((getTcb?_eq_some_iff st tid tcb0).mpr hTcb0)
-    obtain ⟨ep, rt, hIpc⟩ := hBlk0
+    obtain ⟨ep, hIpc⟩ := hBlk0
     exact ⟨tcb', (getTcb?_eq_some_iff st' tid tcb').mp hTcb', hROeq.trans hRO0,
-      ⟨ep, rt, hIpcEq.trans hIpc⟩⟩
-  · intro tid tcb ep rt hTcb' hBlk
+      ⟨ep, hIpcEq.trans hIpc⟩⟩
+  · intro tid tcb ep hTcb' hBlk
     obtain ⟨tcb0, hTcb0, hRO0, hIpc0⟩ := hBack tid tcb ((getTcb?_eq_some_iff st' tid tcb).mpr hTcb')
-    obtain ⟨rid, hRid⟩ := hInv.2 tid tcb0 ep rt ((getTcb?_eq_some_iff st tid tcb0).mp hTcb0)
+    obtain ⟨rid, hRid⟩ := hInv.2 tid tcb0 ep ((getTcb?_eq_some_iff st tid tcb0).mp hTcb0)
       (hIpc0.trans hBlk)
     exact ⟨rid, hRO0 ▸ hRid⟩
 
@@ -2756,7 +2756,7 @@ per-arm hypotheses. -/
 structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop where
   notSc : ∀ sc : SchedContext, st.objects[target]? ≠ some (.schedContext sc)
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
-    ∀ ep rt, t.ipcState ≠ .blockedOnReply ep rt
+    ∀ ep, t.ipcState ≠ .blockedOnReply ep
   tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
   tcbNoPrev : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queuePrev = none
   tcbSelfId : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.tid.toObjId = target
@@ -2849,7 +2849,7 @@ structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
     (owner : SeLe4n.ThreadId), st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.schedContextBinding = .donated scId owner → scId.toObjId ≠ target
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
-    ∀ ep rt, t.ipcState ≠ .blockedOnReply ep rt
+    ∀ ep, t.ipcState ≠ .blockedOnReply ep
   tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
   blockedRefsAvoid : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
@@ -3106,7 +3106,7 @@ private theorem retypeWrite_blockedOnReplyHasReplyObject
     (hFresh : retypeReplacementFresh newObj)
     (hInv : blockedOnReplyHasReplyObject st) :
     blockedOnReplyHasReplyObject st' := by
-  intro tid tcb ep rt hT hIpc
+  intro tid tcb ep hT hIpc
   by_cases hK : tid.toObjId = target
   · rw [hK] at hT
     obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
@@ -3114,7 +3114,7 @@ private theorem retypeWrite_blockedOnReplyHasReplyObject
     rw [hReady] at hIpc
     cases hIpc
   · rw [hNe _ hK] at hT
-    exact hInv tid tcb ep rt hT hIpc
+    exact hInv tid tcb ep hT hIpc
 
 private theorem retypeWrite_queueNextBlockingConsistent
     {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
@@ -3278,8 +3278,8 @@ private theorem retypeWrite_donationOwnerValid
     have hneSc : scId.toObjId ≠ target := hDet.scNotDonated tid tcb scId owner hT hB
     have hneOwner : owner.toObjId ≠ target := by
       intro hEq
-      obtain ⟨epId, rt, hIpc⟩ := hOBlocked
-      exact hDet.notOwner ownerTcb (hEq ▸ hOT) epId rt hIpc
+      obtain ⟨epId, hIpc⟩ := hOBlocked
+      exact hDet.notOwner ownerTcb (hEq ▸ hOT) epId hIpc
     refine ⟨⟨sc, ?_, hBound⟩, ⟨ownerTcb, ?_, hOUnbound, hOBlocked⟩⟩
     · rw [hNe _ hneSc]; exact hSc
     · rw [hNe _ hneOwner]; exact hOT
@@ -3372,7 +3372,7 @@ private theorem retypeWrite_ipcStateQueueMembershipConsistent
           exact (hDet.blockedRefsAvoid tid tcb hT).2.2 (hEq ▸ hIpc)
         exact hWitness epId tid ep hneEp hEp hWit
     | ready => trivial
-    | blockedOnReply ep rt => trivial
+    | blockedOnReply ep => trivial
     | blockedOnNotification n => trivial
 
 private theorem retypeWrite_replyCallerLinkageReciprocal
@@ -3405,8 +3405,8 @@ private theorem retypeWrite_replyCallerLinkageReciprocal
       obtain ⟨tcb, hT, hRO, hBlocked⟩ := hInv.2 rid r tid hR hCaller
       have hneT : tid.toObjId ≠ target := by
         intro hEq
-        obtain ⟨ep, rt, hIpc⟩ := hBlocked
-        exact hDet.notOwner tcb (hEq ▸ hT) ep rt hIpc
+        obtain ⟨ep, hIpc⟩ := hBlocked
+        exact hDet.notOwner tcb (hEq ▸ hT) ep hIpc
       exact ⟨tcb, by rw [hNe _ hneT]; exact hT, hRO, hBlocked⟩
 
 private theorem retypeWrite_pendingReceiveReplyWellFormed
@@ -3902,7 +3902,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
   · intro tid tcb scId owner hT' hB hEq
     obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT' hB
     exact hNoSc sc (hEq ▸ hSc)
-  · intro t' hT' ep rt hIpc
+  · intro t' hT' ep hIpc
     rw [hT] at hT'; cases hT'
     rw [threadQuiescent_ipcState hQ] at hIpc; cases hIpc
   · intro t' hT'
@@ -3943,7 +3943,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     exact hNoR r (hEq ▸ (SystemState.getReply?_eq_some_iff st rid r).mp hR)
   · rw [hT]
     simp [notificationBindingCodes, KernelObject.bindingCodes,
-      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.1]
 
 /-- A binding read off its codes names the context its context word names. -/
 theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
@@ -4504,7 +4504,7 @@ private theorem restoreToReady_getElem_eq_of_quiescent
         have h5 := hQ.noStash tcb hLk
         have h6 := (TCB.pendingFault_eq_none_iff _).1 (hNoFault tcb hLk)
         cases tcb
-        simp_all [ThreadIpcState.objectCodeOr, ThreadIpcState.replierCodeOr, ThreadIpcState.stateCode]
+        simp_all [ThreadIpcState.objectCodeOr, ThreadIpcState.stateCode]
       rw [hSame]
       have hPre : st.objects[tid.toObjId]? = some (.tcb tcb) :=
         (SystemState.getTcb?_eq_some_iff st tid tcb).mp hLk
@@ -4514,8 +4514,8 @@ private theorem restoreToReady_getElem_eq_of_quiescent
         exact hPre.symm
       · exact ObjectStore.getElem?_insert_ne st.objects _ hK hObjInv
 
-/-- The resume mid-state — IPC-field restore plus the `threadState`/`pipBoost`
-store, neither field bundle-read — preserves the bundle from a quiescent
+/-- The resume mid-state — IPC-field restore plus the `threadState`
+store, which the bundle does not read — preserves the bundle from a quiescent
 victim. -/
 private theorem resumeReadyMidState_preserves_ipcInvariantFull
     (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -4536,7 +4536,7 @@ private theorem resumeReadyMidState_preserves_ipcInvariantFull
       rw [SystemState.updateTcb_eq_of_some hLk]
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
         (Lifecycle.Suspend.restoreToReady st tid) tid t
-        { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }
+        { t with threadState := .Restart }
         hObjInv1 hInv1
         ((SystemState.getTcb?_eq_some_iff _ tid t).mp hLk)
         rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -4583,10 +4583,10 @@ private theorem resumeReadyMidState_getTcb_ready
       rw [SystemState.updateTcb_eq_of_some hLk] at hT
       have hTobj := (SystemState.getTcb?_eq_some_iff _ tid tcb).mp hT
       dsimp only at hTobj
-      have hAt : ((Lifecycle.Suspend.restoreToReady st tid).objects.insert tid.toObjId (KernelObject.tcb { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }))[tid.toObjId]? = some (KernelObject.tcb { t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) }) := by
+      have hAt : ((Lifecycle.Suspend.restoreToReady st tid).objects.insert tid.toObjId (KernelObject.tcb { t with threadState := .Restart }))[tid.toObjId]? = some (KernelObject.tcb { t with threadState := .Restart }) := by
         exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
       rw [hAt] at hTobj
-      obtain rfl : ({ t with threadState := .Restart, pipBoostCode := SeLe4n.Priority.optCode (SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority (Lifecycle.Suspend.restoreToReady st tid) tid) } : TCB) = tcb := by
+      obtain rfl : ({ t with threadState := .Restart } : TCB) = tcb := by
         simpa using hTobj
       show t.ipcState = .ready
       have hPre1 := (SystemState.getTcb?_eq_some_iff _ tid t).mp hLk
@@ -5322,7 +5322,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
       · have hReady := hQ.ready tcb hLk
         have hC : Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = st := by
           rw [Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply _ _ _
-            (by rw [hReady]; intro _ _ h; cases h)]
+            (by rw [hReady]; intro _ h; cases h)]
           exact cancelIpcBlocking_ready_id st vtid.val tcb hReady
         rw [hC] at hStep
         unfold Lifecycle.Suspend.clearPendingStateValid at hStep

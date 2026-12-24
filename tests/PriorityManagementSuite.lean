@@ -625,7 +625,7 @@ private def pm_od_02_donatedReadsPreferTheTcb : IO Unit := do
     expect "effectiveSchedParams: the donee's own 30, deadline 500 and domain 3"
       (decide (effectiveSchedParams st donee = (⟨odDoneePriority⟩, ⟨500⟩, ⟨odDoneeDomain⟩)))
     expect "effectiveBucketPriority is the TCB-only reading the run queue records"
-      (effectiveBucketPriority st donee == donee.boostedPriority)
+      (effectiveBucketPriority st donee == donee.priority)
     -- NEGATIVE (the defect): none of the readings is the donor's band.
     expect "NEGATIVE (the defect): no reader returns the donor's 70"
       (!(getCurrentPriority st donee == ⟨odDonorPriority⟩) &&
@@ -747,8 +747,7 @@ private def pm_frozenBasePriorityAgreesWithTheLiveWrite : IO Unit := do
 see.**  Reported on PR #897.
 
 `v0.35.99` closed the field half and left the queue: the frozen run queue is
-keyed by `TCB.boostedPriority` (`priority.raisedBy pipBoost`), so a base write
-moves a queued thread's bucket exactly as a boost write does, and
+keyed by `TCB.priority`, so a write moves a queued thread's bucket, and
 `frozenWriteBasePriority` wrote the field and stopped.  `frozenChooseThread` folds
 `byPriority`, so the frozen kernel went on ordering the thread by the band the
 write had just removed -- and a later `frozenEnsureRunnable`, which appends when
@@ -860,7 +859,7 @@ private def pm_frozenCeilingRebucketsLikeTheLiveWrite : IO Unit := do
 -- ============================================================================
 
 /-- **The decisive one.**  A demotion must survive the thread's next block and
-wake: `enqueueRunnableOnCore` inserts at `TCB.boostedPriority`, so the demotion
+wake: `enqueueRunnableOnCore` inserts at `TCB.priority`, so the demotion
 must land on the thread itself (seL4-MCS's `tcbPriority`; the context carries no
 priority). -/
 private def pm_basePrioritySurvivesBlockAndWake : IO Unit := do
@@ -950,85 +949,6 @@ private def pm_fp_01_priorityFootprintNamesHomeAndExecutingCores : IO Unit := do
         (st2.releaseEntriesOn c)
           == (st.releaseEntriesOn c)))
 
-
--- ============================================================================
--- A priority change on a reply-blocked waiter re-walks the server's boost
--- ============================================================================
-
-/-- A server on core 2 holding a boost lent by a waiter on the boot core: the
-waiter (priority 50) is blocked on the server's reply, so the server's
-`pipBoost` is 50.  The caller may set any priority. -/
-private def pipWaiterState (callerTid serverTid waiterTid : SeLe4n.ThreadId)
-    (waiterBinding : SchedContextBinding := .unbound)
-    (extra : List (ObjId × KernelObject) := []) : SystemState :=
-  let core2 : SeLe4n.Kernel.Concurrency.CoreId := ⟨2, by decide⟩
-  mkState ([
-    (callerTid.toObjId, .tcb (mkTcb callerTid.toNat (prio := 200))),
-    (serverTid.toObjId, .tcb { mkTcb serverTid.toNat (prio := 10) with
-      pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩), cpuAffinity := some core2 }),
-    (waiterTid.toObjId, .tcb ((mkTcb waiterTid.toNat (prio := 50) (binding := waiterBinding)).setIpcState (.blockedOnReply ⟨70⟩ (some serverTid))))
-  ] ++ extra)
-
-private def serverBoost (st : SystemState) (serverTid : SeLe4n.ThreadId) :
-    Option SeLe4n.Priority :=
-  match st.objects[serverTid.toObjId]? with
-  | some (.tcb tcb) => tcb.pipBoost
-  | _ => none
-
-/-- PM-PIP-01: raising and lowering a reply-blocked waiter's priority moves the
-boost its server holds; before the fix the server kept the boost computed from
-the waiter's old priority. -/
-private def pm_pip_01_setPriorityReboostsServer : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let serverTid : SeLe4n.ThreadId := ⟨2⟩
-  let waiterTid : SeLe4n.ThreadId := ⟨3⟩
-  let core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
-  let core2 : SeLe4n.Kernel.Concurrency.CoreId := ⟨2, by decide⟩
-  let st := pipWaiterState callerTid serverTid waiterTid
-  expect "PM-PIP-01 precondition: the server holds the waiter's boost"
-    (serverBoost st serverTid == some ⟨50⟩)
-  match setPriorityOnCore st ⟨callerTid, by decide⟩ ⟨waiterTid, by decide⟩ ⟨90⟩ core1 with
-  | .error e => throw <| IO.userError s!"PM-PIP-01 raise should succeed, got {repr e}"
-  | .ok (st1, _) =>
-    expect "PM-PIP-01 raising the waiter raises the server's boost (50 -> 90)"
-      (serverBoost st1 serverTid == some ⟨90⟩)
-  match setPriorityOnCore st ⟨callerTid, by decide⟩ ⟨waiterTid, by decide⟩ ⟨20⟩ core1 with
-  | .error e => throw <| IO.userError s!"PM-PIP-01 lower should succeed, got {repr e}"
-  | .ok (st1, _) =>
-    expect "PM-PIP-01 lowering the waiter lowers the server's boost (50 -> 20)"
-      (serverBoost st1 serverTid == some ⟨20⟩)
-  match setMCPriorityOnCore st ⟨callerTid, by decide⟩ ⟨waiterTid, by decide⟩ ⟨30⟩ core1 with
-  | .error e => throw <| IO.userError s!"PM-PIP-01 ceiling should succeed, got {repr e}"
-  | .ok (st1, _) =>
-    expect "PM-PIP-01 a ceiling that caps the waiter lowers the server's boost (50 -> 30)"
-      (serverBoost st1 serverTid == some ⟨30⟩)
-  let fp := schedLockSet_priorityControlOnCore st waiterTid core1
-  expect "PM-PIP-01 the footprint names the server's home core, where the re-walk re-buckets"
-    (decide ((LockKey.runQueue core2,
-      SeLe4n.Kernel.Concurrency.AccessMode.write) ∈ fp))
-
-/-- PM-PIP-02 (WS-SX SX6.4): a configure of a reply-blocked waiter's bound
-context moves no priority, so its server's boost is left where it was
-(seL4-MCS's configure writes the context alone). -/
-private def pm_pip_02_configureLeavesServerBoost : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let serverTid : SeLe4n.ThreadId := ⟨2⟩
-  let waiterTid : SeLe4n.ThreadId := ⟨3⟩
-  let scObjId : SeLe4n.ObjId := ⟨100⟩
-  let scId : SeLe4n.SchedContextId := ⟨100⟩
-  let sc : SeLe4n.Kernel.SchedContext := {
-    scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some waiterTid)
-  }
-  let st := pipWaiterState callerTid serverTid waiterTid (.bound scId)
-    [(scObjId, .schedContext sc)]
-  expect "PM-PIP-02 precondition: the server holds the waiter's boost"
-    (serverBoost st serverTid == some ⟨50⟩)
-  match SeLe4n.Kernel.SchedContextOps.schedContextConfigure ⟨scObjId, by decide⟩ 100 200 0 7 1 st with
-  | .error e => throw <| IO.userError s!"PM-PIP-02 configure should succeed, got {repr e}"
-  | .ok ((), st1) =>
-    expect "PM-PIP-02 the configure leaves the server's boost at 50"
-      (serverBoost st1 serverTid == some ⟨50⟩)
 
 -- ============================================================================
 -- WS-SX SX6.4 (D11): the authority is extra capability 0
@@ -1156,9 +1076,6 @@ def main : IO Unit := do
   pm_frozenCeilingRebucketsLikeTheLiveWrite
   IO.println "--- `v0.35.167`: the priority arms' resolved scheduler footprint ---"
   pm_fp_01_priorityFootprintNamesHomeAndExecutingCores
-  IO.println "--- A reply-blocked waiter's priority change re-walks its server's boost ---"
-  pm_pip_01_setPriorityReboostsServer
-  pm_pip_02_configureLeavesServerBoost
   IO.println "--- WS-SX SX6.4: the priority authority is extra capability 0 ---"
   pm_auth_01_threadCapabilityIsTheAuthority
   pm_auth_02_refusals

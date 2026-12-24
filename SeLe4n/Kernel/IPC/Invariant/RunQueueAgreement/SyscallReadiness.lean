@@ -283,7 +283,7 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
       (endpointReplyOnCore tid prevCaller msg c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩
@@ -406,7 +406,6 @@ theorem replyRecvTransferStoppedState_readyKeptStage {epId : SeLe4n.ObjId}
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩
@@ -415,7 +414,7 @@ theorem replyRecvTransferStoppedState_readyKeptStage {epId : SeLe4n.ObjId}
       (endpointReplyOnCore tid prevCaller m c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩
@@ -518,7 +517,6 @@ theorem replyRecvTransferThenStoppedState_readyKeptStage
   generalize replyRecvLegMessage answer msg = m
   generalize (if answer.isSome = true then none else replyCapRequest st tid grant) = req
   generalize receiverCapTarget? st prevCaller = target
-  generalize (recordedReplyServer? st prevCaller).getD tid = rs
   intro hB
   rcases endpointReplyRecvAnsweringBodyThenR_stopped hInv hA hB with
     ⟨-, hS⟩ | ⟨sgi, ret?, popped, hR1, hPop1, hInvP, hTail⟩
@@ -527,7 +525,7 @@ theorem replyRecvTransferThenStoppedState_readyKeptStage
       (endpointReplyOnCore tid prevCaller m c st).1.readyOrAbsent prevCaller ∧
       prevCaller ≠ tid ∧ isIdleThreadId prevCaller = false := by
     intro sgi hOk
-    obtain ⟨-, tcb', ep, ex, -, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
+    obtain ⟨-, tcb', ep, ex, hL, hS, -⟩ := endpointReplyOnCore_ok_decompose _ _ _ _ _ hOk
     have hT := getTcb?_of_lookupTcb _ _ _ hL
     refine ⟨fun x hx => endpointReplyOnCore_ok_target_ready _ _ _ _ _ hInv hOk hx, ?_,
       notIdle_of_blocked hD hT (by rw [hS]; exact fun h => by cases h)⟩
@@ -979,7 +977,6 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)))
     ⟨fun s t h => readyEntry_stage h (SystemState.cancelYieldTo_runQueueStage s t),
      fun s c h => readyEntry_stage h (SystemState.completeYieldFrom_runQueueStage s c)⟩
-    (fun _ _ _ _ h hT _ hS => readyEntry_stage h (orphanReplyWaiter_runQueueStage hT hS))
     (fun s _ r c _ h _ _ _ _ => readyEntry_stage h (finaliseReplyUnheldPop_runQueueStage s r c))
     (fun s _ _ _ t h _ _ _ _ => readyEntry_stage h (cutCancelledCallerHead_runQueueStage s t))
     (fun s c h => readyEntry_stage h (unbindSchedContextNotification_runQueueStage s c))

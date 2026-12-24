@@ -211,8 +211,7 @@ def endpointCallServerFirstReply? (st : SystemState) (endpointId : SeLe4n.ObjId)
 /-- **Whether the call this footprint is for links a reply**: the receiver the
 call meets (`endpointCallReceiver?`) is one it is linked to
 (`callRendezvousLinks`, read from the same pre-state the transition reads).
-Only a linking call donates, links the stashed Reply and joins the receiver's
-reply waiters, so the footprint declares those writes only for it. -/
+Only a linking call donates and links the stashed Reply, so the footprint declares those writes only for it. -/
 def endpointCallLinksReply (st : SystemState) (endpointId : SeLe4n.ObjId)
     (payload : SendPayload) : Bool :=
   match endpointCallReceiver? st endpointId with
@@ -266,11 +265,6 @@ def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     -- cannot disagree about which stack is extended.
     (ifCallLinks (endpointCallLinksReply st endpointId payload)
       ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st)))
-    -- **WS-ZA ZA4.6**: and the receiver's old reply-waiter head, which the
-    -- rendezvous's `linkReplyWaiter caller receiver` relinks -- read off the
-    -- receiver `endpointCallReceiver?` resolves.
-    (ifCallLinks (endpointCallLinksReply st endpointId payload)
-      ((endpointCallReceiver? st endpointId).bind (SystemState.replyWaitersHead? st)))
 
 /-- **WS-RR RR7.8**: the capless resolved call footprint is the pre-RR7.8 one
 (an ungranted frame names no destination, `rendezvousCapsDestination?_ungranted`),
@@ -292,10 +286,7 @@ theorem lockSet_endpointCallOnCore_capless (st : SystemState)
           (sendSideQueueStructureNeighbor? st endpointId)
           -- **WS-OD (`v0.35.4`)**: and the old head, for the same reason.
           (ifCallLinks (endpointCallLinksReply st endpointId (.frame badge false grantReply))
-            ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st)))
-          -- **WS-ZA ZA4.6**: and the reply-waiter head, for the same reason.
-          (ifCallLinks (endpointCallLinksReply st endpointId (.frame badge false grantReply))
-            ((endpointCallReceiver? st endpointId).bind (SystemState.replyWaitersHead? st))) := by
+            ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st))) := by
   simp only [lockSet_endpointCallOnCore, rendezvousCapsDestination?_ungranted]
 
 /-- **WS-RR RR7.8**: the concrete lock-set a cross-core caps-carrying `.send`
@@ -350,11 +341,9 @@ def lockSet_endpointCallWithCaps (callerTid : SeLe4n.ThreadId)
     -- destCnodeObjId`, so every member the base declares it declares too.
     (queueNeighbour : Option SeLe4n.ThreadId := none)
     -- **WS-OD (`v0.35.4`)**: and the old head the donation push rewrites.
-    (donationOldHeadReplyId : Option SeLe4n.ReplyId := none)
-    -- **WS-ZA ZA4.6**: and the receiver's old reply-waiter head.
-    (replyWaiterOldHead : Option SeLe4n.ThreadId := none) : LockSet :=
+    (donationOldHeadReplyId : Option SeLe4n.ReplyId := none) : LockSet :=
   lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid donatedScId
-    replyId (some destCnodeObjId) queueNeighbour donationOldHeadReplyId replyWaiterOldHead
+    replyId (some destCnodeObjId) queueNeighbour donationOldHeadReplyId
 
 /-- **WS-RR RR7.7**: the caps footprint *is* the base footprint at `some`, by
 `rfl`. A refactor that reintroduces a second definition breaks this marker at
@@ -365,14 +354,12 @@ theorem lockSet_endpointCallWithCaps_eq_call_some (callerTid : SeLe4n.ThreadId)
     (donatedScId : Option SeLe4n.SchedContextId)
     (replyId : Option SeLe4n.ReplyId)
     (queueNeighbour : Option SeLe4n.ThreadId)
-    (donationOldHeadReplyId : Option SeLe4n.ReplyId)
-    (replyWaiterOldHead : Option SeLe4n.ThreadId) :
+    (donationOldHeadReplyId : Option SeLe4n.ReplyId) :
     lockSet_endpointCallWithCaps callerTid cnodeRootObjId destCnodeObjId endpointObjId
         receiverTid donatedScId replyId queueNeighbour donationOldHeadReplyId
-        replyWaiterOldHead
       = lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
           donatedScId replyId (some destCnodeObjId) queueNeighbour
-          donationOldHeadReplyId replyWaiterOldHead := rfl
+          donationOldHeadReplyId := rfl
 
 -- ============================================================================
 -- §4 The cross-core endpoint-call transition (plan §3.2)
@@ -419,7 +406,7 @@ noncomputable def endpointCallOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4
                   -- Cross-core receiver wake (SM5.C): route to the receiver's
                   -- home core, capturing the optional `.reschedule` SGI.
                   match storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-                      caller (.blockedOnReply endpointId (some receiver)) none with
+                      caller (.blockedOnReply endpointId) none with
                   | .error e => (st, .error e)
                   | .ok st4 =>
                       -- WS-SM SM6.D (#7.3b fold): link the caller to the Reply object the
@@ -429,11 +416,7 @@ noncomputable def endpointCallOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4
                       match SystemState.linkServerStashedReply caller receiver st4 with
                       | .error e => (st, .error e)
                       | .ok ((), st5) =>
-                          -- WS-ZA ZA4.6: the caller joins the server's reply-waiter
-                          -- queue (seL4 links the reply object into the caller's
-                          -- call stack here), last, off every other field.
-                          ((removeRunnableOnCore st5 caller executingCore).linkReplyWaiter
-                              caller receiver,
+                          ((removeRunnableOnCore st5 caller executingCore),
                            .ok (wakeThread st'' receiver executingCore).2)
         else
           match endpointQueuePopHead endpointId true st with
@@ -492,14 +475,14 @@ theorem endpointCallOnCore_rendezvous_eq
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     -- WS-SM SM6.D (#7.3b fold): the server-first reply link is folded into the
     -- transition; the rendezvous reduces only when the link succeeds (a server
     -- with a stashed reply object — the production dispatch always provides one).
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true) :
     endpointCallOnCore endpointId caller payload executingCore st
-      = ((removeRunnableOnCore st5 caller executingCore).linkReplyWaiter caller receiver,
+      = ((removeRunnableOnCore st5 caller executingCore),
          .ok (wakeThread st'' receiver executingCore).2) := by
   unfold endpointCallOnCore
   have hObjE : st.getEndpoint? endpointId = some ep :=
@@ -617,7 +600,7 @@ theorem endpointCallOnCore_replenishQueueOnCore (endpointId : SeLe4n.ObjId)
           simp only []
           cases hStore2 : storeTcbIpcStateAndMessage
               (wakeThread st'' receiver executingCore).1 caller
-              (.blockedOnReply endpointId (some receiver)) none with
+              (.blockedOnReply endpointId) none with
           | error e => rfl
           | ok st4 =>
             simp only []
@@ -625,8 +608,7 @@ theorem endpointCallOnCore_replenishQueueOnCore (endpointId : SeLe4n.ObjId)
             | error e => rfl
             | ok pr =>
               obtain ⟨_, st5⟩ := pr
-              simp only [SystemState.linkReplyWaiter_scheduler,
-                removeRunnableOnCore_replenishQueueOnCore]
+              simp only [removeRunnableOnCore_replenishQueueOnCore]
               rw [linkServerStashedReply_scheduler_eq st4 st5 caller receiver hLink,
                 storeTcbIpcStateAndMessage_scheduler_eq _ st4 caller _ _ hStore2,
                 wakeThread_replenishQueueOnCore,
@@ -652,7 +634,7 @@ theorem endpointCallOnCore_emits_sgi_if_remote_receiver
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
     (hTcb'' : st''.getTcb? receiver = some recvTcb'')
@@ -677,7 +659,7 @@ theorem endpointCallOnCore_no_sgi_if_local_receiver
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
     (hLocal : determineTargetCore st'' receiver = executingCore) :
@@ -744,8 +726,6 @@ theorem lockSet_endpointCallOnCore_correct
     (sendSideQueueStructureNeighbor? st endpointId)
     (ifCallLinks (endpointCallLinksReply st endpointId payload)
       ((endpointCallDonatedSc? st endpointId caller).bind (replyStackHead? st)))
-    (ifCallLinks (endpointCallLinksReply st endpointId payload)
-      ((endpointCallReceiver? st endpointId).bind (SystemState.replyWaitersHead? st)))
 
 /-- **WS-RR RR7.8**: the send footprint's kinds are permitted too, over every
 message — the send side's first resolved-footprint correctness statement. -/
@@ -789,8 +769,6 @@ theorem lockSet_endpointCallOnCore_covers_capsDestination
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
   rw [hDest]
   -- WS-OD OD3.11: one more extension outside (the queue-structure neighbour).
-  -- WS-ZA ZA4.6: the receiver's old reply-waiter head is outermost.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _))
 
@@ -805,8 +783,6 @@ theorem lockSet_endpointCallOnCore_covers_cdt
       ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
   rw [hDest]
-  -- WS-ZA ZA4.6: the receiver's old reply-waiter head is outermost.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
 /-- **WS-RR RR7.8**: the same two members on the send arm — the same transfer,
@@ -844,8 +820,6 @@ theorem lockSet_endpointCallOnCore_covers_queueNeighbour
       ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
   unfold lockSet_endpointCallOnCore lockSet_endpointCall
   rw [hq]
-  -- WS-ZA ZA4.6: the receiver's old reply-waiter head is outermost.
-  refine mem_write_lockSetExtendOpt _ _ _ ?_
   exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- **WS-OD OD4.7 / `v0.35.4`: the resolved `.call` footprint declares every
@@ -895,10 +869,10 @@ theorem lockSet_endpointCallOnCore_covers_donationPush
   unfold lockSet_endpointCallOnCore
   simp only [ifCallLinks, hLinks, ↓reduceIte]
   rw [hSc, hRid, hRecv]
-  exact ⟨lockSet_endpointCall_donatedSc_write_mem _ _ _ _ _ _ _ _ _ _,
-    lockSet_endpointCall_reply_write_mem _ _ _ _ _ _ _ _ _ _,
-    lockSet_endpointCall_caller_tcb_write_mem_unconditional _ _ _ _ _ _ _ _ _ _,
-    lockSet_endpointCall_receiver_tcb_write_mem _ _ _ _ _ _ _ _ _ _⟩
+  exact ⟨lockSet_endpointCall_donatedSc_write_mem ..,
+    lockSet_endpointCall_reply_write_mem ..,
+    lockSet_endpointCall_caller_tcb_write_mem_unconditional ..,
+    lockSet_endpointCall_receiver_tcb_write_mem ..⟩
 
 /-- **WS-OD (`v0.35.4`)**: the fifth key of the push -- the donated context's
 old head, rewritten by `storeDonationFramePush` -- is a declared write of the
@@ -919,28 +893,7 @@ theorem lockSet_endpointCallOnCore_covers_donationOldHead
   rw [hSc]
   have h2 : Option.bind (some scId) (replyStackHead? st) = some oldHead := hOld
   rw [h2]
-  exact lockSet_endpointCall_donationOldHead_write_mem _ _ _ _ _ _ _ _ _ _
-
-/-- **WS-ZA ZA4.6**: the receiver's old reply-waiter head -- the thread the
-rendezvous's `linkReplyWaiter caller receiver` relinks back to the caller -- is a
-declared write of the resolved `.call` footprint.  Stated over the two
-resolvers the member is derived from. -/
-theorem lockSet_endpointCallOnCore_covers_replyWaiterOldHead
-    (st : SystemState) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
-    (cnodeRootObjId : SeLe4n.ObjId) (payload : SendPayload)
-    (receiver oldHead : SeLe4n.ThreadId)
-    (hRecv : endpointCallReceiver? st endpointId = some receiver)
-    (hHead : st.replyWaitersHead? receiver = some oldHead)
-    (hLinks : endpointCallLinksReply st endpointId payload = true) :
-    (tcbLock oldHead, AccessMode.write)
-        ∈ (lockSet_endpointCallOnCore st endpointId caller cnodeRootObjId payload).pairs := by
-  unfold lockSet_endpointCallOnCore
-  simp only [ifCallLinks, hLinks, ↓reduceIte]
-  rw [hRecv]
-  have h2 : Option.bind (some receiver) (SystemState.replyWaitersHead? st) = some oldHead :=
-    hHead
-  rw [h2]
-  exact lockSet_endpointCall_replyWaiterOldHead_write_mem _ _ _ _ _ _ _ _ _ _
+  exact lockSet_endpointCall_donationOldHead_write_mem ..
 
 /-- **The footprint's link decision is the transition's**: on the endpoint the
 call meets a receiver at, `endpointCallLinksReply` is the `callRendezvousLinks`
@@ -955,7 +908,7 @@ theorem endpointCallLinksReply_eq_of_head {st : SystemState} {endpointId : SeLe4
   simp only [hHead]
 
 /-- **A call that links no reply declares none of the link's members**: no
-SchedContext, no Reply, no donation old head and no reply-waiter head — the
+SchedContext, no Reply and no donation old head — the
 writes its transition does not make (`endpointCallOnCore`'s no-link branch:
 the receive completion, the wake and the caller's deschedule and state). -/
 theorem lockSet_endpointCallOnCore_of_noLink (st : SystemState)
@@ -966,7 +919,7 @@ theorem lockSet_endpointCallOnCore_of_noLink (st : SystemState)
       = lockSet_endpointCall caller cnodeRootObjId endpointId
           (endpointCallReceiver? st endpointId) none none
           (rendezvousCapsDestination? st endpointId caller payload)
-          (sendSideQueueStructureNeighbor? st endpointId) none none := by
+          (sendSideQueueStructureNeighbor? st endpointId) none := by
   simp only [lockSet_endpointCallOnCore, ifCallLinks, hNo, Bool.false_eq_true, ↓reduceIte]
 
 
@@ -2095,7 +2048,7 @@ theorem endpointCallOnCore_perCore_blocking
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true) :
     caller ∉ (endpointCallOnCore endpointId caller payload executingCore st).1.scheduler.runQueueOnCore executingCore ∧
@@ -2103,7 +2056,6 @@ theorem endpointCallOnCore_perCore_blocking
       ≠ some caller := by
   rw [endpointCallOnCore_rendezvous_eq endpointId caller payload executingCore st ep receiver
         recvTcb0 st' st'' st4 st5 hObj hHead hPop hStore hCallerStore hLink hLinks]
-  simp only [SystemState.linkReplyWaiter_scheduler]
   exact ⟨removeRunnableOnCore_not_mem_self st5 caller executingCore,
          removeRunnableOnCore_currentOnCore_ne_self st5 caller executingCore⟩
 
@@ -2212,7 +2164,7 @@ theorem endpointCallOnCore_preserves_objects_invExt
           have h2 := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 _ _ h1 hMsg
           have hW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore h2
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId (some pair.1)) none with
+              (.blockedOnReply endpointId) none with
           | error e => simp only; exact hObjInv
           | ok st4 =>
             simp only
@@ -2225,7 +2177,7 @@ theorem endpointCallOnCore_preserves_objects_invExt
               obtain ⟨_, st5⟩ := pL
               simp only
               have h5 := linkServerStashedReply_preserves_objects_invExt st4 st5 caller pair.1 h4 hLink
-              exact SystemState.linkReplyWaiter_objects_invExt _ _ _
+              exact 
                 (removeRunnableOnCore_objects_invExt _ _ _ h5)
 
 /-- **WS-RR RR8.16** (`v0.35.200`): the cross-core Call leg is a
@@ -2314,7 +2266,7 @@ theorem endpointCallOnCore_kindPreservingWrite
           have w3 := wakeThread_kindPreservingWrite st2 pair.1 executingCore h2
           have hW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore h2
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId (some pair.1)) none with
+              (.blockedOnReply endpointId) none with
           | error e => simp only; exact kindPreservingWrite.refl st
           | ok st4 =>
             simp only
@@ -2329,8 +2281,7 @@ theorem endpointCallOnCore_kindPreservingWrite
               have w5 := SystemState.linkServerStashedReply_kindPreservingWrite st4 st5 caller
                 pair.1 h4 hLink
               exact (((((w1.trans w2).trans w3).trans w4).trans w5).trans
-                (removeRunnableOnCore_kindPreservingWrite _ _ _)).trans
-                (SystemState.linkReplyWaiter_kindPreservingWrite _ _ _)
+                (removeRunnableOnCore_kindPreservingWrite _ _ _))
 
 /-- A kind-preserving write creates no thread: a key holding no TCB before holds
 none after. -/
@@ -2382,7 +2333,7 @@ theorem endpointCallOnCore_link_missingCaller
         (storeTcbIpcStateAndMessage_kindPreservingWrite h1 hStore)).trans
         (wakeThread_kindPreservingWrite st'' receiver executingCore h2)) hC
   have hCS : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1 caller
-      (.blockedOnReply endpointId (some receiver)) none = .error .objectNotFound := by
+      (.blockedOnReply endpointId) none = .error .objectNotFound := by
     unfold storeTcbIpcStateAndMessage modifyTcb
     rw [hW]
   unfold endpointCallOnCore
@@ -2540,7 +2491,7 @@ theorem endpointCallOnCore_cdt_eq
           have e2 := storeTcbIpcStateAndMessage_cdt_eq hMsg
           have e3 := enqueueRunnableOnCore_cdt st2 (determineTargetCore st2 pair.1) pair.1
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId (some pair.1)) none with
+              (.blockedOnReply endpointId) none with
           | error e => simp only
           | ok st4 =>
             simp only
@@ -2553,8 +2504,7 @@ theorem endpointCallOnCore_cdt_eq
               have e5 := SystemState.linkServerStashedReply_cdt_eq st4 st5 caller pair.1 hLink
               have eW : (wakeThread st2 pair.1 executingCore).1.cdt = st2.cdt := by
                 rw [wakeThread_state_eq_enqueue]; exact e3
-              rw [SystemState.linkReplyWaiter_cdt,
-                removeRunnableOnCore_cdt st5 caller executingCore, e5, e4, eW, e2, e1]
+              rw [removeRunnableOnCore_cdt st5 caller executingCore, e5, e4, eW, e2, e1]
 
 open SeLe4n.Model.SystemState in
 /-- D6 (per-core): a `wakeThread` of a `.ready` thread preserves every TCB's binding (its state
@@ -2690,11 +2640,11 @@ theorem endpointCallOnCore_sameSchedContextBindings
           have hS3 := hS2.trans (wakeThread_sameSchedContextBindings_of_ready st2 pair.1 executingCore tr hTrGet hTrReady hObj2)
           have hObjW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore hObj2
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId (some pair.1)) none with
+              (.blockedOnReply endpointId) none with
           | error e => simp only; exact sameSchedContextBindings.refl st
           | ok st4 =>
             simp only
-            have hS4 := hS3.trans (storeTcbIpcStateAndMessage_sameSchedContextBindings (wakeThread st2 pair.1 executingCore).1 st4 caller (.blockedOnReply endpointId (some pair.1)) none hObjW hCS)
+            have hS4 := hS3.trans (storeTcbIpcStateAndMessage_sameSchedContextBindings (wakeThread st2 pair.1 executingCore).1 st4 caller (.blockedOnReply endpointId) none hObjW hCS)
             have hObjInv4 := storeTcbIpcStateAndMessage_preserves_objects_invExt
               (wakeThread st2 pair.1 executingCore).1 st4 caller _ _ hObjW hCS
             cases hLink : SystemState.linkServerStashedReply caller pair.1 st4 with
@@ -2703,13 +2653,12 @@ theorem endpointCallOnCore_sameSchedContextBindings
               obtain ⟨_, st5⟩ := pL
               simp only
               have hS5 := hS4.trans (linkServerStashedReply_sameSchedContextBindings st4 st5 caller pair.1 hObjInv4 hLink)
-              exact (hS5.trans (sameSchedContextBindings.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore))).trans
-                (sameSchedContextBindings.of_objectsAgreeOffRunLinks
-                  (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _))
+              exact hS5.trans (sameSchedContextBindings.of_objectsAgreeOffRunLinks
+                (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore))
 
 /-- WS-SM SM6.A.6 (`reply allocation under lock-set`): on a rendezvous call the
 caller's **reply linkage** is established — its TCB transitions to
-`blockedOnReply endpointId (some receiver)`, recording the authorised replier
+`blockedOnReply endpointId`, recording the authorised replier
 (`receiver`) so that only that server can later reply (the confused-deputy
 gate of `endpointReply`). This write lands on the caller's TCB, which
 `lockSet_endpointCall` covers with a **write** lock (§3.1 footprint;
@@ -2725,12 +2674,12 @@ theorem endpointCallOnCore_reply_linkage_under_lockSet
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
     (hObjInv : st.objects.invExt) :
     ∃ t, (endpointCallOnCore endpointId caller payload executingCore st).1.getTcb? caller = some t
-      ∧ t.ipcState = .blockedOnReply endpointId (some receiver) := by
+      ∧ t.ipcState = .blockedOnReply endpointId := by
   have hInv' : st'.objects.invExt :=
     endpointQueuePopHead_preserves_objects_invExt endpointId true st st' receiver recvTcb0 hObjInv hPop
   have hInv'' : st''.objects.invExt :=
@@ -2739,10 +2688,10 @@ theorem endpointCallOnCore_reply_linkage_under_lockSet
     wakeThread_preserves_objects_invExt st'' receiver executingCore hInv''
   obtain ⟨t, hGet, hIpc⟩ :=
     storeTcbIpcStateAndMessage_getTcb?_ipcState (wakeThread st'' receiver executingCore).1 st4
-      caller (.blockedOnReply endpointId (some receiver)) none hInvW hCallerStore
+      caller (.blockedOnReply endpointId) none hInvW hCallerStore
   have hObjInv4 : st4.objects.invExt :=
     storeTcbIpcStateAndMessage_preserves_objects_invExt (wakeThread st'' receiver executingCore).1 st4
-      caller (.blockedOnReply endpointId (some receiver)) none hInvW hCallerStore
+      caller (.blockedOnReply endpointId) none hInvW hCallerStore
   have hT4 : st4.objects[caller.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff st4 caller t).mp hGet
   -- WS-SM SM6.D (#7.3b fold): the server-first reply link sets the caller's
   -- `replyObject` but leaves its `ipcState` (`.blockedOnReply`) intact.
@@ -2753,8 +2702,7 @@ theorem endpointCallOnCore_reply_linkage_under_lockSet
   obtain ⟨tb, hTb, hIpcEq⟩ :=
     linkServerStashedReply_tcb_ipcState_backward st4 st5 caller receiver caller t' hObjInv4 hLink hT5
   obtain ⟨t'', hT6, hE⟩ :=
-    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ caller receiver).trans
-      (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore)).get_tcb hT5
+    (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore).get_tcb hT5
   refine ⟨t'', (SystemState.getTcb?_eq_some_iff _ caller t'').mpr hT6, ?_⟩
   have hbt : t = tb := by simpa using hT4.symm.trans hTb
   rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE, ← hIpcEq, ← hbt]; exact hIpc
@@ -2795,7 +2743,7 @@ theorem lockSet_endpointCall_caller_tcb_write_mem
     (tcbLock caller, AccessMode.write)
       ∈ (lockSet_endpointCall caller cnRoot endpointId receiver? donatedSc?).pairs :=
   lockSet_endpointCall_caller_tcb_write_mem_unconditional caller cnRoot endpointId
-    receiver? donatedSc? none none none none none
+    receiver? donatedSc? none none none none
 
 -- ============================================================================
 -- §9 WS-RR RR2.4 — the scheduler-domain footprint of the cross-core `.call`
@@ -2891,23 +2839,14 @@ theorem applyCallDonationOnCoreLockSet_size_le_maxLockSetSize
   omega
 
 /-- WS-RR RR2.4: the scheduler-domain footprint of the **whole** cross-core
-`.call` dispatch — the union of what its three scheduling effects write:
+`.call` dispatch — the union of what its scheduling effects write:
 
 * the object-store table lock (the rendezvous' TCB / endpoint / CSpace writes
   and the donation's rebinding);
 * the **run-queue** write locks of the executing core (the block path's
   `removeRunnableOnCore` deschedule of the caller) and of the receiver's home
   core (the rendezvous' `wakeThread` enqueue) — one entry when they coincide;
-* the **replenish-queue** write locks of the two donation endpoints (RR2.2).
-
-**Dynamic chain extension (declared, not static).** The dispatch also runs
-`propagatePipChainCrossCore`, which re-buckets each blocking-chain member's run
-queue on *that member's* home core. The chain is state-discovered, so no static
-footprint can enumerate those cores — the SM3.C.11 obligation
-(`pipChainStart_tcbSuspend`, `LockSetTransitions.lean`) covers this walk too:
-per chain step the walker acquires the member's TCB write lock *and* its
-home-core run-queue write lock. SM6.E's suspend footprint carries the identical
-caveat for the identical walk. -/
+* the **replenish-queue** write locks of the two donation endpoints (RR2.2). -/
 def endpointCallCrossCoreDispatchLockSet
     (executingCore receiverHome donorHome doneeHome : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
@@ -3105,7 +3044,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
               hNotCur2 h2
           have hW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore hInv2
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
-              (.blockedOnReply endpointId (some pair.1)) none with
+              (.blockedOnReply endpointId) none with
           | error e => simp only; exact h
           | ok st4 =>
             simp only
@@ -3127,8 +3066,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
                     hInv4 hLink)
               exact schedulerInvariantBase_smp_of_kindPreserving
                 (removeRunnableOnCore_preserves_schedulerInvariantBase_smp caller executingCore h5)
-                (SystemState.linkReplyWaiter_scheduler _ _ _)
-                (SystemState.linkReplyWaiter_kindPreservingWrite _ _ _)
+                rfl (.refl _)
 
 /-- **WS-RR RR8.16** (`v0.35.200`): the **state-level** reading of the wake's
 `hNotCur` — *no endpoint's receive-queue head is current on the core its own

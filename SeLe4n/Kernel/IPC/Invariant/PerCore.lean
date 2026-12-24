@@ -93,9 +93,9 @@ def blockedOnCallNotRunnable_perCore (st : SystemState) (c : CoreId) : Prop :=
 
 /-- SM4.D: per-core form of `blockedOnReplyNotRunnable`. -/
 def blockedOnReplyNotRunnable_perCore (st : SystemState) (c : CoreId) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) tcb endpointId replyTarget,
+  ∀ (tid : SeLe4n.ThreadId) tcb endpointId,
     st.getTcb? tid = some tcb →
-    tcb.ipcState = .blockedOnReply endpointId replyTarget →
+    tcb.ipcState = .blockedOnReply endpointId →
     tid ∉ (st.scheduler.runQueueOnCore c).toList
 
 /-- SM4.D: per-core form of `blockedOnNotificationNotRunnable`. -/
@@ -370,7 +370,7 @@ theorem default_blockedOnCallNotRunnable_perCore (c : CoreId) :
 
 theorem default_blockedOnReplyNotRunnable_perCore (c : CoreId) :
     blockedOnReplyNotRunnable_perCore (default : SystemState) c := by
-  intro tid tcb eid rt _ _
+  intro tid tcb eid _ _
   rw [default_runQueueOnCore_empty c, RunQueue.toList_empty]; exact List.not_mem_nil
 
 theorem default_blockedOnNotificationNotRunnable_perCore (c : CoreId) :

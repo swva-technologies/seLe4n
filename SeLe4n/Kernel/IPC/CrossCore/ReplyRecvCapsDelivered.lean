@@ -134,12 +134,12 @@ theorem replyRecvOnCore_blocks_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     (core : CoreId) (ct : TCB) (ep0 : SeLe4n.ObjId) (ep : Endpoint)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep0 (some tid))
+    (hIpc : ct.ipcState = .blockedOnReply ep0)
     (hRO : ct.replyObject = some rid)
     (hG : replyWakesInPlace st c ct rid = true)
     (hS : ep.sendQ.head = none)
     {summary : CapTransferSummary} {S2 : SystemState}
-    (hXf : replyTransferCaps st tid c grant (storeReplyRendezvous st c tid rid msg) =
+    (hXf : replyTransferCaps st tid c grant (storeReplyLeg st c rid msg) =
       .ok (summary, S2))
     (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
     (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
@@ -152,9 +152,9 @@ theorem replyRecvOnCore_blocks_transfer (st : SystemState) (epId : SeLe4n.ObjId)
   obtain ⟨hE3, ⟨rt3, hR3, hA3⟩, hG3⟩ := receiveReturnSchedContext_receiveGuard true S2 tid
     hE2 hR2 hA2 hG2
   generalize hQ : receiveReturnSchedContext true S2 tid = Q at hE3 hR3 hG3 ⊢
-  obtain ⟨hEq, hHead⟩ := replyOnCore_inPlace st tid c tid ct ep0 rid msg core hSz hT hIpc hRO hG
+  obtain ⟨hEq, hHead⟩ := replyOnCore_inPlace st tid c ct ep0 rid msg core hSz hT hIpc hRO hG
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  generalize hS1 : storeReplyRendezvous st c tid rid msg = S1 at hEq hHead hXf
+  generalize hS1 : storeReplyLeg st c rid msg = S1 at hEq hHead hXf
   have hPop : replyRecvPopDonation rid c S1 = .ok (none, S1) := by
     unfold replyRecvPopDonation
     rw [replyFrameHeadHolder?_of_no_head _ _ hHead]
@@ -202,7 +202,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
     (core : CoreId) (ct : TCB) (ep0 : SeLe4n.ObjId) (ep : Endpoint) (rp : Reply)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep0 (some tid))
+    (hIpc : ct.ipcState = .blockedOnReply ep0)
     (hRO : ct.replyObject = some rid)
     (hSRes : tid.isReserved = false)
     (hG : replyPopsInPlace st c ct.scBindingScCode tid rid = true)
@@ -210,7 +210,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     {summary : CapTransferSummary} {S2 : SystemState}
     (hXf : replyTransferCaps st tid c grant
-      (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid
+      (popDonationSettledInPlace (storeReplyLeg st c rid msg) c tid
         ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) = .ok (summary, S2))
     (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
     (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
@@ -227,11 +227,11 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
   have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
     rw [hCode]
   rw [hSc] at hXf
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
+  obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  rw [← storeReplyRendezvous_eq_hold _ _ _ _ _] at hPop
-  generalize hS1 : storeReplyRendezvous st c tid rid msg = S1 at hEq hPop hXf
+  rw [← storeReplyLeg_eq_hold _ _ _ _] at hPop
+  generalize hS1 : storeReplyLeg st c rid msg = S1 at hEq hPop hXf
   generalize hP : popDonationSettledInPlace S1 c tid scId (determineTargetCore st c) = P
     at hPop hXf
   have hXf' : replyRecvReplyTransfer none st tid c grant P = .ok (summary, S2) := hXf
@@ -282,7 +282,7 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     (core : CoreId) (ct : TCB) (ep0 : SeLe4n.ObjId) (ep : Endpoint) (rp : Reply)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep0 none)
+    (hIpc : ct.ipcState = .blockedOnReply ep0)
     (hRO : ct.replyObject = some rid)
     (hG : replyUnheldPopsInPlace st c rid = true)
     (hS : ep.sendQ.head = none)
@@ -307,11 +307,10 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
   have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
     rw [hCode]
   rw [hSc] at hXf
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c none ct ep0 rid rp msg core hSz hT hIpc hRO
+  obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   rw [← storeReplyLeg_eq_hold _ _ _ _] at hPopR
-  simp only [SystemState.unlinkReplyWaiterOpt] at hEq
   generalize hS1 : storeReplyLeg st c rid msg = S1 at hEq hPopR hXf
   generalize hP : SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace S1 c scId)
     (determineTargetCore st c) scId = P at hPopR hXf
@@ -349,104 +348,6 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
       ((ipcBufferReadsAgree_removeRunnableOnCore _ tid core).trans
         ((ipcBufferReadsAgree_storeReceiveBlock Q epId tid _ _).trans
           (hQ ▸ ipcBufferReadsAgree_receiveReturnSchedContext true S2 tid)))).words
-
-/-! ### The reply-receive on a reply object linked to nothing -/
-
-/-- **The unlinked reply-receive that blocks, its reply leg transferring**
-(WS-SX SX8.3): as `replyRecvAnsweringOnCore_unlinked_inPlace`, with the reply
-leg's transfer answering `(summary, S2)` on the state the reply leg leaves and
-the receive's block admissible on `S2`. -/
-theorem replyRecvOnCore_unlinked_transfer (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
-    (core : CoreId) (ct : TCB) (ep0 : SeLe4n.ObjId) (ep : Endpoint) (rp : Reply)
-    (hSz : ¬ msg.registers.size > maxMessageRegisters)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep0 none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true)
-    (hS : ep.sendQ.head = none)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp))
-    {summary : CapTransferSummary} {S2 : SystemState}
-    (hXf : replyTransferCaps st tid c grant (storeReplyLeg st c rid msg) = .ok (summary, S2))
-    (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
-    (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
-    (hG2 : receiveBlocksInPlace S2 epId tid ep.receiveQ.tail (some rid) = true) (hNeTC : tid ≠ c) :
-    endpointReplyRecvOnCore epId tid rid c msg grant core st =
-      .ok ({ results := #[] }, Architecture.stageDeliveredMessage
-        (removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true S2 tid) epId tid
-            ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) c
-            summary.capInfo) := by
-  have hG' := hG
-  simp only [replyUnlinkedInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  obtain ⟨⟨⟨⟨⟨hCRes, hLC⟩, hFC⟩, hLR⟩, hFR⟩, hRpG⟩ := hG'
-  rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hRp] at hRpG
-  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hRpG
-  obtain ⟨hNext, hPrev⟩ := hRpG
-  obtain ⟨hEq, hR5⟩ := replyOnCore_eq_storeLeg st tid c none ct ep0 rid rp msg core hSz hT hIpc
-    hRO hCRes hLC hFC hLR hFR hRp (Or.inl ⟨hNext, hPrev⟩)
-  simp only [SystemState.unlinkReplyWaiterOpt] at hEq hR5
-  have hHead : replyFrameHeadContext? (storeReplyLeg st c rid msg) rid = none := by
-    unfold replyFrameHeadContext?
-    rw [hR5]
-    simp only [Reply.consumed, hNext]
-    rfl
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  generalize hS1 : storeReplyLeg st c rid msg = S1 at hEq hHead hXf
-  have hPop : replyRecvPopDonation rid c S1 = .ok (none, S1) := by
-    unfold replyRecvPopDonation
-    rw [replyFrameHeadHolder?_of_no_head _ _ hHead]
-    simp only [popUnheldReplyHead_of_no_head _ _ _ _ hHead]
-  have hXf' : replyRecvReplyTransfer none st tid c grant S1 = .ok (summary, S2) := hXf
-  obtain ⟨hE3, ⟨rt3, hR3, hA3⟩, hG3⟩ := receiveReturnSchedContext_receiveGuard true S2 tid
-    hE2 hR2 hA2 hG2
-  generalize hQ : receiveReturnSchedContext true S2 tid = Q at hE3 hR3 hG3 ⊢
-  have hEp2 : Q.getEndpoint? epId = some ep := (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE3
-  have hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
-      (removeRunnableOnCore (storeReceiveBlock Q epId tid ep.recvTailCode
-        (SeLe4n.ReplyId.linkCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
-    unfold endpointReceiveDualWithCapsOnCore
-    rw [receiveBlock_inPlace_eq Q epId ep tid rt3 (some rid) core hE3 hS hR3 hA3 hG3]
-    have hSnd : (receiveRendezvousSender? Q epId).isNone = true := by
-      simp [receiveRendezvousSender?, hEp2, hS]
-    simp only [hSnd, ↓reduceIte]
-  have hRes : tid.isReserved = false := by
-    have h := hG3
-    simp only [receiveBlocksInPlace, enqueuesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact h.1.1.1.1.1.1.1
-  have hSnd0 : receiveRendezvousSender? Q epId = none := by
-    simp [receiveRendezvousSender?, hEp2, hS]
-  unfold endpointReplyRecvOnCore
-  rw [endpointReplyRecvAnsweringOnCore_answerFirst_at none epId tid rid c msg grant core st
-    (by simp) (Ne.symm hNeTC) hEq hPop hXf' (by rw [hQ, hSnd0]; simp)
-    (fun _ => .inr ⟨by rw [hQ]; unfold receiveCapRequest; rw [hSnd0], fun s0 E hE => ?_⟩)]
-  · simp only [hQ, hRecv]
-    simp [replyRecvPostReceiveDonation_none_self _ _ hRes,
-      replyRecvAnswerCaller]
-  · simp only [hQ, hRecv] at hE
-    simp [replyRecvPostReceiveDonation_none_self _ _ hRes] at hE
-    obtain ⟨-, rfl⟩ := hE
-    exact ((ipcBufferReadsAgree.refl _
-      ).trans
-      ((ipcBufferReadsAgree_removeRunnableOnCore _ tid core).trans
-        ((ipcBufferReadsAgree_storeReceiveBlock Q epId tid _ _).trans
-          (hQ ▸ ipcBufferReadsAgree_receiveReturnSchedContext true S2 tid)))).words
-
-/-- Under `replyUnlinkedInPlace`, the reply object is consumed free (it heads no
-stack, so consumption takes its links off). -/
-theorem replyUnlinkedInPlace_consumedFree {st : SystemState} {c : SeLe4n.ThreadId}
-    {rid : SeLe4n.ReplyId} {rp : Reply} (hG : replyUnlinkedInPlace st c rid = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp)) : rp.consumed.isFree = true := by
-  simp only [replyUnlinkedInPlace, Bool.and_eq_true] at hG
-  have hRpG := hG.2
-  rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hRp] at hRpG
-  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hRpG
-  rw [← Reply.consumedIsFree_eq]; simp only [Reply.consumedIsFree, hRpG.1]
-
-theorem replyUnlinkedInPlace_findsCaller {st : SystemState} {c : SeLe4n.ThreadId}
-    {rid : SeLe4n.ReplyId} (hG : replyUnlinkedInPlace st c rid = true) :
-    st.objects.findsKey c.toObjId = true := by
-  simp only [replyUnlinkedInPlace, Bool.and_eq_true] at hG
-  exact hG.1.1.1.2
 
 /-! ### The long reply-receive that blocks -/
 

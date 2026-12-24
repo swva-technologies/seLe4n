@@ -12,7 +12,8 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
 import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Lifecycle.Operations.CleanupFootprint
@@ -120,8 +121,6 @@ theorem cancelIpcBlockingReclaimed_replenishQueueOnCore (st : SystemState)
 /-- **The cores the live `.tcbSuspend` may write**, mirroring
 `suspendThreadOnCore`'s own control flow (WS-ZA ZA6.33, seL4's `suspend`):
 
-* the reverted priority-inheritance chain's home cores, walked from the
-  captured `blockingServer` at the post-cancel state;
 * the core the pre-state **places** the victim on (`descheduleAtPlacementCores`,
   WS-RR RR8.6 — queued or current), where it is dequeued;
 * the **executing** core, where G7 may run a local preemption point.

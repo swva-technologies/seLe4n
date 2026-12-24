@@ -304,8 +304,7 @@ theorem restoreIncomingContext_machine_timer (st : SystemState) (tid : SeLe4n.Th
 -- second proof.
 
 /-- WS-SM SM5.I: `timeoutThread` leaves the machine unchanged — every step
-(`endpointQueueRemove`, `storeObject`, `ensureRunnable`, optional
-`revertPriorityInheritance`) writes only the object store / run queues.  Mirrors
+(`endpointQueueRemove`, `storeObject`, `ensureRunnable`) writes only the object store / run queues.  Mirrors
 `timeoutThread_replenishQueueOnCore`. -/
 theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
@@ -320,14 +319,11 @@ theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
   · rename_i st2 hAbort
     have hMach2 : st2.machine = st.machine :=
       abortPendingIpcOnEndpoint_machine epId isReceiveQ tid st st2 hAbort
-    simp only [] at h
-    split at h <;>
-      · simp only [Except.ok.injEq] at h
-        subst h
-        try rw [SystemState.unlinkReplyWaiter_machine]
-        rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
-        show st2.machine = st.machine
-        rw [hMach2]
+    simp only [Except.ok.injEq] at h
+    subst h
+    rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
+    show st2.machine = st.machine
+    rw [hMach2]
 
 /-- WS-SM SM5.I: timing out **all** of a SchedContext's IPC-blocked threads leaves the
 machine unchanged (each step is a `timeoutThread`).  Mirrors

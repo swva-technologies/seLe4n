@@ -22,16 +22,13 @@ reply gate admitted (`replyTransferOnCoreChecked_preserves_projection`).  The
 reply gate is one-way, from the replier to the caller, so the caller is hidden
 with the replier.
 
-* **The leg** (`endpointReplyOnCore`): the caller's delivery and wake, its
-  answered frame taken off the reply stack, and the caller unlinked from its
-  server's reply-waiter queue, on both of the caller's recorded-server cases.
+* **The leg** (`endpointReplyOnCore`): the caller's delivery and wake, and
+  its answered frame taken off the reply stack.
 * **The donation return** (`applyReplyDonationOnCore`): the context the
   answered frame heads is hidden, because the answered caller lent it and a
   lender carries its context's label (`answeredFrame_labelEq`, read across
   the leg's links shrink); the thread holding it is hidden under equal binding
   labels.
-* **The inheritance revert** from the recorded server, which the caller's
-  blocking edge names, so the blocking-chain labelling hides it.
 * **The fault branch** (`faultReplyOnCore`): the reply leg, then the restart
   frame or the abandon, writes of the hidden caller.
 * **The transfer** (`replyTransferCaps`) at the state the dispatch leaves,
@@ -50,9 +47,9 @@ section ReplyProjection
 variable {ctx : LabelingContext} {observer : IfObserver}
 
 /-- **The reply leg (`endpointReplyOnCore`) is invisible** at a hidden caller,
-whatever server the caller records: the delivery and the wake write the
-caller, the frame removal writes the caller and its reply objects' stack and
-caller links, and the reply-waiter unlink writes only queue links. -/
+the delivery and the wake write the
+caller, and the frame removal writes the caller and its reply objects' stack and
+caller links. -/
 theorem endpointReplyOnCore_preserves_projection {replier target : SeLe4n.ThreadId}
     {msg : IpcMessage} {c : CoreId} {st : SystemState}
     (hTH : threadObservable ctx observer target = false)
@@ -90,7 +87,6 @@ theorem endpointReplyOnCore_preserves_projection {replier target : SeLe4n.Thread
           | ok p =>
             obtain ⟨⟨⟩, stC⟩ := p
             dsimp only
-            rw [unlinkReplyWaiterOpt_preserves_projection]
             obtain ⟨tr, hGet, hReady⟩ := storeTcbIpcStateAndMessage_getTcb?_ipcState st st'
               target .ready (some msg) hObjInv hStore'
             have hC' : objectIndexSetComplete st' :=
@@ -109,12 +105,6 @@ theorem endpointReplyOnCore_objectIndex {replier target : SeLe4n.ThreadId}
     {msg : IpcMessage} {c : CoreId} {st : SystemState}
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st) :
     objectIndexSetComplete (endpointReplyOnCore replier target msg c st).1 := by
-  have hUnlink : ∀ (s : SystemState) (s? : Option SeLe4n.ThreadId), objectIndexSetComplete s →
-      objectIndexSetComplete (s.unlinkReplyWaiterOpt target s?) := by
-    intro s s? hC oid hoid
-    rw [SystemState.unlinkReplyWaiterOpt_objectIndexSet]
-    exact hC oid fun h => hoid
-      ((SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks s target s?).get_none_iff.mpr h)
   unfold endpointReplyOnCore
   split
   · exact hIdx
@@ -147,7 +137,7 @@ theorem endpointReplyOnCore_objectIndex {replier target : SeLe4n.ThreadId}
           | ok p =>
             obtain ⟨⟨⟩, stC⟩ := p
             dsimp only
-            exact hUnlink _ _ (removeCallerReplyFrame_preserves_objectIndexSetComplete
+            exact (removeCallerReplyFrame_preserves_objectIndexSetComplete
               _ stC target rid (wakeThread_preserves_objects_invExt st' target c hInv') hCW hR)
     · exact hIdx
 
@@ -226,40 +216,15 @@ theorem applyReplyDonationOnCore_preserves_projection {st st' : SystemState}
           hIdx (.inr hScH)
     · cases h
 
-/-- The server a caller blocked on reply records is the caller's blocking
-server. -/
-theorem recordedReplyServer?_blockingServer {st : SystemState} {target server : SeLe4n.ThreadId}
-    (h : recordedReplyServer? st target = some server) :
-    PriorityInheritance.blockingServer st target = some server := by
-  unfold recordedReplyServer? at h
-  unfold PriorityInheritance.blockingServer
-  cases hT : st.getTcb? target with
-  | none => rw [hT] at h; cases h
-  | some tcb =>
-    rw [hT] at h
-    dsimp only at h
-    simp only [Option.bind_some, TCB.blockingServer?]
-    split at h
-    · rename_i hIpc
-      rw [hIpc]
-      exact h
-    · cases h
-
 /-- **The cross-core reply (`endpointReplyCrossCoreDispatch`) is invisible** at
 a hidden caller: the leg (`endpointReplyOnCore_preserves_projection`); the
 donation return at the answered frame, whose head context the caller lent, so
 it carries the caller's label (`answeredFrame_labelEq`, across the leg's links
 shrink), its holder hidden under the equal binding labels the leg keeps
-(`applyReplyDonationOnCore_preserves_projection`); and the inheritance revert
-from the recorded server, the caller's blocking server, hidden by the
-blocking-chain labelling. -/
+(`applyReplyDonationOnCore_preserves_projection`). -/
 theorem endpointReplyCrossCoreDispatch_preserves_projection {replier target : SeLe4n.ThreadId}
     {msg : IpcMessage} {c : CoreId} {st : SystemState} {keep : Bool}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hTH : threadObservable ctx observer target = false)
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
@@ -303,43 +268,17 @@ theorem endpointReplyCrossCoreDispatch_preserves_projection {replier target : Se
         ⟨(applyReplyDonationOnCore_preserves_projection hValid (hCtx1 rid hA) hLend1.2 hInv1
           hI1 hD).trans hP1,
          applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hD⟩
-    cases hS : recordedReplyServer? st target with
-    | some expected =>
+    cases hA : answeredReplyObject? st target with
+    | none => exact hP1
+    | some rid =>
       dsimp only
-      have hEH := hBlockingChainHigh st target expected hTH (recordedReplyServer?_blockingServer hS)
-      cases hV : SeLe4n.ThreadId.toValid? expected with
+      cases hT : SeLe4n.ThreadId.toValid? target with
       | none => rfl
-      | some _ =>
+      | some tv =>
         dsimp only
-        cases hA : answeredReplyObject? st target with
-        | none =>
-          dsimp only
-          exact hP1
-        | some rid =>
-          dsimp only
-          cases hT : SeLe4n.ThreadId.toValid? target with
-          | none => rfl
-          | some tv =>
-            dsimp only
-            cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep c with
-            | error _ => rfl
-            | ok st2 =>
-              dsimp only
-              obtain ⟨hP2, hInv2⟩ := hDon rid tv st2 hA hD
-              exact hP2
-    | none =>
-      dsimp only
-      cases hA : answeredReplyObject? st target with
-      | none => exact hP1
-      | some rid =>
-        dsimp only
-        cases hT : SeLe4n.ThreadId.toValid? target with
-        | none => rfl
-        | some tv =>
-          dsimp only
-          cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep c with
-          | error _ => rfl
-          | ok st2 => exact (hDon rid tv st2 hA hD).1
+        cases hD : applyReplyDonationOnCore st1 rid tv (determineTargetCore st1 target) keep c with
+        | error _ => rfl
+        | ok st2 => exact (hDon rid tv st2 hA hD).1
 
 /-- **A fault reply's outcome (`faultReplyApplyOnCore`) is invisible** at a
 hidden faulted thread: the restart frame is a write of its thread record, and
@@ -367,10 +306,6 @@ the abandon (`faultReplyApplyOnCore_preserves_projection`). -/
 theorem faultReplyOnCore_preserves_projection {replier faulted : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {c : CoreId} {st : SystemState}
     {keep : Bool} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hTH : threadObservable ctx observer faulted = false)
     (hObjInv : st.objects.invExt) (hIdx : objectIndexSetComplete st)
     (hLend : lendingLabelsEqual ctx st)
@@ -379,7 +314,7 @@ theorem faultReplyOnCore_preserves_projection {replier faulted : SeLe4n.ThreadId
       projectState ctx observer st := by
   have hTO := hValid.coherenceImpliesObjectHigh observer faulted hTH
   have hP := endpointReplyCrossCoreDispatch_preserves_projection (replier := replier)
-    (msg := IpcMessage.empty) (c := c) (keep := keep) hValid hBlockingChainHigh hTH hObjInv hIdx
+    (msg := IpcMessage.empty) (c := c) (keep := keep) hValid hTH hObjInv hIdx
     hLend hLink
   have hI := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier faulted
     IpcMessage.empty c st hObjInv keep
@@ -412,10 +347,6 @@ slot. -/
 theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} {keep : Bool} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReplierHigh : threadObservable ctx observer replier = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
@@ -430,7 +361,7 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
   unfold replyTransferOnCoreChecked at h
   split at h
   · have hP := faultReplyOnCore_preserves_projection (replier := replier) (mi := mi)
-      (regs := regs) (c := c) (keep := keep) hValid hBlockingChainHigh hCH hObjInv hIdx
+      (regs := regs) (c := c) (keep := keep) hValid hCH hObjInv hIdx
       hLend hLink
     generalize faultReplyOnCore replier callerTid mi regs c st keep = r at h hP
     obtain ⟨st1, res⟩ := r
@@ -443,7 +374,7 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
   · unfold endpointReplyCrossCoreDispatchChecked at h
     rw [if_pos hFlow] at h
     have hP := endpointReplyCrossCoreDispatch_preserves_projection (replier := replier)
-      (msg := msg) (c := c) (keep := keep) hValid hBlockingChainHigh hCH hObjInv hIdx hLend
+      (msg := msg) (c := c) (keep := keep) hValid hCH hObjInv hIdx hLend
       hLink
     have hK := endpointReplyCrossCoreDispatch_cnodeSlotsKept (replier := replier)
       (target := callerTid) (msg := msg) (executingCore := c) hObjInv keep

@@ -82,7 +82,6 @@ open SeLe4n.Testing
 -- §4 suite index (SM5.I.1–I.7/I.9):
 #check @currentOnCore_validThreadIfSome
 #check @crossSubsystemInvariant_perCore_to_schedContextRunQueueConsistent
-#check @priorityInheritance_perCore_iff
 #check @schedulerInvariant_smp_to_structural
 #check @schedulerInvariantStructural_perCore_pairwise
 #check @schedulerInvariantStructural_perCore_pairwise_iff
@@ -139,7 +138,7 @@ open SeLe4n.Testing
 #check @perCoreInvariantSuiteTheorems_registerBank_count
 
 -- §7 SM5.I.8 timer-tick budget closure (no-qcc run-queue safety sub-bundle +
---    the FULLY CLOSED per-core capstone — closes the SM5.F per-core-PIP gap):
+--    the FULLY CLOSED per-core capstone):
 #check @runQueueSafetyOnCore
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @objects_frame_preserves_runQueueSafetyOnCore
@@ -263,7 +262,7 @@ example (a b c : RegisterFile) (hab : (a == b) = true) (hbc : (b == c) = true) :
 
 /-- SM5.I.8 (the closed capstone applies): the per-core timer tick preserves the
 full register-bank+Nodup base invariant given ONLY the bundled pre-state invariant
-— no budget hypotheses (the SM5.F per-core-PIP gap is discharged internally). -/
+— no budget hypotheses. -/
 example (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt)
     (hPre : schedulerInvariantStructuralRegNodup_perCore st c) :
@@ -408,18 +407,18 @@ private def runMultiCoreRegisterBankChecks : IO Unit := do
 /-- §3.4: the SM5.I inventory partition counts. -/
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §3.4 SM5.I inventory partition counts ---"
-  assertBool "inventory has 92 entries"
-    (decide (perCoreInvariantSuiteTheorems.length = 92))
+  assertBool "inventory has 89 entries"
+    (decide (perCoreInvariantSuiteTheorems.length = 89))
   assertBool "structural category has 13 entries"
     (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .structural)).length = 13))
   assertBool "preservation category has 18 entries"
     (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .preservation)).length = 18))
-  assertBool "suite category has 6 entries"
-    (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .suite)).length = 6))
+  assertBool "suite category has 5 entries"
+    (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .suite)).length = 5))
   assertBool "registerBank category has 39 entries (SM4.B payoff)"
     (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .registerBank)).length = 39))
-  assertBool "budgetClosure category has 16 entries (SM5.I.8 / SM5.F gap closure)"
-    (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 16))
+  assertBool "budgetClosure category has 14 entries (SM5.I.8 / SM5.F gap closure)"
+    (decide ((perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 14))
 
 /-- §3.5: the per-core timer tick (idle path) runs and leaves the boot core's
 run queue + current in the safety-satisfying shape — exercising the FULLY CLOSED

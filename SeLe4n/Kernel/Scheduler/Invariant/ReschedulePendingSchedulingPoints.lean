@@ -28,7 +28,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-open SeLe4n.Kernel.PriorityInheritance (scheduleLocalSuccessor dispatchVacatedCore
+open SeLe4n.Kernel.CoreDispatch (scheduleLocalSuccessor dispatchVacatedCore
   deferResidentElsewhere settleResidencyOnCore pokeReleasedResident_objects
   pokeReleasedResident_scheduler pokeReleasedResident_flag_mono pokeReleasedResident_machine)
 
@@ -205,8 +205,8 @@ theorem handleRescheduleSgiOnCore_stepCovers (e : CoreId) (st st' : SystemState)
 /-- The commit's local successor covers, whichever caller the seam captured. -/
 theorem scheduleLocalSuccessorFrom_stepCovers (e : CoreId) (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (hInv : post.objects.invExt) :
-    stepCovers e post (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    stepCovers e post (CoreDispatch.scheduleLocalSuccessorFrom caller? post e) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -304,7 +304,7 @@ thread is a machine write on core `e`, and the poke of the released thread's
 queue core only raises that core's flag. -/
 theorem settleRecord_stepCovers (e : CoreId) (Y : SystemState) (r : Option SeLe4n.ThreadId)
     (o n : UInt64) :
-    stepCovers e Y (PriorityInheritance.pokeReleasedResident
+    stepCovers e Y (CoreDispatch.pokeReleasedResident
       { Y with machine := Y.machine.setResidentOnCore e r } e o n) :=
   stepCovers_trans
     (stepCovers_of_scheduler_eq_residentKept (post := { Y with machine := Y.machine.setResidentOnCore e r })
@@ -402,8 +402,8 @@ theorem dropReturnedContextCaller_stepCovers (e : CoreId) (returnable : Bool)
 
 theorem scheduleLocalSuccessorFrom_preserves_objects_invExt (e : CoreId)
     (caller? : Option SeLe4n.ThreadId) (post : SystemState) (hInv : post.objects.invExt) :
-    (PriorityInheritance.scheduleLocalSuccessorFrom caller? post e).objects.invExt := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    (CoreDispatch.scheduleLocalSuccessorFrom caller? post e).objects.invExt := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h
@@ -419,7 +419,7 @@ theorem syscallCommitTail_stepCovers (e : CoreId) (returnable : Bool)
     (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (o : Architecture.SyscallOutcome) (hInv : post.objects.invExt) :
     stepCovers e post (settleResidencyOnCore
-      (PriorityInheritance.scheduleLocalSuccessorFrom caller?
+      (CoreDispatch.scheduleLocalSuccessorFrom caller?
         (dropReturnedContextCaller returnable caller?
           (Architecture.stageCallerReturnFor caller? post e o) e) e) e) := by
   obtain ⟨hStage, hStageInv⟩ := stageCallerReturnFor_stepCovers e caller? post o hInv

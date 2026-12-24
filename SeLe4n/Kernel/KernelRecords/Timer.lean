@@ -18,7 +18,7 @@ counters, contexts, run-queue links and the scheduler, so each is a
 `RecordsFrame`.  A budget exhaustion times out the context's IPC-blocked thread:
 the abort makes it `.ready` with its fault retired (`abortPendingIpcOnEndpoint`
 clears it, as seL4's `cancelIPC` resets `tcbFault`), so every fault record
-stays parked, and the timeout keeps the reply-waiter queues by its own theorem.
+stays parked.
 The tick is therefore a `RecordsStage`.
 -/
 
@@ -94,8 +94,7 @@ theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
           cases hO
           exact (TCB.withReturnFrame_ipcState _ _).trans (TCB.ipcState_setIpcState _ .ready)
 
-/-- **A timeout**: the abort, the wake, the reply-waiter unlink and the chain
-revert. -/
+/-- **A timeout**: the abort and the wake. -/
 theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -107,13 +106,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
   · rename_i st2 hA
     obtain ⟨S, hRdy⟩ := abortPendingIpcOnEndpoint hInv hA
     have S1 := S.trans (of_frame (RecordsFrame.wakeThread st2 tid ec S.invExt hRdy))
-    dsimp only at h
-    split at h
-    · rename_i server _
-      rw [Except.ok.injEq] at h; subst h
-      have S2 := S1.trans (unlinkReplyWaiter _ tid server S1.invExt)
-      exact S2
-    · rw [Except.ok.injEq] at h; subst h; exact S1
+    rw [Except.ok.injEq] at h; subst h; exact S1
 
 end RecordsStep
 
@@ -248,8 +241,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
     RecordsStage st r.1 := fun hK => by
   have hInv := KernelRecords.objects_invExt hK
   obtain ⟨s, g⟩ := r
-  exact (RecordsStep.timeoutThread hInv h).preserves (fun hC =>
-    timeoutThread_preserves_replyWaitersConsistent _ _ _ _ hInv hC h) hK
+  exact (RecordsStep.timeoutThread hInv h).preserves hK
 
 /-- The bound-context timeout pass: a fold of timeouts. -/
 theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) (ec : CoreId) :

@@ -132,7 +132,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.nonInterferenceStep_of_notificationWaitChecked,
   ``SeLe4n.Kernel.notificationWait_preserves_lowEquivalent,
   ``SeLe4n.Kernel.notificationWaiterCancel_hidden,
-  ``SeLe4n.Kernel.orphanReplyWaiter_hidden,
   ``SeLe4n.Kernel.projectKernelObject_idempotent,
   ``SeLe4n.Kernel.queueNeighbourPatch_preserves_projection_high,
   ``SeLe4n.Kernel.receiveCompletesSignal_lowEquivalent,

@@ -1300,9 +1300,6 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
      fun s c h => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
         (FinaliseFrame.completeYieldFrom s c hI)
         ((FinaliseBindingShrink.yieldStep s).2 s c (.refl hI)))⟩
-    (fun s w x t h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
-      (FinaliseFrame.orphanReplyWaiter s w x hI)
-      (FinaliseBindingShrink.orphanStep _ s w x t (.refl hI) a b c)))
     (fun s x r c t h hX hC _ hAd => h.andThen fun hI =>
       finaliseReplyUnheldPop s x r c t hI hX hC hAd)
     (fun s _ _ _ t h _ _ _ _ => h.andThen fun hI =>

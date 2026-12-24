@@ -2774,7 +2774,7 @@ private def sd052_endpointReplyRecvOnCore : IO Unit := do
       |>.withObject epId (.endpoint {})
       |>.withObject server.toObjId (.tcb ((mkTcb 1).setIpcState .ready))
       |>.withObject clientA.toObjId
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId)))
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA) })
       |>.withRunnable [server]
       |>.build)
@@ -2821,7 +2821,7 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
           -- not `.bound` -- two threads bound to one SchedContext is the
           -- malformation the pop's recipient guard refuses, and the binding-driven
           -- trigger never looked at the recipient so nothing caught it here.
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject clientB.toObjId
           (.tcb (TCB.setIpcState { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scB), scBindingOwnerCode := 0 } .ready))
       -- **WS-OD OD4.1 / WS-HP HP4**: a `.donated` binding always has a FRAME on
@@ -2870,7 +2870,7 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
             "the server's donated SchedContext should switch to the new caller's"
           expect "sd052b_new_caller_rendezvoused"
             ((st'.getTcb? clientB).any (fun t =>
-              match t.ipcState with | .blockedOnReply _ _ => true | _ => false))
+              match t.ipcState with | .blockedOnReply _ => true | _ => false))
             "the new caller should rendezvous and become blockedOnReply"
 
 /-- SD-052c (PR #822 review): a *delegated* `ReplyRecv` — a copied/minted reply-cap
@@ -2896,7 +2896,7 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
           -- not `.bound` -- two threads bound to one SchedContext is the
           -- malformation the pop's recipient guard refuses, and the binding-driven
           -- trigger never looked at the recipient so nothing caught it here.
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId)))
       |>.withObject delegate.toObjId
           (.tcb (TCB.setIpcState { mkTcb 5 with scBindingScCode := 0, scBindingOwnerCode := 0 } .ready))
       -- The reply stack the donating Call left, as in sd052b above: a `.donated`
@@ -2988,7 +2988,7 @@ private def sd053_serverFirstLink : IO Unit := do
           ((st'.getTcb? server).all (fun t => decide (t.pendingReceiveReply = none)))
           "the server's stash should be cleared after linking"
         expect "sd053b_caller_blocked_on_reply"
-          ((st'.getTcb? caller).any (fun t => decide (t.ipcState = .blockedOnReply epId (some server))))
+          ((st'.getTcb? caller).any (fun t => decide (t.ipcState = .blockedOnReply epId)))
           "the linked Call caller should land blockedOnReply awaiting the server"
         -- WS-SX SX4: seL4-MCS `receiveIPC` on a busy reply cancels its holder
         -- (`cancelIPC(replyTCB)`): the reply the server presents again names the

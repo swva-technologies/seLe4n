@@ -47,11 +47,11 @@ specification's). -/
             -- The old head is read here, so nothing holds the context when it is
             -- written.
             let below := sc.scReplyCode
-            let cp := donor.boostedPriority
+            let cp := donor.priority
             let cd := donor.deadline
             let cdom := donor.domain
             let ce := hasSufficientBudget st donor
-            let sp := srv.boostedPriority
+            let sp := srv.priority
             let sd := srv.deadline
             let sdom := srv.domain
             let se := hasSufficientBudget st srv
@@ -93,7 +93,7 @@ theorem markKeyChangeFrom_of_getTcb (pre post : SystemState) (tid : SeLe4n.Threa
     (h : pre.getTcb? tid = some t) :
     markKeyChangeFrom pre post tid =
       markKeyChangeParts (markCandidacyGainFor post tid (hasSufficientBudget pre t)) tid
-        t.boostedPriority (t.deadline) t.domain := by
+        t.priority (t.deadline) t.domain := by
   unfold markKeyChangeFrom
   rw [h]
   dsimp only

@@ -815,8 +815,8 @@ theorem migrateRunQueueBucketOnCore_machine (st : SystemState) (tid : SeLe4n.Thr
   split <;> simp
 
 /-- WS-ZA ZA6.28: **a priority change writes no saved register, slot or bank
-before its scheduling point**: the priority write, the bucket re-key, the key
-hook and the boost re-walk write priorities, run-queue links and boost codes. -/
+before its scheduling point**: the priority write, the bucket re-key and the key
+hook write priorities and run-queue links. -/
 theorem applyPriorityChangeOnCore_schedPointPrefix {e : CoreId} {base st st' : SystemState}
     {tid : SeLe4n.ThreadId} {tcb : TCB} {p : SeLe4n.Priority} {b : Bool}
     {sgi? : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
@@ -1067,7 +1067,7 @@ theorem schedContextYieldToOnCore_savedRegsWrittenFree {e : CoreId} {st st' : Sy
 
 /-! ### The resume -/
 
-/-- The resume's restore: the IPC clear, the state and boost write, keeping the
+/-- The resume's restore: the IPC clear and the state write, keeping the
 thread's own register window (`restoreToReady` stages nothing). -/
 theorem resumeReadyMidState_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
@@ -1114,9 +1114,9 @@ theorem resumeThreadOnCore_schedPointPrefix {e : CoreId} {base st st' : SystemSt
       rcases Lifecycle.Suspend.resumeContext_cases
         (markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val)
         vtid.val (determineTargetCore st vtid.val) with hc | ⟨sc, hc⟩ <;> rw [hc]
-      · rw [markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]
+      · rw [markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]
       · rw [SchedContextOps.settleReturnedContext_machine, SystemState.updateSchedContext_machine,
-          markKeyChangeFrom_machine, PriorityInheritance.resumeReadyMidState_machine_eq]
+          markKeyChangeFrom_machine, CoreDispatch.resumeReadyMidState_machine_eq]
     generalize hSC : Lifecycle.Suspend.resumeContext
         (markKeyChangeFrom st (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val)
         vtid.val (determineTargetCore st vtid.val) = sC at h hCInv kC hMC
@@ -1125,7 +1125,7 @@ theorem resumeThreadOnCore_schedPointPrefix {e : CoreId} {base st st' : SystemSt
         (.of_objects_eq (markKeyChangeFrom_objects _ _ _))).trans kC
     have hKC : currentKeptOnCore e st sC :=
       (currentKeptOnCore.of_eq (by
-        rw [markKeyChangeFrom_currentOnCore, PriorityInheritance.resumeReadyMidState_scheduler_eq])).trans
+        rw [markKeyChangeFrom_currentOnCore, CoreDispatch.resumeReadyMidState_scheduler_eq])).trans
         (hSC ▸ currentKeptOnCore.of_stepCovers fun e' =>
           resumeContext_stepCovers e' _ vtid.val (determineTargetCore st vtid.val) h1Inv)
     split at h

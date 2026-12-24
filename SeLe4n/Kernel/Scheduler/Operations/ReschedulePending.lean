@@ -20,10 +20,10 @@ the slot-level marks.  This module holds the two pieces that need the scheduler
 operations:
 
 * `markKeyChangeFor` — the one hook every writer of a thread's **effective
-  key** (`effectiveSchedParams`: `TCB.priority`, `TCB.pipBoost`,
+  key** (`effectiveSchedParams`: `TCB.priority`,
   `TCB.schedContextBinding`, the bound context's deadline, `TCB.domain`) calls
   after its write.  It is the single-thread instance of the commit diff's rules
-  (`crossCoreSgiBody`, `PriorityInheritance/PerCore.lean`): a queued thread
+  (`crossCoreSgiBody`, `Scheduler/CoreDispatch.lean`): a queued thread
   whose key changed flags its home core; a current thread whose effective
   priority dropped, whose effective deadline moved later or whose domain moved
   flags the core running it; a raise, an unchanged key, or a thread placed nowhere flags
@@ -128,7 +128,7 @@ theorem markKeyChangeFor_extract_frame {F : Type} (extract : SystemState → F)
   exact markReschedulePendingWhere_extract_frame extract h st _ allCores
 
 theorem effectiveSchedParams_eq_parts (st : SystemState) (tcb : TCB) :
-    effectiveSchedParams st tcb = (tcb.boostedPriority, tcb.deadline, tcb.domain) := rfl
+    effectiveSchedParams st tcb = (tcb.priority, tcb.deadline, tcb.domain) := rfl
 
 /-- WS-ZA ZA4.7: the key hook's flag writes over `cores`, with the re-keyed
 thread's run-core code `rc` and its weakening already read: a core is flagged
@@ -148,7 +148,7 @@ def markKeyChangeParts (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.P
     (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) : SystemState :=
   match st.getTcb? tid with
   | some t =>
-    let p := t.boostedPriority
+    let p := t.priority
     let d := t.deadline
     if p0 == p && d0.val == d.val && dom0 == t.domain then st
     else
@@ -197,7 +197,7 @@ theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
     simp [SystemState.queuedOn, hT]
   | some t =>
     simp only [Option.map_some, effectiveSchedParams_eq_parts]
-    by_cases hK : (p0 == t.boostedPriority && d0.val == (t.deadline).val &&
+    by_cases hK : (p0 == t.priority && d0.val == (t.deadline).val &&
         dom0 == t.domain) = true
     · rw [if_pos hK]
       apply markReschedulePendingWhere_of_false

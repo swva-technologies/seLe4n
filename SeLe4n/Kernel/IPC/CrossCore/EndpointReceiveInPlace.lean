@@ -969,18 +969,16 @@ asked of its link code (`receiveCallTakesReplyInPlace_eq_impl`). -/
 
 /-- The specification's state after a receive takes a queued caller: the
 caller popped and blocked on the reply, the reply object and the caller linked,
-the receiver made ready holding the caller's message, and the caller queued on
-the receiver's reply waiters (`receiveCallTake_inPlace`). -/
+and the receiver made ready holding the caller's message (`receiveCallTake_inPlace`). -/
 noncomputable def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     SystemState :=
   (((((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
-      (callCallerTcb endpointId receiver)).modifyObject rid.toObjId
+      (callCallerTcb endpointId)).modifyObject rid.toObjId
       (replyWithCaller s)).updateTcb s
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
       receiver (callReceiverTcb (blockedSenderMessage
-        (storePopHead st endpointId false s sTcb.queueNext) s sTcb))).linkReplyWaiter
-      s receiver
+        (storePopHead st endpointId false s sTcb.queueNext) s sTcb)))
 
 /-- **A receive that takes a caller it links to the reply and succeeds wrote
 the linked take in place** (`receiveCallTakeState`): no in-place guard is asked,
@@ -1046,9 +1044,7 @@ theorem receiveCallTakeState_bindings (st : SystemState) (endpointId : SeLe4n.Ob
     ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r).map
         TCB.schedContextBinding = (st.getTcb? r).map TCB.schedContextBinding := by
   unfold receiveCallTakeState
-  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.schedContextBinding
-    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? r),
-    getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+  rw [getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
     getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
   exact getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl)
 
@@ -1060,9 +1056,7 @@ theorem receiveCallTakeState_cpuAffinity (st : SystemState) (endpointId : SeLe4n
     ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r).map
         TCB.cpuAffinity = (st.getTcb? r).map TCB.cpuAffinity := by
   unfold receiveCallTakeState
-  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.cpuAffinity
-    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? r),
-    getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+  rw [getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
     getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
   exact getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl)
 
@@ -1085,11 +1079,9 @@ theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe
     (t0 : TCB) (hP : (storePopHead st endpointId false s sTcb.queueNext).getTcb? s = some t0)
     (hRS : receiver ≠ s) :
     ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
-      some (.blockedOnReply endpointId (some receiver)) := by
+      some (.blockedOnReply endpointId) := by
   unfold receiveCallTakeState
-  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState
-    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? s),
-    SystemState.updateTcb_eq_mapTcbInPlace _ receiver, SystemState.getTcb?_mapTcbInPlace,
+  rw [SystemState.updateTcb_eq_mapTcbInPlace _ receiver, SystemState.getTcb?_mapTcbInPlace,
     if_neg hRS, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
     getTcb?_modifyObject_replyWithCaller, SystemState.updateTcb_eq_mapTcbInPlace,
     SystemState.mapTcbInPlace_getTcb?_self, hP]
@@ -1108,7 +1100,7 @@ theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0))) :
     let S4 := receiveCallTakeState st endpointId s sTcb receiver rid
     endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S4, .ok (s, none)) ∧
-      (S4.getTcb? s).map TCB.ipcState = some (.blockedOnReply endpointId (some receiver)) ∧
+      (S4.getTcb? s).map TCB.ipcState = some (.blockedOnReply endpointId) ∧
       (S4.getTcb? s).map TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
       (S4.getTcb? receiver).map TCB.schedContextBinding =
         (st.getTcb? receiver).map TCB.schedContextBinding ∧
@@ -1141,7 +1133,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
     endpointReceiveDualOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid, .ok (s, none)) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
-        some (.blockedOnReply endpointId (some receiver)) ∧
+        some (.blockedOnReply endpointId) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map
           TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? receiver).map
@@ -1221,10 +1213,10 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hM2 : storeTcbIpcStateAndMessage (storePopHead st endpointId false s sTcb.queueNext) s
-      (.blockedOnReply endpointId (some receiver)) none =
+      (.blockedOnReply endpointId) none =
       .ok ((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
-        (callCallerTcb endpointId receiver)) :=
-    modifyTcb_eq_updateTcb (callCallerTcb endpointId receiver) hSRes hFr.head_tcb (hFr.leaves hLH)
+        (callCallerTcb endpointId)) :=
+    modifyTcb_eq_updateTcb (callCallerTcb endpointId) hSRes hFr.head_tcb (hFr.leaves hLH)
   unfold endpointReceiveDualOnCore
   simp only [hEp, hH, hPop]
   rw [if_pos (by revert hCall; cases sTcb.ipcState <;> simp)]
@@ -1234,26 +1226,26 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
     = msg
   generalize hS1 : storePopHead st endpointId false s sTcb.queueNext = S1 at *
-  have hT2s := updateTcb_getTcb?_self_of_findsKey (callCallerTcb endpointId receiver)
+  have hT2s := updateTcb_getTcb?_self_of_findsKey (callCallerTcb endpointId)
     hFr.head_tcb hFH1
-  have hO2r := (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId receiver)
+  have hO2r := (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId)
     hFr.head_tcb hFH1 hNeSR).trans hO1r
-  have hO2q := (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId receiver)
+  have hO2q := (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId)
     hFr.head_tcb hFH1 hNeSQ).trans hO1q
-  have hK2 : ∀ k, (S1.updateTcb s (callCallerTcb endpointId receiver)).objects.findsKey k =
+  have hK2 : ∀ k, (S1.updateTcb s (callCallerTcb endpointId)).objects.findsKey k =
       st.objects.findsKey k := fun k =>
     (updateTcb_findsKey _ hFr.head_tcb hFH1 k).trans (hFr.keepsFinds k)
   have hL2 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
-      storeLeavesIndexAndTypes (S1.updateTcb s (callCallerTcb endpointId receiver)) id ty =
+      storeLeavesIndexAndTypes (S1.updateTcb s (callCallerTcb endpointId)) id ty =
         true :=
     fun h => updateTcb_storeLeaves _ hFr.head_tcb hFH1 (hFr.leaves h)
   have hOk2 : ∀ k o, (∀ t, o ≠ .tcb t) → (∀ e, o ≠ .endpoint e) → k ≠ rid.toObjId →
       st.objects[k]? = some o →
-      (S1.updateTcb s (callCallerTcb endpointId receiver)).objects[k]? = some o :=
-    fun k o hnt hne hq hk => (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId receiver)
+      (S1.updateTcb s (callCallerTcb endpointId)).objects[k]? = some o :=
+    fun k o hnt hne hq hk => (updateTcb_get?_ne_of_findsKey (callCallerTcb endpointId)
       hFr.head_tcb hFH1 (fun e => by rw [e, hk] at hT; exact hnt sTcb (Option.some.inj hT))).trans
       (hOk1 k o hnt hne hq hk)
-  generalize hS2 : S1.updateTcb s (callCallerTcb endpointId receiver) = S2 at *
+  generalize hS2 : S1.updateTcb s (callCallerTcb endpointId) = S2 at *
   -- The reply object linked to the caller.
   have hFQ2 := (hK2 _).trans hFQ
   have hRp2 : S2.getReply? rid = some rp := (SystemState.getReply?_eq_some_iff _ _ _).mpr hO2q
@@ -1287,7 +1279,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hS3q : S3.objects[rid.toObjId]? =
       some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) := by
     rw [← hS3']; exact ObjectStore.getElem?_insert_self_of_findsKey _ hFQ2
-  have hT3s : S3.getTcb? s = some (callCallerTcb endpointId receiver (tcbOffQueue sTcb)) :=
+  have hT3s : S3.getTcb? s = some (callCallerTcb endpointId (tcbOffQueue sTcb)) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
       ((hO3 _ hNeQS).trans ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT2s))
   have hT3r : S3.getTcb? receiver = some rt :=
@@ -1295,13 +1287,13 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hFS3 := (hK3 _).trans hFH
   -- The caller linked to the reply object.
   have hSt4 : storeObject s.toObjId
-      (.tcb { callCallerTcb endpointId receiver (tcbOffQueue sTcb) with
+      (.tcb { callCallerTcb endpointId (tcbOffQueue sTcb) with
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) S3 =
       .ok ((), S3.updateTcb s
         (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) := by
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL3 hLH),
       SystemState.updateTcb_eq_of_some hT3s]
-  have hRO3 : (callCallerTcb endpointId receiver (tcbOffQueue sTcb)).replyObject.isNone =
+  have hRO3 : (callCallerTcb endpointId (tcbOffQueue sTcb)).replyObject.isNone =
       true := hRO
   have hT4r : (S3.updateTcb s
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getTcb?
@@ -1330,16 +1322,13 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hX_s : ((S3.updateTcb s
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).getTcb? s =
-      some { callCallerTcb endpointId receiver (tcbOffQueue sTcb) with
+      some { callCallerTcb endpointId (tcbOffQueue sTcb) with
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
       ((updateTcb_get?_ne_of_findsKey _ hT4r hFR4 (fun h => hNeSR h.symm)).trans
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT4s))
-  have hA := SystemState.linkReplyWaiter_objectsAgreeOffRunLinks ((S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
-        receiver (callReceiverTcb msg)) s receiver
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  -- What the five writes and the waiter link leave.
+  -- What the five writes leave.
   have hK5 : ∀ k, ((S3.updateTcb s
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).objects.findsKey k = st.objects.findsKey k :=
@@ -1365,38 +1354,29 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
       some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) :=
     (updateTcb_get?_ne_of_findsKey _ hT4r hFR4 hNeRQ).trans
       ((updateTcb_get?_ne_of_findsKey _ hT3s hFS3 hNeSQ).trans hS3q)
-  refine ⟨?_, ?_, ?_, ?_, fun k => (linkReplyWaiter_keepsFinds _ s receiver k).trans (hK5 k),
-    fun h => storeLeaves_of_agree hA (hL5 h),
-    fun k o hnt hne hq hk => hA.get_of_not_tcb hnt (hOk5 k o hnt hne hq hk),
+  refine ⟨?_, ?_, ?_, ?_, hK5, hL5, hOk5,
     fun rp' hrp' => ?_, ?_, ?_, ?_⟩
   · rw [if_neg (fun e => hRS (eq_of_beq e).symm)]
     unfold SystemState.linkCallerReply SystemState.linkReply
     simp only [hRp2, hFree, ↓reduceIte, hStR, hT3s, hRO3, hSt4, hM5]
-  · rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState (hA.getTcb? s), hX_s]
+  · rw [hX_s]
     exact congrArg some (TCB.ipcState_setIpcState { tcbOffQueue sTcb with pendingMessage := none }
-      (.blockedOnReply endpointId (some receiver)))
-  · rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.schedContextBinding (hA.getTcb? s), hX_s,
-      hTs]
+      (.blockedOnReply endpointId))
+  · rw [hX_s, hTs]
     rfl
-  · rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.schedContextBinding
-      (hA.getTcb? receiver), hX_r, hRTo]
+  · rw [hX_r, hRTo]
     rfl
   · have hEq : rp' = rp := by
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hRpo] at hrp'
       exact (Option.some.inj hrp').symm
     subst hEq
-    exact (SystemState.getReply?_eq_some_iff _ _ _).mpr
-      (hA.get_of_not_tcb (fun _ e => by cases e) hRq5)
-  · obtain ⟨t', h', e'⟩ := hA.getTcb?_some hX_s
-    refine ⟨t', h', ?_⟩
-    have h1 : t'.replyObject = SeLe4n.ReplyId.ofLinkCode (SeLe4n.ReplyId.linkCode (some rid)) :=
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject e'
-    rw [h1, SeLe4n.ReplyId.ofLinkCode_linkCode _
+    exact (SystemState.getReply?_eq_some_iff _ _ _).mpr hRq5
+  · refine ⟨_, hX_s, ?_⟩
+    show SeLe4n.ReplyId.ofLinkCode (SeLe4n.ReplyId.linkCode (some rid)) = _
+    rw [SeLe4n.ReplyId.ofLinkCode_linkCode _
       (fun e => SeLe4n.ReplyId.ne_reserved_of_linkable hFree (Option.some.inj e))]
-  · exact (determineTargetCore_of_objectsAgreeOffRunLinks hA s).trans
-      (determineTargetCore_congr st _ s (by rw [hX_s, hTs]; rfl))
-  · exact (determineTargetCore_of_objectsAgreeOffRunLinks hA receiver).trans
-      (determineTargetCore_congr st _ receiver (by rw [hX_r, hRTo]; rfl))
+  · exact determineTargetCore_congr st _ s (by rw [hX_s, hTs]; rfl)
+  · exact determineTargetCore_congr st _ receiver (by rw [hX_r, hRTo]; rfl)
 
 /-- **The receive's take of a queued caller, in place**: under
 `receiveCallTakesInPlace` the specification's receive commits
@@ -1411,7 +1391,7 @@ theorem receiveCallTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (
     endpointReceiveDualOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid, .ok (s, none)) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
-        some (.blockedOnReply endpointId (some receiver)) ∧
+        some (.blockedOnReply endpointId) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map
           TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? receiver).map
@@ -1425,8 +1405,8 @@ theorem receiveCallTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (
 other than the caller and its successor, rewritten where it stands), the sender
 blocked on a call, and the link refused -- the cap grants neither `Grant` nor
 `GrantReply`, or the receive supplies no reply object (`suppliesReply`).  seL4
-then delivers the message and leaves the caller `Inactive`; no reply object, no
-SchedContext and no reply-waiter queue is written, and nobody is woken. -/
+then delivers the message and leaves the caller `Inactive`; no reply object and no
+SchedContext is written, and nobody is woken. -/
 @[inline] def receiveCallNoLinkTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (suppliesReply : Bool) : Bool :=
   sendWakesInPlace st endpointId s sTcb.queueNext &&

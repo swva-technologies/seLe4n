@@ -191,7 +191,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
           cases st.getTcb? holder <;> (try simp only [Option.map_none]) <;>
           try (with_reducible rfl)
         all_goals
-            try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
+            try simp only [Option.map_some, TCB.withMessageSlots_priority,
               TCB.withMessageSlots_domain, deadline_withMessageSlots,
               hasSufficientBudget_withMessageSlots]
         all_goals
@@ -354,13 +354,13 @@ theorem outerTestAt_of_view {s s' : SystemState} {x : SeLe4n.ThreadId}
 
 /-- The answered caller after the reply's writes, off its run-queue links: woken
 ready with its reply object released, every other field as it was. -/
-theorem storeReplyRendezvousReady_callerView (st : SystemState) (c server : SeLe4n.ThreadId)
+theorem storeReplyLegReady_callerView (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
     (hNe : rid.toObjId ≠ c.toObjId) :
-    ∃ t, (storeReplyRendezvousReady st c server rid).objects[c.toObjId]? = some (.tcb t) ∧
+    ∃ t, (storeReplyLegReady st c rid).objects[c.toObjId]? = some (.tcb t) ∧
       t.withoutRunLinks = ({ receiverReady ct with replyObjectCode := 0 } : TCB).withoutRunLinks := by
-  unfold storeReplyRendezvousReady storeReplyLegReady
+  unfold storeReplyLegReady
   dsimp only
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
@@ -385,9 +385,7 @@ theorem storeReplyRendezvousReady_callerView (st : SystemState) (c server : SeLe
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ c (fun t => { t with replyObjectCode := 0 })]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mp
       (by rw [SystemState.mapTcbInPlace_getTcb?_self, h3]; rfl)
-  obtain ⟨t5, h5, e5⟩ := (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ c server).get_tcb h4'
-  refine ⟨t5, h5, ?_⟩
-  rw [e5]
+  refine ⟨_, h4', ?_⟩
   have hR : ∀ t : TCB, ({ t with replyObjectCode := 0 } : TCB).withoutRunLinks =
       { t.withoutRunLinks with replyObjectCode := 0 } := fun _ => rfl
   rw [hR, hR, e2]
@@ -412,17 +410,17 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
       st.objects.findsKey rid.toObjId = true ∧
       (∀ (keep : Bool) (core : CoreId) (cv : SeLe4n.ValidThreadId), cv.val = c →
         applyReplyDonationOnCore
-            ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg)) rid cv
+            ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg)) rid cv
             (determineTargetCore
-              ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg)) c)
+              ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg)) c)
             keep core =
           .ok (replyDonationPopInPlace
-            ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg))
+            ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg))
             c server scId (determineTargetCore st c) keep core)) ∧
       replyRecvPopDonation rid c
-          ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg)) =
+          ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg)) =
         .ok (some (scId, server), popDonationSettledInPlace
-          ((storeReplyRendezvousReady st c server rid).mapTcbInPlace c (holdMessage msg))
+          ((storeReplyLegReady st c rid).mapTcbInPlace c (holdMessage msg))
           c server scId (determineTargetCore st c)) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   unfold replyPopsInPlace at hG
@@ -478,16 +476,16 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
     exact fun e => by subst e; simp at hbne
   -- The state after the reply leg, against the pre-state.
   have hRc : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hRp; cases hRp
-  generalize hS1 : storeReplyRendezvousReady st c server rid = S1
+  generalize hS1 : storeReplyLegReady st c rid = S1
   have hU : replyFrameUncut st rid := replyFrameUncut_of_head hRp hN
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c server rid ct hTc hFC hU x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
-  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c server rid hFC
-  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyRendezvousReady_callerView st c server rid ct hTc hFC hRc
+  have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
+  obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c server rid ct rp hTc hFC hRp hRc hU
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl

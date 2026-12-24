@@ -233,33 +233,9 @@ example : ¬ mutualBlocked execNoDeadlock c0 c1 := by decide
 
 /-! ## SM3.D.6 — Bounded-wait arithmetic -/
 
--- WS-RR RR7.11: 8 → 9.  WS-OD OD3.5: 9 → 11.  WS-OD OD3.7: 11 → 13.  WS-OD
--- OD3.13: 13 → 14.  The widest declared footprint is a `.replyRecv` every time:
--- OD3.5 added the recorded server's TCB and the *second* SchedContext hand-off
--- that arm performs; OD3.7 added the two objects the donation return reads below
--- the reply-stack head — the Reply one frame down, and that frame's caller's
--- TCB, which is a validate-then-commit and so cannot be read unlocked; and
--- OD3.13 added the queue-structure TCB the arm's receive leg writes (the popped
--- sender's successor promoted to head, or the receive queue's old tail); and
--- WS-OD (`v0.35.4`) added, to `.replyRecv`, the head its pop clears and the old
--- head its re-donation's push rewrites, and gave the `.tcbSuspend` seam a
--- state-resolved footprint that reaches the same sixteen on a victim owed a
--- donation at reply-stack depth >= 3; and PR #894's review took it to
--- twenty-one, for the five objects the *invoking* receiver's own pre-receive
--- return touches on a delegated `.replyRecv`; and WS-RM (`v0.35.6`) to
--- twenty-two, for the frame above the answered caller's reply object, which
--- `removeCallerReplyFrame`'s splice rewrites before the caller link is consumed;
--- and WS-HP HP3.1 to twenty-three, for the frame **below** it, which the
--- removal's splice re-links upward in the same step; and WS-HP HP10.6 to
--- twenty-four, for the origin a bottom-of-stack pop redirected the reservation
--- to, a member WS-SX SX12 (D31) deleted with that redirect.
--- See `maxLockSetSize`'s docstring
--- for why the answer was a wider ceiling rather than a narrower declaration,
--- each time.
+-- The widest declared footprint is a full retype window's; see `maxLockSetSize`'s
+-- docstring for its members.
 example : maxLockSetSize = 32 := by decide
--- WS-RM (`v0.35.6`): the **negative** — the previous value is refused, so a
--- revert of the constant fails this suite rather than passing it silently.
-example : ¬ (maxLockSetSize = 23) := by decide
 example : perLockWaitCost 10 = 30 := by decide
 -- The `totalWaitCost ≤ …` bound is established via the theorem in §3
 -- (`boundedWait_under_2pl`).  Elaboration-time `decide` cannot reduce
@@ -506,7 +482,7 @@ private def runSizeBoundChecks : IO Unit := do
   -- reply-stack depth >= 3.  Exercised here at the *default* state, where the
   -- target resolves to no TCB and the set is the three-member base; the
   -- ceiling-reaching shape is the theorem
-  -- `lockSet_tcbSuspendOnCore_size_le_seventeen`, which no concrete state in a
+  -- `lockSet_tcbSuspendOnCore_size_le_fourteen`, which no concrete state in a
   -- regression suite can stand in for.  The assertion is the bound, not the
   -- equality, so it survives a ceiling change.
   let suspendSet := SeLe4n.Kernel.lockSet_tcbSuspendOnCore default (ThreadId.ofNat 1)
@@ -520,16 +496,14 @@ private def runSizeBoundChecks : IO Unit := do
   -- `maxLockSetSize` (WS-RR RR7.11, WS-OD OD3.5, OD3.7, OD3.13, and `v0.35.4`'s
   -- pop head and re-donation old head).  Taken at distinct threads, contexts and
   -- Reply objects throughout and with the capability install on, so this is the
-  -- sixteen-member shape, not a merged one.
+  -- widest shape, not a merged one.
   let replySet := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      -- WS-ZA ZA4.6: the two reply-waiter neighbours and the receive leg's old head.
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26))
       -- WS-ZA ZA4.7: the dequeued sender's CSpace root.
       (some (SeLe4n.ObjId.ofNat 27))
   assertBool "lockSet_replyRecv (all options) size ≤ maxLockSetSize"
@@ -540,20 +514,20 @@ private def runSizeBoundChecks : IO Unit := do
   -- capability transfer), the answered caller's receive slot's CNode (the reply
   -- leg's capability transfer) and that install's CDT lock, which the ceiling
   -- counts as a member of its own.
-  assertBool "lockSet_replyRecv (all options) size = maxLockSetSize - 5 (five below the bound)"
-    (decide (replySet.size + 5 = maxLockSetSize))
-  assertBool "…and with the receive slot's CNode it is maxLockSetSize - 4"
+  assertBool "lockSet_replyRecv (all options) size = maxLockSetSize - 9 (nine below the bound)"
+    (decide (replySet.size + 9 = maxLockSetSize))
+  assertBool "…and with the receive slot's CNode it is maxLockSetSize - 8"
     (decide ((lockSetExtendOpt replySet
-      (some (cnodeLock (SeLe4n.ObjId.ofNat 28), AccessMode.write))).size + 4 = maxLockSetSize))
-  assertBool "…and with the receive slot's CNode after the reply transfer it is maxLockSetSize - 3"
+      (some (cnodeLock (SeLe4n.ObjId.ofNat 28), AccessMode.write))).size + 8 = maxLockSetSize))
+  assertBool "…and with the receive slot's CNode after the reply transfer it is maxLockSetSize - 7"
     (decide ((lockSetExtendOpt (lockSetExtendOpt replySet
       (some (cnodeLock (SeLe4n.ObjId.ofNat 28), AccessMode.write)))
-      (some (cnodeLock (SeLe4n.ObjId.ofNat 30), AccessMode.write))).size + 3 = maxLockSetSize))
-  assertBool "…and with the reply install's CNode too it is maxLockSetSize - 2"
+      (some (cnodeLock (SeLe4n.ObjId.ofNat 30), AccessMode.write))).size + 7 = maxLockSetSize))
+  assertBool "…and with the reply install's CNode too it is maxLockSetSize - 6"
     (decide ((lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt replySet
       (some (cnodeLock (SeLe4n.ObjId.ofNat 28), AccessMode.write)))
       (some (cnodeLock (SeLe4n.ObjId.ofNat 30), AccessMode.write)))
-      (some (cnodeLock (SeLe4n.ObjId.ofNat 29), AccessMode.write))).size + 2 = maxLockSetSize))
+      (some (cnodeLock (SeLe4n.ObjId.ofNat 29), AccessMode.write))).size + 6 = maxLockSetSize))
   assertBool "…and with the reply install's CDT lock it is within the bound"
     (decide ((lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt replySet
       (some (cnodeLock (SeLe4n.ObjId.ofNat 28), AccessMode.write)))
@@ -561,7 +535,7 @@ private def runSizeBoundChecks : IO Unit := do
       (some (cnodeLock (SeLe4n.ObjId.ofNat 29), AccessMode.write)))
       (some (stateLevelLock, AccessMode.write))).size ≤ maxLockSetSize))
   -- **WS-OD OD3.7 (the sharp bound): how much of the ceiling is slack.**  The
-  -- twenty-one is the union over ALL argument values; no reachable state supplies
+  -- widest shape is the union over ALL argument values; no reachable state supplies
   -- them all distinctly, because the returned donation's owner IS the answered
   -- caller, so those two arguments name one key and `insertOrMerge` lubs the
   -- modes without moving the cardinality.  Executed here at the *same* operands
@@ -570,86 +544,75 @@ private def runSizeBoundChecks : IO Unit := do
   let reachableShapeReplyRecv := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 3)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26))
       (some (SeLe4n.ObjId.ofNat 27))
   assertBool "a .replyRecv whose donation owner is the answered caller declares one under the widest shape"
     (decide (reachableShapeReplyRecv.size = replySet.size - 1))
   assertBool "…one inside the widest shape, which is the slack the merge carries"
     (decide (reachableShapeReplyRecv.size < replySet.size))
-  -- NEGATIVE: and it is exactly one member of slack, not two -- the recorded
-  -- server merges with the invoking thread only on a NON-delegated reply, which
+  -- NEGATIVE: and it is exactly one member of slack, not two -- the replier
+  -- merges with the invoking thread only on a NON-delegated reply, which
   -- is a case split rather than an invariant, so it cannot be taken in a bound.
-  -- Keeping the delegated server distinct here is what makes that visible.
+  -- Keeping the replier distinct here is what makes that visible.
   assertBool "NEGATIVE: the merge sharpening is one member, not two"
     (!decide (reachableShapeReplyRecv.size = replySet.size - 2))
   -- WS-OD OD3.7: and the two below-head reads are each a member of their own —
-  -- the reason the ceiling moved 11 → 13.  Stated as the drop, so a merge would
+  -- stated as the drop, so a merge would
   -- fail here rather than silently make the raise look unnecessary.
   assertBool "…and dropping the two below-head reads drops it by exactly two"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) none none
+      (some ⟨10⟩) none none
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 2))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 2))
   -- WS-OD OD3.13: and the receive leg's queue-structure neighbour is a member of
-  -- its own too — the reason the ceiling moved 13 → 14.  Same shape of check:
+  -- its own too — the same shape of check:
   -- stated as the drop, so a merge would fail here rather than make the raise
   -- look unnecessary.
   assertBool "…and dropping the queue-structure neighbour drops it by exactly one"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       none (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   -- **The caps flag is a MODE, not a member.**  RR7.11 expressed the receiver's
   -- CSpace-root upgrade as `installsCaps`'s effect on an existing member's
   -- access mode, precisely so the footprint's size and acquisition order do not
   -- move with it — and WS-OD OD3.5 made the state-level member a *disjunction*,
   -- so a donating arm declares it whether or not it installs.  Both together
-  -- mean the capless shape here is the same sixteen members: the witness
+  -- mean the capless shape here has the same members: the witness
   -- asserts the equality rather than a smaller number, because a size that *did*
   -- drop would mean one of those two design choices had been undone.
   let replySetCapless := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) false
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   assertBool "lockSet_replyRecv capless size = the widest shape's (the caps flag is a mode)"
     (decide (replySetCapless.size = replySet.size))
   assertBool "a capless donating .replyRecv still declares the state-level lock"
     (decide ((stateLevelLock, AccessMode.write) ∈ replySetCapless.pairs))
-  -- WS-OD OD3.5: and the two members OD3.5 added are each a member of their own.
-  let replySetNoServer := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
-    (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
-    (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    none (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
-    (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
-    (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
-  assertBool "lockSet_replyRecv without a distinct recorded server drops exactly one"
-    (decide (replySetNoServer.size = replySet.size - 1))
+  -- WS-OD OD3.5: and the member the re-donation adds is a member of its own.
   let replySetNoRedonation := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) none (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    none (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   assertBool "lockSet_replyRecv without the second hand-off drops exactly one"
     (decide (replySetNoRedonation.size = replySet.size - 1))
   -- **WS-OD (`v0.35.4`)**: and so are the two the doubly-linked reply stack
@@ -658,21 +621,21 @@ private def runSizeBoundChecks : IO Unit := do
   let replySetNoPopHead := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) none
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   assertBool "lockSet_replyRecv without the pop's head drops exactly one"
     (decide (replySetNoPopHead.size = replySet.size - 1))
   let replySetNoPushHead := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) none (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   assertBool "lockSet_replyRecv without the re-donation's old head drops exactly one"
     (decide (replySetNoPushHead.size = replySet.size - 1))
   -- **PR #894 review: the five members the INVOKING receiver's own pre-receive
@@ -680,31 +643,31 @@ private def runSizeBoundChecks : IO Unit := do
   -- so with no queued sender it runs `cleanupPreReceiveDonationChecked` on the
   -- invoker -- and the arm's own donation return runs *after* the receive leg, so
   -- the invoker still carries whatever `.donated` binding it entered with.  On a
-  -- non-delegated reply the recorded server IS the invoker and the reply leg has
+  -- non-delegated reply the holder IS the invoker and the reply leg has
   -- just made it `.unbound`, leaving that pop inert; delegation breaks the
   -- coincidence, and WS-OD OD3.5 retired the refusal that used to keep the
   -- delegated shape out of the declared set.
   let replySetNoPreReturn := lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-    (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+    (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
     (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
     none none none none none (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   -- WS-ZA ZA4.7: with the dequeued sender's CSpace root, live on this branch.
-  assertBool "lockSet_replyRecv without the invoker's pre-receive return size = 22"
-    (decide (replySetNoPreReturn.size = 22))
-  assertBool "…so the five pre-receive members are five, which is why 16 became 21"
+  assertBool "lockSet_replyRecv without the invoker's pre-receive return size = 18"
+    (decide (replySetNoPreReturn.size = 18))
+  assertBool "…so the five pre-receive members are five"
     (decide (replySet.size - replySetNoPreReturn.size = 5))
   -- NEGATIVE, and this is the check that makes the positives mean something:
-  -- the RECORDED SERVER's own members do not cover the invoker's.  Two threads
+  -- the context HOLDER's own members do not cover the invoker's.  Two threads
   -- cannot be bound to one scheduling context, so on a delegated reply the two
   -- pops name disjoint objects -- and a witness that only asserted membership
-  -- would pass whether or not the arm declared them, since the recorded server's
+  -- would pass whether or not the arm declared them, since the holder's
   -- context, owner, head and below-head are declared anyway.  Dropping the five
   -- must therefore drop the SIZE, which the assertions above state and this one
   -- restates in the direction a merge would break.
-  assertBool "NEGATIVE: the recorded server's members do not stand in for the invoker's"
+  assertBool "NEGATIVE: the holder's members do not stand in for the invoker's"
     (!decide (replySetNoPreReturn.size = replySet.size))
   -- And each of the five is a member of its own: dropping any one drops exactly
   -- one, so none of them is an alias of a member already declared.
@@ -712,47 +675,47 @@ private def runSizeBoundChecks : IO Unit := do
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       none (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   assertBool "…and dropping only the previous owner's TCB drops it by exactly one"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) none (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   assertBool "…and dropping only the pre-return stack head drops it by exactly one"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) none (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   assertBool "…and dropping only the frame below that head drops it by exactly one"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) none
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   assertBool "…and dropping only the outer caller it reads drops it by exactly one"
     (decide ((lockSet_replyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
-      (some (ThreadId.ofNat 9)) (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
+      (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
       (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       none (some ⟨21⟩) (some ⟨22⟩)
-      (some (ThreadId.ofNat 24)) (some (ThreadId.ofNat 25)) (some (ThreadId.ofNat 26)) (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
+      (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
   -- And the modes are the pop's own: four writes and one read, the same five
   -- `lockSet_endpointReceive` declares, because it is the same pop.
   assertBool "the pre-return context is declared WRITE"

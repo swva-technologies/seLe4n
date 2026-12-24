@@ -49,7 +49,7 @@ theorem wakeThread_kindsAgree (st : SystemState) (tid : SeLe4n.ThreadId) (c : Co
       have k := kindsAgree_of_offRunLinks (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks
         (st.rewriteObject tid.toObjId (.tcb (tcb.setIpcState .ready))
           (SystemState.rewriteAdmissible_tcb h _)) (determineTargetCore st tid) tid
-        tcb.boostedPriority) x
+        tcb.priority) x
       refine k.trans ?_
       show ((st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready)))[x]?).map _ = _
       rw [ObjectStore.getElem?_insert']
@@ -495,14 +495,14 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
               rw [storeTcbIpcStateAndMessage_eq_stored hT1]
               dsimp only
               have kS := kindsAgree_storedState (o := .tcb (TCB.setIpcState { t1 with pendingMessage := none }
-                (.blockedOnReply endpointId (some receiver)))) hO1 rfl
+                (.blockedOnReply endpointId))) hO1 rfl
               have rS := (replyReadsKept_storedState (o := .tcb (TCB.setIpcState { t1 with pendingMessage := none }
-                (.blockedOnReply endpointId (some receiver)))) hO1 rfl).trans kPop
+                (.blockedOnReply endpointId))) hO1 rfl).trans kPop
               have hLR := linkCallerReply_refusal s' rid (storedState s'.toObjId (.tcb (TCB.setIpcState
-                { t1 with pendingMessage := none } (.blockedOnReply endpointId (some receiver)))) st1)
+                { t1 with pendingMessage := none } (.blockedOnReply endpointId))) st1)
               rw [linkCallerReplyRefusal?_of_replyReadsKept rS] at hLR
               cases hLk : SystemState.linkCallerReply s' rid (storedState s'.toObjId (.tcb (TCB.setIpcState
-                  { t1 with pendingMessage := none } (.blockedOnReply endpointId (some receiver)))) st1) with
+                  { t1 with pendingMessage := none } (.blockedOnReply endpointId))) st1) with
               | error e => rw [hLk] at hLR; rw [← hLR]; rfl
               | ok res =>
                 obtain ⟨⟨⟩, stL⟩ := res

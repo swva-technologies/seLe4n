@@ -260,7 +260,7 @@ theorem storeAndQueueWrite.runEnqueueOnCore (st : SystemState) (c : CoreId)
 observable thread's shows on its core's filtered queue, appended unless it is
 already there, which the filtered queue shows, whatever priority each run
 inserts it at (the filtered queue is read in first-in first-out order, so the
-priority, which reads the erased boost, is no view's); the two runs must also agree on
+priority is no view's); the two runs must also agree on
 whether the enqueue is admitted at all (`runEnqueueAdmits`), which reads the
 thread's run-core word, a field the projection erases. -/
 theorem runEnqueueOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : CoreId)

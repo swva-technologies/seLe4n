@@ -14,7 +14,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyHolderCancel
 # What a reply holder's cancel writes
 
 `cancelReplyHolder` (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`) is the
-suspend's IPC teardown on the busy reply's holder, the boost it lent reverted,
+suspend's IPC teardown on the busy reply's holder
 and the `Inactive` write.  Its write frame is a finalisation's
 (`FinaliseFrameAny`): every key keeps its object or holds a thread, an endpoint,
 a notification, a scheduling context or a reply before and after, of the same
@@ -81,7 +81,7 @@ theorem cancelIpcBlocking (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromBlockingEndpoint st c ep) c := by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     rw [e]; exact hEp ep
-  | blockedOnReply ep rt => exact replyCancel st c t hInv hB
+  | blockedOnReply ep => exact replyCancel st c t hInv hB
   | blockedOnNotification n => exact (FinaliseFrame.notificationCancel st c t n hInv hB).any
 
 /-- The suspend's IPC cancel (seL4-MCS `cancelIPC`): the cut, then the

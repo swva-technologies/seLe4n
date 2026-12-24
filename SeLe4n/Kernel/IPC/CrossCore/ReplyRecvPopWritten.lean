@@ -226,8 +226,8 @@ bounds. -/
 theorem endpointReplyOnCore_ok_facts {replier c : SeLe4n.ThreadId} {msg : IpcMessage}
     {core : CoreId} {st st1 : SystemState} {x : Option (CoreId × SgiKind)}
     (h : endpointReplyOnCore replier c msg core st = (st1, .ok x)) :
-    ∃ ct ep server? r, st.objects[c.toObjId]? = some (.tcb ct) ∧
-      ct.ipcState = .blockedOnReply ep server? ∧ ct.replyObject = some r ∧
+    ∃ ct ep r, st.objects[c.toObjId]? = some (.tcb ct) ∧
+      ct.ipcState = .blockedOnReply ep ∧ ct.replyObject = some r ∧
       c.isReserved = false ∧ ¬ msg.registers.size > maxMessageRegisters := by
   rw [endpointReplyOnCore_eq_checked] at h
   unfold endpointReplyOnCoreChecked at h
@@ -241,11 +241,11 @@ theorem endpointReplyOnCore_ok_facts {replier c : SeLe4n.ThreadId} {msg : IpcMes
     dsimp only at h
     obtain ⟨hRes, hTc, -, -⟩ := lookupTcb_facts hL
     split at h
-    · next ep s hI =>
+    · next ep hI =>
       split at h
       · cases h
       · next r hR =>
-        exact ⟨ct, ep, s, r, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc, hI, hR, hRes, hSz⟩
+        exact ⟨ct, ep, r, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc, hI, hR, hRes, hSz⟩
     · cases h
 
 /-- **A pop that refuses on the entry state refuses after the leg**: the
@@ -257,14 +257,14 @@ theorem replyRecvPopDonation_leg_refused {replier c : SeLe4n.ThreadId} {msg : Ip
     (h : endpointReplyOnCore replier c msg core st = (st1, .ok x))
     (hE : replyRecvEntryPopRefusal? st rid c = some e) :
     replyRecvPopDonation rid c st1 = .error e := by
-  obtain ⟨ct, ep, server?, r, hT, hIpc, hR, hCRes, hSz⟩ := endpointReplyOnCore_ok_facts h
+  obtain ⟨ct, ep, r, hT, hIpc, hR, hCRes, hSz⟩ := endpointReplyOnCore_ok_facts h
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   rw [replyRecvEntryPopRefusal?_eq] at hE
   split at hE
   · next hA =>
     have hRO : ct.replyObject = some rid := by
       simpa [answeredReplyObject?, hTc] using hA
-    have hS1 := replyOnCore_eq_storeLegAll st replier c server? ct ep rid msg core hSz hT hIpc
+    have hS1 := replyOnCore_eq_storeLegAll st replier c ct ep rid msg core hSz hT hIpc
       hRO hCRes (storeLeavesIndexAndTypes_of_getTcb? hTc)
     rw [hS1] at h
     cases h
@@ -278,7 +278,7 @@ theorem replyRecvPopDonation_leg_refused {replier c : SeLe4n.ThreadId} {msg : Ip
         rw [replyFrameHeadHolder?_of_no_head st rid hC, hC] at hE
         cases hE
     obtain ⟨sc, hN⟩ := replyPopRefusalPre?_head hE hRp
-    have hK := storeReplyLeg_popReadsKept st c ct rid rp msg server? sc hT
+    have hK := storeReplyLeg_popReadsKept st c ct rid rp msg sc hT
       ((SystemState.getReply?_eq_some_iff _ _ _).mp hRp) hN
     have hRid : ∀ y, st.getReply? rid = some y → ∀ f, y.next ≠ some (.frame f) := by
       intro y hy f; rw [hRp] at hy; cases hy; rw [hN]; simp
@@ -289,14 +289,14 @@ theorem replyRecvPopDonation_leg_refused {replier c : SeLe4n.ThreadId} {msg : Ip
 /-- **Where the entry state reads no pop refusal, the pop after the leg is the
 written pop.** -/
 theorem replyRecvPopDonation_leg_written {c : SeLe4n.ThreadId} {msg : IpcMessage}
-    {st : SystemState} {ct : TCB} {server? : Option SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
+    {st : SystemState} {ct : TCB} {rid : SeLe4n.ReplyId}
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hCRes : c.isReserved = false) (hPre : replyPopRefusalPre? st rid c = none) :
-    replyRecvPopDonation rid c ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) =
-      .ok (replyRecvPopReturned? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c,
-        replyRecvPopWritten ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c
-          (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) c)) :=
-  replyRecvPopDonation_written _ rid c hCRes (replyPopRefusal?_leg_none st c ct rid msg server? hT hPre)
+    replyRecvPopDonation rid c ((storeReplyLeg st c rid msg)) =
+      .ok (replyRecvPopReturned? ((storeReplyLeg st c rid msg)) rid c,
+        replyRecvPopWritten ((storeReplyLeg st c rid msg)) rid c
+          (determineTargetCore ((storeReplyLeg st c rid msg)) c)) :=
+  replyRecvPopDonation_written _ rid c hCRes (replyPopRefusal?_leg_none st c ct rid msg hT hPre)
 
 /-- A pop that succeeds after the leg read no refusal on the entry state. -/
 theorem replyRecvEntryPopRefusal?_none_of_pop {replier c : SeLe4n.ThreadId} {msg : IpcMessage}
@@ -356,13 +356,13 @@ theorem ReplyPopReadsKept.replyRecvPopReturned? {s' s : SystemState} {c : SeLe4n
 /-- **The reply-receive's returned donation reads the same before and after the
 reply leg**, so the compiled route reads it on the entry state. -/
 theorem replyRecvPopReturned?_leg (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (hT : st.objects[c.toObjId]? = some (.tcb ct)) :
-    replyRecvPopReturned? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c =
+    replyRecvPopReturned? ((storeReplyLeg st c rid msg)) rid c =
       replyRecvPopReturned? st rid c := by
   cases hq : st.getReply? rid with
   | none =>
-    have h := storeReplyLeg_getReply?_none st c ct rid msg server? hT hq
+    have h := storeReplyLeg_getReply?_none st c ct rid msg hT hq
     unfold replyRecvPopReturned?; rw [h, hq]
   | some rp =>
   have hRo : st.objects[rid.toObjId]? = some (.reply rp) :=
@@ -371,11 +371,11 @@ theorem replyRecvPopReturned?_leg (st : SystemState) (c : SeLe4n.ThreadId) (ct :
   | none =>
     rw [replyRecvPopReturned?_of_headContext_none c hH,
       replyRecvPopReturned?_of_headContext_none c
-        (storeReplyLeg_headContext_none st c ct rid rp msg server? hT hRo hH)]
+        (storeReplyLeg_headContext_none st c ct rid rp msg hT hRo hH)]
   | some sc =>
     obtain ⟨r, _, hR, hN, _, _⟩ := replyFrameHeadContext?_eq_some hH
     have hRp : st.getReply? rid = some rp := (SystemState.getReply?_eq_some_iff _ _ _).mpr hRo
     rw [hRp] at hR; cases hR
-    exact (storeReplyLeg_popReadsKept st c ct rid rp msg server? sc hT hRo hN).replyRecvPopReturned?
+    exact (storeReplyLeg_popReadsKept st c ct rid rp msg sc hT hRo hN).replyRecvPopReturned?
 
 end SeLe4n.Kernel

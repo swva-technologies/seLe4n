@@ -72,12 +72,6 @@ theorem restoreToReadyCancelled (st : SystemState) (t : SeLe4n.ThreadId)
   of_shrink (chainObjectsKept.updateTcb st t _ hInv).linksShrink
     (RecordsStep.restoreToReadyCancelled st t hInv).invExt
 
-theorem unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : LendersFrame st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact refl hInv
-  | some s => exact unlinkReplyWaiter st w s hInv
-
 theorem cutThreadReplyFrameOut (st : SystemState) (t : TCB) (hInv : st.objects.invExt) :
     LendersFrame st (SeLe4n.Kernel.cutThreadReplyFrameOut st t) :=
   of_shrink (cutThreadReplyFrameOut_linksShrink st t hInv)
@@ -128,13 +122,12 @@ theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact of_frame ((LendersFrame.removeFromBlockingEndpoint st t e hInv).andThen fun h =>
       LendersFrame.restoreToReadyCancelled _ t h)
-  | blockedOnReply ep rt =>
+  | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st t tcb hB]
     exact (returnDonationToCancelledCaller st t tcb hInv).andThen fun h => of_frame
       (((LendersFrame.cutThreadReplyFrameOut _ tcb h).andThen fun h =>
         LendersFrame.restoreToReadyCancelled _ t h).andThen fun h =>
-          (LendersFrame.consumeReplyLink _ t tcb h).andThen fun h =>
-            LendersFrame.unlinkReplyWaiterOpt _ t _ h)
+          LendersFrame.consumeReplyLink _ t tcb h)
   | blockedOnNotification n =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     exact of_frame ((LendersFrame.removeFromNotificationWaitQueue st t hInv).andThen fun h =>

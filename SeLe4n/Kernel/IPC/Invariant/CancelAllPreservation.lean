@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
 import SeLe4n.Kernel.IPC.Invariant.CancelAllFrame
-import SeLe4n.Kernel.IPC.Invariant.ReplyServerForget
+import SeLe4n.Kernel.IPC.Invariant.UnheldPopRunQueue
 import SeLe4n.Kernel.IPC.Invariant.FinaliseLoanCoherence
 import SeLe4n.Kernel.Lifecycle.Invariant.CancellationNotificationShape
 import SeLe4n.Kernel.IPC.Invariant.CancellationBundle
@@ -170,7 +170,7 @@ with the one store the cancel commits. -/
 theorem cancelledEndpointWaiter_closes (f : TCB → TCB) (s1 : SystemState) (t : SeLe4n.ThreadId)
     (x : TCB) (hI1 : s1.objects.invExt) (hNotRes : ¬ t.isReserved)
     (hT1 : s1.objects[t.toObjId]? = some (.tcb x)) (hNoBudget : x.timeoutBudget = none)
-    (hNotReply : ∀ e r, x.ipcState ≠ .blockedOnReply e r)
+    (hNotReply : ∀ e, x.ipcState ≠ .blockedOnReply e)
     (hNotHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint), s1.objects[epId]? = some (.endpoint ep) →
       ep.receiveQ.head ≠ some t ∧ ep.sendQ.head ≠ some t)
     (hNotTail : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint), s1.objects[epId]? = some (.endpoint ep) →
@@ -191,7 +191,7 @@ theorem cancelledEndpointWaiter_closes (f : TCB → TCB) (s1 : SystemState) (t :
     ipcInvariantFull (s1.updateTcb t f) := by
   have hG1 : s1.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1
   have hNotReply1 : ∀ (tcbX : TCB), s1.objects[t.toObjId]? = some (.tcb tcbX) →
-      ∀ e r, tcbX.ipcState ≠ .blockedOnReply e r := by
+      ∀ e, tcbX.ipcState ≠ .blockedOnReply e := by
     intro tcbX hX e r
     rw [hT1] at hX; cases hX
     exact hNotReply e r
@@ -282,8 +282,8 @@ theorem storeEndpointWaiterCancelled_preserves_ipcInvariantFull
     cases isReceiveQ
     · exact Or.inr (hQ.2 (by simpa using hH'))
     · exact Or.inl (hQ.1 (by simpa using hH'))
-  have hNotReply : ∀ e r, (tcbOffQueue tcb).ipcState ≠ .blockedOnReply e r :=
-    fun e r hEq => by rcases hBlk with h | h | h <;> rw [show (tcbOffQueue tcb).ipcState =
+  have hNotReply : ∀ e, (tcbOffQueue tcb).ipcState ≠ .blockedOnReply e :=
+    fun e hEq => by rcases hBlk with h | h | h <;> rw [show (tcbOffQueue tcb).ipcState =
       tcb.ipcState from rfl, h] at hEq <;> cases hEq
   -- A faulted waiter: the same receive completion, then `Inactive` with its fault.
   split
@@ -435,7 +435,7 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
     cancelDonationResolves s c t ∧
       (∀ rid, t.replyObject = some rid → replyFrameHeadHolderDonation s rid c) ∧
       donatedContextIsOwnerFrameHead s c ∧ cancelDonationStackValid s c t := by
-  obtain ⟨-, hNotRes, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have hRecAll : ∀ rid, t.replyObject = some rid →
@@ -523,7 +523,7 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       have eO : ot = t := Option.some.inj (hLkc.symm.trans hLk)
       subst eO
       exact ⟨by rw [← Lifecycle.Suspend.cancelledCallerDonation?_eq_answeredFrameHeadContext? s c ot
-        hLkc ep rt hB hRecAll, hD], hLkd⟩
+        hLkc ep hB hRecAll, hD], hLkd⟩
     · rw [hD] at e
       obtain ⟨e1, e2⟩ := Prod.mk.inj (Option.some.inj e)
       subst e1 e2
@@ -548,20 +548,18 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
 (`cancelIpcBlocking_replyArm_preserves_ipcInvariantFull`, its premises from the
 admission: `finaliseReply_armPremises`), carried across the head reply's
 replenishment migration and holder deschedule, which agree with the cancel off
-the run links (`cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks`), then the
-revert of the boost it lent its server
-(`propagatePipChainCrossCore_preserves_ipcInvariantFull`); and the lent-context
+the run links (`cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks`); and the lent-context
 fact itself (`finaliseReplyStep_keepsLentContextHeads`). -/
 theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoanBundle := by
   intro s x r c t h hX _ hT hF
-  obtain ⟨-, hNotRes, -, -, ⟨ep, rt, hB⟩, -, hN, hP, hBud⟩ := replyCallerFinalisable_parts hF
+  obtain ⟨-, hNotRes, -, -, ⟨ep, hB⟩, -, hN, hP, hBud⟩ := replyCallerFinalisable_parts hF
   obtain ⟨hResolves, hOwed, hHolder, hStack⟩ :=
     finaliseReply_armPremises h.2.1 h.1 h.2.2 hX hT hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have hOff : sweptThreadOffQueueChains s c := by
     intro tcbX e; rw [hLk] at e; cases e; exact ⟨hP, hN⟩
-  have h0 := cancelIpcBlocking_replyArm_preserves_ipcInvariantFull s c t ep rt h.2.1 hLk hB h.1
+  have h0 := cancelIpcBlocking_replyArm_preserves_ipcInvariantFull s c t ep h.2.1 hLk hB h.1
     hResolves hBud hOff hOwed hHolder hStack
   have h1 := ipcInvariantFull_of_objectsAgreeOffRunLinks
     (cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks c t s)
@@ -687,7 +685,7 @@ theorem storeEndpointBlockedCancelled_preserves_ipcInvariantFull
     t hObjInv hInv.dualQueueSystemInvariant hRem _ hT1 hSideS hQHB1 hQTB1 hDual1.2.1
   refine cancelledEndpointWaiter_closes cancelledEndpointWaiterTcb s1 t (tcbOffQueue tcb) hI1
     hNotRes hT1 hNoBudget
-    (fun e' r hEq => ?_) hNotHead hNotTail hNoInc hEx
+    (fun e' hEq => ?_) hNotHead hNotTail hNoInc hEx
   cases q
   · rcases hSideS.2 rfl with h | h <;> rw [h] at hEq <;> cases hEq
   · rw [hSideS.1 rfl] at hEq; cases hEq
@@ -1170,9 +1168,6 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st :
         (FinaliseFrame.cancelYieldTo s t h.2.1),
      fun s c h => h.of_frame (completeYieldFrom_preserves_ipcInvariantFull s c h.2.1 h.1)
         (FinaliseFrame.completeYieldFrom s c h.2.1)⟩
-    (fun s w x _ h hT _ hS =>
-      h.of_frame (orphanReplyWaiter_preserves_ipcInvariantFull h.1 hT hS)
-        (FinaliseFrame.orphanReplyWaiter s w x h.2.1))
     (fun s x r c t h _ hL hX _ hT hA => finaliseUnheldStep_keepsFinaliseLoanBundle s x r c t h hL hX hT hA)
     finaliseCutStep_keepsFinaliseLoanBundle
     (fun s c h => h.of_frame (unbindSchedContextNotification_preserves_ipcInvariantFull s c h.2.1 h.1)

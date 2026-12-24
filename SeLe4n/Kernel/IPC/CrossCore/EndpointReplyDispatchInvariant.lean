@@ -10,9 +10,8 @@
 -- WS-RR RR2.11: PRODUCTION.  The IPC-bundle preservation surface of the live
 -- cross-core `.reply` dispatch chain.  Split out of the staged
 -- `DispatchInvariant.lean` during the RR2 closure audit: every surface this
--- module composes — `EndpointReplyInvariant`'s reply/receive bundles, the
--- donation primitives' (`IPC/Invariant/DonationPreservation.lean`), and the
--- priority-inheritance walk's (same file, §8) — is production, so the reply
+-- module composes — `EndpointReplyInvariant`'s reply/receive bundles and the
+-- donation primitives' (`IPC/Invariant/DonationPreservation.lean`) — is production, so the reply
 -- chain's bundle was staged only by cohabiting with the `.call` chain, whose
 -- `EndpointCallInvariant` dependency is genuinely staged.
 
@@ -29,10 +28,9 @@ import SeLe4n.Kernel.IPC.Invariant.ReplyPopPreservation
 
 `endpointReplyCrossCoreDispatch` is the operation the live SMP `.reply` arm
 routes through: reply delivery → SchedContext donation return (with the RR2.8
-replenishment migration) → priority-inheritance reversion.  Until RR2 only the
+replenishment migration).  Until RR2 only the
 first stage carried a bundle theorem; this module supplies the donation return's
-and the whole chain's.  The chain's third stage, the PIP walk, has its bundle
-beside the driver it uses (`DonationPreservation.lean` §8).
+and the whole chain's.
 -/
 
 namespace SeLe4n.Kernel
@@ -40,7 +38,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId SgiKind)
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §0  WS-ZA ZA6.34 — the pop at an unheld head, frame by frame
@@ -145,13 +142,9 @@ theorem endpointReplyOnCore_donationChain_cases
         donationChainWellFormedExcept
           (endpointReplyOnCore replier target msg executingCore st).1 rid := by
   rcases endpointReplyOnCore_state_eq replier target msg executingCore st with
-    hEq | ⟨tcb, st', server, pre, hLk, hStore, hPost, hTail⟩
+    hEq | ⟨tcb, st', pre, hLk, hStore, hPost, hTail⟩
   · exact Or.inl (by rw [hEq]; exact hChain)
   · rw [hPost]
-    -- the closing unlink writes only reply-waiter links: no chain data moves
-    have hU := SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks pre target server
-    have hFrameU : donationChainFrame pre (pre.unlinkReplyWaiterOpt target server) :=
-      donationChainFrame.of_objectsAgreeOffRunLinks hU
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st' := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk]; exact hStore
     have hTargetObj : st.objects[target.toObjId]? = some (.tcb tcb) :=
@@ -192,7 +185,7 @@ theorem endpointReplyOnCore_donationChain_cases
     have hInvWake : (wakeThread st' target executingCore).1.objects.invExt :=
       wakeThread_preserves_objects_invExt st' target executingCore hObjInv1
     rcases hTail with ⟨_, hEq⟩ | ⟨rid, hRO, hRun⟩
-    · exact Or.inl (donationChainWellFormed_of_frame hFrameU (by rw [hEq]; exact hChainWake))
+    · exact Or.inl (by rw [hEq]; exact hChainWake)
     · by_cases hHead : ∃ (r : Reply) (scId : SeLe4n.SchedContextId),
           (wakeThread st' target executingCore).1.getReply? rid = some r ∧
             r.next = some (.head scId)
@@ -210,13 +203,12 @@ theorem endpointReplyOnCore_donationChain_cases
         obtain ⟨r1, hR1, hN1⟩ :=
           removeCallerReplyFrame_head_getReply?_next _ target rid r scId hInvWake hR hNext _ hRun
         exact Or.inr ⟨tcb, rid, r, scId, hLk, hRO, hRPre, hNext,
-          ⟨r1, by rw [hU.getReply?]; exact hR1, hN1⟩,
-          donationChainWellFormedExcept_of_frame hFrameU
+          ⟨r1, hR1, hN1⟩,
             (removeCallerReplyFrame_head_preserves_donationChainWellFormedExcept _ _ target rid r
               scId hInvWake hChainWake hR hNext hRun)⟩
-      · exact Or.inl (donationChainWellFormed_of_frame hFrameU
+      · exact Or.inl
           (removeCallerReplyFrame_preserves_donationChainWellFormed _ _ target rid
-            hInvWake hChainWake (fun r sc hR hN => hHead ⟨r, sc, hR, hN⟩) hRun))
+            hInvWake hChainWake (fun r sc hR hN => hHead ⟨r, sc, hR, hN⟩) hRun)
 
 -- ============================================================================
 -- §2  RR2.11 — the per-core donation return
@@ -426,9 +418,7 @@ this cut), and the hypothesis was consumed on the `.ok` branch alone, so nothing
 weaker was ever being asked for.
 
 Every step after the reply leg frames the answered thread's `ipcState`: the
-donation return through `applyReplyDonationOnCore_tcb_ipcState_backward`, the
-priority-inheritance reversion through
-`PriorityInheritance.propagatePipChainCrossCore_tcb_ipcState_backward`.  So the
+donation return through `applyReplyDonationOnCore_tcb_ipcState_backward`.  So the
 `.ready` the leg writes (`endpointReplyOnCore_ok_target_ready`) is what a consumer
 of the whole dispatch reads back. -/
 theorem endpointReplyCrossCoreDispatch_ok_target_ready
@@ -454,72 +444,31 @@ theorem endpointReplyCrossCoreDispatch_ok_target_ready
       have hLeg' : ∀ u : TCB, st1.getTcb? target = some u → u.ipcState = .ready := fun u hU =>
         endpointReplyOnCore_ok_target_ready replier target msg executingCore st hObjInv
           (by rw [hRep]) (by rw [hRep]; exact hU)
-      cases hRec : recordedReplyServer? st target with
+      cases hRid : answeredReplyObject? st target with
       | none =>
-        rw [hRec] at hOk hTcb
+        rw [hRid] at hTcb
+        simp only at hTcb
+        exact hLeg' t hTcb
+      | some rid =>
+        rw [hRid] at hOk hTcb
         simp only at hOk hTcb
-        cases hRid : answeredReplyObject? st target with
-        | none =>
-          rw [hRid] at hTcb
-          simp only at hTcb
-          exact hLeg' t hTcb
-        | some rid =>
-          rw [hRid] at hOk hTcb
+        cases hTV : SeLe4n.ThreadId.toValid? target with
+        | none => rw [hTV] at hOk; exact absurd hOk (by simp)
+        | some targetV =>
+          rw [hTV] at hOk hTcb
           simp only at hOk hTcb
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => rw [hTV] at hOk; exact absurd hOk (by simp)
-          | some targetV =>
-            rw [hTV] at hOk hTcb
-            simp only at hOk hTcb
-            cases hDon : applyReplyDonationOnCore st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore with
-            | error e => rw [hDon] at hOk; exact absurd hOk (by simp)
-            | ok st2 =>
-              rw [hDon] at hTcb
-              simp only at hTcb
-              rw [SystemState.getTcb?_eq_some_iff] at hTcb
-              obtain ⟨v, hV, hIpcV⟩ :=
-                applyReplyDonationOnCore_tcb_ipcState_backward st1 st2 rid targetV _
-                  hReplyInv hDon target.toObjId t hTcb
-              rw [← hIpcV]
-              exact hLeg' v ((SystemState.getTcb?_eq_some_iff st1 target v).mpr hV)
-      | some expected =>
-        rw [hRec] at hOk hTcb
-        simp only at hOk hTcb
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
-        | none => rw [hEV] at hOk; exact absurd hOk (by simp)
-        | some _expectedV =>
-          rw [hEV] at hOk hTcb
-          simp only at hOk hTcb
-          cases hRid : answeredReplyObject? st target with
-          | none =>
-              rw [hRid] at hTcb
-              simp only at hTcb
-              rw [SystemState.getTcb?_eq_some_iff] at hTcb
-              exact hLeg' t ((SystemState.getTcb?_eq_some_iff st1 target t).mpr hTcb)
-          | some rid =>
-            rw [hRid] at hOk hTcb
-            simp only at hOk hTcb
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => rw [hTV] at hOk; exact absurd hOk (by simp)
-            | some targetV =>
-              rw [hTV] at hOk hTcb
-              simp only at hOk hTcb
-              cases hDon : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore with
-              | error e => rw [hDon] at hOk; exact absurd hOk (by simp)
-              | ok st2 =>
-                rw [hDon] at hTcb
-                simp only at hTcb
-                have hDonInv : st2.objects.invExt :=
-                  applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
-                    hReplyInv hDon
-                rw [SystemState.getTcb?_eq_some_iff] at hTcb
-                obtain ⟨v, hV, hIpcV⟩ :=
-                  applyReplyDonationOnCore_tcb_ipcState_backward st1 st2 rid targetV _
-                    hReplyInv hDon target.toObjId t hTcb
-                rw [← hIpcV]
-                exact hLeg' v ((SystemState.getTcb?_eq_some_iff st1 target v).mpr hV)
+          cases hDon : applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore with
+          | error e => rw [hDon] at hOk; exact absurd hOk (by simp)
+          | ok st2 =>
+            rw [hDon] at hTcb
+            simp only at hTcb
+            rw [SystemState.getTcb?_eq_some_iff] at hTcb
+            obtain ⟨v, hV, hIpcV⟩ :=
+              applyReplyDonationOnCore_tcb_ipcState_backward st1 st2 rid targetV _
+                hReplyInv hDon target.toObjId t hTcb
+            rw [← hIpcV]
+            exact hLeg' v ((SystemState.getTcb?_eq_some_iff st1 target v).mpr hV)
 
 /-- **WS-RR RR3.12: the live cross-core `.reply` dispatch preserves
 `ipcInvariantFull` on every path — the donating one included.**
@@ -628,46 +577,18 @@ theorem endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull
           (by rw [hTEq]; exact hHolderDonation rid hRid)
           hStackValid
           (by rw [hTEq]; exact hUnheld rid hRid) hDon
-      cases hRec : recordedReplyServer? st target with
-      | none =>
+      cases hRid : answeredReplyObject? st target with
+      | none => simp only; exact hNoRid hRid
+      | some rid =>
         simp only
-        cases hRid : answeredReplyObject? st target with
-        | none => simp only; exact hNoRid hRid
-        | some rid =>
-          simp only
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => simp only; exact hInv
-          | some targetV =>
-            simp only
-            cases hDon : applyReplyDonationOnCore st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore with
-            | error e => simp only; exact hInv
-            | ok st2 => simp only; exact hPopFull rid targetV st2 hRid hTV hDon
-      | some expected =>
-        simp only
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
+        cases hTV : SeLe4n.ThreadId.toValid? target with
         | none => simp only; exact hInv
-        | some _expectedV =>
+        | some targetV =>
           simp only
-          cases hRid : answeredReplyObject? st target with
-          | none =>
-              simp only
-              exact (hNoRid hRid)
-          | some rid =>
-            simp only
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => simp only; exact hInv
-            | some targetV =>
-              simp only
-              cases hDon : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore with
-              | error e => simp only; exact hInv
-              | ok st2 =>
-                simp only
-                have hDonInv : st2.objects.invExt :=
-                  applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
-                    hReplyInv hDon
-                exact (hPopFull rid targetV st2 hRid hTV hDon)
+          cases hDon : applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore with
+          | error e => simp only; exact hInv
+          | ok st2 => simp only; exact hPopFull rid targetV st2 hRid hTV hDon
 
 /-- WS-RR RR2.11 / WS-RR RR3.12: the live cross-core `.reply` dispatch preserves
 `ipcInvariantFull` on a reply whose answered caller donated nothing — the
@@ -1018,46 +939,18 @@ theorem endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
           · -- The frame heads `scId`, so it heads a context.
             intro hNone
             rw [hHeadCtx] at hNone; cases hNone
-      cases hRec : recordedReplyServer? st target with
-      | none =>
+      cases hRid : answeredReplyObject? st target with
+      | none => simp only; exact hNoRid hRid
+      | some rid =>
         simp only
-        cases hRid : answeredReplyObject? st target with
-        | none => simp only; exact hNoRid hRid
-        | some rid =>
-          simp only
-          cases hTV : SeLe4n.ThreadId.toValid? target with
-          | none => simp only; exact hChain
-          | some targetV =>
-            simp only
-            cases hApply : applyReplyDonationOnCore st1 rid targetV
-                (determineTargetCore st1 target) keep executingCore with
-            | error e => simp only; exact hChain
-            | ok st2 => simp only; exact hPopChain rid targetV st2 hRid hApply
-      | some expected =>
-        simp only
-        cases hEV : SeLe4n.ThreadId.toValid? expected with
+        cases hTV : SeLe4n.ThreadId.toValid? target with
         | none => simp only; exact hChain
-        | some _expectedV =>
+        | some targetV =>
           simp only
-          cases hRid : answeredReplyObject? st target with
-          | none =>
-              simp only
-              exact (hNoRid hRid)
-          | some rid =>
-            simp only
-            cases hTV : SeLe4n.ThreadId.toValid? target with
-            | none => simp only; exact hChain
-            | some targetV =>
-              simp only
-              cases hApply : applyReplyDonationOnCore st1 rid targetV
-                  (determineTargetCore st1 target) keep executingCore with
-              | error e => simp only; exact hChain
-              | ok st2 =>
-                simp only
-                have hInv2 : st2.objects.invExt :=
-                  applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
-                    hReplyInv hApply
-                exact (hPopChain rid targetV st2 hRid hApply)
+          cases hApply : applyReplyDonationOnCore st1 rid targetV
+              (determineTargetCore st1 target) keep executingCore with
+          | error e => simp only; exact hChain
+          | ok st2 => simp only; exact hPopChain rid targetV st2 hRid hApply
 
 -- ============================================================================
 -- WS-RR RR8.16 (`v0.35.199`) — the reply path's two cross-subsystem bundles
@@ -1208,7 +1101,7 @@ theorem applyReplyDonationOnCore_preserves_capabilityInvariantBundle
 -- step's own `invExt` frame.
 
 /-- The `.reply` chain preserves `objects.invExt` — same shape, over the reply
-delivery, the donation return and the priority-inheritance reversion. -/
+delivery and the donation return. -/
 theorem endpointReplyCrossCoreDispatch_preserves_objects_invExt
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) (keep : Bool := false) :
@@ -1224,27 +1117,16 @@ theorem endpointReplyCrossCoreDispatch_preserves_objects_invExt
       | error e => exact hObjInv
       | ok replySgi? =>
           simp only
-          -- **WS-HP HP4.4**: two more splits than before the trigger flip — the
-          -- answered frame's resolution and the answered caller's validation.
+          -- **WS-HP HP4.4**: a split each for the answered frame's resolution and
+          -- the answered caller's validation.
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep
-              · split
-                · exact hObjInv
-                · split
-                  · exact hObjInv
-                  · rename_i st2 hRet
-                    exact (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRep hRet)
             · exact hObjInv
-          · split
-            · exact hRep
             · split
               · exact hObjInv
-              · split
-                · exact hObjInv
-                · rename_i st2 hRet
-                  exact applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRep hRet
+              · rename_i st2 hRet
+                exact applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRep hRet
 
 -- ============================================================================
 -- §3 RR4.17 — fault delivery preserves the bundle
@@ -1254,8 +1136,8 @@ theorem endpointReplyCrossCoreDispatch_preserves_objects_invExt
 SMP scheduler invariant.**
 
 The composition, step for step: the reply leg (which writes the answered caller's
-TCB, wakes it and runs seL4's `reply_remove`), the donation pop when the answered
-frame heads a context, and the priority-inheritance reversion.  Each is a
+TCB, wakes it and runs seL4's `reply_remove`) and the donation pop when the answered
+frame heads a context.  Each is a
 citation; nothing here is a fresh argument, which is what `v0.35.197`'s two
 frames bought.
 
@@ -1284,24 +1166,13 @@ theorem endpointReplyCrossCoreDispatch_preserves_schedulerInvariantBase_smp
       | ok replySgi? =>
           simp only
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep
-              · split
-                · exact h
-                · split
-                  · exact h
-                  · rename_i st2 hRet
-                    exact (applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp hRepObj hRep hRet)
             · exact h
-          · split
-            · exact hRep
             · split
               · exact h
-              · split
-                · exact h
-                · rename_i st2 hRet
-                  exact applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp hRepObj hRep hRet
+              · rename_i st2 hRet
+                exact applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp hRepObj hRep hRet
 
 /-- **WS-RR RR8.16** (`v0.35.199`): ...and the **capability invariant bundle**,
 unconditionally.
@@ -1329,24 +1200,13 @@ theorem endpointReplyCrossCoreDispatch_preserves_capabilityInvariantBundle
       | ok replySgi? =>
           simp only
           split
+          · exact hRep
           · split
-            · split
-              · exact hRep
-              · split
-                · exact h
-                · split
-                  · exact h
-                  · rename_i st2 hRet
-                    exact (applyReplyDonationOnCore_preserves_capabilityInvariantBundle hRep hRet)
             · exact h
-          · split
-            · exact hRep
             · split
               · exact h
-              · split
-                · exact h
-                · rename_i st2 hRet
-                  exact applyReplyDonationOnCore_preserves_capabilityInvariantBundle hRep hRet
+              · rename_i st2 hRet
+                exact applyReplyDonationOnCore_preserves_capabilityInvariantBundle hRep hRet
 
 
 end SeLe4n.Kernel

@@ -17,9 +17,9 @@ specification writes it last.
 
 Both the message stage and the restart write one thread's **answer slots** —
 its saved registers, its pending message, its stashed receive reply and its
-fault kind (`TCB.withAnswerSlots`) — and nothing the run queue, the
-reply-waiter queues or the priority walk reads or writes.  The commutation of
-that write with each of those steps is `DeliveryCommute`'s answer-slot family
+fault kind (`TCB.withAnswerSlots`) — and nothing the run queue
+reads or writes.  The commutation of
+that write with each of its steps is `DeliveryCommute`'s answer-slot family
 (`_answer`); this file adds the receive side's stores and pop, the ledger, and
 the stage and the restart as answer-slot writes.
 
@@ -262,7 +262,7 @@ end Pop
 /-! ## The ledger
 
 Recording physical writes touches the ledger alone, which none of the run
-queue's, the reply-waiter queues' or the priority walk's steps reads or writes;
+queue's steps reads or writes;
 so each commutes with a recording. -/
 
 section Ledger
@@ -352,16 +352,6 @@ theorem runRequeueOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.Thre
     (recordPhysicalWrites st ws).runRequeueOnCore c t p = recordPhysicalWrites (st.runRequeueOnCore c t p) ws := by
   unfold SystemState.runRequeueOnCore
   rw [runRemoveOnCore_ledger, runEnqueueAdmitted_ledger]; rfl
-
-theorem linkReplyWaiter_ledger (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (recordPhysicalWrites st ws).linkReplyWaiter w s = recordPhysicalWrites (st.linkReplyWaiter w s) ws := by
-  unfold SystemState.linkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  simp only [mapTcbInPlace_ledger, updateTcbAtCode_ledger]; rfl
-
-theorem unlinkReplyWaiter_ledger (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (recordPhysicalWrites st ws).unlinkReplyWaiter w s = recordPhysicalWrites (st.unlinkReplyWaiter w s) ws := by
-  unfold SystemState.unlinkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  simp only [mapTcbInPlace_ledger, updateTcbAtCode_ledger]; rfl
 
 theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :

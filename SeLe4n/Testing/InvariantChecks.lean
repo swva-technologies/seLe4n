@@ -495,37 +495,6 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
             tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone) :: acc
       | none => acc) []
 
-/-- WS-ZA ZA4.6: runtime check for `SystemState.replyWaitersConsistent`.  Each
-thread's reply-waiter queue, walked from its head one step past its recorded
-length, has exactly that length, holds no thread twice, links each waiter back
-to the one before it and holds only threads reply-blocked on it; every thread
-reply-blocked on it is in it.  A thread waits on no reply from itself, the
-server it waits on is a live thread, and a thread waiting on no reply holds no
-reply-waiter link. -/
-private def replyWaitersConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
-    List (String × Bool) :=
-  objectIds.foldr (fun oid acc =>
-    let tid := (⟨oid.word⟩ : SeLe4n.ThreadId)
-    match st.getTcb? tid with
-    | none => acc
-    | some tcb =>
-        let q := st.replyWaitersWalk (tcb.replyWaitersCount + 1) tcb.replyWaitersHead
-        let waitsOn (w : SeLe4n.ThreadId) : Bool :=
-          (st.getTcb? w).any (·.blockingServer? == some tid)
-        let queueOk :=
-          q.length == tcb.replyWaitersCount && q.eraseDups.length == q.length &&
-          q.all waitsOn &&
-          ((none :: q.map some).zip q).all (fun (p, w) =>
-            (st.getTcb? w).any (·.replyWaiterPrev == p)) &&
-          objectIds.all (fun o =>
-            let w := (⟨o.word⟩ : SeLe4n.ThreadId)
-            !waitsOn w || q.contains w)
-        let selfOk :=
-          tcb.blockingServer? != some tid &&
-          tcb.blockingServer?.all (fun s => (st.getTcb? s).isSome) &&
-          (tcb.blockingServer?.isSome || (tcb.replyWaiterPrev.isNone && tcb.replyWaiterNext.isNone))
-        (s!"reply-waiter queue consistent: tid={oid}", queueOk && selfOk) :: acc) []
-
 /-- WS-G4: RunQueue internal consistency — every thread the boot core's queue
     walks to, along its TCB's run-queue links, records a priority and sits in
     that priority's bucket walk.  The link agreement maintains this
@@ -567,7 +536,7 @@ private def blockedOnReceiveNotRunnableChecks (objectIds : List SeLe4n.ObjId) (s
         | .blockedOnReceive _ =>
             let ok := !(st.queuedOn bootCoreId tcb.tid)
             (s!"blockedOnReceive not runnable: tid={tcb.tid.toNat}", ok) :: acc
-        | .blockedOnReply _ _ =>
+        | .blockedOnReply _ =>
             let ok := !(st.queuedOn bootCoreId tcb.tid)
             (s!"blockedOnReply not runnable: tid={tcb.tid.toNat}", ok) :: acc
         | .blockedOnNotification _ =>
@@ -826,7 +795,6 @@ def stateInvariantChecksFor (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     ++ asidBindingConsistencyChecks objectIds st
     ++ untypedFreeIndexChecks objectIds st
     ++ notificationWaiterConsistentChecks objectIds st
-    ++ replyWaitersConsistentChecks objectIds st
     ++ cdtLinksConsistentCheck st
     ++ blockedOnSendNotRunnableChecks objectIds st
     ++ blockedThreadPendingMessageChecks objectIds st
@@ -1016,34 +984,6 @@ private def checkSchedContextRunQueueConsistent (st : SystemState) : Bool :=
       | none => true  -- unbound threads pass vacuously
     | none => false
 
-/-- AG1-F-iii: Check blockingAcyclic via bounded cycle detection.
-Uses fuel = number of objects to bound the walk. -/
-private def checkBlockingAcyclic (st : SystemState) : Bool :=
-  let fuel := st.objects.size
-  st.objectIds.all fun oid =>
-    -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.word⟩ with
-    | some tcb =>
-      match tcb.schedContextBinding with
-      | .donated _ owner =>
-        -- Walk the blocking chain from `owner`; if we see `oid` again, there's a cycle
-        let rec walk (current : SeLe4n.ObjId) (visited : List SeLe4n.ObjId)
-            (steps : Nat) : Bool :=
-          match steps with
-          | 0 => true  -- fuel exhaustion: conservative — assume OK
-          | steps + 1 =>
-            if current ∈ visited then false  -- cycle detected
-            else
-              match st.getTcb? ⟨current.word⟩ with
-              | some tcb2 =>
-                match tcb2.schedContextBinding with
-                | .donated _ owner2 => walk owner2.toObjId (current :: visited) steps
-                | _ => true  -- chain ends
-              | none => true  -- chain ends
-        walk owner.toObjId [oid] fuel
-      | _ => true  -- not in a donation chain
-    | none => true
-
 /-- The registrations the endpoints record, each read off its endpoint — since
 WS-ZA ZA5.9 the service registry is these records (`SystemState.serviceRegistry`). -/
 private def recordedRegistrations (st : SystemState) : List ServiceRegistration :=
@@ -1085,7 +1025,7 @@ private def checkLifecycleObjectTypeLockstep (st : SystemState) : Bool :=
 
 /-- AG1-F-iv + WS-AM AM4 audit remediation: Compose the cross-subsystem
 predicate checks into a single boolean function.  Returns `true` only if
-all 9 checks pass. The `crossSub:lifecycleObjectTypeLockstep` check was
+all 8 checks pass. The `crossSub:lifecycleObjectTypeLockstep` check was
 added by the WS-AM post-delivery audit to close the gap where the
 Prop-level `crossSubsystemInvariant` had a conjunct this runtime check
 did not exercise. -/
@@ -1097,7 +1037,6 @@ def checkCrossSubsystemInvariant (st : SystemState) : List (String × Bool) :=
   , ("crossSub:schedContextStoreConsistent", checkSchedContextStoreConsistent st)
   , ("crossSub:schedContextNotDualBound", checkSchedContextNotDualBound st)
   , ("crossSub:schedContextRunQueueConsistent", checkSchedContextRunQueueConsistent st)
-  , ("crossSub:blockingAcyclic", checkBlockingAcyclic st)
   , ("crossSub:lifecycleObjectTypeLockstep", checkLifecycleObjectTypeLockstep st) ]
 
 /-- AG1-F-iv: Assert cross-subsystem invariants, throwing IO error on failure. -/

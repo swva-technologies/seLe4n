@@ -173,8 +173,8 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
     · cases h; exact withScheduler _ _
 
 theorem dispatchVacatedCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.dispatchVacatedCore st c) := by
-  unfold PriorityInheritance.dispatchVacatedCore
+    chainObjectsKept st (CoreDispatch.dispatchVacatedCore st c) := by
+  unfold CoreDispatch.dispatchVacatedCore
   split
   · exact refl _
   · split
@@ -191,8 +191,8 @@ theorem dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.T
 
 theorem scheduleLocalSuccessorFrom (caller? : Option SeLe4n.ThreadId) (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.scheduleLocalSuccessorFrom caller? st c) := by
-  unfold PriorityInheritance.scheduleLocalSuccessorFrom
+    chainObjectsKept st (CoreDispatch.scheduleLocalSuccessorFrom caller? st c) := by
+  unfold CoreDispatch.scheduleLocalSuccessorFrom
   split
   · split
     · rename_i st' h; exact handleRescheduleSgiOnCore hInv h
@@ -200,8 +200,8 @@ theorem scheduleLocalSuccessorFrom (caller? : Option SeLe4n.ThreadId) (st : Syst
   · exact refl _
 
 theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.deferResidentElsewhere st c) := by
-  unfold PriorityInheritance.deferResidentElsewhere
+    chainObjectsKept st (CoreDispatch.deferResidentElsewhere st c) := by
+  unfold CoreDispatch.deferResidentElsewhere
   dsimp only
   split
   · split
@@ -215,21 +215,21 @@ theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hInv : st.object
   · exact refl _
 
 theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64) :
-    chainObjectsKept st (PriorityInheritance.pokeReleasedResident st c o n) := by
-  rcases PriorityInheritance.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩
+    chainObjectsKept st (CoreDispatch.pokeReleasedResident st c o n) := by
+  rcases CoreDispatch.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩
   · rw [h]; exact refl _
   · rw [h]; exact withScheduler _ _
 
 theorem settleResidencyOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.settleResidencyOnCore st c) := by
-  unfold PriorityInheritance.settleResidencyOnCore
+    chainObjectsKept st (CoreDispatch.settleResidencyOnCore st c) := by
+  unfold CoreDispatch.settleResidencyOnCore
   have F1 := RecordsFrame.dispatchVacatedCore st c hInv
   have h2 := (dispatchVacatedCore st c hInv).trans (deferResidentElsewhere _ c F1.invExt)
   exact (h2.trans (withMachine _ _)).trans (pokeReleasedResident _ c _ _)
 
 theorem settleResidencyAt (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
-    chainObjectsKept st (PriorityInheritance.settleResidencyAt st coreId) := by
-  unfold PriorityInheritance.settleResidencyAt
+    chainObjectsKept st (CoreDispatch.settleResidencyAt st coreId) := by
+  unfold CoreDispatch.settleResidencyAt
   split
   · exact settleResidencyOnCore st _ hInv
   · exact refl _
@@ -388,7 +388,7 @@ entry ends with. -/
 theorem entryTail (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
     LendersStage ctx st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
       (_root_.SeLe4n.Kernel.activateThreadAt
-        (PriorityInheritance.settleResidencyAt st coreId) coreId))) :=
+        (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
   ((of_kept (chainObjectsKept.settleResidencyAt st coreId hInv)).trans
     (activateThreadAt _ coreId (RecordsFrame.settleResidencyAt st coreId hInv).invExt)).trans
     (of_kept (chainObjectsKept.clearLedgers _))

@@ -19,7 +19,8 @@ import SeLe4n.Kernel.IPC.DualQueue.WithCaps
 import SeLe4n.Kernel.IPC.Operations.Donation
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.InformationFlow.Enforcement.Wrappers
 
@@ -74,13 +75,12 @@ noncomputable def endpointCallWithCapsOnCore
         | none => (st', .ok ({ results := #[] }, sgi))
 
 -- ============================================================================
--- §2 Full cross-core `.call` dispatch (WithCaps + donation + PIP)
+-- §2 Full cross-core `.call` dispatch (WithCaps + donation)
 -- ============================================================================
 
 /-- WS-SM SM6.A.5 (operation): the full cross-core `Call` syscall semantics.
 The cross-core WithCaps call, then — if a receiver rendezvoused — the
-SchedContext **donation** to a passive server and priority-inheritance
-propagation. The cross-core `.reschedule` SGI is surfaced for the runtime to
+SchedContext **donation** to a passive server. The cross-core `.reschedule` SGI is surfaced for the runtime to
 fire after the commit. Mirrors the live single-core `.call` dispatch arm
 (`API.dispatchWithCapChecked`).
 
@@ -111,7 +111,7 @@ noncomputable def endpointCallCrossCoreDispatch
         -- seL4's `sendIPC` donates only to a call that links a reply
         -- (`reply_push`); a call that links none (`callRendezvousLinks`, read
         -- from the pre-state exactly as `endpointCallOnCore` reads it) leaves
-        -- the caller `Inactive` holding its SchedContext, with no boost to walk.
+        -- the caller `Inactive` holding its SchedContext.
         if callRendezvousLinks st receiverTid payload then
           match SeLe4n.ThreadId.toValid? caller, SeLe4n.ThreadId.toValid? receiverTid with
           | some callerV, some receiverV =>
@@ -136,17 +136,6 @@ noncomputable def endpointCallCrossCoreDispatch
                 (determineTargetCore st caller) (determineTargetCore st receiverTid) with
             | .error e => (st', .error e)
             | .ok st'' =>
-                -- WS-SM SM6.A: propagate the donated-priority boost with the
-                -- *cross-core* chain walk (`propagatePipChainCrossCore`, SM5.F.4 — in
-                -- the FFI-free `Propagate`, so no import cycle below the API layer);
-                -- its `.1` is the post-walk state. Each boosted server's run-queue
-                -- bucket migrates on its *home* core (via `pipBoostWithWake`'s
-                -- `updatePipBoostOnCore`), so a passive server pinned to a remote core
-                -- becomes schedulable at the donated priority there — and the run-queue
-                -- change surfaces in the `(pre, post)` diff the syscall seam fires the
-                -- cross-core SGI from. On the boot core with an unbound receiver this
-                -- is state-identical to the single-core `propagatePriorityInheritance`
-                -- (`pipBoostWithWake … bootCoreId` of an unbound thread = `updatePipBoost`).
                 (st'',
                  .ok (summary, sgi))
           | _, _ => (st', .error (.invalidArgument 0))
@@ -159,7 +148,7 @@ composed with `endpointCallCrossCoreDispatch`. Mirrors the single-core checked
 `.call` arm exactly: it first applies the SM-IF security guard
 (`securityFlowsTo callerLabel endpointLabel`, rejecting with `.flowDenied` on a
 disallowed flow), then runs the full cross-core dispatch (WithCaps +
-`applyCallDonation` + PIP propagation), surfacing the cross-core `.reschedule`
+`applyCallDonation`), surfacing the cross-core `.reschedule`
 SGI. This is the operation the live `dispatchWithCapChecked` `.call` arm routes
 through, replacing the boot-pinned `endpointCallChecked` so the receiver is woken
 on its *home* core.
@@ -666,9 +655,7 @@ theorem endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_receiver
 guard declines on a rendezvous, the live dispatch writes no replenish queue either
 — the WithCaps leg never does
 (`endpointCallWithCapsOnCore_replenishQueueOnCore`), the donation's migration arm
-is not taken (`applyCallDonationOnCore_replenishQueueOnCore_of_no_donation`), and
-the chain walk re-buckets run queues alone
-(`propagatePipChainCrossCore_replenishQueueOnCore`).  So the empty segment is
+is not taken (`applyCallDonationOnCore_replenishQueueOnCore_of_no_donation`).  So the empty segment is
 exact, not merely narrow: the footprint declares no replenish lock there, and the
 transition writes none. -/
 theorem endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_donation
@@ -924,7 +911,7 @@ theorem endpointCallWithCapsOnCore_preserves_capabilityInvariantBundle
 -- step's own `invExt` frame.
 
 /-- The `.call` chain preserves `objects.invExt` — the rendezvous-plus-transfer
-leg, the donation, and the priority-inheritance walk each do, and the chain is
+leg and the donation each do, and the chain is
 their composition. Needed because the fault delivery writes the fault record
 onto the chain's post-state, and that write is an `insert`. -/
 theorem endpointCallCrossCoreDispatch_preserves_objects_invExt
@@ -968,8 +955,7 @@ counterpart is `applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp`.
 
 **Placement**: the two bundle lifts for this operation live here rather than
 beside the bundles they are about, because `applyCallDonationOnCore` is declared
-in `IPC/Operations/Donation.lean` — above the scheduler-invariant layer, since it
-composes the priority-inheritance walk — so neither
+in `IPC/Operations/Donation.lean` — above the scheduler-invariant layer — so neither
 `Scheduler/Invariant/PerCore.lean` nor `Capability/Invariant/Authority.lean` can
 name it.  `returnDonatedSchedContext` sits *below* both and its lifts are
 therefore beside the bundles; the asymmetry is the import graph's, not a
@@ -1012,8 +998,7 @@ theorem applyCallDonationOnCore_preserves_capabilityInvariantBundle
       doneeHome hObjInv hStep)
 
 /-- **WS-RR RR8.16** (`v0.35.200`): **the live cross-core `.call` chain preserves
-the base SMP scheduler invariant** — the leg, the donation and the
-priority-inheritance walk, each by its own lift.
+the base SMP scheduler invariant** — the leg and the donation, each by its own lift.
 
 `hNotCur` is the leg's own precondition and nothing else's: the donation moves no
 thread's placement and the chain walk re-buckets on each member's *home* core, so

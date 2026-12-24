@@ -4394,7 +4394,7 @@ step was `boundThreadPriorityConsistent`, an invariant every writer of either fi
 had to maintain and which `v0.35.98` found `.tcbSetPriority` **not** maintaining:
 a demotion re-bucketed the thread at its new band and every later wake re-inserted
 it at the old one, permanently, because the run queue is keyed by
-`TCB.boostedPriority` (the thread's field) while `threadBasePriority` read the
+`TCB.priority` (the thread's field) while `threadBasePriority` read the
 reservation's.  `returnDonatedSchedContext`'s bottom arm was the last writer still
 breaking it.
 
@@ -4409,9 +4409,8 @@ thread's priority and `boundThreadPriorityConsistent` is retired with the field.
 The state argument is kept so the ~50 call sites and every theorem stated over them
 are unchanged by the collapse; it is unread, and `threadBasePriority_eq` says so.
 
-**Base**, not effective: `TCB.pipBoost` is applied by the callers that schedule
-(`resolveEffectivePrioDeadline`, `effectiveSchedParams`, `effectiveBucketPriority`),
-because a boost is a property of the blocking graph rather than of the thread. -/
+It is also the priority the scheduler reads: nothing raises a thread's priority
+while it runs. -/
 def threadBasePriority (_st : SystemState) (tcb : TCB) : SeLe4n.Priority :=
   tcb.priority
 
@@ -4784,9 +4783,8 @@ the characterisation every consumer reasons through. -/
 -- question, and before this block the tree answered it in four places: a
 -- `getTcb?_congr_objects` in `Architecture/InvariantPerCore.lean` and in
 -- `IPC/Invariant/PerCore.lean` (both `private`, so neither could serve the
--- other), a third in `IPC/Invariant/PerCoreBundlePreservation.lean`, and a
--- `getSchedContext?_frame` spelled differently again in
--- `Scheduler/PriorityInheritance/Compute.lean`.  Four implementations of one
+-- other), and a third in
+-- `IPC/Invariant/PerCoreBundlePreservation.lean`.  Three implementations of one
 -- fact is the shape this project keeps paying for; the accessors are defined
 -- here, so their frame lemmas belong here too.
 --
@@ -9109,8 +9107,7 @@ theorem updateTcb_asidPoolAt? (st : SystemState) (tid : SeLe4n.ThreadId) (f : TC
   · unfold asidPoolAt?; rw [updateTcb_objects_ne st tid f x h hInv]
 
 /-- WS-UC UC2: `updateTcb` keeps the object count — it rewrites a stored TCB in
-place or leaves the table as it is — so the PIP-chain fuel (`objects.size`) is
-the same on both sides. -/
+place or leaves the table as it is. -/
 theorem updateTcb_objects_size (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
     (hInv : st.objects.invExt) :
     (st.updateTcb tid f).objects.size = st.objects.size := by

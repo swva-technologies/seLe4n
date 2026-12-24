@@ -162,15 +162,11 @@ open SeLe4n.Kernel.Concurrency
 
 -- Cross-subsystem per-core predicates (§9 — plan §5.6):
 #check @schedContextRunQueueConsistent_perCore
-#check @priorityInheritance_perCore
 #check @activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_bootCore_iff
-#check @priorityInheritance_perCore_iff
 #check @default_schedContextRunQueueConsistent_perCore
-#check @default_priorityInheritance_perCore
 #check @default_activeDomainOnCore_isInDomainSchedule
 #check @schedContextRunQueueConsistent_perCore_frame
-#check @priorityInheritance_perCore_frame
 #check @activeDomainOnCore_isInDomainSchedule_frame
 
 -- "Sufficient idle" + SMP-preservation composition (§11):
@@ -186,7 +182,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_smp_crossSubsystem_at
 #check @schedulerInvariant_perCore_crossSubsystem_to_extended
 #check @schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsistent
-#check @schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
 #check @schedulerInvariant_perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule
 #check @crossSubsystemInvariant_to_perCore_crossSubsystem_bootCore
 #check @default_schedulerInvariant_perCore_crossSubsystem
@@ -569,12 +564,6 @@ private def runCrossSubsystemAggregateChecks : IO Unit := do
     (allCores.all (fun c =>
       have _h : schedContextRunQueueConsistent_perCore (default : SystemState) c :=
         schedulerInvariant_perCore_crossSubsystem_to_schedContextRunQueueConsistent
-          (default_schedulerInvariant_perCore_crossSubsystem c)
-      true))
-  assertBool "perCore_crossSubsystem_to_priorityInheritance projects"
-    (allCores.all (fun c =>
-      have _h : priorityInheritance_perCore (default : SystemState) c :=
-        schedulerInvariant_perCore_crossSubsystem_to_priorityInheritance
           (default_schedulerInvariant_perCore_crossSubsystem c)
       true))
   assertBool "perCore_crossSubsystem_to_activeDomainOnCore_isInDomainSchedule projects"

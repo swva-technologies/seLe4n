@@ -985,7 +985,7 @@ theorem queueNextBlockingMatch_of_targetBlocked (s1 s2 : ThreadIpcState)
   | blockedOnCall ep =>
     rcases h2 ep (Or.inr hs1) with h | h <;> rw [h]
   | blockedOnReceive ep => rw [h1 ep hs1]
-  | blockedOnReply _ _ => cases s2 <;> exact True.intro
+  | blockedOnReply _ => cases s2 <;> exact True.intro
   | blockedOnNotification _ => cases s2 <;> exact True.intro
 
 /-- WS-RR RR7.22: the splice preserves the strict intra-queue blocking
@@ -2292,7 +2292,7 @@ theorem endpointQueueRemoveDual_preserves_ipcStateQueueMembershipConsistent_exce
   rw [← hIpcEq]
   cases hIpc : tcbPre.ipcState with
   | ready => exact True.intro
-  | blockedOnReply _ _ => exact True.intro
+  | blockedOnReply _ => exact True.intro
   | blockedOnNotification _ => exact True.intro
   | blockedOnSend epId =>
     rw [hIpc] at hW
@@ -2601,7 +2601,7 @@ theorem storeTcbReceiveComplete_closes_exceptMembership
     (hNoBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
       tcb.timeoutBudget = none)
     (hNotReply : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+      ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hNotHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
       st.objects[epId]? = some (.endpoint ep) →
       ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid)
@@ -2625,10 +2625,10 @@ theorem storeTcbReceiveComplete_closes_exceptMembership
     | none => rfl
     | some rid =>
       obtain ⟨r, hr, hCaller⟩ := hReplyLink.1.1 tid tcb rid hTcb hR
-      obtain ⟨tcb2, hTcb2, _, ep, rt, hBlocked⟩ := hReplyLink.1.2 rid r tid hr hCaller
+      obtain ⟨tcb2, hTcb2, _, ep, hBlocked⟩ := hReplyLink.1.2 rid r tid hr hCaller
       rw [hTcb] at hTcb2
       have hEq : tcb2 = tcb := (KernelObject.tcb.inj (Option.some.inj hTcb2)).symm
-      exact ((hNotReply tcb hTcb ep rt) (by rw [← hEq]; exact hBlocked)).elim
+      exact ((hNotReply tcb hTcb ep) (by rw [← hEq]; exact hBlocked)).elim
   have hSame := storeTcbReceiveComplete_sameSchedContextBindings st st' tid msg hObjInv hStep
   have hOwnerFrame :=
     storeTcbReceiveComplete_donationOwnerFrame st st' tid msg hNotReply hObjInv hStep
@@ -2678,7 +2678,7 @@ theorem storeTcbSignalBoundWoken_closes_exceptMembership
     (hNoBudget : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
       tcb.timeoutBudget = none)
     (hNotReply : ∀ (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+      ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hNotHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
       st.objects[epId]? = some (.endpoint ep) →
       ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid)
@@ -2702,10 +2702,10 @@ theorem storeTcbSignalBoundWoken_closes_exceptMembership
     | none => rfl
     | some rid =>
       obtain ⟨r, hr, hCaller⟩ := hReplyLink.1.1 tid tcb rid hTcb hR
-      obtain ⟨tcb2, hTcb2, _, ep, rt, hBlocked⟩ := hReplyLink.1.2 rid r tid hr hCaller
+      obtain ⟨tcb2, hTcb2, _, ep, hBlocked⟩ := hReplyLink.1.2 rid r tid hr hCaller
       rw [hTcb] at hTcb2
       have hEq : tcb2 = tcb := (KernelObject.tcb.inj (Option.some.inj hTcb2)).symm
-      exact ((hNotReply tcb hTcb ep rt) (by rw [← hEq]; exact hBlocked)).elim
+      exact ((hNotReply tcb hTcb ep) (by rw [← hEq]; exact hBlocked)).elim
   have hSame := storeTcbSignalBoundWoken_sameSchedContextBindings st st' tid badge hObjInv hStep
   have hOwnerFrame :=
     storeTcbSignalBoundWoken_donationOwnerFrame st st' tid badge hNotReply hObjInv hStep
@@ -3061,7 +3061,7 @@ theorem ipcStateQueueMembershipConsistentExcept_of_storeAgrees {st st' : SystemS
         Or.inr ⟨prev, prevTcb, by rw [hA]; exact hPrev, hNext⟩)⟩
   | .ready => trivial
   | .blockedOnNotification _ => trivial
-  | .blockedOnReply _ _ => trivial
+  | .blockedOnReply _ => trivial
 
 /-- Notification binding reciprocity reads the object store only. -/
 theorem notificationBindingReciprocal_of_storeAgrees {st st' : SystemState}
@@ -3917,13 +3917,13 @@ theorem timeoutStaging_preserves_ipcInvariantFull
   have hSame := storeObject_modifiedTcb_sameSchedContextBindings st st' tid.toObjId tcb
     (timeoutStagedTcb tcb) hRaw rfl hObjInv hStore
   have hOwnerFrame := storeObject_modifiedTcb_donationOwnerFrame st st' tid.toObjId tcb
-    (timeoutStagedTcb tcb) hRaw (fun ep rt hc => by rw [hReady] at hc; cases hc)
+    (timeoutStagedTcb tcb) hRaw (fun ep hc => by rw [hReady] at hc; cases hc)
     hObjInv hStore
   have hOwnerValid' : donationOwnerValid st' :=
     donationOwnerValid_of_frames hSame hOwnerFrame h.donationOwnerValid
   have hLinkFrame := storeObject_modifiedTcb_replyLinkageFrame st st' tid.toObjId tcb
     (timeoutStagedTcb tcb) hRaw rfl
-    (fun _ ep rt hc => by rw [hReady] at hc; cases hc) hObjInv hStore
+    (fun _ ep hc => by rw [hReady] at hc; cases hc) hObjInv hStore
   have hAllNone' : allTimeoutBudgetsNone st' := by
     intro t tcbT hT
     by_cases hEq : t.toObjId = tid.toObjId
@@ -3980,7 +3980,7 @@ theorem timeoutStaging_preserves_ipcInvariantFull
           Or.inr ⟨p, pT', hP', hN'.trans hPN⟩)⟩
     | .ready => trivial
     | .blockedOnNotification _ => trivial
-    | .blockedOnReply _ _ => trivial
+    | .blockedOnReply _ => trivial
   · intro a b tA tB hA hB hN
     obtain ⟨a0, hA0, hIA, _, _, hNA, _⟩ := hBwd a.toObjId tA hA
     obtain ⟨b0, hB0, hIB, _, _, _, _⟩ := hBwd b.toObjId tB hB
@@ -3993,7 +3993,7 @@ theorem timeoutStaging_preserves_ipcInvariantFull
   · exact ⟨replyCallerLinkageReciprocal_of_frame hLinkFrame h.replyCallerLinkage.1,
       storeObject_preserves_blockedOnReplyHasReplyObject st st' tid.toObjId _ hObjInv
         h.replyCallerLinkage.2
-        (fun t ep rt hEq hBlk => by
+        (fun t ep hEq hBlk => by
           cases hEq; rw [hStagedReady] at hBlk; cases hBlk) hStore⟩
   · exact storeObject_tcb_preserves_pendingReceiveReplyWellFormed st st' tid tcb
       (timeoutStagedTcb tcb) hObjInv hPre h.pendingReceiveReplyWellFormed

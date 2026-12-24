@@ -11,8 +11,8 @@ import SeLe4n.Kernel.Scheduler.TcbWriteCommute
 WS-ZA ZA4.7.  A delivery writes one thread's message slots — its saved
 registers, its pending message and its stashed receive reply
 (`TCB.withMessageSlots`) — and nothing the
-run queue, the reply-waiter queues or the priority walk reads or writes.  Every
-write those make is a slot write
+run queue reads or writes.  Every
+write it makes is a slot write
 (`TcbWriteCommute`), so the delivery commutes with each of them: written first
 or written last, the state is the same.  The fast IPC paths use this to write a
 delivered message where the specification stages it, after the priority walk,
@@ -37,12 +37,7 @@ pending message and its stashed receive reply. -/
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
   (π : UInt64 → UInt64) (t : TCB)
-@[simp] theorem TCB.withMessageSlots_pipBoost : (TCB.withMessageSlots ρ μ π t).pipBoost = t.pipBoost := rfl
-@[simp] theorem TCB.withMessageSlots_pipBoostCode :
-    (TCB.withMessageSlots ρ μ π t).pipBoostCode = t.pipBoostCode := rfl
 @[simp] theorem TCB.withMessageSlots_priority : (TCB.withMessageSlots ρ μ π t).priority = t.priority := rfl
-@[simp] theorem TCB.withMessageSlots_boostedPriority :
-    (TCB.withMessageSlots ρ μ π t).boostedPriority = t.boostedPriority := rfl
 @[simp] theorem TCB.withMessageSlots_domain : (TCB.withMessageSlots ρ μ π t).domain = t.domain := rfl
 @[simp] theorem TCB.withMessageSlots_runCoreCode :
     (TCB.withMessageSlots ρ μ π t).runCoreCode = t.runCoreCode := rfl
@@ -66,12 +61,7 @@ noncomputable def TCB.withAnswerSlots (ρ : SeLe4n.RegisterFile → SeLe4n.Regis
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
   (π : UInt64 → UInt64) (κ : Nat → Nat) (t : TCB)
-@[simp] theorem TCB.withAnswerSlots_pipBoost : (TCB.withAnswerSlots ρ μ π κ t).pipBoost = t.pipBoost := rfl
-@[simp] theorem TCB.withAnswerSlots_pipBoostCode :
-    (TCB.withAnswerSlots ρ μ π κ t).pipBoostCode = t.pipBoostCode := rfl
 @[simp] theorem TCB.withAnswerSlots_priority : (TCB.withAnswerSlots ρ μ π κ t).priority = t.priority := rfl
-@[simp] theorem TCB.withAnswerSlots_boostedPriority :
-    (TCB.withAnswerSlots ρ μ π κ t).boostedPriority = t.boostedPriority := rfl
 @[simp] theorem TCB.withAnswerSlots_domain : (TCB.withAnswerSlots ρ μ π κ t).domain = t.domain := rfl
 @[simp] theorem TCB.withAnswerSlots_runCoreCode :
     (TCB.withAnswerSlots ρ μ π κ t).runCoreCode = t.runCoreCode := rfl
@@ -260,10 +250,10 @@ theorem enqueueRunnableOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n
   rcases getTcb?_answer_cases r ρ μ π κ st t with h | ⟨_, h⟩ <;> rw [h]
   · cases st.getTcb? t with
     | none => rfl
-    | some tcb => exact hBody tcb.boostedPriority
+    | some tcb => exact hBody tcb.priority
   · cases st.getTcb? t with
     | none => rfl
-    | some tcb => exact hBody tcb.boostedPriority
+    | some tcb => exact hBody tcb.priority
 
 theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkLinks t pv nx bpv bnx =
@@ -335,66 +325,11 @@ theorem runRequeueOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Thre
   rw [runRemoveOnCore_answer, runEnqueueAdmitted_answer]
   rfl
 
-theorem replyViews_answer (st : SystemState) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).replyViews = st.replyViews := by
-  rw [SystemState.replyViews_mapTcbInPlace st r (g := TCB.withAnswerSlots ρ μ π κ) (gv := id)
-    (fun _ => rfl)]
-  funext k
-  unfold ReplyViews.mapAt
-  split
-  · cases st.replyViews k <;> rfl
-  · rfl
-
-theorem linkReplyWaiter_answer (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).linkReplyWaiter w s =
-      (st.linkReplyWaiter w s).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
-  unfold SystemState.linkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  rw [SystemState.replyHeadCode_eq, SystemState.replyHeadCode_eq, replyViews_answer]
-  rw [SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
-    SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
-  all_goals intros; rfl
-
-theorem unlinkReplyWaiter_answer (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).unlinkReplyWaiter w s =
-      (st.unlinkReplyWaiter w s).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
-  unfold SystemState.unlinkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
-  rw [SystemState.replyPrevCode_eq, SystemState.replyPrevCode_eq, SystemState.replyNextCode_eq,
-    SystemState.replyNextCode_eq, replyViews_answer]
-  rw [SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
-    SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
-  all_goals intros; rfl
-
 theorem effectiveSchedParams_answer (st : SystemState) (t : TCB) :
     effectiveSchedParams (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t =
       effectiveSchedParams st t := by
   unfold effectiveSchedParams
   simp only
-
-theorem computeMaxWaiterPriority_answer (st : SystemState) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.computeMaxWaiterPriority
-        (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid =
-      PriorityInheritance.computeMaxWaiterPriority st tid := by
-  unfold PriorityInheritance.computeMaxWaiterPriority
-  rw [PriorityInheritance.waitersOf_of_replyViews _ _ _ (replyViews_answer r ρ μ π κ st)]
-  dsimp only
-  congr 1
-  funext acc w
-  rcases getTcb?_answer_cases r ρ μ π κ st w with h | ⟨_, h⟩ <;> rw [h]
-  · cases st.getTcb? w with
-    | none => rfl
-    | some t => simp only [effectiveSchedParams_answer]
-  · cases st.getTcb? w with
-    | none => rfl
-    | some t =>
-      simp only [Option.map_some, effectiveSchedParams_answer]
-      rfl
-
-theorem blockingServer_answer (st : SystemState) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.blockingServer (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid =
-      PriorityInheritance.blockingServer st tid := by
-  unfold PriorityInheritance.blockingServer
-  rcases getTcb?_answer_cases r ρ μ π κ st tid with h | ⟨_, h⟩ <;> rw [h]
-  cases st.getTcb? tid <;> rfl
 
 theorem markKeyFlagsOver_answer (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :
@@ -415,15 +350,15 @@ theorem markKeyChangeParts_answer (st : SystemState) (tid : SeLe4n.ThreadId) (p0
       (markKeyChangeParts st tid p0 d0 dom0).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold markKeyChangeParts
   have hBody : ∀ t : TCB,
-      (if (p0 == t.boostedPriority && d0.val == (t.deadline).val &&
+      (if (p0 == t.priority && d0.val == (t.deadline).val &&
             dom0 == t.domain) = true then st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)
        else markKeyFlagsOver (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid t.runCoreCode
-          (decide (t.boostedPriority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
+          (decide (t.priority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
             dom0 != t.domain) allCores) =
-      (if (p0 == t.boostedPriority && d0.val == (t.deadline).val &&
+      (if (p0 == t.priority && d0.val == (t.deadline).val &&
             dom0 == t.domain) = true then st
        else markKeyFlagsOver st tid t.runCoreCode
-          (decide (t.boostedPriority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
+          (decide (t.priority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
             dom0 != t.domain) allCores).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
     intro t
     split
@@ -590,41 +525,11 @@ theorem runRequeueOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadI
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runRequeueOnCore_answer <;> assumption
 
-theorem replyViews_msg (st : SystemState) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).replyViews = st.replyViews := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply replyViews_answer <;> assumption
-
-theorem linkReplyWaiter_msg (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).linkReplyWaiter w s =
-      (st.linkReplyWaiter w s).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply linkReplyWaiter_answer <;> assumption
-
-theorem unlinkReplyWaiter_msg (st : SystemState) (w s : SeLe4n.ThreadId) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).unlinkReplyWaiter w s =
-      (st.unlinkReplyWaiter w s).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply unlinkReplyWaiter_answer <;> assumption
-
 theorem effectiveSchedParams_msg (st : SystemState) (t : TCB) :
     effectiveSchedParams (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t =
       effectiveSchedParams st t := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply effectiveSchedParams_answer <;> assumption
-
-theorem computeMaxWaiterPriority_msg (st : SystemState) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.computeMaxWaiterPriority
-        (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid =
-      PriorityInheritance.computeMaxWaiterPriority st tid := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply computeMaxWaiterPriority_answer <;> assumption
-
-theorem blockingServer_msg (st : SystemState) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.blockingServer (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid =
-      PriorityInheritance.blockingServer st tid := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply blockingServer_answer <;> assumption
 
 theorem markKeyFlagsOver_msg (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :

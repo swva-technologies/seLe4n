@@ -1583,7 +1583,7 @@ comes from depends on which arm ran:
   `SlotConfinement` modules prove for each of them, and
   `NonInterferenceCrossCore` turns each into the remote observer's statement.
   The live `.call` arm writes more than its below-API transition's write set
-  (the donation and the priority-inheritance chain), so a statement about it is
+  (the donation), so a statement about it is
   made against `endpointCallLiveWriteSet`. -/
 theorem syscallEntryChecked_preserves_projectionOnCore (ctx : LabelingContext)
     (observer : IfObserver) (layout : SeLe4n.SyscallRegisterLayout)
@@ -2023,20 +2023,15 @@ theorem syscallEntryUnderLockSet_preserves_projectionOnCore_of_entry (ctx : Labe
 --
 -- `LockSet` ranges over `LockId`, which is the SM0.I object domain — the
 -- `objStore` table lock and the per-object locks.  A live `.tcbSuspend` also
--- takes locks in two domains this type cannot name:
---
--- * the **scheduler domain** — `suspendThreadOnCoreLockSet` over
---   `LockKey` (run queues of the core the victim is placed on and of the
---   executing core, plus replenish queues), and
--- * the **dynamic PIP chain** — SM3.C.11's contract requires each chain member's
---   TCB write lock *and* its home-core run-queue write lock, discovered as the
---   walk proceeds rather than resolvable from the pre-state at all.
+-- takes locks in a domain this type cannot name:
+-- the **scheduler domain** — `suspendThreadOnCoreLockSet` over
+-- `LockKey` (run queues of the core the victim is placed on and of the executing
+-- core, plus replenish queues).
 --
 -- So `syscallEntryUnderLockSet` is a witness that the *object*-domain bracket is
 -- information-flow transparent, not a complete migration harness.  Composing the
--- three domains needs a `withLockSet` over `LockKey` (which strictly
--- contains `LockId` via its `.object` constructor) plus a fold that extends the
--- held set mid-transition — both SM3.C work, tracked there, and neither
+-- two domains needs a `withLockSet` over `LockKey` (which strictly
+-- contains `LockId` via its `.object` constructor) — SM3.C work, tracked there, and not
 -- affecting the §5 results, which never mention which objects a set names.
 --
 -- `declaredFootprintUncoveredDomains` below states that scope as data rather
@@ -2445,7 +2440,7 @@ endpoint lock in isolation.
 answer was arithmetic: the suspend footprint was eight members at full resolution
 against a ceiling of nine, so two neighbour locks did not fit.  That reason is
 spent — every raise since has left room, and at the time of writing
-`lockSet_tcbSuspendOnCore_size_le_seventeen` sits well inside `maxLockSetSize`, so
+`lockSet_tcbSuspendOnCore_size_le_fourteen` sits well inside `maxLockSetSize`, so
 the two would fit with room over.  (Both figures are derived and both have moved
 repeatedly; the canonical live statement is the ceiling paragraph of
 `LockSet.lean`, and this paragraph deliberately
@@ -2789,14 +2784,9 @@ incoherent.  Each now names a **live** target; the fine-lock tracks are
 enumerated in `docs/planning/SMP_FINE_LOCK_MIGRATION_PLAN.md` and the register
 row for each sits in `docs/REGISTERED_DEBT.md`.
 
-**Three owners re-pointed again at v0.34.47 (PR #888 review).**  Track C's own
-rows (RR7.10–RR7.13) generalise the resolver, declare the IPC footprints and
-bracket the dispatch body; none of them acquires a per-core scheduler lock,
-extends a lock set along a PIP chain, or couples locks down a CSpace walk, so
-naming that range left three domains with an owner that could not close them.
-Each now names the closure row written for it: RR7.39 (the scheduler domain —
-the fine-lock plan's SM3.C.9.b follow-on), RR7.40 (the dynamic PIP chain),
-RR7.41 (the CSpace-walk interior).
+**Owners re-pointed again at v0.34.47 (PR #888 review)**, each to the closure row
+written for it: RR7.39 (the scheduler domain — the fine-lock plan's SM3.C.9.b
+follow-on) and RR7.41 (the CSpace-walk interior).
 
 **The CSpace-walk interior's entry is deleted at v0.34.90 (WS-RR RR7.41).**
 `Capability.cspaceWalkPath` derives the CNodes a resolution passes through from
@@ -2814,19 +2804,6 @@ the bracket falls back — a footprint the bound is false for is never claimed),
 and a **failed** lookup is a read the footprint names: a key holding no CNode
 declares `stateLevelLock` in read mode (`cspaceWalkKeyLock`), which conflicts
 with the write every structural writer declares.
-
-**The dynamic PIP chain's entry is deleted at v0.34.90 (WS-RR RR7.40).**  Its
-locks are nameable now that RR7.39 gave the scheduler domain a runtime:
-`PriorityInheritance.pipChainSchedFootprint` declares every visited thread's TCB
-write lock **and** its home core's run-queue write lock — two segments, because
-the `LockKey` ladder puts every object lock below every run-queue lock and
-per-member coupling would walk it backwards.  The footprint is declared
-statically at the seams that walk the chain (the receive and reply footprints
-simulate the walk, `pipChainVisited`), and
-`propagatePipChainCrossCore_coversWrites` proves the walk writes nothing outside
-it; the runtime extension that acquired it (`withPipChainSchedExtension`, PR
-#892 review round 2) is deleted with the word-level bracket at WS-LS LS2.4.  The entry goes rather than narrows because the walk is now covered end to
-end; the inventory falls from four to three, which is the only reason it may.
 
 **The scheduler domain's entry is DELETED at v0.35.181 (WS-RR RR8.12 Cut C6h).**
 RR7.39 (v0.34.89) closed the *entries*' half — the three per-core scheduler seams

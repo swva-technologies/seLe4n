@@ -40,7 +40,7 @@ namespace TcbStaysParked
 theorem of_view {x y : TCB} (h : y.recordView = x.recordView) : TcbStaysParked x y := by
   intro hF H
   simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-  obtain ⟨-, hi, hs, hf, -, -⟩ := h
+  obtain ⟨hi, hs, hf, -⟩ := h
   have := H (hf ▸ hF)
   unfold TCB.faultParked at this ⊢
   rw [hi, hs]; exact this
@@ -332,7 +332,7 @@ theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
 theorem setIpcState_recordView_of_eq {x : TCB} {s : ThreadIpcState} (h : x.ipcState = s) :
     (x.setIpcState s).recordView = x.recordView := by
   subst h
-  simp only [TCB.recordView, TCB.replyView, TCB.blockingServer?, TCB.ipcState_setIpcState]
+  simp only [TCB.recordView, TCB.ipcState_setIpcState]
 
 /-- **The wake of a thread already `.ready`** keeps every record view: its
 `.ready` mark rewrites nothing, and the enqueue writes run links. -/
@@ -350,8 +350,7 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.Thre
         (SystemState.rewriteAdmissible_tcb ‹_› _) hInv
         (by rw [hO]; simp [setIpcState_recordView_of_eq (hR tcb hT)])
       have F2 := F1.trans (of_runLinkStep
-        (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ c tid tcb.boostedPriority)
-        (SystemState.runEnqueueAdmitted_replyViews_eq _ _ _ _)
+        (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ c tid tcb.priority)
         (SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer _ _ _ _)
         (SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ F1.invExt))
       exact F2.trans (withScheduler _ _ F2.invExt)
@@ -365,9 +364,6 @@ theorem wakeThread (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
 theorem runDescheduleOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : RecordsFrame st (st.runDescheduleOnCore c t) :=
   of_runLinkStep (SystemState.runDescheduleOnCore_objectsAgreeOffRunLinks st c t)
-    (by
-      have := SystemState.runRemoveOnCore_replyViews_eq st c t
-      exact this)
     (SystemState.runDescheduleOnCore_onlyObjectsSchedulerDiffer st c t)
     (SystemState.runDescheduleOnCore_objects_invExt st c t hInv)
 
@@ -433,7 +429,7 @@ theorem storeTcbSignalBoundWoken {st st' : SystemState} {t : SeLe4n.ThreadId}
 end RecordsStep
 
 -- ============================================================================
--- §4  The reply links and the reply-waiter links
+-- §4  The reply links
 -- ============================================================================
 
 /-- A checked TCB write leaves every other thread as it was. -/
@@ -475,44 +471,6 @@ theorem updateTcbAtCode_fields (st : SystemState) (k : UInt64) {g : TCB → TCB}
       (g x).ipcState = x.ipcState := by intro _; exact ⟨rfl, rfl, rfl⟩) :
     RecordsStep st (st.updateTcbAtCode k g) :=
   updateTcbAtCode st k hInv fun x => TcbStaysParked.of_fields (hf x).1 (hf x).2.1 (hf x).2.2
-
-/-- A sentinel-link thread write keeping its fault record, thread state and IPC
-state. -/
-theorem updateTcbAtLink_fields (st : SystemState) (k : UInt64) {g : TCB → TCB}
-    (hInv : st.objects.invExt)
-    (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
-      (g x).ipcState = x.ipcState) :
-    RecordsStep st (st.updateTcbAtLink k g) := by
-  rw [SystemState.updateTcbAtLink_eq_code]; exact updateTcbAtCode_fields st _ hInv hf
-
-/-- **The reply-waiter link writes keep every thread's fault record and state.** -/
-theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsStep st (st.linkReplyWaiter w s) := by
-  unfold SystemState.linkReplyWaiter
-  have S1 := mapTcbInPlace_fields st w hInv (g := fun x => { x with
-    replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
-  have S2 := S1.trans (updateTcbAtLink_fields _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := w.word }) (fun _ => ⟨rfl, rfl, rfl⟩))
-  exact S2.trans (mapTcbInPlace_fields _ s S2.invExt)
-
-theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsStep st (st.unlinkReplyWaiter w s) := by
-  unfold SystemState.unlinkReplyWaiter
-  have S1 := updateTcbAtLink_fields st (st.replyPrevCode w) hInv
-    (g := fun x => { x with replyWaiterNextCode := st.replyNextCode w }) (fun _ => ⟨rfl, rfl, rfl⟩)
-  have S2 := S1.trans (updateTcbAtLink_fields _ (st.replyNextCode w) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := st.replyPrevCode w }) (fun _ => ⟨rfl, rfl, rfl⟩))
-  have S3 := S2.trans (mapTcbInPlace_fields _ s S2.invExt (g := fun x => { x with
-    replyWaitersHeadCode := if st.replyPrevCode w = 0 then st.replyNextCode w
-      else x.replyWaitersHeadCode,
-    replyWaitersCount := x.replyWaitersCount - 1 }))
-  exact S3.trans (mapTcbInPlace_fields _ w S3.invExt)
-
-theorem unlinkReplyWaiterOpt (st : SystemState) (w : SeLe4n.ThreadId) (s? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : RecordsStep st (st.unlinkReplyWaiterOpt w s?) := by
-  cases s? with
-  | none => exact refl hInv
-  | some s => exact unlinkReplyWaiter st w s hInv
 
 end RecordsStep
 

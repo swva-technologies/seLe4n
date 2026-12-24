@@ -11,11 +11,10 @@ import SeLe4n.Kernel.IPC.Operations.DonationRefusalCarrying
 
 Where a receive dequeued a caller blocked by a call, the specification's
 hand-off (`receiveRendezvousHandoffG`) lends the caller's context to the
-receiver, if the call lends one, and walks the receiver's priority chain; on a
-reply-receive's leg it first takes the returned context's holder off its core
-and walks the chain from the reply's recorded server after the lend.  A
-hand-off that succeeds is the written middle of the take (`receiveCallMidW`)
-followed by the receiver's walk, asking no guard: each check the
+receiver, if the call lends one; on a
+reply-receive's leg it first takes the returned context's holder off its core.  A
+hand-off that succeeds is the written middle of the take (`receiveCallMidW`),
+asking no guard: each check the
 specification makes on the way passed.
 -/
 

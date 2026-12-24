@@ -81,7 +81,7 @@ theorem syscallEntryChecked_lendersStage {ctx : LabelingContext}
 legs it ran before it stopped -- the reply leg, the pop (its owner the reply's
 recorded caller, `calledFrame_labelEq`), the reply's capability transfer, the
 caller's answer and the receiver's context return -- then the nothing-received
-outcome, which deschedules and walks the priority-inheritance chain only.  A refused receive
+outcome, which deschedules only.  A refused receive
 leg reports the state the receive was handed, so no part of it runs. -/
 theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}

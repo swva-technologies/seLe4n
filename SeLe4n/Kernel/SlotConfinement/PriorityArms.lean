@@ -14,7 +14,7 @@ import SeLe4n.Kernel.SchedContext.PriorityControlFootprint
 # Per-core slot confinement — the live priority-control arms
 
 §5i: `.tcbSetPriority` and `.tcbSetMCPriority`, bounded by the target's
-home core, the executing core and the priority-inheritance chain.
+home core and the executing core.
 -/
 
 namespace SeLe4n.Kernel
@@ -22,7 +22,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.PriorityInheritance
 
 -- ============================================================================
 -- §5i The live priority-control arms

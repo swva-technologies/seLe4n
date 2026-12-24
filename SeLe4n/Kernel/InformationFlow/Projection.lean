@@ -266,14 +266,10 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- (donation chain state), not security-relevant observable state. Donation
       -- chain changes (returnDonatedSchedContext) modify only this field and must
       -- not leak through the NI projection.
-      -- AJ2-B (M-11): Strip pipBoost — cross-domain PIP boost reflects blocking
-      -- relationships and could leak timing information across security domains.
-      -- A thread's effective priority boost is an internal scheduling detail,
-      -- not a security-relevant observable property.
       -- WS-SM SM5.B (NI-M01 lineage, PR #805 review P2-4): Strip cpuAffinity —
       -- per-thread CPU *placement* is a scheduler resource-management decision
       -- (which physical core runs the thread), structurally the same class as
-      -- schedContextBinding and pipBoost above, not part of the thread's
+      -- schedContextBinding above, not part of the thread's
       -- observable logical identity for IPC/capability purposes.  Two states
       -- differing only by a (high/scheduler-driven) affinity change must project
       -- to the *same* low object, or the NI projection would leak cross-domain
@@ -286,7 +282,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- Reply object a blocked caller is waiting on.  Linking a high caller to a
       -- low-visible thread (or the cross-domain Call→Reply rendezvous) would
       -- otherwise change the low projection and leak the reply-object identity.
-      -- Structurally erased — same class as `schedContextBinding`/`pipBoost`
+      -- Structurally erased — same class as `schedContextBinding`
       -- above (internal IPC/donation plumbing, not the thread's observable
       -- logical identity).  The matching `Reply.caller` back-link is erased by
       -- the `.reply` arm below.
@@ -303,7 +299,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                              threadWordShown ctx observer tcb.scBindingOwnerCode then
                            tcb.scBindingOwnerCode
                          else 0,
-                       pipBoostCode := SeLe4n.Priority.optCode none, pendingMessage := none, timedOut := false,
+                       pendingMessage := none, timedOut := false,
                        replyObjectCode := 0,
                        pendingReceiveReplyCode := 0,
                        -- WS-BP BP7.9: the saved FP/SIMD context is the thread's
@@ -321,12 +317,6 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0,
                        runNextCode := 0, runBucketPrevCode := 0,
                        runBucketNextCode := 0,
-                       -- WS-ZA ZA4.6: the reply-waiter links and ends name the
-                       -- callers reply-blocked on the same server, whatever
-                       -- their domain; erased as `pipBoost`, which they feed,
-                       -- and `replyObject` are.
-                       replyWaiterPrevCode := 0, replyWaiterNextCode := 0,
-                       replyWaitersHeadCode := 0, replyWaitersCount := 0,
                        -- WS-ZA ZA4.7: a blocked sender's badge, grant bit and
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/

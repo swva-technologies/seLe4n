@@ -71,7 +71,7 @@ inductive PerCoreCbsCategory where
       the two migration footprints, and the composite footprint) + ordering witnesses. -/
   | lockSet
   /-- SM5.H.2 (A2/A4) the live-tick CBS bridge — the replenish-queue frame chain
-      (`updatePipBoost` / `revert` / `ensureRunnable` / `timeoutThread` /
+      (`ensureRunnable` / `timeoutThread` /
       `timeoutBlockedThreads`), the `replenishOnCore` characterisation of the live
       tick, and the tick's replenish-queue-validity preservation. -/
   | liveTick

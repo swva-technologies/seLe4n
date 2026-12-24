@@ -68,15 +68,9 @@ open SeLe4n.Testing
 #check @sendSideQueueStructureNeighbor?_rendezvous
 #check @sendSideQueueStructureNeighbor?_block
 #check @lockSet_endpointCallOnCore_covers_queueNeighbour
-#check @lockSet_endpointCallOnCore_covers_replyWaiterOldHead
-#check @lockSet_endpointReceiveOnCore_covers_replyWaiterOldHead
-#check @lockSet_endpointReplyOnCore_covers_replyWaiterNeighbours
-#check @lockSet_endpointReplyRecvOnCore_covers_replyWaiters
 #check @lockSet_endpointSendOnCore_covers_queueNeighbour
 #check @lockSetForSyscall_call_covers_queueNeighbour
 #check @lockSetForSyscall_send_covers_queueNeighbour
-#check @lockSetForSyscall_replyRecv_delegated_declares
-#check @lockSetForSyscall_replyRecv_delegated_covers_server
 #check @lockSetForSyscall_replyRecv_isSome_iff
 #check @declaredLockSetForAbiEntry_binds_decode
 #check @SeLe4n.Kernel.lockSet_endpointCallOnCore_correct
@@ -172,7 +166,7 @@ example (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPa
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
     (hTcb'' : st''.getTcb? receiver = some recvTcb'')
@@ -204,7 +198,7 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
-        caller (.blockedOnReply endpointId (some receiver)) none = .ok st4)
+        caller (.blockedOnReply endpointId) none = .ok st4)
     (hLink : SystemState.linkServerStashedReply caller receiver st4 = .ok ((), st5))
     (hLinks : callRendezvousLinks st receiver payload = true)
     (hObjInv : st.objects.invExt)
@@ -393,7 +387,7 @@ private def runRendezvousChecks : IO Unit := do
       let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
       assertBool "rendezvous blocks the caller as blockedOnReply (reply linkage)"
         (match st'.getTcb? callerTid with
-         | some t => decide (t.ipcState = .blockedOnReply epId (some recvRemoteTid))
+         | some t => decide (t.ipcState = .blockedOnReply epId)
          | none => false)
       -- #7.3b fold: the rendezvous ATOMICALLY links the caller to the server's
       -- stashed Reply object and clears the stash — no separate dispatch step.
@@ -994,7 +988,7 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
-        ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt)
+        ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hStep : endpointSendDualWithCaps endpointId sender payload
              st = .ok (summary, st')) :
     ipcInvariantFull_perCore st' c :=
@@ -1181,67 +1175,6 @@ private def undeclaredBare (st : SystemState) :=
     (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
     (x6 := 0) (elr := 0) (spsr := 0) (spEl0 := 0) (x30 := 0) st
 
-/-- **WS-OD OD3.5**: `.replyRecv`'s footprint declares for a delegated reply,
-and names the recorded server's TCB.
-
-`endpointReplyRecvOnCore` returns the donation of `(recordedReplyServer? st prevCaller).getD tid`,
-which on a delegated reply is not the invoking thread — so the transition writes
-that server's TCB while the footprint named neither it nor the second hand-off's
-SchedContext.  PR #892 review round 6 answered that by making the arm **refuse**,
-because the server's write lock had nowhere to go under a ceiling of nine; this
-witness pinned the refusal.  OD3.5 raised the ceiling to eleven and declared both
-missing members, so the delegated case is now *covered* rather than excused, and
-the property worth pinning inverted: the arm declares, and what it declares names
-the delegated server.
-
-The two states still differ in **one field** — the answered caller's recorded
-reply target — which is the mutation this pins: keep every operand and change who
-the reply was issued to.  What that mutation must now change is the *footprint*,
-not the decision to have one. -/
-private def runDelegatedReplyRecvFootprintChecks : IO Unit := do
-  IO.println "--- WS-OD OD3.5: `.replyRecv` declares for a delegated reply ---"
-  let replier : SeLe4n.ThreadId := ⟨2⟩
-  let prevCaller : SeLe4n.ThreadId := ⟨3⟩
-  let delegate : SeLe4n.ThreadId := ⟨4⟩
-  let epId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 20
-  let rid : SeLe4n.ReplyId := ⟨21⟩
-  let mkTcb := fun (t : SeLe4n.ThreadId) (ipc : SeLe4n.Model.ThreadIpcState) =>
-    SeLe4n.Model.KernelObject.tcb
-      (TCB.setIpcState
-      { tid := t, priority := ⟨10⟩, domain := ⟨0⟩,
-        spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
-        ipcBuffer := SeLe4n.VAddr.ofNat 0 } ipc)
-  -- The reply object answers `prevCaller`; `prevCaller` records `replier` as the
-  -- server it is blocked on.  That is the ordinary, non-delegated shape.
-  let base : SystemState := { (default : SystemState) with
-    objects := (((default : SystemState).objects.insert replier.toObjId
-        (mkTcb replier .ready)).insert epId (.endpoint { })).insert rid.toObjId
-        (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) }) }
-  let stOwn : SystemState := { base with
-    objects := base.objects.insert prevCaller.toObjId
-      (mkTcb prevCaller (.blockedOnReply epId (some replier))) }
-  -- The delegated shape: same operands, same reply object, same everything —
-  -- except that the caller records a *different* thread as its server.
-  let stDelegated : SystemState := { base with
-    objects := base.objects.insert prevCaller.toObjId
-      (mkTcb prevCaller (.blockedOnReply epId (some delegate))) }
-  assertBool "the reply object answers the caller in both states"
-    (decide (SeLe4n.Kernel.replyAnsweredCaller? stOwn rid = some prevCaller) &&
-     decide (SeLe4n.Kernel.replyAnsweredCaller? stDelegated rid = some prevCaller))
-  assertBool "the non-delegated state records the replier as the server"
-    (decide (SeLe4n.Kernel.recordedReplyServer? stOwn prevCaller = some replier))
-  assertBool "the delegated state records some OTHER thread"
-    (decide (SeLe4n.Kernel.recordedReplyServer? stDelegated prevCaller = some delegate))
-  -- The footprint `lockSetForSyscall` declares for these two states is a
-  -- specification object the compiled kernel never computes, so it is proven
-  -- for every state rather than sampled here: a delegated `.replyRecv`
-  -- declares (`lockSetForSyscall_replyRecv_delegated_declares`,
-  -- `lockSetForSyscall_replyRecv_isSome_iff`) and names the recorded server's
-  -- TCB write lock (`lockSetForSyscall_replyRecv_delegated_covers_server`),
-  -- a key distinct from the invoking thread's.
-  assertBool "…which is a DISTINCT key from the invoking thread's"
-    (decide (tcbLock delegate ≠ tcbLock replier))
-
 /-- WS-RR RR7.12: the bracket, exercised. -/
 private def runDeclaredFootprintBracketChecks : IO Unit := do
   IO.println "--- WS-RR RR7.12 the declared footprint at the live syscall seam ---"
@@ -1294,7 +1227,6 @@ def runSmpCrossCoreCallChecks : IO Unit := do
   runQueueNeighbourFootprintChecks
   runPerCoreBundleChecks
   runDeclaredFootprintBracketChecks
-  runDelegatedReplyRecvFootprintChecks
   IO.println "===================================="
   IO.println "All SM6.A cross-core call checks PASS."
 

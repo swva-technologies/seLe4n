@@ -503,8 +503,8 @@ private def row_replyCapInvalid_unlinked_reply : KernelErrorRejection :=
     scenarioTag   := "AN11A.3.replyCapInvalid.unlinked_reply"
     scenarioDesc  := "SeLe4n.Testing.replyStateAsCurrent refuses a reply through a" ++
                      " capability to a reply object that links no caller"
-    runScenario   := fun _ => replyFixtureRun false (.blockedOnReply (ObjId.ofNat 130) none)
-    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
+    runScenario   := fun _ => replyFixtureRun false (.blockedOnReply (ObjId.ofNat 130))
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130)) }
 
 /-- Row: `endpointReply` on a `.ready` target rejects with
 `.replyCapInvalid` (target is not in any blocking state). -/
@@ -516,7 +516,7 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
                      " .blockedOnReply (e.g., `.ready`); guards against" ++
                      " confused-deputy on stale reply caps"
     runScenario   := fun _ => replyFixtureRun true .ready
-    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130)) }
 
 -- ============================================================================
 -- AN11-A.4 — IPC / SchedContext / Lifecycle error path variants

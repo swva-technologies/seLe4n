@@ -314,8 +314,7 @@ theorem endpointReplyOnCore {replier target : SeLe4n.ThreadId} {msg : IpcMessage
           · split
             · rename_i st2 hR
               have F3 := RecordsFrame.removeCallerReplyFrame F2.invExt hR
-              exact (A2.trans_step (.of_frame F3)).trans_step
-                (RecordsStep.unlinkReplyWaiterOpt _ _ _ F3.invExt)
+              exact A2.trans_step (.of_frame F3)
             · exact hRefl
     · exact hRefl
 

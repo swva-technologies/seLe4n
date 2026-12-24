@@ -12,7 +12,8 @@ import SeLe4n.Kernel.Scheduler.Operations.Core
 -- below can state the bound their names claim rather than the numeral it holds.
 import SeLe4n.Kernel.Concurrency.Locks.LockSet
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.Selection
+import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.RobinHood.Bridge
 
@@ -109,7 +110,7 @@ the **complete** over-approximated footprint a bracket must acquire is
 `timerTickOnCoreCompleteLockSet` (below).
 
 **WS-RR RR7.39** widened both.  Until then the extension was the single
-`runQueue ⟨bootCoreId⟩`, on the grounds that the timeout and PIP paths were
+`runQueue ⟨bootCoreId⟩`, on the grounds that the timeout paths were
 `bootCoreId`-pinned "pre-SM5.F" — true when it was written, false once SM5.F
 landed and PR #880 rounds 7 and 8 made the wakes target-aware.  A footprint that
 does not cover a write is a *false* footprint, so the extension is now **every**
@@ -272,8 +273,7 @@ core's.
 ## Why every core, and not the boot core
 
 Until WS-RR RR7.39 this set was the single `runQueue ⟨bootCoreId⟩`, on the stated
-grounds that `timeoutThread`'s re-enqueue and `revertPriorityInheritance`'s
-`updatePipBoost` were "`bootCoreId`-pinned pre-SM5.F".  SM5.F landed and PR #880
+grounds that `timeoutThread`'s re-enqueue was "`bootCoreId`-pinned pre-SM5.F".  SM5.F landed and PR #880
 rounds 7 and 8 made both wake paths **target-aware**: the replenish drain's
 `processOneReplenishmentOnCore` calls `wakeThread`, which enqueues on
 `determineTargetCore` — the woken thread's `cpuAffinity`, hence an arbitrary core
@@ -704,11 +704,11 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
 -- ============================================================================
 --
 -- `timerTickBudgetOnCore`'s bound-budget-exhausted branch invokes the
--- cross-subsystem `timeoutBlockedThreads` (IPC endpoint dequeue + PIP reversion).
+-- cross-subsystem `timeoutBlockedThreads` (IPC endpoint dequeue).
 -- To prove the per-core tick preserves the RobinHood object-store invariant
 -- (`objects.invExt` — the security-critical structural invariant SM5.B/C also
 -- proved), this section first establishes the (reusable, previously-missing)
--- preservation lemmas for that IPC-timeout chain: `revertPriorityInheritance` →
+-- preservation lemmas for that IPC-timeout chain:
 -- `timeoutThread` → `timeoutBlockedThreads`.  Each step's only object writes are
 -- `ObjectStore.insert`s (TCB / endpoint / SchedContext), all `invExt`-preserving.
 -- The timeout wakes are target-aware since PR #880 round 8 (`timeoutThread`
@@ -718,30 +718,23 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
 
 /-- WS-SM SM5.D.5 (preservation): `timeoutThread` preserves the object-store
 invariant — its writes are endpointQueueRemove (preserves), the TCB `storeObject`
-(insert), `ensureRunnable` (object-neutral), and `revertPriorityInheritance`
-(preserves). -/
+(insert) and `ensureRunnable` (object-neutral). -/
 theorem timeoutThread_preserves_objects_invExt (epId : SeLe4n.ObjId) (isRecvQ : Bool)
     (tid : SeLe4n.ThreadId) (execCore : CoreId) (st : SystemState)
     (r : SystemState × Option (CoreId × SgiKind)) (hInv : st.objects.invExt)
     (hStep : timeoutThread epId isRecvQ tid execCore st = .ok r) : r.1.objects.invExt := by
   -- WS-OD OD1.2: the two object writes are the abort's, so this composes
   -- `abortPendingIpcOnEndpoint_preserves_objects_invExt` rather than re-running
-  -- its case analysis; what is left here is the wake and the optional PIP
-  -- revert, both of which preserve `invExt` on the state component.
+  -- its case analysis; what is left here is the wake, which preserves
+  -- `invExt` on the state component.
   unfold timeoutThread at hStep
   split at hStep
   · simp at hStep
   · rename_i st2 hAbort
     have hInv2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
-    -- zeta-reduce the two `let`s so the blocking-server match is visible
-    simp only [] at hStep
-    split at hStep <;>
-      · simp only [Except.ok.injEq] at hStep
-        subst hStep
-        first
-          | (exact SystemState.unlinkReplyWaiter_objects_invExt _ _ _
-               (wakeThread_preserves_objects_invExt _ _ execCore hInv2))
-          | (exact wakeThread_preserves_objects_invExt _ _ execCore hInv2)
+    simp only [Except.ok.injEq] at hStep
+    subst hStep
+    exact wakeThread_preserves_objects_invExt _ _ execCore hInv2
 
 /-- WS-SM SM5.D.5 (preservation): `timeoutBlockedThreads` preserves the
 object-store invariant — each fold step either keeps the state or applies

@@ -57,8 +57,7 @@ def startedThread (tcb : TCB) : TCB :=
   (TCB.setIpcState { tcb with threadState := .Ready } .ready)
 
 /-- **WS-BP BP7.11**: may the boot start `tid`?  It is a stored thread, still
-`.Inactive`, carrying no inherited boost (so its run-queue key is its own base
-priority), with a positive time slice, and placed on no core.  An idle thread is
+`.Inactive`, with a positive time slice, and placed on no core.  An idle thread is
 never started: it runs only when its core has nothing queued, and never joins a
 queue.
 
@@ -69,7 +68,7 @@ def initialThreadStartable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   tid.word != 0 && !isIdleThreadId tid &&
   match st.getTcb? tid with
   | some tcb =>
-      (tcb.threadState == .Inactive) && tcb.pipBoost.isNone &&
+      (tcb.threadState == .Inactive) &&
       decide (0 < tcb.timeSlice) &&
       !runnableOnSomeCore st tid && !runningOnSomeCore st tid
   | none => false
@@ -84,7 +83,7 @@ def startInitialThreadOnCore (st : SystemState) (tid : SeLe4n.ThreadId) : System
 theorem initialThreadStartable_spec {st : SystemState} {tid : SeLe4n.ThreadId}
     (h : initialThreadStartable st tid = true) :
     ∃ tcb, st.getTcb? tid = some tcb ∧ tcb.threadState = .Inactive ∧
-      tcb.pipBoost = none ∧ 0 < tcb.timeSlice ∧
+      0 < tcb.timeSlice ∧
       runnableOnSomeCore st tid = false ∧ runningOnSomeCore st tid = false := by
   unfold initialThreadStartable at h
   replace h := ((Bool.and_eq_true _ _).mp h).2
@@ -92,10 +91,9 @@ theorem initialThreadStartable_spec {st : SystemState} {tid : SeLe4n.ThreadId}
   | none => rw [hT] at h; cases h
   | some tcb =>
     rw [hT] at h
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq,
-      Option.isNone_iff_eq_none] at h
-    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
-    exact ⟨tcb, rfl, h1, h2, h3, h4, h5⟩
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq] at h
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+    exact ⟨tcb, rfl, h1, h2, h3, h4⟩
 
 /-- A startable thread is no idle thread. -/
 theorem initialThreadStartable_not_idle {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -171,7 +169,7 @@ theorem startInitialThreadOnCore_objectsAgree {st : SystemState} {tid : SeLe4n.T
     (wakeDeclines_eq_false_iff.mpr ⟨hG.1, hG.2⟩)
 
 /-- **WS-BP BP7.11** (the decomposition, scheduler half): the home core's run
-queue gains the thread at its boosted priority (ghost queue and concrete ends),
+queue gains the thread at its priority (ghost queue and concrete ends),
 and the home core's reschedule-pending flag is raised. -/
 theorem startInitialThreadOnCore_scheduler {st : SystemState} {tid : SeLe4n.ThreadId}
     {tcb : TCB} (hT : st.getTcb? tid = some tcb) (hNR : startFresh st tid = true)
@@ -180,7 +178,7 @@ theorem startInitialThreadOnCore_scheduler {st : SystemState} {tid : SeLe4n.Thre
       ((st.scheduler.setRunQueueEndsOnCore (determineTargetCore st tid) E).setRunQueueOnCore
         (determineTargetCore st tid)
         ((st.scheduler.runQueueOnCore (determineTargetCore st tid)).insert tid
-          tcb.boostedPriority)).markReschedulePendingOnCore (determineTargetCore st tid) := by
+          tcb.priority)).markReschedulePendingOnCore (determineTargetCore st tid) := by
   unfold startInitialThreadOnCore
   rw [SystemState.updateTcb_eq_of_some hT]
   have hT1 : ({ st with objects := (st.objects.insert tid.toObjId
@@ -302,13 +300,13 @@ theorem startInitialThreadOnCore_currentOnCore (st : SystemState) (tid : SeLe4n.
   rw [hrq]; rfl
 
 /-- **WS-BP BP7.11**: the home core's run queue gains the thread at its
-boosted priority. -/
+priority. -/
 theorem startInitialThreadOnCore_runQueueOnCore_self {st : SystemState}
     {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.getTcb? tid = some tcb)
     (hNR : startFresh st tid = true) (hInv : st.objects.invExt) :
     (startInitialThreadOnCore st tid).scheduler.runQueueOnCore (determineTargetCore st tid) =
       (st.scheduler.runQueueOnCore (determineTargetCore st tid)).insert tid
-        tcb.boostedPriority := by
+        tcb.priority := by
   obtain ⟨E, hE⟩ := startInitialThreadOnCore_scheduler hT hNR hInv
   rw [hE, SchedulerState.markReschedulePendingOnCore_runQueueOnCore]
   exact SchedulerState.setRunQueueOnCore_runQueueOnCore_self _ _ _
@@ -656,7 +654,7 @@ nowhere, so its links name no core and its home core admits it. -/
 theorem startFresh_of_startable {st : SystemState} {tid : SeLe4n.ThreadId}
     (hStart : initialThreadStartable st tid = true) (hR : st.runQueueRefined) :
     startFresh st tid = true := by
-  obtain ⟨tcb, hT, _, _, _, hNR, _⟩ := initialThreadStartable_spec hStart
+  obtain ⟨tcb, hT, _, _, hNR, _⟩ := initialThreadStartable_spec hStart
   have hA : st.runEnqueueAdmits (determineTargetCore st tid) tid = true :=
     SystemState.runEnqueueAdmits_of_refined hR (by rw [hT]; rfl) (fun c' _ =>
       RunQueue.contains_false_of_not_mem (not_mem_runQueueOnCore_of_runnableOnSomeCore_false hR hNR c'))
@@ -673,7 +671,7 @@ theorem startInitialThreadOnCore_preserves_threadStateConsistent {st : SystemSta
     {tid : SeLe4n.ThreadId} (hStart : initialThreadStartable st tid = true)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (h : threadStateConsistent st) :
     threadStateConsistent (startInitialThreadOnCore st tid) := by
-  obtain ⟨tcb, hT, _, _, _, -, hNRun⟩ := initialThreadStartable_spec hStart
+  obtain ⟨tcb, hT, _, _, -, hNRun⟩ := initialThreadStartable_spec hStart
   have hNR := startFresh_of_startable hStart hR
   intro oid t hObj
   by_cases hEq : tid.toObjId = oid
@@ -702,34 +700,33 @@ theorem startInitialThreadOnCore_preserves_threadStateConsistent {st : SystemSta
 
 /-- **WS-BP BP7.11**: what the boot's bundle theorem reads of a core's run
 queue — its members are distinct, and each is a stored TCB with a positive time
-slice and no inherited boost, bucketed at its own base priority. -/
+slice, bucketed at its own priority. -/
 def runQueueBootSound (st : SystemState) (c : CoreId) : Prop :=
   (st.scheduler.runQueueOnCore c).toList.Nodup ∧
   ∀ tid, tid ∈ st.scheduler.runQueueOnCore c →
     ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧ 0 < tcb.timeSlice ∧
-      tcb.pipBoost = none ∧
       (st.scheduler.runQueueOnCore c).priorityOf tid = some tcb.priority
 
 /-- **WS-BP BP7.11**: **the start keeps every core's run queue boot-sound.**
-The started thread enters one queue at its boosted priority, which with no
-boost is its base priority; every thread already queued is another thread,
+The started thread enters one queue at its own
+priority; every thread already queued is another thread,
 whose record and bucket the start leaves alone. -/
 theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
     {tid : SeLe4n.ThreadId} (hStart : initialThreadStartable st tid = true)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (c : CoreId)
     (h : runQueueBootSound st c) :
     runQueueBootSound (startInitialThreadOnCore st tid) c := by
-  obtain ⟨tcb, hT, _, hBoost, hSlice, hNR0, _⟩ := initialThreadStartable_spec hStart
+  obtain ⟨tcb, hT, _, hSlice, hNR0, _⟩ := initialThreadStartable_spec hStart
   have hNR := startFresh_of_startable hStart hR
   obtain ⟨hNodup, hMem⟩ := h
   unfold runQueueBootSound
   have hNotMem := not_mem_runQueueOnCore_of_runnableOnSomeCore_false hR hNR0
   -- A thread already queued on `c` is not the started one, so its record is framed.
   have hOld : ∀ tid', tid' ∈ st.scheduler.runQueueOnCore c → ∀ t,
-      st.objects[tid'.toObjId]? = some (.tcb t) → 0 < t.timeSlice → t.pipBoost = none →
+      st.objects[tid'.toObjId]? = some (.tcb t) → 0 < t.timeSlice →
       ∃ t', (startInitialThreadOnCore st tid).objects[tid'.toObjId]? = some (.tcb t') ∧
-        0 < t'.timeSlice ∧ t'.pipBoost = none ∧ t'.priority = t.priority := by
-    intro tid' hm t hObj hPos hB
+        0 < t'.timeSlice ∧ t'.priority = t.priority := by
+    intro tid' hm t hObj hPos
     have hNe : tid.toObjId ≠ tid'.toObjId := by
       intro hk
       have : tid = tid' := ThreadId.toObjId_injective _ _ hk
@@ -738,7 +735,7 @@ theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
       (startInitialThreadOnCore_objects_ne _ hNe hInv).symm hObj
     obtain ⟨t', rfl, ht⟩ := KernelObject.withoutRunLinks_eq_tcb ho.symm
     exact ⟨t', h', (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeSlice ht).symm ▸ hPos,
-      (TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost ht).trans hB, TCB.proj_eq_of_withoutRunLinks_eq TCB.priority ht⟩
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.priority ht⟩
   by_cases hc : determineTargetCore st tid = c
   · subst hc
     rw [startInitialThreadOnCore_runQueueOnCore_self hT hNR hInv]
@@ -747,9 +744,9 @@ theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
     have hContains : (st.scheduler.runQueueOnCore (determineTargetCore st tid)).contains tid =
         false := RunQueue.contains_false_of_not_mem (hNotMem _)
     rcases (RunQueue.mem_of_mem_insert _ _ _) hm with hm | hEqT
-    · obtain ⟨t, hObj, hPos, hB, hPrio⟩ := hMem tid' hm
-      obtain ⟨t', h', hPos', hB', hP'⟩ := hOld tid' hm t hObj hPos hB
-      refine ⟨t', h', hPos', hB', ?_⟩
+    · obtain ⟨t, hObj, hPos, hPrio⟩ := hMem tid' hm
+      obtain ⟨t', h', hPos', hP'⟩ := hOld tid' hm t hObj hPos
+      refine ⟨t', h', hPos', ?_⟩
       have hNe : tid' ≠ tid := by
         intro e; subst e; exact hNotMem _ hm
       rw [RunQueue.priorityOf_insert _ _ _ _ (initialThreadStartable_ne_zero hStart), hContains, hP']
@@ -757,20 +754,19 @@ theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
       exact hPrio
     · rw [hEqT]
       obtain ⟨t', h', ht⟩ := startInitialThreadOnCore_objects_self hT hNR hInv
-      refine ⟨t', h', (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeSlice ht).symm ▸ hSlice,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost ht).trans hBoost, ?_⟩
+      refine ⟨t', h', (TCB.proj_eq_of_withoutRunLinks_eq TCB.timeSlice ht).symm ▸ hSlice, ?_⟩
       rw [(TCB.proj_eq_of_withoutRunLinks_eq TCB.priority ht :
         t'.priority = (startedThread tcb).priority)]
       rw [RunQueue.priorityOf_insert _ _ _ _ (initialThreadStartable_ne_zero hStart), hContains]
       simp only [Bool.false_eq_true, ↓reduceIte]
-      show some (tcb.priority.raisedBy tcb.pipBoost) = some tcb.priority
-      rw [hBoost]; rfl
+      show some (tcb.priority) = some tcb.priority
+      rfl
   · rw [startInitialThreadOnCore_runQueueOnCore_ne st tid c hc hInv]
     refine ⟨hNodup, ?_⟩
     intro tid' hm
-    obtain ⟨t, hObj, hPos, hB, hPrio⟩ := hMem tid' hm
-    obtain ⟨t', h', hPos', hB', hP'⟩ := hOld tid' hm t hObj hPos hB
-    exact ⟨t', h', hPos', hB', hP' ▸ hPrio⟩
+    obtain ⟨t, hObj, hPos, hPrio⟩ := hMem tid' hm
+    obtain ⟨t', h', hPos', hP'⟩ := hOld tid' hm t hObj hPos
+    exact ⟨t', h', hPos', hP' ▸ hPrio⟩
 
 /-- **WS-BP BP7.11**: what it means for a thread to have been started — it is
 queued on some core and stored `.Ready`. -/
@@ -782,7 +778,7 @@ theorem startInitialThreadOnCore_threadStarted {st : SystemState} {tid : SeLe4n.
     (hStart : initialThreadStartable st tid = true) (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) :
     threadStarted (startInitialThreadOnCore st tid) tid := by
-  obtain ⟨tcb, hT, _, _, _, -, _⟩ := initialThreadStartable_spec hStart
+  obtain ⟨tcb, hT, _, _, -, _⟩ := initialThreadStartable_spec hStart
   have hNR := startFresh_of_startable hStart hR
   obtain ⟨t', h', ht⟩ := startInitialThreadOnCore_objects_self hT hNR hInv
   exact ⟨startInitialThreadOnCore_runnableOnSomeCore_self hT hNR hInv, t',
@@ -794,7 +790,7 @@ theorem startInitialThreadOnCore_preserves_threadStarted {st : SystemState}
     {tid tid' : SeLe4n.ThreadId} (hStart : initialThreadStartable st tid = true)
     (hInv : st.objects.invExt) (h : threadStarted st tid') :
     threadStarted (startInitialThreadOnCore st tid) tid' := by
-  obtain ⟨_, _, _, _, _, hNR, _⟩ := initialThreadStartable_spec hStart
+  obtain ⟨_, _, _, _, hNR, _⟩ := initialThreadStartable_spec hStart
   obtain ⟨hRun, t, hT, hReady⟩ := h
   have hNe : tid' ≠ tid := by
     intro hEq; subst hEq; rw [hRun] at hNR; cases hNR
@@ -829,9 +825,8 @@ theorem initialThreadStartable_of_start_ne {st : SystemState} {tid tid' : SeLe4n
     obtain ⟨t', rfl, ht⟩ := KernelObject.withoutRunLinks_eq_tcb ho.symm
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h']
     have e1 : t'.threadState = t.threadState := TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState ht
-    have e2 : t'.pipBoost = t.pipBoost := TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost ht
     have e3 : t'.timeSlice = t.timeSlice := TCB.proj_eq_of_withoutRunLinks_eq TCB.timeSlice ht
-    simp only [e1, e2, e3]
+    simp only [e1, e3]
     exact h
 
 end SeLe4n.Kernel

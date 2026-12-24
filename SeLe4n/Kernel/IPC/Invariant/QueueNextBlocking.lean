@@ -2139,11 +2139,11 @@ such an `a` would force `tid` to *already* carry that blocking state, contradict
 consequent is never demanded. -/
 theorem storeTcbIpcStateAndMessage_ready_of_blockedOnReply_preserves_queueNextTargetBlocked
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage)
-    (tidTcb : TCB) (ep0 : SeLe4n.ObjId) (rt0 : Option SeLe4n.ThreadId)
+    (tidTcb : TCB) (ep0 : SeLe4n.ObjId)
     (hInv : queueNextTargetBlocked st)
     (hObjInv : st.objects.invExt)
     (hTidTcb : st.objects[tid.toObjId]? = some (.tcb tidTcb))
-    (hTidIpc : tidTcb.ipcState = .blockedOnReply ep0 rt0)
+    (hTidIpc : tidTcb.ipcState = .blockedOnReply ep0)
     (hStep : storeTcbIpcStateAndMessage st tid .ready msg = .ok st') :
     queueNextTargetBlocked st' := by
   refine storeTcbIpcStateAndMessage_preserves_queueNextTargetBlocked st st' tid .ready msg hInv
@@ -3310,11 +3310,11 @@ theorem storeTcbIpcState_no_incoming_nonQueueBlocked_preserves_endpointQueueLink
 queue, so it has no queue successor. -/
 theorem storeTcbIpcStateAndMessage_ready_of_blockedOnReply_preserves_endpointQueueLinksOnlyBlocked
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage)
-    (tidTcb : TCB) (ep0 : SeLe4n.ObjId) (rt0 : Option SeLe4n.ThreadId)
+    (tidTcb : TCB) (ep0 : SeLe4n.ObjId)
     (hInv : endpointQueueLinksOnlyBlocked st)
     (hObjInv : st.objects.invExt)
     (hTidTcb : st.objects[tid.toObjId]? = some (.tcb tidTcb))
-    (hTidIpc : tidTcb.ipcState = .blockedOnReply ep0 rt0)
+    (hTidIpc : tidTcb.ipcState = .blockedOnReply ep0)
     (hStep : storeTcbIpcStateAndMessage st tid .ready msg = .ok st') :
     endpointQueueLinksOnlyBlocked st' :=
   storeTcbIpcStateAndMessage_preserves_endpointQueueLinksOnlyBlocked st st' tid .ready msg hInv

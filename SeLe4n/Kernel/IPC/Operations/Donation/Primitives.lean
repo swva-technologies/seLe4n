@@ -348,8 +348,6 @@ intermediate states where:
 
 1. The server has a donated SchedContext but the owner's binding hasn't been
    updated yet (broken bidirectional consistency → `donationOwnerValid` violation)
-2. Priority inheritance propagation is partially applied (blocking graph
-   inconsistent with PIP boost values)
 
 ## Proof Structure
 

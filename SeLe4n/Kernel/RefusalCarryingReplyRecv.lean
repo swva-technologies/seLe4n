@@ -294,7 +294,7 @@ borrowed, so nothing is built and the state is not held. -/
       (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
       (fun _ _ c _ _ => c.word)
 
-/-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on this server and
+/-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on the reply and
 then blocks, every write in its slot: the caller's reply leg may write in place
 (`replyWakesInPlace`), no sender waits on the endpoint, the server may block
 there in place and its reply object, consumed by the reply leg, is free, not
@@ -307,7 +307,7 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ (some server) => server.word == tid.word
+        | .blockedOnReply _ => true
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyWakesInPlace st c ct rid
@@ -493,10 +493,9 @@ theorem replyRecvRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     · next r s hX => rw [hX]
   · rw [if_neg hA, if_neg hA]
 
-/-- WS-ZA ZA6.34: **a reply-receive answering a caller recording no server that
-may block in place**, read on the pre-state: the caller `c` blocked on reply
-object `rid` with no server recorded (its server finalised, seL4-MCS's
-`finaliseCap`), the unheld pop's checks (`replyUnheldPopsInPlace`), no sender
+/-- WS-ZA ZA6.34: **a reply-receive answering a caller whose context no
+thread holds, that may block in place**, read on the pre-state: the caller `c`
+blocked on reply object `rid`, the unheld pop's checks (`replyUnheldPopsInPlace`), no sender
 waiting on the endpoint, the replier a thread that may block there in place and
 the reply object not stashed and in its slot for the stasher record.  Every
 read is a code. -/
@@ -506,7 +505,7 @@ read is a code. -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ none => true
+        | .blockedOnReply _ => true
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
    | none => false) &&
@@ -522,50 +521,18 @@ read is a code. -/
    | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
-/-- WS-SX SX8.3: **a reply-receive answering a caller recording no server whose
-reply object is linked to nothing, that may block in place**, read on the
-pre-state: the caller `c` blocked on reply object `rid` with no server recorded,
-the reply object neither heading a stack nor on one (`replyUnlinkedInPlace`: the
-state SchedContext_Unbind of a lent context leaves once the server is
-finalised), no sender waiting on the endpoint, the replier a thread that may
-block there in place and the reply object not stashed and in its slot for the
-stasher record.  Every read is a code. -/
-@[inline] def replyRecvUnlinkedBlocks (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  tid.word != c.word &&
-  (match st.getTcb? c with
-   | some ct =>
-       (match ct.ipcState with
-        | .blockedOnReply _ none => true
-        | _ => false) &&
-       SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
-   | none => false) &&
-  replyUnlinkedInPlace st c rid &&
-  (match st.getEndpoint? epId with
-   | some ep =>
-       ep.sendQ.head.isNone &&
-       (match st.getTcb? tid with
-        | some rt => receiveBlockAdmits rt && enqueuesInPlaceCode st epId tid ep.recvTailCode
-        | none => false)
-   | none => false) &&
-  (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
-   | none => false)
-
 /-- **The reply arm whose blocking reply-receive writes in place**, as a code
-read on the pre-state: 1 to 5 for the arm whose checks pass first (the
+read on the pre-state: 1 to 4 for the arm whose checks pass first (the
 rendezvous, `replyRecvBlocksFast`; the donated, `replyRecvDonatedBlocks`; the
-held, `replyRecvHeldBlocks`; the unheld, `replyRecvUnheldBlocks`; the unlinked,
-`replyRecvUnlinkedBlocks`), 0 when none does.  A code, so choosing the arm
+held, `replyRecvHeldBlocks`; the unheld, `replyRecvUnheldBlocks`), 0 when none does.  A code, so choosing the arm
 allocates nothing (`ReplyRecvArm.ofCode`, `replyRecvBlockArmCode_spec`); out of
-line, so the five guards are compiled once for every answer that reads them. -/
+line, so the four guards are compiled once for every answer that reads them. -/
 @[noinline] def replyRecvBlockArmCode (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Nat :=
   if replyRecvBlocksFast st epId tid c rid then 1
   else if replyRecvDonatedBlocks st epId tid c rid then 2
   else if replyRecvHeldBlocks st epId tid c rid then 3
   else if replyRecvUnheldBlocks st epId tid c rid then 4
-  else if replyRecvUnlinkedBlocks st epId tid c rid then 5
   else 0
 
 /-- The arm a nonzero `replyRecvBlockArmCode` names. -/
@@ -573,19 +540,16 @@ line, so the five guards are compiled once for every answer that reads them. -/
   | 1 => .rendezvous
   | 2 => .donated
   | 3 => .held
-  | 4 => .unheld
-  | 6 => .rendezvous
-  | 7 => .unheld
-  | _ => .unlinked
+  | 5 => .rendezvous
+  | _ => .unheld
 
 /-- Whether the Call take a nonzero `replyRecvCallTakeArmCode` names lends the
 taken caller's context: as its arm does (`ReplyRecvArm.callLends`) on codes 1
-to 5, not on the own-context codes 6 to 8, whose server keeps its own. -/
+to 4, not on the own-context codes 5 and 6, whose server keeps its own. -/
 @[inline] def replyRecvCallLendsOfCode : Nat → Bool
   | 3 => false
+  | 5 => false
   | 6 => false
-  | 7 => false
-  | 8 => false
   | _ => true
 
 /-- **The checked reply-receive whose reply leg transfers capabilities**, its
@@ -627,9 +591,9 @@ specification's path (`replyRecvCapsArmR_eq`). -/
     | none => replyRecvRendezvousW epId tid c rid badge grant layout rf len label executingCore st
 
 /-- **The reply arm whose reply-receive takes a waiting sender in place**, as a
-code read on the pre-state: 1 to 5 for the arm whose reply-leg guard passes
+code read on the pre-state: 1 to 4 for the arm whose reply-leg guard passes
 first (`ReplyRecvArm.legGuard`: the rendezvous, the donated, the held, the
-unheld, the unlinked), the caller's reply object the one named and present and
+unheld), the caller's reply object the one named and present and
 the endpoint's send queue offering a sender the take writes in place
 (`replyRecvSenderTakes`); 0 otherwise.  A code, so choosing the arm allocates
 nothing (`ReplyRecvArm.ofCode`, `replyRecvTakeArmCode_spec`); out of line, so the
@@ -644,7 +608,6 @@ guards are compiled once for every answer that reads them. -/
         else if ReplyRecvArm.donated.legGuard st tid c rid ct then 2
         else if ReplyRecvArm.held.legGuard st tid c rid ct then 3
         else if ReplyRecvArm.unheld.legGuard st tid c rid ct then 4
-        else if ReplyRecvArm.unlinked.legGuard st tid c rid ct then 5
         else 0
       else 0
   | none => 0
@@ -741,8 +704,8 @@ arm's guards are compiled once (`replyRecvArmCallCode_spec`). -/
   else 0
 
 /-- **The reply arm whose reply-receive takes a queued caller in place**, as a
-code read on the pre-state: 1 to 5 for the first arm (the rendezvous, the
-donated, the held, the unheld, the unlinked) whose reply-leg guard
+code read on the pre-state: 1 to 4 for the first arm (the rendezvous, the
+donated, the held, the unheld) whose reply-leg guard
 (`ReplyRecvArm.legGuard`) and Call-take guard (`ReplyRecvArm.callGuard`) pass,
 the caller's reply object the one named and present and the head of the
 endpoint's send queue a caller blocked by a routed capability-free call
@@ -761,16 +724,14 @@ compiled once for every answer and length that reads them. -/
           | some s =>
             match st.getTcb? s with
             | some sTcb =>
-              if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 6 != 0 then
-                replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 6
+              if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 != 0 then
+                replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5
               else if replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0 != 0 then
                 replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0
               else if replyRecvArmCallCode .held st epId tid c rid ct s sTcb 3 0 != 0 then
                 replyRecvArmCallCode .held st epId tid c rid ct s sTcb 3 0
-              else if replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 7 != 0 then
-                replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 7
-              else if replyRecvArmCallCode .unlinked st epId tid c rid ct s sTcb 5 8 != 0 then
-                replyRecvArmCallCode .unlinked st epId tid c rid ct s sTcb 5 8
+              else if replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 6 != 0 then
+                replyRecvArmCallCode .unheld st epId tid c rid ct s sTcb 4 6
               else 0
             | none => 0
           | none => 0

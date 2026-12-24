@@ -4064,7 +4064,7 @@ end KernelObject
 -- exist* shape.  The migration its docstring named is over: `effectiveSchedParams`
 -- (`Scheduler/Operations/Selection.lean`) is the canonical call-side API and is
 -- the reading the frozen surface is now pinned against
--- (`effectiveSchedParams_fst_eq_boostedPriority`).  A budget component, which is
+-- (`effectiveSchedParams_fst_eq_priority`).  A budget component, which is
 -- the one thing it answered that `effectiveSchedParams` does not, is read
 -- directly off `SchedContext.budgetRemaining` by every live budget predicate.
 -- A Tier 3 negative refuses its return.

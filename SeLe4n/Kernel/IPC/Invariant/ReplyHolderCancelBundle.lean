@@ -76,8 +76,7 @@ def replyHolderCancelPremises (st : SystemState) (holder : SeLe4n.ThreadId) : Pr
 
 /-- **A reply holder's cancel keeps `ipcInvariantFull`** (seL4-MCS
 `cancelIPC(replyTCB)`): the identity on a holder that is not blocked; otherwise
-the head cut, the teardown on the cut state, the priority revert (which writes
-boosts and run-queue links alone) and the `Inactive` write (a field no
+the head cut, the teardown on the cut state and the `Inactive` write (a field no
 conjunct reads). -/
 theorem cancelReplyHolder_preserves_ipcInvariantFull (st : SystemState)
     (holder : SeLe4n.ThreadId)
@@ -124,7 +123,7 @@ theorem TCB.stashTest_eq_true_iff (t : TCB) (rid : SeLe4n.ReplyId) :
 no thread but the holder. -/
 private theorem replyReadings_cancelBlind :
     TcbReadingCancelBlind (fun t : TCB => (t.ipcState, t.replyObject, t.pendingReceiveReply)) :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A busy reply's holder, cancelled, leaves the reply free** (seL4-MCS
 `cancelIPC(replyTCB)` running `reply_remove_tcb` or `reply_unlink`): the reply
@@ -174,7 +173,7 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
   -- The holder, blocked before the cancel.
   obtain ⟨tH, hTH, hNR⟩ : ∃ t, st.getTcb? holder = some t ∧ t.ipcState ≠ .ready := by
     rcases hShape with hc | ⟨-, hS, hCode⟩
-    · obtain ⟨t, ht, -, ep, rt, hb⟩ := hInv.replyCallerLinkage.1.2 rid r0 holder
+    · obtain ⟨t, ht, -, ep, hb⟩ := hInv.replyCallerLinkage.1.2 rid r0 holder
         ((SystemState.getReply?_eq_some_iff _ _ _).mp hR0) hc
       exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mpr ht, by rw [hb]; intro h; cases h⟩
     · rw [SystemState.replyStashedAt_of_linkIs st rid _ hCode] at hS
@@ -245,7 +244,7 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
     | none => rfl
     | some x =>
       exfalso
-      obtain ⟨tx, htx, hro, ep, rt, hb⟩ := hIF.replyCallerLinkage.1.2 rid r x
+      obtain ⟨tx, htx, hro, ep, hb⟩ := hIF.replyCallerLinkage.1.2 rid r x
         ((SystemState.getReply?_eq_some_iff _ _ _).mp hRF) hc
       have htx' := (SystemState.getTcb?_eq_some_iff _ _ _).mpr htx
       by_cases hx : x = holder

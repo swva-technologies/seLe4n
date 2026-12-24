@@ -339,32 +339,13 @@ theorem updatePrioritySource_donated_preserves_donor_schedContext
   exact SystemState.updateTcb_getSchedContext? st tid _ hExt scId
 
 /-- Helper: if a thread is in the run queue, remove it and re-insert at
-the effective priority (new base priority with PIP boost applied). This
-maintains correct run queue bucket placement.
-
-AI3-B (M-22): The insertion priority accounts for PIP boost. When a thread
-has an active `pipBoost`, the RunQueue placement uses
-`max(newPriority, pipBoost)` to ensure PIP-boosted threads retain elevated
-scheduling band after priority changes. Without this, a `setPriorityOp` on
-a PIP-boosted thread would drop it to the new base priority, causing
-priority inversion for the entire blocking chain. -/
+its new priority, which keeps the thread in the bucket its priority names. -/
 def migrateRunQueueBucketOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (newPriority : SeLe4n.Priority) (homeCore : Concurrency.CoreId) : SystemState :=
   if st.queuedOn homeCore tid then
-    -- AI3-B (M-22): Apply PIP boost to new priority.
-    -- AN10-B (DEF-AK7-F.reader.hygiene): `Priority.raisedBy` (`Prelude.lean`)
-    -- is the one reading of "a base raised by an inherited boost"; the base
-    -- here is the *new* priority rather than the thread's stored one, which is
-    -- exactly why the helper takes its base as a parameter.  A thread with no
-    -- TCB has no run-queue links (WS-ZA ZA4.5: they are TCB fields), so it is
-    -- on no queue and the requeue below leaves the state as it is; its
-    -- priority is the new one.
-    let effectivePrio := match st.getTcb? tid with
-      | some tcb => newPriority.raisedBy tcb.pipBoost
-      | none => newPriority
     -- The thread leaves its bucket and joins the tail of the new one through
     -- its TCB run-queue links (WS-ZA ZA4.5).
-    st.runRequeueOnCore homeCore tid effectivePrio
+    st.runRequeueOnCore homeCore tid newPriority
   else
     st
 

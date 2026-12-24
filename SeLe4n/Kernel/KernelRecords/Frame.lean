@@ -14,11 +14,9 @@ import SeLe4n.Kernel.Architecture.AsidPoolAssign
 /-!
 # The records every kernel entry carries, and the frame that keeps them
 
-WS-ZA ZA6.37.  Three invariants describe records the kernel keeps beside the
+WS-ZA ZA6.37.  Two invariants describe records the kernel keeps beside the
 objects they relate, and each reads a small view of the store:
 
-* the reply-waiter queues (`SystemState.replyWaitersConsistent`) read every
-  TCB's reply view (`TCB.replyView`);
 * the fault records (`SystemState.faultRecordParked`: a thread carrying a fault
   is fault-blocked or `.Inactive`) read every TCB's IPC state, thread state and
   whether it carries a fault;
@@ -30,7 +28,7 @@ objects they relate, and each reads a small view of the store:
   (`SystemState.physicalAddressWidthWithinBound`), so a map checked against the
   machine's own width keeps the bundle.
 
-`SystemState.kernelRecordsSound` is the four together.  A step that keeps every
+`SystemState.kernelRecordsSound` is the three together.  A step that keeps every
 slot's record view (`recordViewOf`), the ASID table and the machine's
 physical-address width keeps it
 (`RecordsFrame.preserves`), whatever else it writes: a CNode, an endpoint, a
@@ -49,13 +47,12 @@ open SeLe4n.Model
 -- §1  The views
 -- ============================================================================
 
-/-- What the carried records read of one TCB: its reply view, its IPC state, its
+/-- What the carried records read of one TCB: its IPC state, its
 thread state, whether it carries a fault, its two notification-queue links,
 which notification label coherence reads beside the IPC state, and its two
 endpoint-queue links, which the endpoint queue's link labels read (the links as
 their scalar codes). -/
 structure TcbRecordView where
-  reply : ReplyView
   ipc : ThreadIpcState
   state : ThreadState
   faulted : Bool
@@ -66,7 +63,7 @@ structure TcbRecordView where
 
 /-- A TCB's record view. -/
 def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
-  ⟨t.replyView, t.ipcState, t.threadState, t.pendingFault.isSome, t.ntfnPrevCode, t.ntfnNextCode,
+  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.ntfnPrevCode, t.ntfnNextCode,
     t.queuePrevCode, t.queueNextCode⟩
 
 /-- What the address-space records read of one VSpace root: its ASID, its
@@ -263,7 +260,7 @@ def _root_.SeLe4n.Model.SystemState.physicalAddressWidthWithinBound (st : System
 
 /-- **The records every kernel entry carries.** -/
 def _root_.SeLe4n.Model.SystemState.kernelRecordsSound (st : SystemState) : Prop :=
-  teardownWellFormed st ∧ st.replyWaitersConsistent ∧ st.faultRecordParked ∧
+  teardownWellFormed st ∧ st.faultRecordParked ∧
     st.physicalAddressWidthWithinBound
 
 /-- An address below the machine's width is below the bundle's bound. -/
@@ -292,43 +289,6 @@ theorem tcb_of_view {o : Option KernelObject} {v : TcbRecordView}
   | some o =>
     cases o <;> simp only [recordViewOf, Option.some.injEq, reduceCtorEq, Sum.inl.injEq] at h
     exact ⟨_, rfl, h⟩
-
-/-- A slot whose view is no TCB's holds no reply view: it holds a root, a
-notification or an endpoint. -/
-theorem objReplyView_none_of_view {o : Option KernelObject}
-    {v : RootView ⊕ NtfnRecordView ⊕ EndpointRecordView ⊕ AsidPool}
-    (h : recordViewOf o = some (.inr v)) : objReplyView o = none := by
-  cases o with
-  | none => cases h
-  | some o =>
-    cases o <;> simp only [recordViewOf, Option.some.injEq, reduceCtorEq] at h <;> rfl
-
-/-- The reply view of a slot is read off its record view. -/
-theorem objReplyView_eq_of_view {a b : Option KernelObject}
-    (h : recordViewOf a = recordViewOf b) : objReplyView a = objReplyView b := by
-  cases ha : recordViewOf a with
-  | none =>
-    have hb : recordViewOf b = none := h ▸ ha
-    have hNa : objReplyView a = none := by
-      cases a with
-      | none => rfl
-      | some o => cases o <;> simp_all [recordViewOf, objReplyView]
-    have hNb : objReplyView b = none := by
-      cases b with
-      | none => rfl
-      | some o => cases o <;> simp_all [recordViewOf, objReplyView]
-    rw [hNa, hNb]
-  | some v =>
-    rw [ha] at h
-    cases v with
-    | inl v =>
-      obtain ⟨ta, rfl, hva⟩ := tcb_of_view ha
-      obtain ⟨tb, rfl, hvb⟩ := tcb_of_view h.symm
-      have : ta.replyView = tb.replyView := by
-        have := congrArg TcbRecordView.reply (hva.trans hvb.symm); exact this
-      simp [objReplyView, this]
-    | inr r =>
-      rw [objReplyView_none_of_view ha, objReplyView_none_of_view h.symm]
 
 end KernelRecords
 
@@ -391,12 +351,6 @@ theorem getTcb?_view {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4
   obtain ⟨tcb, hT, hEq⟩ := KernelRecords.tcb_of_view hv.symm
   exact ⟨tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT, hEq⟩
 
-theorem replyViews {st st' : SystemState} (F : RecordsFrame st st') :
-    st'.replyViews = st.replyViews := by
-  funext k
-  unfold SystemState.replyViews SystemState.getObject?
-  exact KernelRecords.objReplyView_eq_of_view (F.views k)
-
 theorem rootViews {st st' : SystemState} (F : RecordsFrame st st') (k : SeLe4n.ObjId) :
     rootViewOf st'.objects[k]? = rootViewOf st.objects[k]? := by
   rw [rootViewOf_eq_bind, rootViewOf_eq_bind, F.views k]
@@ -416,7 +370,7 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsFrame st st')
   intro t tcb' hT hF
   obtain ⟨tcb, hT0, hv⟩ := F.getTcb?_view hT
   simp only [TCB.recordView, TcbRecordView.mk.injEq] at hv
-  obtain ⟨-, hIpc, hTs, hFl, -, -, -, -⟩ := hv
+  obtain ⟨hIpc, hTs, hFl, -, -, -, -⟩ := hv
   rw [← hIpc, ← hTs]
   exact h t tcb hT0 (hFl ▸ hF)
 
@@ -424,8 +378,7 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsFrame st st')
 theorem preserves {st st' : SystemState} (F : RecordsFrame st st')
     (h : st.kernelRecordsSound) : st'.kernelRecordsSound :=
   ⟨teardownWellFormed_of_rootViews F.invExt F.asid F.pools F.rootViews h.1,
-   SystemState.replyWaitersConsistent.of_views F.replyViews h.2.1,
-   F.faultRecordParked h.2.2.1, h.2.2.2.of_eq F.width⟩
+   F.faultRecordParked h.2.1, h.2.2.of_eq F.width⟩
 
 end RecordsFrame
 
@@ -494,22 +447,6 @@ theorem rootViewOf_eq_core_bind (o : Option KernelObject) :
   | none => rfl
   | some x => cases x <;> rfl
 
-/-- The reply view of a slot is read off its core view. -/
-theorem objReplyView_eq_of_coreView {a b : Option KernelObject}
-    (h : recordCoreViewOf a = recordCoreViewOf b) : objReplyView a = objReplyView b := by
-  cases a with
-  | none =>
-    cases b with
-    | none => rfl
-    | some y => cases y <;> simp_all [recordCoreViewOf, recordViewOf, objReplyView, recordCoreView]
-  | some x =>
-    cases b with
-    | none => cases x <;> simp_all [recordCoreViewOf, recordViewOf, objReplyView, recordCoreView]
-    | some y =>
-      cases x <;> cases y <;>
-        simp_all [recordCoreViewOf, recordViewOf, objReplyView, recordCoreView, TCB.recordView,
-          TcbRecordView.core]
-
 /-- **A step that keeps the kernel records' reads**: every slot's core view,
 the ASID table, the machine's physical-address width and the ASID pool table,
 with the store's invariant.  The frame of a write to a notification queue, an endpoint queue or
@@ -552,16 +489,10 @@ theorem getTcb?_view {st st' : SystemState} (F : RecordsCoreFrame st st') {t : S
 /-- The kernel records' reads of a thread are the core view's. -/
 theorem _root_.SeLe4n.Kernel.TcbRecordView.core_eq {x y : TCB}
     (h : x.recordView.core = y.recordView.core) :
-    x.replyView = y.replyView ∧ x.ipcState = y.ipcState ∧ x.threadState = y.threadState ∧
+    x.ipcState = y.ipcState ∧ x.threadState = y.threadState ∧
       x.pendingFault.isSome = y.pendingFault.isSome := by
   simp only [TCB.recordView, TcbRecordView.core, TcbRecordView.mk.injEq] at h
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
-
-theorem replyViews {st st' : SystemState} (F : RecordsCoreFrame st st') :
-    st'.replyViews = st.replyViews := by
-  funext k
-  unfold SystemState.replyViews SystemState.getObject?
-  exact objReplyView_eq_of_coreView (F.views k)
+  exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 theorem rootViews {st st' : SystemState} (F : RecordsCoreFrame st st') (k : SeLe4n.ObjId) :
     rootViewOf st'.objects[k]? = rootViewOf st.objects[k]? := by
@@ -581,7 +512,7 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsCoreFrame st st')
     (h : st.faultRecordParked) : st'.faultRecordParked := by
   intro t tcb' hT hF
   obtain ⟨tcb, hT0, hv⟩ := F.getTcb?_view hT
-  obtain ⟨-, hIpc, hTs, hFl⟩ := TcbRecordView.core_eq hv
+  obtain ⟨hIpc, hTs, hFl⟩ := TcbRecordView.core_eq hv
   rw [← hIpc, ← hTs]
   exact h t tcb hT0 (hFl ▸ hF)
 
@@ -589,8 +520,7 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsCoreFrame st st')
 theorem preserves {st st' : SystemState} (F : RecordsCoreFrame st st')
     (h : st.kernelRecordsSound) : st'.kernelRecordsSound :=
   ⟨teardownWellFormed_of_rootViews F.invExt F.asid F.pools F.rootViews h.1,
-   SystemState.replyWaitersConsistent.of_views F.replyViews h.2.1,
-   F.faultRecordParked h.2.2.1, h.2.2.2.of_eq F.width⟩
+   F.faultRecordParked h.2.1, h.2.2.of_eq F.width⟩
 
 end RecordsCoreFrame
 
@@ -917,12 +847,9 @@ theorem of_agreeOffReleaseLinks {st st' : SystemState}
       first | rfl | assumption) : RecordsFrame st st' :=
   ⟨views_of_erasure erasure_release h, hA, hInv, hW⟩
 
-/-- Two slots agreeing off the run links, with the same reply view, have the same
-record view: the run links clear the reply links, so the reply view is read on
-its own. -/
+/-- Two slots agreeing off the run links have the same record view. -/
 theorem view_of_runLinks {a b : Option KernelObject}
-    (hw : a.map KernelObject.withoutRunLinks = b.map KernelObject.withoutRunLinks)
-    (hr : objReplyView a = objReplyView b) : recordViewOf a = recordViewOf b := by
+    (hw : a.map KernelObject.withoutRunLinks = b.map KernelObject.withoutRunLinks) : recordViewOf a = recordViewOf b := by
   cases a <;> cases b <;>
     simp only [Option.map_none, Option.map_some, Option.some.injEq, reduceCtorEq] at hw ⊢
   all_goals try rfl
@@ -933,10 +860,9 @@ theorem view_of_runLinks {a b : Option KernelObject}
         KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at hw ⊢ <;>
       first | rfl | (subst hw; rfl) | skip
     rename_i t t'
-    simp only [objReplyView, Option.some.injEq] at hr
     show some (Sum.inl t.recordView) = some (Sum.inl t'.recordView)
     unfold TCB.recordView
-    rw [hr, TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
+    rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
       TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrevCode hw,
@@ -945,14 +871,10 @@ theorem view_of_runLinks {a b : Option KernelObject}
       TCB.proj_eq_of_withoutRunLinks_eq TCB.queueNextCode hw]
 
 theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
-    (hR : st'.replyViews = st.replyViews)
     (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)
     (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
-      first | rfl | assumption) : RecordsFrame st st' := by
-  refine ⟨fun k => view_of_runLinks (h k) ?_, hA, hInv, hW⟩
-  have := congrFun hR k
-  unfold SystemState.replyViews SystemState.getObject? at this
-  exact this
+      first | rfl | assumption) : RecordsFrame st st' :=
+  ⟨fun k => view_of_runLinks (h k), hA, hInv, hW⟩
 
 end RecordsFrame
 
@@ -963,28 +885,28 @@ end RecordsFrame
 /-- **An IPC state a fault record may sit on**: blocked on a call, or in a
 reply. -/
 def ipcParked (s : ThreadIpcState) : Prop :=
-  (∃ e, s = .blockedOnCall e) ∨ (∃ e r, s = .blockedOnReply e r)
+  (∃ e, s = .blockedOnCall e) ∨ (∃ e, s = .blockedOnReply e)
 
 @[simp] theorem ipcParked_ready : ¬ ipcParked .ready := by
-  rintro (⟨_, h⟩ | ⟨_, _, h⟩) <;> cases h
+  rintro (⟨_, h⟩ | ⟨_, h⟩) <;> cases h
 
 @[simp] theorem ipcParked_blockedOnCall (e : SeLe4n.ObjId) : ipcParked (.blockedOnCall e) :=
   .inl ⟨e, rfl⟩
 
-@[simp] theorem ipcParked_blockedOnReply (e : SeLe4n.ObjId) (r : Option SeLe4n.ThreadId) :
-    ipcParked (.blockedOnReply e r) :=
-  .inr ⟨e, r, rfl⟩
+@[simp] theorem ipcParked_blockedOnReply (e : SeLe4n.ObjId) :
+    ipcParked (.blockedOnReply e) :=
+  .inr ⟨e, rfl⟩
 
 @[simp] theorem ipcParked_blockedOnSend (e : SeLe4n.ObjId) : ¬ ipcParked (.blockedOnSend e) := by
-  rintro (⟨_, h⟩ | ⟨_, _, h⟩) <;> cases h
+  rintro (⟨_, h⟩ | ⟨_, h⟩) <;> cases h
 
 @[simp] theorem ipcParked_blockedOnReceive (e : SeLe4n.ObjId) :
     ¬ ipcParked (.blockedOnReceive e) := by
-  rintro (⟨_, h⟩ | ⟨_, _, h⟩) <;> cases h
+  rintro (⟨_, h⟩ | ⟨_, h⟩) <;> cases h
 
 @[simp] theorem ipcParked_blockedOnNotification (n : SeLe4n.ObjId) :
     ¬ ipcParked (.blockedOnNotification n) := by
-  rintro (⟨_, h⟩ | ⟨_, _, h⟩) <;> cases h
+  rintro (⟨_, h⟩ | ⟨_, h⟩) <;> cases h
 
 /-- **A thread a fault record may sit on**: `.Inactive`, or blocked on a call or
 in a reply (`SystemState.faultRecordParked` reads it of every thread carrying a
@@ -1030,7 +952,7 @@ theorem of_coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') :
     FaultsStayParked st st' :=
   of_fields fun _ _ hT _ => by
     obtain ⟨tcb, hT0, hv⟩ := F.getTcb?_view hT
-    obtain ⟨-, hi, hs, hf⟩ := TcbRecordView.core_eq hv
+    obtain ⟨hi, hs, hf⟩ := TcbRecordView.core_eq hv
     exact ⟨tcb, hT0, hf, hs, hi⟩
 
 theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : FaultsStayParked st st' :=
@@ -1040,8 +962,7 @@ end FaultsStayParked
 
 /-- **A step that keeps the address-space records and leaves every fault record
 parked**: the frame of a write that moves a thread's IPC state or fault record
-(an IPC arm, a cancellation, the suspend, the resume).  With the reply-waiter
-queues carried by the arm's own theorem it is a `RecordsStage`
+(an IPC arm, a cancellation, the suspend, the resume).  It is a `RecordsStage`
 (`RecordsStage.of_step`). -/
 structure RecordsStep (st st' : SystemState) : Prop where
   rootViews : ∀ k : SeLe4n.ObjId, rootViewOf st'.objects[k]? = rootViewOf st.objects[k]?
@@ -1082,17 +1003,16 @@ theorem rootViews_of_mappingFactsKept {st st' : SystemState} (h : st.mappingFact
   · rw [e]
   · rw [hp, hq]; simp only [rootViewOf, Option.bind_some, hm]
 
-/-- The records carried across the step, given the reply-waiter queues. -/
+/-- The records carried across the step. -/
 theorem preserves {st st' : SystemState} (S : RecordsStep st st')
-    (hRW : st.replyWaitersConsistent → st'.replyWaitersConsistent)
     (h : st.kernelRecordsSound) : st'.kernelRecordsSound :=
-  ⟨teardownWellFormed_of_rootViews S.invExt S.asid S.pools S.rootViews h.1, hRW h.2.1,
-   S.faults.preserves h.2.2.1, h.2.2.2.of_eq S.width⟩
+  ⟨teardownWellFormed_of_rootViews S.invExt S.asid S.pools S.rootViews h.1,
+   S.faults.preserves h.2.1, h.2.2.of_eq S.width⟩
 
 end RecordsStep
 
-theorem RecordsStage.of_step {st st' : SystemState} (S : RecordsStep st st')
-    (hRW : st.replyWaitersConsistent → st'.replyWaitersConsistent) : RecordsStage st st' :=
-  S.preserves hRW
+theorem RecordsStage.of_step {st st' : SystemState} (S : RecordsStep st st') :
+    RecordsStage st st' :=
+  S.preserves
 
 end SeLe4n.Kernel

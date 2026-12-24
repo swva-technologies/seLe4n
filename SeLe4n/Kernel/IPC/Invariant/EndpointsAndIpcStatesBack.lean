@@ -17,7 +17,7 @@ WS-SX SX36.1.  `EndpointsAndIpcStatesBack st st'`: every endpoint of `st'` is
 one of `st`'s, and every thread of `st'` was a thread of `st` with the same IPC
 state.  It is reflexive and transitive, it carries `queueHeadBlockedConsistent`
 and a thread's `.ready` forward, and every step of a reply after its reply leg
-keeps it: the donation return, the priority-inheritance walk, the capability
+keeps it: the donation return, the capability
 transfer, the caller's answer and the nothing-received outcome.  So a reply
 whose receive capability is refused after it leaves a state the capability
 fault's delivery can read.
@@ -150,8 +150,7 @@ theorem applyReplyDonationOnCore_endpointsAndIpcStatesBack {st st' : SystemState
 /-- **A whole cross-core reply keeps the endpoint heads blocked and keeps
 every `.ready` thread `.ready`**: the reply leg makes only its target `.ready`
 (`endpointReplyOnCore_preserves_queueHeadBlockedConsistent`), and the donation
-return and the priority-inheritance reversion write no endpoint and no IPC
-state. -/
+return writes no endpoint and no IPC state. -/
 theorem endpointReplyCrossCoreDispatch_receiveLegFacts {replier target t : SeLe4n.ThreadId}
     {keep : Bool}
     {msg : IpcMessage} {c : CoreId} {st st' : SystemState}
@@ -265,8 +264,8 @@ theorem replyTransferOnCoreChecked_receiveLegFacts {ctx : LabelingContext}
 
 
 /-- **A whole cross-core reply adds no endpoint**: the reply leg writes none
-(`endpointReplyOnCore_endpoint_backward`), and the donation return and the
-priority-inheritance reversion write no endpoint. -/
+(`endpointReplyOnCore_endpoint_backward`), and the donation return writes
+no endpoint. -/
 theorem endpointReplyCrossCoreDispatch_endpoint_backward {replier target : SeLe4n.ThreadId}
     {keep : Bool} {msg : IpcMessage} {c : CoreId} {st st' : SystemState}
     {sgi : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
@@ -372,8 +371,7 @@ theorem EndpointsAndIpcStatesBack.of_objectsAgreeOffRunLinks {st st' : SystemSta
         | exact TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE⟩⟩
 
 /-- **The nothing-received outcome writes no endpoint and no IPC state**: the
-holder's deschedule keeping the current slot moves only run-queue links, and the
-priority-inheritance walk writes neither. -/
+holder's deschedule keeping the current slot moves only run-queue links. -/
 theorem replyRecvNothingReceived_endpointsAndIpcStatesBack (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (S : SystemState)
     (hInv : S.objects.invExt) :

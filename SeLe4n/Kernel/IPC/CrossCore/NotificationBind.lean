@@ -268,8 +268,8 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
           (endpointQueueRemoveDual_timeoutBudgetFrame st p.2 epId true t hObjInv hRemove)
           hAllBudgetsNone
       have hNotReply1 : ∀ (tcb : TCB), p.2.objects[t.toObjId]? = some (.tcb tcb) →
-          ∀ ep rt, tcb.ipcState ≠ .blockedOnReply ep rt := by
-        intro tcb hTcb ep rt hEq
+          ∀ ep, tcb.ipcState ≠ .blockedOnReply ep := by
+        intro tcb hTcb ep hEq
         rw [hTidPost] at hTcb
         obtain rfl : tcb = tcbPost := (KernelObject.tcb.inj (Option.some.inj hTcb)).symm
         rw [hStatePost] at hEq

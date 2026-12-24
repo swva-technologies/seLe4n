@@ -1201,8 +1201,7 @@ theorem replyRecvTransferStoppedState_cases (epId : SeLe4n.ObjId) (tid : SeLe4n.
 state** (WS-SX SX34): a reflexive, transitive relation that each leg the
 composite runs before it stops keeps on a well-formed object table -- the
 reply leg, the pop, the reply's capability transfer, the caller's answer, the
-receiver's context return, a placement deschedule and the priority-inheritance
-walk -- holds from the state handed in to the state a refused reply-receive
+receiver's context return, and a placement deschedule -- holds from the state handed in to the state a refused reply-receive
 transition reports.  Each family states its own legs and this composes them.
 The receive leg is not among them: a refused receive leg reports the state the
 receive was handed, so a refused reply-receive commits none of it. -/

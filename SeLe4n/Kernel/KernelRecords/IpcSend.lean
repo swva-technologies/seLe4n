@@ -8,7 +8,17 @@
 -/
 
 import SeLe4n.Kernel.KernelRecords.IpcPrimitives
-import SeLe4n.Kernel.IPC.CrossCore.ReplyWaitersDispatch
+import SeLe4n.Kernel.Lifecycle.Invariant.CancellationQueueShape
+import SeLe4n.Kernel.IPC.CrossCore.Cancellation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
+import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
+import SeLe4n.Kernel.IPC.CrossCore.Fault
+import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation
+import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 
 /-!
 # The send keeps the records
@@ -46,7 +56,7 @@ theorem RecordsCoreFrame.notParked {st st' : SystemState} (F : RecordsCoreFrame 
     {t : SeLe4n.ThreadId} (h : ∀ x, st.getTcb? t = some x → ¬ ipcParked x.ipcState) :
     ∀ x, st'.getTcb? t = some x → ¬ ipcParked x.ipcState := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
-  rw [← (TcbRecordView.core_eq hv).2.1]; exact h y hy
+  rw [← (TcbRecordView.core_eq hv).1]; exact h y hy
 
 namespace RecordsStep
 

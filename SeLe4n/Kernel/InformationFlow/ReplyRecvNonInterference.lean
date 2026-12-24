@@ -30,9 +30,8 @@ answers, so that caller is hidden with the receiver.
   shrink), and the thread holding it carries the context's label under equal
   binding labels.
 * **The post-receive donation** (`replyRecvPostReceiveDonation`): the holder's
-  deschedule, the lend of the dequeued `Call`'s own context to the receiver,
-  and the inheritance revert from the recorded server, the answered caller's
-  blocking server, hidden by the blocking-chain labelling.
+  deschedule, and the lend of the dequeued `Call`'s own context to the
+  receiver.
 * **The composite** (`endpointReplyRecvAnsweringOnCore`): the reply leg, the
   pop, the reply's capability transfer, the caller's answer, seL4-MCS's return,
   the receive leg with its transfer, the post-receive donation and the priority
@@ -139,12 +138,11 @@ theorem applyRendezvousCallDonation_preserves_projection {st st' : SystemState}
   · cases h
 
 /-- **The post-receive donation (`replyRecvPostReceiveDonation`) is invisible**
-at a hidden receiver, a hidden dequeued thread, a hidden recorded server and a
+at a hidden receiver, a hidden dequeued thread and a
 hidden holder, with the context the dequeued thread lends: the holder's deschedule
-(`descheduleAtPlacement`, run-queue links alone), the lend of the dequeued
+(`descheduleAtPlacement`, run-queue links alone), then the lend of the dequeued
 `Call`'s own context (`applyRendezvousCallDonation_preserves_projection`, read
-across the deschedule, which keeps every binding), then the inheritance walk
-from the recorded server. -/
+across the deschedule, which keeps every binding). -/
 theorem replyRecvPostReceiveDonation_preserves_projection
     {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
@@ -258,18 +256,12 @@ it):
   `replyRecvReceiveLegHidden`;
 - the post-receive donation (`replyRecvPostReceiveDonation_preserves_projection`):
   the holder the pop reported, the dequeued thread (the receiver or the send
-  queue's head) with the context it lends, read back across the leg, and the
-  recorded server, the answered caller's blocking server;
-- the priority hand-off, a walk from the hidden receiver. -/
+  queue's head) with the context it lends, read back across the leg. -/
 theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     {answer : Option Architecture.FaultReplyOutcome} {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
     {summary : CapTransferSummary} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true)
@@ -285,11 +277,6 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   have hCH := threadHigh_of_flowsTo hFlow hReceiverHigh
   have hCO := hValid.coherenceImpliesObjectHigh observer prevCaller hCH
   have hCoh := hValid.coherenceImpliesObjectHigh observer
-  have hServerHigh : threadObservable ctx observer ((recordedReplyServer? st prevCaller).getD tid)
-      = false := by
-    cases hS : recordedReplyServer? st prevCaller with
-    | none => exact hReceiverHigh
-    | some s => exact hBlockingChainHigh st prevCaller s hCH (recordedReplyServer?_blockingServer hS)
   have A := LendersFrame.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := msg)
     (c := c) hObjInv
   have hP1 := endpointReplyOnCore_preserves_projection (replier := tid) (msg := msg) (c := c)
@@ -405,10 +392,6 @@ theorem replyRecvTransferOnCore_preserves_projection {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
     {summary : CapTransferSummary} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true)
@@ -423,7 +406,7 @@ theorem replyRecvTransferOnCore_preserves_projection {epId : SeLe4n.ObjId}
     (h : replyRecvTransferOnCore epId tid rid prevCaller label msg grant c st =
       .ok (summary, st')) :
     projectState ctx observer st' = projectState ctx observer st :=
-  endpointReplyRecvAnsweringOnCore_preserves_projection hValid hBlockingChainHigh hReceiverHigh
+  endpointReplyRecvAnsweringOnCore_preserves_projection hValid hReceiverHigh
     hG hFlow hC hReplyTransfer hLegH hQ hLend hObjInv hIdx (replyRecvTransferOnCore_ok h).2
 
 /-- **The reply-receive that completes a signal (`replyRecvCompletesSignalArm`)
@@ -436,10 +419,6 @@ the equal binding labels the reply carries. -/
 theorem replyRecvCompletesSignalArm_preserves_projection {tid prevCaller : SeLe4n.ThreadId}
     {label : Nat} {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
@@ -450,7 +429,7 @@ theorem replyRecvCompletesSignalArm_preserves_projection {tid prevCaller : SeLe4
     (h : replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨st1, h1, h2⟩ := replyRecvCompletesSignalArm_split h
-  have hP1 := replyTransferOnCoreChecked_preserves_projection hValid hBlockingChainHigh
+  have hP1 := replyTransferOnCoreChecked_preserves_projection hValid
     hReceiverHigh hFlow hTransfer hObjInv hIdx hLend hLink h1
   have L := LendersStep.replyTransferOnCoreChecked (ctx := ctx) hObjInv hLink h1
   rcases h2 with rfl | ⟨hSig, -, h3⟩
@@ -512,10 +491,6 @@ caller is hidden with the receiver. -/
 theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {gate : SyscallGate} {cap : Capability}
     {epId : SeLe4n.ObjId} {st st' : SystemState} (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hId : decoded.syscallId = .replyRecv) (hT : cap.target = .object epId)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (H : ReplyRecvArmHidden ctx observer decoded gate tid epId ec st)
@@ -560,7 +535,7 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
       simp only [Bool.and_eq_true] at hAns
       exact hAns.1
     split at h
-    · exact replyRecvCompletesSignalArm_preserves_projection hValid hBlockingChainHigh
+    · exact replyRecvCompletesSignalArm_preserves_projection hValid
         hReceiverHigh hFlow (H.replyTransfer rid prevCaller replyBadge replyGrant hRes) hObjInv hIdx
         hLend hLink h
     · split at h
@@ -570,7 +545,7 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
         have hI := endpointReplyRecvOnCore_preserves_objects_invExt _ _ _ _ _ _ _ _ _ _ hObjInv
           (replyRecvTransferOnCore_ok hX).2
         rw [stageDeliveredMessage_preserves_projection ctx observer stX tid _ hI]
-        exact replyRecvTransferOnCore_preserves_projection hValid hBlockingChainHigh hReceiverHigh
+        exact replyRecvTransferOnCore_preserves_projection hValid hReceiverHigh
           hG hFlow (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes)
           (H.replyTransfer rid prevCaller replyBadge replyGrant hRes)
           (H.replyRecvLeg rid prevCaller replyBadge replyGrant hRes) hQ hLend hObjInv hIdx hX

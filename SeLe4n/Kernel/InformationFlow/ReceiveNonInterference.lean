@@ -210,7 +210,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
             · rw [if_pos hAlias] at hStep; cases hStep
             rw [if_neg hAlias] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender
-                (.blockedOnReply endpointId (some receiver)) none with
+                (.blockedOnReply endpointId) none with
             | error e => rw [hIpc] at hStep; cases hStep
             | ok st2 =>
               rw [hIpc] at hStep
@@ -239,8 +239,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
                   | ok st3 =>
                     rw [hPend] at hStep
                     cases hStep
-                    rw [linkReplyWaiter_preserves_projection,
-                        storeTcbIpcStateAndMessage_preserves_projection ctx observer stLinked st3
+                    rw [storeTcbIpcStateAndMessage_preserves_projection ctx observer stLinked _
                         receiver .ready _ hReceiverObjHigh hObjInvLink hPend,
                         hProjLink, hProjIpc, hProjPop]
           · rw [if_neg hLk] at hStep
