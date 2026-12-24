@@ -4043,7 +4043,7 @@ def lockSet_tcbResume (callerTid : ThreadId)
 /-- WS-SM SM3.B.3: `lockSet` for `tcbSetPriority`.
 
 Audit-pass-6 (P1 closure for chatgpt-codex-connector review on PR #793):
-`SchedContext.PriorityManagement.setPriorityOp` calls
+`SchedContext.PriorityManagement.setPriorityOnCore` calls
 `updatePrioritySource st tid targetTcb newPriority` which dispatches
 on `targetTcb.schedContextBinding`:
 
@@ -4092,7 +4092,7 @@ def lockSet_tcbSetPriority (callerTid authorityTid : ThreadId)
 /-- WS-SM SM3.B.3: `lockSet` for `tcbSetMCPriority`.
 
 Audit-pass-6 (P1 closure for chatgpt-codex-connector review on PR #793):
-`SchedContext.PriorityManagement.setMCPriorityOp` always writes the
+`SchedContext.PriorityManagement.setMCPriorityOnCore` always writes the
 target TCB's `maxControlledPriority` field (covered by
 `tcbLock targetTcbTid .write` in the base).  In the priority-capping
 branch (when the target's current priority exceeds `newMCP`), it then

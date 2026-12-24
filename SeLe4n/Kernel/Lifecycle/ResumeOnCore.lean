@@ -42,8 +42,7 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReady restoreToReadyStaging
 -- SM5.F.6 — resumeThreadOnCore (the complete per-core resume)
 -- ============================================================================
 --
--- `resumeThreadOnCore` (the per-core analogue of
--- `resumeThread`) validates the target is `.Inactive`, sets
+-- `resumeThreadOnCore` validates the target is `.Inactive`, sets
 -- `threadState := .Restart` (WS-SX SX4, seL4's `restart`), enqueues on the home
 -- core, and returns the cross-core `.reschedule` SGI for a remote resume.
 
@@ -218,8 +217,7 @@ theorem resumeThreadOnCore_preserves_objects_invExt (st : SystemState) (vtid : S
     subst hst'
     exact hmidInv
 
-/-- WS-SM SM5.F.6: resume of a non-`.Inactive` TCB is rejected with `illegalState`
-(parity with `resumeThread`). -/
+/-- WS-SM SM5.F.6: resume of a non-`.Inactive` TCB is rejected with `illegalState`. -/
 theorem resumeThreadOnCore_rejects_non_inactive (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (ec : CoreId) (tcb : TCB)
     (hGet : st.getTcb? vtid.val = some tcb)

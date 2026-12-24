@@ -104,7 +104,7 @@ structure TCB where
 
       L-12/AH5-C: **Design rationale — maximally permissive MCP default**.
       Default `0xFF` (255) allows any priority to be assigned without MCP
-      restriction. This is safe because `setPriorityOp` (PriorityManagement.lean)
+      restriction. This is safe because `setPriorityOnCore` (PriorityManagementPerCore.lean)
       enforces `newPrio ≤ caller.mcp` at the operation level — the target's own
       MCP is irrelevant to the authority check.
 

@@ -345,15 +345,6 @@ root = "tests.PerCoreSchedulerStateSuite"
 name = "scheduler_invariant_per_core_suite"
 root = "tests.SchedulerInvariantPerCoreSuite"
 
-# WS-SM SM4.C audit-pass-4 — per-operation per-core preservation test suite.
-# Surface anchors + elaboration-time witness for the 5 per-op per-core
-# preservation theorems (`schedule`, `handleYield`, `timerTick`,
-# `switchDomain`, `scheduleDomain` each preserve `schedulerInvariant_smp`)
-# + the `chooseThread` base-aggregate bridge.  Tier-2 + Tier-3 wired.
-[[lean_exe]]
-name = "scheduler_invariant_per_core_preservation_suite"
-root = "tests.SchedulerInvariantPerCorePreservationSuite"
-
 # WS-SM SM4.D — Cross-subsystem per-core invariant migration test suite.
 # Surface anchors + elaboration-time witnesses + runtime assertions for the
 # per-core IPC↔scheduler coherence predicates, the capability no-stale-ref

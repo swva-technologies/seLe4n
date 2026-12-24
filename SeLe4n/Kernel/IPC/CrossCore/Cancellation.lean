@@ -44,7 +44,7 @@ lock-set discipline:
   followed by the placement deschedule + remote poke — definitionally
   `descheduleThread` on the reclaim-complete teardown
   (`cancelIpcBlockingOnCore_eq_reclaimed_deschedule`).  This is the G2+G4+G7 slice
-  of `suspendThread` generalised across cores: on a single core G4's
+  of the suspend, across cores: on a single core G4's
   `removeRunnable` is bootCore-pinned and G7 reschedules locally; across cores
   the deschedule must target the core the victim is actually on and an
   actively-running remote victim must be interrupted.  The footprint is
@@ -377,7 +377,7 @@ theorem descheduleThread_independent_of_other_core
 -- in the `SeLe4n.Kernel` namespace — so every reference in the tree is untouched.
 --
 -- The move is this project's *a shared answer must be reachable from every asker*
--- rule, not tidying.  The single-core `Lifecycle.Suspend.suspendThread`'s G2 needs
+-- rule, not tidying.  A suspend declared in `Lifecycle/Suspend.lean` needed
 -- the reclaim-complete teardown and could not see it: this module **imports**
 -- `Lifecycle/Suspend.lean`, so the second asker reached for the bare teardown and
 -- the holder strand WS-OD OD1.7 exists to prevent was reachable on it.  When a
@@ -2464,8 +2464,7 @@ fully correct across the core boundary:
    `cancelIpcBlocking` teardown's (endpoint/notification dequeue, reply-link
    consume, TCB IPC-field clear) off the run-queue links the deschedules
    rewrite (WS-ZA ZA4.5), so every single-core teardown theorem
-   (e.g. `cancelIpcBlocking_preserves_objects_invExt` and the
-   `suspendThread_transientWindowInvariant` shape) transports to the
+   (e.g. `cancelIpcBlocking_preserves_objects_invExt`) transports to the
    cross-core composite unchanged.
 
 Until RR8.6 the placed core was the victim's *home* (`determineTargetCore`),
@@ -3153,11 +3152,10 @@ theorem suspendRescheduleOnCore_local_no_sgi (st st' : SystemState)
       exact absurd (by simp [hLocal]) hNotLocal
   · injection h with h; injection h with h1 h2; exact h2.symm
 
-/-- WS-SM SM6.E (live wiring): the **complete** per-core suspend — the
-cross-core analogue of `suspendThread`, exactly as `resumeThreadOnCore`
-(SM5.F.6) is the cross-core analogue of `resumeThread`.
+/-- WS-SM SM6.E (live wiring): the **complete** per-core suspend, seL4's
+`suspend`.
 
-The single-core G1–G7 pipeline generalised across cores:
+The G1–G7 pipeline across cores:
 
 * **G1** — TCB lookup + `.Inactive` rejection (unchanged).
 * **G4-precapture (WS-RR RR8.6)** — the core the state **places** the victim
@@ -3204,7 +3202,7 @@ The single-core G1–G7 pipeline generalised across cores:
     — the same SGI the diff seam re-derives (`crossCoreSgiBody`'s SM6.E
     descheduled-current rule) on the generic syscall path.
 
-Errors mirror `suspendThread`: `invalidArgument` for a non-TCB target,
+The only error is `invalidArgument` for a non-TCB target,
 decided before any write; an already-`.Inactive` thread is suspended with
 nothing written and no SGI, as seL4's `suspend` leaves it.
 No later step refuses (`suspendThreadOnCore_total`): seL4's `suspend` never
@@ -3213,13 +3211,12 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
-  -- AK7-clean: every TCB read goes through the typed `getTcb?` accessor
-  -- (unlike the single-core `suspendThread`'s raw G1/G6 lookups —
-  -- `resumeThreadOnCore`'s reader discipline, mirrored).
+  -- AK7-clean: every TCB read goes through the typed `getTcb?` accessor,
+  -- as in `resumeThreadOnCore`.
   match st.getTcb? tid with
   | some tcb =>
     -- WS-SX SX4: seL4's `suspend` of a thread already `Inactive` succeeds
-    -- and changes nothing (see `suspendThread`).
+    -- and changes nothing.
     if tcb.threadState == .Inactive then .ok (st, none)
     else
       -- G4-precapture (WS-RR RR8.6): the core the state PLACES the victim on,
@@ -3248,9 +3245,8 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- removal and the running-core removal that used to stand here.
       let st := descheduleAt st tid placed
       let st := clearPendingStateValid st vtid
-      -- G6 (`v0.35.72`): the typed in-place rewrite -- the single-core
-      -- `suspendThread`'s G6 since `v0.35.64`, and the identity on an absent
-      -- thread, exactly as the raw store's own match was.
+      -- G6 (`v0.35.72`): the typed in-place rewrite, the identity on an
+      -- absent thread.
       let st := st.updateTcb tid fun t => { t with threadState := .Inactive }
       -- G6a (WS-ZA ZA6.33): seL4-MCS's `tcbReleaseRemove`: the context the
       -- victim runs on leaves the release queue that holds it.  The victim
@@ -3377,7 +3373,7 @@ theorem suspendRescheduleOnCore_preserves_objects_invExt (st st' : SystemState)
   · exact handleRescheduleSgiOnCore_preserves_objects_invExt st ec st' hInv hH
 
 /-- WS-SM SM6.E: a target that does not resolve to a TCB is rejected with
-`invalidArgument`, exactly as `suspendThread`. -/
+`invalidArgument`. -/
 theorem suspendThreadOnCore_rejects_absent (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (ec : CoreId)
     (hGet : st.getTcb? vtid.val = none) :
@@ -3385,7 +3381,7 @@ theorem suspendThreadOnCore_rejects_absent (st : SystemState)
   simp only [suspendThreadOnCore, hGet]
 
 /-- WS-SX SX4: an already-`.Inactive` victim is suspended with nothing written
-and no SGI, exactly as `suspendThread` and seL4's `suspend` leave it. -/
+and no SGI, exactly as seL4's `suspend` leaves it. -/
 theorem suspendThreadOnCore_of_inactive (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (ec : CoreId) (tcb : TCB)
     (hGet : st.getTcb? vtid.val = some tcb)

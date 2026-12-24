@@ -148,7 +148,7 @@ def frozenStateAgrees (fs : FrozenSystemState) (ls : SystemState) : Bool :=
   --
   -- The subject is the priority buckets, because that is what *selection* reads:
   -- `frozenChooseThread` folds over its `byPriority` buckets and the live
-  -- `chooseThread` over the run queue's buckets (`atPriority`), so two states whose buckets agree can select the same
+  -- `chooseThreadEffectiveOnCore` over the run queue's buckets (`atPriority`), so two states whose buckets agree can select the same
   -- threads.  `membership` is deliberately not compared -- a `FrozenSet` is a
   -- key-presence map with `Unit` values, so frozen membership cannot change at
   -- all, and `frozenSchedule`'s own docstring records it as a read-only record

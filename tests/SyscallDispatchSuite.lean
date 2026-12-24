@@ -34,7 +34,7 @@ WS-RC R2 wires through `syscallEntryChecked`:
   `SystemState` into `kernelStateRef`; subsequent
   `getKernelState` reads observe it.
 - `suspendThreadInner` bridges the FFI `tid : UInt64` argument
-  through to `Kernel.Lifecycle.Suspend.suspendThread` via the
+  through to `Kernel.Lifecycle.Suspend.suspendThreadOnCore` via the
   IO.Ref and returns the encoded `KernelError` discriminant.
 - The pure `syscallDispatchFromAbi` (driven through the local
   `dispatchViaRef` bridge, the shape the live export's atomic step has
@@ -434,7 +434,7 @@ private def sd023_suspendThreadInner_sentinel : IO Unit := do
     (result == KernelError.toUInt32 (.invalidArgument 0))
     "suspendThreadInner of the sentinel must return InvalidArgument"
   -- The state must be unchanged because the sentinel branch never
-  -- invokes `suspendThread`.
+  -- invokes `suspendThreadOnCore`.
   let st' ← getKernelState
   let oid : SeLe4n.ObjId := ⟨6⟩
   match st'.objects[oid]? with

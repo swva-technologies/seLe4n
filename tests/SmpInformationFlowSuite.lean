@@ -253,7 +253,6 @@ set_option maxRecDepth 8192
 #check @observableSlotsConfinedToCore_refl
 #check @observableSlotsConfinedToCore_trans
 #check @observableSlotsConfinedToCore_of_scheduler_machine_eq
-#check @observableSlotsConfinedToCore_of_scheduler_regs_eq
 #check @observableSlotsConfinedToCore_of_eq
 #check sharedViewUnchanged
 #check @sharedViewUnchanged_refl
@@ -286,14 +285,6 @@ set_option maxRecDepth 8192
 #check @ensureRunnable_confinedToBootCore
 #check @removeRunnable_confinedToBootCore
 #check @setCurrentThread_confinedToBootCore
-#check @saveOutgoingContext_confinedToCore
-#check @restoreIncomingContext_confinedToBootCore
-#check @machineTick_confinedToCore
-#check @setRunQueueBootCore_confinedToBootCore
-#check @chooseThread_confinedToCore
-#check @schedule_confinedToBootCore
-#check @handleYield_confinedToBootCore
-#check @timerTick_confinedToBootCore
 #check @storeTcbIpcState_fromTcb_confinedToCore
 #check @storeTcbIpcStateAndMessage_fromTcb_confinedToCore
 #check @notificationSignal_confinedToBootCore
@@ -324,14 +315,12 @@ set_option maxRecDepth 8192
 #check @revokeService_confinedToCore
 #check @revokeServiceChecked_confinedToCore
 #check @serviceQueryStaged_confinedToCore
-#check @nonInterference_perCore_chooseThread
 #check @nonInterference_perCore_endpointSendDual
 #check @nonInterference_perCore_cspaceMint
 #check @nonInterference_perCore_cspaceRevoke
 #check @nonInterference_perCore_notificationSignal
 #check @nonInterference_perCore_notificationWait
 #check @nonInterference_perCore_cspaceInsertSlot
-#check @nonInterference_perCore_schedule
 #check @nonInterference_perCore_vspaceMapPage
 #check @nonInterference_perCore_vspaceUnmapPage
 #check @nonInterference_perCore_vspaceLookup
@@ -349,8 +338,6 @@ set_option maxRecDepth 8192
 #check @nonInterference_perCore_storeTcbIpcStateAndMessage
 #check @nonInterference_perCore_storeTcbQueueLinks
 #check @nonInterference_perCore_cspaceMutate
-#check @nonInterference_perCore_handleYield
-#check @nonInterference_perCore_timerTick
 #check @nonInterference_perCore_syscallDecodeError
 #check @nonInterference_perCore_registerServiceChecked
 #check @nonInterference_perCore_revokeServiceChecked
@@ -589,6 +576,8 @@ set_option maxRecDepth 8192
 #check @SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_raise_no_sgi
 #check @SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_authority_rejected
 #check @SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_authority_rejected
+#check @SeLe4n.Kernel.SchedContext.PriorityManagement.setPriorityOnCore_authority_bounded
+#check @SeLe4n.Kernel.SchedContext.PriorityManagement.setMCPriorityOnCore_authority_bounded
 #check @migrateRunQueueBucketOnCore_preserves_projection
 #check @setPriorityOnCore_preserves_projection
 #check @setMCPriorityOnCore_preserves_projection
@@ -4282,7 +4271,7 @@ priority code — plus the derived thread order and maximum priority.
 
 Comparing `RunQueue.toList` alone was **not** sufficient, which is what the
 fifth review round caught: a re-bucketing write — for instance
-`migrateRunQueueBucket` moving a thread between priority buckets, which a
+`migrateRunQueueBucketOnCore` moving a thread between priority buckets, which a
 priority change does on a *remote* core — can leave the thread order
 untouched while the thread's recorded priority, its bucket and the maximum
 priority all move.  Every assertion built on that comparison would have
@@ -5436,36 +5425,36 @@ private def runLeakageBoundChecks : IO Unit := do
 
 /-- §4.6  Per-core coverage of the operation taxonomy (SM8.B.3 / SM8.B.5). -/
 private def runPerCoreCoverageChecks : IO Unit := do
-  IO.println "--- §4.6 per-core coverage of the 35 kernel operations ---"
-  assertBool "35 distinct per-core theorem names, one per KernelOperation"
-    (decide (([ kernelOperationPerCoreNiTheorem .chooseThread
+  IO.println "--- §4.6 per-core coverage of the 31 kernel operations ---"
+  assertBool "31 distinct per-core theorem names, one per KernelOperation"
+    (decide (([ kernelOperationPerCoreNiTheorem .cspaceMint
               , kernelOperationPerCoreNiTheorem .endpointSendDual
               , kernelOperationPerCoreNiTheorem .handleInterrupt ]).length = 3) &&
-     decide (kernelOperationPerCoreNiTheorem .chooseThread
+     decide (kernelOperationPerCoreNiTheorem .cspaceMint
         ≠ kernelOperationPerCoreNiTheorem .endpointSendDual))
-  assertBool "31 of the 35 operations DERIVE their confinement; exactly 4 do not"
+  assertBool "27 of the 31 operations DERIVE their confinement; exactly 4 do not"
     (decide (perCoreConfinementDerived .endpointSendDual = true) &&
-     decide (perCoreConfinementDerived .timerTick = true) &&
+     decide (perCoreConfinementDerived .cspaceMint = true) &&
      decide (perCoreConfinementDerived .syscallDispatchHigh = false) &&
      decide (perCoreConfinementDerived .handleInterrupt = false) &&
      decide (perCoreConfinementDerived .endpointCallWithDonationHigh = false) &&
      decide (perCoreConfinementDerived .endpointReplyWithReversionHigh = false))
-  assertBool "the taxonomy count is 35 (single-core authority)"
+  assertBool "the taxonomy count is 31 (single-core authority)"
     (have _h : (List.length
-        [KernelOperation.chooseThread, .endpointSendDual, .cspaceMint,
+        [KernelOperation.endpointSendDual, .cspaceMint,
          .cspaceRevoke,
          .notificationSignal, .notificationWait, .cspaceInsertSlot,
-         .schedule, .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
+         .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
          .cspaceCopy, .cspaceMove, .cspaceDeleteSlot,
          .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
          .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
          .ensureRunnableHigh, .removeRunnableHigh,
          .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
-         .cspaceMutateHigh, .handleYield, .timerTick,
+         .cspaceMutateHigh,
          .syscallDecodeError, .syscallDispatchHigh,
          .registerServiceChecked, .revokeServiceChecked, .serviceQueryChecked,
          .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
-         .handleInterrupt]) = 35 := kernelOperation_count
+         .handleInterrupt]) = 31 := kernelOperation_count
      true)
 
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
@@ -8244,10 +8233,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
     (decide ((KernelOperation.all.filter perCoreConfinementDerived).length
       + (KernelOperation.all.filter (fun op => !perCoreConfinementDerived op)).length
       = KernelOperation.all.length) &&
-     decide (KernelOperation.all.length = 35))
+     decide (KernelOperation.all.length = 31))
   -- LOAD-BEARING NEGATIVE for the enumeration itself: `all` is checked against
   -- the *type*, so a constructor omitted from it cannot pass unnoticed — which
-  -- is what the thirty-five-element literals it replaced could not say.
+  -- is what the element-by-element literals it replaced could not say.
   assertBool "the operation enumeration is complete and duplicate-free (theorems)"
     (have _m := @KernelOperation.mem_all
      have _n := KernelOperation.all_nodup
@@ -8257,10 +8246,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
      have _s := niStepCoverage_perCore_count
      decide (KernelOperation.all.eraseDups.length = KernelOperation.all.length))
   -- WS-ZA ZA6.30: the per-core step relation's coverage — the kernel operations
-  -- plus the scheduler steps and the interrupt entry, fifty distinct
+  -- plus the scheduler steps and the interrupt entry, forty-seven distinct
   -- theorems, executed rather than only elaborated.
-  assertBool "per-core NI coverage names fifty distinct theorems"
-    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 50))
+  assertBool "per-core NI coverage names forty-seven distinct theorems"
+    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 47))
 
 
 

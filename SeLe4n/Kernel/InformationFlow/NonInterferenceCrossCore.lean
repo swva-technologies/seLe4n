@@ -1503,7 +1503,7 @@ inductive CrossCoreTransition where
   | suspendThreadDispatch
   /-- SM5.F.6 — the **live** `.tcbResume` arm: ready-restore, home-core enqueue,
   and the reschedule. Added in PR #861 review round 10, which found the arm
-  still routed to the boot-pinned `resumeThread`. -/
+  still routed to a boot-pinned resume. -/
   | resumeThreadDispatch
   | setPriorityDispatch
   | setMCPriorityDispatch

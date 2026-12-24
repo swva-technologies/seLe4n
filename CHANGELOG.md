@@ -53,6 +53,24 @@ queued.
   thread of the domain is queued or the head has no budget
   (`chooseThreadEffectiveOnCore_none_cases`).
 
+### The single-core reference scheduler is deleted
+
+`schedule`, `handleYield`, `timerTick`, `switchDomain`, `setPriorityOp`,
+`suspendThread`, `resumeThread` and their siblings were a second scheduler beside
+the one the kernel runs, kept only for proofs. It wrote the queue's proof view and
+not the ready table the selection reads, so its theorems no longer described a
+machine. It is gone with its theorems, its suite and the four
+`NonInterferenceStep` constructors that named it (31 remain).
+
+- **The guarantees are about the running scheduler.** Preservation,
+  low-equivalence and refusal are stated for `scheduleEffectiveOnCore`,
+  `yieldOnCore`, `timerTickOnCore`, `switchDomainOnCore`, `setPriorityOnCore`,
+  `suspendThreadOnCore` and `resumeThreadOnCore`, on every core.
+- **The two-sided domain switch is proved for them**
+  (`switchDomainOnCore_lowEquivalent_pair`), and a trace of any length composes it
+  with the other steps (`composedNI_trace`).
+- **The liveness trace model steps the live operations** (`Liveness.stepPost`).
+
 ### A configure does not sum the machine's utilization
 
 Configuring a scheduling context added up the utilization of every context on its

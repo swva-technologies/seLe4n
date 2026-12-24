@@ -175,7 +175,7 @@ boundary.
 |---|---|
 | **Policy-gated** (13) | `endpointSendDualChecked`, `endpointReceiveDualChecked`, `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C), `cspaceMintChecked`, `cspaceCopyChecked`, `cspaceMoveChecked`, `notificationSignalChecked`, `registerServiceChecked`, `lookupServiceChecked`, `revokeServiceChecked`, `notificationWaitChecked` (V2-A), `endpointReplyRecvChecked` (V2-C) |
 | **Capability-only** (5) | `cspaceLookupSlot`, `cspaceInsertSlot`, `cspaceDeleteSlot`, `cspaceRevoke`, `storeObject` |
-| **Read-only** (2) | `chooseThread`, `cspaceResolvePath` |
+| **Read-only** (2) | `chooseThreadEffectiveOnCore`, `cspaceResolvePath` |
 
 Policy-gated operations cross domain boundaries and carry explicit information-flow
 risk. Capability-only operations derive authority entirely from capability
@@ -250,7 +250,7 @@ def enforcementBoundary : List EnforcementClass :=
   -- exists.
   , .capabilityOnly "untypedRetypeFromCap"
   -- Read-only: no state mutation
-  , .readOnly "chooseThread"
+  , .readOnly "chooseThreadEffectiveOnCore"
   , .readOnly "cspaceResolvePath"
   -- Internal/lifecycle: building blocks used under capability-guarded contexts
   , .capabilityOnly "storeObject"

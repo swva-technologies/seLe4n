@@ -26,9 +26,11 @@ The kernel enforces non-interference (NI) across the following subsystems:
 - **Lifecycle** (thread suspend/resume, object retype)
 - **Decode/dispatch** (syscall argument decode, capability-gated dispatch)
 
-The NI model uses 35 `NonInterferenceStep` constructors
-(`SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean`) covering all
-kernel-primitive transitions with per-step and trace-level NI proofs.
+The NI model uses 31 `NonInterferenceStep` constructors
+(`SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean`) covering the
+kernel-primitive transitions, and `PerCoreNonInterferenceStep`
+(`PerCoreSchedulerNonInterference.lean`) adds the 16 per-core scheduler
+operations, with per-step and trace-level NI proofs.
 
 **What NI does NOT cover** (see Section 3):
 
@@ -333,7 +335,7 @@ The kernel's non-interference guarantees have an explicitly documented boundary.
 
 ### 3.1 What Is Covered
 
-The 35 `NonInterferenceStep` constructors in
+The 31 `NonInterferenceStep` constructors in
 `SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean` cover all kernel
 primitive transitions. Per-step NI proofs and trace-level composition theorems
 ensure that information flows only through policy-authorized channels.

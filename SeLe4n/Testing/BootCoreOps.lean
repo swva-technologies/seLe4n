@@ -8,12 +8,9 @@ import SeLe4n.Kernel.Architecture.ExceptionModel
 /-!
 # The live scheduler operations on the boot core, for the suites
 
-WS-ZA ZA4.5: the single-core reference operations (`schedule`, `timerTick`,
-`handleYield`, `switchDomain`, `scheduleDomain`, `chooseThread`) write the run
-queue only through its proof-only ghost, so they have no compiled code.  The
-suites and the main trace run the kernel's live per-core operations on the boot
-core instead.  Each is given here in the `Kernel` shape the reference operation
-had, so a scenario reads the same; the reschedule SGIs a tick reports are
+The suites and the main trace run the kernel's live per-core scheduler operations
+on the boot core.  Each is given here in the `Kernel` shape, so a single-core
+scenario chains them with the other transitions; the reschedule SGIs a tick reports are
 dropped, as a single-core scenario has no other core to deliver them to.
 -/
 

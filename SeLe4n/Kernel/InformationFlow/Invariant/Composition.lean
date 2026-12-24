@@ -36,10 +36,6 @@ capability CRUD, and lifecycle operations. -/
 inductive NonInterferenceStep
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) : Prop where
-  | chooseThread
-      (next : Option SeLe4n.ThreadId)
-      (hStep : chooseThread st = .ok (next, st'))
-    : NonInterferenceStep ctx observer st st'
   /-- U4-A: endpointSendDual NI constructor with internalized projection proof.
 
   The `hProjection` hypothesis (T4-J) has been replaced with semantic queue
@@ -109,13 +105,6 @@ inductive NonInterferenceStep
       (dst : CSpaceAddr) (cap : Capability)
       (hDstHigh : objectObservable ctx observer dst.cnode = false)
       (hStep : cspaceInsertSlot dst cap st = .ok ((), st'))
-    : NonInterferenceStep ctx observer st st'
-  | schedule
-      (hCurrentHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →
-          threadObservable ctx observer t = false)
-      (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-          threadObservable ctx observer tid = false)
-      (hStep : SeLe4n.Kernel.schedule st = .ok ((), st'))
     : NonInterferenceStep ctx observer st st'
   | vspaceMapPage
       (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
@@ -261,22 +250,6 @@ inductive NonInterferenceStep
       (hAddrHigh : objectObservable ctx observer addr.cnode = false)
       (hStep : cspaceMutate addr rights badge st = .ok ((), st'))
     : NonInterferenceStep ctx observer st st'
-  | handleYield
-      (hCurrentHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →
-          threadObservable ctx observer t = false)
-      (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-          threadObservable ctx observer tid = false)
-      (hStep : SeLe4n.Kernel.handleYield st = .ok ((), st'))
-    : NonInterferenceStep ctx observer st st'
-  | timerTick
-      (hCurrentHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →
-          threadObservable ctx observer t = false)
-      (hCurrentObjHigh : ∀ t, (st.scheduler.currentOnCore bootCoreId) = some t →
-          objectObservable ctx observer t.toObjId = false)
-      (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-          threadObservable ctx observer tid = false)
-      (hStep : SeLe4n.Kernel.timerTick st = .ok ((), st'))
-    : NonInterferenceStep ctx observer st st'
   /-- WS-J1-D: Syscall decode error — the decode failed, state is unchanged.
       This covers all paths where `decodeSyscallArgs` or register lookup
       returns an error before any state-modifying operation executes. -/
@@ -344,10 +317,10 @@ inductive NonInterferenceStep
       (hProj : projectState ctx observer st' = projectState ctx observer st)
     : NonInterferenceStep ctx observer st st'
   /-- AG5-F (FINDING-06): Interrupt dispatch — handles timer and device
-      interrupts. Timer path delegates to `timerTick` (domain-local budget
+      interrupts. Timer path runs `timerTickOnCore` (domain-local budget
       decrement). Device path delivers `notificationSignal` to the registered
       handler. The projection proof covers both paths:
-      - Timer: reuses `timerTick` projection (current thread high + runnable high)
+      - Timer: `timerTickOnCore_lowEquivalent` (current thread high + runnable high)
       - Device: reuses `notificationSignal` projection (notification high)
       - Unmapped/spurious: state unchanged (trivial preservation) -/
   | handleInterrupt
@@ -377,8 +350,6 @@ theorem step_preserves_projection
     (hStep : NonInterferenceStep ctx observer st st') :
     projectState ctx observer st' = projectState ctx observer st := by
   cases hStep with
-  | chooseThread next hOp =>
-    have := chooseThread_preserves_state st st' next hOp; subst this; rfl
   | endpointSendDual eid sender payload hEH hSH hSOH hCo hOp hRQHH hRQNH hSQTH =>
     exact endpointSendDual_preserves_projection ctx observer eid sender payload st st'
       hEH hSH hSOH hCo hRQHH hRQNH hSQTH hObjInv hOp
@@ -452,8 +423,6 @@ theorem step_preserves_projection
       exact projectMemory_eq_of_memory_eq ctx observer st' st
         (by rw [cspaceInsertSlot_preserves_machine st st' dst cap hOp])
     pools_close
-  | schedule hCurH hAllR hOp =>
-    exact schedule_preserves_projection ctx observer st st' hCurH hAllR hObjInv hOp
   | vspaceMapPage asid vaddr paddr hRH hLabels hOp =>
     exact vspaceMapPage_preserves_projection ctx observer asid vaddr paddr st st' hRH hLabels hObjInv hOp
   | vspaceUnmapPage asid vaddr hRH hLabels hOp =>
@@ -515,10 +484,6 @@ theorem step_preserves_projection
           simp at hOp
       · -- rights not subset: error
         simp at hOp
-  | handleYield hCH hAR hOp =>
-    exact handleYield_preserves_projection ctx observer st st' hCH hAR hObjInv hOp
-  | timerTick hCH hCOH hAR hOp =>
-    exact timerTick_preserves_projection ctx observer st st' hCH hCOH hAR hObjInv hOp
   | syscallDecodeError hEq => subst hEq; rfl
   | syscallDispatchHigh _ hProj => exact hProj
   | registerServiceChecked caller reg hCH hOp =>
@@ -588,95 +553,6 @@ theorem composedNonInterference_trace
   have h₁ := trace_preserves_projection ctx observer s₁ s₁' hTrace₁
   have h₂ := trace_preserves_projection ctx observer s₂ s₂' hTrace₂
   unfold lowEquivalent; rw [h₁, h₂]; exact hLow
-
--- ============================================================================
--- AE1-E: Composed step covering both projection-preserving and
--- low-equivalence-preserving operations (switchDomain)
--- ============================================================================
-
-/-- AE1-E (U-03): A paired non-interference step covering all kernel
-operations, including operations that modify the observer's projection
-deterministically (e.g., `switchDomain`).
-
-`NonInterferenceStep` is one-sided: each constructor proves that a single
-step preserves the observer's projection. `switchDomain` does NOT preserve
-projection (it changes `activeDomain`, `domainScheduleIndex`,
-`domainTimeRemaining`), but it DOES preserve low-equivalence because both
-runs compute identical scheduler changes from identical scheduler fields.
-
-This inductive closes the gap identified by IF-01/U-03 by modeling
-`switchDomain` as a paired (two-sided) step alongside the existing
-projection-preserving one-sided steps. -/
-inductive ComposedNonInterferenceStep
-    (ctx : LabelingContext) (observer : IfObserver)
-    (s₁ s₂ s₁' s₂' : SystemState) : Prop where
-  /-- Standard projection-preserving steps: each run independently preserves
-      the observer's projection via `NonInterferenceStep`. -/
-  | projectionPreserving
-      (hStep₁ : NonInterferenceStep ctx observer s₁ s₁')
-      (hStep₂ : NonInterferenceStep ctx observer s₂ s₂')
-    : ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂'
-  /-- AE1-E: Domain switch — changes scheduler state deterministically.
-      Both runs produce identical scheduler changes because the scheduler
-      fields (`domainSchedule`, `domainScheduleIndex`, `domainTimeRemaining`)
-      are unconditionally projected and therefore identical across
-      low-equivalent states. -/
-  | switchDomain
-      (hCurrentHigh₁ : ∀ t, (s₁.scheduler.currentOnCore bootCoreId) = some t →
-          threadObservable ctx observer t = false)
-      (hCurrentHigh₂ : ∀ t, (s₂.scheduler.currentOnCore bootCoreId) = some t →
-          threadObservable ctx observer t = false)
-      (hStep₁ : switchDomain s₁ = .ok ((), s₁'))
-      (hStep₂ : switchDomain s₂ = .ok ((), s₂'))
-    : ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂'
-
-/-- AE1-E: Composed non-interference theorem — covers both
-projection-preserving steps and domain switch.
-
-This extends `composedNonInterference_step` to handle `switchDomain`,
-closing the IF-01/U-03 gap. -/
-theorem composedNI_withSwitchDomain
-    (ctx : LabelingContext) (observer : IfObserver)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hObjInv₁ : s₁.objects.invExt)
-    (hObjInv₂ : s₂.objects.invExt)
-    (hIdxComplete₁ : objectIndexSetComplete s₁)
-    (hIdxComplete₂ : objectIndexSetComplete s₂)
-    (hBind₁ : bindingLabelsEqual ctx s₁) (hBind₂ : bindingLabelsEqual ctx s₂)
-    (hStep : ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂') :
-    lowEquivalent ctx observer s₁' s₂' := by
-  cases hStep with
-  | projectionPreserving h₁ h₂ =>
-    exact composedNonInterference_step ctx observer s₁ s₂ s₁' s₂'
-      hLow hObjInv₁ hObjInv₂ hIdxComplete₁ hIdxComplete₂ hBind₁ hBind₂
-      h₁ h₂
-  | switchDomain hCH₁ hCH₂ hS₁ hS₂ =>
-    exact switchDomain_preserves_lowEquivalent ctx observer s₁ s₂ s₁' s₂'
-      hLow hCH₁ hCH₂ hObjInv₁ hObjInv₂ hS₁ hS₂
-
-/-- AE1-E: Two-step composition — two consecutive composed steps preserve
-low-equivalence. This extends `composedNI_withSwitchDomain` for chaining. -/
-theorem composedNI_two_steps
-    (ctx : LabelingContext) (observer : IfObserver)
-    (s₁ s₂ s₁_mid s₂_mid s₁' s₂' : SystemState)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hObjInv₁ : s₁.objects.invExt) (hObjInv₂ : s₂.objects.invExt)
-    (hIdxComplete₁ : objectIndexSetComplete s₁) (hIdxComplete₂ : objectIndexSetComplete s₂)
-
-    (hBind₁ : bindingLabelsEqual ctx s₁) (hBind₂ : bindingLabelsEqual ctx s₂)
-    (hObjInvMid₁ : s₁_mid.objects.invExt) (hObjInvMid₂ : s₂_mid.objects.invExt)
-    (hIdxCompleteMid₁ : objectIndexSetComplete s₁_mid) (hIdxCompleteMid₂ : objectIndexSetComplete s₂_mid)
-
-    (hBindMid₁ : bindingLabelsEqual ctx s₁_mid) (hBindMid₂ : bindingLabelsEqual ctx s₂_mid)
-    (hStep₁ : ComposedNonInterferenceStep ctx observer s₁ s₂ s₁_mid s₂_mid)
-    (hStep₂ : ComposedNonInterferenceStep ctx observer s₁_mid s₂_mid s₁' s₂') :
-    lowEquivalent ctx observer s₁' s₂' :=
-  composedNI_withSwitchDomain ctx observer s₁_mid s₂_mid s₁' s₂'
-    (composedNI_withSwitchDomain ctx observer s₁ s₂ s₁_mid s₂_mid hLow hObjInv₁ hObjInv₂
-      hIdxComplete₁ hIdxComplete₂ hBind₁ hBind₂ hStep₁)
-    hObjInvMid₁ hObjInvMid₂ hIdxCompleteMid₁ hIdxCompleteMid₂
-    hBindMid₁ hBindMid₂ hStep₂
 
 -- ============================================================================
 -- V6-D (M-IF-2): NI deployment requirements — LabelingContextValid
@@ -1349,7 +1225,7 @@ theorem errorAction_preserves_lowEquiv
 /-- WS-K-F6: NI coverage verification — all syscall dispatch paths introduced
 in WS-K are covered by existing `NonInterferenceStep` constructors.
 
-The 35 constructors cover every operation reachable from `dispatchWithCapChecked`
+The 31 constructors cover every operation reachable from `dispatchWithCapChecked`
 plus interrupt handling:
 - CSpace: `.cspaceMint`, `.cspaceCopy`, `.cspaceMove`, `.cspaceDeleteSlot`
 - VSpace: `.vspaceMapPage`, `.vspaceUnmapPage`
@@ -1377,7 +1253,7 @@ The entry-level bridge theorems are in `InformationFlow/FineLockFlow.lean`:
 This theorem witnesses (1) that the decode-error constructor is always available
 (state identity), (2) that every `NonInterferenceStep` composes into a single-step
 `NonInterferenceTrace`, and (3) that `step_preserves_projection` handles every
-constructor (checked by the Lean exhaustiveness checker on the 35-arm match). -/
+constructor (checked by the Lean exhaustiveness checker on the 31-arm match). -/
 theorem syscallNI_coverage_witness
     (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState)
@@ -1389,7 +1265,7 @@ theorem syscallNI_coverage_witness
     -- Every NI step composes into a single-step trace
     (∀ st' (_hStep : NonInterferenceStep ctx observer st st'),
       NonInterferenceTrace ctx observer st st') ∧
-    -- step_preserves_projection is total (exhaustive match on all 35 constructors)
+    -- step_preserves_projection is total (exhaustive match on all 31 constructors)
     (∀ st' (_ : NonInterferenceStep ctx observer st st'),
       projectState ctx observer st' = projectState ctx observer st) :=
   ⟨.syscallDecodeError rfl,
@@ -1432,14 +1308,12 @@ theorem syscallNI_coverage_witness
     operations that name a core, and a transition belongs to whichever
     describes what it actually does. -/
 inductive KernelOperation where
-  | chooseThread
   | endpointSendDual
   | cspaceMint
   | cspaceRevoke
   | notificationSignal
   | notificationWait
   | cspaceInsertSlot
-  | schedule
   | vspaceMapPage
   | vspaceUnmapPage
   | vspaceLookup
@@ -1457,8 +1331,6 @@ inductive KernelOperation where
   | storeTcbIpcStateAndMessageHigh
   | storeTcbQueueLinksHigh
   | cspaceMutateHigh
-  | handleYield
-  | timerTick
   | syscallDecodeError
   | syscallDispatchHigh
   | registerServiceChecked
@@ -1485,16 +1357,16 @@ inductive KernelOperation where
     tripwires were `niStepConstructorCoverage`'s match and
     `perCoreConfinementDerived`'s arms, never the counts. -/
 def KernelOperation.all : List KernelOperation :=
-  [.chooseThread, .endpointSendDual, .cspaceMint,
+  [.endpointSendDual, .cspaceMint,
    .cspaceRevoke,
    .notificationSignal, .notificationWait, .cspaceInsertSlot,
-   .schedule, .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
+   .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
    .cspaceCopy, .cspaceMove, .cspaceDeleteSlot,
    .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
    .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
    .ensureRunnableHigh, .removeRunnableHigh,
    .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
-   .cspaceMutateHigh, .handleYield, .timerTick,
+   .cspaceMutateHigh,
    .syscallDecodeError, .syscallDispatchHigh,
    .registerServiceChecked, .revokeServiceChecked, .serviceQueryChecked,
    .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
@@ -1521,7 +1393,7 @@ theorem KernelOperation.all_nodup : KernelOperation.all.Nodup := by decide
     `KernelOperation.mem_all` it *is* the assertion its predecessor's docstring
     claimed to be: a new variant either fails `mem_all` (if the enumeration was
     not extended) or moves this count (if it was). -/
-theorem kernelOperation_count : KernelOperation.all.length = 35 := by rfl
+theorem kernelOperation_count : KernelOperation.all.length = 31 := by rfl
 
 -- ============================================================================
 -- U4-F / U-H10: NI step coverage theorem
@@ -1551,25 +1423,25 @@ theorem kernelOperation_count : KernelOperation.all.length = 35 := by rfl
     unchanged = trivially NI-preserving) — this is a statement about
     CONSTRUCTOR EXISTENCE for every `KernelOperation`, not about any
     specific op's semantics. See `step_preserves_projection` for the
-    operational correspondence that covers all 35 constructors. -/
+    operational correspondence that covers all 31 constructors. -/
 theorem niStepConstructorCoverage
     (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) :
     ∀ (_op : KernelOperation),
     ∃ (st' : SystemState), NonInterferenceStep ctx observer st st' := by
   intro
-    -- Exhaustive match on all 35 variants — each witnesses a valid NI step
+    -- Exhaustive match on all 31 variants — each witnesses a valid NI step
     -- via syscallDecodeError (state identity). The match ensures completeness:
     -- adding a new KernelOperation variant without a case here is a compile error.
-    | .chooseThread | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSendDual | .cspaceMint | .cspaceRevoke
     | .notificationSignal
-    | .notificationWait | .cspaceInsertSlot | .schedule | .vspaceMapPage
+    | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
-    | .cspaceMutateHigh | .handleYield | .timerTick
+    | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .registerServiceChecked | .revokeServiceChecked | .serviceQueryChecked
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
@@ -1588,8 +1460,7 @@ theorem niStepConstructorCoverage
     The mapping shows that every operation has a specific, semantically
     appropriate NI constructor — not just the `syscallDecodeError` fallback.
 
-    Batch 1 (scheduler): chooseThread, schedule, handleYield, timerTick,
-      setCurrentThread, ensureRunnableHigh, removeRunnableHigh
+    Batch 1 (scheduler): setCurrentThread, ensureRunnableHigh, removeRunnableHigh
     Batch 2 (IPC): endpointSendDual, endpointReply, endpointReceiveDualHigh,
       endpointCallHigh, endpointReplyRecvHigh, notificationSignal,
       notificationWait, storeTcbIpcStateAndMessageHigh, storeTcbQueueLinksHigh
@@ -1601,14 +1472,12 @@ theorem niStepConstructorCoverage
       revokeServiceChecked, serviceQueryChecked, endpointCallWithDonationHigh, endpointReplyWithReversionHigh,
       handleInterrupt -/
 def kernelOperationNiConstructor : KernelOperation → String
-  | .chooseThread                   => "chooseThread"
   | .endpointSendDual               => "endpointSendDual"
   | .cspaceMint                     => "cspaceMint"
   | .cspaceRevoke                   => "cspaceRevoke"
   | .notificationSignal             => "notificationSignal"
   | .notificationWait               => "notificationWait"
   | .cspaceInsertSlot               => "cspaceInsertSlot"
-  | .schedule                       => "schedule"
   | .vspaceMapPage                  => "vspaceMapPage"
   | .vspaceUnmapPage                => "vspaceUnmapPage"
   | .vspaceLookup                   => "vspaceLookup"
@@ -1626,8 +1495,6 @@ def kernelOperationNiConstructor : KernelOperation → String
   | .storeTcbIpcStateAndMessageHigh => "storeTcbIpcStateAndMessageHigh"
   | .storeTcbQueueLinksHigh         => "storeTcbQueueLinksHigh"
   | .cspaceMutateHigh               => "cspaceMutateHigh"
-  | .handleYield                    => "handleYield"
-  | .timerTick                      => "timerTick"
   | .syscallDecodeError             => "syscallDecodeError"
   | .syscallDispatchHigh            => "syscallDispatchHigh"
   | .registerServiceChecked             => "registerServiceChecked"
@@ -1643,15 +1510,15 @@ def kernelOperationNiConstructor : KernelOperation → String
 theorem niStepCoverage_operational :
     ∀ op : KernelOperation, (kernelOperationNiConstructor op).length > 0 := by
   intro
-    | .chooseThread | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSendDual | .cspaceMint | .cspaceRevoke
     | .notificationSignal
-    | .notificationWait | .cspaceInsertSlot | .schedule | .vspaceMapPage
+    | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
-    | .cspaceMutateHigh | .handleYield | .timerTick
+    | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .registerServiceChecked | .revokeServiceChecked | .serviceQueryChecked
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
@@ -1667,16 +1534,14 @@ theorem niStepCoverage_injective :
   cases op₁ <;> cases op₂ <;> (first | rfl | simp [kernelOperationNiConstructor] at hEq)
 
 /-- V6-I5: The number of distinct NI constructor names matches the
-    KernelOperation count (35), confirming surjective coverage. -/
+    KernelOperation count (31), confirming surjective coverage. -/
 theorem niStepCoverage_count :
-    ([ kernelOperationNiConstructor .chooseThread
-     , kernelOperationNiConstructor .endpointSendDual
+    ([ kernelOperationNiConstructor .endpointSendDual
      , kernelOperationNiConstructor .cspaceMint
      , kernelOperationNiConstructor .cspaceRevoke
      , kernelOperationNiConstructor .notificationSignal
      , kernelOperationNiConstructor .notificationWait
      , kernelOperationNiConstructor .cspaceInsertSlot
-     , kernelOperationNiConstructor .schedule
      , kernelOperationNiConstructor .vspaceMapPage
      , kernelOperationNiConstructor .vspaceUnmapPage
      , kernelOperationNiConstructor .vspaceLookup
@@ -1694,8 +1559,6 @@ theorem niStepCoverage_count :
      , kernelOperationNiConstructor .storeTcbIpcStateAndMessageHigh
      , kernelOperationNiConstructor .storeTcbQueueLinksHigh
      , kernelOperationNiConstructor .cspaceMutateHigh
-     , kernelOperationNiConstructor .handleYield
-     , kernelOperationNiConstructor .timerTick
      , kernelOperationNiConstructor .syscallDecodeError
      , kernelOperationNiConstructor .syscallDispatchHigh
      , kernelOperationNiConstructor .registerServiceChecked
@@ -1704,6 +1567,6 @@ theorem niStepCoverage_count :
      , kernelOperationNiConstructor .endpointCallWithDonationHigh
      , kernelOperationNiConstructor .endpointReplyWithReversionHigh
      , kernelOperationNiConstructor .handleInterrupt
-     ]).length = 35 := by rfl
+     ]).length = 31 := by rfl
 
 end SeLe4n.Kernel

@@ -1434,7 +1434,7 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
 -- §5f The live `.tcbResume` arm
 -- ============================================================================
 --
--- PR #861 review round 10 found this arm calling the boot-pinned `resumeThread`
+-- PR #861 review round 10 found this arm calling a boot-pinned resume
 -- while `resumeThreadOnCore` sat unused: a thread homed on a secondary core was
 -- resumed onto the **boot** run queue, where its own core would never dispatch
 -- it. The arm is rerouted; this section is the audit the inventory was missing.

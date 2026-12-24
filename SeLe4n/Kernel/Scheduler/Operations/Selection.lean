@@ -143,14 +143,6 @@ theorem parkUnfundedHeadOnCore_cases (st : SystemState) (c : CoreId) :
   · exact .inl rfl
   · exact .inr ⟨_, rfl⟩
 
-/-- `chooseThreadEffectiveOnCore` on the boot core as a kernel step, which
-changes nothing. -/
-noncomputable def chooseThread : Kernel (Option SeLe4n.ThreadId) :=
-  fun st =>
-    match chooseThreadEffectiveOnCore st bootCoreId with
-    | .error e => .error e
-    | .ok result => .ok (result, st)
-
 /-- WS-H12c/H-03/V5-D: Save the outgoing (current) thread's machine registers into
 its TCB `registerContext` field. If no thread is current, returns the state
 unchanged. This is an internal helper used inline by `schedule`.
@@ -198,8 +190,6 @@ boundaries.
 
 Design rationale for keeping `SystemState` return type (not `Except`):
 - 20+ preservation theorems unfold `saveOutgoingContext` by name
-- Changing to `Except` would require cascading updates through `schedule`,
-  `switchDomain`, and all their callers (~100 proof sites)
 - The unreachability proof below provides equivalent formal assurance
 - `saveOutgoingContextChecked` at API boundaries catches any invariant violation -/
 theorem saveOutgoingContext_always_succeeds_under_currentThreadValid
@@ -654,17 +644,16 @@ than the `Kernel` monad) mirrors `chooseThreadEffectiveOnCore`: SM5.C wraps it i
 per-core dispatch loop and the `withLockSet` acquisition over
 `switchToThreadOnCoreLockSet` (the object-store + run-queue write locks).
 
-**Relationship to `schedule` (deliberately distinct, not a missed
-unification).**  `schedule` *drops* the outgoing thread —
+**Relationship to `scheduleEffectiveOnCore` (deliberately distinct, not a missed
+unification).**  `scheduleEffectiveOnCore` *drops* the outgoing thread —
 under dequeue-on-dispatch the previous current was already removed from the run
-queue when it was dispatched, so `schedule` does not re-enqueue it
-(re-enqueue-on-preemption is the caller's job: `timerTick` / `handleYield` /
-`switchDomain`).  `switchToThreadOnCore` is the higher-level *preemptive* switch:
+queue when it was dispatched, so it is not re-enqueued
+(re-enqueue-on-preemption is the caller's job: `timerTickOnCore` / `yieldOnCore` /
+`switchDomainOnCore`).  `switchToThreadOnCore` is the higher-level *preemptive* switch:
 it **does** re-enqueue the preempted thread (Theorem 3.2.2), as the SM5.C
 cross-core wake / SGI handler requires when it preempts a running thread to
 admit a higher-priority one.  Because the preempt-vs-drop semantics genuinely
-differ, the two are *not* unified into one primitive (and there is no
-`rfl`-bridge, unlike `chooseThread = chooseThreadEffectiveOnCore bootCoreId`); they share
+differ, the two are *not* unified into one primitive; they share
 only the conceptual dequeue→restore→set-current tail.
 
 **Per-core register model (SM4.B per-core banks).**  The abstract machine
@@ -2274,7 +2263,7 @@ strict-preference order: a strictly higher priority), switch to it
 (`switchToThreadOnCore`, SM5.B).  This handler is
 exactly "switch iff the selector's best strictly beats the incumbent".
 Consumed by the `.reschedule` SGI receiver (`PerCoreRescheduleEntry`), by
-`resumeThread` for its **local** wake arm (PR #811
+`resumeThreadOnCore` for its **local** wake arm (PR #811
 P2-5 — no SGI can poke the core that is already executing), and — PR #880
 round 7 — by `timerTickOnCore` after a local CBS-replenishment wake, the
 tick's own local counterpart of the same receiver decision.
@@ -2415,12 +2404,12 @@ only on that core.
 
 Looks the target TCB up via the typed `getTcb?` accessor; writes the new
 `cpuAffinity` back; fail-closed with `.invalidArgument` when `targetTid` is not
-a TCB (mirroring `setPriorityOp`'s missing-target discipline).  Only the target
+a TCB (mirroring `setPriorityOnCore`'s missing-target discipline).  Only the target
 TCB is written — the scheduler state (run queues, current threads) is untouched.
 
 **Authority (security contract).**  This transition performs **no** in-op
 authority check — any caller reaching it can rebind any thread's affinity.
-Unlike `setPriorityOp`, whose authority (the caller's maximum controlled
+Unlike `setPriorityOnCore`, whose authority (the caller's maximum controlled
 priority) is an intrinsic TCB field and is therefore validated in-op, CPU-
 affinity authority is a *capability* (scheduler control), so the gate belongs at
 the syscall-dispatch layer, not in this primitive: the future `tcbSetAffinity`

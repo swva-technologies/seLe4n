@@ -435,7 +435,7 @@ theorem notQueueBlocked_bounds_no_endpoint_queue
 /-- **WS-RR RR7.22 (residual)**: the state `cancelIpcBlocking`'s blocked arm
 produces before the deschedule — sweep, then restore.
 
-Parameterised by the staged frame so the plain restore (`resumeThread`'s
+Parameterised by the staged frame so the plain restore (`resumeThreadOnCore`'s
 spelling) and the cancellation restore (set to restart) are one subject; the
 queue shape does not depend on which frame is staged, and saying so once is what
 keeps the two spellings from acquiring two answers. -/

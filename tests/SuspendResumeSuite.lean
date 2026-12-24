@@ -47,7 +47,7 @@ private def mkState (objs : List (ObjId × KernelObject))
   builder.buildChecked
 
 -- ============================================================================
--- D1-Q1: suspendThread tests
+-- D1-Q1: suspendThreadOnCore tests
 -- ============================================================================
 
 /-- SR-001: Suspend a Ready thread — should succeed, thread becomes Inactive. -/
@@ -104,7 +104,7 @@ private def sr004_suspendClearsPending : IO Unit := do
   | .error e => throw <| IO.userError s!"suspend should succeed, got {repr e}"
 
 -- ============================================================================
--- D1-Q2: resumeThread tests
+-- D1-Q2: resumeThreadOnCore tests
 -- ============================================================================
 
 /-- SR-005: Resume an Inactive thread — should succeed, thread is set to restart. -/
@@ -562,8 +562,8 @@ private def sr029_restoreToReadyAbsentIdentity : IO Unit := do
   expect "restoreToReady absent TCB is identity"
     (st'.objects[tid.toObjId]?.isNone)
 
-/-- SR-030 (PR #811 — `resumeThread` orphaning fix): resuming a HIGHER-priority thread
-must NOT drop the calling (current) thread.  Pre-fix, `resumeThread`'s H5 called
+/-- SR-030 (PR #811 — `resumeThreadOnCore` orphaning fix): resuming a HIGHER-priority thread
+must NOT drop the calling (current) thread.  Pre-fix, the resume's H5 called
 `schedule` without re-enqueuing the current thread, so a lower-priority caller that
 resumed a higher-priority thread was silently orphaned — saved-but-not-enqueued, never
 current, never runnable.  Here thread A (prio 10) is current and NOT in the run queue
@@ -1428,12 +1428,12 @@ open SeLe4n.Testing.SuspendResumeSuite in
 
 def main : IO Unit := do
   IO.println "=== D1 Suspend/Resume Test Suite ==="
-  IO.println "--- D1-Q1: suspendThread ---"
+  IO.println "--- D1-Q1: suspendThreadOnCore ---"
   sr001_suspendReady
   sr002_suspendInactive
   sr003_suspendMissing
   sr004_suspendClearsPending
-  IO.println "--- D1-Q2: resumeThread ---"
+  IO.println "--- D1-Q2: resumeThreadOnCore ---"
   sr005_resumeInactive
   sr006_resumeReady
   restartOfBlockedSenderCancelsIpc
@@ -1468,7 +1468,7 @@ def main : IO Unit := do
   IO.println "--- R5.D: restoreToReady shared helper ---"
   sr028_restoreToReadyClearsIpcFields
   sr029_restoreToReadyAbsentIdentity
-  IO.println "--- PR #811: resumeThread preemption re-enqueues the caller ---"
+  IO.println "--- PR #811: resumeThreadOnCore preemption re-enqueues the caller ---"
   sr030_resumeHigherPriorityReenqueuesCaller
   sr031_resumeLowerPriorityKeepsCurrent
   IO.println "--- v0.35.134: the frozen resume mirrors the live resume ---"

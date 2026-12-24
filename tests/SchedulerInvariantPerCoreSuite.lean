@@ -89,7 +89,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
-#check @schedulerInvariant_perCore_to_domainTimeRemainingPositive
 
 -- Bundle bridges (live cross-subsystem surface ↔ per-core layer):
 #check @schedulerInvariantBundleFull_to_perCore_bootCore
@@ -169,7 +168,6 @@ open SeLe4n.Kernel.Concurrency
 -- "Sufficient idle" + SMP-preservation composition (§11):
 #check @schedulerInvariant_perCore_holds_if_idle
 #check @schedulerInvariant_perCore_holds_if_idle
-#check @schedulerInvariant_smp_of_bootCore_preservation
 #check @schedulerInvariant_smp_extended_of_bootCore_preservation
 
 -- Cross-subsystem per-core aggregate (§10):

@@ -29,8 +29,7 @@ inductive SchedulerStep where
   | timerTick
   | timerTickBudget (tid : ThreadId) (tcb : TCB)
   | schedule
-  | handleYield
-  | handleYieldWithBudget
+  | yield
   | switchDomain
   | processReplenishmentsDue (currentTime : UInt64)
   | ipcTimeoutTick (scId : SchedContextId)
@@ -57,8 +56,7 @@ def stepPrecondition (step : SchedulerStep) (st : SystemState) : Prop :=
       (st.scheduler.currentOnCore bootCoreId) = some tid ∧
       st.objects[tid.toObjId]? = some (.tcb tcb)
   | .schedule => True
-  | .handleYield => (st.scheduler.currentOnCore bootCoreId).isSome
-  | .handleYieldWithBudget => (st.scheduler.currentOnCore bootCoreId).isSome
+  | .yield => (st.scheduler.currentOnCore bootCoreId).isSome
   | .switchDomain => st.scheduler.domainSchedule.length > 0
   | .processReplenishmentsDue currentTime =>
       (st.scheduler.replenishQueueOnCore bootCoreId).hasDue currentTime
@@ -71,48 +69,21 @@ def stepPrecondition (step : SchedulerStep) (st : SystemState) : Prop :=
 -- ============================================================================
 
 /-- D5-A4 helper: Step execution function mapping SchedulerStep to the
-corresponding kernel transition. Returns `.ok nextState` on success. -/
+transition the kernel runs for it on the boot core. Returns `.ok nextState` on success. -/
 noncomputable def stepPost (step : SchedulerStep) (st : SystemState) : Except KernelError SystemState :=
   match step with
-  | .timerTick =>
-    match timerTick st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
+  | .timerTick => .ok (timerTickOnCore st bootCoreId)
   | .timerTickBudget tid _ =>
     -- The step's `tcb` is what `stepPrecondition` pins the stored TCB to; the
-    -- transition runs on the STORED one, whose witness the lookup carries
-    -- (`timerTickBudget` takes it since `v0.35.67`).
+    -- transition runs on the stored one, whose witness the lookup carries.
     match st.getTcbWitnessed? tid with
-    | some ⟨tcb, hTcb⟩ =>
-      match timerTickBudget st tid tcb hTcb with
-      | .ok (st', _preempted) => .ok st'
-      | .error e => .error e
+    | some ⟨tcb, hTcb⟩ => .ok (timerTickBudgetOnCore st bootCoreId tid tcb hTcb).1
     | none => .error .schedulerInvariantViolation
-  | .schedule =>
-    match schedule st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
-  | .handleYield =>
-    match handleYield st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
-  | .handleYieldWithBudget =>
-    match handleYieldWithBudget st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
-  | .switchDomain =>
-    match switchDomain st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
+  | .schedule => scheduleEffectiveOnCore st bootCoreId
+  | .yield => yieldOnCore st bootCoreId
+  | .switchDomain => switchDomainOnCore st bootCoreId
   | .processReplenishmentsDue currentTime =>
-    let (rq', dueIds) := (st.scheduler.replenishQueueOnCore bootCoreId).popDue currentTime
-    -- Each due SchedContext's used-up head is released (WS-ZA ZA6.4) through the typed
-    -- update (raw-write migration Cut B2); a due id that resolves to no
-    -- SchedContext is the update's own `none` arm, i.e. left alone.
-    let st' := dueIds.foldl (fun acc scId =>
-        acc.updateSchedContext scId fun sc => sc.releaseReadyHead currentTime)
-      { st with scheduler := st.scheduler.setReplenishQueueOnCore bootCoreId rq' }
-    .ok st'
+    .ok (processReplenishmentsDueOnCore st bootCoreId currentTime)
   | .ipcTimeoutTick scId =>
     -- The trace model is `bootCoreId`-pinned (SM4.C.11); the round-8
     -- target-aware timeout wake takes the executing core explicitly.
@@ -294,8 +265,7 @@ theorem countHigherOrEqual_empty (st : SystemState)
 -- the bounded-latency argument must hold for an *arbitrary* core `c`.  This
 -- section lifts every R5 observational / counting predicate to an explicit
 -- `(c : CoreId)` parameter; each `bootCoreId`-named original above is the
--- `c := bootCoreId` instance, witnessed `rfl` by a bridge theorem (the SM5.A
--- `chooseThread`/`chooseThreadEffectiveOnCore` backward-compatibility pattern), so the
+-- `c := bootCoreId` instance, witnessed `rfl` by a bridge theorem, so the
 -- single-core R5 surface and `tests/LivenessSuite.lean` are untouched.  These
 -- forms feed `WCRTHypothesesOnCore` and `bounded_scheduling_latency_exists_onCore`
 -- (WCRT.lean), which `no_starvation_under_smp` (PerCoreWcrt.lean) consumes.

@@ -2261,7 +2261,7 @@ instance : Inhabited SystemState where
 
 /-- X2-B/H-2: Checked domain schedule setter — validates that all entries have
 positive length before installing the schedule. Returns `.error` on invalid
-input to prevent `switchDomain` from setting `domainTimeRemaining` to 0.
+input to prevent `switchDomainOnCore` from setting `domainTimeRemaining` to 0.
 Use this instead of directly setting `scheduler.domainSchedule`. -/
 def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
     Except String SystemState :=

@@ -51,9 +51,9 @@ enforcement, and scheduling.
 |-----------|-------|
 | **Package version** | `0.37.184` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 738,867 across 801 Lean files |
-| **Test LoC** | 93,066 across 72 Lean test suites |
-| **Proved declarations** | 28,143 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 733,120 across 800 Lean files |
+| **Test LoC** | 92,673 across 71 Lean test suites |
+| **Proved declarations** | 27,957 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -3544,7 +3544,7 @@ current TCB via `writeFfiRegistersToTcb`, invoked the verified
 `Kernel.syscallEntryChecked`, encoded the result into a bit-63
 error-flag UInt64, and wrote the post-state back to the IO.Ref.
 `suspendThreadInner` is the analogous substantive bridge
-into `Kernel.Lifecycle.Suspend.suspendThread` (its `@[export]` was
+into the verified thread suspension (its `@[export]` was
 retired at **WS-RR RR5.17** — see §6.5.5).  The
 `NotImplemented = 17` discriminant is no longer emitted by either
 bridge on any non-error code path — every error corresponds to a
@@ -5454,7 +5454,7 @@ dual-condition check. This was fragile and could collide with legitimate IPC
 data. AG8-A replaced the sentinel with an explicit `timedOut : Bool` TCB field,
 eliminating the collision risk entirely.
 
-The timeout lookup is triggered in `timerTickBudget` on budget exhaustion,
+The timeout lookup is triggered in `timerTickBudgetOnCore` on budget exhaustion,
 reading the context's bound thread directly.  The per-context thread index
 (`scThreadIndex`) that duplicated it is retired at `v0.36.98` (WS-ZA ZA5.2).
 
@@ -7613,8 +7613,7 @@ Every kernel object has a decidable well-formedness predicate:
   (`suspendThreadOnCore_of_admitted`).  The resume follows seL4's `restart`
   and `schedContext_resume`: the context's `refillUnblockCheck`, a postpone
   onto the release queue when its refill is not yet due, and an enqueue only
-  when the thread is then schedulable (`resumeContext`, `resumeSchedulable`);
-  the single-core resume runs the same steps (`resumeThread`).  The donation
+  when the thread is then schedulable (`resumeContext`, `resumeSchedulable`).  The donation
   routes write in place: a donating call, nested or across two home cores
   (`performCallDonating`, its release link migrated in its slot), and a
   reply or reply-receive whose frame heads the loaned context's stack
@@ -8795,8 +8794,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   capability to the context.  `PerCoreNonInterferenceStep` takes every
   `KernelOperation` lift and one constructor per scheduler step
   (`perCoreNonInterferenceStep_sound`), and `niStepCoverage_perCore_count`
-  counts 50 distinct theorems over `PerCoreOperation` (35 kernel operations,
-  15 scheduler steps).  Because release cores are projected, the affinity
+  counts 47 distinct theorems over `PerCoreOperation` (31 kernel operations,
+  16 scheduler steps).  The domain switch is also two-sided
+  (`switchDomainOnCore_lowEquivalent_pair`), and `composedNI_trace` composes any
+  sequence of these steps.  Because release cores are projected, the affinity
   change's and the reply cancellation's replenishment migrations take the
   migrated context hidden (`setThreadCpuAffinityWithMigration_preserves_projection`,
   `cancelledDonationContextHigh`, `cancelledDonationContextHigh_of_replyHeadHidden`).
@@ -9707,7 +9708,7 @@ for the per-sub-task narrative.
   surfaces run them since that cut; the preemption test reads the threads'
   own priorities (§8.13).  Witnesses: `tests/SuspendResumeSuite.lean`.
 * **R5.E (DEEP-SCH-04) — surface `.missingSchedContext`**:
-  `timerTickBudget` rejects with `KernelError.missingSchedContext`
+  `yieldOnCore` rejects with `KernelError.missingSchedContext`
   (new discriminant 52) when a bound-budget thread references an
   absent SchedContext, replacing the pre-R5 silent `(state, false)`
   no-preempt fallback.  The Rust `KernelError` enum mirror in
@@ -10142,15 +10143,13 @@ including `insert_preserves_sorted`, `popDue_preserves_sorted`,
 The CBS budget engine and replenishment queue are wired into the scheduler via
 `hasSufficientBudget` (budget eligibility predicate),
 `chooseThreadEffectiveOnCore` (the ready table's highest queue head, refused
-when it has no budget to run), and `timerTickBudget`
+when it has no budget to run), and `timerTickBudgetOnCore`
 (3-branch: unbound legacy / bound decrement / bound exhaustion+preempt).
 
 6 new invariants: `budgetPositive`, `currentBudgetPositive`,
 `schedContextsWellFormed`, `replenishQueueValid`, `schedContextBindingConsistent`,
 `effectiveParamsMatchRunQueue`. Extended
 bundle: `schedulerInvariantBundleExtended` (16-tuple: original 9 + 7 new).
-Backward compatible: existing `chooseThread`/`schedule`/`timerTick`/`handleYield`
-preserved unchanged.
 
 #### 8.12.4 Capability-Controlled Thread Binding
 3 new `SyscallId` variants: `.schedContextConfigure` (17), `.schedContextBind`
@@ -10441,10 +10440,11 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   holder, a queued one and a running one — and the golden trace's `[SCO-020d]` /
   `[SCO-020e]` rows measure the first two on the harness.
 
-  **And the single-core reference path completes the reclaim too** (WS-RR RR8.12
+  **And the single-core reference path completed the reclaim too**, until that
+  reference was deleted in `v0.37.184` (WS-RR RR8.12
   fifth cut, `v0.35.93`).  `cancelIpcBlockingReclaimed` and the aborted-holder wake
   were declared in `IPC/CrossCore/Cancellation.lean`, a module that *imports*
-  `Lifecycle/Suspend.lean`, so the boot-pinned `Lifecycle.Suspend.suspendThread` —
+  `Lifecycle/Suspend.lean`, so the boot-pinned `suspendThread` — then
   the tree's single-core reference, with no production caller — could not reach them
   and its G2 took the bare teardown, leaving the same strand reachable there.  The
   relocation puts them beside the teardown they complete: every one reads a `TCB`, a
@@ -12290,7 +12290,7 @@ holds and postcondition feeds into the next step). Query predicates:
 `countHigherOrEqualEffectivePriority`, `maxBudgetInBand`, `maxPeriodInBand`.
 
 **Per-mechanism bounds**:
-- Timer-tick budget: `timerTickBudget_bound_succeeds` / `timerTickBudget_donated_succeeds` characterize Z4-F2/F3 budget decrement and exhaustion-preemption branches
+- Timer-tick budget: `timerTickBudgetOnCore_bound_preempts` / `timerTickBudgetOnCore_bound_not_preempted` / `timerTickBudgetOnCore_donated_preempts` characterize Z4-F2/F3 budget decrement and exhaustion-preemption branches
 - Replenishment: `replenishment_within_period` bounds the dead time between budget exhaustion and replenishment by `sc.period`
 - Yield/FIFO: the `fifoProgressBound` family (`Liveness/Yield.lean`) proves a thread at position `k` in its priority bucket is selected within `k * max_preemption_interval` ticks
 - Domain rotation: `domainRotationTotal_le_bound` proves every domain receives CPU within `D * L_max` ticks

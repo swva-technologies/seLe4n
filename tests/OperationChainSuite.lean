@@ -2343,7 +2343,7 @@ private def chain23CdtDeepCascadeWithMidDelete : IO Unit := do
 -- T7-K: Edge-case scheduler tests (L-P06, L-P07)
 -- ============================================================================
 
-/-- L-P06: handleYield with single thread — the lone thread is re-enqueued
+/-- L-P06: yield with single thread — the lone thread is re-enqueued
 and re-selected as current. -/
 private def chain24HandleYieldEmptyQueue : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
@@ -2365,10 +2365,10 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
   let (_, st1) ← expectOkSt "chain24: initial schedule" (bootSchedule st0)
   expect "chain24: thread is current" ((st1.scheduler.currentOnCore bootCoreId) == some tid)
   -- Yield — single thread should re-enqueue and re-select itself
-  let (_, st2) ← expectOkSt "chain24: handleYield" (bootYield st1)
+  let (_, st2) ← expectOkSt "chain24: yield" (bootYield st1)
   expect "chain24: same thread re-selected after yield" ((st2.scheduler.currentOnCore bootCoreId) == some tid)
   assertInvariants "chain24: yield single thread" st2
-  -- Edge case: handleYield with NO current thread and empty run queue
+  -- Edge case: yield with NO current thread and empty run queue
   let stEmpty :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.cnode CNode.empty)
@@ -2378,8 +2378,7 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
       |>.buildChecked)
   -- V5-F: yielding requires a current thread.  The live per-core yield
   -- (`yieldOnCore`, WS-ZA ZA4.3) refuses a core with no caller as
-  -- `.illegalState`; the single-core reference `handleYield` it replaced in
-  -- this suite reported `.invalidArgument`.
+  -- `.illegalState`.
   expectErr "chain24: yield with no current thread returns illegalState"
     (bootYield stEmpty)
     .illegalState

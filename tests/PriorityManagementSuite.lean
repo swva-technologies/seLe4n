@@ -52,7 +52,7 @@ private def mkState (objs : List (ObjId × KernelObject))
   builder.buildChecked
 
 -- ============================================================================
--- D2-M1: setPriorityOp — success cases
+-- D2-M1: setPriorityOnCore — success cases
 -- ============================================================================
 
 /-- PM-001: setPriority within MCP succeeds for unbound thread. -/
@@ -84,7 +84,7 @@ private def pm002_setPriorityAtMCP : IO Unit := do
   | .error e => throw <| IO.userError s!"setPriority at MCP should succeed, got {repr e}"
 
 -- ============================================================================
--- D2-M2: setPriorityOp — error cases
+-- D2-M2: setPriorityOnCore — error cases
 -- ============================================================================
 
 /-- PM-003: setPriority above MCP returns illegalAuthority. -/
@@ -121,7 +121,7 @@ private def pm005_setPriorityMissingTarget : IO Unit := do
     expect "error is invalidArgument" (e == (.invalidArgument 0))
 
 -- ============================================================================
--- D2-M3: setMCPriorityOp tests
+-- D2-M3: setMCPriorityOnCore tests
 -- ============================================================================
 
 /-- PM-006: setMCPriority within caller's MCP succeeds. -/
@@ -464,7 +464,7 @@ private def pm_ak2f_02_replenishSortedAcrossTimes : IO Unit := do
 -- AK8-D (WS-AK / C-M05): Hardware priority ceiling (maxHardwarePriority = 255)
 -- ============================================================================
 
-/-- AK8-D-02: `setPriorityOp` accepts priority exactly `maxHardwarePriority`
+/-- AK8-D-02: `setPriorityOnCore` accepts priority exactly `maxHardwarePriority`
 (255) when the caller's MCP permits it. -/
 private def pm_ak8d_02_maxHardwarePriorityAccepts : IO Unit := do
   let callerTid : SeLe4n.ThreadId := ⟨1⟩
@@ -573,7 +573,7 @@ private def pm_od_02_donatedReadsPreferTheTcb : IO Unit := do
     expect "NEGATIVE (the defect): no reader returns the donor's 70"
       (!(donee.priority == .ofNat odDonorPriority))
 
-/-- WS-OD: **the security regression.**  `setPriorityOp` on the donee
+/-- WS-OD: **the security regression.**  `setPriorityOnCore` on the donee
 writes the donee's TCB and leaves the donor's reservation — and the donor's own
 TCB — untouched.  Pre-fix this wrote the reservation's priority (a field WS-SX
 SX6.4 removed: a context carries no priority). -/
@@ -601,7 +601,7 @@ private def pm_od_03_setPriorityOnDoneeSparesTheDonor : IO Unit := do
     | _ => throw <| IO.userError "donor TCB not found after setPriority"
 
 /-- WS-OD: the same for the MCP-capping path, which reaches
-`updatePrioritySource` through `setMCPriorityOp`'s cap branch rather than
+`updatePrioritySource` through `setMCPriorityOnCore`'s cap branch rather than
 directly.  Two syscall arms, one write helper — so the fix has to cover both,
 and this is the check that it does. -/
 private def pm_od_04_setMCPriorityCapOnDoneeSparesTheDonor : IO Unit := do
@@ -693,14 +693,14 @@ keyed by `TCB.priority`, so a write moves a queued thread's bucket, and
 `byPriority`, so the frozen kernel went on ordering the thread by the band the
 write had just removed -- and a later `frozenEnsureRunnable`, which appends when
 the thread is absent from the bucket for its *new* priority, would have left it in
-**two**.  The live `setPriorityOp` composes `migrateRunQueueBucket` onto
+**two**.  The live `setPriorityOnCore` composes `migrateRunQueueBucketOnCore` onto
 `updatePrioritySource` for precisely this reason.
 
 **Why the two witnesses above are structurally blind to it, and the fixture defect
 that made them so.**  `mkState`'s `runnable` defaults to `[]` while
 `frozenStateOf` queues **every** `.ready` TCB at its own priority -- so those
 fixtures do not correspond: the frozen side queues threads the live side does not,
-and the live `migrateRunQueueBucket` is therefore the identity on them.  Comparing
+and the live `migrateRunQueueBucketOnCore` is therefore the identity on them.  Comparing
 buckets there would have compared a populated frozen queue against an empty live
 one and failed for the wrong reason.  This one passes `runnable := [targetTid]` so
 both surfaces queue the target, and the control below asserts that correspondence
