@@ -639,7 +639,23 @@ Plan: [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 declaration of the kernel image is reached from its roots or is on a pin with
 its reason; the pins only shrink; and nothing the HAL names is excluded.
 
-### WS-VZ Hypervisor support, the kernel side of Odo — PLANNED (registered v0.37.77; opens after WS-FZ, the last in the queue, the owner's placement, 2026-11-30, kept over opening right after WS-SX, 2026-12-01)
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-FZ and before WS-VZ, the owner's placement, 2026-12-24)
+
+seL4's caveats name kernel operations that cannot be preempted and leave
+worst-case execution time to each deployment. WS-ET turns the loop census
+(`SeLe4n/Testing/LoopBounds.lean`) into theorems: a turn bound per loop (ET2),
+preemption points for the walks seL4 also leaves unpreemptible (ET3), one
+preemption contract for every long operation (ET4), a bound per kernel entry
+(ET5), a per-entry figure in machine instructions (ET6), the masked-interrupt
+stretch and the per-lock critical section that `admissibleCriticalSection`
+leaves as a parameter (ET7), and a QEMU check against the figures (ET8). Plan:
+[`ENTRY_TIME_BOUND_PLAN.md`](../planning/ENTRY_TIME_BOUND_PLAN.md).
+**Standing constraints for new code until it lands:** a new loop in a kernel
+entry goes into the census under a kernel constant, never `.owed`; a new long
+operation stops at a preemption point with its progress in the object it
+works on, as the delete loop does.
+
+### WS-VZ Hypervisor support, the kernel side of Odo — PLANNED (registered v0.37.77; opens after WS-ET, the last in the queue, the owner's placement, 2026-11-30, kept over opening right after WS-SX, 2026-12-01; WS-ET placed before it 2026-12-24)
 
 The kernel leaves EL2 at boot and has no guest address space, virtual CPU,
 world switch, virtual interrupt interface or guest exit. WS-VZ adds exactly
@@ -651,8 +667,12 @@ VMIDs from a fixed pool) and 2 MiB frames, without which all guests together
 stay under 256 MiB; VZ4 the VCPU and the world switch; VZ5 guest exits, the
 one-register reply, the doorbell and the guest step; VZ6 virtual
 interrupts and time, the interrupt line capability, hardware-linked
-interrupts, speculation hardening and the bundle's closure; VZ7 the
-performance rows Odo's profile justifies. Each phase joins its invariants to
+interrupts, speculation hardening and the bundle's closure; VZ7 device
+memory access confined through the PCIe inbound windows, if Odo's VM4.9 shows
+they confine; VZ8 domains on their own cores; VZ9 the performance rows Odo's
+profile justifies. VZ3 also carries reclaim-if-empty for the merges of Odo's
+grant core and the object-capacity measurement, and VZ4 a register-set
+completeness gate. Each phase joins its invariants to
 `proofLayerInvariantBundle` before it dispatches. Plan:
 [`HYPERVISOR_SUPPORT_PLAN.md`](../planning/HYPERVISOR_SUPPORT_PLAN.md).
 **Standing constraints for new code until it lands:** a new HAL system

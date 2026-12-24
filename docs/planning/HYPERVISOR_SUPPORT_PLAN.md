@@ -6,17 +6,19 @@
 > named `hv0` and `hv1` in seven existing modules.
 > **Status**: **PLANNED** — registered at `v0.37.77`, docs only. Nothing in
 > this plan has landed.
-> **Queue**: after WS-FZ, the last workstream in the queue (the owner's
-> request, 2026-11-30), so the queue is WS-SX, WS-KI, WS-PK, WS-CK, WS-CB,
-> WS-FZ, WS-VZ. Odo's plan suggests opening right after WS-SX instead; the
-> owner chose the end of the queue over it on a card (2026-12-01).
+> **Queue**: last in the queue (the owner's request, 2026-11-30), so the
+> queue is WS-SX, WS-KI, WS-PK, WS-CK, WS-CB, WS-FZ, WS-ET, WS-VZ. Odo's plan
+> suggests opening right after WS-SX instead; the owner chose the end of the
+> queue over it on a card (2026-12-01). WS-ET, the proved time bound on every
+> kernel entry, was placed before this workstream on 2026-12-24, so every
+> entry this plan adds meets that bound from its first dispatch.
 > **Baseline**: `v0.37.75` (`e7aa16e`). Every `file:line` below was re-read
 > against it.
 > **Source**: Odo's WS-VM plan, `docs/planning/ODO_VMM_WORKSTREAM_PLAN.md` in
 > `swva-technologies/odo`: its phases VM5–VM9, its kernel rows VM19.2–VM19.4, its
 > needs X1, X2, X3 and X6, its facts F1–F4, F7, F8, its decisions and its
 > theorems T1 and T2. §7 maps every row here to the Odo row it implements.
-> **Rows**: VZ1.1–VZ7.4, 94 rows in seven phases, numbered in the order they
+> **Rows**: VZ1.1–VZ9.4, 107 rows in nine phases, numbered in the order they
 > are implemented. A row consumes only lower-numbered rows; its *Needs* cell
 > names those it consumes beyond the row above it. No two rows run in
 > parallel, with one stated exception (VZ1.1, §4).
@@ -225,7 +227,7 @@ names.
 - **P2. Each phase joins its invariants to the bundle before its dispatch
   row.** Odo joins them all at VM9.11. A transition that goes live must have
   its invariants in the bundle every kernel entry's theorems already carry,
-  so each phase has a bundle row (VZ3.12, VZ4.14, VZ5.12) before it
+  so each phase has a bundle row (VZ3.12, VZ4.15, VZ5.12) before it
   dispatches, and VZ6.16 closes the last conjuncts and states T1 and T2.
 - **P3. A guest's first instruction runs with its exits.** VCPU binding and
   the resume into a guest go live in VZ5.13, beside the exit entry, not in
@@ -257,10 +259,10 @@ the kernel image's own pins unchanged.
 |------|------|-------------|-------------------|
 | Odo X1: a queue slot and registration | this plan | — | registered here (`docs/REGISTERED_DEBT.md`, `docs/agent_guide/WORKSTREAM_CONTEXT.md`) |
 | Odo X2: a root task that starts separately built user programs | SM10 | Odo VM10.8; no HV row | absent (F13); registered as table B debt |
-| Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.9, VZ6.20 | in flight |
+| Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.10, VZ6.20 | in flight |
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | a HAL module (F9); registered as table C debt pointing here |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
-| Odo's benchmark profile (Odo VM19.1) | Odo | VZ7.1–VZ7.3 | not started |
+| Odo's benchmark profile (Odo VM19.1) | Odo | VZ9.1–VZ9.3 | not started |
 
 **Every row's gate runs on `raspi5b` and on `virt` with and without
 virtualisation.** On `virt` entered at EL1 the gate checks the refusal: the
@@ -282,9 +284,9 @@ only after the rows that prove it (P2, P3).
 | TLB coherence with VMID-tagged entries; one guest address and one VMID invalidated across cores | `tlbConsistent` restated; `guestAddressShootdown_coherent`, `vmidShootdown_coherent` | VZ3.8, VZ3.9 |
 | VCPU, thread and guest space binding symmetry | `vcpuBindingSymmetric` | VZ4.2 |
 | Fixed trap configuration | `guestTrapConfigurationFixed` | VZ4.4 |
-| No thread resumed at EL2 or in AArch32, under every register write an invocation or a fault reply can make | `noReturnToHypervisorLevel` | VZ4.5, VZ5.4 |
-| The world switch restores what a VCPU observes | `worldSwitch_restores` | VZ4.8 |
-| A VCPU loaded on at most one core | `vcpuLoadedOnAtMostOneCore` | VZ4.9 |
+| No thread resumed at EL2 or in AArch32, under every register write an invocation or a fault reply can make | `noReturnToHypervisorLevel` | VZ4.6, VZ5.4 |
+| The world switch restores what a VCPU observes | `worldSwitch_restores` | VZ4.9 |
+| A VCPU loaded on at most one core | `vcpuLoadedOnAtMostOneCore` | VZ4.10 |
 | The guest step, confined under the stage-2 contract, with its non-interference theorem | `guestStep_confined`, `guestStep_nonInterference` | VZ5.10, VZ5.11 |
 | Doorbell lookup bounded by its capacity | `doorbellLookup_bounded` | VZ5.5 |
 | List registers well formed; list-register round trip | `listRegistersWellFormed`, `listRegister_roundTrip` | VZ6.2, VZ6.1 |
@@ -294,8 +296,12 @@ only after the rows that prove it (P2, P3).
 | The hardware link between an IRQ node and its list register | `hardwareLinkAgrees` | VZ6.9 |
 | The interrupt line capability changes only its own interrupt in its own VM | `interruptLine_confined` | VZ6.12 |
 | Every teardown path (delete, revoke, untyped reset, unbind, suspend) leaves no stale mapping record, binding, doorbell or interrupt link | one preservation theorem per path and record | VZ3.7, VZ3.17, VZ4.3, VZ5.8, VZ6.10 |
-| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ3.19, VZ4.12, VZ4.13, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
+| A non-interference theorem for every new step; VCPU and guest-space state carry their domain's label and are erased by projection for other observers | one `NonInterferenceStep` constructor per step | VZ3.10, VZ3.11, VZ3.19, VZ4.13, VZ4.14, VZ5.9, VZ5.11, VZ6.14, VZ6.15 |
 | Every hypervisor invariant a conjunct of `proofLayerInvariantBundle`, established by boot, preserved by every step (Odo T1); every step non-interfering (Odo T2) | `hypervisorBundle_preserved`, `hypervisorNonInterference` | VZ6.16 |
+| A merge of buddy untypeds never deletes a live object | `reclaimIfEmpty_refuses_live`, `reclaimIfEmpty_resets` | VZ3.22 |
+| Every register a guest can reach is switched, trapped or constant | the register-set gate | VZ4.5 |
+| A device behind a programmed window reaches only its holder's memory, and the window is cleared before the memory is reused | `dmaWindowWithinHolderMemory`, `dmaWindowExcludesKernelMemory`, `dmaWindowCleared_before_reuse` | VZ7.2, VZ7.3 |
+| A partitioned domain runs only on its cores, and its core-private state depends only on its own steps | `domainRunsOnlyOnItsCores`, `partitionedCorePrivateState_isolated` | VZ8.1, VZ8.2 |
 
 ## 6. The rows
 
@@ -342,7 +348,7 @@ lock.
 | Doorbell register / unregister | guest space | notification (send right) | binds or frees a guest address range to a notification and badge (D8) | none |
 | Interrupt route set | guest space | VCPU | records the VCPU a virtual interrupt line targets | none (the VGIC is in the kernel's VCPU only) |
 | VCPU bind / unbind | VCPU | thread, guest space | binds the three in one step | `ARMVCPUSetTCB` (and the TCB's VSpace) |
-| VCPU registers read / write | VCPU | — | a batch named by a mask, validated (VZ4.5) | `ARMVCPUReadReg` / `WriteRegs`, one register each |
+| VCPU registers read / write | VCPU | — | a batch named by a mask, validated (VZ4.6) | `ARMVCPUReadReg` / `WriteRegs`, one register each |
 | VCPU inject | VCPU | — | places a virtual interrupt (identifier, priority, group) | `ARMVCPUInjectIRQ` (which names a list register) |
 | VCPU link interrupt | VCPU | IRQ handler | injects a physical line hardware-linked (D9) | none |
 | VCPU deadline set | VCPU | — | the one settable deadline of D6 | none |
@@ -378,8 +384,11 @@ the existing `pageTable` object (D3).
 | VZ3.17 | Model: a frame's size (D5, F15), 4 KiB or 2 MiB, a field of the frame object; the 2 MiB carve, aligned to its own size; byte accounting, W^X mode and teardown over both sizes; not reachable from decode | VZ3.7 | every existing frame theorem holds at both sizes; the retype refuses a misaligned 2 MiB carve | M |
 | VZ3.18 | Model: the block descriptor in the second stage and in native spaces, where it is never executable (a monitor maps its guest's RAM too); map and unmap of a 2 MiB frame (not dispatched); the invariants of VZ3.6 and the invalidations of VZ3.8–VZ3.9 over blocks | VZ3.9, VZ3.17 | `stage2Descriptor_roundTrip` over the block form; each VZ3.6 invariant is preserved at both sizes; a block and a table never claim one entry | M |
 | VZ3.19 | Non-interference for the 2 MiB carve, map, unmap and teardown; the bundle's conjuncts restated over both sizes (P2) | VZ3.12, VZ3.18 | each step has its constructor, proved; the bundle's pins move with rationale; `test_full.sh` passes | M |
-| VZ3.20 | Clearing in bounded units: a 2 MiB frame's zeroing stops at preemption points and resumes, and no capability to the frame exists before it is whole. Clearing when the untyped is reset, as seL4 does, is weighed first | VZ3.19 | `frameCleared_before_capability`; the longest stretch with interrupts masked is no greater than for a 4 KiB carve | M |
+| VZ3.20 | Clearing as seL4 does it: an untyped reset clears the part below its free index in fixed chunks with a preemption point after each (seL4 `resetUntypedCap`, `src/object/untyped.c`); the boot hands out untypeds marked fully used, so their first retype clears them (seL4 `src/kernel/boot.c`); a carve no longer zeroes a frame, page table or VSpace root (`CarveRequest.scrubAt`, `SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean:38`), and a frame's creation only cleans the cache, as seL4's does. The preemption follows WS-ET's contract | VZ3.19 | `frameCleared_before_capability`: every byte a new object or frame covers is zero; the longest stretch with interrupts masked is one chunk, under WS-ET's bound | M |
 | VZ3.21 | 2 MiB frames go live: decode, dispatch, conformance rows, HAL, wrappers, and a QEMU gate that maps 1 GiB into one guest space | VZ3.16, VZ3.20 | passes on `raspi5b` and `virt` (EL2) with 512 frames; the heap gate reads 0 outside the carve, and the carve reads its object's cells | M |
+| VZ3.22 | Reclaim-if-empty: an untyped operation that refuses unless every descendant of the untyped is a child untyped with no descendant of its own, and otherwise deletes those children and resets the untyped, as one bounded step. It is the merge of two buddy blocks that Odo's grant core (Topomalloc's block tree, Odo MM6) needs: a grant core whose tree is stale gets a refusal instead of revoking a running VM's objects. seL4 has only revoke, which deletes every descendant. Model, preservation and non-interference; not dispatched | VZ3.21 | `reclaimIfEmpty_refuses_live`: the operation refuses whenever any descendant is not an empty child untyped, and then changes nothing; `reclaimIfEmpty_resets`: otherwise the untyped's free index is 0 and no capability to its bytes survives; one `NonInterferenceStep` constructor, proved | M |
+| VZ3.23 | Reclaim-if-empty goes live: its label (seLe4n's own, after the last), decode, conformance row, `sele4n-sys` wrapper and a QEMU scenario that splits an untyped into two children, carves into one and is refused, deletes the object and then merges | VZ3.22 | the scenario passes on `raspi5b` and `virt`; the refusal changes nothing; the heap gate reads 0 | S |
+| VZ3.24 | Object capacity, measured: Odo's demand for its reference manifest (Odo MM2.5) against `maxObjects` (`SeLe4n/Model/State.lean:2695`). If the demand exceeds it, the object table's size becomes a boot fact computed from the RAM the untypeds cover, so the object count follows memory as in seL4, and every theorem citing the constant is restated over the boot fact (WS-UC's D4 is revisited with the owner first) | VZ3.21, Odo MM2.5 | a recorded measurement; if the limit moved, the boot sizes the table on QEMU's 1 GiB and the board's 16 GiB configurations and every bound over `maxObjects` holds over the boot fact | M |
 
 ### VZ4 — The VCPU and the world switch
 
@@ -392,20 +401,21 @@ word or a fixed array of words.
 | VZ4.2 | Binding: a VCPU binds to one thread and one guest space in one operation; unbinding; both not dispatched | VZ4.1 | `vcpuBindingSymmetric`, preserved by bind and unbind | M |
 | VZ4.3 | Teardown: delete of the VCPU, its thread or its guest space; suspend; revoke; untyped reset; each leaves no stale binding | VZ4.2 | one preservation theorem per path | M |
 | VZ4.4 | The fixed trap configuration (D10) as model constants, each bit's reason beside it: `HCR_EL2` = `VM`, `SWIO`, `FMO`, `IMO`, `AMO`, `FB`, `BSU` inner-shareable, `TSC`, `TWI`, `TIDCP`, `TID3`, `TACR`, `TSW`, `TLOR`, `RW` (AArch64 only) and `E2H` set, `TGE` clear; `MDCR_EL2` = `TDE`, `TDA`, `TDOSA`, `TDRA`, `TPM`, `TPMCR`, `HPMN = 0`; `CPTR_EL2` = `TTA`, `TAM`, FP per the lazy switch; `CNTHCTL_EL2` = the guest's physical timer and counter trapped. Each bit is held to rpi5_machine's per-bit test (Odo VM4.6) | VZ4.1 | `guestTrapConfigurationFixed`: no operation changes them | M |
-| VZ4.5 | Where a thread may return: a native thread at EL0t; a thread with a bound VCPU at EL1h, EL1t or EL0t; never EL2, never AArch32. The status mask the HAL applies today (F2) becomes the model's | VZ4.2 | `noReturnToHypervisorLevel` preserved by every register write an existing invocation can make | M |
-| VZ4.6 | VCPU registers read and write in batches named by a mask, validated under VZ4.5 (not dispatched) | VZ4.5 | each is total; a write that would break VZ4.5 is refused | M |
-| VZ4.7 | The world switch in the model: which VCPU each core's hardware holds; save and load | VZ4.4, VZ4.6 | save then load is the identity on every field | M |
-| VZ4.8 | The lazy case: a VCPU stays loaded across a native kernel path and a switch to a native thread with no VCPU | VZ4.7 | `worldSwitch_restores`: what a VCPU observes after being switched out and in is what it had | M |
-| VZ4.9 | Migration: a VCPU's thread is an ordinary thread with a scheduling context; an affinity change saves the VCPU first | VZ4.8 | `vcpuLoadedOnAtMostOneCore` | M |
-| VZ4.10 | The per-core invariant suite extended over loaded VCPU state | VZ4.9 | the per-core preservation theorems hold | M |
-| VZ4.11 | FP/SIMD: a guest uses its thread's FP context and the existing lazy switch (F8); no second mechanism | VZ4.10 | the FP theorems hold unchanged; no new FP state exists | S |
-| VZ4.12 | Information flow: VCPU state carries its thread's label and is erased by projection for other observers; non-interference for bind, unbind and each teardown path | VZ4.3, VZ4.10 | one constructor per step, each proved | M |
-| VZ4.13 | Non-interference for the register read and write and for the switch | VZ4.12 | one constructor per step, each proved | M |
-| VZ4.14 | The bundle (P2): `vcpuBindingSymmetric`, `vcpuLoadedOnAtMostOneCore`, `guestTrapConfigurationFixed`, `noReturnToHypervisorLevel` become conjuncts, established by boot and framed by every existing step | VZ4.13 | the bundle's count pins move with rationale; `test_full.sh` passes | M |
-| VZ4.15 | Decode and dispatch go live for the VCPU retype (refused at an EL1 entry) and the register batches; binding stays undispatched until VZ5.13 (P3) | VZ4.14 | the negative-state suite covers every refusal | M |
-| VZ4.16 | HAL: the switch (the guest's EL1 registers through their `_EL12` names, `VMPIDR_EL2`, `VTTBR_EL2`), checking VZ4.5 before every return; no guest instruction runs yet | VZ4.15 | the cross-build and FP-free gates pass | M |
-| VZ4.17 | QEMU gate: an exerciser loads a VCPU's state on each core, switches it out and in, migrates it, and reads it back | VZ4.16 | passes on `raspi5b` and `virt` (EL2); the heap gate reads 0 on a switch in each direction; the carve reads its cells | M |
-| VZ4.18 | `sele4n-sys` wrappers; documentation | VZ4.17 | host and cross tests pass; the documentation rules' list is satisfied | S |
+| VZ4.5 | Register-set completeness. seL4's proofs assume the hardware has no register its model lacks, and its caveats note that hypervisor register sets grow with each architecture revision. A gate reads a checked-in extract of Arm's machine-readable system-register specification for the board's architecture and features (Armv8.2-A, the A76's options, F4), recorded with its source release and digest, and requires every register an EL1 or EL0 guest can reach to be switched with the VCPU (VZ4.1), trapped by the fixed configuration (VZ4.4), or proved constant across guests. The extract is data read by the Python standard library, not a tool (D12); its licence is checked before it is committed | VZ4.4 | the gate passes; deleting one register from VZ4.1's enumeration, or clearing one trap bit of VZ4.4 that covers a register, fails it | M |
+| VZ4.6 | Where a thread may return: a native thread at EL0t; a thread with a bound VCPU at EL1h, EL1t or EL0t; never EL2, never AArch32. The status mask the HAL applies today (F2) becomes the model's | VZ4.2 | `noReturnToHypervisorLevel` preserved by every register write an existing invocation can make | M |
+| VZ4.7 | VCPU registers read and write in batches named by a mask, validated under VZ4.6 (not dispatched) | VZ4.6 | each is total; a write that would break VZ4.6 is refused | M |
+| VZ4.8 | The world switch in the model: which VCPU each core's hardware holds; save and load | VZ4.4, VZ4.7 | save then load is the identity on every field | M |
+| VZ4.9 | The lazy case: a VCPU stays loaded across a native kernel path and a switch to a native thread with no VCPU | VZ4.8 | `worldSwitch_restores`: what a VCPU observes after being switched out and in is what it had | M |
+| VZ4.10 | Migration: a VCPU's thread is an ordinary thread with a scheduling context; an affinity change saves the VCPU first | VZ4.9 | `vcpuLoadedOnAtMostOneCore` | M |
+| VZ4.11 | The per-core invariant suite extended over loaded VCPU state | VZ4.10 | the per-core preservation theorems hold | M |
+| VZ4.12 | FP/SIMD: a guest uses its thread's FP context and the existing lazy switch (F8); no second mechanism | VZ4.11 | the FP theorems hold unchanged; no new FP state exists | S |
+| VZ4.13 | Information flow: VCPU state carries its thread's label and is erased by projection for other observers; non-interference for bind, unbind and each teardown path | VZ4.3, VZ4.11 | one constructor per step, each proved | M |
+| VZ4.14 | Non-interference for the register read and write and for the switch | VZ4.13 | one constructor per step, each proved | M |
+| VZ4.15 | The bundle (P2): `vcpuBindingSymmetric`, `vcpuLoadedOnAtMostOneCore`, `guestTrapConfigurationFixed`, `noReturnToHypervisorLevel` become conjuncts, established by boot and framed by every existing step | VZ4.14 | the bundle's count pins move with rationale; `test_full.sh` passes | M |
+| VZ4.16 | Decode and dispatch go live for the VCPU retype (refused at an EL1 entry) and the register batches; binding stays undispatched until VZ5.13 (P3) | VZ4.15 | the negative-state suite covers every refusal | M |
+| VZ4.17 | HAL: the switch (the guest's EL1 registers through their `_EL12` names, `VMPIDR_EL2`, `VTTBR_EL2`), checking VZ4.6 before every return; no guest instruction runs yet | VZ4.16 | the cross-build and FP-free gates pass | M |
+| VZ4.18 | QEMU gate: an exerciser loads a VCPU's state on each core, switches it out and in, migrates it, and reads it back | VZ4.17 | passes on `raspi5b` and `virt` (EL2); the heap gate reads 0 on a switch in each direction; the carve reads its cells | M |
+| VZ4.19 | `sele4n-sys` wrappers; documentation | VZ4.18 | host and cross tests pass; the documentation rules' list is satisfied | S |
 
 ### VZ5 — Guest exits, the reply, the doorbell and the guest step
 
@@ -454,16 +464,56 @@ word or a fixed array of words.
 | VZ6.20 | QEMU gates: injection, the timer, an idle guest, VCPUs on four cores; rpi5_machine's interrupt and timer tests run as guests | VZ6.19 | every gate passes on `raspi5b` and `virt` (EL2); the heap gate reads 0 on every new entry | M |
 | VZ6.21 | `sele4n-sys` wrappers; README and specification describe the hypervisor surface; claim index, deployment guide | VZ6.20 | the documentation rules' list is satisfied | S |
 
-### VZ7 — Performance (after Odo's benchmark profile, Odo VM19.1)
+### VZ7 — Device memory access confined without an SMMU
+
+seL4's verified configurations trust every device that masters the bus, and
+none supports an SMMU (seL4 `CAVEATS.md`, *Devices, DMA, and
+Device-Untypeds*). The board has no SMMU in front of PCIe or RP1 (F4; Odo
+F5), and RP1 carries the Ethernet, USB and SD paths Odo's drivers use. Each
+root complex translates inbound addresses through programmable windows. This
+phase makes those windows kernel-owned, so a driver's device reaches only
+memory the driver holds. Odo's D12 keeps bus-mastering devices from guests;
+this phase is what takes Odo's own drivers out of the trusted base of every
+VM they serve.
+
+| Row | Work | Needs | Done when | Size |
+|-----|------|-------|-----------|------|
+| VZ7.1 | Decide from Odo VM4.9's result on the board: whether an inbound window narrower than DRAM confines every RP1 master, the windows' count, size and alignment, and whether the root complex can bind a window to one requester (bus/device/function), so one RP1 master cannot use another's window. If they do not confine, the phase closes here with the reason recorded and Odo's D12 stands | VZ6, Odo VM4.9 | a recorded decision, with the board measurement it rests on | S |
+| VZ7.2 | Model: the inbound windows as kernel state and a DMA window capability naming one root complex, one window and the untyped-derived memory behind it; the root complex's registers withheld from every device untyped the boot hands out; the hardware's confinement a named field of the platform boundary contract, never an `axiom` | VZ7.1 | `dmaWindowWithinHolderMemory`: every programmed window covers only memory the window capability's holder holds; `dmaWindowExcludesKernelMemory`. Which master may use which window follows VZ7.1: where the root complex binds a window to a requester, the capability names that requester and `dmaRequesterUsesOnlyItsWindow` holds; where it cannot, one capability covers every window of the root complex, so a single holder (one driver or one broker) owns all its masters and no window can be selected by another holder's device (`dmaRootComplexSingleHolder`) | M |
+| VZ7.3 | Operations: program and clear a window, each capability-checked and refused before the first write; teardown: deleting the capability, revoking or resetting the memory behind it, clears the window before the bytes can be reused | VZ7.2 | `dmaWindowCleared_before_reuse`; each refusal is checked before the first write | M |
+| VZ7.4 | Information flow and the bundle: a window carries its holder's label; non-interference for program, clear and teardown; the window invariants become conjuncts (P2) | VZ7.3 | one constructor per step, each proved; the bundle's count pins move with rationale; `test_full.sh` passes | M |
+| VZ7.5 | Live: labels, decode, conformance rows, the HAL's root-complex register writes, and a gate: on the board, a device programmed through a window cannot reach memory outside it, nor through another holder's window while both are enabled (on QEMU, as far as rpi5_machine models RP1, Odo X4) | VZ7.4 | the gate passes; the heap gate reads 0 on every new entry | M |
+| VZ7.6 | `sele4n-sys` wrappers; specification, threat model and claim index name the confinement and the contract field it rests on | VZ7.5 | the documentation rules' list is satisfied | S |
+
+### VZ8 — Domains on their own cores
+
+No seL4 configuration gives a timing-channel guarantee, and its time-protection
+research says complete time protection is not possible on present hardware.
+On the board each core has private 64 KiB L1 caches and a 512 KiB L2, and the
+cores share a 2 MiB L3; there is no MPAM (F4). Cache colouring would need
+4 KiB placement, which Odo's 2 MiB blocks rule out (Odo D20). This phase
+turns Odo's optional dedicated cores (Odo D14) into a kernel guarantee: a
+domain the boot partitions runs only on its own cores, so no other domain
+shares its core-private caches, predictors or TLB. The L3, DRAM and the
+interconnect stay a documented channel.
+
+| Row | Work | Needs | Done when | Size |
+|-----|------|-------|-----------|------|
+| VZ8.1 | Model: a boot-installed partition, as data beside the label tables: for each partitioned domain, its set of cores; domains outside it share the remaining cores as today. The affinity operation refuses a core outside its thread's domain's set, and boot places no thread of a domain off its cores. Cross-core kernel work follows the partition: a TLB or I-cache shootdown for an address space of a partitioned domain targets only that domain's cores, and one for any other address space targets no partitioned core (today `shootdownTargets`, `TlbShootdownProtocol.lean:445`, sends every round to every other online core) | VZ6 | `domainRunsOnlyOnItsCores`, preserved by every kernel step; `shootdownTargetsWithinPartition` | M |
+| VZ8.2 | Information flow: a named contract field says a core's private state (L1, L2, branch predictors, TLB) is observable only by code running on that core; a theorem says what a partitioned domain observes of that state depends only on its own domain's steps, counting every piece of kernel work run on its cores, interrupts and inter-core requests included, so another domain's step that makes a partitioned core run kernel code breaks the theorem unless the registry names it. The covert-channel registry narrows CC-1 and CC-5 for partitioned domains and names what remains (the shared L3, DRAM, the interconnect, and lock contention across cores) | VZ8.1 | `partitionedCorePrivateState_isolated`; the registry and its count pins move with rationale | M |
+| VZ8.3 | Live: the boot reads the partition from its configuration, and a QEMU gate refuses an affinity change across the partition and runs each partitioned domain on its cores only | VZ8.2 | the gate passes on `raspi5b`; the heap gate reads 0 | S |
+| VZ8.4 | Documentation: specification, threat model, claim index, and Odo's D14 pointer | VZ8.3 | the documentation rules' list is satisfied | S |
+
+### VZ9 — Performance (after Odo's benchmark profile, Odo VM19.1)
 
 Each row names the measurement that justifies it; none starts on a guess.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ7.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
-| VZ7.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
-| VZ7.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
-| VZ7.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ7.3 | the registers name no open WS-VZ row without a new owner | S |
+| VZ9.1 | 1 GiB stage-2 blocks on VZ3.17's model: size, carve, descriptor, proofs, then dispatch, HAL and QEMU gate | VZ3.21, VZ6, Odo VM19.1 | VZ3.17–VZ3.21's acceptance at 1 GiB; stage-2 TLB misses under the memory benchmark fall to budget; the heap gate reads 0 | M |
+| VZ9.2 | The world switch trimmed to what the profile shows is hot, each trim with its `worldSwitch_restores` proof | Odo VM19.1 | the switch meets its budget; the heap gate reads 0 | M |
+| VZ9.3 | Exit delivery and reply on the composed in-place path end to end | Odo VM19.1 | one exit round trip meets its instruction budget | M |
+| VZ9.4 | Closure: the plan's status flips to closed; every open row is closed or re-homed; the plan moves to `docs/dev_history/planning/` | VZ9.3 | the registers name no open WS-VZ row without a new owner | S |
 
 ## 7. The rows beside Odo's
 
@@ -472,12 +522,12 @@ lands; read the right column to find what an HV row implements.
 
 | Odo row | HV rows | Odo row | HV rows |
 |---------|---------|---------|---------|
-| X6 (for VM2.3) | VZ1.1 | VM7.6 | VZ4.7, VZ4.8 |
-| VM4.8, seLe4n's pin | VZ1.2 | VM7.7 | VZ4.9, VZ4.10 |
-| VM5.1 | VZ1.3 | VM7.8 | VZ4.11 |
-| VM5.2 | VZ1.4 | VM7.9 | VZ4.12, VZ4.13 |
-| VM5.3 | VZ1.5 | VM7.10 | VZ4.15, VZ4.16, VZ4.17 |
-| VM5.4 | VZ1.6 | — (the phase's wrappers and documentation) | VZ4.18 |
+| X6 (for VM2.3) | VZ1.1 | VM7.6 | VZ4.8, VZ4.9 |
+| VM4.8, seLe4n's pin | VZ1.2 | VM7.7 | VZ4.10, VZ4.11 |
+| VM5.1 | VZ1.3 | VM7.8 | VZ4.12 |
+| VM5.2 | VZ1.4 | VM7.9 | VZ4.13, VZ4.14 |
+| VM5.3 | VZ1.5 | VM7.10 | VZ4.16, VZ4.17, VZ4.18 |
+| VM5.4 | VZ1.6 | — (the phase's wrappers and documentation) | VZ4.19 |
 | VM5.5 | VZ1.7 | VM8.1 | VZ5.1 |
 | VM5.6 | VZ1.8 | VM8.2 | VZ5.2 |
 | VM5.7 | VZ1.9 | VM8.3 | VZ5.3 |
@@ -497,24 +547,29 @@ lands; read the right column to find what an HV row implements.
 | VM7.1 | VZ4.1 | VM9.7 | VZ6.9, VZ6.10 |
 | VM7.2 | VZ4.2, VZ4.3 | VM9.8 | VZ6.11, VZ6.12 |
 | VM7.3 | VZ4.4 | VM9.9 | VZ6.13 |
-| VM7.4 | VZ4.5 | VM9.10 | VZ6.14, VZ6.15 |
-| VM7.5 | VZ4.6 | VM9.11 | VZ3.12, VZ4.14, VZ5.12, VZ6.16 |
-| VM19.2 | VZ7.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
-| VM19.3 | VZ7.2 | VM9.13 | VZ6.20 |
-| VM19.4 | VZ7.3 | VM9.14 | VZ6.21 |
-| — (closure) | VZ7.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
+| VM7.4 | VZ4.6 | VM9.10 | VZ6.14, VZ6.15 |
+| VM7.5 | VZ4.7 | VM9.11 | VZ3.12, VZ4.15, VZ5.12, VZ6.16 |
+| VM19.2 | VZ9.1 | VM9.12 | VZ6.17, VZ6.18, VZ6.19 |
+| VM19.3 | VZ9.2 | VM9.13 | VZ6.20 |
+| VM19.4 | VZ9.3 | VM9.14 | VZ6.21 |
+| — (closure) | VZ9.4 | VM6.11 | VZ3.17, VZ3.18, VZ3.19 |
 | VM6.12 | VZ3.20 | VM6.13 | VZ3.21 |
+| MM6.1 (Odo memory plan) | VZ3.22, VZ3.23 | MM2.5 (Odo memory plan) | VZ3.24 |
+| VM7.3 (register coverage) | VZ4.5 | VM4.9, VM17 | VZ7.1–VZ7.6 |
+| VM9.9 (D14) | VZ8.1–VZ8.4 | | |
 
 | Phase | Rows | Odo phase |
 |-------|------|-----------|
 | VZ1 The kernel resident at EL2 | 11 | VM5.1–VM5.9, VM4.8's pin, X6 |
 | VZ2 The interface | 3 | VM5.10 |
-| VZ3 Guest address spaces | 21 | VM6 |
-| VZ4 The VCPU and the world switch | 18 | VM7 |
+| VZ3 Guest address spaces | 24 | VM6, Odo MM2.5 and MM6.1 |
+| VZ4 The VCPU and the world switch | 19 | VM7 |
 | VZ5 Guest exits, the doorbell, the guest step | 16 | VM8 |
 | VZ6 Virtual interrupts and time, closure | 21 | VM9 |
-| VZ7 Performance | 4 | VM19.2–VM19.4 |
-| **Total** | **94** | Odo counts 57 kernel rows in VM5–VM9 plus 3 in VM19 |
+| VZ7 Device memory access confined without an SMMU | 6 | VM4.9, VM17 |
+| VZ8 Domains on their own cores | 4 | VM9.9 (D14) |
+| VZ9 Performance | 4 | VM19.2–VM19.4 |
+| **Total** | **107** | Odo counts 57 kernel rows in VM5–VM9 plus 3 in VM19 |
 
 ## 8. Where this plan departs from Odo's, and why
 
@@ -535,7 +590,7 @@ lands; read the right column to find what an HV row implements.
 7. **Overflow before injection.** VZ6.2 (Odo VM9.3) precedes VZ6.3 (Odo
    VM9.2), so the injection is written once over the bounded set.
 8. **No row larger than a week.** Odo's L rows are split (the owner's rule),
-   which is why the kernel side has 94 rows to Odo's 60.
+   which is why the kernel side has more rows than Odo's 60.
 9. **2 MiB frames come before the first guest** (VZ3.17–VZ3.21), in five rows
    to Odo's three (VM6.11–VM6.13), after the 4 KiB path is live so that each
    row changes one thing.
@@ -549,3 +604,9 @@ lands; read the right column to find what an HV row implements.
 13. **The owner's prompt and Odo's D7 differ on `WFI`**: the prompt adds the
     per-VCPU deadline and the bounded, priority-ordered overflow set; the
     prompt wins (Odo's own VM9.6 and VM9.3 already have both).
+14. **Rows beyond Odo's plan, from the ranking of seL4's known limitations
+    (2026-12-24)**: reclaim-if-empty for the grant core's merges (VZ3.22,
+    VZ3.23), the object-capacity measurement (VZ3.24), register-set
+    completeness (VZ4.5), device memory access confined without an SMMU (VZ7)
+    and domains on their own cores (VZ8). VZ3.20 now takes seL4's clearing
+    at reset instead of weighing it.
