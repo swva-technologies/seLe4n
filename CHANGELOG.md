@@ -68,6 +68,12 @@ derivation tree.
 - **One flag for what a reset must know.** An object a final delete has to leave
   in use marks its id range (`ObjIdPool.stranded`), and no untyped of a marked
   range is reset. The carve reads the flag instead of a list.
+- **An untyped is carved again after an ASID pool is deleted.** Deleting the last
+  capability to a pool made from an untyped used to block that untyped's reset
+  for good. Nothing uses the page a pool was carved from, so the pool now leaves
+  the records and the untyped resets, as in seL4. The pool itself still stays in
+  the ASID table until SX53.4.
+- **Smaller carves.** Every carve allocates two heap cells fewer.
 - **Disjointness at any depth.** `untypedRegionsDisjoint` now excludes a pair by
   the transitive relation (`CarvedFrom`). Excluding direct children alone was
   false of three nested untypeds.

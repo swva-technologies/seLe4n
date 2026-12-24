@@ -260,8 +260,7 @@ for driver in drivers:
         # The cells of the object a carve makes, by kind and size bits, and
         # their bytes: the object's record and the cells it is built of, its
         # entry in the object table (the index, index set and type table are
-        # proof-only ghosts since WS-UC UC2, and build no cells), and its child
-        # record in the untyped.  Nothing
+        # proof-only ghosts since WS-UC UC2, and build no cells).  Nothing
         # else a retype does may allocate: not its decode, not its carve
         # request, not the capability it writes.  Pinned here, cells then
         # bytes: a kind whose object changes shape changes its pins, and a
@@ -338,12 +337,14 @@ for driver in drivers:
         # capability's target by words: 5 cells, 144 bytes (was 6, 168).  A
         # thread's four space slots are one array: 10 cells, 2032 bytes (was
         # 23, 2256).
+        # WS-SX SX53.3: an untyped keeps no child records, so every carve is 2
+        # cells fewer (the list cell and the record).
         carve_cells = {
-            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (5, 144),
-            "tcb/0": (10, 2032), "sched-context/7": (5, 360), "cnode/2": (8, 784),
-            "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (6, 12424),
-            "untyped/12": (5, 136), "untyped/13": (5, 136),
-            "asid-pool/0": (6, 8304),
+            "endpoint/0": (3, 144), "notification/0": (3, 160), "reply/0": (3, 88),
+            "tcb/0": (8, 1976), "sched-context/7": (3, 304), "cnode/2": (6, 728),
+            "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
+            "untyped/12": (3, 64), "untyped/13": (3, 64),
+            "asid-pool/0": (4, 8248),
         }
         # The scenario set is pinned: a round trip renamed or dropped from
         # the exerciser (smp_exercisers.rs) must change this set too, so the

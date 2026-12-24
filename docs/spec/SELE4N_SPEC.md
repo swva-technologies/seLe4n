@@ -510,12 +510,12 @@ root CNode holds the ASID-control capability at slot `17` and pool 0's at slot
 `qemuVirtBootAsidPoolId`).  A pool capability selects
 `seL4_ARM_ASIDPool_Assign` (since v0.37.107, below) and the control capability
 `seL4_ARM_ASIDControl_MakePool` (since v0.37.110, below); the plan's SX53.2
-row orders the deletes.  Until its part 10 wires `deleteASIDPool`, the pool
-capability is non-retiring: its finality is computed as any object
-capability's, but a pool object is no retirable kind (`retirableKind`), so
-deleting the last one retires nothing and leaves the pool object
-recorded under its untyped, whose reset is then refused
-(`revocationRequired`), so that untyped's memory is not recovered.  Only the
+row orders the deletes.  Until SX53.4 wires `deleteASIDPool`, a pool object
+is no retirable kind (`retirableKind`), so deleting the last capability to it
+leaves the pool and its bindings in the ASID table.  Its untyped's memory is
+recovered (since v0.37.180): the binding array lives in the pool object and
+nothing reads the page it was carved from, so the delete takes the pool out of
+the carve records (`strandFinalObject`) and the untyped can be reset.  Only the
 ASID-control holder makes pools, and it is confined to the trusted
 initialiser.
 
@@ -5810,7 +5810,8 @@ A kernel object (a CNode, a TCB, an endpoint) may have no capability left yet
 still live, and the untyped's memory must not be carved again while it does: the
 delete that leaves it so marks its id range (`strandFinalObject`,
 `ObjIdPool.stranded`), and the reset refuses an untyped of a marked range
-(`retypeResetAdmitted`).  The mark is one flag, so neither the delete nor the
+(`retypeResetAdmitted`).  An ASID pool, which uses none of that memory, leaves the
+carve records instead of marking the range.  The mark is one flag, so neither the delete nor the
 carve searches for the object; kernel kinds are finalised from
 `v0.36.133` on (below), and the restriction is lifted once every kind is
 (`docs/dev_history/planning/UNTYPED_RESET_PLAN.md` row 26).  The capability bundle is preserved

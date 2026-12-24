@@ -498,12 +498,26 @@ theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
     (retireFinalObject ec target named st).bookkeepingAgrees := by
   rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨h0, hSz, -, -, e⟩
   · rw [e]
-    unfold strandFinalObject strandFinalPools
     by_cases hz : named = 0
     · subst hz
-      rw [if_pos rfl]
+      rw [strandFinalObject_zero]
       exact hB.excused (poolIndexOf?_none_of_placed hB.poolsPlaced (.inl rfl))
-    · rw [if_neg hz]
+    by_cases hP : leavesAsidPool st named = true
+    · have e2 : strandFinalObject named st = st.retireCarve ⟨named⟩ := by
+        unfold strandFinalObject; rw [hP]; rfl
+      rw [e2]
+      exact hB.of_carves (.inl rfl) (by
+        show carvesPooled (st.cdt.withCarves (·.retire _)).carves _ _
+        rw [CapDerivationTree.withCarves_carves]
+        exact hB.carvesPooled.retire)
+    · have e2 : strandFinalObject named st =
+          { st with idPools := strandObjId st.idPools ⟨named⟩ } := by
+        unfold strandFinalObject
+        rw [Bool.not_eq_true] at hP
+        rw [hP]
+        show { st with cdt := st.cdt.withCarves id, idPools := strandFinalPools named st.idPools } = _
+        rw [CapDerivationTree.withCarves_id, strandFinalPools, if_neg hz]
+      rw [e2]
       exact hB.of_carves (cdt := st.cdt) (.inr ⟨_, rfl⟩) hB.carvesPooled.strand
   · obtain rfl := hT.resolve_left h0
     rw [e]

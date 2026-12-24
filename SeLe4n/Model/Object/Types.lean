@@ -3240,13 +3240,13 @@ theorem UniqueIds.cons {l : List UntypedChild} {ch : UntypedChild} (h : UniqueId
 
 /-- **Child records moved one level up**: each offset moved by `b`, the offset
 of the untyped that recorded them within its own recorder. -/
-def rebase (l : List UntypedChild) (b : Nat) : List UntypedChild :=
+noncomputable def rebase (l : List UntypedChild) (b : Nat) : List UntypedChild :=
   l.map fun c => { c with offset := b + c.offset }
 
 /-- **seL4's derivation splice on a child list**: each record of `x` replaced by
 `xs`, `x`'s own children (less any record of `x` itself), moved by that
 record's offset. -/
-def adopt (l : List UntypedChild) (x : SeLe4n.ObjId) (xs : List UntypedChild) :
+noncomputable def adopt (l : List UntypedChild) (x : SeLe4n.ObjId) (xs : List UntypedChild) :
     List UntypedChild :=
   l.flatMap fun ch =>
     if ch.objId = x then rebase (xs.filter (·.objId ≠ x)) ch.offset else [ch]

@@ -5496,7 +5496,8 @@ run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectTy
 # marked on its untyped's id pool, which the reset reads.
 run_check "INVARIANT" rg -n '^inductive CarvedFrom \(R : CarveRecords\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem recordsChild_retire \{R : CarveRecords\} \{v x y : SeLe4n\.ObjId\}$' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n -U '@\[inline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '@\[inline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  leaveFinalObject \(leavesAsidPool st named\) named st$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '@\[noinline\] def leaveFinalObject \(pool : Bool\) \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with\n    cdt := st\.cdt\.withCarves \(if pool then \(·\.retire ⟨named⟩\) else id\)\n    idPools := strandFinalPools \(if pool then 0 else named\) st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_negative_check "INVARIANT" rg -n 'childListAdopt|childListErase|childListRebase|retireUnrecord|recorderFor ' SeLe4n tests
 # WS-SX SX43 (review): a released ASID's round retires the ASID on the
 # executing core's own view, in the specification and as compiled, and the

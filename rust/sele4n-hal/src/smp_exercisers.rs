@@ -18042,8 +18042,8 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         // the same call again is refused `RevokeFirst`, the pool's capability
         // now the untyped's derivation child (`ensureNoChildren`), before the
         // occupied destination is read.  The pool's capability is deleted;
-        // the pool object stays (until part 10), recorded by the pool
-        // untyped once the one-page untyped's delete retires it.
+        // the pool object stays in the ASID table (SX53.4), and no untyped
+        // records it.
         RoundTrip {
             returns: Some((0, [None; 4])),
             ..asid_control_make_pool("asid-control-make-pool", FRAME_CAP, MOVE_SLOT)

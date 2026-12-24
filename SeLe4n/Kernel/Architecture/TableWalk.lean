@@ -249,6 +249,8 @@ noncomputable def walkMissingLevel? (st : SystemState) (rootId : SeLe4n.ObjId)
   VSpaceRoot.translationLevels.find? fun l =>
     walkTable st rootId l (PageTableSlot.indexOf l vaddr) == 0
 
+-- Else the module initializer holds its constant answers, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `walkMissingLevel?` as compiled: one entry read per level, each level's table
 the one the level above named; each `some` is a constant
 (`walkMissingLevel?_eq_words`). -/

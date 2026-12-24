@@ -978,12 +978,12 @@ private def runCarveChecks : IO Unit := do
 -- §5e  WS-BP BP7.1 (`v0.36.6`) — memory returns to its untyped
 -- ============================================================================
 
-/-- Whether the next carve through the untyped capability at `slot` of the
-owner's CSpace root resets it, as seL4's `Untyped_Retype` resets a capability
+/-- Whether the next carve through the untyped capability at `slot` of `cn`,
+the owner's CSpace root unless named, resets it, as seL4's `Untyped_Retype` resets a capability
 with no derivation child (`retypeFreeIndex`): the slot has no derivation child
 and no object of the untyped's range is stranded (`retypeResetAdmitted`). -/
-private def carveResets (st : SystemState) (slot : Nat) : Bool :=
-  let addr : CSpaceAddr := { cnode := carveCn, slot := SeLe4n.Slot.ofNat slot }
+private def carveResets (st : SystemState) (slot : Nat) (cn : SeLe4n.ObjId := carveCn) : Bool :=
+  let addr : CSpaceAddr := { cnode := cn, slot := SeLe4n.Slot.ofNat slot }
   match SystemState.lookupSlotCap st addr with
   | some cap =>
     match cap.target with
@@ -2489,6 +2489,24 @@ private def runAsidControlMakePoolChecks : IO Unit := do
       ((capAt st' 1).map (·.freeIndexWord) == some (4096 : UInt64))
     assertBool "NEGATIVE: the untyped, now with a derivation child, is refused (revocationRequired)"
       (isErr .revocationRequired (makePoolAs (decodeMakePool 6) 1 st'))
+    -- The pool's binding array uses none of the untyped's memory, so once its
+    -- capability is deleted the untyped is carved again from its start; the
+    -- pool keeps its slot of the table.
+    let decodeDeletePool : SyscallDecodeResult :=
+      { capAddr   := SeLe4n.CPtr.ofNat 2
+      , msgInfo   := { length := 1, extraCaps := 0, label := 0 }
+      , syscallId := .cspaceDelete
+      , msgRegs   := #[SeLe4n.RegValue.ofNat 5] }
+    match dispatchSyscallAsCurrent decodeDeletePool makeCaller Concurrency.bootCoreId st' with
+    | .error e => throw (IO.userError s!"  FAIL: the pool capability's delete was refused: {repr e}")
+    | .ok ((), stDel) =>
+      assertBool "the pool's last capability deleted: the pool stays bound, and its untyped's next carve resets"
+        ((capAt stDel 5).isNone && taken stDel 2 && carveResets stDel 1 makeCn)
+      match makePoolAs (decodeMakePool 5) 1 (SeLe4n.Testing.withNextObjId stDel 0x8001) with
+      | .error e => throw (IO.userError s!"  FAIL: the second make-pool was refused: {repr e}")
+      | .ok ((), stAgain) =>
+        assertBool "a second pool made from the same untyped takes the next free slot"
+          (taken stAgain 3 && !taken stAgain 4)
   assertBool "NEGATIVE: an 8 KiB untyped is refused (invalidCapability 1)"
     (isErr (.invalidCapability 1) (makePoolAs (decodeMakePool 5) 3 st))
   assertBool "NEGATIVE: a capability that names no untyped is refused (invalidCapability 1)"

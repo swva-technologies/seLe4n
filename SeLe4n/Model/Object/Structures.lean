@@ -2165,21 +2165,21 @@ structure CarveRecords where
 namespace CarveRecords
 
 /-- Nothing carved. -/
-def empty : CarveRecords := ⟨fun _ => [], fun _ => False⟩
+noncomputable def empty : CarveRecords := ⟨fun _ => [], fun _ => False⟩
 
 /-- Untyped `u` records the child `ch`, an object just carved, so not lost. -/
-def record (r : CarveRecords) (u : SeLe4n.ObjId) (ch : UntypedChild) : CarveRecords :=
+noncomputable def record (r : CarveRecords) (u : SeLe4n.ObjId) (ch : UntypedChild) : CarveRecords :=
   { kids := fun v => if v = u then ch :: r.kids u else r.kids v
     lost := fun y => r.lost y ∧ y ≠ ch.objId }
 
 /-- **Object `x` leaves the records**, seL4's derivation splice: its recorder
 adopts its children, it records nothing, and it is lost no longer. -/
-def retire (r : CarveRecords) (x : SeLe4n.ObjId) : CarveRecords :=
+noncomputable def retire (r : CarveRecords) (x : SeLe4n.ObjId) : CarveRecords :=
   { kids := fun v => if v = x then [] else UntypedChild.adopt (r.kids v) x (r.kids x)
     lost := fun y => r.lost y ∧ y ≠ x }
 
 /-- The objects `p` holds of are lost. -/
-def lose (r : CarveRecords) (p : SeLe4n.ObjId → Prop) : CarveRecords :=
+noncomputable def lose (r : CarveRecords) (p : SeLe4n.ObjId → Prop) : CarveRecords :=
   { r with lost := fun y => r.lost y ∨ p y }
 
 /-- **Untyped `u` records `x` among the objects carved from it** (ghost). -/

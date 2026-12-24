@@ -197,8 +197,17 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
   have hShape := h.2.2.2.2.2.2.2
   obtain ⟨hI', -, -, hCdt, hW⟩ := retireFinalObject_frame ec target finalWord st h.2.2.2.2.1
   rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨hT, -, hAdm, hTk, -⟩
-  · refine capabilityInvariantBundle_of_objects_and_cdt_eq h ?_ ?_ <;> rw [hE] <;> rfl
-  have hCdtX : st.cdt.withCarves (finalRetireCarves st target) =
+  · rw [hE]
+    have hB : capabilityInvariantBundle
+        { st with cdt := st.cdt.withCarves (leftObjectCarves st finalWord) } := by
+      unfold leftObjectCarves
+      split
+      · refine ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
+          ⟨CapDerivationTree.linksAgree_withCarves.mpr h.2.2.2.2.2.2.1.1, h.2.2.2.2.2.2.1.2⟩, ?_⟩
+        exact SystemState.TreeShapeOver.retireRecord hShape _
+      · rw [CapDerivationTree.withCarves_id]; exact h
+    exact capabilityInvariantBundle_of_objects_and_cdt_eq hB rfl rfl
+  have hCdtX : st.cdt.withCarves (finalRetireCarves st target finalWord) =
       st.cdt.withCarves (·.retire ⟨target⟩) := by rw [finalRetireCarves, if_pos hTk]
   rw [hCdtX] at hCdt
   generalize hX : (⟨target⟩ : SeLe4n.ObjId) = x at hNamed hAdm hW hCdt

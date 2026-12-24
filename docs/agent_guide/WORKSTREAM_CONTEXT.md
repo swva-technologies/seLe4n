@@ -2005,10 +2005,10 @@ capability names its pool object** (since `v0.37.113`): `CapTarget.asidPool p`
 is an object capability to `p` for every reader that asks what a capability
 names (`Capability.namedObject`), so new code treats it as one and reads the
 pool's slot from the object (`asidPoolBaseOf`), never from the capability.
-Until part 10 wires `deleteASIDPool`, the last pool capability's delete leaves the pool under its
-untyped and that untyped cannot be reset; a test that makes a pool carves it
-from an untyped it never needs to reset (the exerciser's `poolUntyped`, which
-part 10 removes).  What is still owed before BP7.2: a table
+Until SX53.4 wires `deleteASIDPool`, the last pool capability's delete leaves
+the pool in the ASID table.  The pool uses none of the memory it was carved
+from, so it leaves the carve records and its untyped can be reset
+(`strandFinalObject`).  What is still owed before BP7.2: a table
 page for each configured root, and intermediate page-table objects —
 registered.  The witness is `tests/VSpaceCapabilityBindingSuite.lean` §5i.
 

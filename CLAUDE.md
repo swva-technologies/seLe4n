@@ -243,8 +243,8 @@ Full text and examples for these three sections:
 - **A kernel entry allocates nothing.** The compiled kernel's syscall, fault
   and interrupt entries make no heap allocation. The one exception is an
   untyped retype's carve, and it allocates only the new object's own cells:
-  the object record and the cells it is built from, the object's entries in
-  the object store's tables and index, and its child record in the untyped.
+  the object record and the cells it is built from, and the object's entries in
+  the object store's tables and index.
   Every other part of a retype makes no allocation, and so does every untyped
   reset. New kernel code keeps to this rule. Write a fast form that works in
   place and join it to the specification with a `@[csimp]` or `_eq` proof;

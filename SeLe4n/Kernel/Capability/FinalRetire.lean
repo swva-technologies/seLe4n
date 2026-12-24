@@ -57,7 +57,9 @@ a deleted node's children into its parent (`SystemState.retireCarve`).
 **An object the finalisation leaves in use** outlives its last capability: it
 stays recorded and lost, and its id range is marked (`strandFinalObject`,
 `ObjIdPool.stranded`), so no untyped of the range is reset while it lives
-(`retypeResetAdmitted`) and no carve is handed its memory.
+(`retypeResetAdmitted`) and no carve is handed its memory.  An ASID pool uses
+none of the memory it was carved from, so it leaves the records instead and
+its untyped can be reset.
 
 **An address-space root** leaves the ASID table with it (`retireCarvedObject`
 erases its entry and records the ASID's invalidation), and its ASID gets one
@@ -682,9 +684,43 @@ of the range is reset while it lives (`retypeResetAdmitted`). -/
 @[inline] def strandFinalPools (named : UInt64) (pools : Array ObjIdPool) : Array ObjIdPool :=
   if named = 0 then pools else strandObjId pools ⟨named⟩
 
-/-- The state with the object left in it marked (`strandFinalPools`). -/
+/-- **Whether the object a final delete leaves in the store is an ASID pool**
+(`named`, the word `slotFinalObject` read; `0` names none). -/
+@[inline] def leavesAsidPool (st : SystemState) (named : UInt64) : Bool :=
+  named != 0 && (st.asidPoolAt? ⟨named⟩).isSome
+
+/-- **What leaving the object `named` in the store does to the carve records**:
+an ASID pool leaves them, and any other object stays recorded and lost. -/
+noncomputable def leftObjectCarves (st : SystemState) (named : UInt64) : CarveRecords → CarveRecords :=
+  if leavesAsidPool st named then (·.retire ⟨named⟩) else id
+
+/-- **The write of a final delete that leaves the object `named` in the store**:
+its id range is marked, unless `pool` says it is an ASID pool, which leaves the
+carve records instead (ghost).  Out of line, so the record is written over the
+state it is handed. -/
+@[noinline] def leaveFinalObject (pool : Bool) (named : UInt64) (st : SystemState) : SystemState :=
+  { st with
+    cdt := st.cdt.withCarves (if pool then (·.retire ⟨named⟩) else id)
+    idPools := strandFinalPools (if pool then 0 else named) st.idPools }
+
+/-- **What a final delete does with an object it leaves in the store.**  Its id
+range is marked (`strandFinalPools`), as the object lies in its untyped's
+memory.  An ASID pool is the exception: its binding array lives in the pool
+object, and nothing reads or writes the page the pool was carved from after
+the carve.  So the pool leaves the carve records (`leftObjectCarves`), and its
+untyped can be reset, as seL4's can once the pool's last capability is deleted;
+the pool keeps its slot of the ASID table. -/
 @[inline] def strandFinalObject (named : UInt64) (st : SystemState) : SystemState :=
-  { st with idPools := strandFinalPools named st.idPools }
+  leaveFinalObject (leavesAsidPool st named) named st
+
+/-- The carve records after the object is left (`leftObjectCarves`). -/
+theorem strandFinalObject_cdt (named : UInt64) (st : SystemState) :
+    (strandFinalObject named st).cdt = st.cdt.withCarves (leftObjectCarves st named) := rfl
+
+/-- Leaving no object writes nothing. -/
+theorem strandFinalObject_zero (st : SystemState) : strandFinalObject 0 st = st := by
+  show { st with cdt := st.cdt.withCarves id, idPools := strandFinalPools 0 st.idPools } = st
+  rw [CapDerivationTree.withCarves_id]; rfl
 
 /-- **WS-ZA ZA6.32: the retire of interrupt node `x`**, seL4's
 `deletedIRQHandler`: its line put at `IRQInactive` and masked
@@ -780,7 +816,10 @@ theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target na
     · exact hC1
   rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨ht, -, -, -, e⟩
   · rw [e]
-    show Q (strandFinalPools named st.idPools)
+    show Q (strandFinalPools (if leavesAsidPool st named then 0 else named) st.idPools)
+    by_cases hP : leavesAsidPool st named = true
+    · rw [if_pos hP]; exact h0
+    rw [if_neg hP]
     unfold strandFinalPools
     split
     · exact h0
@@ -1207,9 +1246,10 @@ theorem retireMemoryObject_frame (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
   · exact hAll _ rfl rfl rfl rfl
 
 /-- **What the retire does to the carve records**: a target it takes out leaves
-them. -/
-noncomputable def finalRetireCarves (st : SystemState) (target : UInt64) : CarveRecords → CarveRecords :=
-  if finalRetireTaken st target then (·.retire ⟨target⟩) else id
+them, and so does an ASID pool it leaves in the store. -/
+noncomputable def finalRetireCarves (st : SystemState) (target named : UInt64) :
+    CarveRecords → CarveRecords :=
+  if finalRetireTaken st target then (·.retire ⟨target⟩) else leftObjectCarves st named
 
 /-- **The retire's frame**: the table keeps its invariant; the scheduler and
 the machine are unchanged, and the tree but for its carve records
@@ -1221,12 +1261,12 @@ theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt64
     (retireFinalObject ec target named st).scheduler = st.scheduler ∧
     (retireFinalObject ec target named st).machine = st.machine ∧
     (retireFinalObject ec target named st).cdt =
-      st.cdt.withCarves (finalRetireCarves st target) ∧
+      st.cdt.withCarves (finalRetireCarves st target named) ∧
     finalRetireWrite st (retireFinalObject ec target named st)
       (⟨target⟩ : SeLe4n.ObjId) := by
   rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, hSz, -, hT, e⟩
   · rw [e, finalRetireCarves, hT]
-    exact ⟨hInv, rfl, rfl, (CapDerivationTree.withCarves_id _).symm, fun _ => .inl rfl⟩
+    exact ⟨hInv, rfl, rfl, rfl, fun _ => .inl rfl⟩
   · rw [e, finalRetireCarves, hT, if_pos rfl]
     obtain ⟨i0, room0, s0, m0, c0, a0, -, -⟩ :=
       eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz
@@ -1928,7 +1968,7 @@ theorem retireFinalObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
 /-- **Deleting a capability that is not the last to its object retires
 nothing.** -/
 theorem retireFinalObject_zero (ec : Concurrency.CoreId) (st : SystemState) :
-    retireFinalObject ec 0 0 st = st := rfl
+    retireFinalObject ec 0 0 st = st := strandFinalObject_zero st
 
 /-- A retire with no target writes no object. -/
 theorem retireFinalObject_zero_objects (ec : Concurrency.CoreId) (named : UInt64)
@@ -1958,12 +1998,12 @@ theorem retireMemoryObject_fields (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
 state**: of the tree, its carve records alone. -/
 theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
     (retireFinalObject ec target named st).cdt =
-      st.cdt.withCarves (finalRetireCarves st target) ∧
+      st.cdt.withCarves (finalRetireCarves st target named) ∧
     (retireFinalObject ec target named st).scheduler = st.scheduler ∧
     (retireFinalObject ec target named st).machine = st.machine := by
   rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, -, -, hT, e⟩
   · rw [e, finalRetireCarves, hT]
-    exact ⟨(CapDerivationTree.withCarves_id _).symm, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   · rw [e, finalRetireCarves, hT, if_pos rfl]
     obtain ⟨c0, s0, m0⟩ := eraseRetiredObject_fields (st.retireCarve ⟨target⟩) ⟨target⟩
     obtain ⟨c1, s1, m1⟩ := retireMemoryObject_fields ec ⟨target⟩
@@ -2028,7 +2068,7 @@ theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named 
 alone. -/
 theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
     (retireFinalObject ec target named st).cdt =
-      st.cdt.withCarves (finalRetireCarves st target) :=
+      st.cdt.withCarves (finalRetireCarves st target named) :=
   (retireFinalObject_fields ec target named st).1
 
 -- ============================================================================
