@@ -123,7 +123,8 @@ theorem getObjectType? {st st' : SystemState} (h : objectsAgreeOffSchedulerLinks
 theorem of_runLinks {st st' : SystemState} (h : objectsAgreeOffRunLinks st' st) :
     objectsAgreeOffSchedulerLinks st' st := fun x => by
   have e := congrArg (Option.map KernelObject.withoutRelease) (h x)
-  simpa only [Option.map_map] using e
+  simp only [Option.map_map] at e
+  exact e
 
 /-- A release-link step agrees off every scheduler link. -/
 theorem of_releaseLinks {st st' : SystemState} (h : objectsAgreeOffReleaseLinks st' st) :

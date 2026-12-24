@@ -321,7 +321,7 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (wakeThread (storeSendRendezvousReady st endpointId r (ThreadId.linkCode next)) r core).1
     endpointId stcb count rt
     (fun i Y => deliverLongCapsFrame i Y r layout rf len sender badgeWord badged)
-  simp only at hK
+  dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
   unfold storeSendRendezvousReady
   rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext]
@@ -437,7 +437,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
       finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome layout rf len
         badgeWord badged
     else finishCallCapsLong i Y r layout rf len caller badgeWord badged)
-  simp only at hK
+  dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
@@ -508,7 +508,7 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
     (fun i Y => deliverLongCapsFrameWords i Y r len caller badgeWord badged
       (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
       (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3))
-  simp only at hK
+  dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext]
   generalize storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next) core = X
     at hA hReady

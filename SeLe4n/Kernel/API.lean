@@ -861,7 +861,7 @@ theorem recvBusyReplyHolderCode_congr_objects (ctx : LabelingContext) (tid : SeL
   have hB : ∀ rid, busyReplyHolderCode st₁ tid rid = busyReplyHolderCode st₂ tid rid := by
     intro rid
     simp only [busyReplyHolderCode, SystemState.getReply?, SystemState.replyStashedAt,
-      SystemState.getTcb?, h]
+      SystemState.getTcb?, h] <;> rfl
   unfold recvBusyReplyHolderCode
   simp only [lookupReplyCap_congr_getCNode? _ st₁ st₂ hC, hB]
 
@@ -2183,11 +2183,15 @@ theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.Thr
       | none => rfl
       | some cap => dsimp only; cases SeLe4n.Kernel.capTargetsReservedKernelObject cap <;> rfl
     | ok refs =>
-      cases SystemState.lookupSlotCap st ref with
+      obtain ⟨q, hq⟩ : ∃ q, SystemState.lookupSlotCap st ref = q := ⟨_, rfl⟩
+      simp only [hq]
+      cases q with
       | none => dsimp only; cases syscallReceivesOnCap sid <;> rfl
       | some cap =>
         dsimp only
-        cases SeLe4n.Kernel.capTargetsReservedKernelObject cap with
+        obtain ⟨b, hb⟩ : ∃ b, SeLe4n.Kernel.capTargetsReservedKernelObject cap = b := ⟨_, rfl⟩
+        simp only [hb]
+        cases b with
         | true => cases syscallReceivesOnCap sid <;> rfl
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
@@ -11675,7 +11679,7 @@ theorem dispatchSyscallChecked_preserves_projection
       rw [hSt]
       refine checkedArmTaint_induct
         (fun s => projectState ctx observer s = projectState ctx observer st)
-        (fun plan pre s h => by dsimp only; rw [applySyscallTaint_preserves_projection]; exact h) ?_
+        (fun plan pre s h => by dsimp -failIfUnchanged only; rw [applySyscallTaint_preserves_projection]; exact h) ?_
       -- The arm ran only on a capability its lookup returned, on the state
       -- that lookup ran on (the entry state, or for an answering `.replyRecv`
       -- the state its reply step left), so the inner-NI hypothesis, stated

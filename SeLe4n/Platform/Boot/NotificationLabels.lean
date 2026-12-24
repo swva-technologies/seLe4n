@@ -59,7 +59,7 @@ theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : 
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨hI, hP⟩, hN⟩ := h
     unfold notificationEntryLabelsCoherent
-    dsimp only
+    dsimp -failIfUnchanged only
     split
     · next nid hIpc => simp only [hIpc] at hI; cases hI
     · simp [hP, hN]

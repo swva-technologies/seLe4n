@@ -1626,7 +1626,9 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
               · unfold queueCurrentConsistent
                 rw [removeRunnable_scheduler_current, hSchedS]
                 simp only [SchedulerState.withReschedulePending_currentOnCore]
-                cases hCurr : (st.scheduler.currentOnCore bootCoreId) with
+                obtain ⟨q, hCurr⟩ : ∃ q, st.scheduler.currentOnCore bootCoreId = q := ⟨_, rfl⟩
+                simp only [hCurr]
+                cases q with
                 | none => simp
                 | some x =>
                   by_cases hEq' : x = receiver
@@ -1642,7 +1644,9 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                 rw [removeRunnable_scheduler_current,
                     hSchedS]
                 simp only [SchedulerState.withReschedulePending_currentOnCore]
-                cases hCurr : (st.scheduler.currentOnCore bootCoreId) with
+                obtain ⟨q, hCurr⟩ : ∃ q, st.scheduler.currentOnCore bootCoreId = q := ⟨_, rfl⟩
+                simp only [hCurr]
+                cases q with
                 | none => simp
                 | some x =>
                   by_cases hEq' : x = receiver

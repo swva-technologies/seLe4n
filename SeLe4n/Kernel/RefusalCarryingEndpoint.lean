@@ -615,7 +615,7 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 3))
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK]
     rw [TCB.ofLinkCode_queueNextCode, hA.frameCapRequestOf,
       hA.capTargetOf]
@@ -764,7 +764,7 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
         (receiveCallMidW rr dn holder Y s receiver scId donorHome doneeHome false)
         receiver SeLe4n.arm64DefaultLayout sTcb.registerContext
         len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
     rfl
 
@@ -899,7 +899,7 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
     (fun i Y => finishCallCaps i (receiveCallMidW rr dn holder Y s receiver ⟨sTcb.scBindingScCode⟩
       (determineTargetCore st s) (determineTargetCore st receiver) true) receiver SeLe4n.arm64DefaultLayout
       sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-  simp only at hKk
+  dsimp -failIfUnchanged only at hKk
   rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
   rfl
 
@@ -1035,7 +1035,7 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 3))
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK]
     rw [TCB.ofLinkCode_queueNextCode, hA.frameCapRequestOf,
       hA.capTargetOf]
@@ -1190,7 +1190,7 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
         (receiveCallMidW rr dn holder Y s receiver scId donorHome doneeHome false)
         receiver SeLe4n.arm64DefaultLayout
         sTcb.registerContext mi.length s (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
     rfl
 
@@ -1320,7 +1320,7 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
     (fun i Y => finishCallCapsLong i (receiveCallMidW rr dn holder Y s receiver ⟨sTcb.scBindingScCode⟩
       (determineTargetCore st s) (determineTargetCore st receiver) true) receiver SeLe4n.arm64DefaultLayout
       sTcb.registerContext mi.length s (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-  simp only at hKk
+  dsimp -failIfUnchanged only at hKk
   rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
   rfl
 
@@ -1444,7 +1444,7 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext len 3))
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK]
     rw [TCB.ofLinkCode_queueNextCode, hP, hA.frameCapRequestOf,
       hA.capTargetOf]
@@ -1581,7 +1581,7 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 1)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 2)
           (Architecture.regMessageWord SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length 3))
-    simp only at hK
+    dsimp -failIfUnchanged only at hK
     rw [hK]
     rw [TCB.ofLinkCode_queueNextCode, hP, hA.frameCapRequestOf,
       hA.capTargetOf]

@@ -915,7 +915,7 @@ theorem donateSchedContext_answer (Z : SystemState) (client server : SeLe4n.Thre
               have h1 := storeObject_tcb_answer r ρ μ κ Zb client ct2
                 (fun y => { y with scBindingScCode := 0, scBindingOwnerCode := 0 })
                 (getTcb?_of_lookupTcb _ _ _ hL2) (fun _ _ => rfl)
-              simp only [] at h1
+              dsimp -failIfUnchanged only at h1
               rw [h1]
               cases hC : storeObject client.toObjId _ Zb with
               | error e => rfl
@@ -932,7 +932,7 @@ theorem donateSchedContext_answer (Z : SystemState) (client server : SeLe4n.Thre
                       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId client),
                       scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId client) })
                     (getTcb?_of_lookupTcb _ _ _ hL3) (fun _ _ => rfl)
-                  simp only [] at h2
+                  dsimp -failIfUnchanged only at h2
                   rw [h2]
                   cases storeObject server.toObjId _ Zc with
                   | error e => rfl

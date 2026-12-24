@@ -696,7 +696,7 @@ theorem keepDonatedSchedContext_answer (Z : SystemState) (holder : SeLe4n.Thread
                     scBindingScCode := (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding n)).scCode,
                     scBindingOwnerCode := (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding n)).ownerCode })
                   (getTcb?_of_lookupTcb _ _ _ hL) (fun _ _ => rfl)
-                simp only [] at this
+                dsimp -failIfUnchanged only at this
                 rw [this]
                 cases storeObject holder.toObjId _ Zb with
                 | error e => rfl
@@ -743,7 +743,7 @@ theorem returnDonatedSchedContext_answer (Z : SystemState) (server : SeLe4n.Thre
                     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId n),
                     scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (donationReturnBinding scId n) })
                   (getTcb?_of_lookupTcb _ _ _ hL) (fun _ _ => rfl)
-                simp only [] at h1
+                dsimp -failIfUnchanged only at h1
                 rw [h1]
                 cases hC : storeObject owner.toObjId _ Zb with
                 | error e => rfl
@@ -758,7 +758,7 @@ theorem returnDonatedSchedContext_answer (Z : SystemState) (server : SeLe4n.Thre
                     have h2 := storeObject_tcb_answer r ρ μ κ Zc server st'
                       (fun y => { y with scBindingScCode := 0, scBindingOwnerCode := 0 })
                       (getTcb?_of_lookupTcb _ _ _ hL3) (fun _ _ => rfl)
-                    simp only [] at h2
+                    dsimp -failIfUnchanged only at h2
                     rw [h2]
                     cases storeObject server.toObjId _ Zc with
                     | error e => rfl
