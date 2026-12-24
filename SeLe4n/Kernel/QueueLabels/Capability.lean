@@ -632,17 +632,13 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
   cases hV
 
 /-- **The retire of what a final delete destroyed**: a node's line, or the
-registration's release, the finalisation and the object's retire. -/
+finalisation and the object's retire. -/
 theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact of_objects_eq hInv (retireIrqNode_objects _ _) (retireIrqNode_asidPools _ _)
-  · have F1 : QueueLabelsFrame st (releaseFinalRegistration target st) :=
-      releaseFinalRegistration_closed (QueueLabelsFrame st)
-        (fun _ _ _ F hR => F.andThen fun hI => of_frame (RecordsFrame.revokeService hI hR))
-        target st (refl hInv)
-    exact (F1.andThen fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
+  · exact ((refl hInv).andThen fun hI => finaliseFinalObject target _ hI).andThen fun hI =>
       retireFinalObject ec target finalWord _ hI
 
 /-- **The finalising delete**: the slot's delete, the destroyed capabilities'
@@ -848,32 +844,6 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           split at hStep
           · cases hStep
           · exact QueueLabelsFrame.of_frame (RecordsFrame.vspaceUnifyInstructionPage hInv hStep)
-    all_goals try cases hStep
-  case serviceRevoke =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, oid, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      obtain ⟨_, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-      exact QueueLabelsFrame.of_frame (RecordsFrame.revokeService hInv hRev)
-    all_goals try cases hStep
-  case serviceQuery =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, epId, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      cases hLkS : lookupServiceByRecordedRegistration epId st with
-      | error e => simp only [hLkS] at hStep; cases hStep
-      | ok pair =>
-          obtain ⟨reg, st1⟩ := pair
-          simp only [hLkS] at hStep
-          have hStEq : st1 = st := lookupServiceByRecordedRegistration_preserves_state epId st reg st1 hLkS
-          subst hStEq
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-          subst hStep
-          exact QueueLabelsFrame.of_frame (RecordsFrame.writeCallReturnWord _ _ _ hInv)
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

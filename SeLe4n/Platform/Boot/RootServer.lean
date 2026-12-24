@@ -584,11 +584,6 @@ theorem installRootServer_frame {α : Type} (proj : SystemState → α)
     (installRootServer config ist).state.asidPools = ist.state.asidPools :=
   installRootServer_frame (·.asidPools) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
-@[simp] theorem installRootServer_interfaceRegistry (config : PlatformConfig)
-    (ist : IntermediateState) :
-    (installRootServer config ist).state.interfaceRegistry = ist.state.interfaceRegistry :=
-  installRootServer_frame (·.interfaceRegistry) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
-
 @[simp] theorem recordBootPhysicalWrites_objects (ist : IntermediateState) (ws : List PhysicalWrite) :
     (recordBootPhysicalWrites ist ws).state.objects = ist.state.objects := rfl
 
@@ -904,7 +899,6 @@ theorem installRootServer_slotCapAt_cases (config : PlatformConfig) (ist : Inter
         · exact .inl rfl
       · left; rw [rootServerObjects_other _ hk' hv hc ht]
 
-
 -- ============================================================================
 -- §5  The shape the stage leaves
 -- ============================================================================
@@ -1151,7 +1145,6 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
       fun _ e => (by cases e), fun _ e => (by cases e)⟩, fun _ e => (by cases e),
       fun x e => by cases e; rw [rootServerThread_spaceLinksClear]; exact hl⟩
   · exact hShape oid obj hObj
-
 
 /-- A table recorded by the stage is recorded at its own slot. -/
 theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
@@ -1530,7 +1523,6 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       by_cases hs : s = TCB.ipcBufferSlot
       · rw [if_pos hs] at hc; cases hc; rfl
       · rw [if_neg hs] at hc; exact hMaps.2.1 _ t s cap hT hc
-
 
 /-- The stage keeps every key's notification binding codes: the objects it adds
 bind none, and the ones it rewrites keep theirs. -/
@@ -1996,8 +1988,8 @@ private theorem ipcInvariantFull_clearPhysicalWrites {st : SystemState}
 
 private theorem crossSubsystemInvariant_clearPhysicalWrites {st : SystemState}
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant (clearPhysicalWrites st) := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
 
 /-- **The drain keeps the proof-layer bundle**: it sets the ledger's drained
     flag, which no conjunct reads — the carriage the refusal ledger's writer has
@@ -2005,13 +1997,13 @@ private theorem crossSubsystemInvariant_clearPhysicalWrites {st : SystemState}
 theorem proofLayerInvariantBundle_drainBootPhysicalWrites (ist : IntermediateState)
     (h : proofLayerInvariantBundle ist.state) :
     proofLayerInvariantBundle (drainBootPhysicalWrites ist).state := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bService, bVSpace,
+  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
           bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, ⟨bCoreIpc.1, bCoreIpc.2.1, ipcInvariantFull_clearPhysicalWrites bCoreIpc.2.2⟩,
          ⟨⟨bCoupling.1.1, bCoupling.1.2.1, ipcInvariantFull_clearPhysicalWrites bCoupling.1.2.2⟩,
            bCoupling.2.1, bCoupling.2.2.1, bCoupling.2.2.2⟩,
-         bLifecycle, bService, bVSpace,
+         bLifecycle, bVSpace,
          crossSubsystemInvariant_clearPhysicalWrites bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := ist.state) rfl bNtfn),
          bPending, bPerCoreTlb, bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield,

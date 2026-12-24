@@ -2497,8 +2497,7 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
     -- buffer's page is mapped and the message info names them (`x1` bits 7..8).
     (extraCapWords : List Nat := [])
     -- The capability at `capAddr` when it is not an object capability to
-    -- `targetId` (WS-SX SX6.7: the service calls invoke the service-registry
-    -- capability, the endpoint their extra capability 0).
+    -- `targetId`.
     (invokedCap : Option Capability := none)
     (msgLabel : Option Nat := none)
     : SeLe4n.Model.SystemState := Id.run do
@@ -2833,67 +2832,6 @@ private def chain29SyscallCarve : IO Unit := do
   | .error _ => IO.println "operation-chain check passed [chain29: untyped invoked under a label other than Retype refused]"
   | .ok _ => throw <| IO.userError "chain29: an untyped capability invoked under label 8 dispatched"
 
-/-- T7-C: Service syscall dispatch — serviceRegister, serviceQuery and
-serviceRevoke through `syscallEntryChecked`, each invoked on the
-service-registry capability (slot 1) with the endpoint's capability (slot 2) as
-extra capability 0 (WS-SX SX6.7).  Strict: every leg must succeed and leave its
-effect — the register records the registration on the endpoint, the query
-stages its `ServiceId` as the caller's return word, the revoke clears the
-endpoint's record. -/
-private def chain30SyscallServiceOps : IO Unit := do
-  let epId : SeLe4n.ObjId := ⟨900⟩
-  let epCap : Capability :=
-    (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write]))
-  let iface : InterfaceSpec :=
-    { ifaceId := ⟨1⟩, methodCount := 3, maxMessageSize := 64,
-      maxResponseSize := 32, requiresGrant := false }
-  -- The caller's state for one service call: the registry capability invoked,
-  -- the endpoint (`ep`, as the previous leg left it) extra capability 0, and
-  -- the interface registered.
-  let stateFor (op : SyscallId) (ep : SeLe4n.Model.KernelObject)
-      (args : List (Nat × Nat)) (overflow : List Nat) : IO SystemState := do
-    let st := buildSyscallState op 1 epId (AccessRightSet.ofList [.read, .write])
-      [(epId, ep)] args [(epId, .endpoint)]
-      (extraSlots := [(2, epCap)]) (overflowWords := overflow) (extraCapWords := [2])
-      (invokedCap := some Capability.serviceRegistry)
-    match SeLe4n.Kernel.registerInterface iface st with
-    | .ok ((), st') => pure st'
-    | .error e => throw <| IO.userError s!"chain30: interface registration failed ({toString e})"
-  let endpointOf (st : SystemState) : IO SeLe4n.Model.KernelObject :=
-    match st.getObject? epId with
-    | some ep@(.endpoint _) => pure ep
-    | _ => throw <| IO.userError "chain30: the endpoint is gone"
-  -- === serviceRegister (11): x2..x5 = interface 1, 3 methods, 64, 32; the
-  -- fifth word (no grant) is the IPC buffer's overflow word 0.
-  let stRegister ← stateFor .serviceRegister (.endpoint {}) [(2, 1), (3, 3), (4, 64), (5, 32)] [0]
-  let stAfter ← match syscallEntryOnBoot stRegister with
-    | .ok (_, st) => pure st
-    | .error e => throw <| IO.userError s!"chain30: serviceRegister failed ({toString e})"
-  let reg ← match SeLe4n.Kernel.lookupServiceByRecordedRegistration epId stAfter with
-    | .ok (reg, _) => pure reg
-    | .error e =>
-      throw <| IO.userError s!"chain30: serviceRegister left no registration on the endpoint ({toString e})"
-  IO.println "operation-chain check passed [chain30: serviceRegister recorded the registration]"
-  let registered ← endpointOf stAfter
-  -- === serviceQuery (13): no words; the registration's ServiceId is staged as x0.
-  let stQuery ← stateFor .serviceQuery registered [] []
-  match syscallEntryOnBoot stQuery with
-  | .ok (_, stQ) =>
-    let x0 := (SeLe4n.Kernel.Architecture.readReturnFrame stQ ⟨500⟩).x0
-    unless x0 == reg.sid.word do
-      throw <| IO.userError s!"chain30: serviceQuery staged x0 = {x0}, expected the ServiceId {reg.sid.val}"
-    IO.println "operation-chain check passed [chain30: serviceQuery returned the ServiceId]"
-  | .error e => throw <| IO.userError s!"chain30: serviceQuery failed ({toString e})"
-  -- === serviceRevoke (12): no words; the endpoint's record is cleared.
-  let stRevoke ← stateFor .serviceRevoke registered [] []
-  match syscallEntryOnBoot stRevoke with
-  | .ok (_, stR) =>
-    match SeLe4n.Kernel.lookupServiceByRecordedRegistration epId stR with
-    | .error _ =>
-      IO.println "operation-chain check passed [chain30: serviceRevoke cleared the registration]"
-    | .ok _ => throw <| IO.userError "chain30: the registration survived serviceRevoke"
-  | .error e => throw <| IO.userError s!"chain30: serviceRevoke failed ({toString e})"
-
 /-- T7-C: IPC reply via syscallEntryChecked (syscallId=3).
 Requires a blocked caller to reply to. -/
 private def chain31SyscallReply : IO Unit := do
@@ -2973,113 +2911,6 @@ private def chain32SyscallCall : IO Unit := do
   | .error err =>
     -- Call dispatch reached but may fail due to IPC state — that's fine
     IO.println s!"operation-chain check passed [chain32: call dispatch reached ({toString err})]"
-
-/-- W5-C: Service lifecycle tests — registerInterface, registerService and
-revokeService with success and error paths. -/
-private def chain33ServiceLifecycle : IO Unit := do
-  -- OID range: 960-962 (within OperationChainSuite's 200-962 range)
-  let epId1 : SeLe4n.ObjId := ⟨960⟩
-  let epId2 : SeLe4n.ObjId := ⟨961⟩
-  let nonEpId : SeLe4n.ObjId := ⟨962⟩  -- notification, not endpoint
-  let ifaceId1 : SeLe4n.InterfaceId := ⟨100⟩
-  -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-  let svcId1 : ServiceId := (⟨epId1.word⟩ : ServiceId)
-  let svcId2 : ServiceId := (⟨epId2.word⟩ : ServiceId)
-  let svcIdMissing : ServiceId := ⟨399⟩
-  let iface1 : InterfaceSpec := {
-    ifaceId := ifaceId1
-    methodCount := 3
-    maxMessageSize := 1024
-    maxResponseSize := 512
-    requiresGrant := false
-  }
-  let writeRights := AccessRightSet.ofList [.read, .write]
-  let readOnlyRights := AccessRightSet.ofList [.read]
-  let epCap1 : Capability := (Capability.of (.object epId1) writeRights)
-  let epCap2 : Capability := (Capability.of (.object epId2) writeRights)
-  let noWriteCap : Capability := (Capability.of (.object epId1) readOnlyRights)
-  let nonEpCap : Capability := (Capability.of (.object nonEpId) writeRights)
-  -- Base state with 2 endpoints and 1 notification (non-endpoint target for error tests)
-  let st0 :=
-    (BootstrapBuilder.empty
-      |>.withObject epId1 (.endpoint {})
-      |>.withObject epId2 (.endpoint {})
-      |>.withObject nonEpId (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
-      |>.withLifecycleObjectType epId1 .endpoint
-      |>.withLifecycleObjectType epId2 .endpoint
-      |>.withLifecycleObjectType nonEpId .notification
-      |>.buildChecked)
-  -- === W5-C-2: registerInterface success ===
-  let (_, st1) ← expectOkSt "chain33: registerInterface success"
-    (SeLe4n.Kernel.registerInterface iface1 st0)
-  expect "chain33: interface in registry" (st1.interfaceRegistry.contains ifaceId1)
-  -- === W5-C-3: registerInterface duplicate rejection ===
-  expectErr "chain33: registerInterface duplicate"
-    (SeLe4n.Kernel.registerInterface iface1 st1) .illegalState
-  -- === W5-C-4: registerService success ===
-  let reg1 : ServiceRegistration := { iface := iface1, endpointCap := epCap1 }
-  let (_, st2) ← expectOkSt "chain33: registerService success"
-    (SeLe4n.Kernel.registerService reg1 st1)
-  expect "chain33: service in registry" (st2.serviceRegistry[svcId1]? != none)
-  -- === W5-C-5: registerService error paths ===
-  -- A service's identity is its endpoint's, so a check on the registered
-  -- endpoint's own capability runs against the state before it registered.
-  -- 5a: Missing interface
-  let bogusIface : InterfaceSpec := { iface1 with ifaceId := ⟨999⟩ }
-  let regBogus : ServiceRegistration := { iface := bogusIface, endpointCap := epCap1 }
-  expectErr "chain33: registerService missing interface"
-    (SeLe4n.Kernel.registerService regBogus st1) .objectNotFound
-  -- 5b: Non-endpoint target (notification)
-  let regNonEp : ServiceRegistration := { iface := iface1, endpointCap := nonEpCap }
-  expectErr "chain33: registerService non-endpoint target"
-    (SeLe4n.Kernel.registerService regNonEp st2) (.invalidCapability 0)
-  -- 5c: Missing write right
-  let regNoWrite : ServiceRegistration := { iface := iface1, endpointCap := noWriteCap }
-  expectErr "chain33: registerService no write right"
-    (SeLe4n.Kernel.registerService regNoWrite st1) .illegalAuthority
-  -- 5d: Duplicate service ID
-  expectErr "chain33: registerService duplicate"
-    (SeLe4n.Kernel.registerService reg1 st2) .illegalState
-  -- 5e: Non-existent endpoint ObjId (capability targets ObjId not in state)
-  let missingEpCap : Capability := (Capability.of (.object ⟨999⟩) writeRights)
-  let regMissingEp : ServiceRegistration := { iface := iface1, endpointCap := missingEpCap }
-  expectErr "chain33: registerService non-existent endpoint"
-    (SeLe4n.Kernel.registerService regMissingEp st2) (.invalidCapability 0)
-  -- The registration is recorded on the endpoint it names, so a final delete
-  -- can read the endpoint instead of walking the registry
-  -- (`SystemState.tableBackLinksClear`).
-  expect "chain33: the endpoint records the registration"
-    (match st2.objects[epId1]? with
-     | some (.endpoint ep) => ep.serviceRegistered
-     | _ => false)
-  expect "chain33: the registered endpoint's back-links are not clear"
-    (st2.tableBackLinksClear epId1 == false)
-  -- W5-C-9: Invariant check after registerService
-  assertInvariants "chain33: invariants after registerService" st2
-  -- A second registration on its own endpoint, so the revocation below is
-  -- checked to leave every other service's record in place.
-  let reg2 : ServiceRegistration := { iface := iface1, endpointCap := epCap2 }
-  let (_, st4) ← expectOkSt "chain33: registerService svc2"
-    (SeLe4n.Kernel.registerService reg2 st2)
-  assertInvariants "chain33: invariants after second registerService" st4
-  -- === W5-C-8: revokeService success ===
-  let (_, st5) ← expectOkSt "chain33: revokeService svc1"
-    (SeLe4n.Kernel.revokeService svcId1 st4)
-  expect "chain33: svc1 removed from registry" (st5.serviceRegistry[svcId1]? == none)
-  expect "chain33: svc2 still registered" (st5.serviceRegistry[svcId2]? != none)
-  -- revokeService on nonexistent
-  expectErr "chain33: revokeService nonexistent"
-    (SeLe4n.Kernel.revokeService svcIdMissing st5) .objectNotFound
-  -- ...and the revocation clears the endpoint's record, which is what makes the
-  -- back-link readable in place of the registry walk.
-  expect "chain33: the revocation clears the endpoint's record"
-    (match st5.objects[epId1]? with
-     | some (.endpoint ep) => !ep.serviceRegistered
-     | _ => false)
-  expect "chain33: the revoked endpoint's back-links are clear"
-    (st5.tableBackLinksClear epId1 == true)
-  -- W5-C-9: Invariant check after revokeService
-  assertInvariants "chain33: invariants after revokeService" st5
 
 /-- AC3-D / API-01: Verify lookupSlotFrom silent-drop behavior.
 Three CPtr addresses — 2 resolve to valid slots, 1 to an empty slot.
@@ -3179,10 +3010,8 @@ private def runOperationChainSuite : IO Unit := do
   chain27SyscallCSpaceOps
   chain28SyscallVSpaceOps
   chain29SyscallCarve
-  chain30SyscallServiceOps
   chain31SyscallReply
   chain32SyscallCall
-  chain33ServiceLifecycle
   chain34ResolveExtraCapsSilentDrop
   IO.println "all operation-chain checks passed (WS-I3/WS-I4/WS-M3/WS-M4/WS-M5/R3-A/T7/W5-C/AC3-D)"
 

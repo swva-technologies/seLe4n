@@ -22,7 +22,7 @@ import SeLe4n.Kernel.Capability.Invariant.Preservation.CopyMoveMutate
 import SeLe4n.Kernel.SchedContext.OperationsPerCore
 import SeLe4n.Kernel.SchedContext.SchedControl
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.Capability.FrameFinalise
@@ -109,67 +109,7 @@ theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
     (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c) h
 
 -- ============================================================================
--- §2  Service-registry arms (`.serviceRegister`, `.serviceRevoke`)
--- ============================================================================
-
-/-- The registry's one object write — an endpoint's service record — is outside
-the IPC bundle's read view: every endpoint-reading conjunct reads the queues,
-and the rewrite keeps every other object. -/
-theorem ipcInvariantFull_of_serviceRecordRewrite {st st' : SystemState}
-    (hW : ServiceRecordRewrite st.objects st'.objects) (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st) : ipcInvariantFull st' := by
-  have hL := hW.lookup hObjInv
-  have hView : ipcReadViewAgreement st st' := by
-    refine ⟨fun oid t ht => ?_, fun oid t ht => ?_, fun oid ep he => ?_, fun oid ep he => ?_,
-      fun oid n hn => ?_, fun oid r => ?_, fun oid sc hsc => ?_⟩ <;>
-      rcases hL oid with hE | ⟨ep0, c, h0, h1⟩
-    · rw [hE] at ht; exact ⟨t, ht, rfl⟩
-    · rw [h1] at ht; cases ht
-    · rw [← hE] at ht; exact ⟨t, ht, rfl⟩
-    · rw [h0] at ht; cases ht
-    · rw [hE] at he; exact ⟨ep.service, he⟩
-    · rw [h1] at he; cases he; exact ⟨ep0.service, h0⟩
-    · rw [← hE] at he; exact ⟨ep.service, he⟩
-    · rw [h0] at he; cases he; exact ⟨c, h1⟩
-    · rw [hE] at hn; exact ⟨n, hn, rfl, rfl, rfl⟩
-    · rw [h1] at hn; cases hn
-    · rw [hE]
-    · rw [h0, h1]; simp
-    · rw [← hE] at hsc; exact ⟨sc, hsc, rfl⟩
-    · rw [h0] at hsc; cases hsc
-  have hCodes : sameNotificationBindings st st' := fun k => by
-    rcases hL k with hE | ⟨_, _, h0, h1⟩
-    · rw [hE]
-    · rw [h0, h1]; rfl
-  have hCap : capabilityBadgesWellFormed st' :=
-    capabilityBadgesWellFormed_of_slotCap_back hInv.badgeWellFormed.2 fun oid o' hO => by
-      rcases hL oid with hE | ⟨ep0, _, h0, h1⟩
-      · rw [hE] at hO; exact ⟨o', hO, rfl⟩
-      · rw [h1] at hO; cases hO; exact ⟨_, h0, rfl⟩
-  exact ipcInvariantFull_of_readViewAgreement hView hCodes hCap hInv
-
-/-- `.serviceRegister`: the registration writes the service registry and its
-endpoint's `serviceRegistered`, which the bundle does not read. -/
-theorem registerService_preserves_ipcInvariantFull
-    (st st' : SystemState) (reg : ServiceRegistration)
-    (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st)
-    (hStep : registerService reg st = .ok ((), st')) :
-    ipcInvariantFull st' :=
-  ipcInvariantFull_of_serviceRecordRewrite (registerService_serviceRecordRewrite hStep) hObjInv hInv
-
-/-- `.serviceRevoke`: revocation removes registry entries and dependency
-edges and clears its endpoint's `serviceRegistered`, which the bundle does not read. -/
-theorem revokeService_preserves_ipcInvariantFull
-    (st st' : SystemState) (sid : ServiceId)
-    (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st)
-    (hStep : revokeService sid st = .ok ((), st')) :
-    ipcInvariantFull st' :=
-  ipcInvariantFull_of_serviceRecordRewrite (revokeService_serviceRecordRewrite hStep) hObjInv hInv
-
--- ============================================================================
--- §3  Cache-maintenance arm (`.vspaceUnifyInstruction`)
+-- §2  Cache-maintenance arm (`.vspaceUnifyInstruction`)
 -- ============================================================================
 
 /-- `.vspaceUnifyInstruction`: pure cache maintenance — no page table, no
@@ -183,8 +123,7 @@ theorem vspaceUnifyInstructionPage_preserves_ipcInvariantFull
   exact ipcInvariantFull_of_objects_eq hObjs hInv
 
 -- ============================================================================
--- §4  Return-frame staging (`.serviceQuery`'s answer, and every arm that
---     stages a result register)
+-- §3  Return-frame staging (every arm that stages a result register)
 -- ============================================================================
 
 /-- Return-frame staging is one object-store insert or the identity, so the
@@ -198,8 +137,7 @@ theorem writeReturnFrameToTcb_preserves_objects_invExt
 
 /-- Return-frame staging rewrites exactly one TCB's `registerContext` — a
 field no conjunct reads — so the whole bundle transports.  This is the lever
-under `.serviceQuery`'s answer and under every dispatch arm that stages a
-result into the caller's saved frame. -/
+under every dispatch arm that stages a result into the caller's saved frame. -/
 theorem writeReturnFrameToTcb_preserves_ipcInvariantFull
     (st : SystemState) (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
     (hObjInv : st.objects.invExt)
@@ -264,7 +202,7 @@ theorem writeDeliveredFrameToTcb_preserves_ipcInvariantFull
         (tcb.withDeliveredFrame frame) hInv hPre hAt hFrame rfl hMsg rfl rfl rfl rfl rfl rfl rfl
 
 -- ============================================================================
--- §5  One-TCB field stores
+-- §4  One-TCB field stores
 -- ============================================================================
 
 /-- The store-level instance of the one-TCB-rewrite lever: a transition whose
@@ -298,7 +236,7 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
 
 -- ============================================================================
--- §6  Notification-binding arms (`.tcbBindNotification`, `.tcbUnbindNotification`)
+-- §5  Notification-binding arms (`.tcbBindNotification`, `.tcbUnbindNotification`)
 -- ============================================================================
 
 /-- A notification store keeps the capability half of the badge conjunct: a
@@ -475,7 +413,7 @@ theorem unbindNotification_preserves_ipcInvariantFull
           cases hNone
 
 -- ============================================================================
--- §7  Priority arms (`.tcbSetPriority`, `.tcbSetMCPriority`)
+-- §6  Priority arms (`.tcbSetPriority`, `.tcbSetMCPriority`)
 -- ============================================================================
 
 /-- Self-lookup on the raw record update several priority-path operations use
@@ -736,7 +674,7 @@ theorem migrateRunQueueBucketOnCore_preserves_ipcInvariantFull (st : SystemState
   exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
 
 -- ============================================================================
--- §8  Affinity arm (`.tcbSetAffinity`)
+-- §7  Affinity arm (`.tcbSetAffinity`)
 -- ============================================================================
 
 -- RETIRED at WS-RR RR8.16 (`v0.35.197`): `migrateSchedContextReplenishment_currentOnCore`
@@ -818,7 +756,7 @@ theorem setThreadCpuAffinityOnCore_preserves_ipcInvariantFull
     hObjInv hInv hStep
 
 -- ============================================================================
--- §9  Capability arms (`.cspaceDelete`, `.cspaceMint`, `.cspaceCopy`,
+-- §8  Capability arms (`.cspaceDelete`, `.cspaceMint`, `.cspaceCopy`,
 --     `.cspaceMove`, `.mintReplyCap`)
 -- ============================================================================
 
@@ -1537,7 +1475,7 @@ theorem cspaceCopy_preserves_ipcInvariantFull
     (SystemState.cdtAddChild_agreeObjects hInv2 src dst .copy).2 hMid hOS hLS
 
 -- ============================================================================
--- §10  Sched-context arm (`.schedContextConfigure`)
+-- §9  Sched-context arm (`.schedContextConfigure`)
 -- ============================================================================
 
 /-- The replenishment purge writes release-queue links alone, which the bundle
@@ -1665,7 +1603,7 @@ theorem schedControlConfigure_preserves_ipcInvariantFull
       (setThreadCpuAffinityWithMigration_preserves_ipcInvariantFull st stM t _ core sgi hObjInv hInv hM) h
 
 -- ============================================================================
--- §11  Sched-context binding arms (`.schedContextBind`, `.schedContextUnbind`)
+-- §10  Sched-context binding arms (`.schedContextBind`, `.schedContextUnbind`)
 -- ============================================================================
 
 /-- A TCB's binding pointing at a SchedContext is reciprocated by that
@@ -2042,7 +1980,7 @@ theorem schedContextBind_preserves_ipcInvariantFull
     hBidir hA
 
 -- ============================================================================
--- §12  The scheduler switch chain (shared by the unbind, suspend and resume
+-- §11  The scheduler switch chain (shared by the unbind, suspend and resume
 --      arms' scheduling points)
 -- ============================================================================
 
@@ -2501,7 +2439,7 @@ theorem schedContextUnbind_preserves_ipcInvariantFull
   · contradiction
 
 -- ============================================================================
--- §13  VSpace page-table arms (`.vspaceMap`, `.vspaceUnmap`)
+-- §12  VSpace page-table arms (`.vspaceMap`, `.vspaceUnmap`)
 -- ============================================================================
 
 /-- `.vspaceMap` base transition: the root stored with one more mapping and
@@ -2702,7 +2640,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_ipcInvariantFul
       exact ipcInvariantFull_of_objects_eq hObjs hB
 
 -- ============================================================================
--- §14  Untyped carve arm (`.untypedRetype`)
+-- §13  Untyped carve arm (`.untypedRetype`)
 -- ============================================================================
 
 /-- The carved object is pristine: every field an `ipcInvariantFull`
@@ -4096,8 +4034,8 @@ theorem erasedTargetDetached_of_admitted {st : SystemState} {x : SeLe4n.ObjId}
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hBudgets : allTimeoutBudgetsNone st) : erasedTargetDetached st x := by
   by_cases hP : passiveKernelObject st.objects[x]?
-  · have hParts := passiveObjectRetirable_parts (finalRetireAdmitted.retirable hAdm hP)
-    exact erasedTargetDetached_of_unreferenced hP hParts.1 hObjInv hInv
+  · have hParts := (finalRetireAdmitted.retirable hAdm hP)
+    exact erasedTargetDetached_of_unreferenced hP hParts hObjInv hInv
   · have hK : schedulingKindAt st x = true := by
       rw [schedulingKindAt_iff]
       unfold erasableKernelObject at hE; unfold passiveKernelObject at hP
@@ -4152,7 +4090,7 @@ theorem cspaceDeleteSlotFinalising_preserves_objects_invExt
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
       (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
   · rw [retireIrqNode_objects]; exact h2
-  · exact (retireFinalObject_frame ec _ _ _ (finaliseReleased_frame _ st2 h2).invExt).1
+  · exact (retireFinalObject_frame ec _ _ _ (finaliseFinalObject_frame _ st2 h2).invExt).1
 
 /-- **WS-ZA ZA5.4 part 14: every object a carve makes is pristine** — a thread
 unblocked, unqueued, unbound and with empty space slots, an endpoint with both
@@ -4467,7 +4405,7 @@ theorem lifecyclePreRetypeCleanup_detached_frame
       exact absurd hObj (hDet.notSc sc)
 
 -- ============================================================================
--- §15  TCB lifecycle arms (`.tcbResume`, `.tcbSuspend`)
+-- §14  TCB lifecycle arms (`.tcbResume`, `.tcbSuspend`)
 -- ============================================================================
 
 /-- The IPC-side quiescent shape a suspended thread is left in (and the shape
@@ -4976,7 +4914,7 @@ stored `tcb` (the cancel writes through `updateTcb`, never the view).  The
 final-delete unbind passes the stored TCB with its owner code cleared, so a
 `.donated` holder is unbound by the same transition as a `.bound` one
 (seL4 `schedContext_unbindTCB` on a lent context).  SC clear, replenish drop,
-index drop, victim unbind — the §11 unbind-direction rewrite under a
+index drop, victim unbind — the §10 unbind-direction rewrite under a
 replenish-only scheduler change. -/
 theorem cancelBoundDonationOnCore_view_preserves_ipcInvariantFull
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (tcb tcbV : TCB)
@@ -5351,7 +5289,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
           (cancelYieldTo_preserves_ipcInvariantFull _ _ hObjInvR hInvR) hStep
 
 -- ============================================================================
--- §16  Return-frame staging composites (`Architecture.stage*`)
+-- §15  Return-frame staging composites (`Architecture.stage*`)
 -- ============================================================================
 
 /-- **WS-BP BP7.8**: and it carries no chain data. -/

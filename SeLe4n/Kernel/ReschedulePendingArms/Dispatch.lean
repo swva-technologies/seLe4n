@@ -17,11 +17,11 @@ import SeLe4n.Kernel.IPC.Invariant.ReplyBindingPairFrame
 # The checked dispatcher's own arms cover
 
 The KSC-1 / HAL-3 row of `docs/REGISTERED_DEBT.md`, PR B2.  Each arm
-`dispatchWithCapChecked` routes itself (the IPC, notification, CSpace, service,
+`dispatchWithCapChecked` routes itself (the IPC, notification, CSpace,
 declassification and audit arms) is one of the transitions the sibling modules
 prove covering, wrapped in steps that move no key input: extra-capability
 resolution (CDT nodes only), the woken receiver's stash clear, the return-frame
-staging, the service registry and the audit trail.
+staging and the audit trail.
 -/
 
 namespace SeLe4n.Kernel
@@ -46,43 +46,6 @@ theorem clearWokenReceiverStash_keyFrame (receiver? : Option SeLe4n.ThreadId) {s
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rfl) (capabilityKeyFrame_refl hInv) h
       · cases h; exact capabilityKeyFrame_refl hInv
     · cases h; exact capabilityKeyFrame_refl hInv
-
-/-- The registry's one object write — an endpoint's `serviceRegistered` — feeds no
-key: an endpoint holds no key input. -/
-theorem serviceRecordRewrite_keyFrame {st st' : SystemState} (hInv : st.objects.invExt)
-    (hW : ServiceRecordRewrite st.objects st'.objects) (hS : st'.scheduler = st.scheduler) :
-    capabilityKeyFrame st st' :=
-  ⟨fun oid => by
-    rcases hW.lookup hInv oid with h | ⟨_, _, h0, h1⟩
-    · rw [h]
-    · rw [h0, h1]; rfl, hS, hW.invExt hInv⟩
-
-theorem registerService_keyFrame {reg : ServiceRegistration} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : registerService reg st = .ok ((), st')) :
-    capabilityKeyFrame st st' :=
-  serviceRecordRewrite_keyFrame hInv (registerService_serviceRecordRewrite h)
-    (registerService_preserves_scheduler _ _ _ h)
-
-theorem revokeService_keyFrame {sid : ServiceId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : revokeService sid st = .ok ((), st')) :
-    capabilityKeyFrame st st' :=
-  serviceRecordRewrite_keyFrame hInv (revokeService_serviceRecordRewrite h)
-    (revokeService_preserves_scheduler _ _ _ h)
-
-/-- WS-ZA ZA5.5: the release of a final endpoint's registration feeds no key: it
-is a revocation or nothing. -/
-theorem releaseFinalRegistration_keyFrame (target : UInt64) (st : SystemState)
-    (hInv : st.objects.invExt) : capabilityKeyFrame st (releaseFinalRegistration target st) := by
-  rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
-  · rw [hE]; exact capabilityKeyFrame_refl hInv
-  · exact revokeService_keyFrame hInv hR
-
-/-- ...and so is the revoke the kernel runs, through the invoked endpoint. -/
-theorem revokeServiceByRecordedRegistration_keyFrame {epId : SeLe4n.ObjId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : revokeServiceByRecordedRegistration epId st = .ok ((), st')) :
-    capabilityKeyFrame st st' := by
-  obtain ⟨_, h⟩ := revokeServiceByRecordedRegistration_revokeService h
-  exact revokeService_keyFrame hInv h
 
 /-! ### The dispatch's writes keep the machine
 
@@ -225,12 +188,6 @@ theorem pageTableUnmap_machine_eq {tableId : SeLe4n.ObjId} {st st' : SystemState
               Architecture.performDetachWrites_machine, storeObject_machine_eq _ _ _ _ hS1]
         · rw [storeObject_machine_eq _ _ _ _ hStep, Architecture.recordPhysicalWrites_machine]
 
-theorem revokeServiceByRecordedRegistration_machine_eq {epId : SeLe4n.ObjId} {st st' : SystemState}
-    (h : revokeServiceByRecordedRegistration epId st = .ok ((), st')) :
-    st'.machine = st.machine := by
-  obtain ⟨_, h⟩ := revokeServiceByRecordedRegistration_revokeService h
-  exact revokeService_preserves_machine _ _ _ h
-
 theorem mintReplyCapWithCdt_machine_eq {st st' : SystemState} {src dst : CSpaceAddr}
     (hStep : mintReplyCapWithCdt src dst st = .ok ((), st')) : st'.machine = st.machine := by
   unfold mintReplyCapWithCdt at hStep
@@ -251,12 +208,6 @@ theorem mintReplyCapWithCdt_machine_eq {st st' : SystemState} {src dst : CSpaceA
         · exact cspaceInsertSlot_preserves_machine _ _ _ _ hMint
         · contradiction
       · contradiction
-
-theorem releaseFinalRegistration_machine (target : UInt64) (st : SystemState) :
-    (releaseFinalRegistration target st).machine = st.machine := by
-  unfold releaseFinalRegistration
-  repeat' split
-  all_goals first | rfl | (rename_i h; exact revokeService_preserves_machine _ _ _ h)
 
 theorem cspaceMint_machine_eq {st st' : SystemState} {src dst : CSpaceAddr}
     {rights : AccessRightSet} {badge : Option SeLe4n.Badge}
@@ -360,9 +311,6 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (pageTableMap_machine_eq (by assumption)).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (pageTableUnmap_machine_eq (by assumption)).trans ?_; machine_chain))
-macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (revokeServiceByRecordedRegistration_machine_eq (by assumption)).trans ?_;
-   machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (vspaceMapOrRemapFromFrameCap_machine_eq (by assumption)).trans ?_;
    machine_chain))
@@ -1220,22 +1168,14 @@ theorem cspaceDeleteSlotFinalising_stepCovers (e ec : CoreId) (addr : CSpaceAddr
     stepCovers e st st' ∧ st'.objects.invExt := by
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr st st' hStep
   have h1 : capabilityKeyFrame st st1 := cspaceDeleteSlot_keyInputsEq st st1 addr hB.1.2.1 hD
-  have h2 := (h1.trans (finaliseDestroyedCapabilities_keyFrame ec _ _ st1 st2 h1.2.2 hF)).trans
-    (releaseFinalRegistration_keyFrame (slotRetireTarget st addr.cnode addr.slot) st2
-      (h1.trans (finaliseDestroyedCapabilities_keyFrame ec _ _ st1 st2 h1.2.2 hF)).2.2)
+  have h2 := h1.trans (finaliseDestroyedCapabilities_keyFrame ec _ _ st1 st2 h1.2.2 hF)
   have h3 := finaliseFinalObject_stepCovers e (slotRetireTarget st addr.cnode addr.slot)
-    (releaseFinalRegistration (slotRetireTarget st addr.cnode addr.slot) st2) h2.2.2
+    st2 h2.2.2
   have hB3 := finaliseFinalObject_preserves_finalisingDeleteBundle
-    (slotRetireTarget st addr.cnode addr.slot)
-    (releaseFinalRegistration (slotRetireTarget st addr.cnode addr.slot) st2)
-    (releaseFinalRegistration_closed finalisingDeleteBundle
-      (fun _ _ _ hs hR => revokeService_preserves_finalisingDeleteBundle hs hR)
-      (slotRetireTarget st addr.cnode addr.slot) st2
-      (cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle hB hD hF))
-  have hM2 : (releaseFinalRegistration (slotRetireTarget st addr.cnode addr.slot) st2).machine =
-      st.machine := by
-    rw [releaseFinalRegistration_machine,
-      (finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2,
+    (slotRetireTarget st addr.cnode addr.slot) st2
+    (cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle hB hD hF)
+  have hM2 : st2.machine = st.machine := by
+    rw [(finaliseDestroyedCapabilities_framed ec _ _ st1 st2 hF).2,
       (cspaceDeleteSlot_scheduler_machine addr st st1 hD).2]
   rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
     (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
@@ -1608,7 +1548,6 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  all_goals try unfold serviceEndpointArm at h
   all_goals try unfold tcbBindNotificationArm at h
   all_goals (repeat' split at h)
   all_goals first | (cases h; done) | skip
@@ -1633,7 +1572,6 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         (Architecture.vspaceUnifyInstructionPage_frame h).1
         (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv
         (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]) (hBank := banksKeptOffCore_of_eq (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
-    | exact (revokeServiceByRecordedRegistration_keyFrame hInv h).stepCoversInv
     | exact (schedControlConfigure_stepCovers _ _ _ _ _ _ _ _ _ _ hInv hBi h)
     | exact (schedContextBind_stepCovers _ _ _ _ _ hInv hBi h)
     | exact (schedContextBindNotification_keyFrame hInv h).stepCoversInv
@@ -1645,9 +1583,6 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
     | exact (pageTableUnmap_keyFrame _ _ _ hInv h).stepCoversInv
     | (cases h; rename_i hU
        first
-        | (rw [lookupServiceByRecordedRegistration_preserves_state _ _ _ _ hU]
-           exact (writeCallReturnWord_keyFrame _ _ _ hInv).stepCoversInv
-             (hRes := by rw [Architecture.writeCallReturnWord_machine]) (hBank := banksKeptOffCore_of_eq (by rw [Architecture.writeCallReturnWord_machine])))
         | exact (schedContextUnbindAllOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextConsumedOnCore_stepCovers _ hInv hU)
@@ -1839,7 +1774,6 @@ theorem receiveReturnSchedContext_stepCovers (e : CoreId) (blocks : Bool) (st : 
   receiveReturnSchedContext_induct (fun a b => stepCovers e a b ∧ b.objects.invExt) blocks st tid
     ⟨stepCovers_refl e st, hInv⟩
     (fun vS _ _ _ => schedContextReturnPerform_stepCovers e st vS tid hInv)
-
 
 /-- The per-core reply-and-receive covers on its `.ok`: the reply leg, the
 donation pop, the reply leg's capability transfer, seL4-MCS `receiveIPC`'s return,
@@ -2185,17 +2119,6 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     split at h
     · exact (cspaceMove_keyFrame _ _ _ _ hInv h).stepCoversInv
         (hRes := by rw [cspaceMove_machine_eq h]) (hBank := banksKeptOffCore_of_eq (by rw [cspaceMove_machine_eq h]))
-    · cases h
-  case none.serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · exact (registerService_keyFrame hInv h).stepCoversInv
-        (hRes := by rw [registerService_preserves_machine _ _ _ h]) (hBank := banksKeptOffCore_of_eq (by rw [registerService_preserves_machine _ _ _ h]))
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h

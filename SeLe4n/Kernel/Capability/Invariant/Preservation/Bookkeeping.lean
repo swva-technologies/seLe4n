@@ -571,7 +571,7 @@ theorem cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees (ec : Concurrency
       rw [Architecture.setIrqLineSignal_cdt, CapDerivationTree.withIrqLineIssued_carves]
     · exact Architecture.setIrqLineSignal_asidPools _ _ _
   · rw [hR]
-    have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
+    have hFr := finaliseFinalObject_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
     exact ⟨(retireFinalObject_frame ec _ _ _ hFr.invExt).1,
       retireFinalObject_preserves_bookkeepingAgrees ec _ _ _ hFr.invExt
         (slotRetireTarget_zero_or_final st addr.cnode addr.slot) (hFr.bookkeepingAgrees hB2)⟩

@@ -39,18 +39,8 @@ findings for the capability subsystem that were addressed in Phase AK8-K.
 - **C-L5 (IPC buffer canonical upper bound):** addressed by
   `ipcBuffer_within_page` theorem (AE4-I) in
   `Architecture/IpcBufferValidation.lean`.
-- **C-L6 (`registerService` O(n) timing side-channel):** documented as
-  deferred to post-1.0. Timing uniformity across service names requires
-  constant-time hash-table insert semantics; RHTable's Robin-Hood probing
-  exposes the side-channel by construction. Deployment-layer concern.
-- **C-L7 (`lookupServiceByCap` RH-rehash stability):** documented here.
-  `lookupServiceByCap` traverses the service registry via hash lookup;
-  RHTable rehash on load-factor crossings does NOT affect lookup semantics
-  (key→value mapping is preserved across rehashes by
-  `ObjectStore.invExt_insert` + `getElem?_insert_self/_ne`).
-- **C-L8 (`serviceCountBounded` boot-time exposure):** retired with the
-  service dependency graph (WS-ZA ZA5.4 part 32); there is no service count
-  bound left to expose.
+- **C-L6, C-L7, C-L8 (service registry timing, rehash and count):** retired
+  with the service registry itself, which the kernel no longer has.
 - **C-L9 (abstract object sizes vs seL4 RPi5):** documented in
   `docs/spec/SELE4N_SPEC.md` §6.3 "Object size abstractions". The Lean
   model uses abstract `objectTypeAllocSize` which does not bind

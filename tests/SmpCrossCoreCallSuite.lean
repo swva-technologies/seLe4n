@@ -572,8 +572,6 @@ private def runRendezvousChecks : IO Unit := do
 #check @vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_ipcInvariantFull
 #check @vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_ipcInvariantFull
 #check @vspaceUnifyInstructionPage_preserves_ipcInvariantFull
-#check @registerService_preserves_ipcInvariantFull
-#check @revokeService_preserves_ipcInvariantFull
 #check @schedContextConfigure_preserves_ipcInvariantFull
 #check @schedContextBind_preserves_ipcInvariantFull
 #check @schedContextUnbindAllOnCore_preserves_ipcInvariantFull

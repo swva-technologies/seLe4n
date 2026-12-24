@@ -2634,9 +2634,13 @@ def runWSJ1DecodeChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 9999)
     .invalidSyscallNumber
 
-  -- J1-NEG-06: decodeSyscallCode with valid boundary (12 = serviceRevoke) → success
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (12)"
+  -- J1-NEG-06: decodeSyscallCode at a valid number past the retired gap
+  -- (14 = notificationSignal) → success, and a retired number (12) → refused
+  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (14)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 14)
+  expectErr "J1 decodeSyscallCode retired number (12)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 12)
+    .invalidSyscallNumber
 
   -- J1-NEG-07/08 (WS-SX SX8.1): a length field past 120 is clamped to 120, as
   -- seL4's `messageInfoFromWord` clamps it; the word is never refused.
@@ -2892,9 +2896,9 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
   IO.println "lifecycle/VSpace negative tests passed"
 
 
-/-- K-G3: Service policy and IPC message population boundaries. -/
-private def runWSKGServiceIpcChecks : IO Unit := do
-  -- ---- K-G3: Service policy and IPC boundary tests ----
+/-- K-G3: IPC message population and carve-request boundaries. -/
+private def runIpcBoundaryChecks : IO Unit := do
+  -- ---- K-G3: IPC boundary tests ----
 
   -- K-G-NEG-16: extractMessageRegisters with empty msgRegs → empty result
   let emptyExtract := SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters
@@ -2924,7 +2928,7 @@ private def runWSKGServiceIpcChecks : IO Unit := do
     | .error e => throw <| IO.userError s!"K-G-NEG-18: carve request for {repr ty} failed: {toString e}"
   IO.println "negative check passed [K-G-NEG-18 a carve request forms for every kind]"
 
-  IO.println "service/IPC boundary tests passed"
+  IO.println "IPC boundary tests passed"
 
 
 /-- K-G4: Determinism verification across full decode pipeline. -/
@@ -3003,13 +3007,13 @@ dispatch, and error paths introduced in WS-K-A through WS-K-F.
 Organized into sub-phases:
 - K-G1: CSpace decode/dispatch error paths
 - K-G2: Lifecycle/VSpace decode/dispatch error paths
-- K-G3: Service policy and IPC message population boundaries
+- K-G3: IPC message population boundaries
 - K-G4: Determinism verification across full decode pipeline -/
 def runWSKGChecks : IO Unit := do
   IO.println "\n=== WS-K-G: Comprehensive syscall dispatch testing ==="
   runWSKGCSpaceChecks                   -- [was 2166-2230: K-G1 CSpace]
   runWSKGLifecycleVSpaceChecks          -- [was 2231-2304: K-G2 Lifecycle/VSpace]
-  runWSKGServiceIpcChecks               -- [was 2305-2353: K-G3 Service/IPC]
+  runIpcBoundaryChecks                  -- [was 2305-2353: K-G3 IPC]
   runWSKGDeterminismChecks              -- [was 2354-2415: K-G4 Determinism]
   IO.println "all WS-K-G comprehensive tests passed"
 
@@ -3521,127 +3525,6 @@ def runThreadSlotInvocationRefusalChecks : IO Unit := do
   | .error e =>
     throw <| IO.userError s!"the internal delete of a thread's space slot must succeed, got {repr e}"
   IO.println "all thread-slot CNode-invocation refusal checks passed"
-
--- ============================================================================
--- R4: Lifecycle & Service Coherence negative tests
--- ============================================================================
-
-/-- R4-F.1: Negative tests for cross-subsystem lifecycle/service coherence.
-Tests: service registration without Write right, service registration targeting
-a non-endpoint object, and endpoint type verification. -/
-private def runWSR4CoherenceChecks : IO Unit := do
-  IO.println "--- R4: Lifecycle & Service Coherence checks ---"
-
-  -- R4-NEG-01: Register service without Write right → illegalAuthority
-  let epId : SeLe4n.ObjId := ⟨30⟩
-  let ifaceId : SeLe4n.InterfaceId := ⟨700⟩
-  let iface : InterfaceSpec := {
-    ifaceId := ifaceId, methodCount := 1,
-    maxMessageSize := 1, maxResponseSize := 1, requiresGrant := false
-  }
-  let r4State := (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint {})
-      |>.withLifecycleObjectType epId .endpoint
-      |>.buildChecked)
-  match SeLe4n.Kernel.registerInterface iface r4State with
-  | .error _ => throw <| IO.userError "interface registration unexpectedly failed"
-  | .ok (_, stIface) =>
-    -- Capability without write right
-    let noWriteCap : Capability := (Capability.of (.object epId) (.ofList [.read]))
-    let reg : ServiceRegistration := {
-      iface := iface, endpointCap := noWriteCap
-    }
-    expectErr "register service without Write right"
-      (SeLe4n.Kernel.registerService reg stIface)
-      .illegalAuthority
-
-    -- R4-NEG-02: Register service targeting a non-endpoint (TCB) → invalidCapability
-    let tcbId : SeLe4n.ObjId := ⟨31⟩
-    let r4State2 := (BootstrapBuilder.empty
-        |>.withObject tcbId (.tcb {
-          tid := ⟨1⟩, priority := ⟨0⟩, domain := ⟨0⟩,
-          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) })
-        |>.withLifecycleObjectType tcbId .tcb
-        |>.buildChecked)
-    match SeLe4n.Kernel.registerInterface iface r4State2 with
-    | .error _ => throw <| IO.userError "interface registration unexpectedly failed"
-    | .ok (_, stIface2) =>
-      let writeCap : Capability := (Capability.of (.object tcbId) (.singleton .write))
-      let regTcb : ServiceRegistration := {
-        iface := iface, endpointCap := writeCap
-      }
-      expectErr "register service targeting non-endpoint"
-        (SeLe4n.Kernel.registerService regTcb stIface2)
-        (.invalidCapability 0)
-
-    -- R4-NEG-03: a registered endpoint records its registration, so the final
-    -- delete's retire refuses it until the service is revoked (WS-ZA ZA5.4 part 31)
-    let epForRetype : SeLe4n.ObjId := ⟨32⟩
-    let r4State3 := (BootstrapBuilder.empty
-        |>.withObject epForRetype (.endpoint {})
-        |>.withLifecycleObjectType epForRetype .endpoint
-        |>.buildChecked)
-    -- Register interface and service on this endpoint
-    match SeLe4n.Kernel.registerInterface iface r4State3 with
-    | .error _ => throw <| IO.userError "interface registration failed"
-    | .ok (_, stIface3) =>
-      let svcSid : ServiceId := (⟨epForRetype.word⟩ : ServiceId)
-      let svcCap : Capability := (Capability.of (.object epForRetype) (.singleton .write))
-      let svcReg : ServiceRegistration := {
-        iface := iface, endpointCap := svcCap
-      }
-      match SeLe4n.Kernel.registerService svcReg stIface3 with
-      | .error e => throw <| IO.userError s!"service registration failed: {toString e}"
-      | .ok (_, stSvc3) =>
-        -- Verify service is registered
-        if stSvc3.serviceRegistry[svcSid]? = none then
-          throw <| IO.userError "service not registered"
-        -- The endpoint records the registration, so its back-links are not clear
-        if stSvc3.tableBackLinksClear epForRetype then
-          throw <| IO.userError "registered endpoint's back-links read clear"
-        -- The O(1) lookup finds the registration through the endpoint's code
-        match SeLe4n.Kernel.lookupServiceByRecordedRegistration epForRetype stSvc3 with
-        | .error _ => throw <| IO.userError "recorded-code lookup missed the registration"
-        | .ok (found, _) =>
-          if found.sid != svcSid then
-            throw <| IO.userError "recorded-code lookup found the wrong registration"
-        -- Revoking clears the record, and the retire may then admit the endpoint
-        match SeLe4n.Kernel.revokeService svcSid stSvc3 with
-        | .error _ => throw <| IO.userError "service revocation failed"
-        | .ok (_, stRevoked3) =>
-          if !stRevoked3.tableBackLinksClear epForRetype then
-            throw <| IO.userError "revoked endpoint still records the registration"
-          expectErr "recorded-code lookup after revocation"
-            (SeLe4n.Kernel.lookupServiceByRecordedRegistration epForRetype stRevoked3)
-            .objectNotFound
-        IO.println "negative check passed [R4-NEG-03: a registered endpoint's back-links hold the retire until revocation]"
-
-    -- R4-NEG-05: Duplicate endpoint rejection — two services on same endpoint (AE5-B / U-20)
-    let dupEpId : SeLe4n.ObjId := ⟨33⟩
-    let r4State5 := (BootstrapBuilder.empty
-        |>.withObject dupEpId (.endpoint {})
-        |>.withLifecycleObjectType dupEpId .endpoint
-        |>.buildChecked)
-    match SeLe4n.Kernel.registerInterface iface r4State5 with
-    | .error _ => throw <| IO.userError "interface registration failed"
-    | .ok (_, stIface5) =>
-      let sharedCap : Capability := (Capability.of (.object dupEpId) (.singleton .write))
-      let regFirst : ServiceRegistration := {
-        iface := iface, endpointCap := sharedCap
-      }
-      match SeLe4n.Kernel.registerService regFirst stIface5 with
-      | .error e => throw <| IO.userError s!"first registration failed: {toString e}"
-      | .ok (_, stFirstReg) =>
-        -- Second service with DIFFERENT sid but SAME endpoint must fail
-        let regSecond : ServiceRegistration := {
-          iface := iface, endpointCap := sharedCap
-        }
-        expectErr "duplicate endpoint rejected"
-          (SeLe4n.Kernel.registerService regSecond stFirstReg)
-          .illegalState
-        IO.println "negative check passed [R4-NEG-05: duplicate endpoint registration rejected]"
-
-  IO.println "all R4 lifecycle/service coherence checks passed"
 
 -- ============================================================================
 -- S2-G: Capability error-path coverage tests
@@ -4752,7 +4635,6 @@ def main : IO Unit := do
   SeLe4n.Testing.runWSM4ResolveEdgeCaseChecks
   SeLe4n.Testing.runRevocationRefusalChecks
   SeLe4n.Testing.runThreadSlotInvocationRefusalChecks
-  SeLe4n.Testing.runWSR4CoherenceChecks
   SeLe4n.Testing.runS2GCapabilityErrorTests
   SeLe4n.Testing.runS2HLifecycleErrorTests
   SeLe4n.Testing.runX2RuntimeInvariantTests

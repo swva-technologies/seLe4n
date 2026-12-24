@@ -170,14 +170,6 @@ theorem cspaceMove {src dst : CSpaceAddr} {st st' : SystemState} (hInv : st.obje
     (h : _root_.SeLe4n.Kernel.cspaceMove src dst st = .ok ((), st')) : LendersFrame st st' :=
   of_kept (chainObjectsKept.cspaceMove hInv h) (RecordsFrame.cspaceMove hInv h)
 
-/-- A service registration rewrites one endpoint. -/
-theorem registerService {reg : ServiceRegistration} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.registerService reg st = .ok ((), st')) :
-    LendersFrame st st' := by
-  refine of_kept ?_ (RecordsFrame.registerService hInv h)
-  obtain ⟨_, _, -, -, -, -, rfl⟩ := registerService_ok h
-  exact chainObjectsKept.insert_other hInv (fun _ e => by cases e) (fun _ e => by cases e)
-
 /-- The audit reads write nothing but their own trail. -/
 theorem auditReadFromCore {ctx : GenericLabelingContext} {monitorClearance : Option SecurityDomain}
     {c : CoreId} {op : AuditReadOp} {st st' : SystemState} {w : Nat} (hInv : st.objects.invExt)

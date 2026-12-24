@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Typed kernel identifiers — 14 newtype wrappers over `u64`.
+//! Typed kernel identifiers — 13 newtype wrappers over `u64`.
 //!
 //! Each identifier mirrors a Lean `structure Foo where val : Nat` in
 //! `SeLe4n/Prelude.lean`. All use `#[repr(transparent)]` for ABI compatibility
 //! and provide `From<u64>` / `Into<u64>` conversions.
 //!
 //! Sentinel convention: value 0 is reserved as "unallocated" / "invalid"
-//! for `ObjId`, `ThreadId`, `ServiceId`, `CPtr`, and `InterfaceId`,
+//! for `ObjId`, `ThreadId` and `CPtr`,
 //! matching seL4's `seL4_CapNull` convention (H-06/WS-E3).
 
 /// Kernel object identifier. Value 0 is the reserved sentinel (H-06/WS-E3).
@@ -294,76 +294,6 @@ impl From<Irq> for u64 {
     }
 }
 
-/// Service identity in the orchestration layer. Value 0 is sentinel (H-06/WS-E3).
-///
-/// Lean: `SeLe4n.ServiceId` (Prelude.lean:227)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(transparent)]
-pub struct ServiceId(pub(crate) u64);
-
-impl ServiceId {
-    pub const SENTINEL: Self = Self(0);
-
-    /// Returns the raw inner value.
-    #[inline]
-    pub const fn raw(&self) -> u64 {
-        self.0
-    }
-
-    #[inline]
-    pub const fn is_reserved(&self) -> bool {
-        self.0 == 0
-    }
-}
-
-impl From<u64> for ServiceId {
-    #[inline]
-    fn from(v: u64) -> Self {
-        Self(v)
-    }
-}
-impl From<ServiceId> for u64 {
-    #[inline]
-    fn from(s: ServiceId) -> u64 {
-        s.0
-    }
-}
-
-/// Interface specification identifier. Value 0 is sentinel.
-///
-/// Lean: `SeLe4n.InterfaceId` (Prelude.lean:256)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(transparent)]
-pub struct InterfaceId(pub(crate) u64);
-
-impl InterfaceId {
-    pub const SENTINEL: Self = Self(0);
-
-    /// Returns the raw inner value.
-    #[inline]
-    pub const fn raw(&self) -> u64 {
-        self.0
-    }
-
-    #[inline]
-    pub const fn is_reserved(&self) -> bool {
-        self.0 == 0
-    }
-}
-
-impl From<u64> for InterfaceId {
-    #[inline]
-    fn from(v: u64) -> Self {
-        Self(v)
-    }
-}
-impl From<InterfaceId> for u64 {
-    #[inline]
-    fn from(i: InterfaceId) -> u64 {
-        i.0
-    }
-}
-
 /// Endpoint or notification badge value.
 /// Bounded to 64-bit machine word (Lean: `machineWordBits = 64`).
 ///
@@ -609,8 +539,6 @@ mod tests {
         assert!(ObjId::SENTINEL.is_reserved());
         assert!(ThreadId::SENTINEL.is_reserved());
         assert!(CPtr::NULL.is_reserved());
-        assert!(ServiceId::SENTINEL.is_reserved());
-        assert!(InterfaceId::SENTINEL.is_reserved());
     }
 
     #[test]

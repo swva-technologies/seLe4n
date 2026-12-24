@@ -64,7 +64,6 @@ than misleading its next reader.
 |13 | `frozenCspaceMint`           | `cspaceMint`               | Capability   |
 |14 | `frozenCspaceDelete`         | `cspaceDeleteSlot`         | Capability   |
 |15 | `frozenVspaceLookup`         | `vspaceLookupFull`         | VSpace       |
-|16 | `frozenLookupServiceByCap`   | `lookupServiceByRecordedRegistration` | Service   |
 |17 | `frozenSchedContextConfigure`| `schedContextConfigure`    | SchedContext |
 |18 | `frozenSchedContextBind`     | `schedContextBind`         | SchedContext |
 |19 | `frozenSchedContextUnbind`   | `schedContextUnbind`       | SchedContext |
@@ -1425,21 +1424,6 @@ def frozenVspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
 -- Q7-C5: Service Frozen Operations
 -- ============================================================================
 
-/-- Q7-C5: Frozen service lookup by capability target.
-Mirrors `lookupServiceByRecordedRegistration`, the O(1) lookup the live kernel runs:
-the endpoint records whether a registration names it and the registration's
-words (`Endpoint.service`, WS-ZA ZA5.8), and a service's identity is its
-endpoint's, so the lookup reads that endpoint and no table. -/
-def frozenLookupServiceByCap (epId : SeLe4n.ObjId)
-    : FrozenKernel ServiceRegistration :=
-  fun st =>
-    match frozenLookupEndpoint st epId with
-    | some ep =>
-      match ep.serviceRegistered with
-      | false => .error .objectNotFound
-      | true => .ok (ep.service.registrationAt epId, st)
-    | none => .error .objectNotFound
-
 -- ============================================================================
 -- Z8-H: Frozen SchedContext Operations
 -- ============================================================================
@@ -2256,9 +2240,6 @@ def frozenOpCoverage : SyscallId → Bool
                              -- of that lookup.
   | .vspaceUnmap => false     -- WS-BP BP7.1 (`v0.36.38`): ditto — an unmap writes
                              -- the mapping, the ledger and a shootdown round.
-  | .serviceRegister => false -- builder-only (adds service)
-  | .serviceRevoke => false   -- builder-only (removes service)
-  | .serviceQuery => true     -- frozenLookupServiceByCap
   | .notificationSignal => true  -- V2-A: notification signal (frozen-phase badge merge)
   | .notificationWait => true    -- V2-A: notification wait (frozen-phase consume/block)
   | .replyRecv => true           -- V2-C: compound reply + receive
@@ -2294,8 +2275,8 @@ def frozenOpCoverage : SyscallId → Bool
   | .auditRead => false              -- WS-SM SM9.A.13: reads the mounted audit trail through a clearance-filtered view; the frozen phase carries the trail but models no `LabelingContext`, so there is no reader's clearance to filter by
   | .auditDrain => false             -- WS-SM SM9.A.13: removes a prefix of the mounted audit trail — a *shrinking* write, and the frozen snapshot is a record rather than a running system, so nothing may remove entries from it
 
-/-- S3-L/Z8-H/D1/D2/D3: exactly **17** `SyscallId` arms have frozen operation
-coverage; the other 24 carry the reason beside their own `frozenOpCoverage` row.
+/-- S3-L/Z8-H/D1/D2/D3: exactly **16** `SyscallId` arms have frozen operation
+coverage; the other 29 carry the reason beside their own `frozenOpCoverage` row.
 
 The count is taken over `SyscallId.all`, the derived constructor list, not a
 hand-written one: the enumeration this replaced named every constructor by hand
@@ -2303,10 +2284,10 @@ and its docstring still said "18 uncovered" when 21 were, and "20 covered"
 included two arms (`vspaceMap`, `vspaceUnmap`) whose only frozen operation was a
 read (`v0.36.38`). -/
 theorem frozenOpCoverage_count :
-    (SyscallId.all.filter frozenOpCoverage).length = 17 := by
+    (SyscallId.all.filter frozenOpCoverage).length = 16 := by
   decide
 
-/-- S3-L/D1/D2/D3: All 38 SyscallId arms are accounted for (either covered or documented as builder-only). -/
+/-- S3-L/D1/D2/D3: All 45 SyscallId arms are accounted for (either covered or documented as builder-only). -/
 theorem frozenOpCoverage_exhaustive :
     ∀ (s : SyscallId), frozenOpCoverage s = true ∨ frozenOpCoverage s = false := by
   intro s; cases s <;> simp [frozenOpCoverage]

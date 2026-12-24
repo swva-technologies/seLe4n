@@ -20,8 +20,8 @@ count and the return shape (`labelRowAgrees`); each syscall row against the
 `Syscall` predicates and against the register reads of `decodeSyscallArgs`
 over a frame whose registers all differ; each seL4 error against the error
 frame seLe4n writes for it; and seL4's `messageInfoFromWord` clamp and the two
-word-first decodes (the reply-capability mint's slots, the service register's
-interface id) at a word `≥ 2 ^ 63`.
+word-first decodes (the reply-capability mint's slots, the delete's slot) at a
+word `≥ 2 ^ 63`.
 -/
 
 namespace SeLe4n.Testing.Sel4ConformanceSuite
@@ -123,9 +123,9 @@ def runMessageInfo : IO Unit := do
     | .error _ => false
   expect "messageInfoFromWord all ones" allOnes
 
-/-- The two word-first decodes at a word `≥ 2 ^ 63`: the reply-capability
-mint's slots read as `windowWordBound`, a slot no CNode addresses, and the
-service register's interface id is refused `invalidArgument 0`. -/
+/-- The word-first decodes at a word `≥ 2 ^ 63`: the reply-capability mint's
+slots and the delete's slot read as `windowWordBound`, a slot no CNode
+addresses. -/
 def runWordFirst : IO Unit := do
   expect "mintReplyCap wide source slot"
     (match decodeMintReplyCapArgs (decodedOf #[⟨wideWord⟩, ⟨3⟩]) with
@@ -135,24 +135,6 @@ def runWordFirst : IO Unit := do
     (match decodeMintReplyCapArgs (decodedOf #[⟨2⟩, ⟨wideWord⟩]) with
       | .ok a => a.srcSlot.toNat == 2 && a.dstSlot.toNat == windowWordBound
       | .error _ => false)
-  expect "serviceRegister wide interface id"
-    (match decodeServiceRegisterArgs (decodedOf #[⟨wideWord⟩, ⟨1⟩, ⟨8⟩, ⟨8⟩, ⟨0⟩]) with
-      | .error (.invalidArgument 0) => true
-      | _ => false)
-  expect "serviceRegister interface id below the bound"
-    (match decodeServiceRegisterArgs (decodedOf #[⟨9⟩, ⟨1⟩, ⟨8⟩, ⟨8⟩, ⟨0⟩]) with
-      | .ok a => a.interfaceId.toNat == 9
-      | _ => false)
-  -- The interface id's bound is its own (`interfaceIdWordBound`, `2 ^ 62`), not
-  -- the slot window's: an id at the slot bound is still an id, the last word
-  -- below `2 ^ 62` is admitted and `2 ^ 62` refused.
-  for (w, admitted) in ([(windowWordBound.toUInt64, true), (((1 : UInt64) <<< 62) - 1, true),
-      ((1 : UInt64) <<< 62, false)] : List (UInt64 × Bool)) do
-    expect s!"serviceRegister interface id {w} admitted {admitted}"
-      (match decodeServiceRegisterArgs (decodedOf #[⟨w⟩, ⟨1⟩, ⟨8⟩, ⟨8⟩, ⟨0⟩]) with
-        | .ok a => admitted && a.interfaceId.toNat == w.toNat
-        | .error (.invalidArgument 0) => !admitted
-        | _ => false)
   -- Delete's slot: every word at or past the slot bound reads as the bound, a
   -- slot no CNode addresses, so they all take one answer.
   for w in ([windowWordBound.toUInt64, ((1 : UInt64) <<< 62) - 1, (1 : UInt64) <<< 62, wideWord] : List UInt64) do

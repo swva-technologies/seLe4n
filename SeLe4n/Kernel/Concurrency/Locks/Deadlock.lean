@@ -1504,21 +1504,6 @@ theorem lockSet_auditDrain_size_le (a : ThreadId) (b : ObjId) :
   unfold lockSet_auditDrain maxLockSetSize
   exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
 
-theorem lockSet_serviceRegister_size_le (a : ThreadId) (b c : ObjId) :
-    (lockSet_serviceRegister a b c).size ≤ maxLockSetSize := by
-  unfold lockSet_serviceRegister maxLockSetSize
-  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
-
-theorem lockSet_serviceRevoke_size_le (a : ThreadId) (b c : ObjId) :
-    (lockSet_serviceRevoke a b c).size ≤ maxLockSetSize := by
-  unfold lockSet_serviceRevoke maxLockSetSize
-  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
-
-theorem lockSet_serviceQuery_size_le (a : ThreadId) (b c : ObjId) :
-    (lockSet_serviceQuery a b c).size ≤ maxLockSetSize := by
-  unfold lockSet_serviceQuery maxLockSetSize
-  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
-
 theorem lockSet_schedContextConfigure_size_le (a : ThreadId) (b : ObjId)
     (c : SchedContextId) (d : Option ThreadId)
     (q : Option QueueOwner) :
@@ -1744,9 +1729,6 @@ theorem lockSetTransitions_within_bound :
     (∀ a b c d e f, (lockSet_declassifySignal a b c d e f).size ≤ maxLockSetSize) ∧
     (∀ a b, (lockSet_auditRead a b).size ≤ maxLockSetSize) ∧
     (∀ a b, (lockSet_auditDrain a b).size ≤ maxLockSetSize) ∧
-    (∀ a b c, (lockSet_serviceRegister a b c).size ≤ maxLockSetSize) ∧
-    (∀ a b c, (lockSet_serviceRevoke a b c).size ≤ maxLockSetSize) ∧
-    (∀ a b c, (lockSet_serviceQuery a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextConfigure a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextBind a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextUnbind a b c d q).size ≤ maxLockSetSize) ∧
@@ -1782,8 +1764,7 @@ theorem lockSetTransitions_within_bound :
    lockSet_vspaceUnifyInstruction_size_le, lockSet_declassify_size_le,
    lockSet_declassifySignal_size_le,
    lockSet_auditRead_size_le, lockSet_auditDrain_size_le,
-   lockSet_serviceRegister_size_le, lockSet_serviceRevoke_size_le,
-   lockSet_serviceQuery_size_le, lockSet_schedContextConfigure_size_le,
+   lockSet_schedContextConfigure_size_le,
    lockSet_schedContextBind_size_le, lockSet_schedContextUnbind_size_le,
    lockSet_schedContextUnbindObject_size_le,
    lockSet_schedContextConsumed_size_le,

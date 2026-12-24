@@ -16,7 +16,7 @@ import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 -- 14th `proofLayerInvariantBundle` conjunct.
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
 import SeLe4n.Kernel.Capability.Invariant
-import SeLe4n.Kernel.Service.Invariant
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.CrossSubsystem
 import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 -- AK8-A audit remediation: retype preservation needs the carve (`untypedRetypeObject`)
@@ -35,7 +35,7 @@ ties architecture-adapter transitions to invariant preservation.
 
 Theorems in this module compose the subsystem-level invariants into global
 architecture-boundary bundles. Preservation is inherited from the subsystem modules
-(IPC, Capability, Lifecycle, Service, Scheduler, VSpace). See individual subsystem
+(IPC, Capability, Lifecycle, Scheduler, VSpace). See individual subsystem
 invariant modules for per-theorem classification.
 
 | Category | Theorems |
@@ -217,7 +217,6 @@ def proofLayerInvariantBundle (st : SystemState) : Prop :=
     coreIpcInvariantBundle st ∧
     ipcSchedulerCouplingInvariantBundle st ∧
     lifecycleInvariantBundle st ∧
-    registryInvariant st ∧
     vspaceInvariantBundle st ∧
     crossSubsystemInvariant st ∧
     tlbConsistent st st.tlb ∧
@@ -593,17 +592,17 @@ theorem default_ipcInvariantFull :
    default_endpointQueueTailBlockedConsistent, default_queueNextTargetBlocked,
    .of_objects_none SystemState.default_objects_getElem?, fun _ _ hT _ => default_objects_absurd hT⟩
 
-/-- WS-UC UC2: the bundle's 22nd component — the bookkeeping agrees with the
+/-- WS-UC UC2: the bundle's 21st component — the bookkeeping agrees with the
 object store. -/
 theorem proofLayerInvariantBundle.bookkeepingAgrees {st : SystemState}
     (h : proofLayerInvariantBundle st) : st.bookkeepingAgrees :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
-/-- WS-SX SX8.3: the bundle's 23rd component — a notification and its context
+/-- WS-SX SX8.3: the bundle's 22nd component — a notification and its context
 name each other. -/
 theorem proofLayerInvariantBundle.notificationLinksAgree {st : SystemState}
     (h : proofLayerInvariantBundle st) : SeLe4n.Kernel.notificationLinksAgree st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-SX SX53.2 part 7: **a stale root is unusable** — in every state the
 bundle holds of, a root whose ASID does not name it (its pool deleted, seL4's
@@ -631,7 +630,7 @@ theorem proofLayerInvariantBundle.staleRootUnusable {st : SystemState}
             VSpaceRoot.lookup r' e.vaddr = some (e.paddr, e.perms)) ∨
           ∃ desc ∈ st.tlbShootdown.pendingOnCore c, tlbEntryMatches desc.op e = true :=
   ⟨fun _ _ hT hV => threadTranslationOperands_staleRoot hR hStale hT hV,
-    fun c _ he hA => h.2.2.2.2.2.2.2.2.2.2.2.2.1.staleRoot hStale c he hA⟩
+    fun c _ he hA => h.2.2.2.2.2.2.2.2.2.2.2.1.staleRoot hStale c he hA⟩
 
 /-- WS-UC UC3: in every state the bundle holds of, the object store and the
 ASID table are at least the boot capacity (`bootTableCapacity`): the bookkeeping
@@ -666,7 +665,7 @@ every pending refill — sum to its configured budget, and fit their capacity. -
 theorem proofLayerInvariantBundle_refillsConserved {st : SystemState}
     (h : proofLayerInvariantBundle st) {s : SeLe4n.SchedContextId} {sc : SchedContext}
     (hs : st.getSchedContext? s = some sc) : refillsConserved sc :=
-  (SystemState.schedContextWellFormed_of_get h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1 hs).2.2.2.2
+  (SystemState.schedContextWellFormed_of_get h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1 hs).2.2.2.2
 
 /-- WS-ZA ZA6.4: **the per-period bound, system-wide** (seL4-MCS's sporadic-server
 guarantee): for every scheduling context of a state the bundle holds of, over
@@ -935,8 +934,8 @@ private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
 private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with perCoreTlb := t } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
 
 private theorem coreIpcInvariantBundle_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : coreIpcInvariantBundle st) :
@@ -970,8 +969,8 @@ private theorem crossSubsystemInvariant_setDeclassificationAuditLog {st : System
     {trail : SeLe4n.Kernel.AuditRing}
     (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with declassificationAudit := trail } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
 
 private theorem coreIpcInvariantBundle_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing}
@@ -999,12 +998,12 @@ theorem proofLayerInvariantBundle_setDeclassificationAuditLog (st : SystemState)
     (trail : SeLe4n.Kernel.AuditRing)
     (h : proofLayerInvariantBundle st) :
     proofLayerInvariantBundle { st with declassificationAudit := trail } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bService, bVSpace,
+  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
           bIcache, bAck, _bAuditPre, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, coreIpcInvariantBundle_setDeclassificationAuditLog bCoreIpc,
          ipcSchedulerCouplingInvariantBundle_setDeclassificationAuditLog bCoupling,
-         bLifecycle, bService, bVSpace,
+         bLifecycle, bVSpace,
          crossSubsystemInvariant_setDeclassificationAuditLog bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
          bIcache, bAck, SeLe4n.Kernel.AuditRing.bounded trail, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
@@ -1033,8 +1032,8 @@ private theorem ipcInvariantFull_setDeclassificationRefusals {st : SystemState}
 private theorem crossSubsystemInvariant_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : crossSubsystemInvariant st) :
     crossSubsystemInvariant { st with declassificationRefusals := L } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9⟩
+  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
+  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
 
 private theorem coreIpcInvariantBundle_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : coreIpcInvariantBundle st) :
@@ -1061,12 +1060,12 @@ theorem proofLayerInvariantBundle_setDeclassificationRefusals (st : SystemState)
     (L : SeLe4n.Kernel.RefusalLedger)
     (h : proofLayerInvariantBundle st) :
     proofLayerInvariantBundle { st with declassificationRefusals := L } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bService, bVSpace,
+  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
           bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, coreIpcInvariantBundle_setDeclassificationRefusals bCoreIpc,
          ipcSchedulerCouplingInvariantBundle_setDeclassificationRefusals bCoupling,
-         bLifecycle, bService, bVSpace,
+         bLifecycle, bVSpace,
          crossSubsystemInvariant_setDeclassificationRefusals bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
@@ -1084,12 +1083,12 @@ theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
     (hPerCoreTlbConsistent :
       tlbInvalidationConsistent_perCore { st with perCoreTlb := t }) :
     proofLayerInvariantBundle { st with perCoreTlb := t } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bService, bVSpace,
+  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, _bPerCoreTlbPre,
           bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, coreIpcInvariantBundle_setPerCoreTlb bCoreIpc,
          ipcSchedulerCouplingInvariantBundle_setPerCoreTlb bCoupling,
-         bLifecycle, bService, bVSpace, crossSubsystemInvariant_setPerCoreTlb bCross,
+         bLifecycle, bVSpace, crossSubsystemInvariant_setPerCoreTlb bCross,
          bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, hPerCoreTlbConsistent,
          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
@@ -1097,10 +1096,10 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
     (ticks : UInt64) (st : SystemState)
     (hInv : proofLayerInvariantBundle st) :
     proofLayerInvariantBundle (advanceTimerState ticks st) := by
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hSvc, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   refine ⟨by exact hSched,
          advanceTimerState_preserves_capabilityInvariantBundle ticks st hCap,
-         ?_, ?_, by exact hLife, ?_, ?_, ?_, by exact hTlb, by exact hExt, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC,
+         ?_, ?_, by exact hLife, ?_, ?_, by exact hTlb, by exact hExt, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC,
          by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
@@ -1115,18 +1114,16 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
             advanceTimerState_preserves_capabilityInvariantBundle ticks st hC,
             advanceTimerState_preserves_ipcInvariantFull ticks st hI⟩,
            by exact hCoh, by exact hCtx, by exact hDeq⟩
-  -- registryInvariant
-  · exact hSvc
   -- vspaceInvariantBundle
   · exact advanceTimerState_preserves_vspaceInvariantBundle ticks st hVsp
-  -- crossSubsystemInvariant (T5-J + Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 9 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+  -- crossSubsystemInvariant (T5-J + Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 7 conjuncts)
+  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
     have hObjEq : (advanceTimerState ticks st).objects = st.objects := by
       simp [advanceTimerState]
     have hTyEq : (advanceTimerState ticks st).lifecycle.objectTypes
         = st.lifecycle.objectTypes := by
       simp [advanceTimerState]
-    refine ⟨h1, h1i, h3, h4,
+    refine ⟨h3, h4,
            h6, h7, h8,
            ?_, ?_⟩
     · -- AM4-A: advanceTimerState preserves both `objects` and `lifecycle.objectTypes`,
@@ -1214,14 +1211,14 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
     (hInv : proofLayerInvariantBundle st)
     (hCtx : contextMatchesCurrent (writeRegisterState reg value st)) :
     proofLayerInvariantBundle (writeRegisterState reg value st) := by
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hSvc, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   -- writeRegisterState only changes machine.regs — establish definitional equalities
   have hEq : writeRegisterState reg value st =
       { st with machine := st.machine.setRegsOnCore bootCoreId (SeLe4n.writeReg st.machine.regs reg value) } :=
     rfl
   -- Most predicates transfer via `by exact` since objects/scheduler/registries are unchanged
   -- at the struct level; others need the rewrite for Lean to see through the record update
-  refine ⟨?_, ?_, ?_, ?_, by exact hLife, ?_,
+  refine ⟨?_, ?_, ?_, ?_, by exact hLife,
          writeRegisterState_preserves_vspaceInvariantBundle reg value st hVsp,
          ?_, by exact hTlb, ?_, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC, by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
@@ -1242,11 +1239,9 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
             writeRegisterState_preserves_capabilityInvariantBundle reg value st hC,
             writeRegisterState_preserves_ipcInvariantFull reg value st hI⟩,
            by exact hCoh, hCtx, by exact hDeq⟩
-  -- registryInvariant
-  · exact hSvc
-  -- crossSubsystemInvariant: objects/scheduler unchanged (AM4-A + AK8-A: 9 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
-    refine ⟨by exact h1, by exact h1i, by exact h3, by exact h4,
+  -- crossSubsystemInvariant: objects/scheduler unchanged (AM4-A + AK8-A: 7 conjuncts)
+  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+    refine ⟨by exact h3, by exact h4,
            by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep — writeRegisterState leaves
     -- objects and lifecycle.objectTypes unchanged.
@@ -1367,7 +1362,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     (SystemState.getTcb?_eq_some_iff st newTid tcb).mp hTcb
   have hN : SeLe4n.ThreadId.linkNorm (some newTid) = some newTid :=
     SeLe4n.ThreadId.linkNorm_some _ h0
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hSvc, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   -- contextSwitchState changes machine.regs and scheduler.current; objects unchanged
   have hObjs : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
   -- contextMatchesCurrent for the post-state: directly from BEq hypothesis
@@ -1412,7 +1407,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     unfold currentTimeSlicePositive; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]; exact hTimeSlice
   -- Compose the 12-tuple (WS-SM SM7.B: pendingBounded transports — the
   -- context switch frames `tlbShootdown` definitionally)
-  refine ⟨?_, ?_, ?_, ?_, by exact hLife, ?_,
+  refine ⟨?_, ?_, ?_, ?_, by exact hLife,
          contextSwitchState_preserves_vspaceInvariantBundle newTid newRegs st hVsp,
          ?_, by exact hTlb, ?_, ?_, by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
@@ -1442,11 +1437,9 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     exact ⟨⟨⟨hQCC, hUniq, hValidPost⟩, hC,
             contextSwitchState_preserves_ipcInvariantFull newTid newRegs st hI⟩,
            hCoh, hCtxPost, ⟨hIpcReadyPost, hNotEpHead, hNotNtfnWait⟩⟩
-  -- 6. registryInvariant
-  · exact hSvc
-  -- 8. crossSubsystemInvariant: objects unchanged (AM4-A + AK8-A: 9 conjuncts)
-  · obtain ⟨h1, h1i, h3, h4, h6, h7, h8, h10, h11⟩ := hCross
-    refine ⟨by exact h1, by exact h1i, by exact h3, by exact h4,
+  -- 8. crossSubsystemInvariant: objects unchanged (AM4-A + AK8-A: 7 conjuncts)
+  · obtain ⟨h3, h4, h6, h7, h8, h10, h11⟩ := hCross
+    refine ⟨by exact h3, by exact h4,
            by exact h6, by exact h7, by exact h8, ?_, ?_⟩
     -- AM4-A: lifecycleObjectTypeLockstep
     · intro oid obj hObj'

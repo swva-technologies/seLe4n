@@ -302,7 +302,6 @@ theorem mintReplyCap_preserves_capabilityBundleOffCoverage
       | irqControl _ => simp [hSrc, hTgt] at hStep
       | asidControl _ => simp [hSrc, hTgt] at hStep
       | asidPool _ => simp [hSrc, hTgt] at hStep
-      | serviceRegistry _ => simp [hSrc, hTgt] at hStep
       | irqHandler _ => simp [hSrc, hTgt] at hStep
 
 /-- A slot `lookupSlotCap` reads a capability from is occupied in a live CNode. -/

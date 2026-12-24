@@ -24,7 +24,7 @@ dispersed across NegativeStateSuite and OperationChainSuite.
 `decodeCapPtr`, `validateRegBound`, `decodeSyscallArgs`.
 
 **Layer 2** (SyscallArgDecode): 20 per-syscall decode functions
-organized by subsystem (CSpace, VSpace, Lifecycle, Service,
+organized by subsystem (CSpace, VSpace, Lifecycle,
 Notification, SchedContext, TCB). -/
 
 open SeLe4n
@@ -62,9 +62,11 @@ private def rd001_decodeSyscallCodeValid : IO Unit := do
   -- First valid: .send (0)
   let r0 := decodeSyscallCode 0
   expect "send=0" (isOkEq r0 .send)
-  -- Middle: .serviceRegister (11)
-  let r11 := decodeSyscallCode 11
-  expect "serviceRegister=11" (isOkEq r11 .serviceRegister)
+  -- The retired service-registry numbers (11, 12, 13) decode to nothing
+  for n in [11, 12, 13] do
+    expect s!"retired={n}" (isErrEq (decodeSyscallCode n) .invalidSyscallNumber)
+  -- Past the gap: .notificationSignal (14)
+  expect "notificationSignal=14" (isOkEq (decodeSyscallCode 14) .notificationSignal)
   -- Last valid: .tcbSetIPCBuffer (24)
   let r24 := decodeSyscallCode 24
   expect "tcbSetIPCBuffer=24" (isOkEq r24 .tcbSetIPCBuffer)
@@ -566,45 +568,6 @@ private def sad023_setIPCBuffer : IO Unit := do
   expect "SAD-023c setIPCBuffer empty message is truncated"
     (!(decodeSetIPCBufferArgs (mkStub #[])).isOk)
 
--- Service family ---------------------------------------------------------------
-
-/-- SAD-024: decodeServiceRegisterArgs — valid with 5 registers. -/
-private def sad024_serviceRegister : IO Unit := do
-  let stub := mkStub #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩, ⟨1⟩]
-  let result := decodeServiceRegisterArgs stub
-  expect "SAD-024a serviceRegister ok" result.isOk
-  match result with
-  | .ok args =>
-    expect "SAD-024b methodCount" (args.methodCount == 10)
-    expect "SAD-024c requiresGrant" args.requiresGrant
-  | .error _ => expect "SAD-024 unexpected error" false
-
-/-- SAD-025: decodeServiceRegisterArgs — insufficient registers (4). -/
-private def sad025_serviceRegisterInsufficient : IO Unit := do
-  let stub := mkStub #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
-  let result := decodeServiceRegisterArgs stub
-  expect "SAD-025a serviceRegister insufficient" (!result.isOk)
-
-/-- SAD-025-AK4B: decodeServiceRegisterArgs — AK4-B tightened validation.
-    methodCount > MAX_METHOD_COUNT (1024) rejected with invalidArgument. -/
-private def sad025ak4b_serviceRegisterBoundsRejected : IO Unit := do
-  let stubMc := mkStub #[⟨1⟩, ⟨1025⟩, ⟨256⟩, ⟨256⟩, ⟨0⟩]
-  expect "SAD-025-AK4B a methodCount>1024 rejected"
-    (!(decodeServiceRegisterArgs stubMc).isOk)
-  let stubMms := mkStub #[⟨1⟩, ⟨10⟩, ⟨961⟩, ⟨256⟩, ⟨0⟩]
-  expect "SAD-025-AK4B b maxMessageSize>960 rejected"
-    (!(decodeServiceRegisterArgs stubMms).isOk)
-  let stubMrs := mkStub #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨961⟩, ⟨0⟩]
-  expect "SAD-025-AK4B c maxResponseSize>960 rejected"
-    (!(decodeServiceRegisterArgs stubMrs).isOk)
-  let stubGrant := mkStub #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩, ⟨2⟩]
-  expect "SAD-025-AK4B d requiresGrant>=2 rejected"
-    (!(decodeServiceRegisterArgs stubGrant).isOk)
-  -- Boundary valid (at max)
-  let stubOk := mkStub #[⟨1⟩, ⟨1024⟩, ⟨960⟩, ⟨960⟩, ⟨1⟩]
-  expect "SAD-025-AK4B e boundary valid"
-    (decodeServiceRegisterArgs stubOk).isOk
-
 -- Zero-register edge case ------------------------------------------------------
 
 /-- SAD-027: All no-arg decode functions succeed with empty registers. -/
@@ -703,27 +666,6 @@ private def ak4a01_shortPathNoOverflow : IO Unit := do
     expect "msgRegs populated" (decoded.msgRegs.size ≥ 1)
   | .error _ => expect "decode failed" false
 
-/-- AK4-A-T02: 5-arg serviceRegister merges MR[4] from IPC buffer.
-    IPC-buffer memory is zero (default), so MR[4] = 0. Verifies that
-    `overflowCount = 1` after merge. -/
-private def ak4a02_serviceRegisterOverflow : IO Unit := do
-  -- serviceRegister = syscallId 11, msgLen 5
-  let st := buildIpcDecodeState 11 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
-  let tid : SeLe4n.ThreadId := ⟨800⟩
-  let regs : SeLe4n.RegisterFile :=
-    match st.objects[tid.toObjId]? with
-    | some (.tcb tcb) => tcb.registerContext
-    | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout
-          regs 32 with
-  | .ok decoded =>
-    expect "decoded ok" true
-    expect "overflowCount=1" (decoded.overflowCount == 1)
-    expect "inlineCount=4" (decoded.inlineCount == 4)
-    expect "msgRegs.size=5" (decoded.msgRegs.size == 5)
-    expect "msgRegs[4].val=0" (decoded.msgRegs[4]!.val == 0)
-  | .error _ => expect "decode failed" false
-
 /-- AK4-A-T03: 5-arg schedContextConfigure with unmapped VA → the message is
     clamped to its four inline words (`clampToInline`), as seL4's
     `handleInvocation` clamps a message with no IPC buffer, so the configure is
@@ -750,17 +692,17 @@ private def ak4a03_scConfigureUnmappedFails : IO Unit := do
         decoded.syscallId)
   | .error _ => expect "decode failed" false
 
-/-- AK4-A-T04: 5-arg syscall with msgLen=0 → ignores IPC buffer → succeeds
+/-- AK4-A-T04: 5-arg schedContextConfigure with msgLen=0 → ignores IPC buffer → succeeds
     with inlineCount = msgRegs.size = 4, overflowCount = 0. -/
 private def ak4a04_lengthZeroIgnoresIpcBuffer : IO Unit := do
-  let st := buildIpcDecodeState 11 0 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 0 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
               (mapIpcBuffer := false)
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout
           regs 32 with
   | .ok decoded =>
     expect "ok" true
@@ -838,7 +780,7 @@ private def longSendUnmappedClamps : IO Unit := do
 /-- AK4-A-T05: `ipcBufferReadMr` bounds check — idx = maxOverflowSlots returns
     `.overflowIndexOutOfRange`. -/
 private def ak4a05_ipcBufferOutOfRange : IO Unit := do
-  let st := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let r := ipcBufferReadMr st tid SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots
   match r with
@@ -849,13 +791,13 @@ private def ak4a05_ipcBufferOutOfRange : IO Unit := do
 /-- AK4-A-T06: Size invariant — successful decode with overflow gives
     `msgRegs.size = inlineCount + overflowCount`. -/
 private def ak4a06_sizeInvariant : IO Unit := do
-  let st := buildIpcDecodeState 11 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout
           regs 32 with
   | .ok decoded =>
     expect "size invariant"
@@ -886,13 +828,13 @@ private def ak4a07_legacyBackwardCompat : IO Unit := do
     existing coverage (`overflowCount` 0 and 1) never saw it. -/
 private def ipcBufferDecodeTwoOverflowSlots : IO Unit := do
   -- msgLen 6 = 4 inline + 2 overflow, so the decode reads slots 0 AND 1.
-  let st := buildIpcDecodeState 11 6 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
+  let st := buildIpcDecodeState 17 6 #[⟨1⟩, ⟨10⟩, ⟨256⟩, ⟨256⟩]
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState (11) st tid SeLe4n.arm64DefaultLayout regs 32 with
+  match decodeSyscallArgsFromState (17) st tid SeLe4n.arm64DefaultLayout regs 32 with
   | .ok decoded =>
     expect "two overflow slots decode" true
     expect "overflowCount=2" (decoded.overflowCount == 2)
@@ -907,7 +849,7 @@ private def ipcBufferDecodeTwoOverflowSlots : IO Unit := do
     read failed outright here (the address was not a mapping key). -/
 private def ipcBufferReadCarriesIntraPageOffset : IO Unit := do
   -- Buffer 0x10 bytes into the mapped page at VA 0x10000 → PA 0x20000.
-  let st := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let st := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
       (SeLe4n.VAddr.ofNat 0x10010) (SeLe4n.PAddr.ofNat 0x20000) true
   match ipcBufferReadMr st ⟨800⟩ 0 with
   | .ok _ => expect "a non-page-aligned IPC buffer resolves through its page" true
@@ -915,7 +857,7 @@ private def ipcBufferReadCarriesIntraPageOffset : IO Unit := do
     expect "a non-page-aligned IPC buffer resolves through its page" false
   -- A buffer in a device frame is no IPC buffer (seL4's `lookupIPCBuffer`
   -- refuses a device frame capability), and the read fails closed.
-  let stDev := buildIpcDecodeState 11 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
+  let stDev := buildIpcDecodeState 17 5 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩]
       (SeLe4n.VAddr.ofNat 0x10000) (SeLe4n.PAddr.ofNat 0x20000) true (deviceFrame := true)
   match ipcBufferReadMr stDev ⟨800⟩ 1 with
   | .ok _ => expect "a device-frame IPC buffer fails closed" false
@@ -949,7 +891,6 @@ private def sad029_senderExtraCapAddrs : IO Unit := do
 private def runAk4aTests : IO Unit := do
   IO.println "--- AK4-A: IPC-buffer merge (R-ABI-C01) ---"
   ak4a01_shortPathNoOverflow
-  ak4a02_serviceRegisterOverflow
   ak4a03_scConfigureUnmappedFails
   ak4a04_lengthZeroIgnoresIpcBuffer
   signalLongReadsNoIpcBuffer
@@ -990,10 +931,6 @@ private def runSyscallArgDecodeTests : IO Unit := do
   sad021_setPriority
   sad022_setMCPriority
   sad023_setIPCBuffer
-  -- Service
-  sad024_serviceRegister
-  sad025_serviceRegisterInsufficient
-  sad025ak4b_serviceRegisterBoundsRejected
   -- Edge cases
   sad027_noArgDecoders
   -- Security-relevant validation

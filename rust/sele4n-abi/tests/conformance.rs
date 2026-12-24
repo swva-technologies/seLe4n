@@ -10,7 +10,7 @@
 //! - `SeLe4n/Kernel/Architecture/RegisterDecode.lean`
 //! - `SeLe4n/Kernel/Architecture/SyscallArgDecode.lean`
 
-use sele4n_abi::args::{cspace, lifecycle, service, vspace, PagePerms, TypeTag};
+use sele4n_abi::args::{cspace, lifecycle, vspace, PagePerms, TypeTag};
 use sele4n_abi::*;
 use sele4n_types::*;
 
@@ -386,121 +386,6 @@ fn xval_011_vspace_unmap() {
 }
 
 // ============================================================================
-// Service syscalls (RUST-XVAL-012 through RUST-XVAL-014)
-// ============================================================================
-
-/// RUST-XVAL-012: Service register register layout with IPC buffer overflow.
-#[test]
-fn xval_012_service_register() {
-    let args = service::ServiceRegisterArgs {
-        interface_id: InterfaceId::from(7u64),
-        method_count: 5,
-        max_message_size: 256,
-        max_response_size: 128,
-        requires_grant: true,
-    };
-    let encoded = args.encode();
-    // Service register needs 5 msg regs: 4 inline + 1 IPC buffer overflow.
-    // WS-SX SX6.7: invoked on the service-registry capability, the endpoint
-    // extra capability 0.
-    let mut buf = IpcBuffer::new();
-    buf.set_mr(4, encoded[4]).unwrap();
-    buf.caps_or_badges[0] = 1201;
-    let req = SyscallRequest {
-        cap_addr: CPtr::from(1200u64),
-        msg_info: MessageInfo::new(5, 1, 0).unwrap(),
-        msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::ServiceRegister,
-        reply_cap: CPtr::NULL,
-    };
-    verify_regs(
-        &req,
-        &[
-            (0, 1200, "x0=CPtr(service registry)"),
-            (
-                1,
-                5 | (1 << 7) | (57 << 12),
-                "x1=MessageInfo(length 5, one extra cap, label 57)",
-            ),
-            (2, 7, "x2=interfaceId"),
-            (3, 5, "x3=methodCount"),
-            (4, 256, "x4=maxMessageSize"),
-            (5, 128, "x5=maxResponseSize"),
-            (
-                7,
-                SyscallId::ServiceRegister.syscall().word(),
-                "x7=SyscallId::ServiceRegister's syscall word",
-            ),
-        ],
-    );
-    // Verify 5th parameter in IPC buffer overflow slot
-    assert_eq!(
-        buf.get_mr(4).unwrap(),
-        1,
-        "IPC buffer[4]=requiresGrant(true)"
-    );
-    assert_eq!(buf.caps_or_badges[0], 1201, "extra cap 0 = the endpoint");
-}
-
-/// RUST-XVAL-013: Service revoke register layout.
-#[test]
-fn xval_013_service_revoke() {
-    // The revoke reads no message register: the kernel removes the
-    // registration the endpoint, extra capability 0, records.
-    let req = SyscallRequest {
-        cap_addr: CPtr::from(1300u64),
-        msg_info: MessageInfo::new(0, 1, 0).unwrap(),
-        msg_regs: [0; 4],
-        syscall_id: SyscallId::ServiceRevoke,
-        reply_cap: CPtr::NULL,
-    };
-    verify_regs(
-        &req,
-        &[
-            (0, 1300, "x0=CPtr(service registry)"),
-            (
-                1,
-                (1 << 7) | (58 << 12),
-                "x1=MessageInfo(one extra cap, label 58)",
-            ),
-            (
-                7,
-                SyscallId::ServiceRevoke.syscall().word(),
-                "x7=SyscallId::ServiceRevoke's syscall word",
-            ),
-        ],
-    );
-}
-
-/// RUST-XVAL-014: Service query register layout.
-#[test]
-fn xval_014_service_query() {
-    let req = SyscallRequest {
-        cap_addr: CPtr::from(1400u64),
-        msg_info: MessageInfo::new(0, 1, 0).unwrap(),
-        msg_regs: [0; 4],
-        syscall_id: SyscallId::ServiceQuery,
-        reply_cap: CPtr::NULL,
-    };
-    verify_regs(
-        &req,
-        &[
-            (0, 1400, "x0=CPtr(service registry)"),
-            (
-                1,
-                (1 << 7) | (59 << 12),
-                "x1=MessageInfo(one extra cap, label 59)",
-            ),
-            (
-                7,
-                SyscallId::ServiceQuery.syscall().word(),
-                "x7=SyscallId::ServiceQuery's syscall word",
-            ),
-        ],
-    );
-}
-
-// ============================================================================
 // Notification syscalls (RUST-XVAL-015 through RUST-XVAL-016)
 // ============================================================================
 
@@ -563,7 +448,7 @@ fn xval_016_notification_wait() {
 }
 
 // ============================================================================
-// IPC buffer overflow tests (RUST-XVAL-017 through RUST-XVAL-019)
+// IPC buffer overflow tests (RUST-XVAL-017 and RUST-XVAL-018)
 // ============================================================================
 
 /// RUST-XVAL-017: IPC buffer set/get roundtrip for all overflow slots.
@@ -597,44 +482,6 @@ fn xval_018_ipc_buffer_bounds() {
     assert!(buf.set_mr(120, 1).is_err());
     assert!(buf.set_mr(usize::MAX, 1).is_err());
     assert!(buf.get_mr(120).is_err());
-}
-
-/// RUST-XVAL-019: Service register with IPC buffer overflow verified.
-#[test]
-fn xval_019_service_register_ipc_buffer() {
-    let args = service::ServiceRegisterArgs {
-        interface_id: InterfaceId::from(10u64),
-        method_count: 8,
-        max_message_size: 512,
-        max_response_size: 256,
-        requires_grant: false,
-    };
-    let encoded = args.encode();
-    let mut buf = IpcBuffer::new();
-    // Simulate what service_register does: write 5th param to buffer
-    buf.set_mr(4, encoded[4]).unwrap();
-    // Verify: requiresGrant=false encodes as 0
-    assert_eq!(
-        buf.get_mr(4).unwrap(),
-        0,
-        "requiresGrant=false → 0 in IPC buffer"
-    );
-
-    // Now test with requires_grant=true
-    let args_grant = service::ServiceRegisterArgs {
-        interface_id: InterfaceId::from(10u64),
-        method_count: 8,
-        max_message_size: 512,
-        max_response_size: 256,
-        requires_grant: true,
-    };
-    let encoded_grant = args_grant.encode();
-    buf.set_mr(4, encoded_grant[4]).unwrap();
-    assert_eq!(
-        buf.get_mr(4).unwrap(),
-        1,
-        "requiresGrant=true → 1 in IPC buffer"
-    );
 }
 
 // ============================================================================
@@ -880,69 +727,6 @@ fn vspace_map_args_words_total() {
     assert_eq!(
         vspace::VSpaceMapArgs::decode(&[0x1000, 2]),
         Err(KernelError::InvalidMessageInfo)
-    );
-}
-
-/// T3-F/M-NEW-11: ServiceRegisterArgs strict boolean conformance.
-///
-/// Verify that regs[4] = 0 → false, regs[4] = 1 → true, and values
-/// 2, 0xFFFFFFFFFFFFFFFF are rejected.
-#[test]
-fn service_register_strict_bool() {
-    let base = [7u64, 5, 256, 128];
-
-    // regs[4] = 0 → false
-    let mut regs = [base[0], base[1], base[2], base[3], 0];
-    let args = service::ServiceRegisterArgs::decode(&regs).unwrap();
-    assert!(!args.requires_grant, "regs[4]=0 must decode to false");
-
-    // regs[4] = 1 → true
-    regs[4] = 1;
-    let args = service::ServiceRegisterArgs::decode(&regs).unwrap();
-    assert!(args.requires_grant, "regs[4]=1 must decode to true");
-
-    // regs[4] = 2 → rejected
-    regs[4] = 2;
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&regs),
-        Err(KernelError::InvalidMessageInfo),
-        "regs[4]=2 must be rejected"
-    );
-
-    // regs[4] = 0xFFFFFFFFFFFFFFFF → rejected
-    regs[4] = u64::MAX;
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&regs),
-        Err(KernelError::InvalidMessageInfo),
-        "regs[4]=u64::MAX must be rejected"
-    );
-}
-
-/// T3-F: ServiceRegisterArgs roundtrip with strict bool.
-#[test]
-fn service_register_roundtrip_strict() {
-    let args_true = service::ServiceRegisterArgs {
-        interface_id: InterfaceId::from(7u64),
-        method_count: 5,
-        max_message_size: 256,
-        max_response_size: 128,
-        requires_grant: true,
-    };
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&args_true.encode()).unwrap(),
-        args_true
-    );
-
-    let args_false = service::ServiceRegisterArgs {
-        interface_id: InterfaceId::from(7u64),
-        method_count: 5,
-        max_message_size: 256,
-        max_response_size: 128,
-        requires_grant: false,
-    };
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&args_false.encode()).unwrap(),
-        args_false
     );
 }
 
@@ -1232,34 +1016,6 @@ fn page_perms_checked_bitor_wx() {
     );
 }
 
-/// V1-I (L-RS-2): ServiceRegisterArgs rejects out-of-bounds method_count/message_size.
-#[test]
-fn service_register_bounds() {
-    use sele4n_abi::args::service::{MAX_METHOD_COUNT, MAX_SERVICE_MESSAGE_SIZE};
-
-    // method_count too large
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&[1, MAX_METHOD_COUNT + 1, 64, 64, 0]),
-        Err(KernelError::InvalidArgument)
-    );
-
-    // max_message_size too large
-    assert_eq!(
-        service::ServiceRegisterArgs::decode(&[1, 5, MAX_SERVICE_MESSAGE_SIZE + 1, 64, 0]),
-        Err(KernelError::InvalidArgument)
-    );
-
-    // Boundary values accepted
-    assert!(service::ServiceRegisterArgs::decode(&[
-        1,
-        MAX_METHOD_COUNT,
-        MAX_SERVICE_MESSAGE_SIZE,
-        MAX_SERVICE_MESSAGE_SIZE,
-        1
-    ])
-    .is_ok());
-}
-
 /// V1-D (M-RS-2): MessageInfo::new_const is infallible for valid constants.
 #[test]
 fn message_info_new_const() {
@@ -1330,11 +1086,12 @@ fn kernel_error_variant_count() {
 /// 47; WS-SX SX6.5 retired TcbSetFaultHandler at 34 and WS-SX SX7.1 the
 /// untyped reset at 37; WS-SX SX8.3 added SchedContextUnbindObject at 48;
 /// WS-SX SX53.2 part 3 added AsidPoolAssign at 49 and part 6
-/// AsidControlMakePool at 50, leaving 48 variants under an encoding bound of
+/// AsidControlMakePool at 50; the service registry's register, revoke and
+/// query retired at 11 to 13, leaving 45 variants under an encoding bound of
 /// 51).
 #[test]
 fn syscall_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 48;
+    const SYSCALL_COUNT: u64 = 45;
     assert_eq!(SyscallId::COUNT, SYSCALL_COUNT as usize);
     assert_eq!(SyscallId::ENCODING_BOUND, 51);
     for i in live_syscall_numbers() {
@@ -1507,7 +1264,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(SyscallId::COUNT, 48);
+    assert_eq!(SyscallId::COUNT, 45);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1850,7 +1607,10 @@ fn syscall_boundary() {
     assert!(SyscallId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
     assert!(SyscallId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
     assert!(SyscallId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
-    assert_eq!(SyscallId::COUNT, 48);
+    for n in 11..=13 {
+        assert!(SyscallId::from_u64(n).is_none()); // Retired (the service registry)
+    }
+    assert_eq!(SyscallId::COUNT, 45);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -2201,10 +1961,10 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         SyscallId::NotificationWait => ReturnShape::Badge,
 
         // --- Word: a scalar the *kernel* computed. ---
-        // WS-SM SM9.A.10: the two audit accessors join `ServiceQuery` as
-        // `Word` — a scalar the kernel computed, not a badge a sender chose,
-        // and the Rust wrapper layer types the two differently.
-        SyscallId::ServiceQuery | SyscallId::AuditRead | SyscallId::AuditDrain => ReturnShape::Word,
+        // WS-SM SM9.A.10: the two audit accessors are `Word` — a scalar the
+        // kernel computed, not a badge a sender chose, and the Rust wrapper
+        // layer types the two differently.
+        SyscallId::AuditRead | SyscallId::AuditDrain => ReturnShape::Word,
 
         // --- Unit: x0 = 0, no message.  Everything else, spelled out. ---
         SyscallId::Send
@@ -2228,8 +1988,6 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         | SyscallId::Yield
         | SyscallId::VSpaceMap
         | SyscallId::VSpaceUnmap
-        | SyscallId::ServiceRegister
-        | SyscallId::ServiceRevoke
         | SyscallId::NotificationSignal
         | SyscallId::SchedContextConfigure
         | SyscallId::SchedContextBind
@@ -2306,19 +2064,15 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     );
     assert_eq!(
         word,
-        [
-            SyscallId::ServiceQuery,
-            SyscallId::AuditRead,
-            SyscallId::AuditDrain
-        ],
-        "the word-shaped surface is the service query plus SM9.A's two audit reads"
+        [SyscallId::AuditRead, SyscallId::AuditDrain],
+        "the word-shaped surface is SM9.A's two audit reads"
     );
     // The complement, so the three sets above plus Unit account for every
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        SyscallId::COUNT - 9,
-        "exactly nine syscalls are value-returning; the rest are Unit"
+        SyscallId::COUNT - 8,
+        "exactly eight syscalls are value-returning; the rest are Unit"
     );
 }
 
@@ -2596,8 +2350,8 @@ fn abi_layout_matches_the_lean_table() {
     );
 }
 
-/// WS-RA RA.D.4: exactly nine syscalls are value-returning — the five the
-/// plan §1.3 enumerates, WS-SM SM9.A's two audit accessors, WS-ZA ZA6.9's
+/// WS-RA RA.D.4: exactly eight syscalls are value-returning — the four
+/// rendezvous and wait reads (receive, call, notification wait, reply-receive), WS-SM SM9.A's two audit accessors, WS-ZA ZA6.9's
 /// Consumed invocation and WS-ZA ZA6.29's yieldTo invocation — pinned by
 /// iteration over every variant, mirroring Lean's
 /// `syscallReturnShape_value_returning`.
@@ -2615,7 +2369,6 @@ fn return_shape_value_returning_surface() {
         [
             SyscallId::Receive,
             SyscallId::Call,
-            SyscallId::ServiceQuery,
             SyscallId::NotificationWait,
             SyscallId::ReplyRecv,
             SyscallId::AuditRead,
@@ -2627,16 +2380,12 @@ fn return_shape_value_returning_surface() {
 }
 
 /// WS-RA RA.D.4: the wrapper signatures agree with the shape table —
-/// badge-shaped syscalls return `Badge`, the word-shaped query returns
-/// the **typed** `ServiceId` its word carries (PR #866 round-2 review),
-/// message-shaped wrappers return
+/// badge-shaped syscalls return `Badge`, message-shaped wrappers return
 /// `(Badge, SyscallResponse)`.  A wrapper whose signature drifts from
 /// the table stops compiling here.
 #[test]
 fn return_shape_matches_wrapper_signatures() {
     let _wait: fn(CPtr) -> KernelResult<Badge> = sele4n_sys::ipc::notification_wait;
-    let _query: fn(CPtr, CPtr, &mut IpcBuffer) -> KernelResult<sele4n_types::ServiceId> =
-        sele4n_sys::service::service_query;
     let _receive: fn(CPtr) -> KernelResult<(Badge, SyscallResponse)> =
         sele4n_sys::ipc::endpoint_receive;
     // PR #866 round-3 review: the shape table classifies `.call` as
@@ -2905,22 +2654,6 @@ fn wrappers_name_their_syscalls() {
         "vspace_unify_instruction",
         SyscallId::VSpaceUnifyInstruction,
     );
-
-    let _ = sele4n_sys::service::service_register(
-        cap,
-        cap,
-        InterfaceId::from(1u64),
-        1,
-        64,
-        64,
-        false,
-        &mut buf,
-    );
-    assert_names("service_register", SyscallId::ServiceRegister);
-    let _ = sele4n_sys::service::service_revoke(cap, cap, &mut buf);
-    assert_names("service_revoke", SyscallId::ServiceRevoke);
-    let _ = sele4n_sys::service::service_query(cap, cap, &mut buf);
-    assert_names("service_query", SyscallId::ServiceQuery);
 
     let _ = sele4n_sys::sched_context::sched_context_configure(
         cap,

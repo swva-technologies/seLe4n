@@ -36,13 +36,6 @@ hardware-binding FFI layer landing in AN9-F (DEF-R-HAL-L14 closure).
 No `#[cfg(test)]` gating is applied; the type is part of the public
 API contract.
 
-### R-ABI-L4 — `ServiceQueryArgs` empty-struct marker
-
-`ServiceQueryArgs` is intentionally kept as a marker type so per-syscall
-dispatch code can treat service-query the same way it treats
-argument-bearing syscalls. Lean mirror: `ServiceQueryArgs` in
-`SyscallArgDecode.lean`.
-
 ### R-ABI-L5 — `lateout("x6") _` AAPCS64 redundancy
 
 `rust/sele4n-abi/src/trap.rs` (the `raw_syscall` inline-asm site) has an

@@ -377,16 +377,6 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
     split at h
     · exact (QueueLabelsFrame.of_frame (RecordsFrame.cspaceMove hInv h)).stage
     · cases h
-  case none.serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · exact (QueueLabelsFrame.of_frame (RecordsFrame.registerService hInv h)).stage
-    · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h
     split at h

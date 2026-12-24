@@ -247,14 +247,6 @@ def rpi5SchedControlSlotBase : Nat := 12
     authority to issue an interrupt handler (`seL4_IRQControl_Get`). -/
 def rpi5IrqControlSlot : Nat := 11
 
-/-- **WS-SX SX6.7**: the root task's service-registry slot — the one
-    authority to register, revoke and query a service
-    (`Capability.serviceRegistry`).  Slot 0: the sixteen-slot root CNode's
-    others hold the task's own objects, its untypeds, the root server's
-    frame and tables (`rpi5RootServerFrameSlot` and the three after it), the
-    interrupt control and the scheduling controls. -/
-def rpi5ServiceRegistrySlot : Nat := 0
-
 /-- **WS-SX SX53.2 (D84)**: the root task's ASID-control slot, above the
     untrusted domain's untyped — seL4's boot info `seL4_CapASIDControl`. -/
 def rpi5AsidControlSlot : Nat := 17
@@ -335,8 +327,7 @@ theorem rpi5BootRamExtensions_length (v : BCM2712Config) (hv : v.Admissible) :
 /-- **WS-BP BP7.10**: the root task's CNode slots for `n` untypeds: its own TCB,
     CNode and VSpace, the interrupt notification, and untyped `i` at slot
     `5 + i` (`rpi5RootTaskUntypedSlot`), (WS-SX SX53.1) the untrusted domain's
-    untyped at `rpi5UpperUntypedSlot`, (WS-SX SX6.7) the service registry at
-    `rpi5ServiceRegistrySlot`, (WS-ZA ZA6.32) the interrupt control
+    untyped at `rpi5UpperUntypedSlot`, (WS-ZA ZA6.32) the interrupt control
     at `rpi5IrqControlSlot`, (WS-ZA ZA6.4) each core's scheduling control
     from `rpi5SchedControlSlotBase`, and (WS-SX SX53.2) the ASID control and
     pool `0` at `rpi5AsidControlSlot` and `rpi5AsidPoolSlot`.  A function of the count, because a
@@ -351,7 +342,6 @@ def rpi5RootTaskCNodeSlotsOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :
     (rpi5RootTaskUntypedSlot i, rpi5InitialCap (rpi5RootTaskUntypedId i) [.read, .write, .retype])) ++
   [(SeLe4n.Slot.ofNat rpi5UpperUntypedSlot,
       rpi5InitialCap rpi5UpperUntypedId [.read, .write, .retype]),
-   (SeLe4n.Slot.ofNat rpi5ServiceRegistrySlot, Capability.serviceRegistry),
    (SeLe4n.Slot.ofNat rpi5IrqControlSlot, Capability.irqControl),
    (SeLe4n.Slot.ofNat rpi5AsidControlSlot, Capability.asidControl),
    (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)] ++
@@ -485,7 +475,6 @@ def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
     machineConfig := rpi5MachineConfigForVariant v
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5Platform)
     initialThreads := PlatformBinding.initialThreads (platform := RPi5Platform)
-    initialInterfaces := PlatformBinding.serviceInterfaces (platform := RPi5Platform)
     objIdRanges := PlatformBinding.objIdRanges (platform := RPi5Platform)
     memoryPartitions := confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v))
     rootServer := rpi5RootServerAt v }

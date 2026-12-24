@@ -217,16 +217,6 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     split at h
     · exact (LendersFrame.cspaceMove hInv h).stage
     · cases h
-  case serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · exact (LendersFrame.registerService hInv h).stage
-    · cases h
   case notificationSignal.object notifId =>
     try dsimp only at h
     split at h

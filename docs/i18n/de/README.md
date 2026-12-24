@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.187-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -142,7 +142,7 @@ folgenden Punkte verweisen darauf.
 - **Zusammengesetzte Beweisschicht** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) verbindet das
   Invariantenbündel jedes Subsystems (Scheduler, Capabilities, IPC und seine
-  Kopplung an den Scheduler, Lebenszyklus, Service-Registry, VSpace,
+  Kopplung an den Scheduler, Lebenszyklus, VSpace,
   subsystemübergreifend, TLB- und Instruktionscache-Kohärenz, TLB-Shootdown,
   Deklassifizierungs-Auditlog und die Übereinstimmung jeder verketteten
   Struktur mit ihrem Geist) zu einer einzigen Verpflichtung, die vom Boot an
@@ -153,10 +153,6 @@ folgenden Punkte verweisen darauf.
   in eine unveränderliche Darstellung mit bewiesener Lookup-Äquivalenz ein; die
   eingefrorenen Operationen decken die Systemaufrufe ab, die
   `frozenOpCoverage` aufführt, festgelegt durch `frozenOpCoverage_count`
-- **Service-Registry** — eine Erweiterung von seLe4n, nicht in seL4: Dienste
-  werden über eine `serviceRegistry`-Capability registriert und gesucht und am
-  bedienenden Endpoint vermerkt; die Abhängigkeitsrichtlinie bleibt, wie in
-  seL4, einem Service-Manager im Userspace überlassen
 
 ## Aktueller Stand
 
@@ -166,11 +162,11 @@ folgenden Punkte verweisen darauf.
 
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.186` |
+| **Version** | `0.37.187` |
 | **Lean-Toolchain** | `v4.28.0` |
-| **Produktions-LoC (Lean)** | 733.165 über 800 Dateien |
-| **Test-LoC (Lean)** | 92.673 über 71 Testsuiten |
-| **Bewiesene Deklarationen** | 27.957 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
+| **Produktions-LoC (Lean)** | 726.596 über 793 Dateien |
+| **Test-LoC (Lean)** | 91.782 über 71 Testsuiten |
+| **Bewiesene Deklarationen** | 27.656 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot-Lanes** | Jede QEMU-Lane bootet zuerst das Raspberry-Pi-5-Image auf der Maschine `raspi5b` von [rpi5_machine](https://github.com/hatter6822/rpi5_machine), dann das `virt`-Image auf QEMUs `virt` |
@@ -251,11 +247,11 @@ seLe4n ist als geschichtete Verträge organisiert, jeder mit ausführbaren
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -287,7 +283,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -327,7 +322,6 @@ Datei steht in [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Beschränkte Latenz** | Keine formale WCRT-Schranke | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, bewiesen über die Liveness-Module |
 | **Objektspeicher** | Objekte an physischen Adressen | Ein nach Objekt-ID indiziertes Array: Lesen oder Schreiben ist eine Zelle; CNodes sind flache Slot-Arrays wie in seL4 |
 | **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | W^X pro Frame als Invariante erzwungen; Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |
-| **Dienstverwaltung** | Nicht im Kernel | Capability-gesteuerte Service-Registry am Endpoint; Abhängigkeitsrichtlinie im Userspace |
 | **Beweise** | Isabelle/HOL, über den C-Code per Verfeinerung | Lean 4, neben den ausführbaren Übergängen; null sorry/axiom (Anzahl in der Tabelle oben) |
 | **Plattform** | HAL auf C-Ebene | Typklasse `PlatformBinding` mit typisierten Grenzverträgen und einer HAL in Rust |
 

@@ -41,7 +41,6 @@ minimum 0, as seL4 checks no length for an IPC or a signal. -/
   (.cspaceRevoke, decodeCSpaceDeleteArgs), (.mintReplyCap, decodeMintReplyCapArgs),
   (.untypedRetype, decodeUntypedRetypeArgs), (.vspaceMap, decodePageMapArgs),
   (.vspaceUnifyInstruction, decodeVSpaceUnifyInstructionArgs),
-  (.serviceRegister, decodeServiceRegisterArgs),
   (.schedContextConfigure, decodeSchedContextConfigureArgs),
   (.irqControlGet, decodeIrqControlGetArgs),
   (.asidControlMakePool, decodeAsidControlMakePoolArgs),

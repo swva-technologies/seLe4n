@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безопасность" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Версия" />
+  <img src="https://img.shields.io/badge/version-0.37.187-blue" alt="Версия" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Лицензия" /></a>
 </p>
@@ -141,7 +141,7 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 - **Составной слой доказательств** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) объединяет набор инвариантов
   каждой подсистемы (планировщик, capability, IPC и его связь с
-  планировщиком, жизненный цикл, реестр сервисов, VSpace, межподсистемные,
+  планировщиком, жизненный цикл, VSpace, межподсистемные,
   когерентность TLB и кэша инструкций, shootdown TLB, журнал аудита
   деклассификации и согласие каждой связанной структуры с её призраком) в одно
   обязательство, сохраняемое от загрузки через каждую операцию
@@ -151,10 +151,6 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
   замораживается в неизменяемое представление с доказанной эквивалентностью
   поиска; замороженные операции покрывают вызовы из списка
   `frozenOpCoverage`, закреплённые `frozenOpCoverage_count`
-- **Реестр сервисов** — расширение seLe4n, которого нет в seL4: сервисы
-  регистрируются и ищутся через capability `serviceRegistry` и записываются в
-  обслуживающий endpoint; политика зависимостей, как и в seL4, остаётся
-  менеджеру сервисов в пространстве пользователя
 
 ## Текущее состояние
 
@@ -164,11 +160,11 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 
 | Атрибут | Значение |
 |---------|----------|
-| **Версия** | `0.37.186` |
+| **Версия** | `0.37.187` |
 | **Тулчейн Lean** | `v4.28.0` |
-| **Продуктовый код (Lean LoC)** | 733 165 строк в 800 файлах |
-| **Тестовый код (Lean LoC)** | 92 673 строки в 71 тест-сьюте |
-| **Доказанные декларации** | 27 957 деклараций theorem/lemma (ноль sorry/axiom) |
+| **Продуктовый код (Lean LoC)** | 726 596 строк в 793 файлах |
+| **Тестовый код (Lean LoC)** | 91 782 строки в 71 тест-сьюте |
+| **Доказанные декларации** | 27 656 деклараций theorem/lemma (ноль sorry/axiom) |
 | **Крейты Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обёртки пространства пользователя), `sele4n-hal` (аппаратный слой ядра) и хостовый тест `sele4n-lean-boundary` |
 | **Целевое оборудование** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Линии загрузки** | Каждая линия QEMU сначала загружает образ Raspberry Pi 5 на машине `raspi5b` из [rpi5_machine](https://github.com/hatter6822/rpi5_machine), затем образ `virt` на машине `virt` QEMU |
@@ -248,11 +244,11 @@ seLe4n организован как многоуровневые контрак
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -284,7 +280,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -324,7 +319,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Ограниченная задержка** | Нет формальной границы WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доказано над модулями живости |
 | **Хранилище объектов** | Объекты по физическим адресам | Массив, индексируемый идентификатором объекта: поиск или запись — одна ячейка; CNode — плоские массивы слотов, как в seL4 |
 | **Отображение памяти** | W^X ядром не обеспечивается | W^X для каждого кадра как инвариант; проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |
-| **Управление сервисами** | Вне ядра | Реестр сервисов под управлением capability на endpoint; политика зависимостей в пространстве пользователя |
 | **Доказательства** | Isabelle/HOL, над кодом на C через уточнение | Lean 4, рядом с исполняемыми переходами; ноль sorry/axiom (количество в таблице выше) |
 | **Платформа** | HAL на уровне C | Класс типов `PlatformBinding` с типизированными контрактами границы и HAL на Rust |
 

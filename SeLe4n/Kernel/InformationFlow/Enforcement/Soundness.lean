@@ -252,160 +252,6 @@ theorem enforcement_sufficiency_endpointReceiveDual
   | true => left; exact ⟨rfl, by simp [endpointReceiveDualChecked, hFlow]⟩
   | false => right; exact ⟨rfl, by simp [endpointReceiveDualChecked, hFlow]⟩
 
-
-
--- ============================================================================
--- WS-Q1: registerServiceChecked correctness theorems
--- ============================================================================
-
-/-- WS-Q1: When the policy allows flow, registerServiceChecked behaves
-identically to the unchecked registration. -/
-theorem registerServiceChecked_eq_registerService_when_allowed
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration)
-    (st : SystemState)
-    (hFlow : registrationWriteAdmitted ctx caller reg = true) :
-    registerServiceChecked ctx caller reg st =
-      registerService reg st := by
-  unfold registerServiceChecked
-  simp [hFlow]
-
-/-- WS-Q1: When the policy denies flow, registerServiceChecked returns
-`flowDenied`. -/
-theorem registerServiceChecked_flowDenied
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration)
-    (st : SystemState)
-    (hDeny : registrationWriteAdmitted ctx caller reg = false) :
-    registerServiceChecked ctx caller reg st =
-      .error .flowDenied := by
-  unfold registerServiceChecked
-  simp [hDeny]
-
-/-- WS-Q1: registerServiceChecked denied → no state change. -/
-theorem registerServiceChecked_denied_preserves_state
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration)
-    (st : SystemState)
-    (hDeny : registrationWriteAdmitted ctx caller reg = false) :
-    ¬∃ st', registerServiceChecked ctx caller reg st = .ok ((), st') := by
-  intro ⟨st', h⟩
-  simp [registerServiceChecked, hDeny] at h
-
-/-- WS-Q1: `registerServiceChecked` either delegates or returns `flowDenied`. -/
-theorem enforcement_sufficiency_registerService
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration)
-    (st : SystemState) :
-    (registrationWriteAdmitted ctx caller reg = true ∧
-       registerServiceChecked ctx caller reg st = registerService reg st) ∨
-    (registrationWriteAdmitted ctx caller reg = false ∧
-       registerServiceChecked ctx caller reg st = .error .flowDenied) := by
-  cases hFlow : registrationWriteAdmitted ctx caller reg with
-  | true => left; exact ⟨rfl, by simp [registerServiceChecked, hFlow]⟩
-  | false => right; exact ⟨rfl, by simp [registerServiceChecked, hFlow]⟩
-
-/-- WS-Q1/A-35: Enforcement soundness for registerServiceChecked. -/
-theorem enforcementSoundness_registerServiceChecked
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId) (reg : ServiceRegistration)
-    (st st' : SystemState)
-    (hStep : registerServiceChecked ctx caller reg st = .ok ((), st')) :
-    registrationWriteAdmitted ctx caller reg = true := by
-  cases h : registrationWriteAdmitted ctx caller reg with
-  | true => rfl
-  | false =>
-    have := registerServiceChecked_flowDenied ctx caller reg st h
-    rw [this] at hStep; simp at hStep
-
-/-- When the endpoint's label flows to the caller's, the checked query is the
-lookup. -/
-theorem lookupServiceChecked_eq_lookup_when_allowed
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (hFlow : serviceEndpointReadAdmitted ctx caller epId = true) :
-    lookupServiceChecked ctx caller epId st = lookupServiceByRecordedRegistration epId st := by
-  simp [lookupServiceChecked, hFlow]
-
--- ============================================================================
--- The service query and revoke: read-down and write-up on the endpoint's label
--- ============================================================================
-
-/-- Otherwise it is `flowDenied`, whatever the registry holds. -/
-theorem lookupServiceChecked_flowDenied
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (hDeny : serviceEndpointReadAdmitted ctx caller epId = false) :
-    lookupServiceChecked ctx caller epId st = .error .flowDenied := by
-  simp [lookupServiceChecked, hDeny]
-
-/-- The checked query either looks up or is denied. -/
-theorem enforcement_sufficiency_lookupService
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) :
-    (serviceEndpointReadAdmitted ctx caller epId = true ∧
-       lookupServiceChecked ctx caller epId st = lookupServiceByRecordedRegistration epId st) ∨
-    (serviceEndpointReadAdmitted ctx caller epId = false ∧
-       lookupServiceChecked ctx caller epId st = .error .flowDenied) := by
-  cases h : serviceEndpointReadAdmitted ctx caller epId with
-  | true => exact .inl ⟨rfl, lookupServiceChecked_eq_lookup_when_allowed ctx caller epId st h⟩
-  | false => exact .inr ⟨rfl, lookupServiceChecked_flowDenied ctx caller epId st h⟩
-
-/-- A successful checked query passed its read gate. -/
-theorem enforcementSoundness_lookupServiceChecked
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (r : ServiceRegistration × SystemState)
-    (hStep : lookupServiceChecked ctx caller epId st = .ok r) :
-    serviceEndpointReadAdmitted ctx caller epId = true := by
-  cases h : serviceEndpointReadAdmitted ctx caller epId with
-  | true => rfl
-  | false => rw [lookupServiceChecked_flowDenied ctx caller epId st h] at hStep; cases hStep
-
-/-- When the caller's label flows to the endpoint's, the checked revoke is the
-revoke through the endpoint. -/
-theorem revokeServiceChecked_eq_revoke_when_allowed
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (hFlow : serviceEndpointWriteAdmitted ctx caller epId = true) :
-    revokeServiceChecked ctx caller epId st = revokeServiceByRecordedRegistration epId st := by
-  simp [revokeServiceChecked, hFlow]
-
-/-- Otherwise it is `flowDenied`. -/
-theorem revokeServiceChecked_flowDenied
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (hDeny : serviceEndpointWriteAdmitted ctx caller epId = false) :
-    revokeServiceChecked ctx caller epId st = .error .flowDenied := by
-  simp [revokeServiceChecked, hDeny]
-
-/-- A denied revoke changes nothing. -/
-theorem revokeServiceChecked_denied_preserves_state
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) (hDeny : serviceEndpointWriteAdmitted ctx caller epId = false) :
-    ¬∃ st', revokeServiceChecked ctx caller epId st = .ok ((), st') := by
-  intro ⟨st', h⟩
-  rw [revokeServiceChecked_flowDenied ctx caller epId st hDeny] at h; cases h
-
-/-- The checked revoke either revokes or is denied. -/
-theorem enforcement_sufficiency_revokeService
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st : SystemState) :
-    (serviceEndpointWriteAdmitted ctx caller epId = true ∧
-       revokeServiceChecked ctx caller epId st = revokeServiceByRecordedRegistration epId st) ∨
-    (serviceEndpointWriteAdmitted ctx caller epId = false ∧
-       revokeServiceChecked ctx caller epId st = .error .flowDenied) := by
-  cases h : serviceEndpointWriteAdmitted ctx caller epId with
-  | true => exact .inl ⟨rfl, revokeServiceChecked_eq_revoke_when_allowed ctx caller epId st h⟩
-  | false => exact .inr ⟨rfl, revokeServiceChecked_flowDenied ctx caller epId st h⟩
-
-/-- A successful checked revoke passed its write gate. -/
-theorem enforcementSoundness_revokeServiceChecked
-    (ctx : LabelingContext) (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (st st' : SystemState)
-    (hStep : revokeServiceChecked ctx caller epId st = .ok ((), st')) :
-    serviceEndpointWriteAdmitted ctx caller epId = true := by
-  cases h : serviceEndpointWriteAdmitted ctx caller epId with
-  | true => rfl
-  | false => rw [revokeServiceChecked_flowDenied ctx caller epId st h] at hStep; cases hStep
-
 -- ============================================================================
 -- WS-H8/Q1: Updated enforcement boundary classification
 -- ============================================================================
@@ -495,7 +341,7 @@ abbrev enforcementBoundaryExtended : List EnforcementClass := enforcementBoundar
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 56 := by rfl
+    enforcementBoundaryExtended.length = 53 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding
@@ -987,21 +833,15 @@ theorem checkedDispatch_flowDenied_preserves_state :
         st = .ok (r, st')) ∧
     (∀ ctx src dst rights badge st,
       securityFlowsTo (ctx.objectLabelOf src.cnode) (ctx.objectLabelOf dst.cnode) = false →
-      ¬∃ st', cspaceMintChecked ctx src dst rights badge st = .ok ((), st')) ∧
-    (∀ ctx caller reg st,
-      registrationWriteAdmitted ctx caller reg = false →
-      ¬∃ st', registerServiceChecked ctx caller reg st = .ok ((), st')) :=
+      ¬∃ st', cspaceMintChecked ctx src dst rights badge st = .ok ((), st')) :=
   ⟨fun ctx epId sender payload st hDeny =>
     endpointSendDualChecked_denied_preserves_state ctx epId sender payload
       st hDeny,
    fun ctx src dst rights badge st hDeny =>
-    cspaceMintChecked_denied_preserves_state ctx src dst rights badge st hDeny,
-   fun ctx caller reg st hDeny => by
-    intro ⟨st', h⟩
-    simp [registerServiceChecked, hDeny] at h⟩
+    cspaceMintChecked_denied_preserves_state ctx src dst rights badge st hDeny⟩
 
 /-- T6-J/V6-L: The checked dispatch path delegates to checked wrappers for all
-    13 policy-gated operations, ensuring the enforcement boundary is complete.
+    10 policy-gated operations, ensuring the enforcement boundary is complete.
     This is a classification witness documenting which operations are checked.
     V6-L: Updated from 7 to 11 entries to match all policy-gated wrappers. -/
 def checkedDispatchEnforcementCoverage : List String :=
@@ -1015,14 +855,11 @@ def checkedDispatchEnforcementCoverage : List String :=
   , "cspaceMoveChecked" -- .cspaceMove → cspaceMoveChecked
   , "notificationSignalChecked" -- .notifSignal → notificationSignalChecked
   , "notificationWaitChecked" -- .notifWait → notificationWaitChecked (V2-A)
-  , "registerServiceChecked" -- .serviceRegister → registerServiceChecked
-  , "lookupServiceChecked" -- .serviceQuery → the read gate, then the lookup
-  , "revokeServiceChecked" -- .serviceRevoke → the write gate, then the revoke
   ]
 
-/-- T6-J/V6-L: The checked dispatch covers all 13 policy-gated operations. -/
+/-- T6-J/V6-L: The checked dispatch covers all 10 policy-gated operations. -/
 theorem checkedDispatchEnforcementCoverage_complete :
-    checkedDispatchEnforcementCoverage.length = 13 := by rfl
+    checkedDispatchEnforcementCoverage.length = 10 := by rfl
 
 -- ============================================================================
 -- X3-B (H-5): Enforcement-NI global bridge theorem
@@ -1030,10 +867,10 @@ theorem checkedDispatchEnforcementCoverage_complete :
 
 /-- X3-B (H-5) / Y2-E: **Enforcement-NI global bridge theorem.**
 
-    This theorem unifies all **13** enforcement soundness theorems into a single
+    This theorem unifies all **10** enforcement soundness theorems into a single
     bridge connecting the enforcement layer to the non-interference layer.
 
-    **Structure**: For each of the 13 checked wrappers, this theorem proves that
+    **Structure**: For each of the 10 checked wrappers, this theorem proves that
     wrapper success implies the underlying `securityFlowsTo` check(s) passed.
     This `securityFlowsTo` witness is the prerequisite for constructing
     `NonInterferenceStep` terms in `Invariant/Composition.lean`.
@@ -1044,7 +881,7 @@ theorem checkedDispatchEnforcementCoverage_complete :
     The bridge connects these: enforcement success ⟹ flow allowed ⟹
     NI step constructable (given the domain-separation context).
 
-    **Coverage**: 13 of 13 checked wrappers. Complete. (Y2-E extended from 6/11
+    **Coverage**: 10 of 10 checked wrappers. Complete. (Y2-E extended from 6/11
     to 11/11 by adding `endpointCallChecked`, `endpointReplyChecked`,
     `cspaceMintChecked`, `notificationWaitChecked`, `endpointReplyRecvChecked`.) -/
 theorem enforcementBridge_to_NonInterferenceStep
@@ -1071,39 +908,27 @@ theorem enforcementBridge_to_NonInterferenceStep
     (∀ eid receiver replyId r,
       endpointReceiveDualChecked ctx eid receiver replyId st = .ok (r, st') →
       twoWayLabelGate (ctx.endpointLabelOf eid) (ctx.threadLabelOf receiver) = true) ∧
-    -- 6. registerServiceChecked: success implies caller→endpoint flow allowed
-    (∀ caller reg,
-      registerServiceChecked ctx caller reg st = .ok ((), st') →
-      registrationWriteAdmitted ctx caller reg = true) ∧
-    -- 7. endpointCallChecked: success implies caller→endpoint flow allowed
+    -- 6. endpointCallChecked: success implies caller→endpoint flow allowed
     (∀ eid caller payload r,
       endpointCallChecked ctx eid caller payload st = .ok (r, st') →
       securityFlowsTo (ctx.threadLabelOf caller) (ctx.endpointLabelOf eid) = true) ∧
-    -- 8. endpointReplyChecked: success implies replier→target flow allowed
+    -- 7. endpointReplyChecked: success implies replier→target flow allowed
     (∀ replier target payload,
       endpointReplyChecked ctx replier target payload st = .ok ((), st') →
       securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf target) = true) ∧
-    -- 9. cspaceMintChecked: success implies src→dst CNode flow allowed
+    -- 8. cspaceMintChecked: success implies src→dst CNode flow allowed
     (∀ src dst rights badge,
       cspaceMintChecked ctx src dst rights badge st = .ok ((), st') →
       securityFlowsTo (ctx.objectLabelOf src.cnode) (ctx.objectLabelOf dst.cnode) = true) ∧
-    -- 10. notificationWaitChecked: success implies notification↔waiter flow allowed
+    -- 9. notificationWaitChecked: success implies notification↔waiter flow allowed
     (∀ ntfnId waiter r,
       notificationWaitChecked ctx ntfnId waiter st = .ok (r, st') →
       notificationFlowGate ctx ntfnId waiter = true) ∧
-    -- 11. endpointReplyRecvChecked: success implies both flow checks pass
+    -- 10. endpointReplyRecvChecked: success implies both flow checks pass
     (∀ eid receiver replyTarget payload replyId,
       endpointReplyRecvChecked ctx eid receiver replyTarget payload replyId st = .ok ((), st') →
       securityFlowsTo (ctx.threadLabelOf receiver) (ctx.threadLabelOf replyTarget) = true ∧
-      twoWayLabelGate (ctx.endpointLabelOf eid) (ctx.threadLabelOf receiver) = true) ∧
-    -- 12. lookupServiceChecked: success implies endpoint→caller flow allowed
-    (∀ caller epId r,
-      lookupServiceChecked ctx caller epId st = .ok r →
-      serviceEndpointReadAdmitted ctx caller epId = true) ∧
-    -- 13. revokeServiceChecked: success implies caller→endpoint flow allowed
-    (∀ caller epId,
-      revokeServiceChecked ctx caller epId st = .ok ((), st') →
-      serviceEndpointWriteAdmitted ctx caller epId = true) := by
+      twoWayLabelGate (ctx.endpointLabelOf eid) (ctx.threadLabelOf receiver) = true) := by
   exact ⟨
     fun eid sender payload r hStep =>
       enforcementSoundness_endpointSendDualChecked ctx eid sender payload
@@ -1116,8 +941,6 @@ theorem enforcementBridge_to_NonInterferenceStep
       enforcementSoundness_cspaceMoveChecked ctx src dst st st' hStep,
     fun eid receiver replyId r hStep =>
       enforcementSoundness_endpointReceiveDualChecked ctx eid receiver replyId st r st' hStep,
-    fun caller reg hStep =>
-      enforcementSoundness_registerServiceChecked ctx caller reg st st' hStep,
     fun eid caller payload r hStep =>
       enforcementSoundness_endpointCallChecked ctx eid caller payload st r st' hStep,
     fun replier target payload hStep =>
@@ -1127,12 +950,7 @@ theorem enforcementBridge_to_NonInterferenceStep
     fun ntfnId waiter r hStep =>
       enforcementSoundness_notificationWaitChecked ctx ntfnId waiter st r st' hStep,
     fun eid receiver replyTarget payload replyId hStep =>
-      enforcementSoundness_endpointReplyRecvChecked ctx eid receiver replyTarget payload replyId st st' hStep,
-    fun caller epId r hStep =>
-      enforcementSoundness_lookupServiceChecked ctx caller epId st r hStep,
-    fun caller epId hStep =>
-      enforcementSoundness_revokeServiceChecked ctx caller epId st st' hStep⟩
-
+      enforcementSoundness_endpointReplyRecvChecked ctx eid receiver replyTarget payload replyId st st' hStep⟩
 
 -- ============================================================================
 -- WS-SM SM8.C: completing the `_denied_preserves_state` / `enforcement_sufficiency_`
@@ -1150,10 +968,7 @@ delegate-or-deny, had no theorem for a third of them.
 Per the implement-the-improvement rule the remedy is the theorems, not a smaller
 claim. With these eight and the three in
 `InformationFlow/Declassification.lean`, the families cover the
-policy-gated entries of `enforcementBoundary` that were there at SM8.C; the
-service query and revoke (`v0.36.146`) carry theirs beside the register's
-(`lookupServiceChecked_flowDenied`, `revokeServiceChecked_denied_preserves_state`,
-`enforcement_sufficiency_lookupService`, `enforcement_sufficiency_revokeService`). The declassification contributes
+policy-gated entries of `enforcementBoundary`. The declassification contributes
 three rather than two because its denial-preservation is stated at both levels:
 `declassifyObjectFromCore`, the name `enforcementBoundary` classifies (covering
 all three of its refusal modes — an idle core, an absent target, and a declined

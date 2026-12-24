@@ -15,8 +15,8 @@ import SeLe4n.Kernel.RefusalCarryingDeclassification
 # Calls past their inline words, or short of their arguments, refusing in their own state
 
 A five-word invocation whose message-info length runs past the layout's
-message registers (`RegisterRoutedSyscall.overflowed`): a configure or a
-service register, whose fifth argument is slot 0.  Only a syscall that reads
+message registers (`RegisterRoutedSyscall.overflowed`): a configure or a CNode
+copy, whose fifth argument is slot 0.  Only a syscall that reads
 its overflow words is routed past the inline registers
 (`syscallReadsOverflow`); every other long message is read as its inline words,
 as seL4 reads only the words a syscall uses.  The decode reads the caller's
@@ -46,7 +46,7 @@ open Architecture.SyscallArgDecode
 
 /-- The target an invocation reads its arguments under: a core's scheduling
 control for the configure, the interrupt control for the handler issue, the
-ASID control for the MakePool (WS-SX SX53.2 part 6), the service registry for the service calls (WS-SX SX6.7), and an object for every
+ASID control for the MakePool (WS-SX SX53.2 part 6), and an object for every
 other invocation.  Any other target is refused `.invalidCapability` before the
 arguments are read, as seL4's capability kind chooses the decode before the
 decode checks the length. -/
@@ -58,9 +58,6 @@ decode checks the length. -/
   | .irqControlGet, _ => false
   | .asidControlMakePool, .asidControl _ => true
   | .asidControlMakePool, _ => false
-  | .serviceRegister, .serviceRegistry _ | .serviceRevoke, .serviceRegistry _
-  | .serviceQuery, .serviceRegistry _ => true
-  | .serviceRegister, _ | .serviceRevoke, _ | .serviceQuery, _ => false
   | _, .object _ => true
   | _, _ => false
 
@@ -86,8 +83,7 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
       decodeCSpaceMintArgs, decodeCSpaceCopyArgs, decodeCSpaceMoveArgs, decodeMintReplyCapArgs,
       decodeCSpaceDeleteArgs,
       decodeUntypedRetypeArgs, decodePageMapArgs,
-      decodeVSpaceUnifyInstructionArgs, decodeServiceRegisterArgs,
-      
+      decodeVSpaceUnifyInstructionArgs,
       decodeIrqControlGetArgs, decodeAsidControlMakePoolArgs, decodeSetPriorityArgs, decodeSetMCPriorityArgs,
       decodeSetIPCBufferArgs, decodeSetAffinityArgs,
       decodeSetSpaceArgs, decodePageTableMapArgs, truncationMinimum.eq_def, hL _ hT, bind,
@@ -158,7 +154,6 @@ theorem dispatchShortArgsCheckedR_eq (ctx : LabelingContext) (decoded : SyscallD
       cases h : decoded.syscallId <;> rw [h] at hR <;> first | (cases hR; done) | skip
       all_goals first
         | exact applySyscallTaintAfter_configure st tid decoded h pe pl pt post
-        | exact applySyscallTaintAfter_serviceRegister st tid decoded h pe pl pt post
         | exact applySyscallTaintAfter_cspaceMint st tid decoded h pe pl pt post
         | exact applySyscallTaintAfter_cspaceCopy st tid decoded h pe pl pt post
         | exact applySyscallTaintAfter_untypedRetype st tid decoded h pe pl pt post
@@ -255,7 +250,6 @@ noncomputable def dispatchOverflowedCheckedR (ctx : LabelingContext) (sid : Sysc
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   match sid with
   | .schedContextConfigure => dispatchConfigureCheckedR capAddr rf w tid executingCore xc
-  | .serviceRegister => dispatchServiceRegisterCheckedR ctx capAddr rf w tid executingCore xc
   | .cspaceCopy => dispatchCopyCheckedR ctx capAddr rf w tid executingCore xc
   | .cspaceMint => dispatchMintCheckedR ctx capAddr rf w w1 tid executingCore xc
   | .untypedRetype =>
@@ -267,7 +261,7 @@ noncomputable def dispatchOverflowedCheckedR (ctx : LabelingContext) (sid : Sysc
 /-- The syscalls `routedOverflowOne` admits: the invocations past the inline
 words. -/
 theorem routedOverflowOne_cases {sid : SyscallId} (h : routedOverflowOne sid = true) :
-    sid = .schedContextConfigure ∨ sid = .serviceRegister ∨ sid = .cspaceCopy ∨
+    sid = .schedContextConfigure ∨ sid = .cspaceCopy ∨
       sid = .cspaceMint ∨ sid = .untypedRetype := by
   cases sid <;> simp_all [routedOverflowOne]
 
@@ -281,7 +275,6 @@ noncomputable def overflowedArmOf (ctx : LabelingContext) (sid : SyscallId)
     Option Capability → RefusalCarrying Unit :=
   match sid with
   | .schedContextConfigure => configureOperandArmR rf w tid xc
-  | .serviceRegister => serviceRegisterOperandArmR ctx tid xc rf w
   | .cspaceCopy => copyOperandArmR ctx tid xc rf w
   | .cspaceMint => mintOperandArmR ctx tid xc rf w w1
   | .untypedRetype =>
@@ -297,7 +290,7 @@ theorem dispatchOverflowedCheckedR_eq_operand (ctx : LabelingContext) (sid : Sys
     dispatchOverflowedCheckedR ctx sid capAddr rf w w1 len tid executingCore xc =
       dispatchOperandCheckedR capAddr tid executingCore xc
         (overflowedArmOf ctx sid rf w w1 len tid executingCore capAddr xc) := by
-  rcases routedOverflowOne_cases h with rfl | rfl | rfl | rfl | rfl
+  rcases routedOverflowOne_cases h with rfl | rfl | rfl | rfl
   any_goals rfl
   simp only [dispatchOverflowedCheckedR, overflowedArmOf]
   split <;> rfl
@@ -365,10 +358,8 @@ theorem dispatchOverflowedCheckedR_eq (ctx : LabelingContext) (S : SystemState)
   refine congrFun ?_ st
   have hA5 := overflowedDecode_agree S tid rf sid capAddr mi (by omega)
   have hA6 := overflowedDecode_agree_two S tid rf sid capAddr mi hLen
-  rcases routedOverflowOne_cases hRt with rfl | rfl | rfl | rfl | rfl
+  rcases routedOverflowOne_cases hRt with rfl | rfl | rfl | rfl
   · exact dispatchConfigureCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
-      executingCore rfl hA5 (show 5 ≤ mi.length by omega)
-  · exact dispatchServiceRegisterCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
       executingCore rfl hA5 (show 5 ≤ mi.length by omega)
   · exact dispatchCopyCheckedR_eq ctx (overflowedDecode S tid rf _ capAddr mi) rf _ tid
       executingCore rfl hA5 (show 5 ≤ mi.length by omega)
@@ -386,7 +377,7 @@ theorem dispatchOverflowedCheckedR_eq (ctx : LabelingContext) (S : SystemState)
 /-! ## The one-overflow-word invocations
 
 The register route's `overflowOne` arm names one of `routedOverflowOne`, its
-fifth word `w`: the configure, the service register and the CNode copy, whose
+fifth word `w`: the configure and the CNode copy, whose
 fifth argument it is, and the CNode mint and the untyped retype, whose six
 words a five-word message falls short of, so each is refused `.truncatedMessage` once its operand is found
 and checked (`dispatchShortArgsCheckedR`). -/
@@ -399,7 +390,6 @@ taken: the route names only `routedOverflowOne` calls. -/
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   match sid with
   | .schedContextConfigure => dispatchConfigureCheckedR capAddr regs w tid executingCore xc
-  | .serviceRegister => dispatchServiceRegisterCheckedR ctx capAddr regs w tid executingCore xc
   | .cspaceCopy => dispatchCopyCheckedR ctx capAddr regs w tid executingCore xc
   | .cspaceMint => dispatchShortArgsCheckedR .cspaceMint capAddr tid executingCore xc
   | .untypedRetype => dispatchShortArgsCheckedR .untypedRetype capAddr tid executingCore xc
@@ -420,9 +410,6 @@ theorem dispatchOverflowOneCheckedR_eq (ctx : LabelingContext)
     first
     | (cases hR; done)
     | (have h := dispatchConfigureCheckedR_eq ctx decoded regs w tid executingCore hSid hRegs hLen5
-       rw [hSid] at h; exact h)
-    | (have h := dispatchServiceRegisterCheckedR_eq ctx decoded regs w tid executingCore hSid hRegs
-         hLen5
        rw [hSid] at h; exact h)
     | (have h := dispatchCopyCheckedR_eq ctx decoded regs w tid executingCore hSid hRegs hLen5
        rw [hSid] at h; exact h)

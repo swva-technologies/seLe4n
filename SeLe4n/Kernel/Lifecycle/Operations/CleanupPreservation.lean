@@ -1858,14 +1858,12 @@ theorem detachTcbSlots_tlbShootdown_eq (st : SystemState) (tcbId : SeLe4n.ObjId)
 -- import DAG) can reuse it without an IPC→Lifecycle import cycle.  Call it here as
 -- `st.replyIsStashed rid` via the `SystemState` namespace.
 
-/-- WS-H2, R4-B.2 (M-13): Pre-retype cleanup combining TCB reference cleanup,
-    CDT detach, and service registration cleanup.
+/-- WS-H2, R4-B.2 (M-13): Pre-retype cleanup combining TCB reference cleanup
+    and CDT detach.
     - If the current object is a TCB: refuse a running thread, end its
       reservation the way the suspend's G3 does (`cancelDonationArmOnCore`,
       since `v0.35.164`), then clean up scheduler + IPC references and splice
       its four slots out of the derivation tree (`detachTcbSlots`).
-    - An endpoint is not swept: no registration names one whose back-links
-      the retire found clear (`SystemState.tableBackLinksClear.namedByNone`).
     - If the current object is a CNode: refuse when a slot still records a
       frame mapping or names an installed page table, and otherwise take every
       slot out of the derivation tree as a delete does.  Retype destroys every
@@ -1928,10 +1926,6 @@ def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.ObjId)
     | .tcb tcb => detachTcbSlots (cancelYieldTo
         (cleanupTcbReferences (completeHeldYield st tcb.scBindingScCode) tcb.tid) tcb.tid) target
     | _ => st
-  -- An endpoint needs no registry sweep: the retire admits only an endpoint
-  -- recording no registration (`SystemState.tableBackLinksClear`), and no
-  -- registration then names it (`SystemState.tableBackLinksClear.namedByNone`,
-  -- WS-ZA ZA5.4 part 31).
   match currentObj with
   | .cnode cn =>
     -- **Retype destroys every slot this CNode holds, so it owes what

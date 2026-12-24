@@ -205,106 +205,7 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
       IO.println "[CAT-030] unexpected adapter register write success under denied contract"
   checkInvariants counter "post-adapter-register-memory" st1
 
-private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
-  -- =========================================================================
-  -- WS-Q1-F: Service Registry Tests (SRG-001 through SRG-009)
-  -- =========================================================================
-
-  -- SRG-001: Register service with valid endpoint + interface
-  let srgIfaceId : SeLe4n.InterfaceId := ⟨500⟩
-  let srgIface : InterfaceSpec := {
-    ifaceId := srgIfaceId, methodCount := 3,
-    maxMessageSize := 4, maxResponseSize := 4, requiresGrant := false
-  }
-  match SeLe4n.Kernel.registerInterface srgIface st1 with
-  | .error err => IO.println s!"[SRG-001] register interface error: {reprStr err}"
-  | .ok (_, stIface) =>
-    -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-    let srgSid : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
-    let srgCap : Capability := (Capability.of (.object demoEndpoint) (.singleton .write))
-    let srgReg : ServiceRegistration := {
-      iface := srgIface, endpointCap := srgCap
-    }
-    match SeLe4n.Kernel.registerService srgReg stIface with
-    | .error err => IO.println s!"[SRG-001] register service error: {reprStr err}"
-    | .ok (_, stSvc) =>
-      IO.println s!"[SRG-001] register service success: {stSvc.serviceRegistry[srgSid]? != none}"
-      checkInvariants counter "post-SRG-001" stSvc
-
-      -- SRG-002: Duplicate service registration
-      match SeLe4n.Kernel.registerService srgReg stSvc with
-      | .error err => IO.println s!"[SRG-002] duplicate register: {reprStr err}"
-      | .ok _ => IO.println "[SRG-002] unexpected duplicate success"
-
-      -- SRG-005: Revoke the registration the endpoint records
-      match SeLe4n.Kernel.revokeServiceByRecordedRegistration demoEndpoint stSvc with
-      | .error err => IO.println s!"[SRG-005] revoke service error: {reprStr err}"
-      | .ok (_, stRevoked) =>
-        IO.println s!"[SRG-005] revoke service success: {stRevoked.serviceRegistry[srgSid]? == none}"
-
-      -- SRG-007: Lookup by matching capability
-      match SeLe4n.Kernel.lookupServiceByRecordedRegistration demoEndpoint stSvc with
-      | .error err => IO.println s!"[SRG-007] lookup by cap error: {reprStr err}"
-      | .ok (reg, _) =>
-        IO.println s!"[SRG-007] lookup by cap found sid: {reg.sid.toNat}"
-
-      -- SRG-008: Lookup by non-matching capability
-      match SeLe4n.Kernel.lookupServiceByRecordedRegistration ⟨9999⟩ stSvc with
-      | .error err => IO.println s!"[SRG-008] lookup non-matching: {reprStr err}"
-      | .ok _ => IO.println "[SRG-008] unexpected lookup success"
-
-  -- SRG-003: Register with unknown interface
-  let srgBadIface : InterfaceSpec := {
-    ifaceId := ⟨999⟩, methodCount := 1,
-    maxMessageSize := 1, maxResponseSize := 1, requiresGrant := false
-  }
-  let srgBadReg : ServiceRegistration := {
-    iface := srgBadIface,
-    endpointCap := (Capability.of (.object demoEndpoint) .empty)
-  }
-  match SeLe4n.Kernel.registerService srgBadReg st1 with
-  | .error err => IO.println s!"[SRG-003] unknown interface: {reprStr err}"
-  | .ok _ => IO.println "[SRG-003] unexpected success with unknown interface"
-
-  -- SRG-004: Register with invalid endpoint (non-object target)
-  let srgInvalidCap : Capability := (Capability.of (.irqHandler 10) (.singleton .write))
-  match SeLe4n.Kernel.registerInterface srgIface st1 with
-  | .error _ => IO.println "[SRG-004] skipped (interface already tested)"
-  | .ok (_, stIface4) =>
-    let srgInvalidReg : ServiceRegistration := {
-      iface := srgIface,
-      endpointCap := srgInvalidCap
-    }
-    match SeLe4n.Kernel.registerService srgInvalidReg stIface4 with
-    | .error err => IO.println s!"[SRG-004] invalid endpoint: {reprStr err}"
-    | .ok _ => IO.println "[SRG-004] unexpected success with invalid endpoint"
-
-  -- SRG-006: Revoke through an object recording no registration
-  match SeLe4n.Kernel.revokeServiceByRecordedRegistration ⟨9998⟩ st1 with
-  | .error err => IO.println s!"[SRG-006] revoke non-existent: {reprStr err}"
-  | .ok _ => IO.println "[SRG-006] unexpected revoke success"
-
-  -- SRG-009: Register interface + service chain (end-to-end)
-  let srgChainIface : InterfaceSpec := {
-    ifaceId := ⟨600⟩, methodCount := 2,
-    maxMessageSize := 2, maxResponseSize := 2, requiresGrant := true
-  }
-  match SeLe4n.Kernel.registerInterface srgChainIface st1 with
-  | .error err => IO.println s!"[SRG-009] chain interface error: {reprStr err}"
-  | .ok (_, stChainIface) =>
-    let srgChainReg : ServiceRegistration := {
-      iface := srgChainIface,
-      endpointCap := (Capability.of (.object demoEndpoint) (.singleton .write))
-    }
-    match SeLe4n.Kernel.registerService srgChainReg stChainIface with
-    | .error err => IO.println s!"[SRG-009] chain service error: {reprStr err}"
-    | .ok (_, stChain) =>
-      let chainIfaceId : SeLe4n.InterfaceId := ⟨600⟩
-      let chainSvcId : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
-      IO.println s!"[SRG-009] chain success: iface={stChain.interfaceRegistry.contains chainIfaceId} svc={stChain.serviceRegistry[chainSvcId]? != none}"
-
-  checkInvariants counter "post-SRG-tests" st1
-
+private def runStressTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
   let deepRadixCNode : CNode := (SeLe4n.Model.CNode.ofSlots 12 ([
       (SeLe4n.Slot.ofNat 1, (Capability.of (.object ⟨1⟩) (AccessRightSet.ofList [.read]))),
       (SeLe4n.Slot.ofNat 1024, (Capability.of (.object ⟨12⟩) (AccessRightSet.ofList [.read, .write])))
@@ -374,7 +275,6 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
     IO.println "[SST-043] boundary memory high-address admitted"
   else IO.println "[SST-042] boundary memory high-address refused"
   checkInvariants counter "post-stress-boundary-memory" st1
-
 private def runLifecycleAndEndpointTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
   match SeLe4n.Kernel.cspaceMintChecked SeLe4n.Kernel.harnessLabelingContext rootSlot mintedSlot (AccessRightSet.ofList [.read]) none st1 with
   | .error err => IO.println s!"[LEP-009] cspace mint error: {reprStr err}"
@@ -2922,7 +2822,7 @@ def runMainTraceFrom (st1 : SystemState) : IO Unit := do
   | .ok srcCap => IO.println s!"[ENT-003] source path alias lookup rights: {reprStr srcCap.rights}"
 
   runCapabilityAndArchitectureTrace counter st1
-  runServiceAndStressTrace counter st1
+  runStressTrace counter st1
   runLifecycleAndEndpointTrace counter st1
   runCapabilityIpcTrace counter st1
   runIpcMessageTransferTrace counter st1

@@ -44,7 +44,7 @@ Initial information-flow statements should cover:
 1. **Cross-domain object confidentiality:** unauthorized capabilities cannot reveal protected object-state changes.
 2. **Scheduler-observable control flow:** runnable/waiting transitions do not expose restricted state across policy domains.
 3. **IPC channel confinement:** endpoint state changes preserve channel-participant authorization boundaries.
-4. **Service registry confinement:** registering, revoking and querying a service do not reveal a registration to an observer whose clearance does not cover it.  Proven since `v0.36.146` ([`UNTYPED_RESET_PLAN.md`](dev_history/planning/UNTYPED_RESET_PLAN.md) row 33): a registration is labelled by its endpoint, the projected registry holds it only for an observer that may see that endpoint, the three arms are gated on the endpoint's label, and `registerServiceChecked_NI`, `revokeServiceChecked_NI`, `serviceQueryStaged_NI` and `serviceQueryStaged_answer_lowEquivalent` (the query's `x0` word) hold.  The kernel has no service dependency graph since `v0.36.145`.
+4. **No kernel service registry:** the kernel keeps no service registry, so there is no registration for a flow to reveal.  The registry was confined from `v0.36.146` until it was removed with its three syscalls, as seL4 has none; the service dependency graph went at `v0.36.145`.  Naming services is a user-space protocol over IPC, covered as any other (property 3).
 
 ## 4. Milestone trajectory
 
@@ -232,8 +232,6 @@ Delivered (WS-F3 closeout):
 
 - `endpointSendChecked_NI` — bridges checked send to NI domain-separation,
 - `cspaceMintChecked_preserves_projection` — the checked mint's projection over its step (WS-SX SX52; replaces the two-run `cspaceMintChecked_NI`),
-- `registerServiceChecked_NI` — bridges checked service registration to NI domain-separation.
-*(WS-Q1: replaces `serviceRestartChecked_NI`.)*
 
 **Testing:** 39 WS-F3 tests in `InformationFlowSuite.lean`, 22 Tier-3 anchors.
 

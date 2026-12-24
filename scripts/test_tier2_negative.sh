@@ -185,9 +185,9 @@ run_check_with_timeout "TRACE" lake exe lock_bridge_suite
 # declarations, the `lockAcquireSequence` canonical sort and
 # ordered/complete/canonical theorems, `permittedKinds` plus the
 # per-transition `lockSet_consistent_<τ>` theorems, the audit-pass-6
-# `tcbSetPriority`/`tcbSetMCPriority`/`tcbSetIPCBuffer`/`serviceRegister`
-# footprint extensions (SC + VSpaceRoot + endpoint locks), and the
-# 107-entry inventory aggregator.
+# `tcbSetPriority`/`tcbSetMCPriority`/`tcbSetIPCBuffer`
+# footprint extensions (SC + VSpaceRoot locks), and the
+# 101-entry inventory aggregator.
 run_check_with_timeout "TRACE" lake exe lock_set_suite
 
 # WS-SM SM3.D — deadlock-freedom regression suite.  Exercises the SM3.D

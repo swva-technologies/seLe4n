@@ -1251,21 +1251,6 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
               · exact cspaceMove_preserves_ipcInvariantFull st st' _ _ hObjInv hInv hStep
               · cases hStep
         all_goals cases hStep
-      case serviceRegister =>
-        cases hTgt : cap.target <;> simp only [hTgt] at hStep
-        case serviceRegistry _ =>
-          cases hDec : decodeServiceRegisterArgs decoded with
-          | error e => simp only [hDec] at hStep; cases hStep
-          | ok args =>
-              simp only [hDec] at hStep
-              replace hStep := serviceEndpointArm_ok hStep
-              obtain ⟨_, epId, -, hStep⟩ := hStep
-              try dsimp only at hStep
-              unfold registerServiceChecked at hStep
-              split at hStep
-              · exact registerService_preserves_ipcInvariantFull st st' _ hObjInv hInv hStep
-              · cases hStep
-        all_goals cases hStep
       case notificationSignal =>
         cases hTgt : cap.target <;> simp only [hTgt] at hStep
         case object notifId =>

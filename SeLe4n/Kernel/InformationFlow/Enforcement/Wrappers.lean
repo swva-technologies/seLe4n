@@ -10,8 +10,7 @@
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.IPC.DualQueue
 import SeLe4n.Kernel.Capability.Operations
-import SeLe4n.Kernel.Service.Operations
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.IPC.Operations.NotificationBind
 
 namespace SeLe4n.Kernel
@@ -169,11 +168,11 @@ This section formally classifies all kernel operations into enforcement categori
 and proves that the policy-checked wrappers are sufficient for the enforcement
 boundary.
 
-**Canonical classification (20 operations):**
+**Canonical classification (17 operations):**
 
 | Category | Operations |
 |---|---|
-| **Policy-gated** (13) | `endpointSendDualChecked`, `endpointReceiveDualChecked`, `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C), `cspaceMintChecked`, `cspaceCopyChecked`, `cspaceMoveChecked`, `notificationSignalChecked`, `registerServiceChecked`, `lookupServiceChecked`, `revokeServiceChecked`, `notificationWaitChecked` (V2-A), `endpointReplyRecvChecked` (V2-C) |
+| **Policy-gated** (10) | `endpointSendDualChecked`, `endpointReceiveDualChecked`, `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C), `cspaceMintChecked`, `cspaceCopyChecked`, `cspaceMoveChecked`, `notificationSignalChecked`, `notificationWaitChecked` (V2-A), `endpointReplyRecvChecked` (V2-C) |
 | **Capability-only** (5) | `cspaceLookupSlot`, `cspaceInsertSlot`, `cspaceDeleteSlot`, `cspaceRevoke`, `storeObject` |
 | **Read-only** (2) | `chooseThreadEffectiveOnCore`, `cspaceResolvePath` |
 
@@ -217,9 +216,6 @@ def enforcementBoundary : List EnforcementClass :=
   , .policyGated "cspaceCopyChecked"
   , .policyGated "cspaceMoveChecked"
   , .policyGated "notificationSignalChecked"
-  , .policyGated "registerServiceChecked"
-  , .policyGated "lookupServiceChecked"
-  , .policyGated "revokeServiceChecked"
   , .policyGated "notificationWaitChecked" -- V2-A: notification wait IF check
   , .policyGated "endpointReplyRecvChecked" -- V2-C: compound reply+recv IF check
   , .policyGated "bindNotificationChecked" -- notification bind: two-way label check
@@ -427,9 +423,6 @@ def syscallIdToEnforcementName : SyscallId → String
   | .untypedRetype => "untypedRetypeFromCap"
   | .vspaceMap => "vspaceMapPageCheckedWithShootdownFromState"
   | .vspaceUnmap => "vspaceUnmapPageWithShootdown"
-  | .serviceRegister => "registerServiceChecked"
-  | .serviceRevoke => "revokeServiceChecked"
-  | .serviceQuery => "lookupServiceChecked"
   | .notificationSignal => "notificationSignalChecked"
   | .notificationWait => "notificationWaitChecked"
   | .replyRecv => "endpointReplyRecvChecked"
@@ -557,7 +550,6 @@ theorem enforcement_sufficiency_cspaceMint
   | true => left; exact ⟨rfl, by simp [cspaceMintChecked, hFlow]⟩
   | false => right; exact ⟨rfl, by simp [cspaceMintChecked, hFlow]⟩
 
-
 -- ============================================================================
 -- WS-H8: Missing enforcement wrappers (A-35/H-07)
 -- ============================================================================
@@ -664,167 +656,6 @@ noncomputable def endpointReceiveDualChecked
 -- ============================================================================
 -- WS-Q1: Service registration enforcement wrapper
 -- ============================================================================
-
-/-- **The label of a service registration is its endpoint's object label.**
-
-A registration has no identity apart from the endpoint it names: the endpoint
-records it (`Endpoint.serviceRegistered`), the service query reads it back through a
-capability to that endpoint, and the projection shows it exactly when it shows
-the endpoint (`serviceObservable`).  So writing a registration is a write to the
-endpoint, and reading one is a read of it; the two gates below are the write-up
-and read-down checks on that one label.
-
-A caller may write a registration on `epId` when its label flows to the
-endpoint's. -/
-def serviceEndpointWriteAdmitted (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : Bool :=
-  securityFlowsTo (ctx.threadLabelOf caller) (ctx.objectLabelOf epId)
-
-/-- A caller may read the registration recorded on `epId` when the endpoint's
-label flows to its own. -/
-def serviceEndpointReadAdmitted (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : Bool :=
-  securityFlowsTo (ctx.objectLabelOf epId) (ctx.threadLabelOf caller)
-
-/-- A registration may be written by `caller` when it names an endpoint the
-caller may write.  One naming no object is refused here, as `registerService`
-would refuse it. -/
-def registrationWriteAdmitted (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration) : Bool :=
-  match reg.endpointCap.target with
-  | .object epId => serviceEndpointWriteAdmitted ctx caller epId
-  | _ => false
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- WS-Q1/Q1-D: Policy-checked service registration: information must be able
-to flow from the registering thread to the endpoint the registration names
-(`registrationWriteAdmitted`) before `registerService` runs.
-
-Returns `flowDenied` otherwise. -/
-def registerServiceChecked
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration) : Kernel Unit :=
-  fun st =>
-    if registrationWriteAdmitted ctx caller reg then
-      registerService reg st
-    else
-      .error .flowDenied
-
-/-- **WS-ZA ZA5.5**: an admitted checked registration — the flow check and
-every `registerService` check passing on the state handed in — succeeds as
-`registerServicePerform`, the write alone. -/
-theorem registerServiceChecked_of_admitted (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId) (reg : ServiceRegistration) (st : SystemState)
-    (h : (registrationWriteAdmitted ctx caller reg && registerServiceAdmitted st reg) = true) :
-    registerServiceChecked ctx caller reg st = .ok ((), registerServicePerform st reg) := by
-  simp only [Bool.and_eq_true] at h
-  unfold registerServiceChecked
-  rw [if_pos h.1]
-  exact registerService_of_admitted st reg h.2
-
-set_option compiler.extract_closed false in
-/-- Policy-checked service query: the endpoint's label must flow to the caller's
-(`serviceEndpointReadAdmitted`) before the registration it records is read.
-The check reads labels only and precedes the lookup, so a refusal says nothing
-about the registry; every other read a caller makes of an object it holds a
-capability to is gated the same way (`notificationWaitChecked`, the receive
-gate).
-
-Returns `flowDenied` otherwise. -/
-def lookupServiceChecked
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : Kernel ServiceRegistration :=
-  fun st =>
-    if serviceEndpointReadAdmitted ctx caller epId then
-      lookupServiceByRecordedRegistration epId st
-    else
-      .error .flowDenied
-
-/-- **The checked service query as the dispatcher runs it**: the policy-checked
-lookup, its answer staged as the caller's return word (`x0` = the
-registration's `ServiceId`, success in `x1`, no message registers) when the
-caller trapped with `Call`, and nothing written under any other syscall, as
-seL4 writes an invocation's reply only on `Call`
-(`Architecture.writeCallReturnWord`).  The lookup leaves the state, so the only
-write is the caller's return registers. -/
-def serviceQueryStaged
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : Kernel Unit :=
-  fun st =>
-    match lookupServiceChecked ctx caller epId st with
-    | .ok (reg, st') => .ok ((), Architecture.writeCallReturnWord st' caller reg.sid.word)
-    | .error e => .error e
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- Policy-checked service revocation: the caller's label must flow to the
-endpoint's (`serviceEndpointWriteAdmitted`) before the registration that
-endpoint records is removed (`revokeServiceByRecordedRegistration`).
-
-Returns `flowDenied` otherwise. -/
-def revokeServiceChecked
-    (ctx : LabelingContext)
-    (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : Kernel Unit :=
-  fun st =>
-    if serviceEndpointWriteAdmitted ctx caller epId then
-      revokeServiceByRecordedRegistration epId st
-    else
-      .error .flowDenied
-
-/-- **WS-ZA ZA5.5**: the checked query's write, total: the registration the
-endpoint records staged as the caller's return word, written as the frame's
-six words.  The word is the endpoint's own id (a service's identity is its
-endpoint's), read off the endpoint's record with no table read (WS-ZA ZA5.8).
-A state with no recorded registration is returned unchanged;
-`recordedRegistrationPresent` rules it out. -/
-@[inline] def serviceQueryPerform (st : SystemState) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : SystemState :=
-  match st.getObject? epId with
-  | some (.endpoint ep) =>
-    match ep.serviceRegistered with
-    | false => st
-    | true =>
-      -- The word written in place on a `Call`, nothing otherwise
-      -- (`Architecture.writeCallReturnWord`).
-      st.updateTcb caller
-        (TCB.withCallReturnWord · epId.word)
-  | _ => st
-
-/-- An admitted checked query — the read flow and the recorded registration —
-succeeds as `serviceQueryPerform`. -/
-theorem serviceQueryStaged_of_admitted (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (h : (serviceEndpointReadAdmitted ctx caller epId && recordedRegistrationPresent st epId) =
-      true) :
-    serviceQueryStaged ctx caller epId st = .ok ((), serviceQueryPerform st caller epId) := by
-  simp only [Bool.and_eq_true] at h
-  obtain ⟨hF, hP⟩ := h
-  unfold recordedRegistrationPresent at hP
-  unfold serviceQueryStaged lookupServiceChecked lookupServiceByRecordedRegistration serviceQueryPerform
-  rw [if_pos hF]
-  split at hP
-  · next ep hObj =>
-    simp only [hObj, hP, EndpointService.registrationAt_sid,
-      Architecture.writeCallReturnWord]
-  · cases hP
-
-/-- An admitted checked revoke — the write flow and the recorded registration —
-succeeds as `revokeServiceByRecordedRegistrationPerform`. -/
-theorem revokeServiceChecked_of_admitted (ctx : LabelingContext) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (h : (serviceEndpointWriteAdmitted ctx caller epId && recordedRegistrationPresent st epId) =
-      true) :
-    revokeServiceChecked ctx caller epId st =
-      .ok ((), revokeServiceByRecordedRegistrationPerform st epId) := by
-  simp only [Bool.and_eq_true] at h
-  unfold revokeServiceChecked
-  rw [if_pos h.1]
-  exact revokeServiceByRecordedRegistration_of_admitted st epId h.2
 
 -- ============================================================================
 -- U5-B/U-M01: endpointCall enforcement wrapper
@@ -1020,5 +851,4 @@ noncomputable def endpointReplyRecvChecked
         .error .flowDenied
     else
       .error .flowDenied
-
 

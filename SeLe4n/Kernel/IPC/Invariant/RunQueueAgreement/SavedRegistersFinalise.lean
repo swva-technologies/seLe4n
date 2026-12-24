@@ -924,23 +924,6 @@ theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (h : vspaceObjectOnlyWri
     · exact .inr ⟨fun x hx => (by rw [hr] at hx; cases hx), fun x hx => (by rw [hr'] at hx; cases hx)⟩
     · exact .inr ⟨fun x hx => (by rw [hr] at hx; cases hx), fun x hx => (by rw [hr'] at hx; cases hx)⟩
 
-/-- The registry's one object write, an endpoint's service record. -/
-theorem of_serviceRecordRewrite {st st' : SystemState} (hInv : st.objects.invExt)
-    (hW : ServiceRecordRewrite st.objects st'.objects) : savedRegsKeptExcept W st st' :=
-  of_slots fun oid => by
-    rcases hW.lookup hInv oid with e | ⟨_, _, h0, h1⟩
-    · exact .inl e
-    · exact .inr ⟨fun x hx => (by rw [h0] at hx; cases hx), fun x hx => (by rw [h1] at hx; cases hx)⟩
-
-/-- **The registration's release**: at most one revocation. -/
-theorem of_releaseFinalRegistration (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (releaseFinalRegistration target st) :=
-  (releaseFinalRegistration_closed (fun s => savedRegsKeptExcept W st s ∧ s.objects.invExt)
-    (fun _ _ _ hs hR =>
-      have hW := revokeService_serviceRecordRewrite hR
-      ⟨hs.1.trans (of_serviceRecordRewrite hs.2 hW), hW.invExt hs.2⟩)
-    target st ⟨refl st, hInv⟩).1
-
 end savedRegsKeptExcept
 
 /-- A thread no core holds is free of every core. -/
@@ -984,7 +967,7 @@ open SeLe4n.Kernel.Lifecycle.Suspend
 
 /-- **A finalising delete writes the saved registers only of threads free at the
 entry's start, or of threads no core holds after it**: the delete, the page
-teardown and the registration's release write none, the finalisation writes
+teardown writes none, the finalisation writes
 free threads (`finaliseFinalObject_savedRegsWrittenFree`), and the retire removes
 only a thread no core holds (`retireFinalObject_savedRegs`), which leaves the
 scheduler and the machine as they were. -/
@@ -996,18 +979,12 @@ theorem cspaceDeleteSlotFinalising_savedRegsWritten {e ec : CoreId} {addr : CSpa
   obtain ⟨st1, st2, hD, hF, rfl⟩ := cspaceDeleteSlotFinalising_ok ec addr s s' h
   have hI1 := cspaceDeleteSlot_preserves_objects_invExt s st1 addr hB.1.2.1 hD
   obtain ⟨hI2, hV, -⟩ := finaliseDestroyedCapabilities_ok_frame ec _ _ st1 st2 hI1 hF
-  have hB3 := releaseFinalRegistration_closed finalisingDeleteBundle
-    (fun _ _ _ hs hR => revokeService_preserves_finalisingDeleteBundle hs hR)
-    (slotRetireTarget s addr.cnode addr.slot) st2
-    (cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle hB hD hF)
+  have hB3 := cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle hB hD hF
   have hR3 := readyEntry_stage hR
-    (((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF)).trans
-      (releaseFinalRegistration_runQueueStage (slotRetireTarget s addr.cnode addr.slot) st2))
-  have k3 : savedRegsKeptExcept (fun _ => False) s
-      (releaseFinalRegistration (slotRetireTarget s addr.cnode addr.slot) st2) :=
-    ((savedRegsKeptExcept.of_cspaceDeleteSlot hB.1.2.1 hD).trans
-      (savedRegsKeptExcept.of_vspaceObjectOnlyWrite hV)).trans
-      (savedRegsKeptExcept.of_releaseFinalRegistration _ st2 hI2)
+    ((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF))
+  have k3 : savedRegsKeptExcept (fun _ => False) s st2 :=
+    (savedRegsKeptExcept.of_cspaceDeleteSlot hB.1.2.1 hD).trans
+      (savedRegsKeptExcept.of_vspaceObjectOnlyWrite hV)
   have w4 := finaliseFinalObject_savedRegsWrittenFree (e := e) B hR3 hB3
     (slotRetireTarget s addr.cnode addr.slot)
   have hI4 := (finaliseFinalObject_preserves_finalisingDeleteBundle
@@ -1017,16 +994,12 @@ theorem cspaceDeleteSlotFinalising_savedRegsWritten {e ec : CoreId} {addr : CSpa
       (s.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hE⟩ | ⟨-, hE⟩
   · rw [hE]
     left
-    have k2 : savedRegsKeptExcept (fun _ => False) s st2 :=
-      (savedRegsKeptExcept.of_cspaceDeleteSlot hB.1.2.1 hD).trans
-        (savedRegsKeptExcept.of_vspaceObjectOnlyWrite hV)
-    refine Eq.trans ?_ (k2 t id)
+    refine Eq.trans ?_ (k3 t id)
     simp only [SystemState.savedRegs, SystemState.getTcb?, retireIrqNode_objects]
   rw [hE]
   have hFr := retireFinalObject_fields ec (slotRetireTarget s addr.cnode addr.slot)
     (s.slotFinalObject addr.cnode addr.slot)
-    (finaliseFinalObject (slotRetireTarget s addr.cnode addr.slot)
-      (releaseFinalRegistration (slotRetireTarget s addr.cnode addr.slot) st2))
+    (finaliseFinalObject (slotRetireTarget s addr.cnode addr.slot) st2)
   rcases retireFinalObject_savedRegs e ec _ (s.slotFinalObject addr.cnode addr.slot) _ hI4 t
     with r | r
   · rcases w4 t with w | w

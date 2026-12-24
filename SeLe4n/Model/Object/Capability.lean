@@ -293,16 +293,6 @@ inductive CapTarget where
       names no object.  The notification the line signals is the capability in
       the line's IRQ node slot (`SystemState.irqNodeAddr`), seL4's `irq_node`. -/
   | irqHandler (irq : UInt64)
-  /-- WS-SX SX6.7: the service registry, the target of `serviceRegister`,
-      `serviceRevoke` and `serviceQuery`.  The registry has no seL4
-      counterpart; giving it a capability type of its own means no message
-      label ever selects a registry operation on an endpoint, whose Send and
-      Call are IPC in seL4 whatever the label.  It names nothing — the
-      registry is a `SystemState` component, and the endpoint an operation
-      names is its extra capability 0 — so its one word is the reserved code
-      (`CapTarget.authorityCode`), as the audit trail's is.  Rights are the
-      second gate: `.write` to register and revoke, `.read` to query. -/
-  | serviceRegistry (code : UInt64)
   /-- WS-SX SX53.2 (D84): seL4's `ASIDControl` capability: the one authority to
       make an ASID pool (`seL4_ARM_ASIDControl_MakePool`).  It names nothing, as
       seL4's does: one is created at boot and held by the root task, and its one
@@ -327,7 +317,7 @@ instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
 /-- WS-UC UC4: **a target's constructor, as a word** (`0` object, `1` reply,
 `2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
-service registry, `7` ASID control, `8` ASID pool). -/
+ASID control, `7` ASID pool). -/
 @[inline] def CapTarget.tagWord : CapTarget → UInt64
   | .object _ => 0
   | .replyCap _ => 1
@@ -335,11 +325,10 @@ service registry, `7` ASID control, `8` ASID pool). -/
   | .schedControl _ => 3
   | .irqControl _ => 4
   | .irqHandler _ => 5
-  | .serviceRegistry _ => 6
-  | .asidControl _ => 7
-  | .asidPool _ => 8
+  | .asidControl _ => 6
+  | .asidPool _ => 7
 
-theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 9 := by
+theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 8 := by
   unfold tagWord; split <;> decide
 
 /-- WS-UC UC4: **a target's one word**: every constructor carries one machine
@@ -352,7 +341,6 @@ the same cell and compiled this is the cell's one field. -/
   | .schedControl core => core
   | .irqControl code => code
   | .irqHandler line => line
-  | .serviceRegistry code => code
   | .asidControl code => code
   | .asidPool pool => pool.word
 
@@ -365,9 +353,8 @@ handler. -/
   else if k = 2 then .auditTrail w
   else if k = 3 then .schedControl w
   else if k = 4 then .irqControl w
-  else if k = 6 then .serviceRegistry w
-  else if k = 7 then .asidControl w
-  else if k = 8 then .asidPool ⟨w⟩
+  else if k = 6 then .asidControl w
+  else if k = 7 then .asidPool ⟨w⟩
   else .irqHandler w
 
 @[simp] theorem CapTarget.ofTagWords_tagWord_word (t : CapTarget) :
@@ -379,8 +366,8 @@ handler. -/
   unfold CapTarget.ofTagWords; repeat' split
   all_goals rfl
 
-/-- A constructor word below nine is read back. -/
-theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 9) (w : UInt64) :
+/-- A constructor word below eight is read back. -/
+theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 8) (w : UInt64) :
     (CapTarget.ofTagWords k w).tagWord = k := by
   unfold CapTarget.ofTagWords
   split; · next e => exact e.symm
@@ -390,8 +377,7 @@ theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 9) (w : UInt64) :
   split; · next e => exact e.symm
   split; · next e => exact e.symm
   split; · next e => exact e.symm
-  split; · next e => exact e.symm
-  · next h0 h1 h2 h3 h4 h6 h7 h8 =>
+  · next h0 h1 h2 h3 h4 h6 h7 =>
     have hk := UInt64.lt_iff_toNat_lt.mp h
     simp only [← UInt64.toNat_inj, UInt64.reduceToNat] at *
     show (5 : UInt64).toNat = _
@@ -400,7 +386,7 @@ theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 9) (w : UInt64) :
 
 /-- WS-SX SX53.2: **two targets are equal exactly when their tag and word
 are** (`ofTagWords_tagWord_word`), so equality is decided on the two words.
-Written by hand: the derived instance at ten constructors compiles through a
+Written by hand: the derived instance at eight constructors compiles through a
 same-constructor matcher that captures each argument in a closure, an
 allocation on every comparison the kernel makes. -/
 instance : DecidableEq CapTarget := fun a b =>
@@ -558,8 +544,8 @@ structure Capability where
   /-- WS-SX SX2: the guard's width in bits, seL4's six-bit
       `capCNodeGuardSize`, a byte held unboxed beside the guard. -/
   cnodeGuardSize : UInt8 := 0
-  /-- The constructor word is one of the nine. -/
-  targetTag_lt : targetTag < 9
+  /-- The constructor word is one of the eight. -/
+  targetTag_lt : targetTag < 8
   deriving DecidableEq
 
 namespace Capability
@@ -587,7 +573,7 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
 /-- A capability holding another's two target words names the other's target. -/
 @[simp] theorem target_mk_words (c : Capability) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
     (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
-    (h : c.targetTag < 9) :
+    (h : c.targetTag < 8) :
     (Capability.mk c.targetTag c.targetWord r bw b a v e m f g gs h).target = c.target := rfl
 
 @[simp] theorem of_target (t : CapTarget) (r : AccessRightSet) : (of t r).target = t :=
@@ -600,17 +586,6 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
     (of t r).targetWord = t.word := rfl
 
 @[simp] theorem of_rights (t : CapTarget) (r : AccessRightSet) : (of t r).rights = r := rfl
-
-/-- **Two capabilities are equal exactly when their fields are**, the two target
-words read as one target. -/
-theorem ext_target {a b : Capability} (hT : a.target = b.target) (hR : a.rights = b.rights)
-    (hBw : a.badgeWord = b.badgeWord) (hB : a.badged = b.badged) (hA : a.mapAsid = b.mapAsid)
-    (hV : a.mapVaddr = b.mapVaddr) (hE : a.mapEpoch = b.mapEpoch) (hM : a.mapped = b.mapped)
-    (hF : a.freeIndexWord = b.freeIndexWord) (hG : a.cnodeGuard = b.cnodeGuard)
-    (hGs : a.cnodeGuardSize = b.cnodeGuardSize) : a = b := by
-  have h1 := (target_tagWord a).symm.trans ((congrArg CapTarget.tagWord hT).trans (target_tagWord b))
-  have h2 := (target_word a).symm.trans ((congrArg CapTarget.word hT).trans (target_word b))
-  cases a; cases b; simp_all
 
 end Capability
 
@@ -1083,17 +1058,6 @@ def irqControl : Capability :=
 
 /-- WS-ZA ZA6.32: the interrupt-control capability is non-null. -/
 theorem irqControl_not_null : Capability.irqControl.isNull = false := by
-  rfl
-
-/-- WS-SX SX6.7: **the service-registry capability**, as the boot hands it to
-the root task: `.read` to query (`syscallRequiredRight .serviceQuery`) and
-`.write` to register and revoke.  A holder can mint a read-only copy that
-queries and provably cannot register or revoke. -/
-def serviceRegistry : Capability :=
-  (Capability.of (.serviceRegistry CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
-
-/-- WS-SX SX6.7: the service-registry capability is non-null. -/
-theorem serviceRegistry_not_null : Capability.serviceRegistry.isNull = false := by
   rfl
 
 /-- WS-SX SX53.2 (D84): **the ASID-control capability**, as the boot hands it to

@@ -374,7 +374,6 @@ def emptyFrozenSystemState : FrozenSystemState :=
   { objects := freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext)
       (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
     asidPools := AsidPoolTable.empty
-    interfaceRegistry := (default : SystemState).interfaceRegistry
     cdt := .empty
     scheduler :=
       { byPriority := freezeMap SeLe4n.Priority.val (fun _ _ => SeLe4n.Priority.ext)
