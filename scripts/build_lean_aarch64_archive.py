@@ -148,7 +148,8 @@ PROVIDERS = (
     ("hal", "declared @[extern] by a production kernel module -- the HAL's object code defines it"),
     ("runtime", "defined by the kernel's own Lean runtime -- the HAL's lean_runtime module (BP2.2)"),
     ("compiler-builtins", f"defined by Rust's compiler_builtins for {RUST_TARGET} (linked at BP5)"),
-    ("unreachable", "an upstream runtime function or stdlib @[extern] the kernel's runtime does not define; "
+    ("unreachable", "an upstream runtime function, stdlib @[extern] or library call lean.h's inline code "
+                    "lowers to, which the kernel's runtime does not define; "
                     "the reachable link proves no initializer or kernel entry names it"),
 )
 # The one upstream runtime entry the kernel's runtime defines that upstream's
@@ -934,7 +935,7 @@ def classify_dropped(diagnostic: str, fact: dict, ir_ret, ir_ap=lambda arity: No
     emits C from the compiler's impure LCNF, whose bodies the environment does
     not keep, so a variable's own type is no evidence here: each value is
     judged by its sources (`function_facts` follows copies between locals)."""
-    ctype, assigns = fact["ctype"], fact["assigns"]
+    ctype, assigns = fact["ctype"], [tuple(a) for a in fact["assigns"]]
     if diagnostic == "unused-variable":
         return "unset" if ctype in OBJECT_C_TYPES and not assigns else None
     if diagnostic != "unused-but-set-variable" or not assigns:
@@ -1006,7 +1007,9 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
         key = object_path(module).with_suffix(".o.key").read_text() + DROPPED_FACTS_READER
         cached = json.loads(cache.read_text()) if cache.is_file() else None
         if cached and cached.get("key") == key:
-            facts = cached["facts"]
+            # JSON gives the assignment pairs back as lists; the classes
+            # compare tuples.
+            facts = [dict(f, assigns=[tuple(a) for a in f["assigns"]]) for f in cached["facts"]]
         else:
             facts = dropped_c_facts(source, tc, flags, {o: n for o, (_, n) in instances.items()})
             cache.write_text(json.dumps({"key": key, "facts": facts}))
@@ -1173,11 +1176,14 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> Non
 
 def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream_runtime: set[str],
                         builtins: Symbols, builtins_weak: set[str], hal: set[str],
-                        stdlib_externs: set[str]) -> dict[str, list[str]]:
+                        stdlib_externs: set[str],
+                        header_calls: frozenset[str] = frozenset()) -> dict[str, list[str]]:
     """Attribute each unresolved symbol to its provider, or `Refused`.
 
     `kernel_runtime` is the HAL's global functions; `builtins` compiler_builtins'
-    symbols with their binding.  Three duplicates are refused, because at the
+    symbols with their binding; `header_calls` the library calls lean.h's
+    inline code lowers to (`header_libcalls`), which no provider defines and
+    so must be unreachable like any other upstream function.  Three duplicates are refused, because at the
     image link whichever definition the linker prefers would silently decide
     the behaviour: a kernel `@[extern]` a runtime also defines, and a kernel
     runtime function compiler_builtins defines strongly.  (A weak builtin is
@@ -1198,7 +1204,7 @@ def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream
             classes["runtime"].append(sym)
         elif sym in builtins_defined:
             classes["compiler-builtins"].append(sym)
-        elif sym in upstream_runtime or sym in stdlib_externs:
+        elif sym in upstream_runtime or sym in stdlib_externs or sym in header_calls:
             classes["unreachable"].append(sym)
         else:
             unattributed.append(sym)
@@ -1394,7 +1400,7 @@ def check_reachable_provided(reachable: set[str], classes: dict[str, list[str]])
     needed = sorted(reachable & unreachable)
     if needed:
         raise Refused(f"{len(needed)} symbol(s) the initializer or a kernel entry reaches that no "
-                      f"provider defines -- the kernel runtime must: {needed[:12]}")
+                      f"provider defines -- the kernel runtime must: {needed}")
     stray = sorted(reachable - set().union(*map(set, classes.values())))
     if stray:
         raise Refused(f"the reachable link names symbols the archive-level census did not: {stray[:8]}")
@@ -1402,6 +1408,48 @@ def check_reachable_provided(reachable: set[str], classes: dict[str, list[str]])
 
 def defined_symbols(path: Path) -> set[str]:
     return set().union(*(d for d, _ in nm(path).values()))
+
+
+LEAN_H_INLINE = re.compile(r"^static inline [^;(]*?\b(lean_\w+)\(", re.MULTILINE)
+
+
+def header_libcalls(tc: dict[str, str], flags: list[str]) -> set[str]:
+    """Every symbol outside lean.h's own `lean_*` namespace that lean.h's
+    inline code calls once compiled at the archive's flags.
+
+    Under soft-float the compiler lowers some builtins lean.h uses to library
+    calls -- `__builtin_elementwise_maximumnum` becomes C23's `fmaximum_num`
+    -- which no runtime defines: they are named by the header, not by any
+    library.  Derived by compiling one translation unit that takes the address
+    of every `static inline lean_*` function lean.h defines, so the compiler
+    emits each body, and reading the object's undefined symbols."""
+    with tempfile.TemporaryDirectory() as tmp:
+        unit, obj = Path(tmp) / "lean_h_inlines.c", Path(tmp) / "lean_h_inlines.o"
+        # The definitions the preprocessor keeps at these flags, not every
+        # spelling in the file (some sit under a configuration `#if`).
+        unit.write_text("#include <lean/lean.h>\n")
+        expanded = run([tc["clang"], *flags, "-E", "-P", str(unit)]).stdout
+        names = sorted(set(LEAN_H_INLINE.findall(expanded)))
+        if not names:
+            raise Refused("lean.h defines no static inline functions the builder can read")
+        unit.write_text("#include <lean/lean.h>\nvoid * const lean_h_inlines[] = {\n"
+                        + "".join(f"  (void *)&{n},\n" for n in names) + "};\n")
+        # Emitting every body emits the runtime-sized allocators too, whose
+        # `mi_malloc` call the kernel's stand-in refuses by design (no
+        # generated module makes one).  This unit reads the stand-in with that
+        # refusal removed, and the allocator's names are dropped below.
+        shim = Path(tmp) / "include"
+        (shim / "lean").mkdir(parents=True)
+        (shim / "lean/mimalloc.h").write_text(
+            re.sub(r"\s*__attribute__\(\(error\([^)]*\)\)\)", "",
+                   (SHIM_INCLUDE / "lean/mimalloc.h").read_text()))
+        probe_flags = [str(shim) if f == str(SHIM_INCLUDE) else f for f in flags]
+        if probe_flags == flags:
+            raise Refused("the archive's flags do not name the kernel's include directory")
+        run([tc["clang"], *probe_flags, "-Wno-error", "-c", str(unit), "-o", str(obj)])
+        undefined = set().union(*(u for _, u in nm(obj).values()))
+    return {s for s in undefined
+            if not s.startswith("lean_") and not MIMALLOC_SYMBOL.match(s) and s not in ALLOCATOR_API}
 
 
 def rust_target_builtins() -> Path:
@@ -1646,6 +1694,7 @@ def build(jobs: int) -> int:
         hal=extern_symbols([REPO / (m.replace(".", "/") + ".lean") for m in package]),
         stdlib_externs=extern_symbols(
             [prefix / "src/lean" / (m.replace(".", "/") + ".lean") for m in stdlib]),
+        header_calls=frozenset(header_libcalls(tc, flags)),
     )
     write_unresolved_report(classes)
     print(f"[6/8] symbols: one initializer per module, all resolved, no duplicate definition, "
@@ -1964,6 +2013,7 @@ def self_test() -> int:
     for label, args, want in [
         ("a C scalar", (bset, fact("unsigned char", [("call", "l_flag")]), rets), "scalar"),
         ("a lean_box", (bset, fact(obj, [("call", "lean_box")]), rets), "boxed"),
+        ("a lean_box read back from the cache as a list", (bset, fact(obj, [["call", "lean_box"]]), rets), "boxed"),
         ("a call whose IR result is unit", (bset, fact(obj, [("call", "l_unit")]), rets), "unboxed-call"),
         ("a lean_box or a unit call", (bset, fact(obj, [("call", "lean_box"), ("call", "l_unit")]), rets),
          "unboxed-call"),
@@ -2041,6 +2091,11 @@ def self_test() -> int:
     kw = dict(kernel_runtime=set(), upstream_runtime=set(), builtins={}, builtins_weak=set(),
               hal=set(), stdlib_externs=set())
     expect("an unattributed symbol refused", _refused(classify_unresolved, {"memcpy"}, **kw))
+    expect("a library call lean.h lowers to is upstream, so unreachable",
+           classify_unresolved({"fmaximum_num"}, **kw, header_calls=frozenset({"fmaximum_num"}))
+           == {"allocator": [], "hal": [], "runtime": [], "compiler-builtins": [], "unreachable": ["fmaximum_num"]})
+    expect("a library call lean.h does not make refused",
+           _refused(classify_unresolved, {"fmaximum_num"}, **kw, header_calls=frozenset({"fminimum_num"})))
     expect("a HAL symbol the upstream runtime also defines refused",
            _refused(classify_unresolved, {"ffi_x"}, **{**kw, "upstream_runtime": {"ffi_x"}, "hal": {"ffi_x"}}))
     expect("a HAL symbol compiler_builtins also defines refused",
