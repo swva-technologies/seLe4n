@@ -470,6 +470,10 @@ MACHINERY_PINS = {
     # the witnesses, the reconciliation on planted rows and the walk over the
     # compiled IR from every kernel entry; it mints no declaration.
     ("SeLe4n/Testing/NoAllocationCensus.lean", "run_cmd"): 1,
+    # The loop-bound census.  One `run_cmd` -- the witnesses, the comparison on
+    # planted rows and the search over the compiled IR from every kernel entry;
+    # it mints no declaration.
+    ("SeLe4n/Testing/LoopBoundCensus.lean", "run_cmd"): 1,
     # WS-RR RR8.12 Cut C5: the scheduler-footprint census, decided over the
     # elaborated environment.  TWO `run_cmd`s and no minting: the census itself
     # (it derives the `LockKey` footprint family, reduces each member

@@ -278,10 +278,6 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
     (hBind : tcb'.schedContextBinding = tcb.schedContextBinding)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      tcb'.spaceSlotCap sl = some c → c.badge = some b →
-        tcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : tcb'.boundNotificationCode = tcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' := by
   have hAt : st'.objects[tid.toObjId]? = some (.tcb tcb') :=
@@ -291,8 +287,7 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     fun oid hNe => storeObject_objects_ne st st' tid.toObjId oid (.tcb tcb') hNe hObjInv hStore
   have hSched := storeObject_scheduler_eq st st' tid.toObjId (.tcb tcb') hStore
   exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind
-    hSlots hBnc
+    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
 
 -- ============================================================================
 -- §6  Notification-binding arms (`.tcbBindNotification`, `.tcbUnbindNotification`)
@@ -626,10 +621,6 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
     (hBind : tcb'.schedContextBinding = tcb.schedContextBinding)
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      tcb'.spaceSlotCap sl = some c → c.badge = some b →
-        tcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : tcb'.boundNotificationCode = tcb.boundNotificationCode := by rfl) :
     ipcInvariantFull { st with objects := st.objects.insert tid.toObjId (.tcb tcb') } := by
   have hAt := insertObjects_getElem_self st tid.toObjId (.tcb tcb') hObjInv
@@ -638,8 +629,7 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
         : SystemState).objects[oid]? = st.objects[oid]? :=
     fun oid hNe => insertObjects_getElem_ne st tid.toObjId (.tcb tcb') oid hNe hObjInv
   exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind
-    hSlots hBnc
+    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
 
 /-- Raw-insert form of the SchedContext-content bundle lever. -/
 theorem insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull
@@ -884,57 +874,37 @@ theorem cspaceDeleteSlotCore_shape
     storeObject_scheduler_eq st st' _ _ hS,
     storeObject_preserves_objects_invExt st st' _ _ hObjInv hS⟩
 
-/-- `cspaceDeleteSlotCore` preserves the whole bundle: removal shrinks the
-slots' contents, so the badge clause carries from the pre-state; a thread's
-emptied space slot moves no field the bundle reads. -/
+/-- **A CNode or a thread stored with its slots rewritten keeps the bundle**: a
+CNode is outside the bundle's read view, a thread's space slots are fields no
+conjunct reads, and every badge is a word (`capabilityBadgesWellFormed_holds`). -/
+theorem storeObject_slots_preserves_ipcInvariantFull {st st' : SystemState} {k : SeLe4n.ObjId}
+    {o o' : KernelObject} (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hPre : st.objects[k]? = some o)
+    (hKind : (∃ cn cn', o = .cnode cn ∧ o' = .cnode cn') ∨
+      ∃ t w, o = .tcb t ∧ o' = .tcb { t with spaceCaps := w })
+    (hS : storeObject k o' st = .ok ((), st')) : ipcInvariantFull st' := by
+  rcases hKind with ⟨cn, cn', rfl, rfl⟩ | ⟨t, w, rfl, rfl⟩
+  · have hAt := storeObject_objects_eq st st' _ _ hObjInv hS
+    have hNe : ∀ oid : SeLe4n.ObjId, oid ≠ k → st'.objects[oid]? = st.objects[oid]? :=
+      fun oid h => storeObject_objects_ne st st' _ oid _ h hObjInv hS
+    exact ipcInvariantFull_of_readViewAgreement
+      (ipcReadViewAgreement.of_single_inert_write hNe (by rw [hPre]; trivial) (by rw [hAt]; trivial))
+      (sameNotificationBindings.of_single_inert_write hNe
+        (by rw [hPre]; trivial) (by rw [hAt]; trivial))
+      (capabilityBadgesWellFormed_holds st') hInv
+  · exact storeObject_tcbFieldUpdate_preserves_ipcInvariantFull st st'
+      (SeLe4n.ThreadId.ofObjId k) t _ hObjInv hInv hPre hS rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+/-- `cspaceDeleteSlotCore` preserves the whole bundle: it empties one slot of a
+CNode or a thread. -/
 theorem cspaceDeleteSlotCore_preserves_ipcInvariantFull
     (st st' : SystemState) (addr : CSpaceAddr)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : cspaceDeleteSlotCore addr st = .ok ((), st')) :
     ipcInvariantFull st' := by
   rcases cspaceDeleteSlotCore_ok_cases hStep with ⟨cn, hPre, hS⟩ | ⟨t, hPre, hS⟩
-  case inr =>
-    -- A thread's space slot emptied: no field the bundle reads moves, and the
-    -- emptied thread holds no capability it did not.
-    exact storeObject_tcbFieldUpdate_preserves_ipcInvariantFull st st'
-      (SeLe4n.ThreadId.ofObjId addr.cnode) t (t.removeSpaceCap addr.slot) hObjInv hInv hPre hS
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      (fun _ _ _ h _ => .inl (TCB.spaceSlotCap_removeSpaceCap_back h))
-  have hAt := storeObject_objects_eq st st' _ _ hObjInv hS
-  have hNe : ∀ oid : SeLe4n.ObjId, oid ≠ addr.cnode → st'.objects[oid]? = st.objects[oid]? :=
-    fun oid h => storeObject_objects_ne st st' _ oid _ h hObjInv hS
-  have hSched := storeObject_scheduler_eq st st' _ _ hS
-  have hView := ipcReadViewAgreement.of_single_inert_write hNe
-    (by rw [hPre]; trivial) (by rw [hAt]; trivial)
-  have hCodes := sameNotificationBindings.of_single_inert_write hNe
-    (by rw [hPre]; trivial) (by rw [hAt]; trivial)
-  have hBack : ∀ (tid : SeLe4n.ThreadId) (tcb' : TCB),
-      st'.objects[tid.toObjId]? = some (.tcb tcb') →
-      ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧
-        tcb.ipcState = tcb'.ipcState ∧ tcb.schedContextBinding = tcb'.schedContextBinding := by
-    intro tid tcb' h
-    by_cases hK : tid.toObjId = addr.cnode
-    · rw [hK, hAt] at h
-      exact absurd (Option.some.inj h) (fun hx => KernelObject.noConfusion hx)
-    · rw [hNe _ hK] at h
-      exact ⟨tcb', h, rfl, rfl⟩
-  have hCap : capabilityBadgesWellFormed st' := by
-    intro oid cn' slot cap badge hCn hLk hB
-    by_cases hK : oid = addr.cnode
-    · rw [hK, hAt] at hCn
-      obtain rfl : KernelObject.cnode (cn.remove addr.slot) = cn' := Option.some.inj hCn
-      simp only [KernelObject.slotCap] at hLk
-      by_cases hSlot : addr.slot = slot
-      · rw [← hSlot, CNode.lookup_remove_eq_none cn addr.slot
-          (CNode.slotsUnique_holds cn)] at hLk
-        cases hLk
-      · rw [CNode.lookup_remove_ne cn addr.slot slot hSlot
-          (CNode.slotsUnique_holds cn)] at hLk
-        exact hInv.badgeWellFormed.2 addr.cnode (.cnode cn) slot cap badge (hK ▸ hPre) hLk hB
-    · rw [hNe _ hK] at hCn
-      exact hInv.badgeWellFormed.2 oid cn' slot cap badge hCn hLk hB
-  exact ipcInvariantFull_of_readViewAgreement hView hCodes
-    hCap hInv
+  · exact storeObject_slots_preserves_ipcInvariantFull hObjInv hInv hPre (.inl ⟨_, _, rfl, rfl⟩) hS
+  · exact storeObject_slots_preserves_ipcInvariantFull hObjInv hInv hPre (.inr ⟨_, _, rfl, rfl⟩) hS
 
 /-- **A step that rewrites only derivation state keeps the IPC bundle.**  The
 bundle reads no derivation tree and no link word: every object it reads through
@@ -965,6 +935,21 @@ theorem ipcInvariantFull_of_linkReach {st₀ st : SystemState} (hR : SystemState
     (hObjInv : st₀.objects.invExt) (hInv : ipcInvariantFull st₀) : ipcInvariantFull st :=
   ipcInvariantFull_of_agreeOffDerivationLinks (hR.agree hObjInv)
     hInv
+
+/-- **An exchange of two slots preserves the whole bundle**: two stores of a CNode
+or a thread with one slot refilled, then the tree and its links. -/
+theorem exchangeSlots_preserves_ipcInvariantFull {st : SystemState}
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) (a b : SlotRef) :
+    ipcInvariantFull (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed ipcInvariantFull ?_
+    (fun s t h => ipcInvariantFull_of_objects_eq (st := s) (st' := { s with cdt := t }) rfl h)
+    (fun _ _ hI h hR => ipcInvariantFull_of_agreeOffDerivationLinks (hR.agree hI) h) hObjInv a b hInv
+  intro s s' r o cap hI h hO hH _ hS
+  refine storeObject_slots_preserves_ipcInvariantFull hI h hO ?_ hS
+  cases o with
+  | cnode cn => exact .inl ⟨_, _, rfl, rfl⟩
+  | tcb t => exact .inr ⟨_, _, rfl, rfl⟩
+  | _ => simp [KernelObject.holdsSlots] at hH
 
 /-- `.cspaceDelete`: the core delete and the splice touch no IPC state. -/
 theorem cspaceDeleteSlot_preserves_ipcInvariantFull
@@ -1723,10 +1708,6 @@ theorem ipcInvariantFull_of_schedBindingRewrite
           tcb2.schedContextBinding.scId? ≠ some scId)) ∨
       (tcb'.schedContextBinding = .unbound ∧
         sc.boundThread = some tid ∧ sc'.boundThread = none))
-    (hSlots : ∀ (sl : SeLe4n.Slot) (c : Capability) (b : SeLe4n.Badge),
-      tcb'.spaceSlotCap sl = some c → c.badge = some b →
-        tcb.spaceSlotCap sl = some c ∨ badgeHeldIn st b :=
-      by intro _ _ _ h _; exact .inl h)
     (hBnc : tcb'.boundNotificationCode = tcb.boundNotificationCode := by rfl) :
     ipcInvariantFull st' := by
   have hNeIds : tid.toObjId ≠ scId.toObjId := by
@@ -1802,7 +1783,7 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       · rw [hFrame _ hT hS]
   have hAgree : donationReadAgreement st st' := by
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
-      replyStasherAgree_of_objectAgree hRA, ?_, ?_, ?_⟩
+      replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
       obtain ⟨ty, hy, h1, h2, h3, h4, h5, h6, h7, h8, _⟩ := hBwd oid tx hx
       exact ⟨ty, hy, h1, pendingMessageReadAgrees_of_eq h2, h3, h4, h5, h6, h7, h8⟩
@@ -1834,16 +1815,6 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       by_cases hS : oid = scId.toObjId
       · exact ⟨sc', by rw [hS]; exact hAtS⟩
       · exact ⟨x, (hScNe oid x hS).mpr hx⟩
-    · intro oid o' sl c b hO hL hB
-      by_cases hT : oid = tid.toObjId
-      · rw [hT, hAtT] at hO; cases hO
-        rcases hSlots sl c b hL hB with h | h
-        · exact ⟨oid, .tcb tcb, sl, c, by rw [hT]; exact hPreT, h, hB⟩
-        · exact h
-      · by_cases hS : oid = scId.toObjId
-        · rw [hS, hAtS] at hO; cases hO
-          exact ⟨oid, .schedContext sc, sl, c, by rw [hS]; exact hPreS, hL, hB⟩
-        · exact ⟨oid, o', sl, c, by rw [← hFrame oid hT hS]; exact hO, hL, hB⟩
     · intro oid
       by_cases hT : oid = tid.toObjId
       · rw [hT, hAtT, hPreT]
@@ -2348,7 +2319,7 @@ private theorem insertObjects_schedContextClear_preserves_ipcInvariantFull
   have hAgree : donationReadAgreement st
       { st with objects := st.objects.insert scObj (.schedContext sc') } := by
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
-      replyStasherAgree_of_objectAgree hRA, ?_, ?_, ?_⟩
+      replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
       exact ⟨tx, (hTcbEq oid tx).mp hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · intro oid ty hy
@@ -2364,11 +2335,6 @@ private theorem insertObjects_schedContextClear_preserves_ipcInvariantFull
       by_cases h : oid = scObj
       · exact ⟨sc', by rw [h]; exact hAt⟩
       · exact ⟨x, by rw [hNe oid h]; exact hx⟩
-    · intro oid o' sl c _ hO hL hB
-      by_cases h : oid = scObj
-      · rw [h, hAt] at hO; cases hO
-        exact ⟨oid, .schedContext sc, sl, c, by rw [h]; exact hPre, hL, hB⟩
-      · exact ⟨oid, o', sl, c, by rw [← hNe oid h]; exact hO, hL, hB⟩
     · intro oid
       by_cases h : oid = scObj
       · rw [h, hAt, hPre]; rfl
@@ -4902,7 +4868,7 @@ theorem pageTableUnmap_preserves_ipcInvariantFull (tableId : SeLe4n.ObjId)
 /-- **A thread slot's copy preserves the IPC bundle**: the delete touches no IPC
 state (`cspaceDeleteSlot_preserves_ipcInvariantFull`), the insert rewrites one
 thread's slot with a copy of the source slot's capability, whose badge that
-slot holds (`badgeHeldIn_of_lookupSlotCap`), and the edge writes links alone. -/
+slot holds, and the edge writes links alone. -/
 theorem threadSlotCopied_preserves_ipcInvariantFull {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId)
@@ -4918,11 +4884,6 @@ theorem threadSlotCopied_preserves_ipcInvariantFull {st : SystemState} {tid : Se
     rw [SystemState.updateTcb_eq_of_some hT']
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t' _ hI hD
       ((SystemState.getTcb?_eq_some_iff _ tid t').mp hT') rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      (fun _ c _ h hB => by
-        rcases TCB.spaceSlotCap_insertSpaceCap_back h with rfl | h'
-        · rw [TCB.spaceCopyOf_badge] at hB
-          exact .inr (badgeHeldIn_of_lookupSlotCap hCap hB)
-        · exact .inl h')
 
 /-- A slot set from a filled source keeps the thread stored: its slot then
 holds a capability, so the retire after the copy cannot take the thread. -/
@@ -5230,7 +5191,7 @@ theorem updateTcb_yieldWrite_preserves_ipcInvariantFull (st : SystemState)
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hObjInv hInv
       ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
       (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
-      (by intro sl c b h _; rw [e] at h; exact .inl h) (by rw [e] <;> rfl)
+      (by rw [e] <;> rfl)
 
 /-- A context rewritten keeping its bound thread keeps the bundle. -/
 theorem updateSchedContext_boundKept_preserves_ipcInvariantFull (st : SystemState)

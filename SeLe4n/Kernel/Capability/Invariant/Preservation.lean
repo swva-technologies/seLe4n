@@ -32,7 +32,7 @@ former file — and the original public API is preserved byte-for-byte:
 | `Preservation.Revoke`                     | the finalising delete and the revocation: bundle preservation |
 | `Preservation.ThreadSpaceCopy`            | setting a thread's space (`copyThreadSpaces`): each space slot's delete, copy and derivation edge |
 | `Preservation.Carve`                      | the untyped carve (`UntypedStage`, `untypedRetypeObject`): the carved object's store, the free-index write, the install and its `.retype` edge |
-| `Preservation.ZombieTermination`          | the delete loop on every state the capability invariants hold in: never its illegal exit (`deleteLoopK_legal`), its way down never binding (`deleteLoopK_depth_never_binds`), and a revocation it does not stop complete (`cspaceRevokeCdtFinalising_ok_childless`) |
+| `Preservation.ZombieTermination`          | the delete loop on every state the capability invariants hold in: never its illegal exit (`deleteLoopK_legal`), and a revocation it does not stop complete (`cspaceRevokeCdtFinalising_ok_childless`) |
 | `Preservation.MappingRecords`             | the finalising delete, the revocation and the zombie delete keep every live mapping recorded (`cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded`) |
 | `Preservation.SetSpaceMappingRecords`     | the thread-space set keeps every live mapping recorded (`copyThreadSpacesZombie_preserves_liveMappingsRecorded`): no thread's space slot records a mapping |
 

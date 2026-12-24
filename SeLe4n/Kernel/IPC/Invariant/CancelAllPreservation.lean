@@ -187,7 +187,6 @@ theorem cancelledEndpointWaiter_closes (f : TCB → TCB) (s1 : SystemState) (t :
     (hReply : (f x).replyObject = (endedWaiterTcb x).replyObject := by rfl)
     (hStash : (f x).pendingReceiveReply = (endedWaiterTcb x).pendingReceiveReply := by rfl)
     (hBind : (f x).schedContextBinding = (endedWaiterTcb x).schedContextBinding := by rfl)
-    (hSl : ∀ sl, (f x).spaceSlotCap sl = (endedWaiterTcb x).spaceSlotCap sl := by intro _; rfl)
     (hBnc : (f x).boundNotificationCode = (endedWaiterTcb x).boundNotificationCode := by rfl) :
     ipcInvariantFull (s1.updateTcb t f) := by
   have hG1 : s1.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1
@@ -219,8 +218,7 @@ theorem cancelledEndpointWaiter_closes (f : TCB → TCB) (s1 : SystemState) (t :
   have hFullClr : ipcInvariantFull (sRc.updateTcb t fun _ => f x) := by
     rw [SystemState.updateTcb_eq_of_some hRcG]
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull sRc t rc _ hIRc hFullRc
-      hRcAt hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind
-      (fun sl _ _ h _ => .inl ((hSl sl) ▸ h)) hBnc
+      hRcAt hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
   have hAgree : objectStoreAgrees (sRc.updateTcb t fun _ => f x)
       (s1.updateTcb t f) := by
     intro k
@@ -1293,6 +1291,15 @@ theorem cspaceDeleteSlotTeardown_preserves_finalisingDeleteBundle {ec : Concurre
     finaliseDestroyedCapabilities_preserves_schedContextLinkInvariant hI1
       (cspaceDeleteSlot_preserves_schedContextLinkInvariant h.1.2.1 h.2 hD) hF⟩
 
+/-- **An exchange of two slots keeps the bundle the delete carries.** -/
+theorem exchangeSlots_preserves_finalisingDeleteBundle {st : SystemState}
+    (h : finalisingDeleteBundle st) (a b : SlotRef) :
+    finalisingDeleteBundle (st.exchangeSlots a b) :=
+  ⟨⟨exchangeSlots_preserves_ipcInvariantFull h.1.2.1 h.1.1 a b,
+      SystemState.exchangeSlots_invExt h.1.2.1 a b,
+      exchangeSlots_keepsLentContextHeads h.1.2.1 h.1.2.2 a b⟩,
+    (SchedLinkFrame.exchangeSlots h.1.2.1 a b).preserves h.2⟩
+
 /-- `.cspaceDelete`: the finalising delete keeps the bundle it carries — the
 delete's own theorems, then the teardown's, then the finalisation's and the
 retire's. -/
@@ -1326,6 +1333,7 @@ theorem cspaceRevokeCdtFinalising_preserves_finalisingDeleteBundle
   cspaceRevokeCdtFinalising_closed finalisingDeleteBundle
     (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ hD)
     (fun d s hQ => finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_preserves_finalisingDeleteBundle hQ a b)
     h hStep
 
 /-- `.cspaceRevoke`: the finalising revocation preserves the IPC bundle. -/
@@ -1352,6 +1360,7 @@ theorem copyThreadSpacesZombie_preserves_ipcInvariantFull (ec : Concurrency.Core
     hR.closed finalisingDeleteBundle
       (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ hD)
       (fun d s hQ => finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_finalisingDeleteBundle hQ a b)
       ⟨⟨hInv, hObjInv, hW⟩, hL⟩
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
   · exact copyThreadSpaces_preserves_ipcInvariantFull ec st st' vtid cnSrc vrSrc cnData fhSrc hObjInv hInv
@@ -1362,7 +1371,7 @@ theorem copyThreadSpacesZombie_preserves_ipcInvariantFull (ec : Concurrency.Core
       hL'.budgets h2
 
 /-- `.cspaceDelete`: the zombie delete keeps the bundle the delete carries — a
-chain of finalising deletes and finalisations (`cspaceDeleteSlotZombie_closed`). -/
+chain of finalising deletes, finalisations and exchanges (`cspaceDeleteSlotZombie_closed`). -/
 theorem cspaceDeleteSlotZombie_preserves_finalisingDeleteBundle
     (ec : Concurrency.CoreId) (addr : CSpaceAddr) (st st' : SystemState)
     (h : finalisingDeleteBundle st)
@@ -1371,6 +1380,7 @@ theorem cspaceDeleteSlotZombie_preserves_finalisingDeleteBundle
   cspaceDeleteSlotZombie_closed finalisingDeleteBundle
     (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ hD)
     (fun d s hQ => finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_preserves_finalisingDeleteBundle hQ a b)
     h hStep
 
 /-- `.cspaceDelete`: the zombie delete preserves the IPC bundle. -/

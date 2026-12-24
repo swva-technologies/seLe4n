@@ -283,20 +283,24 @@ theorem untypedRecordsChild_iff (st : SystemState) (w x : SeLe4n.ObjId) :
   | some o =>
     cases o <;> simp [SystemState.getUntyped?, h, childListRecords_iff]
 
-/-- **The recorder among a slot's ancestors**, as a word (the id
-of the untyped, `0` for none): the slot's parent is read from its two parent link
-words, and the first ancestor whose capability names an untyped recording `x`
-gives the answer.  `fuel` bounds the climb; the kernel passes one more than the
-tree's edge bound.  Word reads only. -/
+/-- The most slots `recorderAbove` climbs before the store is searched instead: a
+fixed bound, so no derivation tree lengthens the climb. -/
+noncomputable def recorderClimb : Nat := 64
+
+/-- **The recorder among the slots a slot is reached from**, as a word (the id
+of the untyped, `0` for none): the climb follows each slot's previous link, which
+names the sibling before it or, for a first child, its parent, and the first of
+them whose capability names an untyped recording `x` gives the answer.  At most
+`fuel` slots, `recorderClimb` in the kernel.  Word reads only. -/
 def recorderAbove (st : SystemState) (x : SeLe4n.ObjId) :
     Nat → SeLe4n.ObjId → SeLe4n.Slot → UInt64
   | 0, _, _ => 0
   | n + 1, cnode, slot =>
-    let pc := st.slotLinkNodeWord cnode slot .parent
+    let pc := st.slotLinkNodeWord cnode slot .prev
     if pc = 0 then 0
     else
       let pn : SeLe4n.ObjId := ⟨pc⟩
-      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .parent⟩
+      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .prev⟩
       match st.slotCapAt ⟨pn, ps⟩ with
       | some k =>
         match k.target with
@@ -316,12 +320,21 @@ def recorderInStore (st : SystemState) (x : SeLe4n.ObjId) : UInt64 :=
       | _ => 0
 
 /-- **The untyped recording `x`**, read before the capability in slot `slot` of
-`cnode` is destroyed, as a word: the slot's ancestors first
-(`recorderAbove`), then the store (`recorderInStore`). -/
-@[inline] def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
+`cnode` is destroyed, as a word: the slots before and above it
+first (`recorderAbove`), then the store (`recorderInStore`). -/
+noncomputable def recorderWord (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
     (slot : SeLe4n.Slot) : UInt64 :=
-  let w := recorderAbove st x (st.cdt.edgeBound + 1) cnode slot
+  let w := recorderAbove st x recorderClimb cnode slot
   if w != 0 then w else recorderInStore st x
+
+/-- `recorderWord` with the bound as a literal, so the image holds no constant for
+it; `recorderClimb` is the one owner (`recorderWord_eq_literal`). -/
+@[inline] def recorderWordLiteral (st : SystemState) (x : SeLe4n.ObjId) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) : UInt64 :=
+  let w := recorderAbove st x 64 cnode slot
+  if w != 0 then w else recorderInStore st x
+
+@[csimp] theorem recorderWord_eq_literal : @recorderWord = @recorderWordLiteral := rfl
 
 theorem recorderAbove_spec (st : SystemState) (x : SeLe4n.ObjId) :
     ∀ (n : Nat) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot),
@@ -423,16 +436,16 @@ theorem recorderWord_spec (st : SystemState) (x cnode : SeLe4n.ObjId) (slot : Se
   unfold recorderWord
   dsimp only
   obtain ⟨hS1, hS0⟩ := recorderInStore_spec st x hInv
-  by_cases hA : recorderAbove st x (st.cdt.edgeBound + 1) cnode slot = 0
+  by_cases hA : recorderAbove st x recorderClimb cnode slot = 0
   · simp only [hA, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     refine ⟨fun hne => ?_, hS0⟩
     rcases hS1 with h | ⟨w, hw, hr⟩
     · exact absurd h hne
     · rw [hw]; simpa using hr
-  · simp only [show (recorderAbove st x (st.cdt.edgeBound + 1) cnode slot != 0) = true by
+  · simp only [show (recorderAbove st x recorderClimb cnode slot != 0) = true by
       simpa using hA, ↓reduceIte]
     refine ⟨fun _ => ?_, fun h => absurd h hA⟩
-    rcases recorderAbove_spec st x (st.cdt.edgeBound + 1) cnode slot with h | ⟨w, hw, hr⟩
+    rcases recorderAbove_spec st x recorderClimb cnode slot with h | ⟨w, hw, hr⟩
     · exact absurd h hA
     · rw [hw]; simpa using hr
 
@@ -476,8 +489,27 @@ theorem retirableAs_eq_true {st : SystemState} {x : SeLe4n.ObjId} {k : KernelObj
 the node is in the board's reserved range, so its retire is the line's
 (`retireIrqNode`, seL4's `deletedIRQHandler`), which writes no object, and the
 node is retirable. -/
-@[inline] def retirableIrqNode (st : SystemState) (l : UInt64) : Bool :=
+noncomputable def retirableIrqNode (st : SystemState) (l : UInt64) : Bool :=
   isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) && retirableKind st (irqNodeIdW l)
+
+/-- A line word's node is in the reserved range exactly when the board can have
+the line. -/
+theorem isIrqNodeObjId_irqNodeIdW (l : UInt64) :
+    isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) = decide (l < 320) := by
+  have h := l.toNat_lt
+  have hl : (l < 320) ↔ l.toNat < 320 := UInt64.lt_iff_toNat_lt
+  have hw : (irqNodeIdW l).toNat = (0x7006 + l.toNat) % 2 ^ 64 := UInt64.toNat_add _ _
+  rw [Bool.eq_iff_iff]
+  simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq, hw, hl, irqNodeIdBase,
+    show InterruptLineSet.capacity = 320 from rfl]
+  omega
+
+/-- `retirableIrqNode` as compiled: the range test on the line's word. -/
+@[inline] def retirableIrqNodeW (st : SystemState) (l : UInt64) : Bool :=
+  decide (l < 320) && retirableKind st (irqNodeIdW l)
+
+@[csimp] theorem retirableIrqNode_eq_w : @retirableIrqNode = @retirableIrqNodeW := by
+  funext st l; unfold retirableIrqNode retirableIrqNodeW; rw [isIrqNodeObjId_irqNodeIdW]
 
 /-- **The object the capability in slot `slot` of `cnode` takes with it**, as a
 word (the id of `x`, or `0` for none), read before the slot is emptied: the
@@ -579,6 +611,64 @@ theorem slotRetireTarget_of_empty {st : SystemState} {cnode : SeLe4n.ObjId}
     {slot : SeLe4n.Slot} (h : st.slotCapAt ⟨cnode, slot⟩ = none) :
     slotRetireTarget st cnode slot = 0 := by
   unfold slotRetireTarget; rw [h]
+
+/-- **What a nonzero retire word names**: the slot's capability names the
+target (`Capability.namedObject`: by `.object`, as a reply capability's reply,
+or as an ASID pool capability's pool object), and the capability is final as the
+store reads it (`SystemState.capIsFinal`). -/
+theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hT : slotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) ∧
+      st.capIsFinal cnode slot = true := by
+  unfold slotRetireTarget at hT ⊢
+  cases hL : st.slotCapAt ⟨cnode, slot⟩ with
+  | none => rw [hL] at hT; exact absurd rfl hT
+  | some c =>
+    rw [hL] at hT
+    dsimp only at hT ⊢
+    cases hTg : c.target with
+    | object x =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | replyCap r =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
+    | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
+    | asidPool _ =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
+    | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
+    | irqHandler l =>
+      rw [hTg] at hT
+      dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc]
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
+      · exact absurd rfl hT
 
 /-- **The kind a final delete retires is the kind its capability names**, as
 seL4's `finaliseCap` dispatches on the capability's type: the target was named

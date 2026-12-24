@@ -667,7 +667,9 @@ theorem cspaceDeleteSlotZombie {ec : CoreId} {addr : CSpaceAddr} {st st' : Syste
     QueueLabelsFrame st st' :=
   cspaceDeleteSlotZombie_closed (QueueLabelsFrame st)
     (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv) h
+    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+    (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
+    (refl hInv) h
 
 theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : SystemState}
     (hInv : st.objects.invExt)
@@ -675,7 +677,9 @@ theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : Sy
     QueueLabelsFrame st st' :=
   cspaceRevokeCdtFinalising_closed (QueueLabelsFrame st)
     (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv) h
+    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+    (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
+    (refl hInv) h
 
 theorem threadSlotSet (ec : CoreId) {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
@@ -701,7 +705,9 @@ theorem copyThreadSpacesZombie (ec : CoreId) {st st' : SystemState} {vtid : SeLe
   have hChain : ∀ s, FinalisingDeleteChain ec st s → QueueLabelsFrame st s := fun _ hR =>
     hR.closed (QueueLabelsFrame st)
       (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-      (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv)
+      (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+      (fun a b _ F _ _ => F.andThen fun hI => of_frame (RecordsFrame.exchangeSlots hI a b))
+      (refl hInv)
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
   · exact copyThreadSpaces ec hInv h1
   · exact hChain _ hR

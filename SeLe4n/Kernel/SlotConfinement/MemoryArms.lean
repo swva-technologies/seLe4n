@@ -507,8 +507,8 @@ theorem cspaceDeleteSlotFinalising_confinedToCores
 
 /-- WS-ZA ZA5.4 part 26: **the live `.cspaceDelete` arm, the zombie delete,
 writes only the cores `cspaceDeleteSlotFinalisingCores` names**: when its slot
-retires nothing, or an object holding no capability (`zombieSlotClass` is `0`),
-it is the one finalising delete (`cspaceDeleteSlotZombie_of_class_zero`); a CNode
+retires nothing, or an object holding no capability (`zombieSlotClass` is `leaf`),
+it is the one finalising delete (`cspaceDeleteSlotZombie_of_leaf`); a CNode
 or a thread names every core. -/
 theorem cspaceDeleteSlotZombie_confinedToCores
     (executingCore : CoreId) (addr : CSpaceAddr) (st st' : SystemState)
@@ -516,7 +516,7 @@ theorem cspaceDeleteSlotZombie_confinedToCores
     (hStep : cspaceDeleteSlotZombie executingCore addr st = .ok ((), st')) :
     observableSlotsConfinedToCores st st' (cspaceDeleteSlotFinalisingCores st addr) := by
   rcases cspaceDeleteSlotFinalisingCores_cases st addr with hC | hC
-  · rw [cspaceDeleteSlotZombie_of_class_zero (zombieSlotClass_eq_zero_of_cores_nil hC)] at hStep
+  · rw [cspaceDeleteSlotZombie_of_leaf (zombieSlotClass_leaf_of_cores_nil hC)] at hStep
     exact cspaceDeleteSlotFinalising_confinedToCores executingCore addr st st' hInv hStep
   · rw [hC]; exact observableSlotsConfinedToCores_allCores st st'
 
@@ -591,7 +591,7 @@ its old CSpace root names nothing holding a capability, so it is the plain
 space change; otherwise every core, since the zombie loop's finalisations wake
 the waiters they cancel on their own cores, as the zombie delete does. -/
 noncomputable def copyThreadSpacesZombieCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) : List CoreId :=
-  if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot vtid.val.toObjId TCB.cspaceRootSlot = 0
+  if zombieSlotClass st vtid.val.toObjId TCB.cspaceRootSlot = .leaf
   then [] else Concurrency.allCores
 
 /-- WS-ZA ZA5.4 part 26: **the live `.tcbSetSpace` arm, through the zombie

@@ -98,7 +98,8 @@ theorem copyThreadSpacesZombie_kernelRecordsSound (ec : Concurrency.CoreId) {st 
   have hChain : ∀ s, FinalisingDeleteChain ec st s → deleteRecordsCarried s := fun _ hR =>
     hR.closed deleteRecordsCarried
       (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_deleteRecordsCarried hQ hD)
-      (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ) h
+      (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ)
+      (fun a b _ hQ _ _ => exchangeSlots_deleteRecordsCarried hQ a b) h
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
   · exact copyThreadSpaces_kernelRecordsSound ec h.1 h.2.1 h1
   · exact (hChain _ hR).1

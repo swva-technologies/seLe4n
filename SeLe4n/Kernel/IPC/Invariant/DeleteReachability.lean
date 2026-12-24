@@ -268,6 +268,16 @@ theorem cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : st.o
   · exact storeObject hInv hS (by rw [hO]; rfl)
   · exact storeObject hInv hS (by rw [hO]; rfl)
 
+/-- An exchange of two slots: two slot-holding objects refilled, the tree, then
+links. -/
+theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    ReachLinkFrame st (st.exchangeSlots a b) :=
+  SystemState.exchangeSlots_closed (ReachLinkFrame st)
+    (fun s s' r o cap hI F hO _ _ hS =>
+      F.trans (storeObject hI hS (by rw [hO]; cases o <;> rfl)))
+    (fun s t F => F.trans (of_objects_eq (st := s) (st' := { s with cdt := t }) rfl rfl))
+    (fun _ _ hI F hR => F.trans (linkReach hR hI)) hInv a b (.refl st)
+
 /-- The page teardown after a final delete writes VSpace roots and page-table
 entries alone. -/
 theorem finaliseDestroyedCapabilities {ec : CoreId} {named : List SeLe4n.ObjId}
@@ -343,6 +353,14 @@ theorem cspaceDeleteSlotTeardown_preserves_reachableDeleteBundle {ec : CoreId}
   exact ⟨ipcReachable_of_bundle hB (((ReachLinkFrame.cspaceDeleteSlot h.2.1.2.1 hD).trans
     (ReachLinkFrame.finaliseDestroyedCapabilities hI1 hF)).preserves h.1.reachQueueInvariant), hB⟩
 
+/-- **An exchange of two slots keeps the reachable state and the bundle.** -/
+theorem exchangeSlots_preserves_reachableDeleteBundle {st : SystemState}
+    (h : reachableDeleteBundle st) (a b : SlotRef) :
+    reachableDeleteBundle (st.exchangeSlots a b) :=
+  have hB := exchangeSlots_preserves_finalisingDeleteBundle h.2 a b
+  ⟨ipcReachable_of_bundle hB
+    ((ReachLinkFrame.exchangeSlots h.2.1.2.1 a b).preserves h.1.reachQueueInvariant), hB⟩
+
 /-- `.cspaceDelete`: **the finalising delete keeps the reachable state and the
 bundle** — the slot delete's and the teardown's, then the finalisation's and
 the retire's. -/
@@ -363,6 +381,7 @@ theorem cspaceRevokeCdtFinalising_preserves_reachableDeleteBundle (ec : CoreId)
   cspaceRevokeCdtFinalising_closed reachableDeleteBundle
     (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ hD)
     (fun d s hQ => finaliseFinalObject_preserves_reachableDeleteBundle d s hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_preserves_reachableDeleteBundle hQ a b)
     h hStep
 
 /-- `.cspaceDelete`: **the zombie delete keeps the reachable state and the
@@ -374,6 +393,7 @@ theorem cspaceDeleteSlotZombie_preserves_reachableDeleteBundle (ec : CoreId)
   cspaceDeleteSlotZombie_closed reachableDeleteBundle
     (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ hD)
     (fun d s hQ => finaliseFinalObject_preserves_reachableDeleteBundle d s hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_preserves_reachableDeleteBundle hQ a b)
     h hStep
 
 -- ============================================================================
@@ -425,7 +445,8 @@ theorem copyThreadSpacesZombie_preserves_ipcReachable (ec : CoreId) {st st' : Sy
   have hChain : ∀ s, FinalisingDeleteChain ec st s → reachableDeleteBundle s := fun _ hR =>
     hR.closed reachableDeleteBundle
       (fun c s s' hQ hD => cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ hD)
-      (fun d s hQ => finaliseFinalObject_preserves_reachableDeleteBundle d s hQ) h
+      (fun d s hQ => finaliseFinalObject_preserves_reachableDeleteBundle d s hQ)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_reachableDeleteBundle hQ a b) h
   have step : ∀ s, reachableDeleteBundle s → copyThreadSpaces ec s vtid cnSrc vrSrc cnData fhSrc = .ok st' →
       ipcReachable st' ∧ schedContextLinkInvariant st' := fun s hs hC =>
     ⟨copyThreadSpaces_preserves_ipcReachable ec hs.1 hC,

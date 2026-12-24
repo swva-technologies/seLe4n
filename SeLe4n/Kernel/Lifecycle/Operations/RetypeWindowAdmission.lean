@@ -217,9 +217,7 @@ theorem cdtAddChild_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (p c 
     RetypeTablesGrow.of_objects_eq (s' := s.modifyCdt (·.addEdge p c op)) hInv rfl rfl 0
   unfold SystemState.cdtAddChild SystemState.linkAddChild
   dsimp only
-  split
-  · exact (((h0.link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _
-  · exact ((((h0.link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _
+  split <;> exact (((h0.link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _).link _ _ _ _ _
 
 /-- The scrub writes memory, not the machine's address width. -/
 theorem CarveRequest.scrub_physicalAddressWidth (st : SystemState) (ut : UntypedObject) (idx : Nat)
@@ -340,15 +338,10 @@ theorem hasCdtChildren_cdtAddChild {s : SystemState} (hInv : s.objects.invExt) {
       (t.setSlotLinkWords o sl f a b).objects.invExt ∧ (t.setSlotLinkWords o sl f a b).slotInObject p :=
     fun t o sl f a b ht hpt => ⟨SystemState.setSlotLinkWords_invExt ht o sl f a b,
       (SystemState.slotInObject_setSlotLinkWords ht o sl f a b p).mpr hpt⟩
-  have q1 := step _ c.cnode c.slot .parent p.cnode.word p.slot.word h0 hParentIn
-  have q2 := step _ c.cnode c.slot .next (s0.slotLinkNodeWord p.cnode p.slot .firstChild)
-    (s0.slotLinkSlotWord p.cnode p.slot .firstChild) q1.1 q1.2
-  have q3 := step _ c.cnode c.slot .prev 0 0 q2.1 q2.2
-  split
-  · exact key _ q3.1 q3.2
-  · apply key
-    · exact (step _ _ _ _ _ _ q3.1 q3.2).1
-    · exact (step _ _ _ _ _ _ q3.1 q3.2).2
+  have q := fun xc xs => step _ c.cnode c.slot .next xc xs h0 hParentIn
+  have q' := fun xc xs => step _ c.cnode c.slot .prev p.cnode.word p.slot.word (q xc xs).1 (q xc xs).2
+  split <;> exact key _ (step _ _ _ _ _ _ (q' _ _).1 (q' _ _).2).1
+    (step _ _ _ _ _ _ (q' _ _).1 (q' _ _).2).2
 
 /-- **A carve's writes, step by step**: the untyped's record, the new object,
 the invoked capability's free index, the scrub, the destination's capability

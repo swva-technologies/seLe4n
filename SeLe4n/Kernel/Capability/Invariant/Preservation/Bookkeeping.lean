@@ -505,6 +505,18 @@ theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt64) (st : 
   have hF := finaliseFinalObject_frame target st hInv
   ⟨hF.invExt, hF.bookkeepingAgrees hB⟩
 
+/-- **An exchange of two slots keeps the agreement**: it stores over live objects,
+then writes the tree and its links. -/
+theorem exchangeSlots_preserves_bookkeepingAgrees {st : SystemState} (hInv : st.objects.invExt)
+    (hB : st.bookkeepingAgrees) (a b : SlotRef) :
+    (st.exchangeSlots a b).objects.invExt ∧ (st.exchangeSlots a b).bookkeepingAgrees :=
+  ⟨SystemState.exchangeSlots_invExt hInv a b,
+    SystemState.exchangeSlots_closed SystemState.bookkeepingAgrees
+      (fun _ _ _ _ _ hI h hO _ _ hS => storeObject_preserves_bookkeepingAgrees_of_some h hI hS hO)
+      (fun _ _ h => h.of_objects_ghosts rfl
+        ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, .of_objects_eq rfl⟩)
+      (fun _ _ hI h hR => hR.bookkeepingAgrees hI h) hInv a b hB⟩
+
 /-- **The finalising revocation keeps the agreement**: a run of finalising
 deletes and finalisations. -/
 theorem cspaceRevokeCdtFinalising_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
@@ -513,7 +525,8 @@ theorem cspaceRevokeCdtFinalising_preserves_bookkeepingAgrees (ec : Concurrency.
     st'.bookkeepingAgrees :=
   (cspaceRevokeCdtFinalising_closed (fun s => s.objects.invExt ∧ s.bookkeepingAgrees)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees ec hQ.1 hQ.2 hD)
-    (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2) ⟨hInv, hB⟩ h).2
+    (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_bookkeepingAgrees hQ.1 hQ.2 a b) ⟨hInv, hB⟩ h).2
 
 /-- **The zombie delete keeps the agreement**: a chain of finalising deletes and
 finalisations. -/
@@ -523,7 +536,8 @@ theorem cspaceDeleteSlotZombie_preserves_bookkeepingAgrees (ec : Concurrency.Cor
     st'.bookkeepingAgrees :=
   (cspaceDeleteSlotZombie_closed (fun s => s.objects.invExt ∧ s.bookkeepingAgrees)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees ec hQ.1 hQ.2 hD)
-    (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2) ⟨hInv, hB⟩ h).2
+    (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_bookkeepingAgrees hQ.1 hQ.2 a b) ⟨hInv, hB⟩ h).2
 
 /-! ### The thread-space set -/
 
@@ -584,10 +598,12 @@ theorem copyThreadSpacesZombie_preserves_bookkeepingAgrees (ec : Concurrency.Cor
   · exact (hR.closed (fun s => s.objects.invExt ∧ s.bookkeepingAgrees)
       (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees ec hQ.1 hQ.2 hD)
       (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_bookkeepingAgrees hQ.1 hQ.2 a b)
       ⟨hInv, hB⟩).2
   · have hC := hR.closed (fun s => s.objects.invExt ∧ s.bookkeepingAgrees)
       (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees ec hQ.1 hQ.2 hD)
-      (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2) ⟨hInv, hB⟩
+      (fun t s hQ => finaliseFinalObject_preserves_bookkeepingAgrees t s hQ.1 hQ.2)
+      (fun a b _ hQ _ _ => exchangeSlots_preserves_bookkeepingAgrees hQ.1 hQ.2 a b) ⟨hInv, hB⟩
     exact (copyThreadSpaces_preserves_bookkeepingAgrees ec hC.1 hC.2 h2).2
 
 end SeLe4n.Kernel

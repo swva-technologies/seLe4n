@@ -1033,7 +1033,8 @@ theorem cspaceRevokeCdtFinalising_readyKeptStage {S : SeLe4n.ThreadId → Prop} 
   (cspaceRevokeCdtFinalising_closed (fun s => SystemState.RunQueueEntryStage st s ∧
       readyKeptStage S st s)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ) (readyEntry_refl st) h).2
+    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
+    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h).2
 
 theorem copyThreadSpacesZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
     {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr}
@@ -1042,6 +1043,7 @@ theorem copyThreadSpacesZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec
       readyKeptStage S st s)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
     (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
+    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b))
     (fun _ _ hQ hS => readyEntry_stage hQ (copyThreadSpaces_runQueueStage hS))
     (readyEntry_refl st) h).2
 
@@ -1053,7 +1055,8 @@ theorem cspaceDeleteSlotZombie_readyEntry {S : SeLe4n.ThreadId → Prop} {ec : C
   cspaceDeleteSlotZombie_closed (fun s => SystemState.RunQueueEntryStage st s ∧
       readyKeptStage S st s)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ) (readyEntry_refl st) h
+    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
+    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h
 
 theorem cspaceDeleteSlotZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec : CoreId}
     {addr : CSpaceAddr} {st st' : SystemState}
@@ -1061,7 +1064,8 @@ theorem cspaceDeleteSlotZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec
   (cspaceDeleteSlotZombie_closed (fun s => SystemState.RunQueueEntryStage st s ∧
       readyKeptStage S st s)
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_readyEntry hQ hD)
-    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ) (readyEntry_refl st) h).2
+    (fun _ _ hQ => finaliseFinalObject_readyEntry _ hQ)
+    (fun a b s hQ _ _ => readyEntry_stage hQ (exchangeSlots_runQueueStage s a b)) (readyEntry_refl st) h).2
 
 /-! ### The dispatch -/
 

@@ -15,6 +15,43 @@ kernel code, Lean or Rust behaviour changes.
   v0.37.77 had registered: two debt rows, the workstream row, the context
   section and the roadmap row. They are back, updated to this plan.
 
+## v0.37.178 — A bound for every loop of a delete (WS-SX SX53.3)
+
+A delete call's work no longer grows with what the caller built, and a new check
+keeps other kernel loops from doing so unseen.
+
+- **The delete loop works on one slot a step.** Deleting a CNode that holds the
+  last capability to another CNode went down the whole nesting again for every
+  slot it emptied, and the way down was not counted, so one call's time grew
+  with the length of the chain. A step now goes down through at most eight
+  objects; below that it exchanges the two slots' capabilities, as seL4's
+  `reduceZombie` does (`capSwapForDelete`), which brings the inner object to the
+  top (`deleteUnitAt`). A call runs at most 100 steps before it stops and
+  restarts. Every step lowers a well-founded measure (`deleteUnit_lower`), and
+  the loop's stuck exit is unreachable where the capability invariants hold
+  (`deleteLoopK_legal`).
+- **Visible behaviour, as seL4's.** Objects nested deeper than eight, or on a
+  cycle, may be left holding their own last capability until their untyped is
+  revoked, where the old loop emptied and retired them all.
+- **Derivation links change in constant time.** A slot's links name its last
+  child, first child, next and previous sibling, and the two ends of a child
+  run name the parent, so splicing out a slot with many children, moving it, or
+  exchanging it with another writes a fixed number of links
+  (`DerivationLinks.lean`, `DerivationExchange.lean`, `SlotExchange.lean`).
+  Each of these used to rewrite the parent link of every child.
+- **Every loop states its bound.** `SeLe4n.Testing.LoopBoundCensus`, in Tier 1,
+  finds each loop of the compiled kernel as a cycle of its call graph and fails
+  unless `LoopBounds` says what bounds it. 145 loops are listed; 34 have a length
+  a user program sets and are registered debt, to be fixed next.
+- **Tests.** Chains of 4, 64 and 400 nested CNodes are deleted with a fixed
+  number of objects changed per step, and families of 2, 40 and 900 derived
+  capabilities are spliced, moved and exchanged with a fixed number of links
+  written.
+- **Allocation census.** Possible big numbers fall 825 to 718 and no row grows;
+  the slot exchange and the test for an interrupt's node work on words
+  (`exchangeSlotsW`, `retirableIrqNodeW`), proven equal to their
+  specifications.
+
 ## v0.37.177 — Budgets, periods and times as machine words (WS-SX SX53.3)
 
 Every time the scheduler keeps or computes is a machine word: the clock, a

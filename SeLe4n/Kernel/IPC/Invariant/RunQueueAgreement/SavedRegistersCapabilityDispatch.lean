@@ -1590,9 +1590,11 @@ theorem copyThreadSpacesZombie_savedRegsKeptOffCore {e ec : CoreId} {st st' : Sy
       · exact (w d hd).1 x
       · exact (w d hd).2 x
   · exact (hR.closed (finaliseCensusChain e st) (fun _ _ _ hQ hD => hQ.delete B hD)
-      (fun d _ hQ => hQ.finalise B d) (.start hB)).2.2
+      (fun d _ hQ => hQ.finalise B d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB)).2.2
   · have Q := hR.closed (finaliseCensusChain e st) (fun _ _ _ hQ hD => hQ.delete B hD)
-      (fun d _ hQ => hQ.finalise B d) (.start hB)
+      (fun d _ hQ => hQ.finalise B d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB)
     have C := (copyThreadSpaces_stepCovers e ec s st' vtid cnSrc vrSrc cnData fhSrc Q.1.2.1.2.1
       Q.1.2.1.1 Q.1.2.2 h2).1
     exact savedRegsKeptOffCore_extend Q.2.2 C (stepCovers_trans Q.1.1 C)
@@ -1624,7 +1626,8 @@ theorem irqHandlerSetNotification_savedRegsKeptOffCore {e ec : CoreId} {line : N
     savedRegsKeptOffCore e st st' := by
   obtain ⟨-, st1, -, -, -, hZ, hC⟩ := irqHandlerSetNotification_ok hB.1.2.1 h
   have Q := cspaceDeleteSlotZombie_closed (finaliseCensusChain e st)
-    (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d) (.start hB) hZ
+    (fun _ _ _ hQ hD => hQ.delete B hD) (fun d _ hQ => hQ.finalise B d)
+      (fun a b _ hQ _ _ => hQ.exchange a b) (.start hB) hZ
   have hInv1 : st1.objects.invExt := (cspaceDeleteSlotZombie_stepCovers e ec _ st st1 hB hZ).2
   have C : stepCovers e st1 st' :=
     ((cspaceCopy_keyFrame _ _ _ _ _ hInv1 hC).stepCoversInv

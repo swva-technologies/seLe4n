@@ -156,7 +156,7 @@ theorem ipcInvariantFull_of_serverForgotten (st st' : SystemState) (key : SeLe4n
       (ipcInvariantCoreNonDonation_of_exceptDonationOwner
         (ipcInvariantFullExceptDonationOwner_of_full default hInv))
       (fun s k hk _ _ => hNT s k hk) (fun s sc h => ⟨sc, (hSc s sc).mpr h⟩)
-      (fun s tx h => ?_) (fun s ty h => ?_) ?_ ?_ ?_ ?_
+      (fun s tx h => ?_) (fun s ty h => ?_) ?_ ?_ ?_
     · obtain ⟨ty, hy, hp⟩ := hBk h
       obtain ⟨-, -, -, e4, e5, e6, e7, e8, -⟩ := hp.fields
       exact ⟨ty, hy, hp.forgotten hB, by rw [e8]; exact pendingMessageReadAgrees_refl _,
@@ -165,10 +165,6 @@ theorem ipcInvariantFull_of_serverForgotten (st st' : SystemState) (key : SeLe4n
       obtain ⟨-, -, -, e4, e5, e6, e7, e8, -⟩ := hp.fields
       exact ⟨tx, hx, hp.forgotten hB, by rw [e8]; exact pendingMessageReadAgrees_refl _,
         e4, e5, e6, e7⟩
-    · refine badgedSlotsBack.of_slotCap_back fun oid o' h => ?_
-      by_cases hEq : oid = key
-      · subst hEq; rw [hAt] at h; cases h; exact ⟨_, hPre, rfl⟩
-      · rw [hFrame oid hEq] at h; exact ⟨o', h, rfl⟩
     · intro t1 t2 tcb1 tcb2 s1 s2 h1 h2 hB1 hB2
       obtain ⟨y1, hy1, p1⟩ := hBk h1
       obtain ⟨y2, hy2, p2⟩ := hBk h2
