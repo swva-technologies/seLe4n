@@ -5850,7 +5850,8 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_g
 run_check "INVARIANT" rg -n '^theorem pageTableMap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n -U '^          if args\.vaddr\.inUserWindow && !Architecture\.asidTranslationReady st args\.asid args\.vaddr then\n            Architecture\.asidWalkRefused st args\.asid args\.vaddr\n          else vspaceMapFromFrameCap tid executingCore args st$' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U 'def mapWalkRefused [^\n]*\n[^\n]*\n([ \t]*\n)*  if root\.tableBase\.isNone \|\| !VSpaceRoot\.slotPresentInW 1 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 39\)\)\n  else if !VSpaceRoot\.slotPresentInW 2 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 30\)\)\n  else if !VSpaceRoot\.slotPresentInW 3 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 21\)\)\n' SeLe4n/Kernel/Architecture/VSpace.lean
+run_check "INVARIANT" rg -n -U '^def mapWalkRefused [^\n]*\n[^\n]*\n  let t1 := rootTableWordW st rootId \(PageTableSlot\.indexOfW 1 vaddr\)\n  if t1 == 0 then \.error mapWalkMissingLevelOne\n  else\n    let t2 := nextTableWordW st t1 \(PageTableSlot\.indexOfW 2 vaddr\)\n    if t2 == 0 then \.error mapWalkMissingLevelTwo\n    else if nextTableWordW st t2 \(PageTableSlot\.indexOfW 3 vaddr\) == 0 then\n      \.error mapWalkMissingLevelThree\n' SeLe4n/Kernel/Architecture/VSpace.lean
+run_check "INVARIANT" rg -n -U '^@\[noinline\] def mapWalkMissingLevelOne : KernelError := \.failedLookup false \(\.missingCapability 39\)\n(\n|/--[^\n]*\n)*@\[noinline\] def mapWalkMissingLevelTwo : KernelError := \.failedLookup false \(\.missingCapability 30\)\n(\n|/--[^\n]*\n)*@\[noinline\] def mapWalkMissingLevelThree : KernelError :=\n  \.failedLookup false \(\.missingCapability 21\)\n' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^theorem mapWalkRefusal_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^@\[simp\] theorem mapWalkRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^@\[simp\] theorem asidWalkRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
@@ -14366,7 +14367,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def embedde
 # retype.  The carve is the one runtime builder, and it builds each of the three
 # with the child id it stores it at -- by construction, so there is nothing to
 # refuse.  Mutation: build the carved TCB with the sentinel tid.
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem CarveRequest\.object_embeddedIdentityMatches[^\n]*(\n([ \t][^\n]*)?)*\(req\.object untypedId childId ut idx\)\.embeddedIdentityMatches childId = true" SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem CarveRequest\.object_embeddedIdentityMatches[^\n]*(\n([ \t][^\n]*)?)*\(req\.object childId ut idx\)\.embeddedIdentityMatches childId = true" SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean'
 # The boot's check and the shared predicate are ONE question, said by a theorem
 # rather than suggested by a shared spelling.
 run_check "INVARIANT" rg -n '^theorem embeddedIdentitiesMatchSlots_iff ' SeLe4n/Platform/Boot.lean
