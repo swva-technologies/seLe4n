@@ -517,7 +517,7 @@ opaque ffiShootdownPublishCommit : (len : UInt64) → (gen : UInt64) → BaseIO 
     Rust: `ffi_syscall_return_frame` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_syscall_return_frame"]
 opaque ffiSyscallReturnFrame :
-    (x0 x1 x2 x3 x4 x5 : UInt64) → BaseIO Unit
+    (x0 x1 x2 x3 x4 x5 : UInt64) → BaseIO Unit := fun _ _ _ _ _ _ => pure ()
 
 -- ============================================================================
 -- AG7-A-iii: MMIO FFI declarations

@@ -1897,7 +1897,7 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     SchedContextOps.schedContextBindPerform_of_donateAdmitted st vScId vThreadId hA
   rw [hEq]
   try dsimp only
-  rw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
+  erw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
     vThreadId.val tcb _ hObjInv hT]
   try dsimp only
   have hFree : sc.boundThread = none := by

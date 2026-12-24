@@ -414,7 +414,7 @@ theorem storeObject_offSchedulerAgrees_of_agree {s1 s2 r1 r2 : SystemState}
       · exact hRel.objectIndexSet
       · simp only [SeLe4n.Erased.out_mk]; exact congrArg (·.insert id) hRel.objectIndexSet
     · rw [storeKeepsKind_of_getObjectType? (hRel.objects.getObjectType? id)]
-      simp only [hRel.lifecycle, KernelObject.objectType]
+      simp only [hRel.lifecycle, KernelObject.objectType] <;> rfl
     · exact hRel.asidPools
 
 /-- Recording a Reply's stasher keeps two states that agree off the scheduler in

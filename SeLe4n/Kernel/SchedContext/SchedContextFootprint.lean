@@ -279,7 +279,7 @@ theorem schedContextBindPerform_replenishQueueOnCore_ne (st : SystemState)
   dsimp only
   rw [SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ c (by
       rw [determineTargetCore_congr st _ vThreadId.val (by
-        rw [SystemState.updateTcb_getTcb?_self _ _ _
+        erw [SystemState.updateTcb_getTcb?_self _ _ _
             (SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hObjInv),
           SystemState.rewriteObject_schedContext_getTcb? st _ _ _ hObjInv, hTcb]
         rfl)]
@@ -293,8 +293,9 @@ theorem schedContextBindPerform_replenishQueueOnCore_ne (st : SystemState)
       SystemState.runEnqueueOnCore_scheduler]
     split <;> simp only [SchedulerState.setRunQueueOnCore_replenishQueueOnCore,
       SchedulerState.setRunQueueEndsOnCore_replenishQueueOnCore,
-      SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
-  · simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
+      SystemState.updateTcb_scheduler] <;> erw [SystemState.rewriteObject_scheduler]
+  · simp only [SystemState.updateTcb_scheduler]
+    erw [SystemState.rewriteObject_scheduler]
 
 /-- ...and so does the bind, whose ok-state is the perform under the guard. -/
 theorem schedContextBind_replenishQueueOnCore_ne (st st' : SystemState)
@@ -415,7 +416,7 @@ theorem schedContextUnbind_replenishQueueOnCore_ne_of_link (st st' : SystemState
       | some tcb =>
         simp only [hTcb] at h
         rw [Except.ok.injEq, Prod.mk.injEq] at h
-        rw [← h.2, markKeyChangeFor_replenishQueueOnCore, markCandidacyGainFor_replenishQueueOnCore,
+        erw [← h.2, markKeyChangeFor_replenishQueueOnCore, markCandidacyGainFor_replenishQueueOnCore,
           SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _ (by
             rw [SystemState.releaseCoreOf_of_runLinks
                 (SchedContextOps.schedContextUnbindQueueStage_objectsAgreeOffRunLinks _ _ _ _ _),
@@ -430,7 +431,7 @@ theorem schedContextUnbind_replenishQueueOnCore_ne_of_link (st st' : SystemState
       | none =>
         simp only [hTcb] at h
         rw [Except.ok.injEq, Prod.mk.injEq] at h
-        rw [← h.2, SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _
+        erw [← h.2, SchedContextOps.purgeReplenishment_replenishQueueOnCore_ne _ _ _
           (hLink _ rfl { sc with boundThreadCode := 0, isActive := false }
             rfl _), SystemState.rewriteObject_scheduler]
 

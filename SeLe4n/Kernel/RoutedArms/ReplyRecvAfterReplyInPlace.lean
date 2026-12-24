@@ -434,7 +434,7 @@ theorem replyRecvEntryLookupOkW_eq (decoded : SyscallDecodeResult) (tid : SeLe4n
   rw [replyRecvSlotK_eq tid, hSid]
   unfold syscallOperandLookup syscallExtraCapCount
   dsimp only [syscallReceivesOnCap]
-  rw [show (if true = true then 0 else decoded.msgInfo.extraCaps) = 0 from rfl,
+  erw [show (if true = true then 0 else decoded.msgInfo.extraCaps) = 0 from rfl,
     callerExtraCapsFault?_zero]
   cases hR : syscallResolveCap (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr) st with
   | error e => cases e <;> rfl
@@ -480,7 +480,7 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
     cases w with
     | true =>
       unfold replyLookupRefusal
-      dsimp only
+      dsimp -failIfUnchanged only
       cases lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) decoded.replyCPtr) s with
       | ok _ => rfl
       | error lf' =>
@@ -489,7 +489,7 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
         rfl
     | false =>
       unfold replyLookupRefusal
-      dsimp only
+      dsimp -failIfUnchanged only
       cases lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) decoded.replyCPtr) s with
       | ok _ => rfl
       | error lf' =>
@@ -502,7 +502,7 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
           rfl
   | _ =>
     unfold replyLookupRefusal
-    dsimp only
+    dsimp -failIfUnchanged only
     cases lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) decoded.replyCPtr) s with
     | ok _ => rfl
     | error lf' => dsimp only; rw [if_neg (by simp)]
@@ -553,7 +553,7 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
     unfold replyRecvSlotK syscallOperandLookup syscallResolveCap SyscallGate.lookupSlot
     rw [hSid]
     dsimp only [syscallExtraCapCount, syscallReceivesOnCap, replyRecvOperandGate]
-    rw [if_pos rfl, callerExtraCapsFault?_zero]
+    erw [if_pos rfl, callerExtraCapsFault?_zero]
     have hIC : ∀ (k : SystemState),
         (if (KernelError.invalidCapability 0).matchesWords ke.toDiscriminant (ke.payloadWord 0)
             (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) = true then
@@ -598,7 +598,9 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
           cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject cap
           · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
             dsimp only
-            cases receiveGateRefuses .replyRecv tid s cap
+            obtain ⟨g, hg⟩ : ∃ g, receiveGateRefuses .replyRecv tid s cap = g := ⟨_, rfl⟩
+            simp only [hg]
+            cases g
             · rw [Bool.false_and, if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
             · rw [Bool.true_and, if_pos rfl]
               exact hIC _

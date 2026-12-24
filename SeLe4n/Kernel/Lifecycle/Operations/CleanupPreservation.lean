@@ -2695,7 +2695,7 @@ theorem spliceOutMidQueueNode_preserves_queuePPrevAgreesWithPrev
     (hPre : queuePPrevAgreesWithPrev st) :
     queuePPrevAgreesWithPrev (spliceOutMidQueueNode st tid) := by
   have hPreAt : ∀ (a : SeLe4n.ObjId) (t : TCB), st.objects[a]? = some (.tcb t) →
-      t.queuePPrevAgreesWithPrev := fun a t hA => hPre ⟨a.word⟩ t (by simpa using hA)
+      t.queuePPrevAgreesWithPrev := fun a t hA => hPre ⟨a.word⟩ t hA
   intro k t' hPost
   rw [spliceOutMidQueueNode_eq_patches] at hPost
   revert hPost

@@ -112,11 +112,11 @@ theorem storeObject_at_unobservable_preserves_lowEquivalent
   have hRun' : projectRunnable ctx observer s₁' = projectRunnable ctx observer s₂' := by
     have hSched₁ := storeObject_scheduler_eq s₁ s₁' targetId obj₁ hStore₁
     have hSched₂ := storeObject_scheduler_eq s₂ s₂' targetId obj₂ hStore₂
-    simpa [projectRunnable, hSched₁, hSched₂] using hRunLow
+    have hP := hRunLow; unfold projectState at hP; simpa [projectRunnable, hSched₁, hSched₂] using hP
   have hCur' : projectCurrent ctx observer s₁' = projectCurrent ctx observer s₂' := by
     have hSched₁ := storeObject_scheduler_eq s₁ s₁' targetId obj₁ hStore₁
     have hSched₂ := storeObject_scheduler_eq s₂ s₂' targetId obj₂ hStore₂
-    simpa [projectCurrent, hSched₁, hSched₂] using hCurLow
+    have hP := hCurLow; unfold projectState at hP; simpa [projectCurrent, hSched₁, hSched₂] using hP
   have hDom' : projectActiveDomain ctx observer s₁' = projectActiveDomain ctx observer s₂' := by
     have hSched₁ := storeObject_scheduler_eq s₁ s₁' targetId obj₁ hStore₁
     have hSched₂ := storeObject_scheduler_eq s₂ s₂' targetId obj₂ hStore₂
@@ -1337,10 +1337,10 @@ theorem cspaceMint_preserves_lowEquivalent
           simp only [projectState, projectObjects, hObs, ite_true, SystemState.getObject?] at hBase
           exact hBase
         · simp [projectObjects, hObs]
-      · simpa [projectRunnable, hSched₁, hSched₂] using hRunLow
-      · simpa [projectCurrent, hSched₁, hSched₂] using hCurLow
+      · have hP := hRunLow; unfold projectState at hP; simpa [projectRunnable, hSched₁, hSched₂] using hP
+      · have hP := hCurLow; unfold projectState at hP; simpa [projectCurrent, hSched₁, hSched₂] using hP
       · -- activeDomain
-        simpa [projectActiveDomain, hSched₁, hSched₂] using congrArg ObservableState.activeDomain hLow
+        have hP := congrArg ObservableState.activeDomain hLow; unfold projectState at hP; simpa [projectActiveDomain, hSched₁, hSched₂] using hP
       · -- irqSignalLines
         funext irq
         simp only [projectIrqSignalLines]
@@ -1352,11 +1352,11 @@ theorem cspaceMint_preserves_lowEquivalent
             cspaceInsertSlot_preserves_projectObjectIndex s₂ s₂' dst c₂ hDstHigh hInsert₂]
         exact congrArg ObservableState.objectIndex hLow
       · -- domainTimeRemaining
-        simpa [projectDomainTimeRemaining, hSched₁, hSched₂] using congrArg ObservableState.domainTimeRemaining hLow
+        have hP := congrArg ObservableState.domainTimeRemaining hLow; unfold projectState at hP; simpa [projectDomainTimeRemaining, hSched₁, hSched₂] using hP
       · -- domainSchedule
-        simpa [projectDomainSchedule, hSched₁, hSched₂] using congrArg ObservableState.domainSchedule hLow
+        have hP := congrArg ObservableState.domainSchedule hLow; unfold projectState at hP; simpa [projectDomainSchedule, hSched₁, hSched₂] using hP
       · -- domainScheduleIndex
-        simpa [projectDomainScheduleIndex, hSched₁, hSched₂] using congrArg ObservableState.domainScheduleIndex hLow
+        have hP := congrArg ObservableState.domainScheduleIndex hLow; unfold projectState at hP; simpa [projectDomainScheduleIndex, hSched₁, hSched₂] using hP
       · -- machineRegs
         simp [projectMachineRegs, hSched₁, hSched₂,
           cspaceInsertSlot_preserves_machine s₁ s₁' dst c₁ hInsert₁,
@@ -1782,9 +1782,9 @@ theorem cspaceInsertSlot_preserves_lowEquivalent
       simp only [projectState, projectObjects, hObs, ite_true, SystemState.getObject?] at h
       exact h
     · simp [projectObjects, hObs]
-  · simpa [projectRunnable, hSched₁, hSched₂] using congrArg ObservableState.runnable hLow
-  · simpa [projectCurrent, hSched₁, hSched₂] using congrArg ObservableState.current hLow
-  · simpa [projectActiveDomain, hSched₁, hSched₂] using congrArg ObservableState.activeDomain hLow
+  · have hP := congrArg ObservableState.runnable hLow; unfold projectState at hP; simpa [projectRunnable, hSched₁, hSched₂] using hP
+  · have hP := congrArg ObservableState.current hLow; unfold projectState at hP; simpa [projectCurrent, hSched₁, hSched₂] using hP
+  · have hP := congrArg ObservableState.activeDomain hLow; unfold projectState at hP; simpa [projectActiveDomain, hSched₁, hSched₂] using hP
   · funext irq; simp only [projectIrqSignalLines]
     rw [cspaceInsertSlot_preserves_irqSignalLines s₁ s₁' dst cap hStep₁,
         cspaceInsertSlot_preserves_irqSignalLines s₂ s₂' dst cap hStep₂]
@@ -1793,11 +1793,11 @@ theorem cspaceInsertSlot_preserves_lowEquivalent
         cspaceInsertSlot_preserves_projectObjectIndex s₂ s₂' dst cap hDstHigh hStep₂]
     exact congrArg ObservableState.objectIndex hLow
   · -- domainTimeRemaining
-    simpa [projectDomainTimeRemaining, hSched₁, hSched₂] using congrArg ObservableState.domainTimeRemaining hLow
+    have hP := congrArg ObservableState.domainTimeRemaining hLow; unfold projectState at hP; simpa [projectDomainTimeRemaining, hSched₁, hSched₂] using hP
   · -- domainSchedule
-    simpa [projectDomainSchedule, hSched₁, hSched₂] using congrArg ObservableState.domainSchedule hLow
+    have hP := congrArg ObservableState.domainSchedule hLow; unfold projectState at hP; simpa [projectDomainSchedule, hSched₁, hSched₂] using hP
   · -- domainScheduleIndex
-    simpa [projectDomainScheduleIndex, hSched₁, hSched₂] using congrArg ObservableState.domainScheduleIndex hLow
+    have hP := congrArg ObservableState.domainScheduleIndex hLow; unfold projectState at hP; simpa [projectDomainScheduleIndex, hSched₁, hSched₂] using hP
   · -- machineRegs
     have hM₁ := cspaceInsertSlot_preserves_machine s₁ s₁' dst cap hStep₁
     have hM₂ := cspaceInsertSlot_preserves_machine s₂ s₂' dst cap hStep₂

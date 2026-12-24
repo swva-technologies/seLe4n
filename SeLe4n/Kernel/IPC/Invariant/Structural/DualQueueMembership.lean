@@ -5126,7 +5126,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
   -- The post-splice values at the two neighbours.
   have hAboveVal := cutReplyFrameStores_getReply?_above hObjInv hR hN hA hP
     (cutFrameBelow?_above_ne_cut hR hA hP hBelow) hStores
-  simp only at hAboveVal
+  dsimp -failIfUnchanged only at hAboveVal
   have hBelowVal := cutReplyFrameStores_getReply?_below hObjInv hR hN hA hP hBelow hStores
   have hNeBR : below ≠ rid := cutFrameBelow?_ne_cut hR hN hBelow
   have hNeAR : above ≠ rid := cutFrameBelow?_above_ne_cut hR hA hP hBelow
@@ -5239,7 +5239,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
   -- The post-splice value at the frame above: its `prev` is the frame below,
   -- which there is none of.
   have hAboveVal := cutReplyFrameStores_getReply?_above hObjInv hR hN hA hP hNeAR hStores
-  simp only at hAboveVal
+  dsimp -failIfUnchanged only at hAboveVal
   rw [Reply.unlinkedFrom_of_next_ne hAN] at hAboveVal
   have hInvSp : (cutReplyFrameOutOrSelf st rid).objects.invExt :=
     cutReplyFrameOutOrSelf_preserves_objects_invExt st rid hObjInv
@@ -13222,11 +13222,11 @@ theorem storeTcbQueueLinks_preserves_pendingReceiveReplyWellFormed
         (tcbWithQueueLinks tcb prev pprev next) hObjInv hOld hInv ?_ ?_
         (fun rid h => hInv.2.2 tid tcb rid hOld h) hSO
       · intro rid hStash
-        have hStashOld : tcb.pendingReceiveReply = some rid := by simpa using hStash
+        have hStashOld : tcb.pendingReceiveReply = some rid := hStash
         obtain ⟨hBlk, hFree⟩ := hInv.1 tid tcb rid hOld hStashOld
-        exact ⟨by simpa using hBlk, hFree⟩
+        exact ⟨hBlk, hFree⟩
       · intro rid hStash tid' tcb' hne hTcb' hStash'
-        have hStashOld : tcb.pendingReceiveReply = some rid := by simpa using hStash
+        have hStashOld : tcb.pendingReceiveReply = some rid := hStash
         exact hne (hInv.2.1 tid' tid tcb' tcb rid hTcb' hOld hStash' hStashOld)
 
 open SeLe4n.Model.SystemState in
