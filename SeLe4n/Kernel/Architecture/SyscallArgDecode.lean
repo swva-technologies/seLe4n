@@ -2118,12 +2118,15 @@ theorem decodePageMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : Registe
   let r1 ← get 1
   if !(wordLtNat r0 maxASID && wordLtNat r0 65536) then .error .asidNotBound
   else
-  let asid := ASID.ofNat r0.toNat
+  let asid : ASID := ⟨r0.toUInt16⟩
   if !wordLtNat r1 VAddr.canonicalBound then .error .addressOutOfBounds
   else
   let vaddr := VAddr.ofWord r1
   pure { asid  := asid
          vaddr := vaddr }
+
+/-- An ASID read off a register word is the word's low sixteen bits. -/
+theorem asid_ofNat_toNat_eq_word (w : UInt64) : ASID.ofNat w.toNat = ⟨w.toUInt16⟩ := rfl
 
 theorem decodeVSpaceUnifyInstructionArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult) (maxASID : Nat)
@@ -2139,7 +2142,7 @@ theorem decodeVSpaceUnifyInstructionArgs_eq_by (layout : SyscallRegisterLayout) 
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
       
-      asid_numberValid_ofWord, vaddr_isCanonical_ofWord]
+      asid_numberValid_ofWord, vaddr_isCanonical_ofWord, asid_ofNat_toNat_eq_word]
 
 /-- WS-ZA ZA5.2: message register `i`'s word for a call whose one overflow word
 `w` follows the layout's registers: the file's registers, then `w`, refusing any
@@ -2421,11 +2424,18 @@ theorem decodeAsidControlMakePoolArgs_eq_by (layout : SyscallRegisterLayout)
   cases g 0 <;> cases g 1 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, SeLe4n.CPtr.ofWord_eq_ofNat]
 
+/-- A word at most `0xFF` is its low byte, so a priority is read off the byte
+without a `Nat` made of the full word. -/
+theorem word_toUInt8_toNat_of_not_lt {w : UInt64} (h : ¬ 0xFF < w) : w.toUInt8.toNat = w.toNat := by
+  rw [UInt64.lt_iff_toNat_lt] at h
+  rw [UInt64.toNat_toUInt8]
+  exact Nat.mod_eq_of_lt (by simp at h ⊢; omega)
+
 @[inline] def decodeSetPriorityArgsBy (get : MsgRegReader)
     : Except KernelError SetPriorityArgs := do
   let r0 ← get 0
   if 0xFF < r0 then .error (.invalidArgument 0)
-  else pure { newPriority := r0.toNat }
+  else pure { newPriority := r0.toUInt8.toNat }
 
 theorem decodeSetPriorityArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult)
@@ -2441,13 +2451,18 @@ theorem decodeSetPriorityArgs_eq_by (layout : SyscallRegisterLayout) (regs : Reg
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
       
-      UInt64.lt_iff_toNat_lt]
+      UInt64.lt_iff_toNat_lt] <;>
+    first
+      | rfl
+      | (split <;> rename_i hc <;> simp only [Except.ok.injEq] <;>
+          first | rfl | (congr 1; exact (word_toUInt8_toNat_of_not_lt
+            (by rw [UInt64.lt_iff_toNat_lt]; simpa using hc)).symm))
 
 @[inline] def decodeSetMCPriorityArgsBy (get : MsgRegReader)
     : Except KernelError SetMCPriorityArgs := do
   let r0 ← get 0
   if 0xFF < r0 then .error (.invalidArgument 0)
-  else pure { newMCP := r0.toNat }
+  else pure { newMCP := r0.toUInt8.toNat }
 
 theorem decodeSetMCPriorityArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult)
@@ -2463,7 +2478,12 @@ theorem decodeSetMCPriorityArgs_eq_by (layout : SyscallRegisterLayout) (regs : R
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
       
-      UInt64.lt_iff_toNat_lt]
+      UInt64.lt_iff_toNat_lt] <;>
+    first
+      | rfl
+      | (split <;> rename_i hc <;> simp only [Except.ok.injEq] <;>
+          first | rfl | (congr 1; exact (word_toUInt8_toNat_of_not_lt
+            (by rw [UInt64.lt_iff_toNat_lt]; simpa using hc)).symm))
 
 @[inline] def decodeSetIPCBufferArgsBy (get : MsgRegReader)
     : Except KernelError SetIPCBufferArgs := do

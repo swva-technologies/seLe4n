@@ -1022,6 +1022,39 @@ theorem wordToNatSmall_eq {w : UInt64} (h : w.toNat < 2 ^ 32) : wordToNatSmall w
   unfold wordToNatSmall
   rw [UInt64.toNat_toUInt32]; exact Nat.mod_eq_of_lt h
 
+/-- Whether word `w` is below `2 ^ n`, by a shift: no `Nat` is made of the word
+or of the power (`wordBelowPow2_eq`). -/
+@[inline] def wordBelowPow2 (w : UInt64) (n : Nat) : Bool :=
+  if n < 64 then w >>> UInt64.ofNat n == 0 else true
+
+theorem wordBelowPow2_eq (w : UInt64) (n : Nat) : wordBelowPow2 w n = decide (w.toNat < 2 ^ n) := by
+  unfold wordBelowPow2
+  by_cases h : n < 64
+  · rw [if_pos h]
+    have hs : (w >>> UInt64.ofNat n).toNat = w.toNat / 2 ^ n := by
+      rw [UInt64.toNat_shiftRight, UInt64.toNat_ofNat', Nat.shiftRight_eq_div_pow]
+      congr 2
+      have : n % 2 ^ 64 = n := Nat.mod_eq_of_lt (by omega)
+      rw [this]; exact Nat.mod_eq_of_lt h
+    rw [Bool.beq_eq_decide_eq, decide_eq_decide, ← UInt64.toNat_inj, hs, UInt64.toNat_zero,
+      Nat.div_eq_zero_iff]
+    constructor
+    · intro h'; rcases h' with h' | h'
+      · exact absurd h' (Nat.ne_of_gt (Nat.two_pow_pos n))
+      · exact h'
+    · intro h'; exact Or.inr h'
+  · rw [if_neg h]
+    have hw := w.toNat_lt
+    have : 2 ^ 64 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (by omega)
+    have : UInt64.size = 2 ^ 64 := rfl
+    exact (decide_eq_true (by omega)).symm
+
+/-- A word's page alignment read on the word itself. -/
+theorem word_toNat_mod_4096_beq (w : UInt64) : (w.toNat % 4096 == 0) = (w % 4096 == 0) := by
+  rw [Bool.beq_eq_decide_eq, Bool.beq_eq_decide_eq]
+  simp only [decide_eq_decide, ← UInt64.toNat_inj, UInt64.toNat_mod]
+  rfl
+
 theorem natLeWord_eq_decide (n : Nat) (w : UInt64) : natLeWord n w = decide (n ≤ w.toNat) := by
   unfold natLeWord
   rw [wordLtNat_eq_decide]

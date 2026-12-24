@@ -61,7 +61,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.markKeyFlagsOver",
     "SeLe4n.Kernel.markQueuedOrCurrent",
     "SeLe4n.Kernel.markRescheduleTargets",
-    "SeLe4n.Kernel.nthCoreSome",
     "SeLe4n.Kernel.placedCoreOfOver",
     "SeLe4n.Kernel.runningCoreOfOver",
     "SeLe4n.Kernel.runningOnCoresImpl",

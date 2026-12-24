@@ -72,6 +72,19 @@ def idleThreadIdBase : Nat := 0x7002
 def idleThreadId (c : CoreId) : SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofNat (idleThreadIdBase + c.val)
 
+/-- `idleThreadId` as it runs: the core's index added to the base word, with
+no `Nat` addition. -/
+@[inline] def idleThreadIdImpl (c : CoreId) : SeLe4n.ThreadId := ⟨0x7002 + UInt64.ofNat c.val⟩
+
+@[csimp] theorem idleThreadId_eq_impl : @idleThreadId = @idleThreadIdImpl := by
+  funext c
+  unfold idleThreadId idleThreadIdImpl SeLe4n.ThreadId.ofNat idleThreadIdBase
+  congr 1
+  apply UInt64.toNat_inj.mp
+  have h0 : (0x7002 : UInt64).toNat = 0x7002 := rfl
+  simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
+  omega
+
 /-- An idle thread's id fits a word: the base and the core count are small. -/
 theorem idleThreadIdNat_lt (c : CoreId) : idleThreadIdBase + c.val < 2 ^ 64 := by
   have := c.isLt

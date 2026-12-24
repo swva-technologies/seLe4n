@@ -280,16 +280,15 @@ noncomputable def pageMappingAligned (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAdd
 
 /-- The alignment test with the virtual address read on its word. -/
 @[inline] def pageMappingAlignedImpl (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) : Bool :=
-  paddr.toNat % pageBytes == 0 && vaddr.word % 4096 == 0
+  paddr.word % 4096 == 0 && vaddr.word % 4096 == 0
 
 @[csimp] theorem pageMappingAligned_eq_impl : @pageMappingAligned = @pageMappingAlignedImpl := by
   funext vaddr paddr
   unfold pageMappingAligned pageMappingAlignedImpl
-  congr 1
-  rw [Bool.beq_eq_decide_eq, Bool.beq_eq_decide_eq]
-  simp only [decide_eq_decide, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val, pageBytes,
-    ← UInt64.toNat_inj, UInt64.toNat_mod]
-  rfl
+  simp only [SeLe4n.VAddr.toNat, SeLe4n.VAddr.val, SeLe4n.PAddr.toNat, SeLe4n.PAddr.val,
+    pageBytes]
+  have h : SeLe4n.pageBytes = 4096 := rfl
+  rw [h, word_toNat_mod_4096_beq, word_toNat_mod_4096_beq]
 
 /-- A mapping `VSpaceRoot.mapPage` accepted names page-aligned addresses — the
 fact that discharges `vspaceMapPage`'s alignment guard after a successful

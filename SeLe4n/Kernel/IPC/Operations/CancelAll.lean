@@ -1850,6 +1850,41 @@ so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
     retireFinalObject executingCore target finalWord
       (finaliseFinalObject target (releaseFinalRegistration target st))
 
+/-- The line of an interrupt node the retire takes out, from the node's word:
+the offset from the nodes' base, below `InterruptLineSet.capacity`, so read
+without a `Nat` made of the full word. -/
+theorem retireTargetsIrqNode_line {target : UInt64} (h : retireTargetsIrqNode target = true) :
+    (⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase = wordToNatSmall (target - 0x7006) := by
+  unfold retireTargetsIrqNode at h
+  rw [isIrqNodeObjId_eq_impl] at h
+  unfold isIrqNodeObjIdImpl at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨_, hle, hlt⟩ := h
+  rw [wordLtNat_iff] at hlt
+  have hs : (target - 0x7006).toNat = target.toNat - 0x7006 := UInt64.toNat_sub_of_le _ _ hle
+  rw [wordToNatSmall_eq (by unfold InterruptLineSet.capacity at hlt; omega), hs]
+  rfl
+
+/-- `retireFinalisedObject` as it runs: a node's line is read off the node's
+word (`retireTargetsIrqNode_line`), so the retire makes no `Nat` of the word. -/
+@[inline] def retireFinalisedObjectImpl (executingCore : Concurrency.CoreId)
+    (target finalWord : UInt64) (st : SystemState) : SystemState :=
+  if retireTargetsIrqNode target then
+    Architecture.setIrqLineSignal st (wordToNatSmall (target - 0x7006)) false
+  else
+    retireFinalObject executingCore target finalWord
+      (finaliseFinalObject target (releaseFinalRegistration target st))
+
+@[csimp] theorem retireFinalisedObject_eq_impl :
+    @retireFinalisedObject = @retireFinalisedObjectImpl := by
+  funext ec target finalWord st
+  unfold retireFinalisedObject retireFinalisedObjectImpl
+  by_cases h : retireTargetsIrqNode target = true
+  · rw [if_pos h, if_pos h]
+    unfold retireIrqNode
+    rw [retireTargetsIrqNode_line h]
+  · rw [if_neg h, if_neg h]
+
 theorem finaliseFinalObject_zero (st : SystemState) : finaliseFinalObject 0 st = st := by
   simp [finaliseFinalObject]
 
